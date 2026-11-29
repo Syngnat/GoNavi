@@ -367,6 +367,20 @@ const ConnectionModalNetworkSecuritySection: React.FC<ConnectionModalNetworkSecu
       <div className="gn-conn-field-hint gn-ssh-host-key-automatic-hint">
         {t("connection.modal.network.ssh.hostKeyAutomaticHint")}
       </div>
+      <div className="gn-conn-check-line" style={{ paddingLeft: 0 }}>
+        <Form.Item
+          name="sshExecFallback"
+          valuePropName="checked"
+          style={{ marginBottom: 0 }}
+        >
+          <Checkbox className="gn-check">
+            {t("connection.modal.network.ssh.execFallback")}
+          </Checkbox>
+        </Form.Item>
+      </div>
+      <div className="gn-conn-field-hint">
+        {t("connection.modal.network.ssh.execFallbackHint")}
+      </div>
       {renderStoredSecretControls({
         fieldName: "sshPassword",
         clearKey: "sshPassword",

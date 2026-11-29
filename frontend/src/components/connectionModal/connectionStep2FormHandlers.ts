@@ -214,6 +214,7 @@ export const createConnectionStep2FormHandlers = ({
     sshPort: 22,
     sshKnownHostsPath: "",
     sshHostKeyFingerprint: "",
+    sshExecFallback: false,
     useProxy: false,
     proxyType: "socks5",
     proxyPort: 1080,

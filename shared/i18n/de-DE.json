@@ -5033,6 +5033,8 @@
   "connection_modal.network.proxy_type.socks5_description": "SOCKS5-Proxying verwenden.",
   "connection_modal.network.ssh.disableAction": "SSH-Tunnel deaktivieren",
   "connection_modal.network.ssh.hostKeyAutomaticHint": "GoNavi erkennt und prüft die Serveridentität automatisch. Prüfen Sie bei der ersten Verbindung den Fingerabdruck über einen vertrauenswürdigen Kanal und bestätigen Sie ihn; vertrauenswürdige Server werden automatisch akzeptiert, geänderte Schlüssel werden blockiert.",
+  "connection_modal.network.ssh.execFallback": "SSH-Exec-Fallback (nc)",
+  "connection_modal.network.ssh.execFallbackHint": "Wenn der Server TCP-Weiterleitung untersagt, wird die Datenbankverbindung über einen SSH-Exec-Kanal mit nc, ncat oder busybox nc aufgebaut. Nur aktivieren, wenn der Server Befehlsausführung erlaubt und eines dieser Werkzeuge installiert ist.",
   "connection_modal.network.ssh.hostKeyConfirmationRequired": "Bestätigen Sie die Identität des SSH-Servers, bevor Sie fortfahren.",
   "connection_modal.network.ssh.hostKeyDialog.changedMessage": "Der vom Server präsentierte Schlüssel unterscheidet sich vom vertrauenswürdigen Eintrag. Die Verbindung wurde zum Schutz vor Man-in-the-Middle-Angriffen blockiert.",
   "connection_modal.network.ssh.hostKeyDialog.changedTitle": "SSH-Serverschlüssel wurde geändert",

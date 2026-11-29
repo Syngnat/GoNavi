@@ -5033,6 +5033,8 @@
   "connection_modal.network.proxy_type.socks5_description": "SOCKS5 プロキシを使用します。",
   "connection_modal.network.ssh.disableAction": "SSH トンネルを無効化",
   "connection_modal.network.ssh.hostKeyAutomaticHint": "GoNavi はサーバーの ID を自動検出して検証します。初回接続時は、信頼できる経路で指紋を照合してから確認してください。信頼済みサーバーは自動的に通過し、鍵が変わった場合はブロックされます。",
+  "connection_modal.network.ssh.execFallback": "SSH 実行チャネルフォールバック（nc）",
+  "connection_modal.network.ssh.execFallbackHint": "サーバーが TCP 転送を禁止している場合、SSH 実行チャネル経由で nc、ncat、または busybox nc を使ってデータベースへ接続します。サーバーがコマンド実行を許可し、これらのツールが導入されている場合のみ有効にしてください。",
   "connection_modal.network.ssh.hostKeyConfirmationRequired": "続行する前に SSH サーバーの ID を確認してください。",
   "connection_modal.network.ssh.hostKeyDialog.changedMessage": "サーバーが提示した鍵が信頼済みの記録と異なります。中間者攻撃を防ぐため、接続はブロックされました。",
   "connection_modal.network.ssh.hostKeyDialog.changedTitle": "SSH サーバー鍵が変更されました",

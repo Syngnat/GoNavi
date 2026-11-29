@@ -5033,6 +5033,8 @@
   "connection_modal.network.proxy_type.socks5_description": "使用 SOCKS5 代理。",
   "connection_modal.network.ssh.disableAction": "关闭 SSH 隧道",
   "connection_modal.network.ssh.hostKeyAutomaticHint": "GoNavi 会自动识别并验证服务器身份。首次连接时，请通过可信渠道核对指纹后确认；已信任的服务器会自动通过，密钥变化将被阻止。",
+  "connection_modal.network.ssh.execFallback": "SSH 执行通道回退（nc）",
+  "connection_modal.network.ssh.execFallbackHint": "服务器禁止 TCP 转发时，改用 SSH 执行 nc、ncat 或 busybox nc 建立数据库连接。仅在服务器允许执行命令且已安装这些工具时启用。",
   "connection_modal.network.ssh.hostKeyConfirmationRequired": "需要确认 SSH 服务器身份后才能继续。",
   "connection_modal.network.ssh.hostKeyDialog.changedMessage": "服务器返回的密钥与已信任记录不同。为防止中间人攻击，连接已被阻止。",
   "connection_modal.network.ssh.hostKeyDialog.changedTitle": "SSH 服务器密钥已变化",

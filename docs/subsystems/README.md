@@ -9,7 +9,7 @@
 | --- | --- | --- |
 | Wails 绑定与 `QueryResult` | `internal/app/`、`internal/connection/` | 待补 |
 | 数据源契约与驱动 | `internal/db/`、`docs/driver-manifest.json` | 待补 |
-| 连接、凭据与生产保护 | `internal/app/`、`internal/secretstore/`、`internal/sqlaudit/` | 待补 |
+| 连接、凭据与生产保护 | `internal/app/`、`internal/connection/`、`internal/ssh/`、`internal/secretstore/`、`internal/sqlaudit/` | [connection.md](./connection.md) |
 | Query Editor | `frontend/src/components/queryEditor/`、`QueryEditor.tsx` | `docs/subsystems/query-editor.md` |
 | DataGrid | `frontend/src/components/DataGrid*.tsx`、`frontend/src/components/dataGrid/` | `docs/subsystems/data-grid.md` |
 | 表概览 | `frontend/src/components/TableOverview.tsx`、`frontend/src/components/tableOverview/` | `docs/subsystems/table-overview.md` |

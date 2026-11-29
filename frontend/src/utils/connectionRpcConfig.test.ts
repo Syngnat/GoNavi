@@ -326,6 +326,7 @@ describe('buildRpcConnectionConfig', () => {
       keyPath: '',
       knownHostsPath: '',
       hostKeyFingerprint: '',
+      execFallback: false,
     });
     expect(result.httpTunnel).toEqual({
       host: '',

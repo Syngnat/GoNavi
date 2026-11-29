@@ -8,6 +8,7 @@ export interface SSHConfig {
   keyPath?: string;
   knownHostsPath?: string;
   hostKeyFingerprint?: string;
+  execFallback?: boolean;
 }
 
 export interface ProxyConfig {

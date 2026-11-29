@@ -5033,6 +5033,8 @@
   "connection_modal.network.proxy_type.socks5_description": "Use SOCKS5 proxying.",
   "connection_modal.network.ssh.disableAction": "Disable SSH tunnel",
   "connection_modal.network.ssh.hostKeyAutomaticHint": "GoNavi automatically identifies and verifies the server's identity. On first connection, verify the fingerprint through a trusted channel and confirm it; trusted servers pass automatically, while changed keys are blocked.",
+  "connection_modal.network.ssh.execFallback": "SSH execution-channel fallback (nc)",
+  "connection_modal.network.ssh.execFallbackHint": "When the server disallows TCP forwarding, open the database connection through nc, ncat, or busybox nc over an SSH exec channel. Enable only if the server permits command execution and one of these tools is installed.",
   "connection_modal.network.ssh.hostKeyConfirmationRequired": "Confirm the SSH server identity before continuing.",
   "connection_modal.network.ssh.hostKeyDialog.changedMessage": "The server presented a key that differs from the trusted record. The connection was blocked to protect against man-in-the-middle attacks.",
   "connection_modal.network.ssh.hostKeyDialog.changedTitle": "SSH server key changed",

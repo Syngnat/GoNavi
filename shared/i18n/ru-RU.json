@@ -5033,6 +5033,8 @@
   "connection_modal.network.proxy_type.socks5_description": "Использовать прокси SOCKS5.",
   "connection_modal.network.ssh.disableAction": "Отключить SSH-туннель",
   "connection_modal.network.ssh.hostKeyAutomaticHint": "GoNavi автоматически определяет и проверяет подлинность сервера. При первом подключении сверьте отпечаток через доверенный канал и подтвердите его; доверенные серверы проходят автоматически, а изменённые ключи блокируются.",
+  "connection_modal.network.ssh.execFallback": "Резервный канал SSH exec (nc)",
+  "connection_modal.network.ssh.execFallbackHint": "Если сервер запрещает TCP-переадресацию, подключение к базе выполняется через канал SSH exec с помощью nc, ncat или busybox nc. Включайте только если сервер разрешает выполнение команд и один из этих инструментов установлен.",
   "connection_modal.network.ssh.hostKeyConfirmationRequired": "Перед продолжением подтвердите подлинность SSH-сервера.",
   "connection_modal.network.ssh.hostKeyDialog.changedMessage": "Ключ, представленный сервером, отличается от доверенной записи. Подключение заблокировано для защиты от атак типа «человек посередине».",
   "connection_modal.network.ssh.hostKeyDialog.changedTitle": "Ключ SSH-сервера изменился",

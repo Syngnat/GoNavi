@@ -320,6 +320,7 @@ export const useConnectionModalFormSync = ({
           sshKeyPath: config.ssh?.keyPath,
           sshKnownHostsPath: config.ssh?.knownHostsPath,
           sshHostKeyFingerprint: config.ssh?.hostKeyFingerprint,
+          sshExecFallback: config.ssh?.execFallback === true,
           useProxy: hasProxy,
           proxyType: config.proxy?.type || "socks5",
           proxyHost: config.proxy?.host,

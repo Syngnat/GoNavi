@@ -56,6 +56,7 @@ const normalizeSSHConfig = (value: unknown): connection.SSHConfig => {
     keyPath: toStringValue(raw.keyPath),
     knownHostsPath: toStringValue(raw.knownHostsPath),
     hostKeyFingerprint: toStringValue(raw.hostKeyFingerprint),
+    execFallback: raw.execFallback === true,
   });
 };
 
