@@ -44,6 +44,8 @@ PUB_SSH_TRANSACTION_COMMAND_TIMEOUT_SECONDS="${PUB_SSH_TRANSACTION_COMMAND_TIMEO
 PUB_SSH_RETENTION_COMMAND_TIMEOUT_SECONDS="${PUB_SSH_RETENTION_COMMAND_TIMEOUT_SECONDS:-120}"
 PUB_RSYNC_IO_TIMEOUT_SECONDS="${PUB_RSYNC_IO_TIMEOUT_SECONDS:-120}"
 PUB_RSYNC_COMMAND_TIMEOUT_SECONDS="${PUB_RSYNC_COMMAND_TIMEOUT_SECONDS:-900}"
+PUB_RSYNC_MAX_ATTEMPTS="${PUB_RSYNC_MAX_ATTEMPTS:-3}"
+PUB_RSYNC_RETRY_DELAY_SECONDS="${PUB_RSYNC_RETRY_DELAY_SECONDS:-15}"
 PUB_HTTP_CONNECT_TIMEOUT_SECONDS="${PUB_HTTP_CONNECT_TIMEOUT_SECONDS:-10}"
 PUB_HTTP_REQUEST_TIMEOUT_SECONDS="${PUB_HTTP_REQUEST_TIMEOUT_SECONDS:-60}"
 PUB_THROUGHPUT_REQUEST_TIMEOUT_SECONDS="${PUB_THROUGHPUT_REQUEST_TIMEOUT_SECONDS:-120}"
@@ -54,9 +56,10 @@ for name in \
   PUB_SSH_QUICK_COMMAND_TIMEOUT_SECONDS \
   PUB_SSH_TRANSACTION_COMMAND_TIMEOUT_SECONDS PUB_SSH_RETENTION_COMMAND_TIMEOUT_SECONDS \
   PUB_RSYNC_IO_TIMEOUT_SECONDS PUB_RSYNC_COMMAND_TIMEOUT_SECONDS \
+  PUB_RSYNC_MAX_ATTEMPTS PUB_RSYNC_RETRY_DELAY_SECONDS \
   PUB_HTTP_CONNECT_TIMEOUT_SECONDS PUB_HTTP_REQUEST_TIMEOUT_SECONDS \
   PUB_THROUGHPUT_REQUEST_TIMEOUT_SECONDS; do
-  [[ "${!name}" =~ ^[1-9][0-9]*$ ]] || { echo "Invalid positive timeout: ${name}" >&2; exit 1; }
+  [[ "${!name}" =~ ^[1-9][0-9]*$ ]] || { echo "Invalid positive integer: ${name}" >&2; exit 1; }
 done
 command -v timeout >/dev/null || { echo "GNU timeout is required for edge publication" >&2; exit 1; }
 command -v sha256sum >/dev/null || { echo "sha256sum is required for edge publication" >&2; exit 1; }
@@ -65,6 +68,26 @@ run_timed() {
   local limit_seconds="$1"
   shift
   timeout --signal=TERM --kill-after="${PUB_TIMEOUT_KILL_AFTER_SECONDS}s" "${limit_seconds}s" "$@"
+}
+
+retry_with_backoff() {
+  local attempts="$1"
+  local delay_seconds="$2"
+  local description="$3"
+  shift 3
+  local attempt exit_code
+  for (( attempt = 1; attempt <= attempts; attempt++ )); do
+    if "$@"; then
+      return 0
+    else
+      exit_code=$?
+    fi
+    if (( attempt >= attempts )); then
+      return "${exit_code}"
+    fi
+    echo "::warning::${description} failed with exit ${exit_code}; retrying (${attempt}/${attempts}) after ${delay_seconds}s" >&2
+    sleep "${delay_seconds}"
+  done
 }
 
 stage_dir="${RUNNER_TEMP}/gonavi-edge-${PUB_GENERATION}"
@@ -260,10 +283,12 @@ stage_node() (
   echo "[${node}] creating staging directory"
   run_ssh "${PUB_SSH_QUICK_COMMAND_TIMEOUT_SECONDS}" "mkdir -p '${remote_stage}'"
   echo "[${node}] uploading payload"
-  run_timed "${PUB_RSYNC_COMMAND_TIMEOUT_SECONDS}" \
-    rsync -rlt --delete --partial --timeout="${PUB_RSYNC_IO_TIMEOUT_SECONDS}" --chmod=Du=rwx,Dgo=rx,Fu=rw,Fgo=r \
-    -e "ssh -i ${ssh_dir}/id_ed25519 -p ${port} -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=${ssh_dir}/known_hosts -o ConnectTimeout=${PUB_SSH_CONNECT_TIMEOUT_SECONDS} -o ServerAliveInterval=${PUB_SSH_SERVER_ALIVE_INTERVAL_SECONDS} -o ServerAliveCountMax=${PUB_SSH_SERVER_ALIVE_COUNT_MAX} -o ControlMaster=auto -o ControlPersist=${PUB_SSH_CONTROL_PERSIST_SECONDS} -o ControlPath=${control_path}" \
-    "${stage_dir}/" "${remote}:${remote_stage}/"
+  retry_with_backoff "${PUB_RSYNC_MAX_ATTEMPTS}" "${PUB_RSYNC_RETRY_DELAY_SECONDS}" \
+    "[${node}] payload upload" \
+    run_timed "${PUB_RSYNC_COMMAND_TIMEOUT_SECONDS}" \
+      rsync -rlt --delete --partial --timeout="${PUB_RSYNC_IO_TIMEOUT_SECONDS}" --chmod=Du=rwx,Dgo=rx,Fu=rw,Fgo=r \
+      -e "ssh -i ${ssh_dir}/id_ed25519 -p ${port} -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=${ssh_dir}/known_hosts -o ConnectTimeout=${PUB_SSH_CONNECT_TIMEOUT_SECONDS} -o ServerAliveInterval=${PUB_SSH_SERVER_ALIVE_INTERVAL_SECONDS} -o ServerAliveCountMax=${PUB_SSH_SERVER_ALIVE_COUNT_MAX} -o ControlMaster=auto -o ControlPersist=${PUB_SSH_CONTROL_PERSIST_SECONDS} -o ControlPath=${control_path}" \
+      "${stage_dir}/" "${remote}:${remote_stage}/"
   for command in verify promote-immutable; do
     echo "[${node}] ${command}"
     printf -v remote_command 'sudo -- %q %q' "/usr/local/libexec/gonavi-edge-transaction" "${command}"
