@@ -5,7 +5,8 @@
  *
  * 与既有 queryEditorResultHistory 预算的关系（重要）：
  * 仓库里已有 applyQueryEditorResultHistoryBudget（经 useQueryEditorResultHistoryBudget 挂载）
- * 在 effect 阶段按「条数 + 行数 + 字节」三维裁剪，条数维度已经是 20。本文件是同一语义的
+ * 在 effect 阶段按「条数 + 行数 + 字节」三维裁剪，条数维度与
+ * QUERY_EDITOR_RESULT_HISTORY_MAX_RESULTS 一致。本文件是同一语义的
  * **合并期同步守卫**：mergeResultSets 到 effect 之间存在一个渲染窗口，期间新结果集已经进入
  * state；同步裁剪让上界不依赖 effect 是否被触发，也避免「先进 state 再被 effect 裁掉」的
  * 一次多余渲染。

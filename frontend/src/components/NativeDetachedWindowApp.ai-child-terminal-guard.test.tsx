@@ -120,6 +120,15 @@ vi.mock('antd', () => ({
     <button {...props}>{icon}</button>
   ),
   ConfigProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  Modal: Object.assign(() => null, {
+    info: vi.fn(),
+    success: vi.fn(),
+    error: vi.fn(),
+    warning: vi.fn(),
+    confirm: vi.fn(),
+    destroyAll: vi.fn(),
+    useModal: vi.fn(),
+  }),
   Segmented: ({ value, onChange }: { value: string; onChange?: (value: string) => void }) => (
     <button data-component="segmented" type="button" onClick={() => onChange?.(value === 'table' ? 'raw' : 'table')}>
       {value}

@@ -77,20 +77,20 @@ describe('runtime capability detection', () => {
   });
 
   it('reads cpu cores and device memory from navigator without throwing', () => {
-    vi.spyOn(globalThis, 'navigator', 'get').mockReturnValue({
+    vi.stubGlobal('navigator', {
       hardwareConcurrency: 6,
       deviceMemory: 8,
-    } as unknown as Navigator);
+    });
 
     expect(readCpuCores()).toBe(6);
     expect(readDeviceMemoryMb()).toBe(8192);
   });
 
   it('returns 0 for missing or invalid navigator capability fields', () => {
-    vi.spyOn(globalThis, 'navigator', 'get').mockReturnValue({
+    vi.stubGlobal('navigator', {
       hardwareConcurrency: Number.NaN,
       deviceMemory: -1,
-    } as unknown as Navigator);
+    });
 
     expect(readCpuCores()).toBe(0);
     expect(readDeviceMemoryMb()).toBe(0);
