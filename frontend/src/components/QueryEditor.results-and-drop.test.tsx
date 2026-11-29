@@ -6,6 +6,7 @@ import { saveQueryEditorResultSession } from '../utils/queryEditorResultSessionC
 import QueryEditor, { shouldRefreshQueryEditorCompletionColumns } from './QueryEditor';
 import QueryEditorResultsPanel, { shouldActivateResultTabDetachPointer } from './QueryEditorResultsPanel';
 import QueryEditorToolbar from './QueryEditorToolbar';
+import { QUERY_EDITOR_RESULT_HISTORY_MAX_RESULTS } from './queryEditor/queryEditorResultHistory';
 import { storeState, backendApp, messageApi, dataGridState, editorState } from './queryEditorResultsAndDropTestState';
 import { create, notifyStoreSubscribers, textContent, findButton, findByClassName, createTab } from './queryEditorResultsAndDropTestHelpers';
 import { setUpQueryEditorResultsAndDropTest, tearDownQueryEditorResultsAndDropTest } from './queryEditorResultsAndDropTestHooks';
@@ -451,7 +452,7 @@ describe('QueryEditor external SQL save', () => {
 
   it('bounds restored result sessions before mounting their DataGrids', async () => {
     saveQueryEditorResultSession('tab-1', {
-      resultSets: Array.from({ length: 25 }, (_, index) => ({
+      resultSets: Array.from({ length: QUERY_EDITOR_RESULT_HISTORY_MAX_RESULTS + 5 }, (_, index) => ({
         key: `result-${index + 1}`,
         sql: `select ${index + 1}`,
         columns: ['value'],
@@ -469,10 +470,10 @@ describe('QueryEditor external SQL save', () => {
     });
 
     const panel = renderer.root.findByType(QueryEditorResultsPanel);
-    expect(panel.props.resultSets).toHaveLength(20);
+    expect(panel.props.resultSets).toHaveLength(QUERY_EDITOR_RESULT_HISTORY_MAX_RESULTS);
     expect(panel.props.resultSets.map((result: any) => result.key)).toContain('result-1');
     expect(panel.props.activeResultKey).toBe('result-1');
-    expect(messageApi.info).toHaveBeenCalledWith(expect.stringContaining('20'));
+    expect(messageApi.info).toHaveBeenCalledWith(expect.stringContaining('已释放'));
     renderer.unmount();
   });
 

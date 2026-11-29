@@ -44,4 +44,21 @@ describe('QueryToolbarButton', () => {
     });
     expect(onClick).toHaveBeenCalledTimes(1);
   });
+
+  it('runs the first activation when the timer starts at zero', () => {
+    const onClick = vi.fn();
+    const nowSpy = vi.spyOn(performance, 'now').mockReturnValue(0);
+    try {
+      let renderer: ReturnType<typeof create>;
+      act(() => {
+        renderer = create(<QueryToolbarButton onClick={onClick} />);
+      });
+      act(() => {
+        renderer!.root.findByType('button').props.onClick({ button: 0 });
+      });
+      expect(onClick).toHaveBeenCalledTimes(1);
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
 });
