@@ -1,0 +1,67 @@
+# Connection And SSH Tunnels
+
+## 职责与边界
+
+负责把保存的连接配置归一化成 RPC 请求、校验只读/生产保护、建立直连、代理、HTTP 隧道或 SSH 隧道，并把失败转换成可展示的连接结果。具体数据库协议由 `internal/db/*_impl.go` 执行；本层不实现驱动 SQL、结果渲染或凭据明文存储。
+
+## 真源
+
+- 连接配置与跨层 DTO：`internal/connection/types.go`、`frontend/src/typeDefs/connectionTypes.ts`
+- 表单归一化：`frontend/src/components/connectionModal/connectionModalBuildConfig.ts`
+- RPC 归一化：`frontend/src/utils/connectionRpcConfig.ts`
+- 建连与缓存：`internal/app/app_db_connect.go`、`internal/app/db_proxy.go`
+- SSH 会话、认证与本地转发：`internal/ssh/ssh.go`、`internal/ssh/ssh_exec_fallback.go`
+- MySQL SSH 自定义 network：`internal/db/mysql_impl_uri.go`
+
+## 运行时路径
+
+```text
+ConnectionModal
+  -> buildConnectionConfig
+  -> buildRpcConnectionConfig
+  -> App Connect / TestConnection
+  -> resolveDialConfigWithProxy
+  -> driver Connect
+  -> ssh.RegisterSSHNetwork / DialContextThroughSSH
+  -> SSH direct-tcpip
+      -> success: database protocol
+      -> Prohibited + ssh.execFallback=true: SSH exec channel + nc/ncat/busybox nc
+```
+
+SSH 隧道会按目标、用户、认证材料、known_hosts/指纹和运行时信任库派生稳定缓存键；同一目标的 `mysql.RegisterDialContext` network 名和 local forwarder 缓存键也包含 `execFallback`，避免不同回退策略错误复用同一个 driver 闭包或监听器。
+
+## 状态与不变量
+
+- SSH 服务器身份验证是必需项，未知或变化的 host key 必须走显式信任流程。
+- `useSSH=false` 时不得保留或发送可用的 SSH 密码草稿。
+- `ssh.execFallback` 默认关闭；只有用户显式开启后才允许在 `direct-tcpip` 被策略拒绝时使用 SSH exec 通道。
+- exec 回退只支持 `tcp/tcp4` 的安全主机名或 IPv4 字面量，主机不能以 `-` 开头，目标端口必须是 1-65535。
+- exec 回退命令只执行 `nc`、`ncat` 或 `busybox nc`，不得拼接用户可控的任意 shell 片段。
+- 建连失败冷却按最终 effective config 和通道后缀缓存；SSH/代理改写后的 key 不能丢后缀。
+- 数据库连接缓存与 SSH client/forwarder 缓存必须在 App 关闭或明确释放时回收。
+
+## 失败语义
+
+- SSH 认证、host key、known_hosts 或私钥错误直接失败，不进入数据库协议握手。
+- 服务器返回 `administratively prohibited` 且未开启 exec fallback 时，错误会提示用户可显式启用 SSH execution-channel fallback。
+- 开启 exec fallback 但远端没有 `nc/ncat/busybox nc`、命令退出或目标不可达时，保留 SSH 错误并附加 exec stderr 摘要。
+- 回退连接不支持 `SetDeadline`，与 `golang.org/x/crypto/ssh` 的 channel connection 语义一致。
+- 连接失败摘要不得包含密码、私钥、完整 DSN 或 token。
+
+## 验证
+
+```bash
+go test ./internal/ssh -run 'TestSSHExec|TestBuildSSHExec|TestSSHNetworkName' -count=1
+go test ./internal/app -run 'Test.*Connect' -count=1
+cd frontend
+npx vitest run src/components/connectionModal/connectionModalConfig.sshExecFallback.test.ts src/components/connectionModal/ConnectionModalNetworkSecuritySection.redis-ssh.test.tsx src/utils/connectionRpcConfig.test.ts
+npx tsc --noEmit
+```
+
+真实 SSH 服务器验证至少需要：禁止 `direct-tcpip`、允许 shell exec、存在 `nc/ncat/busybox nc`，再确认数据库协议能穿过回退通道。
+
+## 已知边界
+
+- exec fallback 不支持 IPv6 目标；避免不同 `nc` 实现的参数差异。
+- 是否允许 exec 回退属于服务器策略；GoNavi 不自动绕过，默认关闭并由用户显式开启。
+- 本次 Issue #1673 的外部服务器未提供可复用的测试凭据，因此以本地 SSH 服务端集成测试验证“拒绝转发但允许 exec”的完整链路。

@@ -49,6 +49,7 @@ type SSHConfig struct {
 	KnownHostsPath     string `json:"knownHostsPath,omitempty"`
 	HostKeyFingerprint string `json:"hostKeyFingerprint,omitempty"`
 	ConnectTimeout     int    `json:"connectTimeout,omitempty"`
+	ExecFallback       bool   `json:"execFallback,omitempty"`
 	runtime            *sshRuntime
 }
 

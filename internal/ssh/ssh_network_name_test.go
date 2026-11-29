@@ -18,8 +18,8 @@ func TestSSHNetworkNameIsDeterministicPerTarget(t *testing.T) {
 	config := connection.SSHConfig{Host: "jump.example.com", Port: 22, User: "ops", Password: "s3cret"}
 	key := newSSHClientCacheKey(config)
 
-	first := sshNetworkName(key)
-	second := sshNetworkName(newSSHClientCacheKey(config))
+	first := sshNetworkName(key, false)
+	second := sshNetworkName(newSSHClientCacheKey(config), false)
 	if first != second {
 		t.Fatalf("同一目标两次派生出不同 network 名：%s vs %s（会导致驱动全局 map 无界增长）", first, second)
 	}
@@ -39,11 +39,20 @@ func TestSSHNetworkNameDistinguishesTargets(t *testing.T) {
 		"不同 password": {Host: "jump.example.com", Port: 22, User: "ops", Password: "other"},
 	}
 
-	baseName := sshNetworkName(newSSHClientCacheKey(base))
+	baseName := sshNetworkName(newSSHClientCacheKey(base), false)
 	for label, cfg := range variants {
-		if got := sshNetworkName(newSSHClientCacheKey(cfg)); got == baseName {
+		if got := sshNetworkName(newSSHClientCacheKey(cfg), false); got == baseName {
 			t.Errorf("%s 却派生出与基准相同的 network 名 %s", label, got)
 		}
+	}
+}
+
+func TestSSHNetworkNameDistinguishesExecFallback(t *testing.T) {
+	config := connection.SSHConfig{Host: "jump.example.com", Port: 22, User: "ops", Password: "s3cret"}
+	key := newSSHClientCacheKey(config)
+
+	if sshNetworkName(key, false) == sshNetworkName(key, true) {
+		t.Fatal("exec fallback 开关必须派生不同 network 名，否则后注册的闭包不会生效")
 	}
 }
 
@@ -51,7 +60,7 @@ func TestSSHNetworkNameDistinguishesTargets(t *testing.T) {
 // 不能包含主机名、用户名或口令明文。
 func TestSSHNetworkNameDoesNotLeakSecrets(t *testing.T) {
 	config := connection.SSHConfig{Host: "jump.example.com", Port: 22, User: "ops", Password: "s3cretP@ss"}
-	name := sshNetworkName(newSSHClientCacheKey(config))
+	name := sshNetworkName(newSSHClientCacheKey(config), false)
 
 	for _, secret := range []string{"jump.example.com", "ops", "s3cretP@ss"} {
 		if strings.Contains(name, secret) {

@@ -2609,6 +2609,7 @@ export namespace connection {
 	    keyPath: string;
 	    knownHostsPath?: string;
 	    hostKeyFingerprint?: string;
+	    execFallback?: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new SSHConfig(source);
@@ -2623,6 +2624,7 @@ export namespace connection {
 	        this.keyPath = source["keyPath"];
 	        this.knownHostsPath = source["knownHostsPath"];
 	        this.hostKeyFingerprint = source["hostKeyFingerprint"];
+	        this.execFallback = source["execFallback"];
 	    }
 	}
 	export class ConnectionProtectionConfig {

@@ -513,6 +513,7 @@ export const buildConnectionConfig = async ({
         hostKeyFingerprint: String(
           mergedValues.sshHostKeyFingerprint || "",
         ).trim(),
+        execFallback: mergedValues.sshExecFallback === true,
       }
     : {
         host: "",
@@ -522,6 +523,7 @@ export const buildConnectionConfig = async ({
         keyPath: "",
         knownHostsPath: "",
         hostKeyFingerprint: "",
+        execFallback: false,
       };
   const effectiveUseHttpTunnel =
     !isFileDbType && type !== "pulsar" && !!mergedValues.useHttpTunnel;

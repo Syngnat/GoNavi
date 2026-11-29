@@ -189,4 +189,18 @@ describe('ConnectionModalNetworkSecuritySection redis SSH topology gating', () =
     expect(browseButtons).toHaveLength(1);
     expect(selectKnownHosts).not.toHaveBeenCalled();
   });
+  it('offers an explicit SSH exec fallback opt-in', async () => {
+    const renderer = await renderSection(
+      { useSSH: true, sshExecFallback: false },
+      { dbType: 'mysql', useSSH: true },
+    );
+
+    const text = findAllText(renderer);
+    expect(text).toContain(t('connection.modal.network.ssh.execFallback'));
+    expect(text).toContain(t('connection.modal.network.ssh.execFallbackHint'));
+    const formItem = renderer.root.findAll(
+      (node) => node.props?.['data-form-item'] === 'sshExecFallback',
+    )[0];
+    expect(formItem).toBeDefined();
+  });
 });
