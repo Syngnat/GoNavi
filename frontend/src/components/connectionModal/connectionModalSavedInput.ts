@@ -193,6 +193,7 @@ export const buildSavedConnectionInput = ({
           keyPath: "",
           knownHostsPath: "",
           hostKeyFingerprint: "",
+          execFallback: false,
         }),
         password: sshDraft.value,
       },

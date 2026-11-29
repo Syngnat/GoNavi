@@ -55,6 +55,21 @@ export interface SessionQueryResult {
   stale?: boolean;
 }
 
+export interface SessionBatchActionItemResult {
+  index: number;
+  success: boolean;
+  message?: string;
+}
+
+export interface SessionBatchActionResult {
+  total: number;
+  succeeded: number;
+  failed: number;
+  results: SessionBatchActionItemResult[];
+  stale?: boolean;
+  failureMessage?: string;
+}
+
 export const SESSION_ACTIONS: readonly SessionAction[] = [
   'cancelQuery',
   'terminateSession',
@@ -88,6 +103,28 @@ export const sessionStateTone = (state: string | undefined): SessionStateTone =>
     return 'active';
   }
   return 'neutral';
+};
+
+const IN_FLIGHT_SESSION_STATES = [
+  'runnable', 'pending', 'rollback', 'queued', 'planning',
+  'starting', 'finishing', 'wait', 'fastpath function call',
+] as const;
+
+/**
+ * Whether the session currently owns unfinished query work. This is separate
+ * from `sessionStateTone`: the tone also colors blocked and suspended states,
+ * while the running-only view must include those requests without including
+ * idle transactions or terminated sessions.
+ */
+export const isSessionExecuting = (state: string | undefined): boolean => {
+  const value = text(state).toLowerCase();
+  if (!value) return false;
+  if (value.includes('idle in transaction')) return false;
+  const tone = sessionStateTone(value);
+  if (tone === 'idle' || tone === 'danger') return false;
+  return tone === 'active'
+    || tone === 'busy'
+    || stateIncludes(value, IN_FLIGHT_SESSION_STATES);
 };
 
 const record = (value: unknown): Record<string, unknown> => (
@@ -228,6 +265,35 @@ export const availableSessionActions = (
   capability: SessionCapability,
   session: DatabaseSession,
 ): SessionAction[] => SESSION_ACTIONS.filter((action) => canRunSessionAction(capability, action, session));
+
+export const terminableSessions = (
+  capability: SessionCapability,
+  sessions: DatabaseSession[],
+): DatabaseSession[] => sessions.filter((session) => (
+  canRunSessionAction(capability, 'terminateSession', session)
+));
+
+export const normalizeSessionBatchActionResult = (
+  value: unknown,
+  requestedTotal: number,
+): SessionBatchActionResult => {
+  const source = record(value);
+  const rawResults = Array.isArray(source.results) ? source.results : [];
+  const results = rawResults.map((entry, fallbackIndex): SessionBatchActionItemResult => {
+    const item = record(entry);
+    return {
+      index: numberValue(item.index) ?? fallbackIndex,
+      success: booleanValue(item.success),
+      message: text(item.message) || undefined,
+    };
+  });
+  return {
+    total: Math.max(0, numberValue(source.total) ?? requestedTotal),
+    succeeded: Math.max(0, numberValue(source.succeeded) ?? 0),
+    failed: Math.max(0, numberValue(source.failed) ?? 0),
+    results,
+  };
+};
 
 export const buildSessionActionRequest = (
   capability: SessionCapability,

@@ -27,7 +27,11 @@ import type { DataGridDisplaySettings } from "../utils/dataGridDisplay";
 import type { SqlEditorTypographySettings } from "../utils/sqlEditorTypography";
 import type { TitlebarActionsPlacementSettings } from "../utils/titlebarActionsPlacement";
 import type { TabAppearanceStyle, TabCloseButtonPosition } from "../utils/tabAppearance";
-import type { TableOverviewCompactColumn } from "../utils/tableOverviewCompactColumns";
+import type {
+  TableOverviewCompactColumn,
+  TableOverviewCompactColumnWidths,
+} from "../utils/tableOverviewCompactColumns";
+import type { QueryResultTabRetention } from "../utils/queryResultTabRetention";
 import type {
   DetachedWorkbenchWindow,
   DetachedQueryResultWindow,
@@ -145,8 +149,10 @@ export type TableOverviewViewMode = "card" | "list" | "table";
 
 export interface QueryOptions {
   wordWrap: boolean;
+  resultTabRetention: QueryResultTabRetention;
   tableOverviewViewMode?: TableOverviewViewMode;
   tableOverviewCompactColumns?: TableOverviewCompactColumn[];
+  tableOverviewCompactColumnWidths?: TableOverviewCompactColumnWidths;
   showColumnComment: boolean;
   showSidebarTableComment?: boolean;
   sidebarTableMetadataFields?: SidebarTableMetadataField[];
@@ -361,6 +367,13 @@ export interface AppState {
   closeTabsToRight: (id: string) => void;
   closeTabsByConnection: (connectionId: string) => void;
   closeTabsByDatabase: (connectionId: string, dbName: string) => void;
+  /** 关闭已删除表的数据页签；查询页和设计页不会被连带关闭。 */
+  closeTabsByDroppedTables: (
+    connectionId: string,
+    dbName: string,
+    tableNames: string[],
+    schemaName?: string,
+  ) => void;
   /** 关闭智能体已不存在的会话工作台页签（传入当前仍存在的智能体列表）。 */
   closeStaleAgentAssetsTabs: (liveIntegrationIds: string[]) => void;
   moveTab: (sourceId: string, targetId: string) => void;

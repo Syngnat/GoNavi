@@ -1,10 +1,18 @@
-import { Tooltip, Select, Button, Checkbox, Alert } from 'antd';
+import { useState } from 'react';
+import { Tooltip, Select, Button, Checkbox, Alert, InputNumber } from 'antd';
 import { t } from '../../i18n';
 import { filterOptionByLabel } from './tableExportWorkbenchModel';
 import {
   createBatchTableExportModeOptions,
+  createTableExportFormatOptions,
   type BatchTableExportMode,
 } from './tableExportWorkbenchOptions';
+import {
+  DEFAULT_XLSX_ROWS_PER_SHEET,
+  MAX_XLSX_ROWS_PER_SHEET,
+  type DataExportFormat,
+} from '../DataExportDialog';
+import { TableExportBatchColumnsModal } from './TableExportBatchColumnsModal';
 import type { TableExportStateApi } from './hooks/useTableExportState';
 import type { TableExportBatchTableActionsApi } from './hooks/useTableExportBatchTableActions';
 
@@ -30,6 +38,14 @@ export interface TableExportBatchTablesFieldsProps {
   batchTableMode: TableExportStateApi['batchTableMode'];
   setBatchTableMode: TableExportStateApi['setBatchTableMode'];
   batchTableModeMeta: TableExportStateApi['batchTableModeMeta'];
+  format: TableExportStateApi['format'];
+  setFormat: TableExportStateApi['setFormat'];
+  supportsSqlFormat: boolean;
+  connectionConfig: TableExportStateApi['connectionConfig'];
+  batchTableColumnStates: TableExportStateApi['batchTableColumnStates'];
+  setBatchTableSelectedColumns: TableExportStateApi['setBatchTableSelectedColumns'];
+  xlsxMaxRowsPerSheet: TableExportStateApi['xlsxMaxRowsPerSheet'];
+  setXlsxMaxRowsPerSheet: TableExportStateApi['setXlsxMaxRowsPerSheet'];
   includeDropIfExists: TableExportStateApi['includeDropIfExists'];
   setIncludeDropIfExists: TableExportStateApi['setIncludeDropIfExists'];
 }
@@ -39,10 +55,19 @@ export const TableExportBatchTablesFields = ({
   setSelectedConnectionId, setSelectedDbName, setSelectedObjectNames, setAvailableObjects,
   setObjectLoadError, syncBatchWorkbenchTabContext, selectedDbName, loadingDatabases,
   availableDatabases, availableObjects, selectedObjectNames, loadingObjects, isBatchExportIntent,
-  batchTableMode, setBatchTableMode, batchTableModeMeta, includeDropIfExists,
-  setIncludeDropIfExists,
-}: TableExportBatchTablesFieldsProps) => (
-  <>
+  batchTableMode, setBatchTableMode, batchTableModeMeta, format, setFormat, supportsSqlFormat,
+  connectionConfig, batchTableColumnStates, setBatchTableSelectedColumns, xlsxMaxRowsPerSheet,
+  setXlsxMaxRowsPerSheet, includeDropIfExists, setIncludeDropIfExists,
+}: TableExportBatchTablesFieldsProps) => {
+  const dataFileFormat = format !== 'sql';
+  const [columnsModalOpen, setColumnsModalOpen] = useState(false);
+  const formatOptions = createTableExportFormatOptions(supportsSqlFormat).map((option) => ({
+    ...option,
+    disabled: option.value !== 'sql' && selectedObjectNames.length !== 1,
+  }));
+
+  return (
+    <>
     <div>
       <div style={{ marginBottom: 6, fontSize: 12, color: secondaryTextColor }}>{t('data_export.label.connection')}</div>
       <Tooltip title={connection?.name || undefined}>
@@ -149,46 +174,106 @@ export const TableExportBatchTablesFields = ({
     {isBatchExportIntent ? (
       <>
         <div>
-          <div style={{ marginBottom: 6, fontSize: 12, color: secondaryTextColor }}>{t('data_export.label.export_content')}</div>
-          <Select
-            style={{ width: '100%' }}
-            value={batchTableMode}
-            disabled={isConfigurationLocked}
-            options={createBatchTableExportModeOptions().map((item) => ({ value: item.value, label: item.label }))}
-            onChange={(next) => setBatchTableMode(next as BatchTableExportMode)}
-          />
-          <div style={{ marginTop: 6, fontSize: 12, color: secondaryTextColor }}>
-            {batchTableModeMeta.description}
-          </div>
-        </div>
-
-        {batchTableMode !== 'dataOnly' ? (
-          <div>
-            <Checkbox
-              checked={includeDropIfExists}
-              disabled={isConfigurationLocked}
-              onChange={(event) => setIncludeDropIfExists(event.target.checked)}
-            >
-              {t('data_export.sql_options.drop_if_exists.label')}
-            </Checkbox>
-            <Alert
-              type="warning"
-              showIcon
-              style={{ marginTop: 8 }}
-              message={t('data_export.sql_options.drop_if_exists.description')}
-            />
-          </div>
-        ) : null}
-
-        <div>
           <div style={{ marginBottom: 6, fontSize: 12, color: secondaryTextColor }}>{t('data_export.label.format')}</div>
           <Select
             style={{ width: '100%' }}
-            value="sql"
-            disabled
-            options={[{ value: 'sql', label: t('data_export.label.sql_file') }]}
+            value={format}
+            disabled={isConfigurationLocked}
+            options={formatOptions}
+            onChange={(next) => setFormat(next as DataExportFormat)}
           />
         </div>
+
+        {!dataFileFormat ? (
+          <>
+            <div>
+              <div style={{ marginBottom: 6, fontSize: 12, color: secondaryTextColor }}>{t('data_export.label.export_content')}</div>
+              <Select
+                style={{ width: '100%' }}
+                value={batchTableMode}
+                disabled={isConfigurationLocked}
+                options={createBatchTableExportModeOptions().map((item) => ({ value: item.value, label: item.label }))}
+                onChange={(next) => setBatchTableMode(next as BatchTableExportMode)}
+              />
+              <div style={{ marginTop: 6, fontSize: 12, color: secondaryTextColor }}>
+                {batchTableModeMeta.description}
+              </div>
+            </div>
+
+            {batchTableMode !== 'dataOnly' ? (
+              <div>
+                <Checkbox
+                  checked={includeDropIfExists}
+                  disabled={isConfigurationLocked}
+                  onChange={(event) => setIncludeDropIfExists(event.target.checked)}
+                >
+                  {t('data_export.sql_options.drop_if_exists.label')}
+                </Checkbox>
+                <Alert
+                  type="warning"
+                  showIcon
+                  style={{ marginTop: 8 }}
+                  message={t('data_export.sql_options.drop_if_exists.description')}
+                />
+              </div>
+            ) : null}
+          </>
+        ) : null}
+
+        {dataFileFormat || batchTableMode !== 'schema' ? (
+          <div>
+            <div style={{ marginBottom: 6, fontSize: 12, color: secondaryTextColor }}>{t('data_export.dialog.field.columns')}</div>
+            <Button
+              block
+              data-batch-columns-open="true"
+              disabled={selectedObjectNames.length === 0}
+              onClick={() => setColumnsModalOpen(true)}
+            >
+              {t('data_export.dialog.field.columns')}
+            </Button>
+            <div style={{ marginTop: 6, fontSize: 12, color: secondaryTextColor }}>
+              {t('data_export.dialog.field.columns_help')}
+            </div>
+          </div>
+        ) : null}
+
+        <TableExportBatchColumnsModal
+          open={columnsModalOpen && selectedObjectNames.length > 0 && (dataFileFormat || batchTableMode !== 'schema')}
+          selectedObjectNames={selectedObjectNames}
+          columnStates={batchTableColumnStates}
+          connectionConfig={connectionConfig}
+          selectedDbName={selectedDbName}
+          disabled={isConfigurationLocked}
+          onChange={setBatchTableSelectedColumns}
+          onClose={() => setColumnsModalOpen(false)}
+        />
+
+        {dataFileFormat && selectedObjectNames.length === 1 && format === 'xlsx' ? (
+          <div>
+            <div style={{ marginBottom: 6, fontSize: 12, color: secondaryTextColor }}>{t('data_export.label.xlsx_max_rows')}</div>
+            <InputNumber
+              min={1}
+              max={MAX_XLSX_ROWS_PER_SHEET}
+              step={100000}
+              value={xlsxMaxRowsPerSheet}
+              disabled={isConfigurationLocked}
+              style={{ width: '100%' }}
+              onChange={(value) => {
+                const next = Number(value);
+                setXlsxMaxRowsPerSheet(
+                  Number.isFinite(next) && next > 0
+                    ? Math.min(MAX_XLSX_ROWS_PER_SHEET, Math.trunc(next))
+                    : DEFAULT_XLSX_ROWS_PER_SHEET,
+                );
+              }}
+            />
+            <div style={{ marginTop: 6, fontSize: 12, color: secondaryTextColor }}>
+              {t('data_export.dialog.field.xlsx_max_rows_help', {
+                maxRows: MAX_XLSX_ROWS_PER_SHEET.toLocaleString(),
+              })}
+            </div>
+          </div>
+        ) : null}
       </>
     ) : (
       <Alert
@@ -197,5 +282,6 @@ export const TableExportBatchTablesFields = ({
         message={t('data_export.workbench.intent.batch_tables_delete_description')}
       />
     )}
-  </>
-);
+    </>
+  );
+};

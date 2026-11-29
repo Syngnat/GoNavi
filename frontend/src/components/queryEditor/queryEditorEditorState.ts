@@ -1,9 +1,15 @@
 import type { SqlLanguage } from 'sql-formatter';
 import type { TabData } from '../../types';
 import { resolveSqlDialect, isMysqlFamilyDialect } from '../../utils/sqlDialect';
-import { hasQueryTabDraft, getQueryTabDraft } from '../../utils/sqlFileTabDrafts';
 import { normalizeMetadataDialect } from './queryEditorCompletionMetadata';
 import { isElasticsearchFamilyType } from '../../utils/elasticsearchFamily';
+
+export {
+    DEFAULT_QUERY_TEMPLATE,
+    resolveNewQueryDefaultTemplate,
+    getTabQueryValue,
+    getInitialEditorQuery,
+} from '../../utils/queryTabInitialQuery';
 
 export const resolveQueryEditorConnectionTimeout = (config: Record<string, any>): number => {
     const rawTimeout = Number(config?.timeout);
@@ -60,37 +66,6 @@ export const resolveQueryEditorFormatterLanguage = (conn: any): SqlLanguage => {
     }
 };
 
-export const DEFAULT_QUERY_TEMPLATE = 'SELECT * FROM ';
-
-export const resolveNewQueryDefaultTemplate = (
-    template: string | null | undefined,
-): string => {
-    if (template === null || template === undefined) {
-        return DEFAULT_QUERY_TEMPLATE;
-    }
-    return String(template)
-        .replace(/\r\n/g, '\n')
-        .replace(/\r/g, '\n');
-};
-
-export const getTabQueryValue = (tab: TabData): string => (
-    typeof tab.query === 'string' ? tab.query : ''
-);
-
-export const getInitialEditorQuery = (
-    tab: TabData,
-    defaultQueryTemplate: string | null | undefined = DEFAULT_QUERY_TEMPLATE,
-): string => {
-    if (hasQueryTabDraft(tab.id)) {
-        return getQueryTabDraft(tab.id);
-    }
-    const tabQuery = getTabQueryValue(tab);
-    if (tabQuery || tab.filePath || tab.savedQueryId || tab.readOnly) {
-        return tabQuery;
-    }
-    return resolveNewQueryDefaultTemplate(defaultQueryTemplate);
-};
-
 export const resolveNextResultSetIndex = (sets: Array<{ key?: string }>): number => {
     const maxIndex = sets.reduce((max, item) => {
         const match = String(item?.key || '').match(/^result-(\d+)$/);
@@ -114,11 +89,15 @@ export const buildQueryEditorResultSetMergeKey = (result: {
     exportSql?: string;
     sourceStatementIndex?: number;
     statementResultIndex?: number;
+    resultType?: string;
+    summaryKind?: string;
 }): string => {
     const sqlKey = normalizeExecutedSqlKey(result.exportSql || result.sql || '');
     const sourceStatementIndex = Number(result.sourceStatementIndex ?? 1);
     const statementResultIndex = Number(result.statementResultIndex ?? 1);
-    return `${sqlKey}::${sourceStatementIndex}::${statementResultIndex}`;
+    const resultType = String(result.resultType || 'grid');
+    const summaryKind = String(result.summaryKind || '');
+    return `${resultType}::${summaryKind}::${sqlKey}::${sourceStatementIndex}::${statementResultIndex}`;
 };
 
 export const areSqlStatementListsEqual = (left: string[], right: string[]): boolean => (

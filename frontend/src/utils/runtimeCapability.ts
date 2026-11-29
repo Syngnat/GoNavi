@@ -37,14 +37,20 @@ export type RuntimeCapabilityOverrides = Partial<
 >;
 
 export function readCpuCores(): number {
-  const raw = (navigator as Navigator & { hardwareConcurrency?: number })?.hardwareConcurrency;
+  const nav = typeof navigator === 'undefined'
+    ? undefined
+    : navigator as Navigator & { hardwareConcurrency?: number };
+  const raw = nav?.hardwareConcurrency;
   const n = Number(raw);
   return Number.isFinite(n) && n > 0 ? Math.trunc(n) : 0;
 }
 
 export function readDeviceMemoryMb(): number {
   // deviceMemory 单位为 GB（Chrome/Edge 非标准 API）；undefined 归零表示未知。
-  const raw = (navigator as Navigator & { deviceMemory?: number })?.deviceMemory;
+  const nav = typeof navigator === 'undefined'
+    ? undefined
+    : navigator as Navigator & { deviceMemory?: number };
+  const raw = nav?.deviceMemory;
   const n = Number(raw);
   return Number.isFinite(n) && n > 0 ? Math.round(n * 1024) : 0;
 }

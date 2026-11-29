@@ -34,10 +34,7 @@ func executeManagedSQLTransactionStatementsWithObserver(
 	resolvedDBType := resolveDDLDBType(runConfig)
 	rowBudget := db.RowBudgetFromContext(ctx)
 	buildStatementExecutionFailedError := func(index int, err error) error {
-		return fmt.Errorf("%s", text("db.backend.error.multi_statement_execution_failed", map[string]any{
-			"index":  index,
-			"detail": err.Error(),
-		}))
+		return formatMultiStatementExecutionError(text, runConfig.Type, index, err)
 	}
 	buildTransactionQueryUnsupportedError := func() error {
 		return fmt.Errorf("%s", text("db.backend.error.transaction_query_unsupported", nil))
@@ -145,6 +142,21 @@ func executeManagedSQLTransactionStatementsWithObserver(
 					data, columns, err = sessionQueryTarget.QueryContext(ctx, stmt)
 				} else {
 					err = buildTransactionQueryUnsupportedError()
+				}
+			}
+			if err != nil && isReadStmt && len(stmtArgs) == 0 {
+				streamRows, streamColumns, recovered, streamErr := fallbackReadQueryToStreamOnOversize(
+					ctx, runConfig, stmt, rowBudget, err, session,
+				)
+				if recovered {
+					usedMultiResult = false
+					statementResults = nil
+					messages = nil
+					data = streamRows
+					columns = streamColumns
+					err = nil
+				} else if streamErr != nil {
+					err = streamErr
 				}
 			}
 			if err == nil {
@@ -290,9 +302,45 @@ func isSQLTransactionControlStatement(stmt string) bool {
 		return isBeginTransactionControlStatement(stmt, keywordEnd)
 	case "start":
 		return strings.Contains(strings.ToLower(stmt), "transaction")
+	case "set":
+		return isSQLTransactionSettingStatement(stmt, keywordEnd)
 	default:
 		return false
 	}
+}
+
+// isSQLTransactionSettingStatement blocks settings that can detach a
+// managed-transaction statement from GoNavi's explicit commit/rollback
+// lifecycle, especially MySQL's SET autocommit and SQL-standard SET
+// TRANSACTION variants.
+func isSQLTransactionSettingStatement(stmt string, keywordEnd int) bool {
+	rest := strings.ToLower(strings.TrimSpace(stmt[keywordEnd:]))
+	compact := strings.Map(func(char rune) rune {
+		switch char {
+		case ' ', '\t', '\r', '\n', '.', '`', '"', '\'':
+			return -1
+		default:
+			return char
+		}
+	}, rest)
+	for _, prefix := range []string{
+		"autocommit",
+		"@@autocommit",
+		"@@sessionautocommit",
+		"@@localautocommit",
+		"sessionautocommit",
+		"localautocommit",
+		"transaction",
+		"sessiontransaction",
+		"localtransaction",
+		"sessioncharacteristicsastransaction",
+		"localcharacteristicsastransaction",
+	} {
+		if strings.HasPrefix(compact, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 func isBeginTransactionControlStatement(stmt string, keywordEnd int) bool {

@@ -20,6 +20,23 @@ DEV_WORKFLOW = SCRIPT.parents[1] / ".github/workflows/dev-build.yml"
 PUBLISH_RELEASE_WORKFLOW = SCRIPT.parents[1] / ".github/workflows/publish-release.yml"
 
 
+def find_bash() -> str | None:
+    bash = shutil.which("bash")
+    if os.name != "nt":
+        return bash
+
+    candidates: list[Path] = []
+    git = shutil.which("git")
+    if git:
+        git_root = Path(git).resolve().parent.parent
+        candidates.extend((git_root / "bin/bash.exe", git_root / "usr/bin/bash.exe"))
+    candidates.append(Path("C:/Program Files/Git/bin/bash.exe"))
+    for candidate in candidates:
+        if candidate.is_file():
+            return str(candidate)
+    return None
+
+
 def sha256(value: bytes) -> str:
     return hashlib.sha256(value).hexdigest()
 
@@ -536,6 +553,56 @@ class PrepareVPSReleasePayloadTest(unittest.TestCase):
         self.assertIn("available_kib", source)
         self.assertIn("available_kib * 1024", source)
 
+    def test_publish_script_retries_interrupted_staging_upload(self) -> None:
+        source = PUBLISH_SCRIPT.read_text(encoding="utf-8")
+
+        self.assertIn('PUB_RSYNC_MAX_ATTEMPTS="${PUB_RSYNC_MAX_ATTEMPTS:-3}"', source)
+        self.assertIn('PUB_RSYNC_RETRY_DELAY_SECONDS="${PUB_RSYNC_RETRY_DELAY_SECONDS:-15}"', source)
+        self.assertIn("retry_with_backoff()", source)
+        self.assertIn("rsync -rlt --delete --partial", source)
+        self.assertIn(
+            'retry_with_backoff "${PUB_RSYNC_MAX_ATTEMPTS}" "${PUB_RSYNC_RETRY_DELAY_SECONDS}"',
+            source,
+        )
+
+    def test_publish_script_retry_helper_retries_until_success(self) -> None:
+        source = PUBLISH_SCRIPT.read_text(encoding="utf-8")
+        start = source.index("retry_with_backoff() {")
+        end = source.index("\n}\n", start) + len("\n}\n")
+        helper = source[start:end]
+        bash = find_bash()
+        if not bash:
+            self.skipTest("Bash is required for edge publication")
+
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            attempts_file = Path(temporary_directory) / "attempts"
+            script = f"""set -euo pipefail
+{helper}
+attempts_file="$ATTEMPTS_FILE"
+fake_upload() {{
+  count="$(cat "$attempts_file" 2>/dev/null || echo 0)"
+  count=$((count + 1))
+  printf '%s' "$count" > "$attempts_file"
+  [ "$count" -ge 3 ]
+}}
+retry_with_backoff 3 0 "fake upload" fake_upload
+"""
+            result = subprocess.run(
+                [bash, "-c", script],
+                check=False,
+                capture_output=True,
+                text=True,
+                env={
+                    **os.environ,
+                    "ATTEMPTS_FILE": attempts_file.as_posix(),
+                },
+            )
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(attempts_file.read_text(encoding="utf-8"), "3")
+            self.assertIn("retrying (1/3)", result.stderr)
+            self.assertIn("retrying (2/3)", result.stderr)
+
     def test_publish_script_requires_explicit_driver_mode_and_controlled_staging(self) -> None:
         source = PUBLISH_SCRIPT.read_text(encoding="utf-8")
 
@@ -562,10 +629,7 @@ class PrepareVPSReleasePayloadTest(unittest.TestCase):
         start = source.index("publish_prepared_edges() {")
         end = source.index("\npublish_prepared_edges\n", start)
         orchestration = source[start:end]
-        bash = shutil.which("bash")
-        if os.name == "nt":
-            git_bash = Path("C:/Program Files/Git/bin/bash.exe")
-            bash = str(git_bash) if git_bash.exists() else None
+        bash = find_bash()
         if not bash:
             self.skipTest("Bash is required for edge publication")
 

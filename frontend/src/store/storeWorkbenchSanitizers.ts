@@ -463,6 +463,10 @@ export const sanitizeQueryTabs = (value: unknown): TabData[] => {
           viewName: toTrimmedString(raw.viewName).slice(0, 256) || undefined,
           viewKind: asViewKind(raw.viewKind),
           objectType: asObjectType(raw.objectType),
+          viewEditPrefix:
+            toTrimmedString(raw.viewEditPrefix).slice(0, 8192) || undefined,
+          viewEditSuffix:
+            toTrimmedString(raw.viewEditSuffix).slice(0, 512) || undefined,
           sequenceName: toTrimmedString(raw.sequenceName).slice(0, 256) || undefined,
           packageName: toTrimmedString(raw.packageName).slice(0, 256) || undefined,
           triggerName: toTrimmedString(raw.triggerName).slice(0, 256) || undefined,
@@ -495,6 +499,10 @@ export const sanitizeQueryTabs = (value: unknown): TabData[] => {
       dbName: toTrimmedString(raw.dbName, persistedDraft?.dbName),
       schemaName: toTrimmedString(raw.schemaName).slice(0, 256) || undefined,
       query,
+      queryBaseline:
+        typeof raw.queryBaseline === "string"
+          ? raw.queryBaseline.slice(0, MAX_PERSISTED_QUERY_LENGTH)
+          : undefined,
       resultPanelVisible:
         typeof raw.resultPanelVisible === "boolean"
           ? raw.resultPanelVisible

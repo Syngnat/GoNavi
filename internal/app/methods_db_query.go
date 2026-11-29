@@ -136,7 +136,7 @@ func (a *App) dbQueryWithCancel(
 	)
 	lifecycle := a.beginQueryExecutionLifecycleWithConnectionAndContext(auditOptions.executionContext, queryID)
 	defer func() {
-		lifecycle.complete(result)
+		lifecycle.completeWithDuration(result, queryExecutionDuration)
 		cancel()
 		cleanupRunningQuery()
 	}()
@@ -156,6 +156,7 @@ func (a *App) dbQueryWithCancel(
 	isReadQuery := pluginQueryRequiresReadOnlyTransaction(auditOptions.source) || (auditOptions.source != "database_jobs" && isReadOnlySQLQuery(runConfig.Type, query))
 	tryQueryFirst := shouldTryQueryResultFirst(runConfig.Type, query)
 	legacyCancellationUnsupported := false
+	activeInst := dbInst
 
 	runReadQuery := func(inst db.Database) ([]map[string]interface{}, []string, error) {
 		startedAt := time.Now()
@@ -227,6 +228,7 @@ func (a *App) dbQueryWithCancel(
 			if a.invalidateCachedDatabase(runConfig, err) {
 				requestTrace.MarkRetry("cached connection refresh")
 				setRunningQueryCancellable(true)
+				lifecycle.markConnecting()
 				// 重建连接的开销同样归入取连接等待：它是这次查询真实付出的链路成本，
 				// 漏掉就会让「其余」一段凭空变大。
 				retryInst, retryWaitMs, retryErr := a.acquireQueryConnection(ctx, queryConnectionRequest{
@@ -239,6 +241,8 @@ func (a *App) dbQueryWithCancel(
 					logger.Error(retryErr, "DBQuery 重建连接失败：%s SQL片段=%q", formatConnSummary(runConfig), sqlSnippet(query))
 					return buildQueryConnectionFailure(retryErr, queryID, auditOptions.classifyConnectionErrors)
 				}
+				lifecycle.markExecuting()
+				activeInst = retryInst
 				data, columns, messages, err = runReadQueryWithMessages(retryInst)
 				if legacyCancellationUnsupported {
 					return a.buildCancellationUnsupportedExecutionResult(connection.QueryResult{
@@ -247,10 +251,26 @@ func (a *App) dbQueryWithCancel(
 				}
 			}
 		}
+		if err != nil && isReadQuery && !pluginQueryRequiresReadOnlyTransaction(auditOptions.source) {
+			startedAt := time.Now()
+			streamRows, streamColumns, recovered, streamErr := fallbackReadQueryToStreamOnOversize(
+				ctx, runConfig, query, nil, err, activeInst,
+			)
+			queryExecutionDuration += time.Since(startedAt)
+			if recovered {
+				data = streamRows
+				columns = streamColumns
+				messages = nil
+				err = nil
+			} else if streamErr != nil {
+				err = streamErr
+			}
+		}
 		if err == nil {
 			return connection.QueryResult{Success: true, Data: data, Fields: columns, Messages: messages, QueryID: queryID}
 		}
 		if isReadQuery {
+			err = a.localizeOptionalDriverAgentOversizeError(runConfig.Type, err)
 			logger.Error(err, "DBQuery 查询失败：%s SQL片段=%q", formatConnSummary(runConfig), sqlSnippet(query))
 			return buildQueryExecutionFailure(ctx, err, err.Error(), queryID)
 		}
@@ -258,6 +278,7 @@ func (a *App) dbQueryWithCancel(
 			a.invalidateCachedDatabase(runConfig, err)
 		}
 		err = classifyDispatchedWriteError(err)
+		err = a.localizeOptionalDriverAgentOversizeError(runConfig.Type, err)
 		logger.Error(err, "DBQuery 写入查询失败：%s SQL片段=%q", formatConnSummary(runConfig), sqlSnippet(query))
 		return buildWriteExecutionFailure(ctx, err, queryID)
 	}

@@ -93,7 +93,11 @@ import {
   unwrapPersistedAppState,
 } from "./storeConnectionSanitizers";
 import { isLegacyDefaultAppearance } from "./storeConnectionTagTree";
-import { sanitizeTableOverviewCompactColumns } from "../utils/tableOverviewCompactColumns";
+import {
+  sanitizeTableOverviewCompactColumnWidths,
+  sanitizeTableOverviewCompactColumns,
+} from "../utils/tableOverviewCompactColumns";
+import { sanitizeQueryResultTabRetention } from "../utils/queryResultTabRetention";
 
 type SqlLogSanitizeOptions = {
   limit: number;
@@ -281,6 +285,7 @@ export const sanitizeQueryOptions = (value: unknown): QueryOptions => {
       ? (value as Record<string, unknown>)
       : {};
   const wordWrap = raw.wordWrap === true;
+  const resultTabRetention = sanitizeQueryResultTabRetention(raw.resultTabRetention);
   const tableOverviewViewMode =
     raw.tableOverviewViewMode === "card" ||
     raw.tableOverviewViewMode === "list" ||
@@ -289,6 +294,9 @@ export const sanitizeQueryOptions = (value: unknown): QueryOptions => {
       : undefined;
   const tableOverviewCompactColumns = sanitizeTableOverviewCompactColumns(
     raw.tableOverviewCompactColumns,
+  );
+  const tableOverviewCompactColumnWidths = sanitizeTableOverviewCompactColumnWidths(
+    raw.tableOverviewCompactColumnWidths,
   );
   const showColumnComment =
     typeof raw.showColumnComment === "boolean" ? raw.showColumnComment : true;
@@ -327,8 +335,10 @@ export const sanitizeQueryOptions = (value: unknown): QueryOptions => {
   );
   return {
     wordWrap,
+    resultTabRetention,
     tableOverviewViewMode,
     tableOverviewCompactColumns,
+    tableOverviewCompactColumnWidths,
     showColumnComment,
     showSidebarTableComment: derivedShowSidebarTableComment,
     sidebarTableMetadataFields: orderedSidebarTableMetadataFields,

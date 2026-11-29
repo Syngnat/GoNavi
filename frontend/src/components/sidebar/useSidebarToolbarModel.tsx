@@ -1,10 +1,15 @@
 import { t } from '../../i18n';
-import React, { useCallback } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useSidebarWorkbenchLaunchers } from './useSidebarWorkbenchLaunchers';
 import { useSidebarMockDataLauncher } from './useSidebarMockDataLauncher';
 import { usePluginWindowTools } from './usePluginWindowTools';
 import type { TitleBarQuickAction } from '../TitleBarQuickActions';
-import { TitlebarConnectionToolsIcon, TitlebarGraphIcon, TitlebarSqlToolIcon } from '../titlebar/gonaviTitlebarIcons';
+import {
+  TitlebarConnectionToolsIcon,
+  TitlebarGraphIcon,
+  TitlebarSqlToolIcon,
+  TitlebarTableDdlIcon,
+} from '../titlebar/gonaviTitlebarIcons';
 import {
   CloudOutlined,
   TableOutlined,
@@ -25,6 +30,10 @@ import {
 import { buildTitlebarTrailingActions } from './titlebarTrailingActions';
 import { DRIVER_MANAGER_WORKBENCH_TAB_ID } from '../../utils/driverManagerTab';
 import { PLUGIN_MANAGER_WORKBENCH_TAB_ID } from '../../utils/pluginManagerTab';
+import {
+  buildScriptWorkbenchTab,
+  resolveScriptWorkbenchNodeConnectionId,
+} from '../../utils/scriptWorkbenchTab';
 import { useSidebarCommandSearchCopy } from './useSidebarCommandSearchCopy';
 import type { SidebarSearchPanelProps } from './SidebarSearchPanel';
 import type { V2CommandSearchItem } from '../sidebarV2Utils';
@@ -37,6 +46,11 @@ import type { SidebarContextMenusApi } from './useSidebarContextMenus';
 import type { SidebarSearchStateApi } from './useSidebarSearchState';
 import type { SidebarTreeDataApi } from './useSidebarTreeData';
 import type { SidebarProps } from '../Sidebar';
+import {
+  readTableDdlOpenOnClick,
+  subscribeTableDdlOpenOnClick,
+  writeTableDdlOpenOnClick,
+} from '../../utils/tableDdlOpenPreference';
 
 export interface UseSidebarToolbarModelInput {
   treeRef: SidebarTreeViewStateApi['treeRef'];
@@ -134,6 +148,9 @@ export const useSidebarToolbarModel = ({
   const v2ScrollToTopLabel = t('sidebar.action.scroll_to_top');
   const v2CommandSearchLabel = t('sidebar.command_search.label');
   const v2CommandSearchPlaceholder = t('sidebar.command_search.placeholder');
+  const [openTableDdlOnClick, setOpenTableDdlOnClick] = useState(readTableDdlOpenOnClick);
+
+  useEffect(() => subscribeTableDdlOpenOnClick(setOpenTableDdlOnClick), []);
 
   const scrollV2ExplorerToTop = () => {
     treeRef.current?.scrollTo?.({ index: 0, align: 'top' });
@@ -188,6 +205,22 @@ export const useSidebarToolbarModel = ({
     openDataImportWorkbench({ connectionId, dbName, tableName, mode });
   }, [activeContext?.connectionId, activeContext?.dbName, activeTabId, openDataImportWorkbench, tabs]);
   const handleOpenMockDataWorkbench = useSidebarMockDataLauncher({ selectedNodesRef, tabs, activeTabId, connections, addTab });
+  const handleOpenScriptWorkbench = useCallback(() => {
+    const node = selectedNodesRef.current[0];
+    const nodeConnectionId = resolveScriptWorkbenchNodeConnectionId(node, connections);
+    const connectionId = nodeConnectionId
+      || String(activeContext?.connectionId || activeTab?.connectionId || '').trim();
+    const dbName = String(
+      node?.type === 'database'
+        ? (node?.dataRef?.dbName || node?.title || '')
+        : node?.dataRef?.dbName || activeContext?.dbName || activeTab?.dbName || '',
+    ).trim();
+    addTab(buildScriptWorkbenchTab({
+      connectionId,
+      dbName,
+      title: t('script_workbench.title'),
+    }));
+  }, [activeContext?.connectionId, activeContext?.dbName, activeTab, addTab, connections, selectedNodesRef]);
 
   const {
     openSlowQueryWorkbench,
@@ -313,6 +346,12 @@ export const useSidebarToolbarModel = ({
           onClick: openSqlAuditWorkbench,
         },
         {
+          key: 'script-workbench',
+          label: t('sidebar.action.script_workbench'),
+          icon: <CodeOutlined aria-hidden="true" />,
+          onClick: handleOpenScriptWorkbench,
+        },
+        {
           key: 'dml-snapshot',
           label: t('dml_snapshot.workbench.title'),
           icon: <SafetyCertificateOutlined aria-hidden="true" />,
@@ -326,6 +365,14 @@ export const useSidebarToolbarModel = ({
         },
       ],
     },
+    ...(appearance.uiLayoutMode === 'navicat' ? [] : [{
+      key: 'table-ddl',
+      label: t('status_bar.action.table_ddl'),
+      shortLabel: 'DDL',
+      icon: <TitlebarTableDdlIcon />,
+      active: openTableDdlOnClick,
+      onClick: () => writeTableDdlOpenOnClick(!openTableDdlOnClick),
+    }]),
     ...pluginWindowTools,
     sessionWorkbenchAction,
     userManagementAction,

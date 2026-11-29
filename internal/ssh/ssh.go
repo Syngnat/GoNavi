@@ -35,6 +35,14 @@ func (d *ViaSSHDialer) Dial(ctx context.Context, addr string) (net.Conn, error) 
 }
 
 func dialContext(ctx context.Context, client *ssh.Client, network, addr string) (net.Conn, error) {
+	return dialSSHContext(ctx, client, network, addr, false)
+}
+
+func dialSSHContext(ctx context.Context, client *ssh.Client, network, addr string, execFallback bool) (net.Conn, error) {
+	return dialSSHContextWithRetirement(ctx, client, network, addr, execFallback, true)
+}
+
+func dialSSHContextWithRetirement(ctx context.Context, client *ssh.Client, network, addr string, execFallback bool, retireRejected bool) (net.Conn, error) {
 	type result struct {
 		conn net.Conn
 		err  error
@@ -42,8 +50,7 @@ func dialContext(ctx context.Context, client *ssh.Client, network, addr string) 
 
 	ch := make(chan result, 1)
 	go func() {
-		c, err := client.Dial(network, addr)
-		retireIfChannelRejected(client, err)
+		c, err := dialSSHOnce(ctx, client, network, addr, execFallback, retireRejected)
 		ch <- result{conn: c, err: err}
 	}()
 
@@ -59,6 +66,29 @@ func dialContext(ctx context.Context, client *ssh.Client, network, addr string) 
 	case r := <-ch:
 		return r.conn, r.err
 	}
+}
+
+func dialSSHOnce(ctx context.Context, client *ssh.Client, network, addr string, execFallback bool, retireRejected bool) (net.Conn, error) {
+	conn, err := client.Dial(network, addr)
+	if err == nil {
+		return conn, nil
+	}
+	if isChannelRejected(err) {
+		if execFallback {
+			fallbackConn, fallbackErr := dialSSHExecTunnel(ctx, client, network, addr)
+			if fallbackErr == nil {
+				logger.Infof("SSH TCP 转发被拒绝，已改用执行通道回退（nc）：目标=%s", addr)
+				return fallbackConn, nil
+			}
+			err = fmt.Errorf("%w; SSH execution-channel fallback failed: %v", err, fallbackErr)
+		} else if network == "tcp" || network == "tcp4" {
+			err = fmt.Errorf("%w; enable SSH execution-channel fallback (nc) if the server permits command execution", err)
+		}
+	}
+	if retireRejected {
+		retireIfChannelRejected(client, err)
+	}
+	return nil, err
 }
 
 func connectSSH(config connection.SSHConfig) (*ssh.Client, error) {
@@ -310,8 +340,8 @@ func resolveKnownHostsPath(configuredPath string) (path string, usingDefault boo
 //
 // 用 %q 做字段分隔以保证单射（host/user 里的引号会被转义），并只取短哈希，避免在
 // network 名与日志中泄露认证指纹明文。
-func sshNetworkName(key sshClientCacheKey) string {
-	sum := sha256.Sum256([]byte(fmt.Sprintf("%q %d %q %q", key.host, key.port, key.user, key.auth)))
+func sshNetworkName(key sshClientCacheKey, execFallback bool) string {
+	sum := sha256.Sum256([]byte(fmt.Sprintf("%q %d %q %q %t", key.host, key.port, key.user, key.auth, execFallback)))
 	return "ssh_" + hex.EncodeToString(sum[:8])
 }
 
@@ -325,7 +355,7 @@ func RegisterSSHNetwork(sshConfig connection.SSHConfig) (string, error) {
 	}
 	sshConfig.ReportProgress("tunnel_ready", "success")
 
-	netName := sshNetworkName(newSSHClientCacheKey(sshConfig))
+	netName := sshNetworkName(newSSHClientCacheKey(sshConfig), sshConfig.ExecFallback)
 	logger.Infof("注册 SSH 网络：%s（地址=%s:%d 用户=%s）", netName, sshConfig.Host, sshConfig.Port, sshConfig.User)
 
 	// 闭包在拨号时才取客户端，不捕获固定实例：GetOrCreateSSHClient 会探测存活并在断开后重建，
@@ -335,7 +365,7 @@ func RegisterSSHNetwork(sshConfig connection.SSHConfig) (string, error) {
 		if err != nil {
 			return nil, err
 		}
-		return dialContext(ctx, client, "tcp", addr)
+		return dialSSHContext(ctx, client, "tcp", addr, sshConfig.ExecFallback)
 	})
 
 	return netName, nil
@@ -348,7 +378,7 @@ func DialContextThroughSSH(ctx context.Context, config connection.SSHConfig, net
 		return nil, fmt.Errorf("failed to establish SSH connection: %w", err)
 	}
 
-	conn, err := dialContext(ctx, client, network, address)
+	conn, err := dialSSHContext(ctx, client, network, address, config.ExecFallback)
 	if err != nil {
 		return nil, fmt.Errorf("failed to connect to %s through SSH tunnel: %w", address, err)
 	}
@@ -376,9 +406,10 @@ type sshClientCacheKey struct {
 }
 
 type forwarderCacheKey struct {
-	ssh        sshClientCacheKey
-	remoteHost string
-	remotePort int
+	ssh          sshClientCacheKey
+	remoteHost   string
+	remotePort   int
+	execFallback bool
 }
 
 func sshAuthFingerprint(config connection.SSHConfig) string {
@@ -451,6 +482,7 @@ type LocalForwarder struct {
 	LocalAddr  string
 	RemoteAddr string
 	SSHClient  *ssh.Client
+	sshConfig  connection.SSHConfig
 	listener   net.Listener
 	closeChan  chan struct{}
 	closeOnce  sync.Once
@@ -495,6 +527,7 @@ func NewLocalForwarder(sshConfig connection.SSHConfig, remoteHost string, remote
 		LocalAddr:  localAddr,
 		RemoteAddr: remoteAddr,
 		SSHClient:  client,
+		sshConfig:  sshConfig,
 		listener:   listener,
 		closeChan:  make(chan struct{}),
 	}
@@ -532,7 +565,9 @@ func (f *LocalForwarder) handleConnection(localConn net.Conn) {
 	defer localConn.Close()
 
 	// Connect to remote through SSH with timeout
-	remoteConn, err := f.SSHClient.Dial("tcp", f.RemoteAddr)
+	dialCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	remoteConn, err := dialSSHContextWithRetirement(dialCtx, f.SSHClient, "tcp", f.RemoteAddr, f.sshConfig.ExecFallback, false)
+	cancel()
 	if err != nil {
 		f.recordRemoteDialFailure(err)
 		logger.Warnf("通过 SSH 连接到远程 %s 失败：%v", f.RemoteAddr, err)
@@ -634,9 +669,10 @@ func (f *LocalForwarder) IsClosed() bool {
 // closed and evicted only after the last lease is released.
 func AcquireLocalForwarder(sshConfig connection.SSHConfig, remoteHost string, remotePort int) (*LocalForwarder, error) {
 	key := forwarderCacheKey{
-		ssh:        newSSHClientCacheKey(sshConfig),
-		remoteHost: remoteHost,
-		remotePort: remotePort,
+		ssh:          newSSHClientCacheKey(sshConfig),
+		remoteHost:   remoteHost,
+		remotePort:   remotePort,
+		execFallback: sshConfig.ExecFallback,
 	}
 	logKey := fmt.Sprintf("%s:%d:%s->%s:%d",
 		sshConfig.Host, sshConfig.Port, sshConfig.User, remoteHost, remotePort)
@@ -686,6 +722,7 @@ func acquireForwarderLeaseLocked(key forwarderCacheKey, shared *LocalForwarder) 
 		LocalAddr:  shared.LocalAddr,
 		RemoteAddr: shared.RemoteAddr,
 		SSHClient:  shared.SSHClient,
+		sshConfig:  shared.sshConfig,
 		shared:     shared,
 		cacheKey:   key,
 	}

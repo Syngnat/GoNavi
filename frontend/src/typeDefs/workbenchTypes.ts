@@ -87,10 +87,18 @@ export interface TabData {
   title: string;
   type: WorkbenchTabType;
   connectionId: string;
+  /** Saved JavaScript identity and transient source used by the script workbench. */
+  scriptId?: string;
+  scriptFolderId?: string;
+  scriptVisibility?: "private" | "shared";
+  scriptDisplayName?: string;
+  scriptPreviewSource?: string;
   agentIntegrationId?: string; // 智能体集成 ID：agent-assets 页签定位唯一管理工作台
   dbName?: string;
   tableName?: string;
   query?: string;
+  // 创建页签时的初始 SQL，用于区分自动填充的模板和用户真正改过的内容。
+  queryBaseline?: string;
   resultPanelVisible?: boolean;
   // object-edit：修改已有对象的定义；object-create：侧栏「创建函数/存储过程/
   // 视图/事件」等入口打开的建对象脚本页，保存动作执行 DDL 而不是存成查询。
@@ -116,6 +124,9 @@ export interface TabData {
   triggerRollbackSql?: string; // Original trigger definition used after a failed replacement
   viewName?: string; // View name for view definition tabs
   viewKind?: "view" | "materialized";
+  // 编辑视图页签只展示查询主体，保存时用这两个字段补回完整 DDL。
+  viewEditPrefix?: string;
+  viewEditSuffix?: string;
   eventName?: string; // Event name for MySQL event definition tabs
   jobName?: string;
   jobLabel?: string;
@@ -144,6 +155,7 @@ export interface TabData {
   tableExportInitialDatabaseNames?: string[];
   tableExportInitialConnectionIds?: string[];
   tableExportContentMode?: TableExportContentMode;
+  tableExportInitialFormat?: string;
   tableExportIncludeDropIfExists?: boolean;
   tableExportLaunchKey?: string;
   tableExportRequestKey?: string;

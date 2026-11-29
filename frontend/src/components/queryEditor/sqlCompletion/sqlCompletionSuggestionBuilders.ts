@@ -51,17 +51,29 @@ export const createSqlCompletionSuggestionBuilders = ({
         comment?: string,
         filterPrefix = '',
         filterCandidates: readonly string[] = [label],
-    ) => ({
-        label: buildQueryEditorTableSuggestionLabel(
-            label,
-            // 右侧详情列里「对象类型」固定在最末端：注释在前、类型在后，
-            // 这样同一列的文本不会因为有没有注释而左右移动。
-            [normalizeCommentText(comment), detailPrefix].filter(Boolean).join(' - '),
-            useStructuredCompletionLabel,
-        ),
-        filterText: resolveQueryEditorCompletionFilterText(filterPrefix, filterCandidates)
-            || normalizeQueryEditorTableSuggestionText(label),
-    });
+    ) => {
+        const normalizedComment = normalizeCommentText(comment);
+        const normalizedFilterPrefix = String(filterPrefix || '').trim().toLowerCase();
+        const tableFilterText = resolveQueryEditorCompletionFilterText(filterPrefix, filterCandidates);
+        // Monaco only keeps a candidate when its filterText starts with the typed
+        // fragment. A full comment such as `企业商品基本信息` is hidden when the
+        // user typed the middle fragment `商品基本信息`, so expose the matched
+        // suffix while keeping the table-name filter as the first alternative.
+        const commentFilterText = normalizedFilterPrefix
+            ? resolveQueryEditorCompletionFilterText(normalizedFilterPrefix, [normalizedComment]) || ''
+            : '';
+        return {
+            label: buildQueryEditorTableSuggestionLabel(
+                label,
+                // 右侧详情列里「对象类型」固定在最末端：注释在前、类型在后，
+                // 这样同一列的文本不会因为有没有注释而左右移动。
+                [normalizedComment, detailPrefix].filter(Boolean).join(' - '),
+                useStructuredCompletionLabel,
+            ),
+            filterText: [tableFilterText, commentFilterText].filter(Boolean).join(' ')
+                || normalizeQueryEditorTableSuggestionText(label),
+        };
+    };
     const normalizeRoutineType = (routineType: string) => (
         String(routineType || '').trim().toUpperCase().includes('PROC') ? 'PROCEDURE' : 'FUNCTION'
     );

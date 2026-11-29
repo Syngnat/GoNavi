@@ -33,6 +33,7 @@ import { useQueryEditorSaveActions } from './queryEditor/hooks/useQueryEditorSav
 import { useQueryEditorToolbarMenus } from './queryEditor/hooks/useQueryEditorToolbarMenus';
 import { useQueryEditorKeyboardShortcuts } from './queryEditor/hooks/useQueryEditorKeyboardShortcuts';
 import { useQueryEditorResultTabs } from './queryEditor/hooks/useQueryEditorResultTabs';
+import { useQueryEditorResultViewState } from './queryEditor/useQueryEditorResultViewState';
 import { useLateBoundCallback } from '../hooks/useLateBoundCallback';
 import { QueryEditorEditorPane } from './queryEditor/QueryEditorEditorPane';
 import { QueryEditorResultsArea } from './queryEditor/QueryEditorResultsArea';
@@ -54,9 +55,8 @@ const QueryEditor: React.FC<QueryEditorProps> = ({ tab, isActive = true }) => {
       nativeRestoredResultRefs, loading, setLoading, queryEditorMetadataReloadTick,
       setQueryEditorMetadataReloadTick, queryEditorMetadataForceReloadRef, queryContextLockRunSeq,
       queryContextLockRunSeqRef, lockQueryContextForRun, unlockQueryContextForRun,
-      executionTimingActive, setExecutionTimingActive, executionAwaitingDriverRef,
-      executionElapsedText, showExecutionElapsed, executionElapsedLabel, executionSpeedIcon, beginQueryEditorRunClock,
-      finishQueryEditorSqlClock, executionError, setExecutionError, executionErrorRef,
+      executionRunToken, executionTimingActive, setExecutionTimingActive, completedExecutionElapsedMs,
+      beginQueryEditorRunClock, finishQueryEditorSqlClock, executionError, setExecutionError, executionErrorRef,
       currentQueryId, setCurrentQueryId, isSqlSnippetPickerOpen, setIsSqlSnippetPickerOpen,
       isDuckDBAttachPickerOpen, setIsDuckDBAttachPickerOpen, sqlSnippetPickerKeyword,
       setSqlSnippetPickerKeyword, runSeqRef, currentQueryIdRef, rpcLostWithoutResultRef,
@@ -157,6 +157,7 @@ const QueryEditor: React.FC<QueryEditorProps> = ({ tab, isActive = true }) => {
   );
   const {
       updateResultPanelVisibility, executionLifecycle, executionLifecycleRef, executionStatusText,
+      executionElapsedText, showExecutionElapsed, executionElapsedLabel, executionSpeedIcon,
       toggleResultPanelVisibility, handleOpenEditorFind, handleShowSqlExecutionLog,
       sqlEditorCommitMode, sqlEditorAutoCommitDelayMs, activatePendingSqlTransaction,
       appendPendingSqlTransactionExecution, sqlEditorAutoCommitRemainingSeconds,
@@ -165,11 +166,10 @@ const QueryEditor: React.FC<QueryEditorProps> = ({ tab, isActive = true }) => {
   } = useQueryEditorExecutionStatus({
       tab, isResultPanelVisibleRef, setIsResultPanelVisible, updateQueryTabDraft,
       rpcLostWithoutResultRef, setLoading, setExecutionTimingActive, setExecutionError,
-      setResultSets, currentQueryId, loading, isActive, executionAwaitingDriverRef,
-      executionTimingActive, editorRef, isResultPanelVisible, activeResultKey, setActiveResultKey,
-      sqlEditorTransactionOptions,
-      showSqlExecutionLog: queryOptions?.showSqlExecutionLog !== false,
-      setShowSqlExecutionLog,
+      setResultSets, currentQueryId, currentQueryIdRef, loading, isActive, isElasticsearchMode,
+      executionRunToken, executionTimingActive, completedExecutionElapsedMs, editorRef,
+      isResultPanelVisible, activeResultKey, setActiveResultKey, sqlEditorTransactionOptions,
+      showSqlExecutionLog: queryOptions?.showSqlExecutionLog !== false, setShowSqlExecutionLog,
   });
 
   const {
@@ -287,7 +287,7 @@ const QueryEditor: React.FC<QueryEditorProps> = ({ tab, isActive = true }) => {
   } = useQueryEditorObjectEditTabs({ tab, connectionsRef, addTab });
 
   const { handleEditorBeforeMount, handleEditorDidMount } = useQueryEditorMonacoMount({
-      tab, isActive, editorRef, monacoRef, restoredResultSessionRef, lastEditorCursorPositionRef,
+      tab, isActive, editorRef, editorStageRef, editorShellRef, monacoRef, restoredResultSessionRef, lastEditorCursorPositionRef,
       queryEditorMonacoLanguage, isObjectEditQueryTab, wordWrapEnabled, isElasticsearchMode,
       aiInlineGhostVisibleContextKeyRef, aiInlineGhostTimerRef, aiInlineGhostDecorationIdsRef,
       aiInlineGhostRequestSeqRef, aiInlineGhostRef, aiInlineGhostOverlayRef, connectionsRef,
@@ -336,7 +336,8 @@ const QueryEditor: React.FC<QueryEditorProps> = ({ tab, isActive = true }) => {
   const {
       splitSQLStatements, normalizeExecutableStatementList, containsOraclePlsqlDefinition,
       normalizeOracleSqlPlusSlashTerminators, getSelectedSQL, mergeResultSets,
-      clearUnpinnedResultSets, isAffectedRowsResultSetData, hasConcreteQueryResultSetData,
+      prepareResultSetsForNewResult,
+      isAffectedRowsResultSetData, hasConcreteQueryResultSetData,
       activateExecutedResult, getExecutableSQL, captureEditorCursorPosition,
       buildSqlExecutionConnectionConfig, executeSqlEditorMultiQuery,
   } = useQueryEditorResultSetModel({
@@ -375,14 +376,15 @@ const QueryEditor: React.FC<QueryEditorProps> = ({ tab, isActive = true }) => {
       setLoading, setExecutionError, setQueryId, setExecutionTimingActive,
       finishQueryEditorSqlClock, updateResultPanelVisibility, mergeResultSets, resultSetsRef,
       setResultSets, activateExecutedResult, currentConnectionIdRef, visibleDbsRef, setDbList,
-      currentDbRef, handleDatabaseChange,
+      currentDbRef, handleDatabaseChange, queryOptions,
   });
 
   const {
       handleRun, runAfterQueryContextReady, handleRunSelectedShortcut, handleCancel,
   } = useQueryEditorRun({
       tab, isActive, isElasticsearchMode, handleElasticsearchRun, canSelectQuerySchema,
-      schemaLoading, getCurrentQuery, getSelectedSQL, getExecutableSQL, clearUnpinnedResultSets,
+      schemaLoading, getCurrentQuery, getSelectedSQL, getExecutableSQL,
+      prepareResultSetsForNewResult,
       currentConnection, currentDbRef, currentSchemaRef, visibleDbsRef, pendingSqlTransactionRef,
       activatePendingSqlTransaction, appendPendingSqlTransactionExecution,
       queryContextLockRunSeqRef, switchQueryContext, currentConnectionIdRef, schemaContextKeyRef,
@@ -443,7 +445,8 @@ const QueryEditor: React.FC<QueryEditorProps> = ({ tab, isActive = true }) => {
       tab, getCurrentQuery, lastLocalQueryRef, savedQueries, currentConnectionId, currentDb,
       runQueuedSaveOperation, saveQuery, queryEditorMountedRef, currentConnectionIdRef,
       currentDbRef, addTab, setQuery, currentSavedQuery, setSaveModalMode, saveForm,
-      setIsSaveModalOpen, executeObjectCreateDefinition: () => handleRun('all'),
+      setIsSaveModalOpen,
+      executeObjectDefinition: () => handleRun('all', { objectDefinition: true }),
   });
 
   const { elasticsearchTemplateMenuItems, saveMoreMenuItems, analysisMenuItems } = useQueryEditorToolbarMenus({
@@ -480,6 +483,12 @@ const QueryEditor: React.FC<QueryEditorProps> = ({ tab, isActive = true }) => {
       activeShortcutPlatform, diagnoseExecutionErrorShortcutBinding,
       handleDiagnoseExecutionErrorWithAI, executionError, darkMode, pendingSqlTransaction,
       sqlEditorAutoCommitRemainingSeconds, handleFinishPendingSqlTransaction,
+  });
+  const updateResultViewState = useQueryEditorResultViewState({
+      tabId: tab.id,
+      resultSets,
+      resultSetsRef,
+      setResultSets,
   });
   return (
     <div ref={queryEditorRootRef} className="gn-v2-query-editor" style={{ flex: '1 1 auto', minHeight: 0, display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
@@ -535,6 +544,7 @@ const QueryEditor: React.FC<QueryEditorProps> = ({ tab, isActive = true }) => {
         executionLifecycle={executionLifecycle} executionError={executionError}
         sqlLogCount={sqlLogCount} darkMode={darkMode} currentDb={currentDb}
         currentConnectionId={currentConnectionId} queryOptions={queryOptions}
+        onResultViewStateChange={updateResultViewState}
         resultDataPreviewRequest={resultDataPreviewRequest}
         elasticsearchViewModes={elasticsearchViewModes}
         handleElasticsearchViewModeChange={handleElasticsearchViewModeChange}

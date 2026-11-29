@@ -1,11 +1,14 @@
-import { dispatchSidebarTableMutationRefresh } from '../../../utils/sidebarDatabaseRefresh';
+import {
+  dispatchSidebarTableMutationRefresh,
+  dispatchTableTabsDropped,
+} from '../../../utils/sidebarDatabaseRefresh';
 import { resolveSqlDialect } from '../../../utils/sqlDialect';
 import React, { useCallback, useMemo } from 'react';
 import { message, Input } from 'antd';
 import {
   buildBatchTableExportWorkbenchTab,
-  buildTableExportTab,
 } from '../../../utils/tableExportTab';
+import { DEFAULT_DATA_EXPORT_FORMAT } from '../../DataExportDialog';
 import { t } from '../../../i18n';
 import { showCountdownDangerConfirm } from '../../common/countdownDangerConfirm';
 import { confirmProductionMutation } from '../../../utils/productionRiskConfirm';
@@ -25,8 +28,18 @@ import {
 } from '../tableOverviewModel';
 import { noAutoCapInputProps } from '../../../utils/inputAutoCap';
 import { useStore } from '../../../store';
-import { type V2TableContextMenuActionKey, V2TableContextMenuView } from '../../V2TableContextMenu';
+import {
+  type V2MultiTableContextMenuActionKey,
+  type V2TableContextMenuActionKey,
+  V2MultiTableContextMenuView,
+  V2TableContextMenuView,
+} from '../../V2TableContextMenu';
 import { buildMockDataWorkbenchTab, canGenerateMockData } from '../../../utils/mockDataTab';
+import {
+  runSidebarMultiTableClear,
+  runSidebarMultiTableDrop,
+  runSidebarMultiTableTruncate,
+} from '../../sidebar/sidebarMultiTableActions';
 import type { TableOverviewStateApi } from './useTableOverviewState';
 import type { TableOverviewProps } from '../../TableOverview';
 
@@ -84,19 +97,17 @@ export const useTableOverviewTableActions = ({
       }));
   }, [addTab, tab.connectionId, tab.dbName]);
 
-  const openExportDialog = useCallback(async (tableName: string, totalRows?: number) => {
-      addTab(buildTableExportTab({
+  const openExportDialog = useCallback(async (tableName: string) => {
+      addTab(buildBatchTableExportWorkbenchTab({
           connectionId: tab.connectionId,
           dbName: tab.dbName,
-          tableName,
-          schemaName: schemaName || undefined,
-          title: t('file.backend.dialog.export_table', { table: tableName }),
-          objectType: 'table',
-          rowCountByScope: Number.isFinite(Number(totalRows)) && Number(totalRows) > 0
-              ? { all: Math.trunc(Number(totalRows)) }
-              : undefined,
+          initialObjectNames: [tableName],
+          initialFormat: DEFAULT_DATA_EXPORT_FORMAT,
+          contentMode: 'dataOnly',
+          launchKey: `table-overview-export-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+          title: t('sidebar.action.batch_tables'),
       }));
-  }, [addTab, schemaName, tab.connectionId, tab.dbName]);
+  }, [addTab, tab.connectionId, tab.dbName]);
 
   const handleCopyTableAsInsert = useCallback(async (tableName: string) => {
       await openTableSQLExportWorkbench(tableName, 'dataOnly');
@@ -121,6 +132,12 @@ export const useTableOverviewTableActions = ({
               if (res.success) {
                   dispatchSidebarTableMutationRefresh({ connectionId: connection!.id, dbName: tab.dbName, schemaName },
                     [tableName], resolveSqlDialect(config.type, config.driver, config), 'drop');
+                  dispatchTableTabsDropped({
+                      connectionId: connection!.id,
+                      dbName: tab.dbName,
+                      schemaName,
+                      tableNames: [tableName],
+                  });
                   await loadData();
                   message.success(t('table_overview.message.delete_table_success'));
               } else {
@@ -253,7 +270,7 @@ export const useTableOverviewTableActions = ({
       const quotedTable = safeTable.includes('`') ? safeTable : safeTable.split('.').map(part => `\`${part.replace(/`/g, '``')}\``).join('.');
       addTab({
           id: `query-create-starrocks-rollup-${Date.now()}`,
-          title: t('sidebar.v2_table_menu.new_rollup', { keyword: 'Rollup' }),
+          title: t('sidebar.v2_table_menu.new_rollup'),
           type: 'query',
           connectionId: connection.id,
           dbName: tab.dbName,
@@ -439,7 +456,7 @@ export const useTableOverviewTableActions = ({
               void loadData();
               return;
           case 'export-data':
-              void openExportDialog(tableName, tables.find((item) => item.name === tableName)?.rows);
+              void openExportDialog(tableName);
               return;
           case 'mock-data':
               addTab(buildMockDataWorkbenchTab({ connectionId: tab.connectionId, dbName: tab.dbName, tableName, schemaName }));
@@ -488,28 +505,133 @@ export const useTableOverviewTableActions = ({
       toggleOverviewTablePinned,
   ]);
 
-  const renderV2OverviewTableContextMenu = useCallback((table: TableStatRow) => (
-      <V2TableContextMenuView
-          tableName={table.name}
-          shortcutPlatform={activeShortcutPlatform}
-          stats={{
-              rowCount: table.rows,
-              dataLength: table.dataSize,
-              indexLength: table.indexSize,
-              engine: table.engine,
-          }}
-          isPinned={isOverviewTablePinned(pinnedSidebarTables, connection?.id, tab.dbName, schemaName, table.name)}
-          supportsTruncate={allowTruncate}
-          supportsClear={allowClear}
-          supportsCopyTable={supportsCopyTable}
-          supportsStarRocksRollup={metadataDialect === 'starrocks'}
-          supportsMockData={canGenerateMockData(connection)}
-          onAction={(action) => {
-              setV2ContextMenu(null);
-              handleV2TableContextMenuAction(table, action);
-          }}
-      />
-  ), [activeShortcutPlatform, allowClear, allowTruncate, connection, handleV2TableContextMenuAction, metadataDialect, pinnedSidebarTables, schemaName, supportsCopyTable, tab.dbName]);
+  const handleV2OverviewMultiTableContextMenuAction = useCallback((
+      tableNames: string[],
+      action: V2MultiTableContextMenuActionKey,
+  ) => {
+      if (!connection?.config) return;
+      const names = Array.from(new Set(
+          tableNames.map((name) => String(name || '').trim()).filter(Boolean),
+      ));
+      if (names.length === 0) return;
+      const dataRef = {
+          ...connection,
+          id: tab.connectionId,
+          dbName: tab.dbName || '',
+          schemaName,
+      };
+      const nodes = names.map((tableName) => ({
+          type: 'table',
+          title: tableName,
+          dataRef: { ...dataRef, tableName },
+      }));
+      const deps = {
+          buildRuntimeConfig: (connRef: any, overrideDatabase?: string) => buildRpcConnectionConfig(
+              connRef.config,
+              {
+                  id: connRef.id,
+                  database: overrideDatabase || connRef.dbName,
+              },
+          ),
+          loadTables: async (
+              _node: any,
+              options?: { droppedTables?: string[] },
+          ) => {
+              const refreshNames = action === 'drop-table'
+                  ? (Array.isArray(options?.droppedTables) ? options.droppedTables : [])
+                  : names;
+              if (refreshNames.length > 0) {
+                  dispatchSidebarTableMutationRefresh(
+                      {
+                          connectionId: connection.id,
+                          dbName: tab.dbName || '',
+                          schemaName,
+                      },
+                      refreshNames,
+                      resolveSqlDialect(
+                          connection.config.type,
+                          connection.config.driver,
+                          connection.config,
+                      ),
+                      action === 'drop-table' ? 'drop' : 'clear',
+                  );
+              }
+              await loadData();
+          },
+          getDatabaseNodeRef: () => null,
+      };
+      if (action === 'truncate-table') {
+          void runSidebarMultiTableTruncate(deps, nodes);
+      } else if (action === 'clear-table') {
+          void runSidebarMultiTableClear(deps, nodes);
+      } else if (action === 'drop-table') {
+          void runSidebarMultiTableDrop(deps, nodes);
+      }
+  }, [connection, loadData, schemaName, tab.connectionId, tab.dbName]);
+
+  const renderV2OverviewTableContextMenu = useCallback((
+      table: TableStatRow,
+      selectedTableNames: string[] = [],
+  ) => {
+      const selectedNames = Array.from(new Set(
+          selectedTableNames.map((name) => String(name || '').trim()).filter(Boolean),
+      ));
+      const multiTableNames = selectedNames.length > 1 && selectedNames.includes(table.name)
+          ? selectedNames
+          : [];
+      if (multiTableNames.length > 0) {
+          return (
+              <V2MultiTableContextMenuView
+                  tableNames={multiTableNames}
+                  supportsOpenData={false}
+                  supportsCopyTableName={false}
+                  supportsRename={false}
+                  supportsTruncate={allowTruncate}
+                  supportsClear={allowClear}
+                  supportsBatchTables={false}
+                  onAction={(action) => {
+                      setV2ContextMenu(null);
+                      handleV2OverviewMultiTableContextMenuAction(multiTableNames, action);
+                  }}
+              />
+          );
+      }
+      return (
+          <V2TableContextMenuView
+              tableName={table.name}
+              shortcutPlatform={activeShortcutPlatform}
+              stats={{
+                  rowCount: table.rows,
+                  dataLength: table.dataSize,
+                  indexLength: table.indexSize,
+                  engine: table.engine,
+              }}
+              isPinned={isOverviewTablePinned(pinnedSidebarTables, connection?.id, tab.dbName, schemaName, table.name)}
+              supportsTruncate={allowTruncate}
+              supportsClear={allowClear}
+              supportsCopyTable={supportsCopyTable}
+              supportsStarRocksRollup={metadataDialect === 'starrocks'}
+              supportsMockData={canGenerateMockData(connection)}
+              onAction={(action) => {
+                  setV2ContextMenu(null);
+                  handleV2TableContextMenuAction(table, action);
+              }}
+          />
+      );
+  }, [
+      activeShortcutPlatform,
+      allowClear,
+      allowTruncate,
+      connection,
+      handleV2OverviewMultiTableContextMenuAction,
+      handleV2TableContextMenuAction,
+      metadataDialect,
+      pinnedSidebarTables,
+      schemaName,
+      setV2ContextMenu,
+      supportsCopyTable,
+      tab.dbName,
+  ]);
   return {
     textPrimary, textSecondary, textMuted, accentColor, containerBg, toggleSort, sortMenuItems,
     hasKnownTableSize, getCombinedTableSize, maxCombinedSize, renderToolbarSummary,

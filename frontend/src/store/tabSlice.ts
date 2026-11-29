@@ -16,8 +16,42 @@ import {
   pinSettingsCenterTabFirst,
   SETTINGS_CENTER_WORKBENCH_TAB_ID,
 } from "../utils/settingsCenterTab";
+import { isElasticsearchFamilyType } from "../utils/elasticsearchFamily";
+import {
+  getInitialEditorQuery,
+  resolveNewQueryDefaultTemplate,
+} from "../utils/queryTabInitialQuery";
 import type { AppState } from "./storeStateTypes";
 import type { StoreGet, StoreSet } from "./storeSliceTypes";
+import { resolveDroppedTableTabIds } from "./droppedTableTabMatching";
+
+const withQueryBaseline = (
+  tab: TabData,
+  state: Pick<AppState, "appearance" | "connections">,
+): TabData => {
+  if (
+    tab.type !== "query"
+    || typeof tab.queryBaseline === "string"
+  ) {
+    return tab;
+  }
+  const connectionConfig = state.connections.find(
+    (connection) => connection.id === tab.connectionId,
+  )?.config;
+  const isElasticsearch = Boolean(connectionConfig) && (
+    isElasticsearchFamilyType(connectionConfig?.type)
+    || isElasticsearchFamilyType(connectionConfig?.driver)
+  );
+  return {
+    ...tab,
+    queryBaseline: getInitialEditorQuery(
+      tab,
+      isElasticsearch
+        ? ""
+        : resolveNewQueryDefaultTemplate(state.appearance.newQuerySqlTemplate),
+    ),
+  };
+};
 
 export type TabSliceState = Pick<AppState, 
   | 'addTab'
@@ -28,6 +62,7 @@ export type TabSliceState = Pick<AppState,
   | 'closeTabsToRight'
   | 'closeTabsByConnection'
   | 'closeTabsByDatabase'
+  | 'closeTabsByDroppedTables'
   | 'closeStaleAgentAssetsTabs'
   | 'moveTab'
   | 'closeAllTabs'
@@ -131,14 +166,15 @@ export const createTabSlice = (set: StoreSet, _get: StoreGet): TabSliceState => 
           };
         }
       }
-      const nextTabs = pinSettingsCenterTabFirst([...state.tabs, incomingTab]);
+      const createdTab = withQueryBaseline(incomingTab, state);
+      const nextTabs = pinSettingsCenterTabFirst([...state.tabs, createdTab]);
       return {
         tabs: nextTabs,
         ...recentWorkbenchEntries,
-        activeTabId: incomingTab.id,
+        activeTabId: createdTab.id,
         activeContext: resolveActiveContextForTabId(
           nextTabs,
-          incomingTab.id,
+          createdTab.id,
           state.activeContext,
         ),
       };
@@ -486,6 +522,43 @@ export const createTabSlice = (set: StoreSet, _get: StoreGet): TabSliceState => 
           newTabs,
           nextActiveTabId,
           nextFallbackContext,
+        ),
+        detachedWorkbenchWindows: state.detachedWorkbenchWindows.filter(
+          (windowState) => keptIds.has(windowState.tabId),
+        ),
+        detachedQueryResultWindows: state.detachedQueryResultWindows.filter(
+          (windowState) => keptIds.has(windowState.sourceQueryTabId),
+        ),
+      };
+    }),
+
+  closeTabsByDroppedTables: (connectionId, dbName, tableNames, schemaName) =>
+    set((state) => {
+      const closedTabIds = new Set(resolveDroppedTableTabIds(state.tabs, {
+        connectionId,
+        dbName,
+        tableNames,
+        schemaName,
+      }));
+      if (closedTabIds.size === 0) return state;
+
+      const newTabs = state.tabs.filter((tab) => !closedTabIds.has(tab.id));
+      const activeStillExists = state.activeTabId
+        ? newTabs.some((tab) => tab.id === state.activeTabId)
+        : false;
+      const nextActiveTabId = activeStillExists
+        ? state.activeTabId
+        : newTabs.length > 0
+          ? newTabs[newTabs.length - 1].id
+          : null;
+      const keptIds = new Set(newTabs.map((tab) => tab.id));
+      return {
+        tabs: newTabs,
+        activeTabId: nextActiveTabId,
+        activeContext: resolveActiveContextForTabId(
+          newTabs,
+          nextActiveTabId,
+          state.activeContext,
         ),
         detachedWorkbenchWindows: state.detachedWorkbenchWindows.filter(
           (windowState) => keptIds.has(windowState.tabId),

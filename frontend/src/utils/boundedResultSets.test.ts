@@ -18,7 +18,7 @@ const buildSets = (
 
 describe('capResultSets', () => {
   it('超过上限时从队首淘汰最旧的结果集', () => {
-    const sets = buildSets(25);
+    const sets = buildSets(MAX_RESULT_SETS_PER_EDITOR + 5);
 
     const { items, evicted } = capResultSets(sets);
 
@@ -28,7 +28,7 @@ describe('capResultSets', () => {
     ]);
     // 保留顺序即加入顺序，最新的一定在尾部
     expect(items.map((item) => item.key)).toEqual(
-      Array.from({ length: 20 }, (_, index) => `result-${index + 6}`),
+      Array.from({ length: MAX_RESULT_SETS_PER_EDITOR }, (_, index) => `result-${index + 6}`),
     );
   });
 
