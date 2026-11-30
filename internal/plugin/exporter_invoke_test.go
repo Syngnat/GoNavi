@@ -102,7 +102,17 @@ func TestExporterCallerCancelAndPendingWatchdog(t *testing.T) {
 		if _, err := manager.InvokeExporterGeneration(ctx, status.Manifest.ID, status.Generation, "ndjson", status.Digest, exporterArguments("ndjson")); !errors.Is(err, context.DeadlineExceeded) {
 			t.Fatal(err)
 		}
-		waitState(t, manager, status.Manifest.ID, StateFaulted)
+		// The supervisor can restart a faulted instance before the 10ms poll
+		// observes the transient StateFaulted. A generation bump is durable
+		// evidence that the pending watchdog failed the process.
+		waitFor(t, "watchdog faulted or restarted", func() bool {
+			for _, current := range manager.List() {
+				if current.Manifest.ID == status.Manifest.ID {
+					return current.State == StateFaulted || current.Generation > status.Generation
+				}
+			}
+			return false
+		})
 	})
 }
 
