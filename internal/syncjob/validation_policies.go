@@ -43,7 +43,9 @@ func validateDefinitionMappings(definition JobDefinition) error {
 			return fmt.Errorf("table mapping %s requires stable keyColumns for CDC", mapping.SourceTable)
 		}
 	}
-	if enabledMappings == 0 {
+	// 对比是整库行为：空映射在执行期按源库全部表展开；显式映射仍须至少启用一条。
+	wholeDatabaseCompare := definition.Kind == JobKindCompare && len(definition.Mappings) == 0
+	if enabledMappings == 0 && !wholeDatabaseCompare {
 		return errors.New("at least one table mapping must be enabled")
 	}
 	return nil

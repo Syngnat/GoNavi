@@ -2,6 +2,7 @@ package app
 
 import (
 	"testing"
+	"time"
 
 	"GoNavi-Wails/internal/connection"
 	"GoNavi-Wails/internal/syncjob"
@@ -66,5 +67,29 @@ func TestBuildDataSyncCompareEngineConfigRejectsEmptyMappings(t *testing.T) {
 
 	if _, err := buildDataSyncCompareEngineConfig(definition, "run-1", source, target, nil); err == nil {
 		t.Fatal("expected an error when nothing can be compared")
+	}
+}
+
+func TestDataSyncComparePreflightDoesNotRejectEmptyMappings(t *testing.T) {
+	application := NewAppWithSecretStore(newFakeAppSecretStore())
+	application.configDir = t.TempDir()
+	t.Cleanup(application.Shutdown)
+
+	definition := syncjob.JobDefinition{
+		Name:            "whole database compare",
+		Lifecycle:       syncjob.JobLifecycleReady,
+		Kind:            syncjob.JobKindCompare,
+		IncrementalMode: syncjob.IncrementalSnapshot,
+		Source:          syncjob.EndpointRef{ConnectionID: "missing-source", Database: "dev240"},
+		Target:          syncjob.EndpointRef{ConnectionID: "missing-target", Database: "prod1"},
+	}
+	result := application.preflightDataSyncJob(definition, time.Now())
+	for _, issue := range result.Issues {
+		if issue.Code == "definition_invalid" {
+			t.Fatalf("compare preflight rejected empty mappings: %+v", issue)
+		}
+	}
+	if !hasPreflightIssueCode(result.Issues, "source_connection_failed") {
+		t.Fatalf("preflight did not reach endpoint resolution: %+v", result.Issues)
 	}
 }
