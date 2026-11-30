@@ -699,6 +699,8 @@ export function PluginMarketInstall(arg1:string,arg2:string,arg3:string,arg4:boo
 
 export function PluginMarketRatings(arg1:string):Promise<connection.QueryResult>;
 
+export function PluginMarketRateAnonymous(arg1:string,arg2:number,arg3:string,arg4:string):Promise<connection.QueryResult>;
+
 export function PluginMarketSaveSources(arg1:Array<pluginmarket.SourceConfig>):Promise<connection.QueryResult>;
 
 export function PluginMarketSettings():Promise<connection.QueryResult>;
@@ -708,6 +710,8 @@ export function PluginMarketSourceCatalog(arg1:string,arg2:string,arg3:string,ar
 export function PluginMarketSourceDetail(arg1:string,arg2:string):Promise<connection.QueryResult>;
 
 export function PluginMarketSourceRatings(arg1:string,arg2:string):Promise<connection.QueryResult>;
+
+export function PluginMarketSourceRateAnonymous(arg1:string,arg2:string,arg3:number,arg4:string,arg5:string):Promise<connection.QueryResult>;
 
 export function PluginMarketSourceSearch(arg1:string,arg2:string,arg3:string,arg4:string,arg5:marketfilter.Filters):Promise<connection.QueryResult>;
 

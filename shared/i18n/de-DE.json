@@ -9821,7 +9821,7 @@
   "plugin.market.rating_sign_in": "Zum Abgeben oder Aktualisieren einer Bewertung anmelden.",
   "plugin.market.rating_summary": "{{average}} / 5 · {{count}} Bewertungen",
   "plugin.market.ratings": "Community-Bewertungen",
-  "plugin.market.ratings_on_website": "Bewertungen und Kontoverwaltung erfolgen auf der Marktplatz-Website. GoNavi zeigt öffentliche Bewertungen nur an.",
+  "plugin.market.ratings_on_website": "Anonyme Bewertungen und Rezensionen können in GoNavi gesendet werden. Kontorezensionen, Antworten und Verwaltung erfolgen auf der Marktplatz-Website.",
   "plugin.market.ratings_unavailable": "Bewertungen sind nicht verfügbar. Versionsauswahl und Installationsprüfung bleiben möglich.",
   "plugin.market.requires_host": "Erfordert GoNavi {{version}} oder neuer",
   "plugin.market.reset_search": "Suche löschen",
@@ -14411,5 +14411,15 @@
   "message_queue_workbench.timeline.notice.invalid_payload": "{{count}} Payloads konnten nicht als JSON gelesen werden und wurden übersprungen.",
   "message_queue_workbench.timeline.stats.min": "Min. {{value}}",
   "message_queue_workbench.timeline.stats.max": "Max. {{value}}",
-  "message_queue_workbench.timeline.stats.current": "Aktuell {{value}}"
+  "message_queue_workbench.timeline.stats.current": "Aktuell {{value}}",
+  "plugin.market.anonymous_reviewer": "Anonym",
+  "plugin.market.anonymous_rating_title": "Anonyme Bewertung und Rezension",
+  "plugin.market.anonymous_rating_hint": "Die anonyme Identität bleibt auf diesem Gerät und die Rezension erscheint öffentlich als „Anonym“. Jede Installation behält eine Rezension pro Plugin; Speichern aktualisiert sie.",
+  "plugin.market.anonymous_rating_placeholder": "Teile anonym deine Erfahrung, Einsatzbereiche oder Probleme…",
+  "plugin.market.anonymous_rating_required": "Wähle zuerst 1 bis 5 Sterne.",
+  "plugin.market.anonymous_rating_too_long": "Die Rezension darf höchstens 4.000 Bytes lang sein.",
+  "plugin.market.anonymous_rating_saved": "Anonyme Bewertung gespeichert.",
+  "plugin.market.rating_stars": "Sternebewertung",
+  "plugin.market.rating_stars_value": "{{count}} Sterne",
+  "plugin.market.rating_stars_empty": "Nicht ausgewählt"
 }

@@ -9821,7 +9821,7 @@
   "plugin.market.rating_sign_in": "登录后可提交或更新您的评分。",
   "plugin.market.rating_summary": "{{average}} / 5 · {{count}} 条评分",
   "plugin.market.ratings": "社区评分",
-  "plugin.market.ratings_on_website": "评分、评价和账号操作统一在市场网站处理，GoNavi 仅展示公开评分。",
+  "plugin.market.ratings_on_website": "可在 GoNavi 匿名提交评分和评论；账号评价、回复和管理请前往市场网站。",
   "plugin.market.ratings_unavailable": "评分暂不可用，不影响版本与安装检查。",
   "plugin.market.requires_host": "需要 GoNavi {{version}} 或更高版本",
   "plugin.market.reset_search": "清除搜索",
@@ -14411,5 +14411,15 @@
   "message_queue_workbench.timeline.notice.invalid_payload": "{{count}} 条消息的报文无法解析为 JSON，已跳过。",
   "message_queue_workbench.timeline.stats.min": "最小 {{value}}",
   "message_queue_workbench.timeline.stats.max": "最大 {{value}}",
-  "message_queue_workbench.timeline.stats.current": "当前 {{value}}"
+  "message_queue_workbench.timeline.stats.current": "当前 {{value}}",
+  "plugin.market.anonymous_reviewer": "匿名用户",
+  "plugin.market.anonymous_rating_title": "匿名评分与评论",
+  "plugin.market.anonymous_rating_hint": "匿名身份仅保存在本机，评价会以“匿名用户”公开；每个安装对同一插件只保留一条评价，保存会更新原评价。",
+  "plugin.market.anonymous_rating_placeholder": "匿名说说使用体验、适用场景或遇到的问题…",
+  "plugin.market.anonymous_rating_required": "请先选择 1–5 星。",
+  "plugin.market.anonymous_rating_too_long": "评价最多 4000 字节。",
+  "plugin.market.anonymous_rating_saved": "匿名评分已保存。",
+  "plugin.market.rating_stars": "评分星级",
+  "plugin.market.rating_stars_value": "{{count}} 星",
+  "plugin.market.rating_stars_empty": "未选择"
 }

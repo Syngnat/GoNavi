@@ -9821,7 +9821,7 @@
   "plugin.market.rating_sign_in": "Sign in to submit or update your rating.",
   "plugin.market.rating_summary": "{{average}} / 5 · {{count}} ratings",
   "plugin.market.ratings": "Community ratings",
-  "plugin.market.ratings_on_website": "Ratings, reviews and account actions are managed on the market website. GoNavi only displays public ratings.",
+  "plugin.market.ratings_on_website": "Submit anonymous ratings and reviews in GoNavi. Use the market website for account reviews, replies, and management.",
   "plugin.market.ratings_unavailable": "Ratings are unavailable. Version selection and installation checks still work.",
   "plugin.market.requires_host": "Requires GoNavi {{version}} or later",
   "plugin.market.reset_search": "Clear search",
@@ -14411,5 +14411,15 @@
   "message_queue_workbench.timeline.notice.invalid_payload": "{{count}} payloads could not be parsed as JSON and were skipped.",
   "message_queue_workbench.timeline.stats.min": "Min {{value}}",
   "message_queue_workbench.timeline.stats.max": "Max {{value}}",
-  "message_queue_workbench.timeline.stats.current": "Current {{value}}"
+  "message_queue_workbench.timeline.stats.current": "Current {{value}}",
+  "plugin.market.anonymous_reviewer": "Anonymous",
+  "plugin.market.anonymous_rating_title": "Anonymous rating and review",
+  "plugin.market.anonymous_rating_hint": "The anonymous identity stays on this device and the review appears publicly as “Anonymous”. Each installation keeps one review per plugin; saving updates it.",
+  "plugin.market.anonymous_rating_placeholder": "Share your experience, use cases, or issues anonymously…",
+  "plugin.market.anonymous_rating_required": "Choose a rating from 1 to 5 stars first.",
+  "plugin.market.anonymous_rating_too_long": "The review must not exceed 4,000 bytes.",
+  "plugin.market.anonymous_rating_saved": "Anonymous rating saved.",
+  "plugin.market.rating_stars": "Rating stars",
+  "plugin.market.rating_stars_value": "{{count}} stars",
+  "plugin.market.rating_stars_empty": "Not selected"
 }

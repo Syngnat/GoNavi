@@ -29,7 +29,7 @@ func marketFailureCode(err error) string {
 	var api *pluginmarket.APIError
 	if errors.As(err, &api) {
 		switch api.Code {
-		case "artifact_invalid", "forbidden", "conflict", "auth_unavailable", "rate_limited", "server_busy", "not_found", "authentication_required":
+		case "artifact_invalid", "forbidden", "conflict", "auth_unavailable", "rate_limited", "server_busy", "not_found", "authentication_required", "invalid_request":
 			return api.Code
 		}
 	}

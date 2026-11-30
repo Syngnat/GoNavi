@@ -9821,7 +9821,7 @@
   "plugin.market.rating_sign_in": "評価の投稿や更新にはサインインが必要です。",
   "plugin.market.rating_summary": "{{average}} / 5 · {{count}} 件の評価",
   "plugin.market.ratings": "コミュニティの評価",
-  "plugin.market.ratings_on_website": "評価・レビュー・アカウント操作はマーケットサイトで行います。GoNavi は公開評価の表示のみを行います。",
+  "plugin.market.ratings_on_website": "GoNavi では匿名の評価とレビューを送信できます。アカウントによるレビュー、返信、管理はマーケットサイトで行ってください。",
   "plugin.market.ratings_unavailable": "評価を取得できません。バージョン選択とインストール検査は利用できます。",
   "plugin.market.requires_host": "GoNavi {{version}} 以降が必要",
   "plugin.market.reset_search": "検索をクリア",
@@ -14411,5 +14411,15 @@
   "message_queue_workbench.timeline.notice.invalid_payload": "{{count}} 件のペイロードを JSON として解析できず、スキップしました。",
   "message_queue_workbench.timeline.stats.min": "最小 {{value}}",
   "message_queue_workbench.timeline.stats.max": "最大 {{value}}",
-  "message_queue_workbench.timeline.stats.current": "現在 {{value}}"
+  "message_queue_workbench.timeline.stats.current": "現在 {{value}}",
+  "plugin.market.anonymous_reviewer": "匿名ユーザー",
+  "plugin.market.anonymous_rating_title": "匿名の評価とレビュー",
+  "plugin.market.anonymous_rating_hint": "匿名 ID はこの端末だけに保存され、レビューは「匿名ユーザー」として公開されます。1 つのインストールにつきプラグインごとに 1 件のレビューを保持し、保存すると更新されます。",
+  "plugin.market.anonymous_rating_placeholder": "使用感、利用シーン、問題点を匿名で共有してください…",
+  "plugin.market.anonymous_rating_required": "先に 1～5 星を選択してください。",
+  "plugin.market.anonymous_rating_too_long": "レビューは 4,000 バイト以内にしてください。",
+  "plugin.market.anonymous_rating_saved": "匿名評価を保存しました。",
+  "plugin.market.rating_stars": "星評価",
+  "plugin.market.rating_stars_value": "{{count}} 星",
+  "plugin.market.rating_stars_empty": "未選択"
 }

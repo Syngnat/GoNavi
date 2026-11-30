@@ -1366,6 +1366,10 @@ export function PluginMarketRatings(arg1) {
   return window['go']['app']['App']['PluginMarketRatings'](arg1);
 }
 
+export function PluginMarketRateAnonymous(arg1, arg2, arg3, arg4) {
+  return window['go']['app']['App']['PluginMarketRateAnonymous'](arg1, arg2, arg3, arg4);
+}
+
 export function PluginMarketSaveSources(arg1) {
   return window['go']['app']['App']['PluginMarketSaveSources'](arg1);
 }
@@ -1384,6 +1388,10 @@ export function PluginMarketSourceDetail(arg1, arg2) {
 
 export function PluginMarketSourceRatings(arg1, arg2) {
   return window['go']['app']['App']['PluginMarketSourceRatings'](arg1, arg2);
+}
+
+export function PluginMarketSourceRateAnonymous(arg1, arg2, arg3, arg4, arg5) {
+  return window['go']['app']['App']['PluginMarketSourceRateAnonymous'](arg1, arg2, arg3, arg4, arg5);
 }
 
 export function PluginMarketSourceSearch(arg1, arg2, arg3, arg4, arg5) {

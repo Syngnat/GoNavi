@@ -9821,7 +9821,7 @@
   "plugin.market.rating_sign_in": "Войдите, чтобы отправить или изменить оценку.",
   "plugin.market.rating_summary": "{{average}} / 5 · оценок: {{count}}",
   "plugin.market.ratings": "Оценки сообщества",
-  "plugin.market.ratings_on_website": "Оценки, отзывы и учётная запись управляются на сайте каталога. GoNavi только показывает публичные оценки.",
+  "plugin.market.ratings_on_website": "В GoNavi можно анонимно оставлять оценки и отзывы. Отзывы от аккаунта, ответы и управление доступны на сайте маркетплейса.",
   "plugin.market.ratings_unavailable": "Оценки недоступны. Выбор версии и проверка установки работают.",
   "plugin.market.requires_host": "Требуется GoNavi {{version}} или новее",
   "plugin.market.reset_search": "Очистить поиск",
@@ -14411,5 +14411,15 @@
   "message_queue_workbench.timeline.notice.invalid_payload": "Пропущено payload, которые не удалось разобрать как JSON: {{count}}.",
   "message_queue_workbench.timeline.stats.min": "Мин. {{value}}",
   "message_queue_workbench.timeline.stats.max": "Макс. {{value}}",
-  "message_queue_workbench.timeline.stats.current": "Текущее {{value}}"
+  "message_queue_workbench.timeline.stats.current": "Текущее {{value}}",
+  "plugin.market.anonymous_reviewer": "Аноним",
+  "plugin.market.anonymous_rating_title": "Анонимная оценка и отзыв",
+  "plugin.market.anonymous_rating_hint": "Анонимная идентичность хранится только на этом устройстве, а отзыв публикуется как «Аноним». Одна установка оставляет один отзыв на плагин; сохранение обновляет его.",
+  "plugin.market.anonymous_rating_placeholder": "Анонимно поделитесь опытом, сценариями использования или проблемами…",
+  "plugin.market.anonymous_rating_required": "Сначала выберите оценку от 1 до 5 звёзд.",
+  "plugin.market.anonymous_rating_too_long": "Отзыв должен быть не длиннее 4000 байт.",
+  "plugin.market.anonymous_rating_saved": "Анонимная оценка сохранена.",
+  "plugin.market.rating_stars": "Звёздная оценка",
+  "plugin.market.rating_stars_value": "{{count}} звёзд",
+  "plugin.market.rating_stars_empty": "Не выбрано"
 }

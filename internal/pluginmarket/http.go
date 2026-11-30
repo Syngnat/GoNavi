@@ -18,6 +18,10 @@ func apiURL(source sourceSnapshot, route string, query url.Values) string {
 }
 
 func (s *Service) requestJSON(ctx context.Context, source sourceSnapshot, method, route string, query url.Values, body, target any) error {
+	return s.requestJSONHeaders(ctx, source, method, route, query, body, target, nil)
+}
+
+func (s *Service) requestJSONHeaders(ctx context.Context, source sourceSnapshot, method, route string, query url.Values, body, target any, headers map[string]string) error {
 	var data []byte
 	var err error
 	if body != nil {
@@ -36,6 +40,9 @@ func (s *Service) requestJSON(ctx context.Context, source sourceSnapshot, method
 	request.Header.Set("Accept", "application/json")
 	if body != nil {
 		request.Header.Set("Content-Type", "application/json")
+	}
+	for name, value := range headers {
+		request.Header.Set(name, value)
 	}
 	response, err := s.client.Do(request)
 	if err != nil {

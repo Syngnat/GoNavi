@@ -20,7 +20,8 @@ const (
 	downloadTimeout       = 2 * time.Minute
 )
 
-// Service owns cached public data and install provenance for anonymous browsing.
+// Service owns cached public data, installation-scoped anonymous review
+// identities, and install provenance without requiring a marketplace account.
 // Network calls never hold mu and are fenced against source changes.
 type Service struct {
 	owner             *Service

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 const host = vi.hoisted(() => ({ PluginMarketSettings: vi.fn(), PluginMarketConfigure: vi.fn(), PluginMarketCatalog: vi.fn(),
-  PluginMarketDetail: vi.fn(), PluginMarketRatings: vi.fn(), PluginMarketInstall: vi.fn(), PluginMarketInspect: vi.fn(), PluginMarketCancelInspection: vi.fn() }));
+  PluginMarketDetail: vi.fn(), PluginMarketRatings: vi.fn(), PluginMarketRateAnonymous: vi.fn(), PluginMarketInstall: vi.fn(),
+  PluginMarketInspect: vi.fn(), PluginMarketCancelInspection: vi.fn() }));
 vi.mock('../../wailsjs/go/app/App', () => host);
 import { marketAPI } from './api';
 beforeEach(() => vi.resetAllMocks());
@@ -28,6 +29,12 @@ describe('market generated adapter', () => {
     host.PluginMarketRatings.mockResolvedValue({ success: true, data: [rating] });
     expect(await marketAPI.ratings('test.hello')).toEqual([rating]);
     expect(host.PluginMarketRatings).toHaveBeenCalledWith('test.hello');
+  });
+  it('saves an anonymous rating through the host adapter', async () => {
+    const rating = { userId: 'anon:hash', anonymous: true, pluginId: 'test.hello', stars: 5, body: 'Works', version: '1.0.0', updatedAt: 'now' };
+    host.PluginMarketRateAnonymous.mockResolvedValue({ success: true, data: rating });
+    expect(await marketAPI.rateAnonymous('test.hello', 5, 'Works', '1.0.0')).toEqual(rating);
+    expect(host.PluginMarketRateAnonymous).toHaveBeenCalledWith('test.hello', 5, 'Works', '1.0.0');
   });
   it('reports a committed disabled install separately from provenance failure', async () => {
     const installed = { manifest: { schemaVersion: 1, apiVersion: 1, id: 'test.hello', name: 'Hello', version: '1.0.0', permissions: [] },

@@ -9821,7 +9821,7 @@
   "plugin.market.rating_sign_in": "登入後可提交或更新您的評分。",
   "plugin.market.rating_summary": "{{average}} / 5 · {{count}} 則評分",
   "plugin.market.ratings": "社群評分",
-  "plugin.market.ratings_on_website": "評分、評價和帳號操作統一在市集網站處理，GoNavi 僅顯示公開評分。",
+  "plugin.market.ratings_on_website": "可在 GoNavi 匿名提交評分和評論；帳號評價、回覆和管理請前往市場網站。",
   "plugin.market.ratings_unavailable": "評分暫時無法使用，不影響版本與安裝檢查。",
   "plugin.market.requires_host": "需要 GoNavi {{version}} 或更新版本",
   "plugin.market.reset_search": "清除搜尋",
@@ -14411,5 +14411,15 @@
   "message_queue_workbench.timeline.notice.invalid_payload": "{{count}} 則訊息的內容無法解析為 JSON，已略過。",
   "message_queue_workbench.timeline.stats.min": "最小 {{value}}",
   "message_queue_workbench.timeline.stats.max": "最大 {{value}}",
-  "message_queue_workbench.timeline.stats.current": "目前 {{value}}"
+  "message_queue_workbench.timeline.stats.current": "目前 {{value}}",
+  "plugin.market.anonymous_reviewer": "匿名使用者",
+  "plugin.market.anonymous_rating_title": "匿名評分與評論",
+  "plugin.market.anonymous_rating_hint": "匿名身分僅保存在本機，評價會以「匿名使用者」公開；每個安裝對同一外掛只保留一則評價，儲存會更新原評價。",
+  "plugin.market.anonymous_rating_placeholder": "匿名分享使用體驗、適用情境或遇到的問題…",
+  "plugin.market.anonymous_rating_required": "請先選擇 1–5 星。",
+  "plugin.market.anonymous_rating_too_long": "評價最多 4000 位元組。",
+  "plugin.market.anonymous_rating_saved": "匿名評分已儲存。",
+  "plugin.market.rating_stars": "評分星級",
+  "plugin.market.rating_stars_value": "{{count}} 星",
+  "plugin.market.rating_stars_empty": "尚未選擇"
 }
