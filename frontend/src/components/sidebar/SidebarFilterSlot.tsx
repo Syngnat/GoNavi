@@ -3,7 +3,6 @@ import { Tooltip } from 'antd';
 
 import { t } from '../../i18n';
 import { useStore } from '../../store';
-import { isRedisConnection } from './redisSidebarOverview';
 import {
   resolveExplorerFilterFamily,
   resolveExplorerFilterOrder,
@@ -21,6 +20,8 @@ type SidebarFilterSlotProps = {
   treeData: ReadonlyArray<any> | null | undefined;
   /** True when any connection in the sidebar supports relational object-kind filters. */
   hasRelationalFilterConnection: boolean;
+  /** True when any connection in the sidebar can fill this slot with dedicated tabs or its Redis summary. */
+  hasDedicatedFilterConnection: boolean;
   activeFilter: V2ExplorerFilter;
   onFilterChange: (filter: V2ExplorerFilter) => void;
 };
@@ -47,8 +48,10 @@ const V2_EXPLORER_FILTER_ICONS: Record<V2ExplorerFilter, React.ReactNode> = {
  * slot keeps its height even when it has no buttons to show. Three contents live
  * here — the relational object-kind tabs, a dedicated workbench's own tabs (Nacos
  * filters between its service and config explorers), or the Redis key summary.
- * The Navicat layout drops the relational tabs entirely (the workbench toolbar
- * already offers the object buttons), but keeps the Nacos tabs and Redis summary.
+ * The Navicat layout drops the relational tabs (the workbench toolbar already
+ * offers the object buttons), but keeps the fixed-height slot whenever a
+ * dedicated workbench or Redis summary could occupy it. Toggling the slot itself
+ * would move the tree between a click and the second click of a double click.
  *
  * Extracted out of Sidebar.tsx, which is far past the repo's size limit and must
  * shrink rather than grow (AGENTS.md §1.1).
@@ -57,28 +60,31 @@ const SidebarFilterSlot = React.memo(({
   activeConnection,
   treeData,
   hasRelationalFilterConnection,
+  hasDedicatedFilterConnection,
   activeFilter,
   onFilterChange,
 }: SidebarFilterSlotProps) => {
-  // Navicat 布局下关系型对象筛选页签与顶部工具栏的对象按钮重复，整排去掉；
-  // Nacos 的双分支页签与 Redis 概览没有工具栏等价物，照常保留。
+  // Navicat 布局下关系型对象筛选页签与顶部工具栏的对象按钮重复，页签隐藏；
+  // 但槽位只要可能承载 Nacos 双分支或 Redis 概览就必须一直存在，否则切换
+  // 连接会改变树的纵向起点，双击的第二下会落到下一行。
   const navicatLayout = useStore(state => state.appearance.uiLayoutMode === 'navicat');
   // Derived here rather than passed in, so the slot and the reset hook cannot
   // disagree about which family is active — a disagreement is what lets a stale
   // filter empty the tree.
   const family = resolveExplorerFilterFamily(activeConnection);
   const options = resolveExplorerFilterOrder(family, activeConnection);
+  const canEverShowSlot = navicatLayout
+    ? hasDedicatedFilterConnection
+    : hasRelationalFilterConnection || hasDedicatedFilterConnection;
+  if (!canEverShowSlot) {
+    return null;
+  }
+  const relationalTabsHidden = navicatLayout && family !== 'nacos';
   // With no host selected the slot still previews the relational tabs, matching
   // the behaviour it had before dedicated workbenches existed.
-  const showTabs = options.length > 0 || (!activeConnection && hasRelationalFilterConnection);
+  const showTabs = !relationalTabsHidden
+    && (options.length > 0 || (!activeConnection && hasRelationalFilterConnection));
   const effectiveOptions = options.length > 0 ? options : V2_EXPLORER_FILTER_ORDER.relational;
-
-  if (!hasRelationalFilterConnection && !isRedisConnection(activeConnection) && !family) {
-    return null;
-  }
-  if (navicatLayout && family !== 'nacos' && !isRedisConnection(activeConnection)) {
-    return null;
-  }
 
   return (
     <div

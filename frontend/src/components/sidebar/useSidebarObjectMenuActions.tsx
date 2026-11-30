@@ -17,6 +17,8 @@ import {
 } from '../../utils/sidebarLocate';
 import { runSidebarTreeScrollRequest } from './sidebarTreeScrollRequest';
 import { getDataSourceCapabilities } from '../../utils/dataSourceCapabilities';
+import { isRedisConnection } from './redisSidebarOverview';
+import { isNacosConnection } from './sidebarExplorerFilter';
 import type { SidebarStoreStateApi } from './useSidebarStoreState';
 import type { SidebarSearchStateApi } from './useSidebarSearchState';
 import type { SidebarTreeViewStateApi } from './useSidebarTreeViewState';
@@ -507,6 +509,12 @@ export const useSidebarObjectMenuActions = ({
   const hasRelationalObjectKindFilterConnection = connections.some(
       (connection) => getDataSourceCapabilities(connection.config).supportsRelationalObjectKindFilter,
   );
+  // Slot presence must depend on what the sidebar can show, not on the current
+  // selection. Recomputing it per selected host would add/remove the strip and
+  // move the tree between the two clicks of a double click.
+  const hasDedicatedObjectKindFilterConnection = connections.some(
+      (connection) => isRedisConnection(connection) || isNacosConnection(connection),
+  );
   return {
     handleCopyStructure, handleCopyTable, handleCopyTables, handleCopyTableName, handleExport, openExportDialog,
     handleCreateDatabase, handleCreateSchema, openRenameSchemaModal, handleRenameSchema,
@@ -528,6 +536,7 @@ export const useSidebarObjectMenuActions = ({
     filteredCommandSearchRecentItems, commandSearchAiItem, flattenConnectionNodes, activeConnection,
     v2VisibleTreeData, effectiveTreeHeight, v2TreeMetrics, commandSearchDestinations,
     commandSearchFlatItems, handleTreeWheel, hasRelationalObjectKindFilterConnection,
+    hasDedicatedObjectKindFilterConnection,
   };
 };
 

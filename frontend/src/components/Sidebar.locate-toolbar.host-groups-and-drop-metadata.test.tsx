@@ -613,7 +613,52 @@ describe('Sidebar locate toolbar', () => {
     expect(markup).not.toContain('data-redis-sidebar-overview="true"');
   });
 
-  it('keeps relational object-kind filters hidden without an active host when only dedicated workbenches exist', () => {
+  it('keeps one fixed filter slot across relational and Redis hosts in the navicat layout', () => {
+    mocks.state.appearance = {
+      ...mocks.state.appearance,
+      uiLayoutMode: 'navicat',
+    };
+    mocks.state.connections = [{
+      id: 'mysql-1',
+      name: 'MySQL',
+      config: { type: 'mysql', host: 'localhost', port: 3306 },
+    }, {
+      id: 'redis-1',
+      name: 'Redis',
+      config: { type: 'redis', host: 'localhost', port: 6379 },
+    }];
+    mocks.state.activeContext = { connectionId: 'mysql-1', dbName: 'demo' };
+    mocks.state.activeTabId = 'mysql-1-demo-users';
+    mocks.state.tabs = [{
+      id: 'mysql-1-demo-users',
+      title: 'users',
+      type: 'table',
+      connectionId: 'mysql-1',
+      dbName: 'demo',
+      tableName: 'users',
+    }];
+
+    const relationalMarkup = renderSidebarMarkup({});
+
+    mocks.state.activeContext = { connectionId: 'redis-1', dbName: 'db0' };
+    mocks.state.activeTabId = 'redis-keys';
+    mocks.state.tabs = [{
+      id: 'redis-keys',
+      title: 'Redis',
+      type: 'redis-keys',
+      connectionId: 'redis-1',
+      dbName: 'db0',
+    }];
+
+    const redisMarkup = renderSidebarMarkup({});
+    for (const markup of [relationalMarkup, redisMarkup]) {
+      expect(markup).toContain('data-object-kind-filter-slot="true"');
+      expect(markup).toContain('data-object-kind-filter-visible="false"');
+      expect(markup).not.toContain('gn-v2-explorer-filter-tabs');
+    }
+  });
+
+  it('reserves the filter slot without an active host when only dedicated workbenches exist', () => {
     mocks.state.connections = [{
       id: 'nacos-1',
       name: 'Nacos',
@@ -634,7 +679,8 @@ describe('Sidebar locate toolbar', () => {
     const markup = renderSidebarMarkup({  });
 
     expect(markup).not.toContain('gn-v2-explorer-filter-tabs');
-    expect(markup).not.toContain('data-object-kind-filter-slot');
+    expect(markup).toContain('data-object-kind-filter-slot="true"');
+    expect(markup).toContain('data-object-kind-filter-visible="false"');
   });
 
   it('hides relational object-kind filters for Nacos, which offers its own instead', () => {

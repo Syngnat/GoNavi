@@ -40,6 +40,7 @@ export interface SidebarObjectExplorerProps {
   activeConnection: SidebarObjectMenuActionsApi['activeConnection'];
   displayTreeData: SidebarObjectMenuActionsApi['displayTreeData'];
   hasRelationalObjectKindFilterConnection: SidebarObjectMenuActionsApi['hasRelationalObjectKindFilterConnection'];
+  hasDedicatedObjectKindFilterConnection: SidebarObjectMenuActionsApi['hasDedicatedObjectKindFilterConnection'];
   v2ExplorerFilter: SidebarSearchStateApi['v2ExplorerFilter'];
   setV2ExplorerFilter: SidebarSearchStateApi['setV2ExplorerFilter'];
   treeContainerRef: SidebarTreeViewStateApi['treeContainerRef'];
@@ -85,6 +86,7 @@ export const SidebarObjectExplorer = ({
   v2ExplorerToolbarActionProps, onCollapseSidebar, collapseSidebarLabel, collapseSidebarButtonRef,
   darkMode, searchInputRef, searchValue, onSearch, resetV2SidebarFilter, activeConnection,
   displayTreeData, hasRelationalObjectKindFilterConnection, v2ExplorerFilter, setV2ExplorerFilter,
+  hasDedicatedObjectKindFilterConnection,
   treeContainerRef, sidebarTreeDragNodeType, sidebarTreeDropPreview, handleTreeWheel,
   markTreeScrollActivity, handleSidebarTreeDragOverCapture, handleSidebarTreeDropCapture,
   updateSidebarTreeDropPreview, sidebarObjectVisibilitySignature, treeRef, allowSidebarTreeDrop,
@@ -164,6 +166,7 @@ export const SidebarObjectExplorer = ({
       activeConnection={activeConnection}
       treeData={displayTreeData}
       hasRelationalFilterConnection={hasRelationalObjectKindFilterConnection}
+      hasDedicatedFilterConnection={hasDedicatedObjectKindFilterConnection}
       activeFilter={v2ExplorerFilter}
       onFilterChange={setV2ExplorerFilter}
   />

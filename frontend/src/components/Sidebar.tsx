@@ -376,6 +376,7 @@ const Sidebar: React.FC<SidebarProps> = React.memo(({
     filteredCommandSearchRecentItems, commandSearchAiItem, flattenConnectionNodes, activeConnection,
     v2VisibleTreeData, effectiveTreeHeight, v2TreeMetrics, commandSearchDestinations,
     commandSearchFlatItems, handleTreeWheel, hasRelationalObjectKindFilterConnection,
+    hasDedicatedObjectKindFilterConnection,
   } = useSidebarObjectMenuActions({
     connections, connectionIds, connectionIdSet, tabs, treeDataRef, setTreeData, setExpandedKeys,
     setLoadedKeys, addTab, updateQueryTabDraft, saveQuery, addSqlLog, closeTabsByDatabase,
@@ -527,6 +528,7 @@ const Sidebar: React.FC<SidebarProps> = React.memo(({
           resetV2SidebarFilter={resetV2SidebarFilter} activeConnection={activeConnection}
           displayTreeData={displayTreeData}
           hasRelationalObjectKindFilterConnection={hasRelationalObjectKindFilterConnection}
+          hasDedicatedObjectKindFilterConnection={hasDedicatedObjectKindFilterConnection}
           v2ExplorerFilter={v2ExplorerFilter} setV2ExplorerFilter={setV2ExplorerFilter}
           treeContainerRef={treeContainerRef} sidebarTreeDragNodeType={sidebarTreeDragNodeType}
           sidebarTreeDropPreview={sidebarTreeDropPreview} handleTreeWheel={handleTreeWheel}
