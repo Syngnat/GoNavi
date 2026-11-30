@@ -23,8 +23,9 @@ vi.mock('../i18n/provider', () => ({ useI18n: () => ({ t: (key: string) => key }
 vi.mock('@ant-design/icons', async () => {
   const ReactModule = await import('react');
   const icon = (name: string) => () => ReactModule.createElement('i', { 'data-icon': name });
-  return Object.fromEntries(['ClearOutlined', 'CodeOutlined', 'DeleteOutlined', 'InboxOutlined', 'PauseCircleOutlined',
-    'PlayCircleOutlined', 'PlusOutlined', 'ReloadOutlined', 'SendOutlined', 'CopyOutlined'].map((name) => [name, icon(name)]));
+  return Object.fromEntries(['ClearOutlined', 'CodeOutlined', 'DeleteOutlined', 'InboxOutlined', 'LineChartOutlined',
+    'PauseCircleOutlined', 'PlayCircleOutlined', 'PlusOutlined', 'ReloadOutlined', 'SendOutlined', 'CopyOutlined']
+    .map((name) => [name, icon(name)]));
 });
 vi.mock('antd', async () => {
   const ReactModule = await import('react');

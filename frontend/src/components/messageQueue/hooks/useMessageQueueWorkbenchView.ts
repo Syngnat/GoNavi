@@ -89,16 +89,21 @@ export const useMessageQueueWorkbenchView = ({
   }, [activeSubscription?.destination, hasRequestedPublishTarget, profile?.type, publishDefaults.destination]);
   const defaultPublishExchange = hasRequestedPublishTarget ? publishDefaults.exchange : '';
 
-  const filteredMessages = useMemo(() => {
-    const query = searchText.trim().toLowerCase();
-    return messages.filter((item) => {
+  const scopedMessages = useMemo(() => (
+    messages.filter((item) => {
       if (selectedSubscriptionId !== 'all' && item.subscriptionId !== selectedSubscriptionId) return false;
       if (directionFilter !== 'all' && item.direction !== directionFilter) return false;
-      if (!query) return true;
-      return item.destination.toLowerCase().includes(query)
-        || prettyPayload(rowPayload(item.row)).toLowerCase().includes(query);
-    });
-  }, [directionFilter, messages, searchText, selectedSubscriptionId]);
+      return true;
+    })
+  ), [directionFilter, messages, selectedSubscriptionId]);
+  const filteredMessages = useMemo(() => {
+    const query = searchText.trim().toLowerCase();
+    if (!query) return scopedMessages;
+    return scopedMessages.filter((item) => (
+      item.destination.toLowerCase().includes(query)
+      || prettyPayload(rowPayload(item.row)).toLowerCase().includes(query)
+    ));
+  }, [scopedMessages, searchText]);
   const [selectedMessageId, setSelectedMessageId] = useState<string | null>(null);
   const followLatestRef = useRef(true);
   const lastFilteredMessageId = filteredMessages[filteredMessages.length - 1]?.id ?? null;
@@ -169,7 +174,8 @@ export const useMessageQueueWorkbenchView = ({
   }, [filteredMessages, listViewport.height, listViewport.scrollTop]);
   return {
     removeSubscription, activeSubscription, defaultPublishDestination, defaultPublishExchange,
-    filteredMessages, selectedMessage, selectMessage, listRef, setListViewport, windowedMessages,
+    scopedMessages, filteredMessages, selectedMessage, selectMessage, listRef, setListViewport,
+    windowedMessages,
   };
 };
 
