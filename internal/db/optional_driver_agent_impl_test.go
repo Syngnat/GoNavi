@@ -926,6 +926,30 @@ func TestKingbaseOptionalDriverAgentSessionInitializesSearchPath(t *testing.T) {
 	}
 }
 
+func TestKingbaseOptionalDriverAgentPreservesExplicitSearchPath(t *testing.T) {
+	var stdin optionalAgentTestWriteCloser
+	dbInst := &OptionalDriverAgentDB{
+		driverType: "kingbase",
+		client: &optionalDriverAgentClient{
+			stdin:  &stdin,
+			reader: bufio.NewReader(strings.NewReader("")),
+			driver: "kingbase",
+		},
+	}
+
+	dbInst.ensureKingbaseSearchPath(connection.ConnectionConfig{
+		Type:             "kingbase",
+		ConnectionParams: "search_path=%22ldf_server%22%2C%22public%22",
+	})
+
+	if got, want := dbInst.kingbaseSearchPath, `"ldf_server","public"`; got != want {
+		t.Fatalf("kingbaseSearchPath = %q, want %q", got, want)
+	}
+	if stdin.Len() != 0 {
+		t.Fatalf("explicit search_path must not trigger schema probing, wrote %q", stdin.String())
+	}
+}
+
 func TestDamengOptionalDriverAgentSupportsManagedTransactions(t *testing.T) {
 	damengDB, err := NewDatabase("dameng")
 	if err != nil {
