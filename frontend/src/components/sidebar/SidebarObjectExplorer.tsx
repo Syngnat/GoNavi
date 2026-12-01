@@ -4,6 +4,7 @@ import { V2ExplorerSearchAction, V2ExplorerToolbarActions } from './SidebarExplo
 import { Input, Tooltip, Tree } from 'antd';
 import { noAutoCapInputProps } from '../../utils/inputAutoCap';
 import { t } from '../../i18n';
+import { useStore } from '../../store';
 import { SearchOutlined, ReloadOutlined } from '@ant-design/icons';
 import SidebarFilterSlot from './SidebarFilterSlot';
 import * as sidebarTreeDrag from './sidebarTreeDragOrder';
@@ -96,7 +97,20 @@ export const SidebarObjectExplorer = ({
   v2VisibleTreeData, onDoubleClick, onSelect, titleRender, renderSidebarSwitcherIcon, expandedKeys,
   onExpand, loadedKeys, setLoadedKeys, autoExpandParent, selectedKeys, effectiveTreeHeight,
   handleV2TreeContextMenu, onRightClick,
-}: SidebarObjectExplorerProps) => (
+}: SidebarObjectExplorerProps) => {
+  const navicatLayout = useStore(state => state.appearance.uiLayoutMode === 'navicat');
+  const filterSlot = (
+    <SidebarFilterSlot
+      activeConnection={activeConnection}
+      treeData={displayTreeData}
+      hasRelationalFilterConnection={hasRelationalObjectKindFilterConnection}
+      hasDedicatedFilterConnection={hasDedicatedObjectKindFilterConnection}
+      activeFilter={v2ExplorerFilter}
+      onFilterChange={setV2ExplorerFilter}
+    />
+  );
+
+  return (
   <div
       id="gonavi-sidebar-tree-panel"
       className="gn-v2-object-explorer"
@@ -162,14 +176,7 @@ export const SidebarObjectExplorer = ({
   </div>
   )}
 
-  <SidebarFilterSlot
-      activeConnection={activeConnection}
-      treeData={displayTreeData}
-      hasRelationalFilterConnection={hasRelationalObjectKindFilterConnection}
-      hasDedicatedFilterConnection={hasDedicatedObjectKindFilterConnection}
-      activeFilter={v2ExplorerFilter}
-      onFilterChange={setV2ExplorerFilter}
-  />
+  {!navicatLayout && filterSlot}
 
   <PluginSidebarSection darkMode={darkMode} />
 
@@ -263,5 +270,8 @@ export const SidebarObjectExplorer = ({
       </div>
   </div>
 
+  {navicatLayout && filterSlot}
+
   </div>
-);
+  );
+};

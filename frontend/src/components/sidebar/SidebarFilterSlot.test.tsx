@@ -39,20 +39,18 @@ afterEach(() => {
 });
 
 describe('SidebarFilterSlot 布局差异', () => {
-  it('classic 布局照常渲染关系型对象筛选页签', () => {
+  it('classic 布局照常渲染关系型对象筛选页签并置于顶部', () => {
     setLayoutMode('classic');
-    const keys = tabKeys(renderSlot().toJSON());
+    const json = renderSlot().toJSON();
+    expect(rootProps(json)['data-object-kind-filter-placement']).toBe('top');
+    const keys = tabKeys(json);
     expect(keys).toContain('all');
     expect(keys).toContain('tables');
   });
 
-  it('navicat 布局隐藏关系型页签（与顶部工具栏重复）', () => {
+  it('navicat 布局隐藏关系型页签且不渲染空槽（即使存在 Redis/Nacos 连接）', () => {
     setLayoutMode('navicat');
-    const json = renderSlot({ hasDedicatedFilterConnection: true }).toJSON();
-    expect(json).not.toBeNull();
-    expect(rootProps(json)['data-object-kind-filter-slot']).toBe('true');
-    expect(rootProps(json)['data-object-kind-filter-visible']).toBe('false');
-    expect(tabKeys(json)).toEqual([]);
+    expect(renderSlot({ hasDedicatedFilterConnection: true }).toJSON()).toBeNull();
   });
 
   it('navicat 布局只有关系型连接时不预留空槽', () => {
@@ -60,41 +58,53 @@ describe('SidebarFilterSlot 布局差异', () => {
     expect(renderSlot({ hasDedicatedFilterConnection: false }).toJSON()).toBeNull();
   });
 
-  it('navicat 布局下无连接时的关系型预览页签也隐藏', () => {
+  it('navicat 布局下无连接时的关系型预览页签也隐藏且不渲染空槽', () => {
     setLayoutMode('navicat');
-    const json = renderSlot({
+    expect(renderSlot({
       activeConnection: null,
       hasDedicatedFilterConnection: true,
-    }).toJSON();
-    expect(json).not.toBeNull();
-    expect(rootProps(json)['data-object-kind-filter-slot']).toBe('true');
-    expect(rootProps(json)['data-object-kind-filter-visible']).toBe('false');
-    expect(tabKeys(json)).toEqual([]);
+    }).toJSON()).toBeNull();
   });
 
-  it('navicat 布局在关系型与 Redis 连接之间切换时保留同一高度槽位', () => {
+  it('navicat 布局未展开 Redis 时不渲染空槽，展开后置于底部并展示概览', () => {
     setLayoutMode('navicat');
-    const relational = renderSlot({
-      activeConnection: { config: { type: 'mysql' } } as any,
+    expect(renderSlot({
+      activeConnection: { id: 'redis-1', config: { type: 'redis' } } as any,
+      treeData: [],
       hasDedicatedFilterConnection: true,
-    }).toJSON();
-    const redis = renderSlot({
-      activeConnection: { config: { type: 'redis' } } as any,
+    }).toJSON()).toBeNull();
+
+    const expanded = renderSlot({
+      activeConnection: { id: 'redis-1', config: { type: 'redis' } } as any,
+      treeData: [{
+        key: 'redis-1',
+        type: 'connection',
+        children: [
+          { key: 'redis-1-db0', type: 'redis-db', dataRef: { redisKeyCount: 12 } },
+          { key: 'redis-1-db1', type: 'redis-db', dataRef: { redisKeyCount: 0 } },
+        ],
+      }],
       hasDedicatedFilterConnection: true,
     }).toJSON();
 
-    expect(rootProps(relational)['data-object-kind-filter-slot']).toBe('true');
-    expect(rootProps(redis)['data-object-kind-filter-slot']).toBe('true');
-    expect(tabKeys(relational)).toEqual([]);
-    expect(tabKeys(redis)).toEqual([]);
+    expect(expanded).not.toBeNull();
+    expect(rootProps(expanded)['data-object-kind-filter-slot']).toBe('true');
+    expect(rootProps(expanded)['data-object-kind-filter-visible']).toBe('false');
+    expect(rootProps(expanded)['data-object-kind-filter-placement']).toBe('bottom');
+    expect(JSON.stringify(expanded)).toContain('data-redis-sidebar-overview');
+    expect(tabKeys(expanded)).toEqual([]);
   });
 
-  it('navicat 布局保留 Nacos 双分支页签', () => {
+  it('navicat 布局保留 Nacos 双分支页签并置于底部', () => {
     setLayoutMode('navicat');
-    const keys = tabKeys(renderSlot({
+    const json = renderSlot({
       activeConnection: { config: { type: 'nacos' } } as any,
       hasDedicatedFilterConnection: true,
-    }).toJSON());
+    }).toJSON();
+    expect(rootProps(json)['data-object-kind-filter-slot']).toBe('true');
+    expect(rootProps(json)['data-object-kind-filter-visible']).toBe('true');
+    expect(rootProps(json)['data-object-kind-filter-placement']).toBe('bottom');
+    const keys = tabKeys(json);
     expect(keys).toContain('nacos-services');
     expect(keys).toContain('nacos-configs');
     expect(keys).not.toContain('tables');

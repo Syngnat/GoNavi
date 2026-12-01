@@ -10,6 +10,11 @@ import {
   V2_EXPLORER_FILTER_ORDER,
   type V2ExplorerFilter,
 } from './sidebarExplorerFilter';
+import {
+  findConnectionChildren,
+  foldRedisSidebarOverview,
+  isRedisConnection,
+} from './redisSidebarOverview';
 import RedisSidebarOverviewBar from './RedisSidebarOverviewBar';
 import { renderSidebarObjectIcon } from './sidebarObjectIcons';
 
@@ -42,16 +47,14 @@ const V2_EXPLORER_FILTER_ICONS: Record<V2ExplorerFilter, React.ReactNode> = {
 };
 
 /**
- * The fixed-height strip between the sidebar toolbar and the tree.
+ * The fixed-height strip for explorer object-kind filters and Redis key summary.
  *
- * It exists so switching connections never moves the tree's vertical origin: the
- * slot keeps its height even when it has no buttons to show. Three contents live
- * here — the relational object-kind tabs, a dedicated workbench's own tabs (Nacos
- * filters between its service and config explorers), or the Redis key summary.
- * The Navicat layout drops the relational tabs (the workbench toolbar already
- * offers the object buttons), but keeps the fixed-height slot whenever a
- * dedicated workbench or Redis summary could occupy it. Toggling the slot itself
- * would move the tree between a click and the second click of a double click.
+ * In Classic layout it sits above the tree and keeps its height across hosts so
+ * switching connections never shifts the tree's vertical origin.
+ * In Navicat layout the explorer toolbar offers the relational buttons directly
+ * and empty slots would leave a blank void above the tree, so Navicat docks
+ * this slot below the tree and renders it only when Nacos tabs or a loaded
+ * Redis summary actually have content to show.
  *
  * Extracted out of Sidebar.tsx, which is far past the repo's size limit and must
  * shrink rather than grow (AGENTS.md §1.1).
@@ -64,26 +67,30 @@ const SidebarFilterSlot = React.memo(({
   activeFilter,
   onFilterChange,
 }: SidebarFilterSlotProps) => {
-  // Navicat 布局下关系型对象筛选页签与顶部工具栏的对象按钮重复，页签隐藏；
-  // 但槽位只要可能承载 Nacos 双分支或 Redis 概览就必须一直存在，否则切换
-  // 连接会改变树的纵向起点，双击的第二下会落到下一行。
+  // Navicat 布局下关系型对象筛选页签由顶部工具栏承载，侧栏不再预留空槽；
+  // Nacos 双分支页签与已展开的 Redis 概览放在树下方，仅在有内容时挂载，
+  // 既避免树上方出现空白条，也不影响双击时树顶部的纵向起点。
   const navicatLayout = useStore(state => state.appearance.uiLayoutMode === 'navicat');
   // Derived here rather than passed in, so the slot and the reset hook cannot
   // disagree about which family is active — a disagreement is what lets a stale
   // filter empty the tree.
   const family = resolveExplorerFilterFamily(activeConnection);
   const options = resolveExplorerFilterOrder(family, activeConnection);
-  const canEverShowSlot = navicatLayout
-    ? hasDedicatedFilterConnection
-    : hasRelationalFilterConnection || hasDedicatedFilterConnection;
-  if (!canEverShowSlot) {
+  const redisOverview = isRedisConnection(activeConnection)
+    ? foldRedisSidebarOverview(findConnectionChildren(treeData, String(activeConnection?.id || '')))
+    : null;
+  const showTabs = navicatLayout
+    ? family === 'nacos' && options.length > 0
+    : options.length > 0 || (!activeConnection && hasRelationalFilterConnection);
+
+  if (navicatLayout) {
+    if (!showTabs && !redisOverview) {
+      return null;
+    }
+  } else if (!hasRelationalFilterConnection && !hasDedicatedFilterConnection) {
     return null;
   }
-  const relationalTabsHidden = navicatLayout && family !== 'nacos';
-  // With no host selected the slot still previews the relational tabs, matching
-  // the behaviour it had before dedicated workbenches existed.
-  const showTabs = !relationalTabsHidden
-    && (options.length > 0 || (!activeConnection && hasRelationalFilterConnection));
+
   const effectiveOptions = options.length > 0 ? options : V2_EXPLORER_FILTER_ORDER.relational;
 
   return (
@@ -91,6 +98,7 @@ const SidebarFilterSlot = React.memo(({
       className="gn-v2-explorer-filter-slot"
       data-object-kind-filter-slot="true"
       data-object-kind-filter-visible={showTabs ? 'true' : 'false'}
+      data-object-kind-filter-placement={navicatLayout ? 'bottom' : 'top'}
     >
       <RedisSidebarOverviewBar connection={activeConnection} treeData={treeData} />
       {showTabs && (
