@@ -1,5 +1,24 @@
 import type { SavedConnection } from '../../types';
 import type { I18nParams } from '../../i18n/types';
+import {
+  hasExecutingSessionPayload,
+  isExecutingSession,
+  isServerInternalSession,
+  isSessionExecuting,
+  sessionStateTone,
+  type SessionExecutionCandidate,
+  type SessionStateTone,
+} from './sessionExecutionFilter';
+
+export {
+  hasExecutingSessionPayload,
+  isExecutingSession,
+  isServerInternalSession,
+  isSessionExecuting,
+  sessionStateTone,
+  type SessionExecutionCandidate,
+  type SessionStateTone,
+};
 
 export type SessionAction = 'cancelQuery' | 'terminateSession';
 export type SessionActionTarget = 'sessionId' | 'queryId';
@@ -75,57 +94,7 @@ export const SESSION_ACTIONS: readonly SessionAction[] = [
   'terminateSession',
 ];
 
-export type SessionStateTone = 'idle' | 'active' | 'busy' | 'danger' | 'neutral';
-
 const text = (value: unknown): string => String(value ?? '').trim();
-
-const stateIncludes = (value: string, tokens: readonly string[]): boolean => (
-  tokens.some((token) => value === token || value.includes(token))
-);
-
-/** Map engine-specific session status text onto a stable color tone. */
-export const sessionStateTone = (state: string | undefined): SessionStateTone => {
-  const value = text(state).toLowerCase();
-  if (!value) return 'neutral';
-  if (stateIncludes(value, ['killed', 'killing', 'sniped', 'aborted', 'abort', 'error', 'failed'])) {
-    return 'danger';
-  }
-  if (
-    value.includes('idle in transaction')
-    || stateIncludes(value, ['lock', 'locked', 'blocked', 'blocking', 'suspended'])
-  ) {
-    return 'busy';
-  }
-  if (stateIncludes(value, ['sleep', 'sleeping', 'idle', 'inactive', 'dormant', 'cached'])) {
-    return 'idle';
-  }
-  if (stateIncludes(value, ['active', 'running', 'query', 'execute', 'executing', 'connect'])) {
-    return 'active';
-  }
-  return 'neutral';
-};
-
-const IN_FLIGHT_SESSION_STATES = [
-  'runnable', 'pending', 'rollback', 'queued', 'planning',
-  'starting', 'finishing', 'wait', 'fastpath function call',
-] as const;
-
-/**
- * Whether the session currently owns unfinished query work. This is separate
- * from `sessionStateTone`: the tone also colors blocked and suspended states,
- * while the running-only view must include those requests without including
- * idle transactions or terminated sessions.
- */
-export const isSessionExecuting = (state: string | undefined): boolean => {
-  const value = text(state).toLowerCase();
-  if (!value) return false;
-  if (value.includes('idle in transaction')) return false;
-  const tone = sessionStateTone(value);
-  if (tone === 'idle' || tone === 'danger') return false;
-  return tone === 'active'
-    || tone === 'busy'
-    || stateIncludes(value, IN_FLIGHT_SESSION_STATES);
-};
 
 const record = (value: unknown): Record<string, unknown> => (
   value && typeof value === 'object' ? value as Record<string, unknown> : {}
@@ -234,15 +203,6 @@ export const resolveSessionActionTarget = (
   if (target === 'queryId') return text(session.queryId);
   return '';
 };
-
-/**
- * MySQL-family servers list internal threads (e.g. the event scheduler) with
- * COMMAND = 'Daemon'. The server rejects KILL on them with "Unknown thread
- * id", so offering an action would only ever produce an error.
- */
-export const isServerInternalSession = (session: DatabaseSession): boolean => (
-  text(session.state).toLowerCase() === 'daemon'
-);
 
 export const canRunSessionAction = (
   capability: SessionCapability,

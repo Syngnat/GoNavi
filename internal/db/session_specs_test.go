@@ -243,3 +243,20 @@ func TestPostgresSessionListHidesServerProcessesOnlyForPostgresLineage(t *testin
 		})
 	}
 }
+
+func TestSessionSpecsPreserveExecutionContextForYashanDBAndSQLServer(t *testing.T) {
+	t.Parallel()
+
+	yashanQuery := strings.ToLower(yashanDBSessionSpec().listQuery)
+	if !strings.Contains(yashanQuery, "s.sql_id as query_id") {
+		t.Fatalf("YashanDB session query must project SQL_ID as query_id fallback:\n%s", yashanQuery)
+	}
+
+	sqlServerQuery := strings.ToLower(sqlServerSessionSpec().listQuery)
+	if !strings.Contains(sqlServerQuery, "coalesce(nullif(ltrim(rtrim(t.text)), ''), r.command, '') as statement") {
+		t.Fatalf("SQL Server session query must fall back to r.command for active requests without sql_text:\n%s", sqlServerQuery)
+	}
+	if strings.Contains(sqlServerQuery, "query_id") {
+		t.Fatalf("SQL Server session query must not pollute query_id column:\n%s", sqlServerQuery)
+	}
+}

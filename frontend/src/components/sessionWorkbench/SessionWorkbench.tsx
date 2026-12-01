@@ -16,7 +16,7 @@ import { displaySessionState } from './sessionStateLabel';
 import { filterSessionsByDatabase, sessionDatabaseOptions } from './sessionDatabaseFilter';
 import {
   filterSessions,
-  isSessionExecuting,
+  isExecutingSession,
   terminableSessions,
   type SessionActionRequest,
   type SessionQueryResult,
@@ -61,9 +61,7 @@ export default function SessionWorkbench({ tab, isActive }: SessionWorkbenchProp
         ? workbench.databaseName
         : '';
       const scoped = workbench.runningOnly
-        ? (workbench.payload?.sessions || []).filter(
-          (session) => isSessionExecuting(session.state),
-        )
+        ? (workbench.payload?.sessions || []).filter(isExecutingSession)
         : (workbench.payload?.sessions || []);
       const databaseScoped = databaseFilter
         ? filterSessionsByDatabase(scoped, databaseFilter)
