@@ -111,3 +111,15 @@ export const findConnectionChildren = (
   }
   return null;
 };
+
+/**
+ * Resolve the Redis overview summary for a connection, or return null when the
+ * connection is not Redis or has not been expanded yet.
+ */
+export const resolveRedisSidebarOverview = (
+  connection: { id?: unknown; config?: { type?: unknown } } | null | undefined,
+  treeData: ReadonlyArray<any> | null | undefined,
+): RedisSidebarOverview | null => {
+  if (!isRedisConnection(connection)) return null;
+  return foldRedisSidebarOverview(findConnectionChildren(treeData, String(connection?.id || '')));
+};

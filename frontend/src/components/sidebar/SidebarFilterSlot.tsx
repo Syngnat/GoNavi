@@ -10,11 +10,7 @@ import {
   V2_EXPLORER_FILTER_ORDER,
   type V2ExplorerFilter,
 } from './sidebarExplorerFilter';
-import {
-  findConnectionChildren,
-  foldRedisSidebarOverview,
-  isRedisConnection,
-} from './redisSidebarOverview';
+import { resolveRedisSidebarOverview } from './redisSidebarOverview';
 import RedisSidebarOverviewBar from './RedisSidebarOverviewBar';
 import { renderSidebarObjectIcon } from './sidebarObjectIcons';
 
@@ -71,23 +67,21 @@ const SidebarFilterSlot = React.memo(({
   // Nacos 双分支页签与已展开的 Redis 概览放在树下方，仅在有内容时挂载，
   // 既避免树上方出现空白条，也不影响双击时树顶部的纵向起点。
   const navicatLayout = useStore(state => state.appearance.uiLayoutMode === 'navicat');
+  if (!navicatLayout && !hasRelationalFilterConnection && !hasDedicatedFilterConnection) {
+    return null;
+  }
+
   // Derived here rather than passed in, so the slot and the reset hook cannot
   // disagree about which family is active — a disagreement is what lets a stale
   // filter empty the tree.
   const family = resolveExplorerFilterFamily(activeConnection);
   const options = resolveExplorerFilterOrder(family, activeConnection);
-  const redisOverview = isRedisConnection(activeConnection)
-    ? foldRedisSidebarOverview(findConnectionChildren(treeData, String(activeConnection?.id || '')))
-    : null;
+  const redisOverview = resolveRedisSidebarOverview(activeConnection, treeData);
   const showTabs = navicatLayout
     ? family === 'nacos' && options.length > 0
     : options.length > 0 || (!activeConnection && hasRelationalFilterConnection);
 
-  if (navicatLayout) {
-    if (!showTabs && !redisOverview) {
-      return null;
-    }
-  } else if (!hasRelationalFilterConnection && !hasDedicatedFilterConnection) {
+  if (navicatLayout && !showTabs && !redisOverview) {
     return null;
   }
 
@@ -100,7 +94,7 @@ const SidebarFilterSlot = React.memo(({
       data-object-kind-filter-visible={showTabs ? 'true' : 'false'}
       data-object-kind-filter-placement={navicatLayout ? 'bottom' : 'top'}
     >
-      <RedisSidebarOverviewBar connection={activeConnection} treeData={treeData} />
+      <RedisSidebarOverviewBar overview={redisOverview} />
       {showTabs && (
         <div className="gn-v2-explorer-filter-tabs" aria-label={t('sidebar.command_search.object_kind.filter_aria')}>
           {effectiveOptions.map((key) => {
