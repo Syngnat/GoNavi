@@ -7,6 +7,12 @@ import (
 	"time"
 )
 
+// isWholeDatabaseCompare 表示对比任务没有提供映射，执行期会按源库全部表展开。
+// 显式提供但全部禁用的映射不属于整库空映射，仍应被拒绝。
+func isWholeDatabaseCompare(definition JobDefinition) bool {
+	return definition.Kind == JobKindCompare && len(definition.Mappings) == 0
+}
+
 func validateDefinitionMappings(definition JobDefinition) error {
 	seenTargets := make(map[string]struct{}, len(definition.Mappings))
 	enabledMappings := 0
@@ -44,8 +50,7 @@ func validateDefinitionMappings(definition JobDefinition) error {
 		}
 	}
 	// 对比是整库行为：空映射在执行期按源库全部表展开；显式映射仍须至少启用一条。
-	wholeDatabaseCompare := definition.Kind == JobKindCompare && len(definition.Mappings) == 0
-	if enabledMappings == 0 && !wholeDatabaseCompare {
+	if enabledMappings == 0 && !isWholeDatabaseCompare(definition) {
 		return errors.New("at least one table mapping must be enabled")
 	}
 	return nil

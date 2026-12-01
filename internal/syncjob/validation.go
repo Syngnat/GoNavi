@@ -178,7 +178,7 @@ func ValidateDefinition(input JobDefinition) error {
 		return errors.New("sourceQuery is only supported by query sink jobs")
 	}
 	// 对比是整库行为：用户只选两端，映射由执行期按源库全部表展开。
-	if len(definition.Mappings) == 0 && definition.Kind != JobKindCompare {
+	if len(definition.Mappings) == 0 && !isWholeDatabaseCompare(definition) {
 		return errors.New("at least one table mapping is required")
 	}
 	if definition.Kind == JobKindQuerySink && len(definition.Mappings) != 1 {
