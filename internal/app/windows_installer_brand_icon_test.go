@@ -181,3 +181,28 @@ func TestWindowsInstallerBrandIconScriptStaysPowerShell51Safe(t *testing.T) {
 		}
 	}
 }
+
+func TestWindowsInstallerBrandIconScriptRefreshesShellAssociations(t *testing.T) {
+	script := readWindowsInstallerBrandIconScript(t)
+	for _, token := range []string{
+		`SHCNE_ASSOCCHANGED`,
+		`NotifyAssociationsChanged`,
+		`function Invoke-GoNaviShellAssocRefresh`,
+	} {
+		if !strings.Contains(script, token) {
+			t.Fatalf("installer brand icon script missing %q:\n%s", token, script)
+		}
+	}
+	uninstallIdx := strings.Index(script, "if ($UninstallCleanup) {")
+	installRefreshCall := strings.LastIndex(script, "Invoke-GoNaviShellAssocRefresh")
+	installAppDataExit := strings.LastIndex(script, "if ([string]::IsNullOrWhiteSpace($ApplicationDataFolder)) {")
+	stateCheckExit := strings.Index(script, "if ([string]::IsNullOrWhiteSpace($iconName)) {")
+	if uninstallIdx < 0 || installRefreshCall < 0 || installAppDataExit < 0 || stateCheckExit < 0 {
+		t.Fatalf("could not locate shell assoc refresh call or install early-exit guards:\n%s", script)
+	}
+	// Make sure Invoke-GoNaviShellAssocRefresh runs in the install branch (after
+	// the UninstallCleanup branch) and before any install early-exit guard.
+	if installRefreshCall <= uninstallIdx || installRefreshCall >= installAppDataExit || installRefreshCall >= stateCheckExit {
+		t.Fatalf("Invoke-GoNaviShellAssocRefresh must run in install flow before early exits:\n%s", script)
+	}
+}

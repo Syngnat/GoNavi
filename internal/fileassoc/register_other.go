@@ -6,3 +6,8 @@ package fileassoc
 func Register(string) (bool, error) {
 	return false, nil
 }
+
+// Unregister is a no-op outside Windows.
+func Unregister() (bool, error) {
+	return false, nil
+}

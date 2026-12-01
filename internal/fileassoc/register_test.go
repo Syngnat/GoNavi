@@ -2,6 +2,7 @@ package fileassoc
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -27,6 +28,32 @@ func (m *memoryRegistry) Set(path, name, value string) error {
 	m.values[m.key(path, name)] = value
 	m.writes++
 	return nil
+}
+
+func (m *memoryRegistry) DeleteValue(path, name string) (bool, error) {
+	k := m.key(path, name)
+	if _, ok := m.values[k]; !ok {
+		return false, nil
+	}
+	delete(m.values, k)
+	m.writes++
+	return true, nil
+}
+
+func (m *memoryRegistry) DeleteTree(path string) (bool, error) {
+	exactPrefix := path + "\x00"
+	subPrefix := path + `\`
+	deleted := false
+	for k := range m.values {
+		if strings.HasPrefix(k, exactPrefix) || strings.HasPrefix(k, subPrefix) {
+			delete(m.values, k)
+			deleted = true
+		}
+	}
+	if deleted {
+		m.writes++
+	}
+	return deleted, nil
 }
 
 func TestRegisterSQLFileAssociation(t *testing.T) {
@@ -148,5 +175,73 @@ func TestRegisterRejectsInvalidPaths(t *testing.T) {
 				t.Fatalf("invalid path should not write registry, wrote %d", store.writes)
 			}
 		})
+	}
+}
+
+func TestRegisterCleansUpStalePortableAppKeyWhenRenamed(t *testing.T) {
+	store := newMemoryRegistry()
+	oldPath := `D:\Tools\GoNavi-1.2.4-Portable.exe`
+	newPath := `D:\Tools\GoNavi-1.2.5-Portable.exe`
+
+	if changed, err := register(store, oldPath); err != nil || !changed {
+		t.Fatalf("initial register = (%v, %v), want (true, nil)", changed, err)
+	}
+	if _, ok := store.Get(`Software\Classes\Applications\GoNavi-1.2.4-Portable.exe`, "FriendlyAppName"); !ok {
+		t.Fatal("expected old portable Applications key before upgrade")
+	}
+
+	changed, err := register(store, newPath)
+	if err != nil {
+		t.Fatalf("upgrade register failed: %v", err)
+	}
+	if !changed {
+		t.Fatal("expected renamed portable upgrade to report changed=true")
+	}
+	if _, ok := store.Get(`Software\Classes\Applications\GoNavi-1.2.4-Portable.exe`, "FriendlyAppName"); ok {
+		t.Fatal("expected stale portable Applications key to be removed")
+	}
+	if got, ok := store.Get(`Software\Classes\Applications\GoNavi-1.2.5-Portable.exe\shell\open\command`, ""); !ok || got != fmt.Sprintf(`"%s" "%%1"`, newPath) {
+		t.Fatalf("new portable Applications command = (%q, %v)", got, ok)
+	}
+}
+
+func TestUnregisterRemovesGoNaviEntriesAndPreservesSharedKeys(t *testing.T) {
+	store := newMemoryRegistry()
+	// Shared keys that belong to other applications must survive unregister.
+	_ = store.Set(`Software\Classes\.sql\OpenWithProgids`, "VSCode.sql", "")
+	_ = store.Set(`Software\RegisteredApplications`, "OtherSQLTool", `Software\Other\Capabilities`)
+
+	if changed, err := register(store, `D:\Tools\GoNavi-Portable.exe`); err != nil || !changed {
+		t.Fatalf("initial register = (%v, %v), want (true, nil)", changed, err)
+	}
+
+	changed, err := unregister(store)
+	if err != nil {
+		t.Fatalf("unregister failed: %v", err)
+	}
+	if !changed {
+		t.Fatal("expected unregister to report changed=true")
+	}
+
+	if _, ok := store.Get(`Software\Classes\.sql\OpenWithProgids`, "VSCode.sql"); !ok {
+		t.Fatal("unregister removed unrelated OpenWithProgids entry")
+	}
+	if got, ok := store.Get(`Software\RegisteredApplications`, "OtherSQLTool"); !ok || got != `Software\Other\Capabilities` {
+		t.Fatalf("unregister modified unrelated RegisteredApplications entry: (%q, %v)", got, ok)
+	}
+	if len(store.values) != 2 {
+		t.Fatalf("expected only 2 unrelated entries to remain, got %#v", store.values)
+	}
+
+	writesBefore := store.writes
+	changed, err = unregister(store)
+	if err != nil {
+		t.Fatalf("second unregister failed: %v", err)
+	}
+	if changed {
+		t.Fatal("expected idempotent second unregister to return changed=false")
+	}
+	if store.writes != writesBefore {
+		t.Fatalf("second unregister modified store %d times, want 0", store.writes-writesBefore)
 	}
 }

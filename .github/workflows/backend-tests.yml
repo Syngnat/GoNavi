@@ -239,6 +239,10 @@ jobs:
       - name: Test optional driver-agent cleanup
         run: go test ./internal/db -run '^TestOptionalDriverAgentUnresponsiveProcessIsReapedAfterTimeout$' -count=1
 
+      - name: Test macOS file association plist contract
+        if: runner.os == 'macOS'
+        run: python3 tools/macos-file-associations.test.py
+
   gate:
     name: CI Gate
     # 这是 PR Review 与分支保护读取的权威检查。它本身不跑测试，
