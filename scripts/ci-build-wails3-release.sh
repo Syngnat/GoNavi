@@ -152,6 +152,40 @@ extras = '''        <key>CFBundleURLTypes</key>
             <string>SQL File</string>
             <key>CFBundleTypeRole</key>
             <string>Editor</string>
+            <key>CFBundleTypeIconFile</key>
+            <string>iconfile</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array>
+              <string>public.sql</string>
+            </array>
+          </dict>
+        </array>
+        <key>UTImportedTypeDeclarations</key>
+        <array>
+          <dict>
+            <key>UTTypeConformsTo</key>
+            <array>
+              <string>public.source-code</string>
+              <string>public.plain-text</string>
+            </array>
+            <key>UTTypeDescription</key>
+            <string>SQL File</string>
+            <key>UTTypeIdentifier</key>
+            <string>public.sql</string>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+              <key>public.filename-extension</key>
+              <array>
+                <string>sql</string>
+              </array>
+              <key>public.mime-type</key>
+              <array>
+                <string>application/sql</string>
+                <string>text/x-sql</string>
+              </array>
+            </dict>
           </dict>
         </array>
 '''

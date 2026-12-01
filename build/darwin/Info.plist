@@ -38,6 +38,40 @@
             <string>{{.Role}}</string>
             <key>CFBundleTypeIconFile</key>
             <string>{{.IconName}}</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array>
+              <string>public.{{.Ext}}</string>
+            </array>
+          </dict>
+          {{end}}
+        </array>
+        <key>UTImportedTypeDeclarations</key>
+        <array>
+          {{range .Info.FileAssociations}}
+          <dict>
+            <key>UTTypeConformsTo</key>
+            <array>
+              <string>public.source-code</string>
+              <string>public.plain-text</string>
+            </array>
+            <key>UTTypeDescription</key>
+            <string>{{.Name}}</string>
+            <key>UTTypeIdentifier</key>
+            <string>public.{{.Ext}}</string>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+              <key>public.filename-extension</key>
+              <array>
+                <string>{{.Ext}}</string>
+              </array>
+              <key>public.mime-type</key>
+              <array>
+                <string>application/{{.Ext}}</string>
+                <string>text/x-{{.Ext}}</string>
+              </array>
+            </dict>
           </dict>
           {{end}}
         </array>

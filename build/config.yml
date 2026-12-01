@@ -49,4 +49,5 @@ fileAssociations:
   - ext: sql
     name: SQL File
     description: SQL script
+    iconName: iconfile
     role: Editor
