@@ -410,14 +410,14 @@ export const buildSqlCompletionGlobalSuggestions = ({
         candidates: sharedVisibleDbs,
         prefix: wordPrefix,
         getMatchRank: (db, normalizedPrefix) => rankQueryEditorCompletionCandidate(normalizedPrefix, [db], false),
-        getSelectionKey: (db) => sortGroups.db + db,
+        getSelectionKey: (db, _prefix, matchRank) => sortGroups.db + matchRank + db,
         buildSuggestion: (db) => ({
             label: db,
             kind: monaco.languages.CompletionItemKind.Module,
             insertText: db,
             detail: translate('query_editor.object_info.database'),
             range,
-            sortText: sortGroups.db + db,
+            sortText: sortGroups.db + getPrefixMatchRank(db) + db,
         }),
     });
 

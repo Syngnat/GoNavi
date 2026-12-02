@@ -72,7 +72,9 @@ export const createSqlCompletionRankingContext = ({
         : expectsRoutineName
             ? { keyword: '30', func: '40', routineCurrent: '00', routineOther: '01', columnCurrent: '20', columnOther: '21', tableCurrent: '10', tableOther: '11', db: '35' }
         : expectsTableName
-            ? { keyword: '20', func: '25', routineCurrent: '26', routineOther: '27', columnCurrent: '10', columnOther: '11', tableCurrent: '00', tableOther: '01', db: '30' }
+            ? (wordPrefix.length > 0
+                ? { keyword: '20', func: '25', routineCurrent: '26', routineOther: '27', columnCurrent: '10', columnOther: '11', db: '00', tableCurrent: '01', tableOther: '02' }
+                : { keyword: '20', func: '25', routineCurrent: '26', routineOther: '27', columnCurrent: '10', columnOther: '11', tableCurrent: '00', db: '01', tableOther: '02' })
             : { keyword: '30', func: '25', routineCurrent: '26', routineOther: '27', columnCurrent: '00', columnOther: '01', tableCurrent: '10', tableOther: '11', db: '20' };
     return {
         foundTables, tableReferenceOrder, currentDatabase, hasCompletionDatabaseScope, isCurrentCompletionDatabase,
