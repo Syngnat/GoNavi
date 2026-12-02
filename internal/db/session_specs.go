@@ -194,7 +194,7 @@ func sqlServerSessionSpec() sessionSpec {
 DB_NAME(r.database_id) AS database_or_tenant, s.login_name AS user_name,
 COALESCE(r.status, s.status) AS state,
 COALESCE(r.total_elapsed_time, 0) AS duration_ms,
-COALESCE(t.text, '') AS statement
+COALESCE(NULLIF(LTRIM(RTRIM(t.text)), ''), r.command, '') AS statement
 FROM sys.dm_exec_sessions s
 LEFT JOIN sys.dm_exec_requests r ON r.session_id = s.session_id
 OUTER APPLY sys.dm_exec_sql_text(r.sql_handle) t

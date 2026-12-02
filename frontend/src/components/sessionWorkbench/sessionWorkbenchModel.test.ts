@@ -4,6 +4,8 @@ import {
   buildSessionActionRequest,
   filterSessions,
   formatSessionDuration,
+  hasExecutingSessionPayload,
+  isExecutingSession,
   isSessionExecuting,
   isRedisConnection,
   isServerInternalSession,
@@ -137,23 +139,59 @@ describe('sessionWorkbenchModel', () => {
     expect(normalizeSessionCapability({ supported: true, requiresSerial: true }).requiresSerial).toBe(true);
   });
 
-  it('offers no action on server-internal daemon threads', () => {
-    // MySQL rejects KILL on the event scheduler thread ("Unknown thread id").
+  it('offers no action on server-internal system sessions', () => {
+    // MySQL rejects KILL on the event scheduler and system user threads.
     const scheduler = {
       key: 'mysql:5',
       sessionId: '5',
       user: 'event_scheduler',
       state: 'Daemon',
     };
+    const polardbReplica = {
+      key: 'polardb:3260114',
+      sessionId: '3260114',
+      user: 'system user',
+      state: 'Connect',
+    };
+    const systemUserQuery = {
+      key: 'mysql:945',
+      sessionId: '945',
+      user: 'system user',
+      state: 'Query',
+      statement: 'UPDATE repl_meta SET ts = 1',
+      databaseOrTenant: 'shop',
+    };
+    const sqlServerBackground = {
+      key: 'sqlserver:12',
+      sessionId: '12',
+      user: 'sa',
+      state: 'background',
+    };
+    const oracleSystemAccount = {
+      key: 'oracle:77',
+      sessionId: '77',
+      instanceId: '1',
+      serialNumber: '19',
+      user: 'SYSTEM',
+      state: 'ACTIVE',
+      statement: 'SELECT 1 FROM DUAL',
+    };
     const mysqlCapability: SessionCapability = {
       ...dualCapability,
       cancelTarget: 'sessionId',
     };
     expect(isServerInternalSession(scheduler)).toBe(true);
-    expect(isServerInternalSession({ ...scheduler, state: 'Sleep' })).toBe(false);
+    expect(isServerInternalSession({ ...scheduler, state: 'Sleep' })).toBe(true);
+    expect(isServerInternalSession(polardbReplica)).toBe(true);
+    expect(isServerInternalSession(systemUserQuery)).toBe(true);
+    expect(isServerInternalSession(sqlServerBackground)).toBe(true);
+    expect(isServerInternalSession(oracleSystemAccount)).toBe(false);
+    expect(isServerInternalSession({ user: 'analyst', state: 'Sleep' })).toBe(false);
     expect(availableSessionActions(mysqlCapability, scheduler)).toEqual([]);
+    expect(availableSessionActions(mysqlCapability, polardbReplica)).toEqual([]);
+    expect(availableSessionActions(mysqlCapability, systemUserQuery)).toEqual([]);
     expect(buildSessionActionRequest(mysqlCapability, 'terminateSession', scheduler)).toBeNull();
-    expect(availableSessionActions(mysqlCapability, { ...scheduler, state: 'Sleep' }))
+    expect(availableSessionActions(mysqlCapability, { key: 'mysql:6', sessionId: '6', user: 'analyst', state: 'Sleep' }))
       .toEqual(['cancelQuery', 'terminateSession']);
   });
 
@@ -165,6 +203,8 @@ describe('sessionWorkbenchModel', () => {
     const rows: DatabaseSession[] = [
       session,
       { key: 'daemon', sessionId: '7', state: 'Daemon' },
+      { key: 'system-user', sessionId: '8', user: 'system user', state: 'Connect' },
+      { key: 'background', sessionId: '9', user: 'sa', state: 'background' },
       { key: 'missing-target', state: 'running' },
     ];
     expect(terminableSessions(mysqlCapability, rows).map((row) => row.key)).toEqual([session.key]);
@@ -198,6 +238,8 @@ describe('sessionWorkbenchModel', () => {
     expect(sessionStateTone('ACTIVE')).toBe('active');
     expect(sessionStateTone('Killed')).toBe('danger');
     expect(sessionStateTone('Daemon')).toBe('neutral');
+    expect(sessionStateTone('Connect')).toBe('neutral');
+    expect(sessionStateTone('preconnect')).toBe('neutral');
     expect(sessionStateTone(undefined)).toBe('neutral');
   });
 
@@ -205,15 +247,138 @@ describe('sessionWorkbenchModel', () => {
     for (const state of [
       'Query', 'active', 'running', 'runnable', 'suspended',
       'pending', 'rollback', 'queued', 'planning', 'WAITING',
-      'waiting_for_resources',
+      'waiting_for_resources', 'waiting on interconnect',
     ]) {
       expect(isSessionExecuting(state), state).toBe(true);
     }
     for (const state of [
       'Sleep', 'idle', 'idle in transaction', 'idle in transaction (aborted)',
-      'Killed', 'Daemon',
+      'Killed', 'Daemon', 'Connect', 'preconnect', 'background',
+      'Binlog Dump', 'Binlog Dump GTID',
     ]) {
       expect(isSessionExecuting(state), state).toBe(false);
+    }
+  });
+
+  it('requires real execution payload alongside executing state in isExecutingSession', () => {
+    const payloadCases: ReadonlyArray<{
+      label: string;
+      session: Pick<DatabaseSession, 'statement' | 'queryId' | 'databaseOrTenant'>;
+      want: boolean;
+    }> = [
+      { label: 'sql statement without db', session: { statement: 'SELECT 1' }, want: true },
+      { label: 'queryId without statement', session: { queryId: 'sql-123' }, want: true },
+      {
+        label: 'insufficient privilege with database',
+        session: { statement: '<insufficient privilege>', databaseOrTenant: 'shop' },
+        want: true,
+      },
+      {
+        label: 'insufficient privilege without database',
+        session: { statement: '<insufficient privilege>' },
+        want: false,
+      },
+      {
+        label: 'command string not enabled without database',
+        session: { statement: '<command string not enabled>' },
+        want: false,
+      },
+      {
+        label: 'PostgreSQL physical replication command',
+        session: { statement: 'START_REPLICATION 0/3000000 TIMELINE 1', databaseOrTenant: 'postgres' },
+        want: false,
+      },
+      { label: 'database only without statement or queryId', session: { databaseOrTenant: 'shop' }, want: false },
+      { label: 'empty payload', session: {}, want: false },
+    ];
+    for (const entry of payloadCases) {
+      expect(hasExecutingSessionPayload(entry.session), entry.label).toBe(entry.want);
+    }
+
+    const sessionCases: ReadonlyArray<{
+      label: string;
+      candidate: DatabaseSession;
+      want: boolean;
+    }> = [
+      {
+        label: 'PolarDB Connect system user replica',
+        candidate: { key: '1', sessionId: '3260114', state: 'Connect', user: 'system user' },
+        want: false,
+      },
+      {
+        label: 'system user running replication SQL',
+        candidate: {
+          key: '2',
+          sessionId: '945',
+          state: 'Query',
+          user: 'system user',
+          statement: 'UPDATE mysql.slave_relay_log_info SET Number_of_lines = 1',
+          databaseOrTenant: 'mysql',
+        },
+        want: false,
+      },
+      {
+        label: 'SQL Server background thread',
+        candidate: { key: '3', sessionId: '15', state: 'background', statement: 'LOG WRITER', user: 'sa' },
+        want: false,
+      },
+      {
+        label: 'unauthenticated handshake user',
+        candidate: { key: '4', sessionId: '16', state: 'Query', user: 'unauthenticated user', statement: 'SELECT 1' },
+        want: false,
+      },
+      {
+        label: 'active state without statement or queryId',
+        candidate: { key: '5', sessionId: '17', state: 'active', user: 'omm', databaseOrTenant: 'postgres' },
+        want: false,
+      },
+      {
+        label: 'PostgreSQL walsender starting state with START_REPLICATION',
+        candidate: {
+          key: '5b',
+          sessionId: '21',
+          state: 'starting',
+          user: 'replicator',
+          statement: 'START_REPLICATION 0/3000000 TIMELINE 1',
+        },
+        want: false,
+      },
+      {
+        label: 'PostgreSQL walsender active state with START_REPLICATION',
+        candidate: {
+          key: '5c',
+          sessionId: '22',
+          state: 'active',
+          user: 'replicator',
+          statement: 'START_REPLICATION 0/3000000 TIMELINE 1',
+        },
+        want: false,
+      },
+      {
+        label: 'Oracle DBA SYSTEM user with SQL',
+        candidate: {
+          key: '6',
+          sessionId: '18',
+          state: 'ACTIVE',
+          user: 'SYSTEM',
+          statement: 'SELECT COUNT(*) FROM big_table',
+          databaseOrTenant: 'SYSTEM',
+        },
+        want: true,
+      },
+      {
+        label: 'cross-database SQL without default database',
+        candidate: { key: '7', sessionId: '19', state: 'Query', user: 'analyst', statement: 'SELECT * FROM shop.orders' },
+        want: true,
+      },
+      {
+        label: 'Oracle active session with sql_id only',
+        candidate: { key: '8', sessionId: '20', state: 'ACTIVE', user: 'app', queryId: 'abc123', databaseOrTenant: 'app' },
+        want: true,
+      },
+    ];
+    for (const entry of sessionCases) {
+      expect(isExecutingSession(entry.candidate), entry.label).toBe(entry.want);
     }
   });
 

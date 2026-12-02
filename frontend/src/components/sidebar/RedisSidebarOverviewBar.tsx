@@ -2,17 +2,17 @@ import React from 'react';
 
 import { t } from '../../i18n';
 import {
-  findConnectionChildren,
-  foldRedisSidebarOverview,
-  isRedisConnection,
+  resolveRedisSidebarOverview,
   type RedisSidebarOverview,
 } from './redisSidebarOverview';
 
 type RedisSidebarOverviewBarProps = {
   /** The currently active connection, or null when no host is selected. */
-  connection: { id?: unknown; config?: { type?: unknown } } | null | undefined;
+  connection?: { id?: unknown; config?: { type?: unknown } } | null;
   /** The sidebar tree; the connection's children are read out of it. */
-  treeData: ReadonlyArray<any> | null | undefined;
+  treeData?: ReadonlyArray<any> | null;
+  /** Precomputed overview when the parent already resolved it for slot gating. */
+  overview?: RedisSidebarOverview | null;
 };
 
 /**
@@ -36,13 +36,14 @@ type RedisSidebarOverviewBarProps = {
 const RedisSidebarOverviewBar = React.memo(({
   connection,
   treeData,
+  overview,
 }: RedisSidebarOverviewBarProps) => {
-  if (!isRedisConnection(connection)) return null;
-  const children = findConnectionChildren(treeData, String(connection?.id || ''));
-  const overview: RedisSidebarOverview | null = foldRedisSidebarOverview(children);
-  if (!overview) return null;
+  const resolvedOverview = overview !== undefined
+    ? overview
+    : resolveRedisSidebarOverview(connection, treeData);
+  if (!resolvedOverview) return null;
 
-  const { totalKeys, usedDatabases, totalDatabases } = overview;
+  const { totalKeys, usedDatabases, totalDatabases } = resolvedOverview;
   const keysLabel = t('redis_sidebar.overview.total_keys', { count: totalKeys.toLocaleString() });
   const dbsLabel = t('redis_sidebar.overview.databases', {
     used: usedDatabases,

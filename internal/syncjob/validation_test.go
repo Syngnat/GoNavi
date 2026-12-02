@@ -133,6 +133,52 @@ func TestValidateDefinitionRejectsIncrementalCompare(t *testing.T) {
 	}
 }
 
+func TestValidateDefinitionAllowsWholeDatabaseCompareWithoutMappings(t *testing.T) {
+	definition := validValidationTestDefinition()
+	definition.Kind = JobKindCompare
+	definition.Mappings = nil
+
+	if err := ValidateDefinition(definition); err != nil {
+		t.Fatalf("whole-database compare without mappings was rejected: %v", err)
+	}
+}
+
+func TestValidatePersistableDefinitionAllowsWholeDatabaseCompareWithoutMappings(t *testing.T) {
+	definition := validValidationTestDefinition()
+	definition.Kind = JobKindCompare
+	definition.Mappings = nil
+
+	if err := ValidatePersistableDefinition(definition); err != nil {
+		t.Fatalf("whole-database compare could not be saved without mappings: %v", err)
+	}
+}
+
+func TestValidateDefinitionRejectsCompareWithAllMappingsDisabled(t *testing.T) {
+	definition := validValidationTestDefinition()
+	definition.Kind = JobKindCompare
+	definition.Mappings = []TableMapping{{Enabled: false}}
+
+	err := ValidateDefinition(definition)
+	if err == nil || !strings.Contains(err.Error(), "at least one table mapping must be enabled") {
+		t.Fatalf("ValidateDefinition error = %v, want enabled mapping error", err)
+	}
+}
+
+func TestValidateDefinitionStillRequiresMappingsForWritableJobs(t *testing.T) {
+	for _, kind := range []JobKind{JobKindMigration, JobKindReconcile} {
+		t.Run(string(kind), func(t *testing.T) {
+			definition := validValidationTestDefinition()
+			definition.Kind = kind
+			definition.Mappings = nil
+
+			err := ValidateDefinition(definition)
+			if err == nil || !strings.Contains(err.Error(), "at least one table mapping is required") {
+				t.Fatalf("ValidateDefinition error = %v, want required mapping error", err)
+			}
+		})
+	}
+}
+
 func TestContinuousCDCJobsAreScheduledAndForbidOverlap(t *testing.T) {
 	definition := validValidationTestDefinition()
 	definition.Lifecycle = JobLifecycleEnabled

@@ -61,3 +61,17 @@ func (a *App) PluginMarketSourceDetail(sourceID, id string) connection.QueryResu
 func (a *App) PluginMarketSourceRatings(sourceID, id string) connection.QueryResult {
 	return a.marketSourceCall(a.pluginContext(), sourceID, func(ctx context.Context, s *pluginmarket.Service) (any, error) { return s.Ratings(ctx, id) })
 }
+
+// PluginMarketSourceRateAnonymous saves one anonymous review under the selected source identity.
+func (a *App) PluginMarketSourceRateAnonymous(sourceID, id string, stars int, body, version string) connection.QueryResult {
+	return a.pluginMarketSourceRateAnonymousContext(a.pluginContext(), sourceID, id, stars, body, version)
+}
+
+func (a *App) pluginMarketSourceRateAnonymousContext(ctx context.Context, sourceID, id string, stars int, body, version string) connection.QueryResult {
+	if !a.pluginManagementAllowed() {
+		return a.pluginFailure("management_denied")
+	}
+	return a.marketSourceCall(ctx, sourceID, func(ctx context.Context, s *pluginmarket.Service) (any, error) {
+		return s.RateAnonymous(ctx, id, stars, body, version)
+	})
+}

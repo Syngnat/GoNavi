@@ -60,10 +60,7 @@ func firstConnectionParamValue(params url.Values, keys ...string) string {
 }
 
 func kingbaseConfigHasExplicitSearchPath(config connection.ConnectionConfig) bool {
-	params := url.Values{}
-	mergeConnectionParamValuesWithAllowlist(params, connectionParamsFromURI(config.URI, "kingbase", "postgres", "postgresql"), kingbaseConnectionParamNames)
-	mergeConnectionParamValuesWithAllowlist(params, connectionParamsFromText(config.ConnectionParams), kingbaseConnectionParamNames)
-	return strings.TrimSpace(params.Get("search_path")) != ""
+	return kingbaseConfiguredSearchPath(config) != ""
 }
 
 func quoteConnValue(v string) string {

@@ -8,6 +8,8 @@ import { GnChevronIcon, GnSchemaIcon } from '../userManagementIcons';
 import UserManagementEmpty from '../UserManagementEmpty';
 import type { PrincipalDraft } from '../userManagementDraft';
 import type { UMGrant, UMServerProfile } from '../userManagementTypes';
+import BatchObjectGrantEntry from './BatchObjectGrantEntry';
+import GrantedObjectTargets from './GrantedObjectTargets';
 import {
   catalogObjectsFor,
   catalogObjectTarget,
@@ -128,16 +130,7 @@ export default function ObjectPrivilegesTab(props: ObjectPrivilegesTabProps) {
   return (
     <div className="gn-user-mgmt-object-privileges">
       <div className="gn-user-mgmt-object-tree">
-        {granted.length > 0 && (
-          <div className="gn-user-mgmt-granted-targets">
-            <div className="gn-user-mgmt-section-title">{t('user_management.privileges.granted_objects')}</div>
-            {granted.map((target) => (
-              <button key={targetKey(target)} type="button" className={`gn-user-mgmt-target-chip${targetKey(target) === selectedKey ? ' is-selected' : ''}`} onClick={() => setSelectedKey(targetKey(target))}>
-                <Tag>{userManagementScopeLabel(target.scope, t)}</Tag>{describeTarget(target)}
-              </button>
-            ))}
-          </div>
-        )}
+        <GrantedObjectTargets granted={granted} selectedKey={selectedKey} onSelect={setSelectedKey} />
         <div className="gn-user-mgmt-tree-box">
           {treeData.length === 0 ? (
             <UserManagementEmpty compact icon={<GnDatabaseIcon />} text={t('user_management.privileges.no_objects')} />
@@ -145,6 +138,16 @@ export default function ObjectPrivilegesTab(props: ObjectPrivilegesTabProps) {
             <Tree showIcon blockNode switcherIcon={<GnChevronIcon />} treeData={treeData} loadData={loadChildren} selectedKeys={selectedKey ? [selectedKey] : []} onSelect={(keys) => setSelectedKey(String(keys[0] || ''))} />
           )}
         </div>
+        <BatchObjectGrantEntry
+          profile={profile}
+          layout={layout}
+          database={database}
+          databases={databases}
+          draftGrants={draft.grants}
+          writable={writable}
+          loadTables={loadTables}
+          onGrantsChange={onGrantsChange}
+        />
         <ManualObjectTarget profile={profile} layout={layout} database={database} databases={databases} loadTables={loadTables} onLocate={(target) => setSelectedKey(targetKey(target))} />
       </div>
       <div className="gn-user-mgmt-object-matrix">

@@ -7,7 +7,7 @@ import (
 	"GoNavi-Wails/internal/pluginmarket"
 )
 
-var marketSourceContextMethodNames = []string{"PluginMarketSourceSearch", "PluginMarketSources", "PluginMarketSaveSources", "PluginMarketSourceSettings", "PluginMarketSourceCatalog", "PluginMarketSourceDetail", "PluginMarketSourceRatings", "PluginMarketVersions", "PluginMarketSourceVersions"}
+var marketSourceContextMethodNames = []string{"PluginMarketSourceSearch", "PluginMarketSources", "PluginMarketSaveSources", "PluginMarketSourceSettings", "PluginMarketSourceCatalog", "PluginMarketSourceDetail", "PluginMarketSourceRatings", "PluginMarketSourceRateAnonymous", "PluginMarketVersions", "PluginMarketSourceVersions"}
 
 func withMarketSourceContextHandlers(a *App, handlers map[string]any) map[string]any {
 	handlers["PluginMarketSourceSearch"] = a.pluginMarketSourceSearchContext
@@ -29,5 +29,6 @@ func withMarketSourceContextHandlers(a *App, handlers map[string]any) map[string
 	handlers["PluginMarketSourceRatings"] = func(ctx context.Context, sourceID, id string) connection.QueryResult {
 		return a.marketSourceCall(ctx, sourceID, func(ctx context.Context, s *pluginmarket.Service) (any, error) { return s.Ratings(ctx, id) })
 	}
+	handlers["PluginMarketSourceRateAnonymous"] = a.pluginMarketSourceRateAnonymousContext
 	return withMarketVersionContextHandlers(a, handlers)
 }

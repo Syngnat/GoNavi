@@ -613,7 +613,79 @@ describe('Sidebar locate toolbar', () => {
     expect(markup).not.toContain('data-redis-sidebar-overview="true"');
   });
 
-  it('keeps relational object-kind filters hidden without an active host when only dedicated workbenches exist', () => {
+  it('omits empty filter slots in navicat layout and docks populated slots below the tree', () => {
+    mocks.state.appearance = {
+      ...mocks.state.appearance,
+      uiLayoutMode: 'navicat',
+    };
+    mocks.state.connections = [{
+      id: 'mysql-1',
+      name: 'MySQL',
+      config: { type: 'mysql', host: 'localhost', port: 3306 },
+    }, {
+      id: 'redis-1',
+      name: 'Redis',
+      config: { type: 'redis', host: 'localhost', port: 6379 },
+    }, {
+      id: 'nacos-1',
+      name: 'Nacos',
+      config: { type: 'nacos', host: 'localhost', port: 8848 },
+    }];
+
+    mocks.state.activeContext = null;
+    mocks.state.activeTabId = 'settings';
+    mocks.state.tabs = [{ id: 'settings', title: 'Settings', type: 'settings' }];
+    const emptyHostMarkup = renderSidebarMarkup({});
+
+    mocks.state.activeContext = { connectionId: 'mysql-1', dbName: 'demo' };
+    mocks.state.activeTabId = 'mysql-1-demo-users';
+    mocks.state.tabs = [{
+      id: 'mysql-1-demo-users',
+      title: 'users',
+      type: 'table',
+      connectionId: 'mysql-1',
+      dbName: 'demo',
+      tableName: 'users',
+    }];
+    const relationalMarkup = renderSidebarMarkup({});
+
+    mocks.state.activeContext = { connectionId: 'redis-1', dbName: 'db0' };
+    mocks.state.activeTabId = 'redis-keys';
+    mocks.state.tabs = [{
+      id: 'redis-keys',
+      title: 'Redis',
+      type: 'redis-keys',
+      connectionId: 'redis-1',
+      dbName: 'db0',
+    }];
+    const unexpandedRedisMarkup = renderSidebarMarkup({});
+
+    for (const markup of [emptyHostMarkup, relationalMarkup, unexpandedRedisMarkup]) {
+      expect(markup).not.toContain('data-object-kind-filter-slot');
+      expect(markup).not.toContain('gn-v2-explorer-filter-tabs');
+    }
+
+    mocks.state.activeContext = { connectionId: 'nacos-1', dbName: 'public' };
+    mocks.state.activeTabId = 'nacos-services';
+    mocks.state.tabs = [{
+      id: 'nacos-services',
+      title: 'Nacos',
+      type: 'nacos-services',
+      connectionId: 'nacos-1',
+      dbName: 'public',
+    }];
+    const nacosMarkup = renderSidebarMarkup({});
+    const filterSlotIndex = nacosMarkup.indexOf('data-object-kind-filter-slot="true"');
+    const treeShellIndex = nacosMarkup.indexOf('gn-v2-explorer-tree-shell');
+
+    expect(filterSlotIndex).toBeGreaterThanOrEqual(0);
+    expect(filterSlotIndex).toBeGreaterThan(treeShellIndex);
+    expect(nacosMarkup).toContain('data-object-kind-filter-placement="bottom"');
+    expect(nacosMarkup).toContain('data-object-kind-filter-visible="true"');
+    expect(nacosMarkup).toContain('data-object-kind-filter="nacos-services"');
+  });
+
+  it('reserves the filter slot without an active host when only dedicated workbenches exist', () => {
     mocks.state.connections = [{
       id: 'nacos-1',
       name: 'Nacos',
@@ -634,7 +706,8 @@ describe('Sidebar locate toolbar', () => {
     const markup = renderSidebarMarkup({  });
 
     expect(markup).not.toContain('gn-v2-explorer-filter-tabs');
-    expect(markup).not.toContain('data-object-kind-filter-slot');
+    expect(markup).toContain('data-object-kind-filter-slot="true"');
+    expect(markup).toContain('data-object-kind-filter-visible="false"');
   });
 
   it('hides relational object-kind filters for Nacos, which offers its own instead', () => {

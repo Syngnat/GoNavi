@@ -181,6 +181,7 @@ jobs:
           python3 tools/generate-winget-cli-manifest.test.py
           python3 tools/legal-release-assets.test.py
           python3 tools/windows-release-artifacts.test.py
+          python3 tools/macos-file-associations.test.py
           python3 tools/generate-release-notes.test.py
 
       - name: Setup Node

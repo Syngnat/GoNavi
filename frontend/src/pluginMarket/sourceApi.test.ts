@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 const host = vi.hoisted(() => ({ PluginMarketSources: vi.fn(), PluginMarketSaveSources: vi.fn(), PluginMarketSourceSettings: vi.fn(), PluginMarketSourceCatalog: vi.fn(),
-  PluginMarketSourceDetail: vi.fn(), PluginMarketSourceRatings: vi.fn(), PluginMarketConfigure: vi.fn() }));
+  PluginMarketSourceDetail: vi.fn(), PluginMarketSourceRatings: vi.fn(), PluginMarketSourceRateAnonymous: vi.fn(), PluginMarketConfigure: vi.fn() }));
 vi.mock('../../wailsjs/go/app/App', () => host);
 import { decodeSources, marketSourcesAPI, sourceMarketAPI } from './sourceApi';
 const a = 'a'.repeat(64); const b = 'b'.repeat(64);
@@ -32,6 +32,13 @@ describe('explicit registered source adapter', () => {
   });
   it('never configures the global source to perform a scoped action', async () => {
     await expect(sourceMarketAPI(a).configure('https://other.test')).rejects.toThrow();
+    expect(host.PluginMarketConfigure).not.toHaveBeenCalled();
+  });
+  it('submits anonymous ratings under the selected source', async () => {
+    const rating = { userId: 'anon:hash', anonymous: true, pluginId: 'test.same', stars: 4, body: 'ok', version: '1.0.0', updatedAt: 'now' };
+    host.PluginMarketSourceRateAnonymous.mockResolvedValue(ok(rating));
+    expect(await sourceMarketAPI(a).rateAnonymous('test.same', 4, 'ok', '1.0.0')).toEqual(rating);
+    expect(host.PluginMarketSourceRateAnonymous).toHaveBeenCalledWith(a, 'test.same', 4, 'ok', '1.0.0');
     expect(host.PluginMarketConfigure).not.toHaveBeenCalled();
   });
   it('rejects duplicate or malformed source descriptors', () => {

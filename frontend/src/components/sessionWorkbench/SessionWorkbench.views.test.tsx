@@ -233,6 +233,126 @@ describe('SessionWorkbench running-only shortcut', () => {
     expect(harness.tableProps.sessions.map((session: { key: string }) => session.key)).toEqual(['suspended']);
   });
 
+  it('filters out system-level and statementless connections in running-only mode', () => {
+    harness.workbench = buildWorkbench(true, {
+      databaseName: '',
+      payload: {
+        engine: 'mysql',
+        capability: {
+          supported: true,
+          canCancelQuery: true,
+          canTerminateSession: true,
+          terminateTarget: 'sessionId',
+        },
+        sessions: [
+          {
+            key: 'polardb-sys-1',
+            sessionId: '3260114',
+            state: 'Connect',
+            user: 'system user',
+            durationMs: 62989200000,
+          },
+          {
+            key: 'sys-query',
+            sessionId: '945',
+            state: 'Query',
+            user: 'system user',
+            statement: 'UPDATE repl_meta SET ts = 1',
+            databaseOrTenant: 'shop',
+          },
+          {
+            key: 'unauth',
+            sessionId: '948',
+            state: 'Connect',
+            user: 'unauthenticated user',
+          },
+          {
+            key: 'empty-active',
+            sessionId: '949',
+            state: 'active',
+            user: 'omm',
+          },
+          {
+            key: 'dameng-bg',
+            sessionId: '950',
+            state: 'ACTIVE',
+            databaseOrTenant: 'DAMENG',
+            user: 'SYS',
+          },
+          {
+            key: 'cross-db-sql',
+            sessionId: '101',
+            state: 'Query',
+            statement: 'SELECT * FROM shop.orders',
+            user: 'analyst',
+          },
+          {
+            key: 'oracle-sqlid',
+            sessionId: '102',
+            state: 'ACTIVE',
+            queryId: '8f3k9m1',
+            databaseOrTenant: 'SCOTT',
+            user: 'SCOTT',
+          },
+          {
+            key: 'masked-no-db',
+            sessionId: '103',
+            state: 'active',
+            statement: '<insufficient privilege>',
+            user: 'app',
+          },
+          {
+            key: 'masked-with-db',
+            sessionId: '104',
+            state: 'active',
+            statement: '<insufficient privilege>',
+            databaseOrTenant: 'shop',
+            user: 'app',
+          },
+        ],
+      },
+    });
+    render();
+
+    expect(harness.tableProps.sessions.map((session: { key: string }) => session.key))
+      .toEqual(['cross-db-sql', 'oracle-sqlid', 'masked-with-db']);
+
+    harness.tableProps = null;
+    harness.workbench = buildWorkbench(true, {
+      databaseName: '',
+      payload: {
+        engine: 'mysql',
+        capability: {
+          supported: true,
+          canCancelQuery: true,
+          canTerminateSession: true,
+          terminateTarget: 'sessionId',
+        },
+        sessions: [
+          {
+            key: 'polardb-sys-1',
+            sessionId: '3260114',
+            state: 'Connect',
+            user: 'system user',
+            durationMs: 62989200000,
+          },
+          {
+            key: 'polardb-sys-2',
+            sessionId: '945',
+            state: 'Connect',
+            user: 'system user',
+            durationMs: 1000,
+          },
+        ],
+      },
+    });
+    render();
+
+    expect(harness.tableProps).toBeNull();
+    expect(harness.toolbarProps.batchTerminateCount).toBe(0);
+    expect(harness.toolbarProps.batchTerminateDisabled).toBe(true);
+  });
+
   it('narrows rows to the selected database before applying text and run filters', () => {
     harness.workbench = buildWorkbench(true, {
       databaseName: 'shop',

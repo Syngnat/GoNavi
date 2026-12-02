@@ -59,4 +59,32 @@ describe('RedisSidebarOverviewBar', () => {
     expect(markup).toContain('role="status"');
     expect(markup).toContain('aria-label=');
   });
+
+  it('传入预计算 overview 时直接渲染且不重复遍历 treeData', () => {
+    const trapTree = new Proxy([], {
+      get() {
+        throw new Error('treeData should not be accessed when overview is provided');
+      },
+    });
+    const markup = renderToStaticMarkup(
+      <RedisSidebarOverviewBar
+        connection={redisConn}
+        treeData={trapTree}
+        overview={{ totalKeys: 42, usedDatabases: 2, totalDatabases: 4 }}
+      />,
+    );
+
+    expect(markup).toContain('data-redis-total-keys="42"');
+    expect(markup).toContain('data-redis-used-dbs="2"');
+    expect(markup).toContain('data-redis-total-dbs="4"');
+
+    const emptyMarkup = renderToStaticMarkup(
+      <RedisSidebarOverviewBar
+        connection={redisConn}
+        treeData={trapTree}
+        overview={null}
+      />,
+    );
+    expect(emptyMarkup).toBe('');
+  });
 });

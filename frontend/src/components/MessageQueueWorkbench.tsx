@@ -4,6 +4,7 @@ import {
   ClearOutlined,
   CodeOutlined,
   InboxOutlined,
+  LineChartOutlined,
   PlusOutlined,
   SendOutlined,
 } from '@ant-design/icons';
@@ -26,11 +27,13 @@ import { useMessageQueueWorkbenchState } from './messageQueue/hooks/useMessageQu
 import { useMessageQueueWorkbenchView } from './messageQueue/hooks/useMessageQueueWorkbenchView';
 import { MessageQueueSubscriptionList } from './messageQueue/MessageQueueSubscriptionList';
 import { MessageQueueStreamPane } from './messageQueue/MessageQueueStreamPane';
+import { MessageQueueTimelineModal } from './messageQueue/MessageQueueTimelineModal';
 export { resolveMessageRowIdentity } from './messageQueue/messageQueueWorkbenchModel';
 
 export interface MessageQueueWorkbenchProps { tab: TabData; isActive: boolean }
 
 const MessageQueueWorkbench: React.FC<MessageQueueWorkbenchProps> = ({ tab }) => {
+  const [timelineOpen, setTimelineOpen] = React.useState(false);
   const {
     t, connection, subscriptions, setSubscriptions, messages, setMessages, selectedSubscriptionId,
     setSelectedSubscriptionId, directionFilter, setDirectionFilter, searchText, setSearchText,
@@ -45,7 +48,8 @@ const MessageQueueWorkbench: React.FC<MessageQueueWorkbenchProps> = ({ tab }) =>
 
   const {
     removeSubscription, activeSubscription, defaultPublishDestination, defaultPublishExchange,
-    filteredMessages, selectedMessage, selectMessage, listRef, setListViewport, windowedMessages,
+    scopedMessages, filteredMessages, selectedMessage, selectMessage, listRef, setListViewport,
+    windowedMessages,
   } = useMessageQueueWorkbenchView({
     runTokensRef, seenRowsRef, streamOffsetsRef, setSubscriptions, setMessages,
     setSelectedSubscriptionId, unsubscribeMQTT, tab, requestKeyRef, setRequestedDestination,
@@ -62,6 +66,14 @@ const MessageQueueWorkbench: React.FC<MessageQueueWorkbenchProps> = ({ tab }) =>
   const selectedMessageWithDetail = selectedMessage
     ? { ...selectedMessage, row: { ...selectedMessage.row, ...(messageDetails[selectedMessage.id] || {}) } }
     : null;
+  const timelineMessages = React.useMemo(
+    () => scopedMessages.map((item) => (
+      messageDetails[item.id]
+        ? { ...item, row: { ...item.row, ...messageDetails[item.id] } }
+        : item
+    )),
+    [messageDetails, scopedMessages],
+  );
 
   if (!connection || !profile) {
     return (
@@ -125,6 +137,12 @@ const MessageQueueWorkbench: React.FC<MessageQueueWorkbenchProps> = ({ tab }) =>
             </Button>
           )}
           <Button
+            icon={<LineChartOutlined />}
+            onClick={() => setTimelineOpen(true)}
+          >
+            {t('message_queue_workbench.timeline.action.open')}
+          </Button>
+          <Button
             icon={<CodeOutlined />}
             onClick={() => setCommandModalOpen(true)}
           >
@@ -176,6 +194,14 @@ const MessageQueueWorkbench: React.FC<MessageQueueWorkbenchProps> = ({ tab }) =>
         />
       </div>
 
+      {timelineOpen ? (
+        <MessageQueueTimelineModal
+          messages={timelineMessages}
+          scopeLabel={activeSubscription?.destination || t('message_queue_workbench.subscription.all')}
+          t={t}
+          onClose={() => setTimelineOpen(false)}
+        />
+      ) : null}
       <MessageConsumeModal
         open={consumeModalOpen}
         connection={connection}

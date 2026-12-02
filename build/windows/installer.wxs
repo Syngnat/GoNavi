@@ -30,23 +30,50 @@
     </Feature>
 
 
-    <!-- Open With / double-click support for .sql files. Machine-wide because
-         the package is perMachine; uninstall removes the keys it owns. -->
+    <!-- Open With / Default Apps / double-click support for .sql files.
+         Machine-wide because the package is perMachine; uninstall removes the keys it owns.
+         Registers OpenWithProgids + Capabilities + RegisteredApplications + Applications\GoNavi.exe
+         instead of clobbering HKLM\Software\Classes\.sql (Default). -->
     <Component Id="SqlFileAssociationComponent"
                Directory="INSTALLFOLDER"
                Guid="6E4B8C1D-3A7F-4E52-9B0C-7D1E5A2F8C64"
                Bitness="always64">
-      <RegistryKey Root="HKLM" Key="Software\Classes\.sql">
-        <RegistryValue Type="string" Value="GoNavi.SQLFile" KeyPath="yes" />
+      <RegistryKey Root="HKLM" Key="Software\Classes\.sql\OpenWithProgids">
+        <RegistryValue Name="GoNavi.SQLFile" Type="string" Value="" KeyPath="yes" />
       </RegistryKey>
       <RegistryKey Root="HKLM" Key="Software\Classes\GoNavi.SQLFile">
         <RegistryValue Type="string" Value="SQL File" />
         <RegistryKey Key="DefaultIcon">
-          <RegistryValue Type="string" Value="[INSTALLFOLDER]GoNavi.exe,0" />
+          <RegistryValue Type="string" Value="&quot;[INSTALLFOLDER]GoNavi.exe&quot;,0" />
+        </RegistryKey>
+        <RegistryKey Key="shell\open">
+          <RegistryValue Name="FriendlyAppName" Type="string" Value="$(var.ProductName)" />
+          <RegistryKey Key="command">
+            <RegistryValue Type="string" Value="&quot;[INSTALLFOLDER]GoNavi.exe&quot; &quot;%1&quot;" />
+          </RegistryKey>
+        </RegistryKey>
+      </RegistryKey>
+      <RegistryKey Root="HKLM" Key="Software\Classes\Applications\GoNavi.exe">
+        <RegistryValue Name="FriendlyAppName" Type="string" Value="$(var.ProductName)" />
+        <RegistryKey Key="DefaultIcon">
+          <RegistryValue Type="string" Value="&quot;[INSTALLFOLDER]GoNavi.exe&quot;,0" />
+        </RegistryKey>
+        <RegistryKey Key="SupportedTypes">
+          <RegistryValue Name=".sql" Type="string" Value="" />
         </RegistryKey>
         <RegistryKey Key="shell\open\command">
           <RegistryValue Type="string" Value="&quot;[INSTALLFOLDER]GoNavi.exe&quot; &quot;%1&quot;" />
         </RegistryKey>
+      </RegistryKey>
+      <RegistryKey Root="HKLM" Key="Software\Syngnat\$(var.RegistryKeyName)\Capabilities">
+        <RegistryValue Name="ApplicationName" Type="string" Value="$(var.ProductName)" />
+        <RegistryValue Name="ApplicationDescription" Type="string" Value="Database client" />
+        <RegistryKey Key="FileAssociations">
+          <RegistryValue Name=".sql" Type="string" Value="GoNavi.SQLFile" />
+        </RegistryKey>
+      </RegistryKey>
+      <RegistryKey Root="HKLM" Key="Software\RegisteredApplications">
+        <RegistryValue Name="$(var.ProductName)" Type="string" Value="Software\Syngnat\$(var.RegistryKeyName)\Capabilities" />
       </RegistryKey>
     </Component>
     <Component Id="MainExecutable"

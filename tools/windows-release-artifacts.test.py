@@ -354,6 +354,89 @@ class WindowsReleaseArtifactsTest(unittest.TestCase):
         self.assertEqual(notice_file.attrib["Source"], "$(var.NoticeFile)")
         self.assertEqual(notice_file.attrib["Name"], "NOTICE.txt")
 
+    def test_installer_registers_sql_default_apps_and_open_with_progids(self) -> None:
+        root = ET.parse(INSTALLER).getroot()
+        ns = {"wix": WIX_NAMESPACE}
+        package = root.find("wix:Package", ns)
+        self.assertIsNotNone(package)
+        assert package is not None
+
+        main_feature = package.find("wix:Feature[@Id='MainFeature']", ns)
+        self.assertIsNotNone(main_feature)
+        assert main_feature is not None
+        self.assertIsNotNone(main_feature.find("wix:ComponentRef[@Id='SqlFileAssociationComponent']", ns))
+
+        assoc_component = package.find("wix:Component[@Id='SqlFileAssociationComponent']", ns)
+        self.assertIsNotNone(assoc_component)
+        assert assoc_component is not None
+
+        legacy_dot_sql = assoc_component.find("wix:RegistryKey[@Key='Software\\Classes\\.sql']", ns)
+        self.assertIsNone(legacy_dot_sql)
+
+        open_with = assoc_component.find("wix:RegistryKey[@Key='Software\\Classes\\.sql\\OpenWithProgids']", ns)
+        self.assertIsNotNone(open_with)
+        assert open_with is not None
+        open_with_val = open_with.find("wix:RegistryValue[@Name='GoNavi.SQLFile']", ns)
+        self.assertIsNotNone(open_with_val)
+        assert open_with_val is not None
+        self.assertEqual(open_with_val.attrib.get("KeyPath"), "yes")
+
+        progid = assoc_component.find("wix:RegistryKey[@Key='Software\\Classes\\GoNavi.SQLFile']", ns)
+        self.assertIsNotNone(progid)
+        assert progid is not None
+        progid_icon = progid.find("wix:RegistryKey[@Key='DefaultIcon']/wix:RegistryValue", ns)
+        self.assertIsNotNone(progid_icon)
+        assert progid_icon is not None
+        self.assertEqual(progid_icon.attrib["Value"], '"[INSTALLFOLDER]GoNavi.exe",0')
+        progid_open = progid.find("wix:RegistryKey[@Key='shell\\open']/wix:RegistryValue[@Name='FriendlyAppName']", ns)
+        self.assertIsNotNone(progid_open)
+        assert progid_open is not None
+        self.assertEqual(progid_open.attrib["Value"], "$(var.ProductName)")
+        progid_cmd = progid.find("wix:RegistryKey[@Key='shell\\open']/wix:RegistryKey[@Key='command']/wix:RegistryValue", ns)
+        self.assertIsNotNone(progid_cmd)
+        assert progid_cmd is not None
+        self.assertEqual(progid_cmd.attrib["Value"], '"[INSTALLFOLDER]GoNavi.exe" "%1"')
+
+        app_key = assoc_component.find("wix:RegistryKey[@Key='Software\\Classes\\Applications\\GoNavi.exe']", ns)
+        self.assertIsNotNone(app_key)
+        assert app_key is not None
+        self.assertIsNotNone(app_key.find("wix:RegistryValue[@Name='FriendlyAppName']", ns))
+        app_icon = app_key.find("wix:RegistryKey[@Key='DefaultIcon']/wix:RegistryValue", ns)
+        self.assertIsNotNone(app_icon)
+        assert app_icon is not None
+        self.assertEqual(app_icon.attrib["Value"], '"[INSTALLFOLDER]GoNavi.exe",0')
+        supported = app_key.find("wix:RegistryKey[@Key='SupportedTypes']/wix:RegistryValue[@Name='.sql']", ns)
+        self.assertIsNotNone(supported)
+        app_cmd = app_key.find("wix:RegistryKey[@Key='shell\\open\\command']/wix:RegistryValue", ns)
+        self.assertIsNotNone(app_cmd)
+        assert app_cmd is not None
+        self.assertEqual(app_cmd.attrib["Value"], '"[INSTALLFOLDER]GoNavi.exe" "%1"')
+
+        cap_path = r"Software\Syngnat\$(var.RegistryKeyName)\Capabilities"
+        cap_key = assoc_component.find(f"wix:RegistryKey[@Key='{cap_path}']", ns)
+        self.assertIsNotNone(cap_key)
+        assert cap_key is not None
+        self.assertEqual(
+            cap_key.find("wix:RegistryValue[@Name='ApplicationName']", ns).attrib["Value"],
+            "$(var.ProductName)",
+        )
+        self.assertEqual(
+            cap_key.find("wix:RegistryValue[@Name='ApplicationDescription']", ns).attrib["Value"],
+            "Database client",
+        )
+        cap_assoc = cap_key.find("wix:RegistryKey[@Key='FileAssociations']/wix:RegistryValue[@Name='.sql']", ns)
+        self.assertIsNotNone(cap_assoc)
+        assert cap_assoc is not None
+        self.assertEqual(cap_assoc.attrib["Value"], "GoNavi.SQLFile")
+
+        reg_apps = assoc_component.find("wix:RegistryKey[@Key='Software\\RegisteredApplications']", ns)
+        self.assertIsNotNone(reg_apps)
+        assert reg_apps is not None
+        reg_app_val = reg_apps.find("wix:RegistryValue[@Name='$(var.ProductName)']", ns)
+        self.assertIsNotNone(reg_app_val)
+        assert reg_app_val is not None
+        self.assertEqual(reg_app_val.attrib["Value"], cap_path)
+
 
 if __name__ == "__main__":
     unittest.main()

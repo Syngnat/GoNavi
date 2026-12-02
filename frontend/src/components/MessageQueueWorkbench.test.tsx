@@ -9,6 +9,7 @@ const backend = vi.hoisted(() => ({
   publishModalProps: null as any,
   consumeSubmission: null as any,
   messageWarning: vi.fn(),
+  timelineProps: null as any,
 }));
 
 const persistence = vi.hoisted(() => ({
@@ -56,6 +57,7 @@ vi.mock('@ant-design/icons', async () => {
     CodeOutlined: icon('code'),
     DeleteOutlined: icon('delete'),
     InboxOutlined: icon('inbox'),
+    LineChartOutlined: icon('line-chart'),
     PauseCircleOutlined: icon('pause'),
     PlayCircleOutlined: icon('play'),
     PlusOutlined: icon('plus'),
@@ -124,6 +126,13 @@ vi.mock('./MessagePublishModal', () => ({
   default: (props: any) => {
     backend.publishModalProps = props;
     return null;
+  },
+}));
+
+vi.mock('./messageQueue/MessageQueueTimelineModal', () => ({
+  MessageQueueTimelineModal: (props: any) => {
+    backend.timelineProps = props;
+    return <div data-testid="timeline-modal" />;
   },
 }));
 
@@ -212,6 +221,7 @@ describe('MessageQueueWorkbench MQTT stream lifecycle', () => {
     backend.commandModalProps = null;
     backend.consumeModalProps = null;
     backend.publishModalProps = null;
+    backend.timelineProps = null;
     backend.consumeSubmission = {
       draft: { destination: 'devices/#', qos: 1, limit: 100 },
       command: {
@@ -445,6 +455,49 @@ describe('MessageQueueWorkbench MQTT stream lifecycle', () => {
       open: true,
       defaultDestination: '',
     });
+    act(() => { renderer.unmount(); });
+  });
+
+  it('opens the payload timeline for the selected subscription scope', () => {
+    const renderer = renderWorkbench();
+
+    clickButtonWithText(renderer, 'message_queue_workbench.timeline.action.open');
+
+    expect(renderer.root.findAllByProps({ 'data-testid': 'timeline-modal' })).toHaveLength(1);
+    expect(backend.timelineProps).toMatchObject({
+      scopeLabel: 'message_queue_workbench.subscription.all',
+      messages: [],
+    });
+    act(() => { backend.timelineProps.onClose(); });
+    expect(renderer.root.findAllByProps({ 'data-testid': 'timeline-modal' })).toHaveLength(0);
+    act(() => { renderer.unmount(); });
+  });
+
+  it('keeps timeline scope independent from the hidden message-text search', async () => {
+    const never = deferred<any>();
+    backend.DBQuery
+      .mockResolvedValueOnce({
+        success: true,
+        data: [{
+          stream_offset: 0,
+          topic: 'devices/telemetry',
+          received_at: '2026-08-26T00:00:00Z',
+          payload: '{"weight":9.5}',
+        }],
+      })
+      .mockImplementationOnce(() => never.promise);
+    const renderer = renderWorkbench();
+    addMQTTSubscription(renderer);
+    await act(async () => { await Promise.resolve(); });
+    const search = renderer.root.findByProps({
+      placeholder: 'message_queue_workbench.filter.search_placeholder',
+    });
+    act(() => { search.props.onChange({ target: { value: 'does-not-match' } }); });
+
+    clickButtonWithText(renderer, 'message_queue_workbench.timeline.action.open');
+
+    expect(backend.timelineProps.messages).toHaveLength(1);
+    expect(backend.timelineProps.messages[0].row.payload).toBe('{"weight":9.5}');
     act(() => { renderer.unmount(); });
   });
 

@@ -148,14 +148,26 @@ export const formatMessageTimestamp = (date: Date): string => (
   + ` ${padTimestampPart(date.getHours())}:${padTimestampPart(date.getMinutes())}:${padTimestampPart(date.getSeconds())}`
 );
 
-export const rowTimestamp = (row: Record<string, any>): string => {
+export const parseRowTimestamp = (row: Record<string, any>): number | null => {
   const raw = row.received_at || row.timestamp || row.store_timestamp || row.born_timestamp;
-  if (raw === undefined || raw === null || raw === '') return '';
+  if (raw === undefined || raw === null || raw === '') return null;
   const numeric = Number(raw);
   const date = Number.isFinite(numeric)
     ? new Date(numeric > 10_000_000_000 ? numeric : numeric * 1000)
     : new Date(String(raw));
-  return Number.isNaN(date.getTime()) ? String(raw) : formatMessageTimestamp(date);
+  return Number.isNaN(date.getTime()) ? null : date.getTime();
+};
+
+export const rowTimestampMillis = (
+  row: Record<string, any>,
+  fallback = 0,
+): number => parseRowTimestamp(row) ?? fallback;
+
+export const rowTimestamp = (row: Record<string, any>): string => {
+  const raw = row.received_at || row.timestamp || row.store_timestamp || row.born_timestamp;
+  if (raw === undefined || raw === null || raw === '') return '';
+  const timestamp = parseRowTimestamp(row);
+  return timestamp === null ? String(raw) : formatMessageTimestamp(new Date(timestamp));
 };
 
 // 消息大小展示：元数据列表只带 value_size，按 B/KB/MB 折算便于快速判断消息体量。

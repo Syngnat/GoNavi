@@ -22,6 +22,13 @@ func (d *OptionalDriverAgentDB) ensureKingbaseSearchPath(config connection.Conne
 	if err != nil || client == nil {
 		return
 	}
+	if explicitSearchPath := kingbaseConfiguredSearchPath(config); explicitSearchPath != "" {
+		// Explicit search_path wins. Overriding it with every visible schema on
+		// only one pooled connection makes pinned query sessions and later
+		// ApplyChanges transactions resolve unqualified tables differently.
+		d.kingbaseSearchPath = explicitSearchPath
+		return
+	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()

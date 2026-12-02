@@ -10,11 +10,14 @@ export function useMarketDetail(id: string, sourceId?: string, scoped = false) {
   const [ratings, setRatings] = useState<MarketRating[]>([]);
   const [error, setError] = useState('');
   const [ratingsError, setRatingsError] = useState('');
+  const [ratingWriteError, setRatingWriteError] = useState('');
+  const [ratingSaving, setRatingSaving] = useState(false);
   const [loading, setLoading] = useState(false);
   const request = useRef(0);
-  const load = useCallback(async () => {
+  const load = useCallback(async (silent = false) => {
     const token = ++request.current;
-    setLoading(true); setError(''); setRatingsError('');
+    if (!silent) setLoading(true);
+    setError(''); setRatingsError('');
     try {
       const [detail, reviews] = await Promise.allSettled([client.detail(id), client.ratings(id)]);
       if (detail.status === 'rejected') throw detail.reason;
@@ -25,8 +28,29 @@ export function useMarketDetail(id: string, sourceId?: string, scoped = false) {
         else setRatingsError(pluginErrorText(reviews.reason));
       }
     } catch (cause) { if (request.current === token) setError(pluginErrorText(cause)); }
-    finally { if (request.current === token) setLoading(false); }
+    finally { if (!silent && request.current === token) setLoading(false); }
   }, [id, sourceId, client]);
-  useEffect(() => { setPlugin(null); setRatings([]); void load(); return () => { request.current++; }; }, [load]);
-  return { plugin, ratings, error, ratingsError, loading, load };
+  useEffect(() => {
+    setPlugin(null);
+    setRatings([]);
+    setRatingWriteError('');
+    setRatingSaving(false);
+    void load();
+    return () => { request.current++; };
+  }, [load]);
+  const saveRating = useCallback(async (stars: number, body: string, version: string) => {
+    setRatingSaving(true);
+    setRatingWriteError('');
+    try {
+      await client.rateAnonymous(id, stars, body, version);
+      await load(true);
+      return true;
+    } catch (cause) {
+      setRatingWriteError(pluginErrorText(cause));
+      return false;
+    } finally {
+      setRatingSaving(false);
+    }
+  }, [client, id, load]);
+  return { plugin, ratings, error, ratingsError, ratingWriteError, ratingSaving, loading, load, saveRating };
 }

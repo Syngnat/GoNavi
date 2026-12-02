@@ -43,6 +43,10 @@ body[data-ui-layout='navicat'][data-ui-version='v2'] .gn-v2-explorer-actions {
   display: none;
 }
 
+body[data-ui-layout='navicat'][data-ui-version='v2'] .gn-v2-explorer-filter-slot {
+  border-top: 0.5px solid var(--gn-br-1);
+}
+
 /* 空工作区：Navicat 无标签时就是一块安静的主题画布，不展示首页引导。 */
 body[data-ui-layout='navicat'][data-ui-version='v2'] .gn-navicat-empty-workspace {
   flex: 1 1 auto;

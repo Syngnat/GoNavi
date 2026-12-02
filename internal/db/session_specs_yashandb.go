@@ -14,6 +14,7 @@ const yashanDBElapsedMs = `ROUND((CAST(SYSTIMESTAMP AS DATE) - CAST(%s AS DATE))
 
 var yashanDBSessionListQuery = `SELECT s.SID AS session_id, s.SERIAL# AS serial_number,
 s.SCHEMANAME AS database_or_tenant, s.USERNAME AS user_name, s.STATUS AS state,
+s.SQL_ID AS query_id,
 ` + fmt.Sprintf(yashanDBElapsedMs, "s.EXEC_START_TIME") + ` AS duration_ms,
 NVL((SELECT q.SQL_TEXT FROM V$SQL q WHERE q.SQL_ID = s.SQL_ID AND ROWNUM = 1), '') AS statement
 FROM V$SESSION s

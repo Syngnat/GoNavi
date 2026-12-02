@@ -97,67 +97,10 @@ JS
     GOOS="$GOOS" GOARCH="$GOARCH" go build -tags "$TAGSET" -trimpath -buildvcs=false \
       -ldflags "$LDFLAGS" -o "$APP/Contents/MacOS/GoNavi" ./cmd/wails3app
     cp build/darwin/icon.icns "$APP/Contents/Resources/iconfile.icns"
-    python3 - "$VERSION" "$APP/Contents/Info.plist" <<'PY'
-import re
-import sys
-
-version, output = sys.argv[1], sys.argv[2]
-text = open('build/darwin/Info.plist', encoding='utf-8').read()
-
-# Drop the wails template conditionals/loops, then fill the known fields.
-depth = 0
-parts = []
-for token in re.split(r'({{.*?}})', text):
-    if token.startswith('{{if ') or token.startswith('{{range '):
-        depth += 1
-        continue
-    if token == '{{end}}':
-        depth = max(0, depth - 1)
-        continue
-    if depth == 0:
-        parts.append(token)
-text = ''.join(parts)
-
-for token, value in {
-    '{{.Info.ProductName}}': 'GoNavi',
-    '{{.OutputFilename}}': 'GoNavi',
-    '{{.Name}}': 'GoNavi',
-    '{{.Info.ProductVersion}}': version,
-    '{{.Info.Comments}}': 'GoNavi is licensed under the Apache License, Version 2.0.',
-    '{{.Info.Copyright}}': 'Copyright 2026 Syngnat',
-}.items():
-    text = text.replace(token, value)
-
-extras = '''        <key>CFBundleURLTypes</key>
-        <array>
-          <dict>
-            <key>CFBundleURLName</key>
-            <string>com.wails.GoNavi</string>
-            <key>CFBundleURLSchemes</key>
-            <array>
-              <string>gonavi</string>
-            </array>
-            <key>CFBundleTypeRole</key>
-            <string>Viewer</string>
-          </dict>
-        </array>
-        <key>CFBundleDocumentTypes</key>
-        <array>
-          <dict>
-            <key>CFBundleTypeExtensions</key>
-            <array>
-              <string>sql</string>
-            </array>
-            <key>CFBundleTypeName</key>
-            <string>SQL File</string>
-            <key>CFBundleTypeRole</key>
-            <string>Editor</string>
-          </dict>
-        </array>
-'''
-text = text.replace('    </dict>\n</plist>', extras + '    </dict>\n</plist>')
-open(output, 'w', encoding='utf-8').write(text)
-PY
+    python3 scripts/render-darwin-info-plist.py \
+      --mode release \
+      --version "$VERSION" \
+      --output "$APP/Contents/Info.plist"
     ;;
   linux)
     GOOS="$GOOS" GOARCH="$GOARCH" go build -tags "$TAGSET" -trimpath -buildvcs=false \

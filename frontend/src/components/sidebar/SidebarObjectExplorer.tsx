@@ -4,6 +4,7 @@ import { V2ExplorerSearchAction, V2ExplorerToolbarActions } from './SidebarExplo
 import { Input, Tooltip, Tree } from 'antd';
 import { noAutoCapInputProps } from '../../utils/inputAutoCap';
 import { t } from '../../i18n';
+import { useStore } from '../../store';
 import { SearchOutlined, ReloadOutlined } from '@ant-design/icons';
 import SidebarFilterSlot from './SidebarFilterSlot';
 import * as sidebarTreeDrag from './sidebarTreeDragOrder';
@@ -40,6 +41,7 @@ export interface SidebarObjectExplorerProps {
   activeConnection: SidebarObjectMenuActionsApi['activeConnection'];
   displayTreeData: SidebarObjectMenuActionsApi['displayTreeData'];
   hasRelationalObjectKindFilterConnection: SidebarObjectMenuActionsApi['hasRelationalObjectKindFilterConnection'];
+  hasDedicatedObjectKindFilterConnection: SidebarObjectMenuActionsApi['hasDedicatedObjectKindFilterConnection'];
   v2ExplorerFilter: SidebarSearchStateApi['v2ExplorerFilter'];
   setV2ExplorerFilter: SidebarSearchStateApi['setV2ExplorerFilter'];
   treeContainerRef: SidebarTreeViewStateApi['treeContainerRef'];
@@ -85,6 +87,7 @@ export const SidebarObjectExplorer = ({
   v2ExplorerToolbarActionProps, onCollapseSidebar, collapseSidebarLabel, collapseSidebarButtonRef,
   darkMode, searchInputRef, searchValue, onSearch, resetV2SidebarFilter, activeConnection,
   displayTreeData, hasRelationalObjectKindFilterConnection, v2ExplorerFilter, setV2ExplorerFilter,
+  hasDedicatedObjectKindFilterConnection,
   treeContainerRef, sidebarTreeDragNodeType, sidebarTreeDropPreview, handleTreeWheel,
   markTreeScrollActivity, handleSidebarTreeDragOverCapture, handleSidebarTreeDropCapture,
   updateSidebarTreeDropPreview, sidebarObjectVisibilitySignature, treeRef, allowSidebarTreeDrop,
@@ -94,7 +97,20 @@ export const SidebarObjectExplorer = ({
   v2VisibleTreeData, onDoubleClick, onSelect, titleRender, renderSidebarSwitcherIcon, expandedKeys,
   onExpand, loadedKeys, setLoadedKeys, autoExpandParent, selectedKeys, effectiveTreeHeight,
   handleV2TreeContextMenu, onRightClick,
-}: SidebarObjectExplorerProps) => (
+}: SidebarObjectExplorerProps) => {
+  const navicatLayout = useStore(state => state.appearance.uiLayoutMode === 'navicat');
+  const filterSlot = (
+    <SidebarFilterSlot
+      activeConnection={activeConnection}
+      treeData={displayTreeData}
+      hasRelationalFilterConnection={hasRelationalObjectKindFilterConnection}
+      hasDedicatedFilterConnection={hasDedicatedObjectKindFilterConnection}
+      activeFilter={v2ExplorerFilter}
+      onFilterChange={setV2ExplorerFilter}
+    />
+  );
+
+  return (
   <div
       id="gonavi-sidebar-tree-panel"
       className="gn-v2-object-explorer"
@@ -160,13 +176,7 @@ export const SidebarObjectExplorer = ({
   </div>
   )}
 
-  <SidebarFilterSlot
-      activeConnection={activeConnection}
-      treeData={displayTreeData}
-      hasRelationalFilterConnection={hasRelationalObjectKindFilterConnection}
-      activeFilter={v2ExplorerFilter}
-      onFilterChange={setV2ExplorerFilter}
-  />
+  {!navicatLayout && filterSlot}
 
   <PluginSidebarSection darkMode={darkMode} />
 
@@ -260,5 +270,8 @@ export const SidebarObjectExplorer = ({
       </div>
   </div>
 
+  {navicatLayout && filterSlot}
+
   </div>
-);
+  );
+};

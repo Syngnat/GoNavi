@@ -1,10 +1,10 @@
 import {
   PluginMarketSources, PluginMarketSaveSources, PluginMarketSourceSettings, PluginMarketSourceCatalog,
-  PluginMarketSourceDetail, PluginMarketSourceRatings,
+  PluginMarketSourceDetail, PluginMarketSourceRatings, PluginMarketSourceRateAnonymous,
 } from '../../wailsjs/go/app/App';
 import { PluginAPIError, pluginResult, requireRecord } from '../plugins/apiResult';
 import { boundedJSON } from '../plugins/jsonBoundary';
-import { decodeSettings, decodeMarketPlugin, decodeRatings, safeHTTPURL } from './decode';
+import { decodeSettings, decodeMarketPlugin, decodeRatings, decodeRating, safeHTTPURL } from './decode';
 import { marketAPI } from './api';
 import { marketCatalogResult } from './catalogResult';
 import type { MarketSource, MarketSourceConfig, MarketSort } from './types';
@@ -45,5 +45,8 @@ export function sourceMarketAPI(sourceId: string): typeof marketAPI {
     },
     detail: (id) => pluginResult(PluginMarketSourceDetail(sourceId, id), decodeMarketPlugin),
     ratings: (id) => pluginResult(PluginMarketSourceRatings(sourceId, id), decodeRatings),
+    rateAnonymous: (id, stars, body, version) => (
+      pluginResult(PluginMarketSourceRateAnonymous(sourceId, id, stars, body, version), decodeRating)
+    ),
   };
 }

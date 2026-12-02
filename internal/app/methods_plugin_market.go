@@ -62,3 +62,17 @@ func (a *App) pluginMarketRatingsContext(ctx context.Context, id string) connect
 		return ratings, err
 	})
 }
+
+// PluginMarketRateAnonymous saves the current installation's anonymous review.
+func (a *App) PluginMarketRateAnonymous(id string, stars int, body, version string) connection.QueryResult {
+	return a.pluginMarketRateAnonymousContext(a.pluginContext(), id, stars, body, version)
+}
+
+func (a *App) pluginMarketRateAnonymousContext(ctx context.Context, id string, stars int, body, version string) connection.QueryResult {
+	if !a.pluginManagementAllowed() {
+		return a.pluginFailure("management_denied")
+	}
+	return a.marketCall(ctx, func(ctx context.Context, s *pluginmarket.Service) (any, error) {
+		return s.RateAnonymous(ctx, id, stars, body, version)
+	})
+}

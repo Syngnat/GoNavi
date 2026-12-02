@@ -12,10 +12,14 @@ import (
 )
 
 type diskState struct {
-	Sources  []SourceConfig             `json:"sources"`
-	Version  int                        `json:"version"`
-	BaseURL  string                     `json:"baseUrl"`
-	Installs map[string]installedSource `json:"installs"`
+	Sources []SourceConfig `json:"sources"`
+	Version int            `json:"version"`
+	BaseURL string         `json:"baseUrl"`
+	// AnonymousKey stays local and derives one installation identity per
+	// marketplace source, preventing correlation across independently run
+	// markets without accumulating a growing map of old source ids.
+	AnonymousKey string                     `json:"anonymousKey,omitempty"`
+	Installs     map[string]installedSource `json:"installs"`
 }
 
 type installedSource struct {
@@ -44,6 +48,9 @@ func readState(path string) (*diskState, error) {
 	state.BaseURL = normalized
 	if state.Installs == nil {
 		state.Installs = make(map[string]installedSource)
+	}
+	if state.AnonymousKey != "" && !validAnonymousID(state.AnonymousKey) {
+		return nil, ErrInvalidResponse
 	}
 	for id, record := range state.Installs {
 		if !validID(id) || !digestPattern.MatchString(record.SourceID) || !validVersion(record.Version) || !digestPattern.MatchString(record.TransportSHA256) || (record.ContentDigest != "" && !digestPattern.MatchString(record.ContentDigest)) {

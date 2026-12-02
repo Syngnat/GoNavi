@@ -77,6 +77,8 @@ using System.Runtime.InteropServices;
 public static class GoNaviBrandCleanupShellNotification
 {
     private const uint SHCNE_UPDATEDIR = 0x04000000;
+    private const uint SHCNE_ASSOCCHANGED = 0x08000000;
+    private const uint SHCNF_IDLIST = 0x0000;
     private const uint SHCNF_PATHW = 0x0005;
     private const uint SHCNF_FLUSH = 0x1000;
 
@@ -87,8 +89,24 @@ public static class GoNaviBrandCleanupShellNotification
     {
         SHChangeNotify(SHCNE_UPDATEDIR, SHCNF_PATHW | SHCNF_FLUSH, path, IntPtr.Zero);
     }
+
+    public static void NotifyAssociationsChanged()
+    {
+        SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, null, IntPtr.Zero);
+    }
 }
 '@
+}
+
+function Invoke-GoNaviShellAssocRefresh {
+    # Tell Explorer to reload MSI-written .sql ProgID/Capabilities entries
+    # even on a fresh install that has no persisted brand icon to apply.
+    try {
+        Ensure-BrandCleanupShellNotificationType
+        [GoNaviBrandCleanupShellNotification]::NotifyAssociationsChanged()
+    } catch {
+        Write-ApplyBrandIconLog ("shell association refresh failed: " + $_.Exception.Message)
+    }
 }
 
 function Restart-BrandStartMenuHost {
@@ -363,6 +381,7 @@ try {
         [void](Remove-GoNaviUserShortcutsForUninstall -UserProfile $userProfile -Target $ExpectedTarget)
         exit 0
     }
+    Invoke-GoNaviShellAssocRefresh
     if ([string]::IsNullOrWhiteSpace($ApplicationDataFolder)) {
         exit 0
     }

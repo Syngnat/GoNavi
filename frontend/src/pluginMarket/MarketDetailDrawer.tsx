@@ -50,7 +50,14 @@ export function MarketDetailDrawer({ id, source, allowed, trustedOfficial, sourc
         <MarketVersionSelector versions={versions.versions} selectedVersion={versions.selectedVersion} recommended={versions.recommended} installedVersion={installedVersion} loading={versions.loading} error={versions.error} warning={versions.warning} source={source} onChange={versions.choose} onRetry={() => void versions.reload()} />
         {!artifact && <Alert type="warning" showIcon message={t('plugin.market.no_artifact')} />}
         {detail.ratingsError && <Alert type="warning" showIcon message={t('plugin.market.ratings_unavailable')} description={detail.ratingsError} />}
-        <MarketRatingsPanel ratings={detail.ratings} websiteURL={marketPluginWebsiteURL(source, id)} />
+        <MarketRatingsPanel
+          ratings={detail.ratings}
+          websiteURL={marketPluginWebsiteURL(source, id)}
+          allowed={allowed}
+          saving={detail.ratingSaving}
+          writeError={detail.ratingWriteError}
+          onSubmit={(stars, body) => detail.saveRating(stars, body, versions.selectedVersion || plugin.version)}
+        />
       </>}
       {downgradeOpen && plugin && installedVersion && <MarketDowngradeConfirm from={installedVersion} to={plugin.version} onCancel={() => setDowngradeOpen(false)} onConfirm={() => { setDowngradeOpen(false); beginPreview(); }} />}
       {request && plugin && <MarketInstallConsent request={request} plugin={plugin} source={source} trustedOfficial={trustedOfficial} allowed={allowed} replace={Boolean(installedVersion)} onClose={() => setRequest(null)}

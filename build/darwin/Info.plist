@@ -38,7 +38,45 @@
             <string>{{.Role}}</string>
             <key>CFBundleTypeIconFile</key>
             <string>{{.IconName}}</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            {{if eq .Ext "sql"}}
+            <key>LSItemContentTypes</key>
+            <array>
+              <string>public.sql</string>
+            </array>
+            {{end}}
           </dict>
+          {{end}}
+        </array>
+        <key>UTImportedTypeDeclarations</key>
+        <array>
+          {{range .Info.FileAssociations}}
+          {{if eq .Ext "sql"}}
+          <dict>
+            <key>UTTypeConformsTo</key>
+            <array>
+              <string>public.source-code</string>
+              <string>public.plain-text</string>
+            </array>
+            <key>UTTypeDescription</key>
+            <string>{{.Name}}</string>
+            <key>UTTypeIdentifier</key>
+            <string>public.sql</string>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+              <key>public.filename-extension</key>
+              <array>
+                <string>{{.Ext}}</string>
+              </array>
+              <key>public.mime-type</key>
+              <array>
+                <string>application/sql</string>
+                <string>text/x-sql</string>
+              </array>
+            </dict>
+          </dict>
+          {{end}}
           {{end}}
         </array>
         {{end}}

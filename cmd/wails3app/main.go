@@ -13,7 +13,6 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -31,6 +30,7 @@ import (
 	"GoNavi-Wails/internal/appdata"
 	"GoNavi-Wails/internal/deeplink"
 	"GoNavi-Wails/internal/desktop"
+	"GoNavi-Wails/internal/fileassoc"
 	"GoNavi-Wails/internal/mcpserver"
 	"GoNavi-Wails/internal/nativewindow"
 	"GoNavi-Wails/internal/plugin"
@@ -41,166 +41,9 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
-const (
-	frontendReadyEvent         = "gonavi:frontend-ready"
-	deepLinkWakeEvent          = "gonavi:deeplink:ai-login"
-	deepLinkPluginInstallEvent = "gonavi:deeplink:plugin-install"
-)
-
 // devBuild is set by the Taskfile DEV build (-X main.devBuild=1); dev
 // instances must not claim the production single-instance id or gonavi:// handler.
 var devBuild = "0"
-
-var (
-	// pendingMu guards the readiness flag and both replay queues. The frontend
-	// emits gonavi:frontend-ready after its listeners are registered; any event
-	// queued before that is replayed, and WindowRuntimeReady (every reload)
-	// clears the flag again.
-	pendingMu        sync.Mutex
-	frontendReady    bool
-	pendingOpenFiles []string
-	pendingDeepLinks []string
-)
-
-func isSQLFilePath(value string) bool {
-	return strings.HasSuffix(strings.ToLower(strings.TrimSpace(value)), ".sql")
-}
-
-func sqlFileArgs(args []string) []string {
-	files := make([]string, 0, len(args))
-	for _, arg := range args {
-		candidate := strings.TrimSpace(arg)
-		if strings.HasPrefix(strings.ToLower(candidate), "file://") {
-			candidate = fileURLPath(candidate)
-		}
-		if isSQLFilePath(candidate) {
-			files = append(files, candidate)
-		}
-	}
-	return dedupeStrings(files)
-}
-
-// fileURLPath converts a file:// URI delivered by %u desktop entries into a
-// local path. Windows file URLs use a leading slash before the drive letter.
-func fileURLPath(raw string) string {
-	parsed, err := url.Parse(raw)
-	if err != nil || !strings.EqualFold(parsed.Scheme, "file") {
-		return raw
-	}
-	if parsed.Host != "" && !strings.EqualFold(parsed.Host, "localhost") {
-		return raw
-	}
-	path := parsed.Path
-	if unescaped, err := url.PathUnescape(path); err == nil {
-		path = unescaped
-	}
-	if runtime.GOOS == "windows" && len(path) >= 3 && path[0] == '/' && path[2] == ':' {
-		path = path[1:]
-	}
-	return path
-}
-
-func dedupeStrings(values []string) []string {
-	seen := make(map[string]struct{}, len(values))
-	result := make([]string, 0, len(values))
-	for _, value := range values {
-		value = strings.TrimSpace(value)
-		if value == "" {
-			continue
-		}
-		if _, ok := seen[value]; ok {
-			continue
-		}
-		seen[value] = struct{}{}
-		result = append(result, value)
-	}
-	return result
-}
-
-// openedFilePaths merges the two shapes Wails v3 uses for file-open events.
-// A normal "Open With" launch sets Filename for the single file; OpenedFiles
-// is reserved for the multi-file form. Reading only one silently drops Finder
-// hand-offs on macOS.
-func openedFilePaths(filename string, openedFiles []string) []string {
-	paths := append([]string(nil), openedFiles...)
-	paths = append(paths, filename)
-	return dedupeStrings(paths)
-}
-
-// emitOpenFilesLocked runs under pendingMu so a concurrent reload cannot clear
-// the queue between the readiness check and the emit.
-func emitOpenFilesLocked(app *application.App, files []string) {
-	if app == nil {
-		return
-	}
-	for _, path := range files {
-		app.Event.Emit("gonavi:open-file", map[string]string{"path": path})
-	}
-}
-
-// queueOrOpenFiles holds files opened before the frontend registered its
-// listener; the frontend-ready handler replays them.
-func queueOrOpenFiles(app *application.App, paths []string) {
-	files := sqlFileArgs(paths)
-	if len(files) == 0 {
-		return
-	}
-	pendingMu.Lock()
-	defer pendingMu.Unlock()
-	if !frontendReady {
-		pendingOpenFiles = dedupeStrings(append(pendingOpenFiles, files...))
-		return
-	}
-	emitOpenFilesLocked(app, files)
-}
-
-func firstDeepLinkArg(args []string) string {
-	for _, arg := range args {
-		trimmed := strings.TrimSpace(arg)
-		if strings.HasPrefix(strings.ToLower(trimmed), "gonavi://") {
-			return trimmed
-		}
-	}
-	return ""
-}
-
-// dispatchDeepLink forwards a gonavi:// link to the same frontend events the
-// v2 deep-link waker uses.
-func dispatchDeepLink(app *application.App, raw string) {
-	link, ok := deeplink.Parse(raw)
-	if !ok {
-		return
-	}
-	if app == nil {
-		return
-	}
-	if link.Action == deeplink.ActionPluginInstall {
-		app.Event.Emit(deepLinkPluginInstallEvent, map[string]string{
-			"spec": link.Spec,
-			"id":   link.PluginID,
-			"raw":  raw,
-		})
-		return
-	}
-	app.Event.Emit(deepLinkWakeEvent)
-}
-
-// queueOrDispatchDeepLink queues a link until the frontend has registered its
-// listeners. macOS delivers URL-scheme launches through ApplicationLaunchedWithUrl
-// (not argv), and the second-instance callback can also arrive during a reload.
-func queueOrDispatchDeepLink(app *application.App, raw string) {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return
-	}
-	pendingMu.Lock()
-	defer pendingMu.Unlock()
-	if !frontendReady {
-		pendingDeepLinks = dedupeStrings(append(pendingDeepLinks, raw))
-		return
-	}
-	dispatchDeepLink(app, raw)
-}
 
 // lifecycleService receives the v3 application context before any window is
 // shown, mirroring the v2 OnStartup hook the desktop backend expects.
@@ -361,6 +204,12 @@ func main() {
 					}
 				})
 			}
+			syncWindowsSQLFileAssociation(
+				appcore.IsWindowsMSIInstallExecutable(runtime.GOOS, executablePath),
+				executablePath,
+				fileassoc.Register,
+				fileassoc.Unregister,
+			)
 		}
 	}
 	// Serve the built-in MCP HTTP endpoint in-process: enabling it no longer
@@ -400,7 +249,7 @@ func main() {
 	var wailsApp *application.App
 	var mainWindow *application.WebviewWindow
 	queueOrDispatchDeepLink(nil, firstDeepLinkArg(os.Args[1:]))
-	queueOrOpenFiles(nil, sqlFileArgs(os.Args[1:]))
+	queueStartupOpenFiles(os.Args[1:], runtime.GOOS)
 	closeGuard := appcore.NewBeforeCloseHandler(backend)
 	var quitting atomic.Bool
 	var brandIconOnce sync.Once
@@ -408,7 +257,7 @@ func main() {
 	appOptions := application.Options{
 		Name:             "GoNavi",
 		Description:      "Database client",
-		FileAssociations: []string{".sql"},
+		FileAssociations: wailsFileAssociations,
 		Services: []application.Service{
 			application.NewService(backend),
 			application.NewService(aiService),
@@ -438,10 +287,7 @@ func main() {
 		appOptions.SingleInstance = &application.SingleInstanceOptions{
 			UniqueID: "com.gonavi.desktop",
 			OnSecondInstanceLaunch: func(data application.SecondInstanceData) {
-				if mainWindow != nil {
-					mainWindow.Show()
-					mainWindow.Focus()
-				}
+				presentMainWindow(mainWindow)
 				queueOrDispatchDeepLink(wailsApp, firstDeepLinkArg(data.Args))
 				queueOrOpenFiles(wailsApp, sqlFileArgs(data.Args))
 			},
@@ -498,25 +344,12 @@ func main() {
 	// queued before it signalled readiness. The flag and both queues share one
 	// mutex so a concurrent reload cannot drop an event between them.
 	wailsApp.Event.On(frontendReadyEvent, func(*application.CustomEvent) {
-		pendingMu.Lock()
-		frontendReady = true
-		openedFiles := pendingOpenFiles
-		pendingOpenFiles = nil
-		deepLinks := pendingDeepLinks
-		pendingDeepLinks = nil
-		emitOpenFilesLocked(wailsApp, openedFiles)
-		for _, raw := range deepLinks {
-			dispatchDeepLink(wailsApp, raw)
-		}
-		pendingMu.Unlock()
+		markFrontendReadyAndReplay(wailsApp)
 
 		// A reload drops the editor's in-memory transaction IDs while the backend
 		// transaction still holds row locks; roll the orphaned ones back.
 		appcore.HandleFrontendDomReady(backend)
-		if mainWindow != nil {
-			mainWindow.Show()
-			mainWindow.Focus()
-		}
+		presentMainWindow(mainWindow)
 		if runtime.GOOS == "windows" {
 			brandIconOnce.Do(func() {
 				if err := appcore.InitializePersistedNativeBrandIcon(backend, context.Background()); err != nil {
@@ -526,21 +359,17 @@ func main() {
 		}
 	})
 	wailsApp.Event.OnApplicationEvent(events.Common.ApplicationLaunchedWithUrl, func(event *application.ApplicationEvent) {
-		if mainWindow != nil {
-			mainWindow.Show()
-			mainWindow.Focus()
-		}
 		// macOS delivers cold-start URLs here, not through os.Args; queue until
 		// the React listeners exist.
-		queueOrDispatchDeepLink(wailsApp, event.Context().URL())
+		if queueOrDispatchDeepLink(wailsApp, event.Context().URL()) {
+			presentMainWindow(mainWindow)
+		}
 	})
 	wailsApp.Event.OnApplicationEvent(events.Common.ApplicationOpenedWithFile, func(event *application.ApplicationEvent) {
 		eventContext := event.Context()
-		if mainWindow != nil {
-			mainWindow.Show()
-			mainWindow.Focus()
+		if queueOrOpenNativeFiles(wailsApp, openedFilePaths(eventContext.Filename(), eventContext.OpenedFiles()), runtime.GOOS == "windows") {
+			presentMainWindow(mainWindow)
 		}
-		queueOrOpenFiles(wailsApp, openedFilePaths(eventContext.Filename(), eventContext.OpenedFiles()))
 	})
 
 	hideUntilFrontendReady := runtime.GOOS == "windows" || runtime.GOOS == "darwin"
@@ -595,9 +424,7 @@ func main() {
 	mainWindow.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) {
 		// Every navigation recreates the frontend. Queue file/deep-link events
 		// again until the new document registers its listeners.
-		pendingMu.Lock()
-		frontendReady = false
-		pendingMu.Unlock()
+		markFrontendNotReady()
 		appcore.HandleFrontendDomReady(backend)
 	})
 	// v3 reports native drops as a window event; the frontend keeps its v2
