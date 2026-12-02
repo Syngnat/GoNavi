@@ -10,6 +10,9 @@ import (
 // 独立构建的驱动版本档位（如 cassandra_legacy）是独立的代理键，与默认代理并排安装。
 func init() {
 	for _, spec := range datasource.All() {
+		if !spec.HasDriver() {
+			continue
+		}
 		for _, agent := range spec.Agents() {
 			registerRegistryAgentPackage(spec, agent)
 		}
@@ -39,6 +42,9 @@ func registryDriverDefinitions(packages map[string]pinnedDriverPackage) []driver
 	keys := datasource.AgentKeys()
 	definitions := make([]driverDefinition, 0, len(keys))
 	for _, spec := range datasource.All() {
+		if !spec.HasDriver() {
+			continue
+		}
 		for _, agent := range spec.Agents() {
 			definitions = append(definitions, buildOptionalGoDriverDefinition(agent.Key, db.DriverDisplayName(agent.Key), packages))
 		}

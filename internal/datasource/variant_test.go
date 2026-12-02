@@ -101,3 +101,16 @@ func TestMatchVariant(t *testing.T) {
 		t.Fatalf("separate build variants must still match by range, got %q, %v", got.ID, ok)
 	}
 }
+
+func TestDriverlessSpecHasNoAgents(t *testing.T) {
+	spec, ok := Lookup("xxljob")
+	if !ok {
+		t.Fatal("expected xxljob spec in registry")
+	}
+	if spec.HasDriver() {
+		t.Fatal("expected xxljob spec to be driverless")
+	}
+	if agents := spec.Agents(); len(agents) != 0 {
+		t.Fatalf("driverless spec must return no agents, got %#v", agents)
+	}
+}
