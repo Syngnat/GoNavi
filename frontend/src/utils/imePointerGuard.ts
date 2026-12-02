@@ -26,18 +26,37 @@ const TEXT_ENTRY_SELECTOR = [
   '[contenteditable="plaintext-only"]',
 ].join(', ');
 
-// 编辑器内部（行、滚动条、查找框）都靠自己的 mousedown 接管焦点，不能被提前 blur。
-const TEXT_SURFACE_SELECTOR = `${TEXT_ENTRY_SELECTOR}, .monaco-editor`;
+// 编辑器内部（行、滚动条、查找框）以及复合下拉弹层都靠自己的 mousedown 接管焦点，不能被提前 blur。
+const POPUP_WIDGET_SURFACE_SELECTOR = [
+  '.ant-select-dropdown',
+  '.ant-picker-dropdown',
+  '.ant-cascader-dropdown',
+  '.ant-tree-select-dropdown',
+].join(', ');
+const COMPOSITE_INPUT_WIDGET_SELECTOR = '.ant-select, .ant-picker';
+const TEXT_SURFACE_SELECTOR = `${TEXT_ENTRY_SELECTOR}, .monaco-editor, ${POPUP_WIDGET_SURFACE_SELECTOR}`;
 
 export const isTextEntryElement = (element: Element | null): boolean => {
   if (!element) return false;
   const tagName = element.tagName.toLowerCase();
-  if (tagName === 'textarea') return true;
+  if (tagName === 'textarea') {
+    const textarea = element as HTMLTextAreaElement;
+    return !textarea.readOnly && !textarea.disabled;
+  }
   if (tagName === 'input') {
-    const inputType = (element as HTMLInputElement).type.toLowerCase();
+    const input = element as HTMLInputElement;
+    if (input.readOnly || input.disabled) return false;
+    const inputType = input.type.toLowerCase();
     return !NON_TEXT_INPUT_TYPES.has(inputType);
   }
   return (element as HTMLElement).isContentEditable === true;
+};
+
+const isSameCompositeWidget = (active: Element | null, target: Element): boolean => {
+  if (!active) return false;
+  const activeWidget = active.closest(COMPOSITE_INPUT_WIDGET_SELECTOR);
+  if (!activeWidget) return false;
+  return target.closest(COMPOSITE_INPUT_WIDGET_SELECTOR) === activeWidget;
 };
 
 export const shouldBlurBeforePointerDown = (input: {
@@ -65,7 +84,7 @@ export const installImePointerGuard = (): (() => void) => {
       button: event.button,
       targetIsTextEntry: Boolean(target.closest(TEXT_SURFACE_SELECTOR)),
       activeIsTextEntry: isTextEntryElement(active),
-      activeContainsTarget: Boolean(active && active.contains(target)),
+      activeContainsTarget: Boolean(active && (active.contains(target) || isSameCompositeWidget(active, target))),
     });
     if (!shouldBlur) return;
     (active as HTMLElement).blur();
