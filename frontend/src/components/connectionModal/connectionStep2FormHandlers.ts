@@ -212,6 +212,7 @@ export const createConnectionStep2FormHandlers = ({
     sslKeyPath: "",
     useSSH: false,
     sshPort: 22,
+    sshKeyPassphrase: "",
     sshKnownHostsPath: "",
     sshHostKeyFingerprint: "",
     sshExecFallback: false,

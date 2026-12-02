@@ -11,6 +11,7 @@ import {
 } from "../../utils/connectionReadOnly";
 import { supportsRedisSshTunnel } from "../../utils/redisTopologySsh";
 import { readExplicitKafkaSecurityProtocol } from "./ConnectionModalKafkaAuth";
+import { ConnectionModalSSHFields } from "./ConnectionModalSSHFields";
 
 const DEFAULT_KEEPALIVE_INTERVAL_MINUTES = 240;
 const MIN_KEEPALIVE_INTERVAL_MINUTES = 1;
@@ -256,139 +257,16 @@ const ConnectionModalNetworkSecuritySection: React.FC<ConnectionModalNetworkSecu
   );
 
   const renderSSHFields = (): ReactNode => (
-    <>
-      <div className="gn-conn-f-row">
-        {denseLabel(
-          t("connection.modal.dense.host"),
-          t("connection.modal.network.ssh.host"),
-        )}
-        <div className="gn-conn-f-ctrl gn-conn-f-inline">
-          <div className="gn-conn-w gn-conn-w-host">
-            <Form.Item
-              name="sshHost"
-              rules={[
-                {
-                  required: useSSH,
-                  message: t("connection.modal.network.ssh.hostRequired"),
-                },
-              ]}
-              style={{ marginBottom: 0 }}
-            >
-              <Input
-                {...noAutoCapInputProps}
-                placeholder={t("connection.modal.example.or", {
-                  first: "ssh.example.com",
-                  second: "192.168.1.100",
-                })}
-              />
-            </Form.Item>
-          </div>
-          <div className="gn-conn-w gn-conn-w-port">
-            <Form.Item
-              name="sshPort"
-              rules={[
-                {
-                  required: useSSH,
-                  message: t("connection.modal.network.ssh.portRequired"),
-                },
-              ]}
-              style={{ marginBottom: 0 }}
-            >
-              <InputNumber
-                style={{ width: "100%" }}
-                controls={false}
-                aria-label={t("connection.modal.field.port.label")}
-              />
-            </Form.Item>
-          </div>
-        </div>
-      </div>
-      <div className="gn-conn-f-row">
-        {denseLabel(
-          t("connection.modal.dense.user"),
-          t("connection.modal.network.ssh.user"),
-        )}
-        <div className="gn-conn-f-ctrl gn-conn-f-inline">
-          <div className="gn-conn-w gn-conn-w-user">
-            <Form.Item
-              name="sshUser"
-              rules={[
-                {
-                  required: useSSH,
-                  message: t("connection.modal.network.ssh.userRequired"),
-                },
-              ]}
-              style={{ marginBottom: 0 }}
-            >
-              <Input
-                {...noAutoCapInputProps}
-                placeholder={t("connection.modal.example", { value: "root" })}
-              />
-            </Form.Item>
-          </div>
-        </div>
-      </div>
-      <div className="gn-conn-f-row">
-        {denseLabel(
-          t("connection.modal.dense.password"),
-          t("connection.modal.network.ssh.password"),
-        )}
-        <div className="gn-conn-f-ctrl gn-conn-f-inline">
-          <div className="gn-conn-w gn-conn-w-pass">
-            <Form.Item name="sshPassword" style={{ marginBottom: 0 }}>
-              <Input.Password
-                {...noAutoCapInputProps}
-                placeholder={getStoredSecretPlaceholder({
-                  hasStoredSecret: initialValues?.hasSSHPassword,
-                  emptyPlaceholder: t(
-                    "connection.modal.field.password.placeholder",
-                  ),
-                  retainedLabel: t("connection.modal.network.ssh.retained"),
-                })}
-              />
-            </Form.Item>
-          </div>
-        </div>
-      </div>
-      <div className="gn-conn-f-row">
-        {denseLabel(
-          t("connection.modal.dense.key"),
-          t("connection.modal.network.ssh.keyPath"),
-        )}
-        <div className="gn-conn-f-ctrl">
-          {renderPathPick(
-            "sshKeyPath",
-            t("connection.modal.network.ssh.keyPathPlaceholder"),
-            handleSelectSSHKeyFile,
-            selectingSSHKey,
-          )}
-        </div>
-      </div>
-      <div className="gn-conn-field-hint gn-ssh-host-key-automatic-hint">
-        {t("connection.modal.network.ssh.hostKeyAutomaticHint")}
-      </div>
-      <div className="gn-conn-check-line" style={{ paddingLeft: 0 }}>
-        <Form.Item
-          name="sshExecFallback"
-          valuePropName="checked"
-          style={{ marginBottom: 0 }}
-        >
-          <Checkbox className="gn-check">
-            {t("connection.modal.network.ssh.execFallback")}
-          </Checkbox>
-        </Form.Item>
-      </div>
-      <div className="gn-conn-field-hint">
-        {t("connection.modal.network.ssh.execFallbackHint")}
-      </div>
-      {renderStoredSecretControls({
-        fieldName: "sshPassword",
-        clearKey: "sshPassword",
-        hasStoredSecret: initialValues?.hasSSHPassword,
-        clearLabel: t("connection.modal.network.ssh.clearPassword"),
-        description: t("connection.modal.network.ssh.savedDescription"),
-      })}
-    </>
+    <ConnectionModalSSHFields
+      form={form}
+      useSSH={useSSH}
+      initialValues={initialValues}
+      handleSelectSSHKeyFile={handleSelectSSHKeyFile}
+      selectingSSHKey={Boolean(selectingSSHKey)}
+      renderPathPick={renderPathPick}
+      renderStoredSecretControls={renderStoredSecretControls}
+      denseLabel={denseLabel}
+    />
   );
 
   const renderProxyFields = (): ReactNode => (

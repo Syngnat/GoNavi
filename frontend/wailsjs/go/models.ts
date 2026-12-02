@@ -2607,6 +2607,7 @@ export namespace connection {
 	    user: string;
 	    password: string;
 	    keyPath: string;
+	    keyPassphrase?: string;
 	    knownHostsPath?: string;
 	    hostKeyFingerprint?: string;
 	    execFallback?: boolean;
@@ -2622,6 +2623,7 @@ export namespace connection {
 	        this.user = source["user"];
 	        this.password = source["password"];
 	        this.keyPath = source["keyPath"];
+	        this.keyPassphrase = source["keyPassphrase"];
 	        this.knownHostsPath = source["knownHostsPath"];
 	        this.hostKeyFingerprint = source["hostKeyFingerprint"];
 	        this.execFallback = source["execFallback"];
@@ -3365,6 +3367,7 @@ export namespace connection {
 	    iconColor?: string;
 	    clearPrimaryPassword?: boolean;
 	    clearSSHPassword?: boolean;
+	    clearSSHKeyPassphrase?: boolean;
 	    clearProxyPassword?: boolean;
 	    clearHttpTunnelPassword?: boolean;
 	    clearMySQLReplicaPassword?: boolean;
@@ -3399,6 +3402,7 @@ export namespace connection {
 	        this.iconColor = source["iconColor"];
 	        this.clearPrimaryPassword = source["clearPrimaryPassword"];
 	        this.clearSSHPassword = source["clearSSHPassword"];
+	        this.clearSSHKeyPassphrase = source["clearSSHKeyPassphrase"];
 	        this.clearProxyPassword = source["clearProxyPassword"];
 	        this.clearHttpTunnelPassword = source["clearHttpTunnelPassword"];
 	        this.clearMySQLReplicaPassword = source["clearMySQLReplicaPassword"];
@@ -3448,6 +3452,7 @@ export namespace connection {
 	    secretRef?: string;
 	    hasPrimaryPassword?: boolean;
 	    hasSSHPassword?: boolean;
+	    hasSSHKeyPassphrase?: boolean;
 	    hasProxyPassword?: boolean;
 	    hasHttpTunnelPassword?: boolean;
 	    hasMySQLReplicaPassword?: boolean;
@@ -3483,6 +3488,7 @@ export namespace connection {
 	        this.secretRef = source["secretRef"];
 	        this.hasPrimaryPassword = source["hasPrimaryPassword"];
 	        this.hasSSHPassword = source["hasSSHPassword"];
+	        this.hasSSHKeyPassphrase = source["hasSSHKeyPassphrase"];
 	        this.hasProxyPassword = source["hasProxyPassword"];
 	        this.hasHttpTunnelPassword = source["hasHttpTunnelPassword"];
 	        this.hasMySQLReplicaPassword = source["hasMySQLReplicaPassword"];

@@ -14441,5 +14441,12 @@
   "plugin.market.anonymous_rating_saved": "Anonyme Bewertung gespeichert.",
   "plugin.market.rating_stars": "Sternebewertung",
   "plugin.market.rating_stars_value": "{{count}} Sterne",
-  "plugin.market.rating_stars_empty": "Nicht ausgewählt"
+  "plugin.market.rating_stars_empty": "Nicht ausgewählt",
+  "connection_modal.dense.keyPassphrase": "Passphrase",
+  "connection_modal.network.ssh.keyPassphrase": "Passphrase für SSH-Privatschlüssel",
+  "connection_modal.network.ssh.keyPassphrasePlaceholder": "Leer lassen, wenn der Schlüssel nicht verschlüsselt ist",
+  "connection_modal.network.ssh.keyPassphraseRetained": "gespeicherte SSH-Schlüssel-Passphrase",
+  "connection_modal.network.ssh.clearKeyPassphrase": "Gespeicherte SSH-Schlüssel-Passphrase löschen",
+  "connection_modal.network.ssh.keyPassphraseSavedDescription": "Eine SSH-Schlüssel-Passphrase ist sicher gespeichert. Leer lassen, um sie weiterzuverwenden.",
+  "connection_modal.secret.blocking.sshKeyPassphrase": "Gib vor dem Test eine neue SSH-Schlüssel-Passphrase ein oder hebe das Löschen der gespeicherten Passphrase auf"
 }

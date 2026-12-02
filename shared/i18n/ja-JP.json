@@ -14441,5 +14441,12 @@
   "plugin.market.anonymous_rating_saved": "匿名評価を保存しました。",
   "plugin.market.rating_stars": "星評価",
   "plugin.market.rating_stars_value": "{{count}} 星",
-  "plugin.market.rating_stars_empty": "未選択"
+  "plugin.market.rating_stars_empty": "未選択",
+  "connection_modal.dense.keyPassphrase": "パスフレーズ",
+  "connection_modal.network.ssh.keyPassphrase": "SSH 秘密鍵パスフレーズ",
+  "connection_modal.network.ssh.keyPassphrasePlaceholder": "秘密鍵が暗号化されていない場合は空欄",
+  "connection_modal.network.ssh.keyPassphraseRetained": "保存済みの SSH 秘密鍵パスフレーズ",
+  "connection_modal.network.ssh.clearKeyPassphrase": "保存済みの SSH 秘密鍵パスフレーズを削除",
+  "connection_modal.network.ssh.keyPassphraseSavedDescription": "SSH 秘密鍵パスフレーズは安全なストレージに保存されています。空欄のままにすると現在の値が維持されます。",
+  "connection_modal.secret.blocking.sshKeyPassphrase": "テスト前に新しい SSH 秘密鍵パスフレーズを入力するか、保存済みパスフレーズの削除を解除してください"
 }

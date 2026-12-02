@@ -14441,5 +14441,12 @@
   "plugin.market.anonymous_rating_saved": "匿名評分已儲存。",
   "plugin.market.rating_stars": "評分星級",
   "plugin.market.rating_stars_value": "{{count}} 星",
-  "plugin.market.rating_stars_empty": "尚未選擇"
+  "plugin.market.rating_stars_empty": "尚未選擇",
+  "connection_modal.dense.keyPassphrase": "金鑰密碼",
+  "connection_modal.network.ssh.keyPassphrase": "SSH 私鑰密碼（Passphrase）",
+  "connection_modal.network.ssh.keyPassphrasePlaceholder": "私鑰未加密時留空",
+  "connection_modal.network.ssh.keyPassphraseRetained": "已儲存 SSH 私鑰密碼",
+  "connection_modal.network.ssh.clearKeyPassphrase": "清除已儲存的 SSH 私鑰密碼",
+  "connection_modal.network.ssh.keyPassphraseSavedDescription": "安全儲存中已有 SSH 私鑰密碼。留空將繼續使用該密碼。",
+  "connection_modal.secret.blocking.sshKeyPassphrase": "測試連線前請填寫新的 SSH 私鑰密碼，或取消清除已儲存的私鑰密碼"
 }

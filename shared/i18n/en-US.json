@@ -14441,5 +14441,12 @@
   "plugin.market.anonymous_rating_saved": "Anonymous rating saved.",
   "plugin.market.rating_stars": "Rating stars",
   "plugin.market.rating_stars_value": "{{count}} stars",
-  "plugin.market.rating_stars_empty": "Not selected"
+  "plugin.market.rating_stars_empty": "Not selected",
+  "connection_modal.dense.keyPassphrase": "Passphrase",
+  "connection_modal.network.ssh.keyPassphrase": "SSH Private Key Passphrase",
+  "connection_modal.network.ssh.keyPassphrasePlaceholder": "Leave blank if the private key is not encrypted",
+  "connection_modal.network.ssh.keyPassphraseRetained": "saved SSH key passphrase",
+  "connection_modal.network.ssh.clearKeyPassphrase": "Clear saved SSH key passphrase",
+  "connection_modal.network.ssh.keyPassphraseSavedDescription": "An SSH private key passphrase is saved in secure storage. Leave blank to keep using it.",
+  "connection_modal.secret.blocking.sshKeyPassphrase": "Enter a new SSH private key passphrase or uncheck clearing the saved passphrase before testing"
 }

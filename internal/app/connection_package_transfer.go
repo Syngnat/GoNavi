@@ -238,6 +238,7 @@ func newSavedConnectionInputFromPackageItem(item connectionPackageItem) connecti
 	secrets := item.Secrets
 	config.Password = secrets.Password
 	config.SSH.Password = secrets.SSHPassword
+	config.SSH.KeyPassphrase = secrets.SSHKeyPassphrase
 	config.Proxy.Password = secrets.ProxyPassword
 	config.HTTPTunnel.Password = secrets.HTTPTunnelPassword
 	config.MySQLReplicaPassword = secrets.MySQLReplicaPassword
@@ -266,6 +267,7 @@ func newSavedConnectionInputFromPackageItem(item connectionPackageItem) connecti
 		// 连接恢复包以最新导入文件为准；载荷中缺失的密文字段需要显式清空旧值。
 		ClearPrimaryPassword:       strings.TrimSpace(secrets.Password) == "",
 		ClearSSHPassword:           strings.TrimSpace(secrets.SSHPassword) == "",
+		ClearSSHKeyPassphrase:      strings.TrimSpace(secrets.SSHKeyPassphrase) == "",
 		ClearProxyPassword:         strings.TrimSpace(secrets.ProxyPassword) == "",
 		ClearHTTPTunnelPassword:    strings.TrimSpace(secrets.HTTPTunnelPassword) == "",
 		ClearMySQLReplicaPassword:  strings.TrimSpace(secrets.MySQLReplicaPassword) == "",

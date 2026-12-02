@@ -183,6 +183,8 @@ const sanitizeConnectionConfig = (value: unknown): ConnectionConfig => {
     user: toTrimmedString(sshRaw.user),
     password: toTrimmedString(sshRaw.password),
     keyPath: toTrimmedString(sshRaw.keyPath),
+    keyPassphrase:
+      typeof sshRaw.keyPassphrase === "string" ? sshRaw.keyPassphrase : "",
     knownHostsPath: toTrimmedString(sshRaw.knownHostsPath),
     hostKeyFingerprint: toTrimmedString(sshRaw.hostKeyFingerprint),
   };
@@ -418,6 +420,7 @@ export const sanitizeSavedConnection = (
     secretRef: toTrimmedString(raw.secretRef) || undefined,
     hasPrimaryPassword: raw.hasPrimaryPassword === true,
     hasSSHPassword: raw.hasSSHPassword === true,
+    hasSSHKeyPassphrase: raw.hasSSHKeyPassphrase === true,
     hasProxyPassword: raw.hasProxyPassword === true,
     hasHttpTunnelPassword: raw.hasHttpTunnelPassword === true,
     hasMySQLReplicaPassword: raw.hasMySQLReplicaPassword === true,

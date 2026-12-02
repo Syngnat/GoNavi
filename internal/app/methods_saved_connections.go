@@ -145,6 +145,7 @@ func legacySavedConnectionInputs(items []connection.LegacySavedConnection) []con
 		input := connection.SavedConnectionInput(item)
 		input.ClearPrimaryPassword = strings.TrimSpace(item.Config.Password) == ""
 		input.ClearSSHPassword = strings.TrimSpace(item.Config.SSH.Password) == ""
+		input.ClearSSHKeyPassphrase = strings.TrimSpace(item.Config.SSH.KeyPassphrase) == ""
 		input.ClearProxyPassword = strings.TrimSpace(item.Config.Proxy.Password) == ""
 		input.ClearHTTPTunnelPassword = strings.TrimSpace(item.Config.HTTPTunnel.Password) == ""
 		input.ClearMySQLReplicaPassword = strings.TrimSpace(item.Config.MySQLReplicaPassword) == ""

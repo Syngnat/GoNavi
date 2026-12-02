@@ -6,6 +6,7 @@ export interface SSHConfig {
   user: string;
   password?: string;
   keyPath?: string;
+  keyPassphrase?: string;
   knownHostsPath?: string;
   hostKeyFingerprint?: string;
   execFallback?: boolean;
@@ -111,6 +112,7 @@ export interface SavedConnection {
   secretRef?: string;
   hasPrimaryPassword?: boolean;
   hasSSHPassword?: boolean;
+  hasSSHKeyPassphrase?: boolean;
   hasProxyPassword?: boolean;
   hasHttpTunnelPassword?: boolean;
   hasMySQLReplicaPassword?: boolean;

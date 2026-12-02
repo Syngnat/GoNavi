@@ -69,14 +69,17 @@ const renderSection = async (
       isSSLType={false}
       isFileDb={false}
       isJVM={false}
-      initialValues={{}}
+      initialValues={(overrides.initialValues as Record<string, unknown> | undefined) ?? {}}
       handleSelectCertificateFile={() => undefined}
       handleSelectSSHKeyFile={() => undefined}
       handleSelectSSHKnownHostsFile={
         (overrides.handleSelectSSHKnownHostsFile as (() => void) | undefined) ??
         (() => undefined)
       }
-      renderStoredSecretControls={() => null}
+      renderStoredSecretControls={
+        (overrides.renderStoredSecretControls as ((args: Record<string, unknown>) => React.ReactNode) | undefined) ??
+        (() => null)
+      }
       proxyType="socks5"
       selectingCertificateField={null}
       selectingSSHKey={null}
@@ -202,5 +205,69 @@ describe('ConnectionModalNetworkSecuritySection redis SSH topology gating', () =
       (node) => node.props?.['data-form-item'] === 'sshExecFallback',
     )[0];
     expect(formItem).toBeDefined();
+  });
+
+  it('hides sshKeyPassphrase when sshKeyPath is empty and no saved passphrase exists', async () => {
+    const renderer = await renderSection(
+      { useSSH: true, sshKeyPath: '' },
+      { dbType: 'mysql', useSSH: true },
+    );
+
+    const passphraseItems = renderer.root.findAll(
+      (node) => node.props?.['data-form-item'] === 'sshKeyPassphrase',
+    );
+    expect(passphraseItems).toHaveLength(0);
+  });
+
+  it('renders sshKeyPassphrase when sshKeyPath is provided', async () => {
+    const renderer = await renderSection(
+      { useSSH: true, sshKeyPath: '/Users/ops/.ssh/id_ed25519' },
+      { dbType: 'mysql', useSSH: true },
+    );
+
+    const passphraseItems = renderer.root.findAll(
+      (node) => node.props?.['data-form-item'] === 'sshKeyPassphrase',
+    );
+    expect(passphraseItems).toHaveLength(1);
+    expect(findAllText(renderer)).toContain(t('connection.modal.dense.keyPassphrase'));
+  });
+
+  it('renders sshKeyPassphrase and stored secret controls when sshKeyPath and hasSSHKeyPassphrase are set, and hides them when sshKeyPath is cleared', async () => {
+    const renderStoredSecretControls = vi.fn(() => null);
+    const renderer = await renderSection(
+      { useSSH: true, sshKeyPath: '/Users/ops/.ssh/id_ed25519' },
+      {
+        dbType: 'mysql',
+        useSSH: true,
+        initialValues: { hasSSHKeyPassphrase: true },
+        renderStoredSecretControls,
+      },
+    );
+
+    const passphraseItems = renderer.root.findAll(
+      (node) => node.props?.['data-form-item'] === 'sshKeyPassphrase',
+    );
+    expect(passphraseItems).toHaveLength(1);
+    expect(renderStoredSecretControls).toHaveBeenCalledWith(
+      expect.objectContaining({
+        fieldName: 'sshKeyPassphrase',
+        clearKey: 'sshKeyPassphrase',
+        hasStoredSecret: true,
+      }),
+    );
+
+    const clearedRenderer = await renderSection(
+      { useSSH: true, sshKeyPath: '' },
+      {
+        dbType: 'mysql',
+        useSSH: true,
+        initialValues: { hasSSHKeyPassphrase: true },
+        renderStoredSecretControls: vi.fn(() => null),
+      },
+    );
+    const hiddenItems = clearedRenderer.root.findAll(
+      (node) => node.props?.['data-form-item'] === 'sshKeyPassphrase',
+    );
+    expect(hiddenItems).toHaveLength(0);
   });
 });

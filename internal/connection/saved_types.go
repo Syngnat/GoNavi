@@ -23,6 +23,7 @@ type SavedConnectionInput struct {
 	IconColor                  string                          `json:"iconColor,omitempty"`
 	ClearPrimaryPassword       bool                            `json:"clearPrimaryPassword,omitempty"`
 	ClearSSHPassword           bool                            `json:"clearSSHPassword,omitempty"`
+	ClearSSHKeyPassphrase      bool                            `json:"clearSSHKeyPassphrase,omitempty"`
 	ClearProxyPassword         bool                            `json:"clearProxyPassword,omitempty"`
 	ClearHTTPTunnelPassword    bool                            `json:"clearHttpTunnelPassword,omitempty"`
 	ClearMySQLReplicaPassword  bool                            `json:"clearMySQLReplicaPassword,omitempty"`
@@ -66,6 +67,7 @@ type SavedConnectionView struct {
 	SecretRef                  string                          `json:"secretRef,omitempty"`
 	HasPrimaryPassword         bool                            `json:"hasPrimaryPassword,omitempty"`
 	HasSSHPassword             bool                            `json:"hasSSHPassword,omitempty"`
+	HasSSHKeyPassphrase        bool                            `json:"hasSSHKeyPassphrase,omitempty"`
 	HasProxyPassword           bool                            `json:"hasProxyPassword,omitempty"`
 	HasHTTPTunnelPassword      bool                            `json:"hasHttpTunnelPassword,omitempty"`
 	HasMySQLReplicaPassword    bool                            `json:"hasMySQLReplicaPassword,omitempty"`

@@ -336,7 +336,7 @@ func TestDailySecretMigrationMergesInlineJVMSecretsWithExistingBundle(t *testing
 func assertPublicSavedConnectionSecretless(t *testing.T, view connection.SavedConnectionView) {
 	t.Helper()
 	config := view.Config
-	if config.Password != "" || config.SSH.Password != "" || config.Proxy.Password != "" ||
+	if config.Password != "" || config.SSH.Password != "" || config.SSH.KeyPassphrase != "" || config.Proxy.Password != "" ||
 		config.HTTPTunnel.Password != "" || config.MySQLReplicaPassword != "" ||
 		config.MongoReplicaPassword != "" || config.RedisSentinelPassword != "" ||
 		config.URI != "" || config.DSN != "" || config.JVM.JMX.Password != "" ||

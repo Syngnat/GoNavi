@@ -79,6 +79,7 @@ func shouldFallbackToInlineConnectionSecrets(config connection.ConnectionConfig,
 func connectionConfigCarriesInlineSecrets(config connection.ConnectionConfig) bool {
 	return strings.TrimSpace(config.Password) != "" ||
 		strings.TrimSpace(config.SSH.Password) != "" ||
+		strings.TrimSpace(config.SSH.KeyPassphrase) != "" ||
 		strings.TrimSpace(config.Proxy.Password) != "" ||
 		strings.TrimSpace(config.HTTPTunnel.Password) != "" ||
 		strings.TrimSpace(config.MySQLReplicaPassword) != "" ||
@@ -103,6 +104,9 @@ func mergeInlineConnectionSecrets(base connection.ConnectionConfig, inline conne
 	}
 	if strings.TrimSpace(inline.SSH.Password) != "" {
 		merged.SSH.Password = inline.SSH.Password
+	}
+	if strings.TrimSpace(inline.SSH.KeyPassphrase) != "" {
+		merged.SSH.KeyPassphrase = inline.SSH.KeyPassphrase
 	}
 	if strings.TrimSpace(inline.Proxy.Password) != "" {
 		merged.Proxy.Password = inline.Proxy.Password
@@ -185,6 +189,9 @@ func mergeConnectionSecretBundleIntoConfig(config connection.ConnectionConfig, b
 	}
 	if strings.TrimSpace(merged.SSH.Password) == "" {
 		merged.SSH.Password = bundle.SSHPassword
+	}
+	if strings.TrimSpace(merged.SSH.KeyPassphrase) == "" {
+		merged.SSH.KeyPassphrase = bundle.SSHKeyPassphrase
 	}
 	if strings.TrimSpace(merged.Proxy.Password) == "" {
 		merged.Proxy.Password = bundle.ProxyPassword

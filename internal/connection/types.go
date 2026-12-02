@@ -46,6 +46,7 @@ type SSHConfig struct {
 	User               string `json:"user"`
 	Password           string `json:"password"`
 	KeyPath            string `json:"keyPath"`
+	KeyPassphrase      string `json:"keyPassphrase,omitempty"`
 	KnownHostsPath     string `json:"knownHostsPath,omitempty"`
 	HostKeyFingerprint string `json:"hostKeyFingerprint,omitempty"`
 	ConnectTimeout     int    `json:"connectTimeout,omitempty"`

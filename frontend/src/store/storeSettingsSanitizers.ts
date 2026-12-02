@@ -234,6 +234,7 @@ export const hasLegacyConnectionSecrets = (
     return (
       toTrimmedString(config.password) !== "" ||
       toTrimmedString(ssh.password) !== "" ||
+      toTrimmedString(ssh.keyPassphrase) !== "" ||
       toTrimmedString(proxy.password) !== "" ||
       toTrimmedString(httpTunnel.password) !== "" ||
       toTrimmedString(config.mysqlReplicaPassword) !== "" ||

@@ -91,6 +91,25 @@ func dialSSHOnce(ctx context.Context, client *ssh.Client, network, addr string, 
 	return nil, err
 }
 
+func parseSSHPrivateKey(keyPath string, key []byte, passphrase string) (ssh.Signer, error) {
+	signer, err := ssh.ParsePrivateKey(key)
+	if err == nil {
+		return signer, nil
+	}
+	var passphraseErr *ssh.PassphraseMissingError
+	if errors.As(err, &passphraseErr) {
+		if passphrase == "" {
+			return nil, fmt.Errorf("SSH private key %s is encrypted with a passphrase; enter the key passphrase to continue", keyPath)
+		}
+		signer, passErr := ssh.ParsePrivateKeyWithPassphrase(key, []byte(passphrase))
+		if passErr == nil {
+			return signer, nil
+		}
+		return nil, fmt.Errorf("failed to decrypt SSH private key %s with passphrase: %w", keyPath, passErr)
+	}
+	return nil, fmt.Errorf("failed to parse SSH private key %s: %w", keyPath, err)
+}
+
 func connectSSH(config connection.SSHConfig) (*ssh.Client, error) {
 	logger.Infof("开始建立 SSH 连接：地址=%s:%d 用户=%s", config.Host, config.Port, config.User)
 	authMethods := []ssh.AuthMethod{}
@@ -102,15 +121,11 @@ func connectSSH(config connection.SSHConfig) (*ssh.Client, error) {
 			logger.Warnf("读取 SSH 私钥失败：路径=%s，原因：%v", keyPath, err)
 			return nil, fmt.Errorf("failed to read SSH private key %s: %w", keyPath, err)
 		}
-		signer, err := ssh.ParsePrivateKey(key)
+		signer, err := parseSSHPrivateKey(keyPath, key, config.KeyPassphrase)
 		if err != nil {
 			config.ReportProgress("failed", "error")
 			logger.Warnf("解析 SSH 私钥失败：路径=%s，原因：%v", keyPath, err)
-			var passphraseErr *ssh.PassphraseMissingError
-			if errors.As(err, &passphraseErr) {
-				return nil, fmt.Errorf("SSH private key %s is encrypted with a passphrase; passphrase-protected keys are not supported", keyPath)
-			}
-			return nil, fmt.Errorf("failed to parse SSH private key %s: %w", keyPath, err)
+			return nil, err
 		}
 		authMethods = append(authMethods, ssh.PublicKeys(signer))
 	}
@@ -417,6 +432,8 @@ func sshAuthFingerprint(config connection.SSHConfig) string {
 	_, _ = hasher.Write([]byte(config.Password))
 	_, _ = hasher.Write([]byte{0})
 	_, _ = hasher.Write([]byte(config.KeyPath))
+	_, _ = hasher.Write([]byte{0})
+	_, _ = hasher.Write([]byte(config.KeyPassphrase))
 	_, _ = hasher.Write([]byte{0})
 	knownHostsPath, _ := resolveKnownHostsPath(config.KnownHostsPath)
 	_, _ = hasher.Write([]byte(knownHostsPath))

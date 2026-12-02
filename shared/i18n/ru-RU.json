@@ -14441,5 +14441,12 @@
   "plugin.market.anonymous_rating_saved": "Анонимная оценка сохранена.",
   "plugin.market.rating_stars": "Звёздная оценка",
   "plugin.market.rating_stars_value": "{{count}} звёзд",
-  "plugin.market.rating_stars_empty": "Не выбрано"
+  "plugin.market.rating_stars_empty": "Не выбрано",
+  "connection_modal.dense.keyPassphrase": "Парольная фраза",
+  "connection_modal.network.ssh.keyPassphrase": "Парольная фраза приватного ключа SSH",
+  "connection_modal.network.ssh.keyPassphrasePlaceholder": "Оставьте пустым, если ключ не зашифрован",
+  "connection_modal.network.ssh.keyPassphraseRetained": "сохранённая парольная фраза ключа SSH",
+  "connection_modal.network.ssh.clearKeyPassphrase": "Очистить сохранённую парольную фразу ключа SSH",
+  "connection_modal.network.ssh.keyPassphraseSavedDescription": "Парольная фраза ключа SSH сохранена в защищённом хранилище. Оставьте поле пустым, чтобы продолжить использовать её.",
+  "connection_modal.secret.blocking.sshKeyPassphrase": "Перед проверкой введите новую парольную фразу ключа SSH или снимите отметку удаления сохранённой"
 }

@@ -318,6 +318,7 @@ export const useConnectionModalFormSync = ({
           sshUser: config.ssh?.user,
           sshPassword: config.ssh?.password,
           sshKeyPath: config.ssh?.keyPath,
+          sshKeyPassphrase: config.ssh?.keyPassphrase,
           sshKnownHostsPath: config.ssh?.knownHostsPath,
           sshHostKeyFingerprint: config.ssh?.hostKeyFingerprint,
           sshExecFallback: config.ssh?.execFallback === true,

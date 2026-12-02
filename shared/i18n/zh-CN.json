@@ -14441,5 +14441,12 @@
   "plugin.market.anonymous_rating_saved": "匿名评分已保存。",
   "plugin.market.rating_stars": "评分星级",
   "plugin.market.rating_stars_value": "{{count}} 星",
-  "plugin.market.rating_stars_empty": "未选择"
+  "plugin.market.rating_stars_empty": "未选择",
+  "connection_modal.dense.keyPassphrase": "密钥密码",
+  "connection_modal.network.ssh.keyPassphrase": "SSH 私钥密码（Passphrase）",
+  "connection_modal.network.ssh.keyPassphrasePlaceholder": "私钥未加密时留空",
+  "connection_modal.network.ssh.keyPassphraseRetained": "已保存 SSH 私钥密码",
+  "connection_modal.network.ssh.clearKeyPassphrase": "清除已保存的 SSH 私钥密码",
+  "connection_modal.network.ssh.keyPassphraseSavedDescription": "安全存储中已有 SSH 私钥密码。留空将继续使用该密码。",
+  "connection_modal.secret.blocking.sshKeyPassphrase": "测试连接前请填写新的 SSH 私钥密码，或取消清除已保存的私钥密码"
 }

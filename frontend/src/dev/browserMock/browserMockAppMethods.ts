@@ -9,7 +9,7 @@ export interface CreateBrowserMockAppMethodsInput {
     mockConnections: any[];
     mockConnectionSidebarLayoutRef: { current: any; };
     mockConnectionSecrets: Map<string, any>;
-    saveMockConnection: (input: any) => { id: string; name: string; environmentType: ConnectionEnvironmentType; config: any; includeDatabases: any; includeDatabasePatterns: any; excludeDatabasePatterns: any; includeRedisDatabases: any; schemaVisibilityByDatabase: any; iconType: any; iconColor: any; hasPrimaryPassword: boolean; hasSSHPassword: boolean; hasProxyPassword: boolean; hasHttpTunnelPassword: boolean; hasMySQLReplicaPassword: boolean; hasMongoReplicaPassword: boolean; hasRedisSentinelPassword: boolean; hasOpaqueURI: boolean; hasOpaqueDSN: boolean; };
+    saveMockConnection: (input: any) => { id: string; name: string; environmentType: ConnectionEnvironmentType; config: any; includeDatabases: any; includeDatabasePatterns: any; excludeDatabasePatterns: any; includeRedisDatabases: any; schemaVisibilityByDatabase: any; iconType: any; iconColor: any; hasPrimaryPassword: boolean; hasSSHPassword: boolean; hasSSHKeyPassphrase: boolean; hasProxyPassword: boolean; hasHttpTunnelPassword: boolean; hasMySQLReplicaPassword: boolean; hasMongoReplicaPassword: boolean; hasRedisSentinelPassword: boolean; hasOpaqueURI: boolean; hasOpaqueDSN: boolean; };
     updateMockConnectionVisibility: (input: any) => any;
     mockQueryTables: { table_name: string; table_comment: string; }[];
     mockQueryColumns: { tableName: string; name: string; type: string; comment: string; }[];

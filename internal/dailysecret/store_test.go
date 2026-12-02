@@ -20,6 +20,7 @@ func TestStorePutGetDeleteConnectionSecret(t *testing.T) {
 		Password:            "postgres-secret",
 		OpaqueDSN:           "postgres://user:pass@db.local/app",
 		SSHPassword:         "ssh-secret",
+		SSHKeyPassphrase:    "ssh-key-passphrase",
 		JVMJMXPassword:      "jmx-secret",
 		JVMEndpointAPIKey:   "endpoint-key",
 		JVMAgentAPIKey:      "agent-key",
@@ -50,6 +51,9 @@ func TestStorePutGetDeleteConnectionSecret(t *testing.T) {
 	}
 	if ok {
 		t.Fatalf("expected missing connection bundle after delete, got %#v", got)
+	}
+	if !(ConnectionBundle{SSHKeyPassphrase: "only-passphrase"}).HasAny() {
+		t.Fatal("expected ConnectionBundle with only SSHKeyPassphrase to report HasAny() == true")
 	}
 }
 

@@ -324,6 +324,7 @@ describe('buildRpcConnectionConfig', () => {
       user: '',
       password: '',
       keyPath: '',
+      keyPassphrase: '',
       knownHostsPath: '',
       hostKeyFingerprint: '',
       execFallback: false,

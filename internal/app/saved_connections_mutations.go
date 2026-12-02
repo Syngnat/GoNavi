@@ -184,7 +184,7 @@ func (r *savedConnectionRepository) loadSecretBundleFromStore(view connection.Sa
 }
 
 func savedConnectionViewHasSecrets(view connection.SavedConnectionView) bool {
-	return view.HasPrimaryPassword || view.HasSSHPassword || view.HasProxyPassword || view.HasHTTPTunnelPassword ||
+	return view.HasPrimaryPassword || view.HasSSHPassword || view.HasSSHKeyPassphrase || view.HasProxyPassword || view.HasHTTPTunnelPassword ||
 		view.HasMySQLReplicaPassword || view.HasMongoReplicaPassword || view.HasRedisSentinelPassword || view.HasOpaqueURI || view.HasOpaqueDSN ||
 		view.HasJVMJMXPassword || view.HasJVMEndpointAPIKey || view.HasJVMAgentAPIKey || view.HasJVMDiagnosticAPIKey || view.HasSensitiveParams
 }
@@ -192,6 +192,7 @@ func savedConnectionViewHasSecrets(view connection.SavedConnectionView) bool {
 func applyConnectionBundleFlags(view *connection.SavedConnectionView, bundle connectionSecretBundle) {
 	view.HasPrimaryPassword = strings.TrimSpace(bundle.Password) != ""
 	view.HasSSHPassword = strings.TrimSpace(bundle.SSHPassword) != ""
+	view.HasSSHKeyPassphrase = strings.TrimSpace(bundle.SSHKeyPassphrase) != ""
 	view.HasProxyPassword = strings.TrimSpace(bundle.ProxyPassword) != ""
 	view.HasHTTPTunnelPassword = strings.TrimSpace(bundle.HTTPTunnelPassword) != ""
 	view.HasMySQLReplicaPassword = strings.TrimSpace(bundle.MySQLReplicaPassword) != ""
