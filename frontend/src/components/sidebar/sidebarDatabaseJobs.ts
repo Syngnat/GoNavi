@@ -30,7 +30,11 @@ export const loadDatabaseJobs = async (
     result: await runDatabaseJobGroup(group, (sql) => DBQuery(config, dbName, sql), t('database_jobs.error.query_failed')),
   })));
   const jobs = results.flatMap(({ kind, result }) => normalizeDatabaseJobs(result.rows, kind, schemaName));
-  const failures = results.filter(({ result }) => !result.success && !result.unavailable).map(({ kind, result }) => (
+  const failures = results.filter(({ kind, result }) => {
+    if (result.success || result.unavailable) return false;
+    // Older Doris versions restrict the optional INSERT job catalog to administrators.
+    return !(kind === 'doris-job' && /JobsTableValuedFunction.*only ADMIN priv can operate/i.test(result.message || ''));
+  }).map(({ kind, result }) => (
     `${t(`database_jobs.source.${kind}`)}: ${result.message}`
   ));
   return {

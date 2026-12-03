@@ -49,6 +49,17 @@ describe('loadDatabaseJobs', () => {
     expect(result.failureMessage).toContain('network unavailable');
   });
 
+  it('skips the admin-only Doris job catalog and still reports other Doris errors', async () => {
+    backend.query.mockResolvedValue({
+      success: false,
+      message: "Can not build JobsTableValuedFunction by jobs('type' = 'insert'): only ADMIN priv can operate",
+    });
+    expect(await loadDatabaseJobs(connection('doris'), 'APP')).toEqual({ jobs: [], supported: false });
+
+    backend.query.mockResolvedValue({ success: false, message: 'Error 1105 (HY000): query timeout' });
+    expect((await loadDatabaseJobs(connection('doris'), 'APP')).failureMessage).toContain('query timeout');
+  });
+
   it('accepts an empty successful catalog and rejects non-array success payloads', async () => {
     backend.query.mockResolvedValue({ success: true, data: [] });
     expect(await loadDatabaseJobs(connection(), 'APP')).toEqual({ supported: true, jobs: [] });
