@@ -287,7 +287,7 @@ stage_node() (
     "[${node}] payload upload" \
     run_timed "${PUB_RSYNC_COMMAND_TIMEOUT_SECONDS}" \
       rsync -rlt --delete --partial --timeout="${PUB_RSYNC_IO_TIMEOUT_SECONDS}" --chmod=Du=rwx,Dgo=rx,Fu=rw,Fgo=r \
-      -e "ssh -i ${ssh_dir}/id_ed25519 -p ${port} -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=${ssh_dir}/known_hosts -o ConnectTimeout=${PUB_SSH_CONNECT_TIMEOUT_SECONDS} -o ServerAliveInterval=${PUB_SSH_SERVER_ALIVE_INTERVAL_SECONDS} -o ServerAliveCountMax=${PUB_SSH_SERVER_ALIVE_COUNT_MAX} -o ControlMaster=auto -o ControlPersist=${PUB_SSH_CONTROL_PERSIST_SECONDS} -o ControlPath=${control_path}" \
+      -e "ssh -i ${ssh_dir}/id_ed25519 -p ${port} -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=${ssh_dir}/known_hosts -o ConnectTimeout=${PUB_SSH_CONNECT_TIMEOUT_SECONDS} -o ServerAliveInterval=${PUB_SSH_SERVER_ALIVE_INTERVAL_SECONDS} -o ServerAliveCountMax=${PUB_SSH_SERVER_ALIVE_COUNT_MAX} -o ControlMaster=no -o ControlPath=none" \
       "${stage_dir}/" "${remote}:${remote_stage}/"
   for command in verify promote-immutable; do
     echo "[${node}] ${command}"

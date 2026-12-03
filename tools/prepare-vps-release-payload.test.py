@@ -560,6 +560,7 @@ class PrepareVPSReleasePayloadTest(unittest.TestCase):
         self.assertIn('PUB_RSYNC_RETRY_DELAY_SECONDS="${PUB_RSYNC_RETRY_DELAY_SECONDS:-15}"', source)
         self.assertIn("retry_with_backoff()", source)
         self.assertIn("rsync -rlt --delete --partial", source)
+        self.assertIn("-o ControlMaster=no -o ControlPath=none", source)
         self.assertIn(
             'retry_with_backoff "${PUB_RSYNC_MAX_ATTEMPTS}" "${PUB_RSYNC_RETRY_DELAY_SECONDS}"',
             source,
