@@ -9,22 +9,27 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def missing_webkit_tag(workflow: str) -> list[str]:
-    match = re.search(r"(?ms)^  full:\n(.*?)(?=^  [\w-]+:|\Z)", workflow)
-    if match is None:
+    blocks: list[str] = []
+    for job_name in ("full", "driver-suites"):
+        match = re.search(rf"(?ms)^  {job_name}:\n(.*?)(?=^  [\w-]+:|\Z)", workflow)
+        if match is not None:
+            blocks.append(match.group(1))
+    if not blocks:
         raise ValueError("missing full Linux test job")
     violations = []
-    for command in re.findall(r"(?m)^\s+run: (go test .+)$", match.group(1)):
-        arguments = shlex.split(command)
-        if not any(arg in ("./...", ".", "./internal/app", "./internal/app/") for arg in arguments):
-            continue
-        tags = []
-        for index, argument in enumerate(arguments):
-            if argument == "-tags" and index + 1 < len(arguments):
-                tags.extend(arguments[index + 1].replace(",", " ").split())
-            elif argument.startswith("-tags="):
-                tags.extend(argument[6:].replace(",", " ").split())
-        if "webkit2_41" not in tags:
-            violations.append(command)
+    for block in blocks:
+        for command in re.findall(r"(?m)^\s+run: (go test .+)$", block):
+            arguments = shlex.split(command)
+            if not any(arg in ("./...", ".", "./internal/app", "./internal/app/") for arg in arguments):
+                continue
+            tags = []
+            for index, argument in enumerate(arguments):
+                if argument == "-tags" and index + 1 < len(arguments):
+                    tags.extend(arguments[index + 1].replace(",", " ").split())
+                elif argument.startswith("-tags="):
+                    tags.extend(argument[6:].replace(",", " ").split())
+            if "webkit2_41" not in tags:
+                violations.append(command)
     return violations
 
 

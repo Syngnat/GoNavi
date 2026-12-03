@@ -6,6 +6,9 @@ on:
       - dev
     tags:
       - 'v*'
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
 
 concurrency:
   group: docker-images-${{ github.ref }}
@@ -17,37 +20,142 @@ permissions:
   packages: write
 
 jobs:
+  changes:
+    name: Detect changed images
+    runs-on: ubuntu-latest
+    outputs:
+      has_images: ${{ steps.plan.outputs.has_images }}
+      build_matrix: ${{ steps.plan.outputs.build_matrix }}
+      merge_matrix: ${{ steps.plan.outputs.merge_matrix }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Compute changed image matrices
+        id: plan
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+          EVENT_REF: ${{ github.ref }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, subprocess
+          from pathlib import PurePosixPath
+
+          ALL_IMAGES = [
+              {
+                  "image_name": "gonavi-mcp-server",
+                  "dockerfile": "Dockerfile.mcp-server",
+                  "description": "GoNavi MCP Server container image",
+              },
+              {
+                  "image_name": "gonavi-cli",
+                  "dockerfile": "Dockerfile.cli",
+                  "description": "GoNavi command-line interface container image",
+              },
+              {
+                  "image_name": "gonavi-web-server",
+                  "dockerfile": "Dockerfile.web-server",
+                  "description": "GoNavi Web Server (browser UI) container image",
+              },
+              {
+                  "image_name": "gonavi-build-env",
+                  "dockerfile": "Dockerfile.build-env",
+                  "description": "GoNavi Linux build environment image",
+              },
+          ]
+          PLATFORMS = [
+              {"platform": "linux/amd64", "runner": "ubuntu-latest"},
+              {"platform": "linux/arm64", "runner": "ubuntu-24.04-arm"},
+          ]
+
+          def is_doc(path: str) -> bool:
+              return path.startswith("docs/") or path.endswith(".md")
+
+          def is_non_code(path: str) -> bool:
+              return (
+                  is_doc(path)
+                  or path.startswith("frontend/")
+                  or path.startswith("deploy/")
+                  or path.startswith("Dockerfile.")
+                  or path.startswith("docker-compose.")
+                  or path.startswith(".github/ISSUE_TEMPLATE/")
+                  or (
+                      path.startswith(".github/workflows/")
+                      and path != ".github/workflows/docker-images.yml"
+                  )
+              )
+
+          def select_images() -> list[dict[str, str]]:
+              ref = os.environ.get("EVENT_REF", "")
+              before = os.environ.get("BEFORE_SHA", "")
+              head = os.environ.get("GITHUB_SHA", "HEAD")
+              if ref.startswith("refs/tags/v") or not before or set(before) == {"0"}:
+                  return ALL_IMAGES
+              ancestor = subprocess.run(
+                  ["git", "merge-base", "--is-ancestor", before, head],
+                  check=False,
+              )
+              if ancestor.returncode != 0:
+                  return ALL_IMAGES
+              diff = subprocess.check_output(
+                  ["git", "diff", "--name-only", before, head],
+                  text=True,
+              )
+              files = [line.strip() for line in diff.splitlines() if line.strip()]
+              if not files:
+                  return ALL_IMAGES
+              if all(is_doc(f) for f in files):
+                  return []
+
+              selected = set()
+              if any(
+                  f in ("Dockerfile.build-env", "LICENSE", "NOTICE", ".github/workflows/docker-images.yml")
+                  for f in files
+              ):
+                  selected.add("gonavi-build-env")
+              if any(
+                  f in ("Dockerfile.mcp-server", ".github/workflows/docker-images.yml") or not is_non_code(f)
+                  for f in files
+              ):
+                  selected.add("gonavi-mcp-server")
+              if any(
+                  f in ("Dockerfile.cli", ".github/workflows/docker-images.yml") or not is_non_code(f)
+                  for f in files
+              ):
+                  selected.add("gonavi-cli")
+              if any(
+                  f in ("Dockerfile.web-server", "docker-compose.web-server.yml", ".github/workflows/docker-images.yml")
+                  or f.startswith("frontend/")
+                  or f.startswith("shared/")
+                  or not is_non_code(f)
+                  for f in files
+              ):
+                  selected.add("gonavi-web-server")
+              return [img for img in ALL_IMAGES if img["image_name"] in selected]
+
+          images = select_images()
+          build_matrix = [{**img, **plat} for img in images for plat in PLATFORMS]
+          merge_matrix = [{"image_name": img["image_name"], "description": img["description"]} for img in images]
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(f"has_images={'true' if images else 'false'}\n")
+              fh.write(f"build_matrix={json.dumps(build_matrix, separators=(',', ':'))}\n")
+              fh.write(f"merge_matrix={json.dumps(merge_matrix, separators=(',', ':'))}\n")
+          print("Selected images:", [img["image_name"] for img in images])
+          PY
+
   build:
     name: Build ${{ matrix.image_name }} (${{ matrix.platform }})
+    needs: changes
+    if: needs.changes.outputs.has_images == 'true'
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
-        image_name:
-          - gonavi-mcp-server
-          - gonavi-cli
-          - gonavi-web-server
-          - gonavi-build-env
-        platform:
-          - linux/amd64
-          - linux/arm64
-        include:
-          - image_name: gonavi-mcp-server
-            dockerfile: Dockerfile.mcp-server
-            description: GoNavi MCP Server container image
-          - image_name: gonavi-cli
-            dockerfile: Dockerfile.cli
-            description: GoNavi command-line interface container image
-          - image_name: gonavi-web-server
-            dockerfile: Dockerfile.web-server
-            description: GoNavi Web Server (browser UI) container image
-          - image_name: gonavi-build-env
-            dockerfile: Dockerfile.build-env
-            description: GoNavi Linux build environment image
-          - platform: linux/amd64
-            runner: ubuntu-latest
-          - platform: linux/arm64
-            runner: ubuntu-24.04-arm
+        include: ${{ fromJson(needs.changes.outputs.build_matrix) }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
@@ -104,10 +212,11 @@ jobs:
           file: ${{ matrix.dockerfile }}
           platforms: ${{ matrix.platform }}
           load: true
+          labels: ${{ steps.meta.outputs.labels }}
           tags: codex-smoke/${{ matrix.image_name }}:local
           build-args: |
             VERSION=${{ steps.prep.outputs.version }}
-          cache-from: type=gha,scope=${{ matrix.image_name }}-${{ steps.prep.outputs.platform_pair }}
+          cache-from: type=registry,ref=ghcr.io/${{ steps.prep.outputs.owner_lc }}/gonavi-buildcache:${{ matrix.image_name }}-${{ steps.prep.outputs.platform_pair }}
 
       - name: Smoke test MCP Server image
         if: matrix.image_name == 'gonavi-mcp-server'
@@ -229,8 +338,8 @@ jobs:
           build-args: |
             VERSION=${{ steps.prep.outputs.version }}
           outputs: type=image,push-by-digest=true,name-canonical=true,push=true
-          cache-from: type=gha,scope=${{ matrix.image_name }}-${{ steps.prep.outputs.platform_pair }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.image_name }}-${{ steps.prep.outputs.platform_pair }}
+          cache-from: type=registry,ref=ghcr.io/${{ steps.prep.outputs.owner_lc }}/gonavi-buildcache:${{ matrix.image_name }}-${{ steps.prep.outputs.platform_pair }}
+          cache-to: type=registry,ref=ghcr.io/${{ steps.prep.outputs.owner_lc }}/gonavi-buildcache:${{ matrix.image_name }}-${{ steps.prep.outputs.platform_pair }},mode=max,ignore-error=true
 
       - name: Export digest
         shell: bash
@@ -251,19 +360,14 @@ jobs:
   merge:
     name: Publish ${{ matrix.image_name }}
     runs-on: ubuntu-latest
-    needs: build
+    needs:
+      - changes
+      - build
+    if: needs.changes.outputs.has_images == 'true'
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - image_name: gonavi-mcp-server
-            description: GoNavi MCP Server container image
-          - image_name: gonavi-cli
-            description: GoNavi command-line interface container image
-          - image_name: gonavi-web-server
-            description: GoNavi Web Server (browser UI) container image
-          - image_name: gonavi-build-env
-            description: GoNavi Linux build environment image
+        include: ${{ fromJson(needs.changes.outputs.merge_matrix) }}
     steps:
       - name: Normalize image namespace
         id: vars

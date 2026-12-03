@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - dev
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -15,8 +18,8 @@ permissions:
   contents: write
 
 jobs:
-  frontend:
-    name: Build frontend
+  release_contracts:
+    name: Test release asset contracts
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
@@ -38,9 +41,28 @@ jobs:
           fi
           echo "Using 7-Zip: $(command -v 7zz || command -v 7z)"
 
+      - name: Resolve Go bin path
+        id: go_bin
+        shell: bash
+        run: echo "path=$(go env GOPATH)/bin" >> "$GITHUB_OUTPUT"
+
+      - name: Cache release contract tools
+        uses: actions/cache@v5
+        with:
+          path: ${{ steps.go_bin.outputs.path }}
+          key: ${{ runner.os }}-${{ runner.arch }}-actionlint-v1.7.12
+
       - name: Test release asset contracts
+        shell: bash
         run: |
-          go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -shellcheck= -pyflakes= \
+          set -euo pipefail
+          go_bin="${{ steps.go_bin.outputs.path }}"
+          mkdir -p "$go_bin"
+          export PATH="$go_bin:$PATH"
+          if ! command -v actionlint >/dev/null 2>&1; then
+            go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+          fi
+          actionlint -shellcheck= -pyflakes= \
             .github/workflows/release.yml \
             .github/workflows/dev-build.yml \
             .github/workflows/publish-release.yml
@@ -67,6 +89,18 @@ jobs:
           python3 tools/generate-release-notes.test.py
           python3 tools/prune-ghcr-dev-snapshots.test.py
 
+  frontend:
+    name: Build frontend
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: 'go.mod'
+
       - name: Setup Node
         uses: actions/setup-node@v5
         with:
@@ -80,13 +114,31 @@ jobs:
           path: frontend/node_modules
           key: ${{ runner.os }}-node20-frontend-${{ hashFiles('frontend/package-lock.json', 'frontend/patches/*.patch') }}
 
+      - name: Resolve Go bin path
+        id: go_bin
+        shell: bash
+        run: echo "path=$(go env GOPATH)/bin" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Wails CLIs
+        uses: actions/cache@v5
+        with:
+          path: ${{ steps.go_bin.outputs.path }}
+          key: ${{ runner.os }}-${{ runner.arch }}-wails-v2.15.0-v3.1.0-${{ hashFiles('scripts/install-wails3-cli.sh') }}
+
       - name: Install Wails CLIs
         shell: bash
         run: |
           set -euo pipefail
-          go install -v github.com/wailsapp/wails/v2/cmd/wails@v2.15.0
-          bash scripts/install-wails3-cli.sh
-          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          go_bin="${{ steps.go_bin.outputs.path }}"
+          mkdir -p "$go_bin"
+          export PATH="$go_bin:$PATH"
+          if ! command -v wails >/dev/null 2>&1; then
+            go install -v github.com/wailsapp/wails/v2/cmd/wails@v2.15.0
+          fi
+          if ! command -v wails3 >/dev/null 2>&1; then
+            bash scripts/install-wails3-cli.sh
+          fi
+          echo "$go_bin" >> "$GITHUB_PATH"
 
       - name: Build frontend dist
         shell: bash
@@ -261,27 +313,77 @@ jobs:
           PLATFORM_OUTPUTS=()
           PLATFORM_DIFF_FAILED=false
           if [[ "$BASE_REF" != "all" && "$FORCE_GLOBAL_DRIVER_BUILDS" != "true" ]]; then
-            REVISION_DRIVERS=""
-            for PLATFORM in darwin/amd64 darwin/arm64 windows/amd64 windows/arm64 linux/amd64 linux/arm64; do
-              PLATFORM_KEY="$(platform_output_key "$PLATFORM")"
-              DIFF_ARGS=(bash ./tools/diff-driver-agent-revisions.sh --base "$BASE_REF" --head "$GITHUB_SHA" --platform "$PLATFORM")
-              if [[ -n "$DRIVERS" ]]; then
-                DIFF_ARGS+=(--drivers "$DRIVERS")
+            non_driver_fast_path=false
+            if [[ -z "$DRIVERS" ]]; then
+              non_driver_file_count=0
+              only_non_driver_files=true
+              while IFS= read -r changed_file; do
+                [[ -n "$changed_file" ]] || continue
+                non_driver_file_count=$((non_driver_file_count + 1))
+                case "$changed_file" in
+                  frontend/*|docs/*|deploy/*|*.md|LICENSE*|NOTICE*|.github/ISSUE_TEMPLATE/*|.github/workflows/pr-review.yml|.github/workflows/docker-images.yml|.github/workflows/deploy-download-dispatcher.yml|.github/workflows/issue-*.yml|.github/workflows/star-history.yml)
+                    ;;
+                  *)
+                    only_non_driver_files=false
+                    break
+                    ;;
+                esac
+              done < <(git diff --name-only "$BASE_REF" "$GITHUB_SHA")
+              if [[ "$only_non_driver_files" == "true" ]]; then
+                non_driver_fast_path=true
+                if [[ "$non_driver_file_count" -eq 0 ]]; then
+                  echo "🧭 BASE 与 HEAD 无文件差异，跳过 6 平台 revision 差异重算"
+                else
+                  echo "🧭 仅非驱动相关文件变更（${non_driver_file_count} 项），跳过 6 平台 revision 差异重算"
+                fi
               fi
-              PLATFORM_DRIVERS="$("${DIFF_ARGS[@]}")" || {
-                echo "⚠️ 平台 revision 差异对比失败（${PLATFORM}），保守回退为全量驱动重建"
-                DRIVERS="$(bash ./tools/detect-changed-driver-agents.sh --base all --head "$GITHUB_SHA")"
-                REVISION_DRIVERS=""
-                PLATFORM_DIFF_FAILED=true
-                PLATFORM_OUTPUTS=()
-                break
-              }
-              PLATFORM_OUTPUTS+=("drivers_${PLATFORM_KEY}=${PLATFORM_DRIVERS}")
-              REVISION_DRIVERS="$(merge_csv "$REVISION_DRIVERS" "$PLATFORM_DRIVERS")"
-            done
-            if [[ "$PLATFORM_DIFF_FAILED" == "false" && -n "$REVISION_DRIVERS" ]]; then
-              echo "🧭 Revision diff union drivers: $REVISION_DRIVERS"
-              DRIVERS="$(merge_csv "$DRIVERS" "$REVISION_DRIVERS")"
+            fi
+
+            if [[ "$non_driver_fast_path" != "true" ]]; then
+              REVISION_DRIVERS=""
+              for BATCH in "darwin/amd64 darwin/arm64 linux/amd64" "linux/arm64 windows/amd64 windows/arm64"; do
+                declare -A BATCH_PIDS=()
+                declare -A BATCH_OUTS=()
+                for PLATFORM in $BATCH; do
+                  PLATFORM_KEY="$(platform_output_key "$PLATFORM")"
+                  OUT_FILE="$RUNNER_TEMP/rev-diff-${PLATFORM_KEY}.out"
+                  rm -f "$OUT_FILE"
+                  DIFF_ARGS=(bash ./tools/diff-driver-agent-revisions.sh --base "$BASE_REF" --head "$GITHUB_SHA" --platform "$PLATFORM")
+                  if [[ -n "$DRIVERS" ]]; then
+                    DIFF_ARGS+=(--drivers "$DRIVERS")
+                  fi
+                  "${DIFF_ARGS[@]}" >"$OUT_FILE" &
+                  BATCH_PIDS["$PLATFORM"]=$!
+                  BATCH_OUTS["$PLATFORM"]="$OUT_FILE"
+                done
+                for PLATFORM in $BATCH; do
+                  PLATFORM_KEY="$(platform_output_key "$PLATFORM")"
+                  if ! wait "${BATCH_PIDS[$PLATFORM]}"; then
+                    for OTHER_PLATFORM in $BATCH; do
+                      if [[ "$OTHER_PLATFORM" != "$PLATFORM" ]]; then
+                        wait "${BATCH_PIDS[$OTHER_PLATFORM]}" >/dev/null 2>&1 || true
+                      fi
+                    done
+                    echo "⚠️ 平台 revision 差异对比失败（${PLATFORM}），保守回退为全量驱动重建"
+                    DRIVERS="$(bash ./tools/detect-changed-driver-agents.sh --base all --head "$GITHUB_SHA")"
+                    REVISION_DRIVERS=""
+                    PLATFORM_DIFF_FAILED=true
+                    PLATFORM_OUTPUTS=()
+                    break
+                  fi
+                  PLATFORM_DRIVERS="$(cat "${BATCH_OUTS[$PLATFORM]}")"
+                  PLATFORM_OUTPUTS+=("drivers_${PLATFORM_KEY}=${PLATFORM_DRIVERS}")
+                  REVISION_DRIVERS="$(merge_csv "$REVISION_DRIVERS" "$PLATFORM_DRIVERS")"
+                done
+                unset BATCH_PIDS BATCH_OUTS
+                if [[ "$PLATFORM_DIFF_FAILED" == "true" ]]; then
+                  break
+                fi
+              done
+              if [[ "$PLATFORM_DIFF_FAILED" == "false" && -n "$REVISION_DRIVERS" ]]; then
+                echo "🧭 Revision diff union drivers: $REVISION_DRIVERS"
+                DRIVERS="$(merge_csv "$DRIVERS" "$REVISION_DRIVERS")"
+              fi
             fi
           fi
           if [[ "$BASE_REF" == "all" || "$FORCE_GLOBAL_DRIVER_BUILDS" == "true" || "$PLATFORM_DIFF_FAILED" == "true" ]]; then
@@ -680,13 +782,36 @@ jobs:
             echo "✅ AppImage 工具准备完成"
           fi
 
+      - name: Resolve Go bin path
+        id: go_bin
+        shell: bash
+        run: echo "path=$(go env GOPATH)/bin" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Wails CLIs
+        uses: actions/cache@v5
+        with:
+          path: ${{ steps.go_bin.outputs.path }}
+          key: ${{ runner.os }}-${{ runner.arch }}-wails-v2.15.0-v3.1.0-${{ hashFiles('scripts/install-wails3-cli.sh') }}
+
       - name: Install Wails CLIs
         shell: bash
         run: |
           set -euo pipefail
-          go install -v github.com/wailsapp/wails/v2/cmd/wails@v2.15.0
-          bash scripts/install-wails3-cli.sh
-          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          go_bin="${{ steps.go_bin.outputs.path }}"
+          if command -v cygpath >/dev/null 2>&1; then
+            posix_bin="$(cygpath -u "$go_bin")"
+          else
+            posix_bin="$go_bin"
+          fi
+          mkdir -p "$posix_bin"
+          export PATH="$posix_bin:$PATH"
+          if ! command -v wails >/dev/null 2>&1; then
+            go install -v github.com/wailsapp/wails/v2/cmd/wails@v2.15.0
+          fi
+          if ! command -v wails3 >/dev/null 2>&1; then
+            bash scripts/install-wails3-cli.sh
+          fi
+          echo "$go_bin" >> "$GITHUB_PATH"
 
       - name: Setup MSYS2 Toolchain For DuckDB (Windows AMD64)
         id: msys2_duckdb
@@ -1397,6 +1522,7 @@ jobs:
       - build
       - cli
       - driver_agents
+      - release_contracts
     # Serialize only the publication stage with stable releases so both
     # channels cannot publish shared mirror targets concurrently.
     concurrency:

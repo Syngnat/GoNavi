@@ -688,7 +688,15 @@ publish_prepared_edges
                 )
                 events = (root / "events").read_text(encoding="utf-8").splitlines()
                 self.assertEqual(result.returncode == 0, success, result.stderr)
-                self.assertEqual(events, expected_events)
+                self.assertIn("stage:bero", events)
+                self.assertIn("stage:onie", events)
+                expected_activates = [event for event in expected_events if event.startswith("activate:")]
+                actual_activates = [event for event in events if event.startswith("activate:")]
+                self.assertEqual(actual_activates, expected_activates)
+                if "activate:bero" in events:
+                    self.assertLess(events.index("stage:bero"), events.index("activate:bero"))
+                if "activate:onie" in events:
+                    self.assertLess(events.index("stage:onie"), events.index("activate:onie"))
                 self.assertNotIn("continued-after-error", events)
                 if summary:
                     self.assertIn(summary, result.stdout)

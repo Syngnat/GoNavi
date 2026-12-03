@@ -445,35 +445,45 @@ activate_node() (
 )
 
 publish_prepared_edges() {
+  local bero_pid onie_pid bero_stage_ok=true onie_ready=false onie_error=""
   echo "[bero] staging generation ${PUB_GENERATION}"
-  stage_node bero
-  [[ "$(cat "${status_root}/bero.status" 2>/dev/null || true)" == immutable ]] || {
+  stage_node bero &
+  bero_pid=$!
+  echo "[onie] staging generation ${PUB_GENERATION}"
+  stage_node onie &
+  onie_pid=$!
+
+  if ! wait "${bero_pid}"; then
+    bero_stage_ok=false
+  fi
+  if [[ "${bero_stage_ok}" != true || "$(cat "${status_root}/bero.status" 2>/dev/null || true)" != immutable ]]; then
+    wait "${onie_pid}" >/dev/null 2>&1 || true
     echo "Bero did not pass immutable verification" >&2
     return 1
-  }
+  fi
   echo "[bero] activating generation ${PUB_GENERATION}"
-  activate_node bero
+  activate_node bero &
+  bero_pid=$!
+  if ! wait "${bero_pid}"; then
+    wait "${onie_pid}" >/dev/null 2>&1 || true
+    return 1
+  fi
   [[ "$(cat "${status_root}/bero.status" 2>/dev/null || true)" == ready ]] || {
+    wait "${onie_pid}" >/dev/null 2>&1 || true
     echo "Bero did not pass mutable activation" >&2
     return 1
   }
   bero_driver_tag="$(cat "${status_root}/bero.driver-tag")"
   if [[ "${PUB_DRIVER_ENABLED}" == true && "${bero_driver_tag}" != "${PUB_DRIVER_TAG}" ]]; then
+    wait "${onie_pid}" >/dev/null 2>&1 || true
     echo "Bero driver tag does not match the published driver tag" >&2
     return 1
   fi
 
-  # ONIE is published after the verified Bero release, so an ONIE failure never
-  # blocks Bero. It still fails the run: the dispatcher and the app try ONIE
-  # first, the update manifest included, so a stale ONIE keeps clients on the
-  # previous release (an edge over its byte budget went unnoticed for days when
-  # this only warned). Run each ONIE function asynchronously so its internal
-  # errexit remains active; calling it directly in an if condition would
-  # suppress errexit.
-  local onie_ready=false onie_error="" onie_pid
-  echo "[onie] staging generation ${PUB_GENERATION}"
-  stage_node onie &
-  onie_pid=$!
+  # ONIE is staged concurrently with Bero to cut upload wall time, and is
+  # activated only after the verified Bero release succeeds so an ONIE failure
+  # never blocks Bero. It still fails the run: clients try ONIE first, so a
+  # stale ONIE keeps them on the previous release.
   if ! wait "${onie_pid}"; then
     onie_error="staging failed"
   elif [[ "$(cat "${status_root}/onie.status" 2>/dev/null || true)" != immutable ]]; then
