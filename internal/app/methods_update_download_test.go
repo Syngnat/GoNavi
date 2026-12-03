@@ -272,7 +272,7 @@ func TestDownloadUpdateAssetWithFallbackContinuesAfterGatedNetworkFailure(t *tes
 	assetPath := filepath.Join(t.TempDir(), "GoNavi.zip")
 	asset := "/gonavi/dev/releases/download/dev-current/GoNavi.zip"
 	gated := downloadDispatcherURLRequiringCurrentDevAsset(downloadDispatcherURLForPath(asset))
-	cst := "https://download.syngnat.top" + asset
+	onie := "https://download.syngnat.top" + asset
 	bero := "https://origin-download.syngnat.top:8443" + asset
 	github := "https://github.com/Syngnat/GoNavi/releases/download/dev-latest/GoNavi.zip"
 
@@ -281,8 +281,8 @@ func TestDownloadUpdateAssetWithFallbackContinuesAfterGatedNetworkFailure(t *tes
 		attempts = append(attempts, rawURL)
 		switch rawURL {
 		case gated:
-			return "", errors.New("Cst Dispatcher connection refused")
-		case cst, bero:
+			return "", errors.New("ONIE Dispatcher connection refused")
+		case onie, bero:
 			return "", errors.New("mirror unavailable")
 		case github:
 			if err := os.WriteFile(path, payload, 0o644); err != nil {
@@ -300,7 +300,7 @@ func TestDownloadUpdateAssetWithFallbackContinuesAfterGatedNetworkFailure(t *tes
 
 	gotHash, err := downloadUpdateAssetWithFallback(
 		context.Background(),
-		[]string{downloadDispatcherURLForPath(asset), cst, bero, github},
+		[]string{downloadDispatcherURLForPath(asset), onie, bero, github},
 		assetPath,
 		expectedHash,
 		int64(len(payload)),
@@ -312,7 +312,7 @@ func TestDownloadUpdateAssetWithFallbackContinuesAfterGatedNetworkFailure(t *tes
 	if gotHash != expectedHash {
 		t.Fatalf("actual hash = %q, want %q", gotHash, expectedHash)
 	}
-	wantAttempts := []string{gated, cst, bero, github}
+	wantAttempts := []string{gated, onie, bero, github}
 	if !reflect.DeepEqual(attempts, wantAttempts) {
 		t.Fatalf("update candidate order = %#v, want %#v", attempts, wantAttempts)
 	}

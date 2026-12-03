@@ -48,12 +48,50 @@ body[data-ui-version="v2"] .gn-download-source-select.is-borderless.ant-select-f
   white-space: nowrap;
 }
 
-/* 下拉项：名称 + 定位标签 + 右侧说明图标。 */
+/* 下拉项：名称 + 定位标签 + TCPing 延迟 + 右侧说明图标。 */
 .gn-download-source-option {
   display: flex;
-  min-width: 220px;
+  min-width: 240px;
   align-items: center;
   gap: 8px;
+}
+
+.gn-download-source-latency {
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.gn-download-source-latency.is-fast {
+  color: #16a34a;
+}
+
+.gn-download-source-latency.is-fast.is-dark {
+  color: #4ade80;
+}
+
+.gn-download-source-latency.is-medium {
+  color: #d97706;
+}
+
+.gn-download-source-latency.is-medium.is-dark {
+  color: #fbbf24;
+}
+
+.gn-download-source-latency.is-slow,
+.gn-download-source-latency.is-timeout {
+  color: #dc2626;
+}
+
+.gn-download-source-latency.is-slow.is-dark,
+.gn-download-source-latency.is-timeout.is-dark {
+  color: #f87171;
+}
+
+.gn-download-source-latency.is-probing {
+  opacity: 0.55;
 }
 
 .gn-download-source-option-name {

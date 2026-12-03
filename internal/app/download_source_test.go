@@ -19,8 +19,8 @@ func TestReorderDownloadCandidatesUsesSelectedSourceAndCanonicalFallbacks(t *tes
 		want      []string
 	}{
 		{
-			name:      "cst preferred",
-			preferred: DownloadSourceCst,
+			name:      "onie preferred",
+			preferred: DownloadSourceOnie,
 			want:      []string{candidates[0], candidates[2], candidates[1]},
 		},
 		{
@@ -43,32 +43,35 @@ func TestReorderDownloadCandidatesUsesSelectedSourceAndCanonicalFallbacks(t *tes
 	}
 }
 
-func TestDownloadSourceConfigPersistsAndDefaultsInvalidValuesToCst(t *testing.T) {
+func TestDownloadSourceConfigPersistsAndDefaultsInvalidValuesToOnie(t *testing.T) {
 	configDir := t.TempDir()
 	app := NewApp()
 	app.configDir = configDir
 
-	if got := app.GetDownloadSourceConfig(); got.Source != string(DownloadSourceCst) {
-		t.Fatalf("default source = %q, want cst", got.Source)
+	if got := app.GetDownloadSourceConfig(); got.Source != string(DownloadSourceOnie) || got.Manual {
+		t.Fatalf("default source = %#v, want onie manual=false", got)
 	}
 	saved, err := app.SaveDownloadSourceConfig("github")
 	if err != nil {
 		t.Fatalf("SaveDownloadSourceConfig returned error: %v", err)
 	}
-	if saved.Source != string(DownloadSourceGitHub) {
-		t.Fatalf("saved source = %q, want github", saved.Source)
+	if saved.Source != string(DownloadSourceGitHub) || !saved.Manual {
+		t.Fatalf("saved source = %#v, want github manual=true", saved)
 	}
 
 	restarted := NewApp()
 	restarted.configDir = configDir
-	if got := restarted.GetDownloadSourceConfig(); got.Source != string(DownloadSourceGitHub) {
-		t.Fatalf("restarted source = %q, want github", got.Source)
+	if got := restarted.GetDownloadSourceConfig(); got.Source != string(DownloadSourceGitHub) || !got.Manual {
+		t.Fatalf("restarted source = %#v, want github manual=true", got)
 	}
 
 	if _, err := os.Stat(filepath.Join(configDir, downloadSourceConfigFileName)); err != nil {
 		t.Fatalf("download source config was not written: %v", err)
 	}
-	if got, err := restarted.SaveDownloadSourceConfig("unknown"); err != nil || got.Source != string(DownloadSourceCst) {
+	if got, err := restarted.SaveDownloadSourceConfig("cst"); err != nil || got.Source != string(DownloadSourceOnie) {
+		t.Fatalf("legacy cst source normalization = %#v, err=%v", got, err)
+	}
+	if got, err := restarted.SaveDownloadSourceConfig("unknown"); err != nil || got.Source != string(DownloadSourceOnie) {
 		t.Fatalf("invalid source normalization = %#v, err=%v", got, err)
 	}
 }

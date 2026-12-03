@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Publish one prepared generation to the Bero origin, then the Cst static edge.
+# Publish one prepared generation to the Bero origin, then the ONIE static edge.
 # Secrets are consumed only from the environment and are never printed.
 
 require_value() {
@@ -21,8 +21,8 @@ PUB_THROUGHPUT_WARN_MBPS="${PUB_THROUGHPUT_WARN_MBPS:-20}"
 # Retention keeps, per channel, the current release and the previous driver release: 11.2 GB
 # with both channels (measured October 2026), growing with the driver set. Both edges have the
 # disk for 16 GB plus a staged payload and the reserve (Bero's disk was enlarged to 200 GB).
-EDGE_CST_MAX_BYTES="${EDGE_CST_MAX_BYTES:-16000000000}"
-EDGE_CST_RESERVE_FREE_BYTES="${EDGE_CST_RESERVE_FREE_BYTES:-2000000000}"
+EDGE_ONIE_MAX_BYTES="${EDGE_ONIE_MAX_BYTES:-16000000000}"
+EDGE_ONIE_RESERVE_FREE_BYTES="${EDGE_ONIE_RESERVE_FREE_BYTES:-2000000000}"
 EDGE_BERO_MAX_BYTES="${EDGE_BERO_MAX_BYTES:-16000000000}"
 EDGE_BERO_RESERVE_FREE_BYTES="${EDGE_BERO_RESERVE_FREE_BYTES:-2000000000}"
 [[ "${EDGE_BERO_HOST:-}" == "94.103.173.47" ]] || {
@@ -115,7 +115,7 @@ stop_ssh_control_master() {
 cleanup() {
   local exit_code=$?
   trap - EXIT
-  stop_ssh_control_master cst
+  stop_ssh_control_master onie
   stop_ssh_control_master bero
   rm -rf -- "${stage_dir}" "${credential_root}" "${status_root}" "${control_root}"
   exit "${exit_code}"
@@ -184,8 +184,8 @@ stage_node() (
   [[ "${port}" =~ ^[0-9]+$ ]] || { echo "${node} has an invalid SSH port" >&2; exit 1; }
   [[ "${max_bytes}" =~ ^[0-9]+$ && "${reserve_free_bytes}" =~ ^[0-9]+$ ]] || { echo "${node} has an invalid disk budget" >&2; exit 1; }
   [[ "${root}" == /srv/* && "${base_url}" =~ ^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$ ]] || { echo "${node} root or HTTPS URL is invalid" >&2; exit 1; }
-  if [[ "${node}" == cst && ( "${host}" != "189.24.81.251" || "${port}" != "19375" ) ]]; then
-    echo "cst SSH target must be 189.24.81.251:19375" >&2
+  if [[ "${node}" == onie && ( "${host}" != "23.132.252.108" || "${port}" != "41972" ) ]]; then
+    echo "onie SSH target must be 23.132.252.108:41972" >&2
     exit 1
   fi
   if [[ "${node}" == bero && ( "${host}" != "94.103.173.47" || "${port}" != "37167" ) ]]; then
@@ -463,38 +463,38 @@ publish_prepared_edges() {
     return 1
   fi
 
-  # Cst is published after the verified Bero release, so a Cst failure never
-  # blocks Bero. It still fails the run: the dispatcher and the app try Cst
-  # first, the update manifest included, so a stale Cst keeps clients on the
-  # previous release (a Cst over its byte budget went unnoticed for days when
-  # this only warned). Run each Cst function asynchronously so its internal
+  # ONIE is published after the verified Bero release, so an ONIE failure never
+  # blocks Bero. It still fails the run: the dispatcher and the app try ONIE
+  # first, the update manifest included, so a stale ONIE keeps clients on the
+  # previous release (an edge over its byte budget went unnoticed for days when
+  # this only warned). Run each ONIE function asynchronously so its internal
   # errexit remains active; calling it directly in an if condition would
   # suppress errexit.
-  local cst_ready=false cst_error="" cst_pid
-  echo "[cst] staging generation ${PUB_GENERATION}"
-  stage_node cst &
-  cst_pid=$!
-  if ! wait "${cst_pid}"; then
-    cst_error="staging failed"
-  elif [[ "$(cat "${status_root}/cst.status" 2>/dev/null || true)" != immutable ]]; then
-    cst_error="immutable verification did not complete"
+  local onie_ready=false onie_error="" onie_pid
+  echo "[onie] staging generation ${PUB_GENERATION}"
+  stage_node onie &
+  onie_pid=$!
+  if ! wait "${onie_pid}"; then
+    onie_error="staging failed"
+  elif [[ "$(cat "${status_root}/onie.status" 2>/dev/null || true)" != immutable ]]; then
+    onie_error="immutable verification did not complete"
   else
-    echo "[cst] activating generation ${PUB_GENERATION}"
-    activate_node cst &
-    cst_pid=$!
-    if ! wait "${cst_pid}"; then
-      cst_error="activation failed"
-    elif [[ "$(cat "${status_root}/cst.status" 2>/dev/null || true)" != ready ]]; then
-      cst_error="mutable verification did not complete"
-    elif [[ "${PUB_DRIVER_ENABLED}" == true && "$(cat "${status_root}/cst.driver-tag")" != "${bero_driver_tag}" ]]; then
-      cst_error="driver tag differs from Bero"
+    echo "[onie] activating generation ${PUB_GENERATION}"
+    activate_node onie &
+    onie_pid=$!
+    if ! wait "${onie_pid}"; then
+      onie_error="activation failed"
+    elif [[ "$(cat "${status_root}/onie.status" 2>/dev/null || true)" != ready ]]; then
+      onie_error="mutable verification did not complete"
+    elif [[ "${PUB_DRIVER_ENABLED}" == true && "$(cat "${status_root}/onie.driver-tag")" != "${bero_driver_tag}" ]]; then
+      onie_error="driver tag differs from Bero"
     else
-      cst_ready=true
+      onie_ready=true
     fi
   fi
-  echo "Published generation ${PUB_GENERATION}: cst=${cst_ready} bero=true (static dispatcher)"
-  if [[ -n "${cst_error}" ]]; then
-    echo "::error::Cst publication ${cst_error}; Bero release ${PUB_GENERATION} is ready, but clients reach Cst first and still get the previous release until Cst is published" >&2
+  echo "Published generation ${PUB_GENERATION}: onie=${onie_ready} bero=true (static dispatcher)"
+  if [[ -n "${onie_error}" ]]; then
+    echo "::error::ONIE publication ${onie_error}; Bero release ${PUB_GENERATION} is ready, but clients reach ONIE first and still get the previous release until ONIE is published" >&2
     return 1
   fi
 }

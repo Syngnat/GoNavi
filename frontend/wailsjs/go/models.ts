@@ -842,6 +842,9 @@ export namespace app {
 	export class CompactQueryResult {
 	    success: boolean;
 	    message: string;
+	    code?: string;
+	    kind?: string;
+	    params?: Record<string, any>;
 	    data: any;
 	    fields?: string[];
 	    messages?: string[];
@@ -876,6 +879,9 @@ export namespace app {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.success = source["success"];
 	        this.message = source["message"];
+	        this.code = source["code"];
+	        this.kind = source["kind"];
+	        this.params = source["params"];
 	        this.data = source["data"];
 	        this.fields = source["fields"];
 	        this.messages = source["messages"];
@@ -1193,6 +1199,7 @@ export namespace app {
 	
 	export class DownloadSourceConfig {
 	    source: string;
+	    manual?: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new DownloadSourceConfig(source);
@@ -1201,7 +1208,70 @@ export namespace app {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.source = source["source"];
+	        this.manual = source["manual"];
 	    }
+	}
+	export class DownloadSourceLatency {
+	    source: string;
+	    host: string;
+	    port: number;
+	    latencyMs: number;
+	    reachable: boolean;
+	    error?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new DownloadSourceLatency(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.source = source["source"];
+	        this.host = source["host"];
+	        this.port = source["port"];
+	        this.latencyMs = source["latencyMs"];
+	        this.reachable = source["reachable"];
+	        this.error = source["error"];
+	    }
+	}
+	export class DownloadSourceLatencyReport {
+	    items: DownloadSourceLatency[];
+	    fastestSource: string;
+	    activeSource: string;
+	    autoSwitched: boolean;
+	    manual: boolean;
+	    checkedAt: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new DownloadSourceLatencyReport(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.items = this.convertValues(source["items"], DownloadSourceLatency);
+	        this.fastestSource = source["fastestSource"];
+	        this.activeSource = source["activeSource"];
+	        this.autoSwitched = source["autoSwitched"];
+	        this.manual = source["manual"];
+	        this.checkedAt = source["checkedAt"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class ElasticsearchConsoleRequestResult {
 	    index: number;
@@ -1386,9 +1456,11 @@ export namespace app {
 	export class ExportFileOptions {
 	    losslessHive?: boolean;
 	    pluginExporter?: dataexport.PluginExportSelection;
+	    dataGzipBase64?: string;
 	    format: string;
 	    csvEncoding?: string;
 	    columns?: string[];
+	    tableColumns?: Record<string, Array<string>>;
 	    columnComments?: Record<string, string>;
 	    xlsxMaxRowsPerSheet?: number;
 	    jobId?: string;
@@ -1412,9 +1484,11 @@ export namespace app {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.losslessHive = source["losslessHive"];
 	        this.pluginExporter = this.convertValues(source["pluginExporter"], dataexport.PluginExportSelection);
+	        this.dataGzipBase64 = source["dataGzipBase64"];
 	        this.format = source["format"];
 	        this.csvEncoding = source["csvEncoding"];
 	        this.columns = source["columns"];
+	        this.tableColumns = source["tableColumns"];
 	        this.columnComments = source["columnComments"];
 	        this.xlsxMaxRowsPerSheet = source["xlsxMaxRowsPerSheet"];
 	        this.jobId = source["jobId"];
@@ -2088,6 +2162,116 @@ export namespace app {
 	        this.migrationId = source["migrationId"];
 	    }
 	}
+	export class ScriptWorkbenchConnection {
+	    alias: string;
+	    connectionId: string;
+	    database?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ScriptWorkbenchConnection(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.alias = source["alias"];
+	        this.connectionId = source["connectionId"];
+	        this.database = source["database"];
+	    }
+	}
+	export class ScriptWorkbenchExecutionPolicy {
+	    AllowWrites: boolean;
+	    AllowDDL: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new ScriptWorkbenchExecutionPolicy(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.AllowWrites = source["AllowWrites"];
+	        this.AllowDDL = source["AllowDDL"];
+	    }
+	}
+	export class ScriptWorkbenchInput {
+	    alias: string;
+	    path?: string;
+	    reference?: string;
+	    name?: string;
+	    sheetName?: string;
+	    encoding?: string;
+	    delimiter?: string;
+	    headerRow?: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new ScriptWorkbenchInput(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.alias = source["alias"];
+	        this.path = source["path"];
+	        this.reference = source["reference"];
+	        this.name = source["name"];
+	        this.sheetName = source["sheetName"];
+	        this.encoding = source["encoding"];
+	        this.delimiter = source["delimiter"];
+	        this.headerRow = source["headerRow"];
+	    }
+	}
+	export class ScriptWorkbenchRunRequest {
+	    scriptId?: string;
+	    script?: string;
+	    title?: string;
+	    connections?: ScriptWorkbenchConnection[];
+	    inputs?: ScriptWorkbenchInput[];
+	    allowWrite: boolean;
+	    batchSize?: number;
+	    inListLimit?: number;
+	    timeoutMs?: number;
+	    maxDbCalls?: number;
+	    maxOutputRows?: number;
+	    memoryLimitBytes?: number;
+	    writeApprovalToken?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ScriptWorkbenchRunRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.scriptId = source["scriptId"];
+	        this.script = source["script"];
+	        this.title = source["title"];
+	        this.connections = this.convertValues(source["connections"], ScriptWorkbenchConnection);
+	        this.inputs = this.convertValues(source["inputs"], ScriptWorkbenchInput);
+	        this.allowWrite = source["allowWrite"];
+	        this.batchSize = source["batchSize"];
+	        this.inListLimit = source["inListLimit"];
+	        this.timeoutMs = source["timeoutMs"];
+	        this.maxDbCalls = source["maxDbCalls"];
+	        this.maxOutputRows = source["maxOutputRows"];
+	        this.memoryLimitBytes = source["memoryLimitBytes"];
+	        this.writeApprovalToken = source["writeApprovalToken"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class SecurityUpdateIssue {
 	    id: string;
 	    scope: string;
@@ -2610,6 +2794,7 @@ export namespace connection {
 	    keyPassphrase?: string;
 	    knownHostsPath?: string;
 	    hostKeyFingerprint?: string;
+	    connectTimeout?: number;
 	    execFallback?: boolean;
 	
 	    static createFrom(source: any = {}) {
@@ -2626,6 +2811,7 @@ export namespace connection {
 	        this.keyPassphrase = source["keyPassphrase"];
 	        this.knownHostsPath = source["knownHostsPath"];
 	        this.hostKeyFingerprint = source["hostKeyFingerprint"];
+	        this.connectTimeout = source["connectTimeout"];
 	        this.execFallback = source["execFallback"];
 	    }
 	}
@@ -2711,6 +2897,7 @@ export namespace connection {
 	    sslCAPath?: string;
 	    sslCertPath?: string;
 	    sslKeyPath?: string;
+	    tlsServerName?: string;
 	    useSSH: boolean;
 	    ssh: SSHConfig;
 	    useProxy?: boolean;
@@ -2769,6 +2956,7 @@ export namespace connection {
 	        this.sslCAPath = source["sslCAPath"];
 	        this.sslCertPath = source["sslCertPath"];
 	        this.sslKeyPath = source["sslKeyPath"];
+	        this.tlsServerName = source["tlsServerName"];
 	        this.useSSH = source["useSSH"];
 	        this.ssh = this.convertValues(source["ssh"], SSHConfig);
 	        this.useProxy = source["useProxy"];
@@ -3188,6 +3376,9 @@ export namespace connection {
 	export class QueryResult {
 	    success: boolean;
 	    message: string;
+	    code?: string;
+	    kind?: string;
+	    params?: Record<string, any>;
 	    data: any;
 	    fields?: string[];
 	    messages?: string[];
@@ -3220,6 +3411,9 @@ export namespace connection {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.success = source["success"];
 	        this.message = source["message"];
+	        this.code = source["code"];
+	        this.kind = source["kind"];
+	        this.params = source["params"];
 	        this.data = source["data"];
 	        this.fields = source["fields"];
 	        this.messages = source["messages"];
@@ -5355,6 +5549,175 @@ export namespace runharness {
 
 }
 
+export namespace scriptlib {
+	
+	export class ConnectionBinding {
+	    alias: string;
+	    connectionId?: string;
+	    database?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ConnectionBinding(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.alias = source["alias"];
+	        this.connectionId = source["connectionId"];
+	        this.database = source["database"];
+	    }
+	}
+	export class DeleteInput {
+	    id: string;
+	    revision: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new DeleteInput(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.revision = source["revision"];
+	    }
+	}
+	export class InputBinding {
+	    alias: string;
+	    path?: string;
+	    reference?: string;
+	    name?: string;
+	    sheetName?: string;
+	    encoding?: string;
+	    delimiter?: string;
+	    headerRow?: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new InputBinding(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.alias = source["alias"];
+	        this.path = source["path"];
+	        this.reference = source["reference"];
+	        this.name = source["name"];
+	        this.sheetName = source["sheetName"];
+	        this.encoding = source["encoding"];
+	        this.delimiter = source["delimiter"];
+	        this.headerRow = source["headerRow"];
+	    }
+	}
+	export class RunLimits {
+	    timeoutMs?: number;
+	    maxDBCalls?: number;
+	    maxOutputRows?: number;
+	    memoryLimitBytes?: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new RunLimits(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.timeoutMs = source["timeoutMs"];
+	        this.maxDBCalls = source["maxDBCalls"];
+	        this.maxOutputRows = source["maxOutputRows"];
+	        this.memoryLimitBytes = source["memoryLimitBytes"];
+	    }
+	}
+	export class SaveFolderInput {
+	    id?: string;
+	    name: string;
+	    parentId?: string;
+	    visibility: string;
+	    revision: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new SaveFolderInput(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.parentId = source["parentId"];
+	        this.visibility = source["visibility"];
+	        this.revision = source["revision"];
+	    }
+	}
+	export class SaveScriptInput {
+	    id?: string;
+	    name: string;
+	    description?: string;
+	    code: string;
+	    visibility: string;
+	    folderId?: string;
+	    connections?: ConnectionBinding[];
+	    inputs?: InputBinding[];
+	    allowWrite: boolean;
+	    batchSize: number;
+	    inListLimit: number;
+	    runLimits?: RunLimits;
+	    revision: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new SaveScriptInput(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.description = source["description"];
+	        this.code = source["code"];
+	        this.visibility = source["visibility"];
+	        this.folderId = source["folderId"];
+	        this.connections = this.convertValues(source["connections"], ConnectionBinding);
+	        this.inputs = this.convertValues(source["inputs"], InputBinding);
+	        this.allowWrite = source["allowWrite"];
+	        this.batchSize = source["batchSize"];
+	        this.inListLimit = source["inListLimit"];
+	        this.runLimits = this.convertValues(source["runLimits"], RunLimits);
+	        this.revision = source["revision"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class ShareInput {
+	    id: string;
+	    revision: number;
+	    visibility: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ShareInput(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.revision = source["revision"];
+	        this.visibility = source["visibility"];
+	    }
+	}
+
+}
+
 export namespace sessionagent {
 	
 	export class ContentRef {
@@ -5390,6 +5753,7 @@ export namespace sqlaudit {
 	    eventType: string;
 	    status: string;
 	    transactionId: string;
+	    runId?: string;
 	    source: string;
 	    fromTimestamp: number;
 	    toTimestamp: number;
@@ -5412,6 +5776,7 @@ export namespace sqlaudit {
 	        this.eventType = source["eventType"];
 	        this.status = source["status"];
 	        this.transactionId = source["transactionId"];
+	        this.runId = source["runId"];
 	        this.source = source["source"];
 	        this.fromTimestamp = source["fromTimestamp"];
 	        this.toTimestamp = source["toTimestamp"];

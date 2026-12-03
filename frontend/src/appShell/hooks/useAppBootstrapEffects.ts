@@ -22,6 +22,7 @@ import {
   type DownloadSourceId,
   notifyDownloadSourceChanged,
 } from '../../utils/driverManagerTab';
+import { probeDownloadSourceLatencies } from '../../hooks/useDownloadSourceLatencies';
 import type { AppShellStateApi } from './useAppShellState';
 import type { AppCoreStateApi } from './useAppCoreState';
 
@@ -275,6 +276,7 @@ export const useAppBootstrapEffects = ({
           .then((result: { source?: string } | undefined) => {
               if (!cancelled) {
                   setDownloadSource(normalizeDownloadSource(result?.source));
+                  void probeDownloadSourceLatencies(false);
               }
           })
           .catch((error: unknown) => {

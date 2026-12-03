@@ -197,11 +197,11 @@ func TestDownloadFileWithHashFromCandidatesFailsOverWholeTask(t *testing.T) {
 }
 
 func TestDownloadFileWithHashFromCandidatesUsesFirstHealthyCandidateBeforeFallbackProbe(t *testing.T) {
-	payload := bytes.Repeat([]byte("cst-first"), (parallelDownloadMinimumSize/len("cst-first"))+1)
+	payload := bytes.Repeat([]byte("onie-first"), (parallelDownloadMinimumSize/len("onie-first"))+1)
 	payload = payload[:parallelDownloadMinimumSize]
 	wantHash := sha256.Sum256(payload)
 
-	cst := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+	onie := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		rawRange := strings.TrimPrefix(request.Header.Get("Range"), "bytes=")
 		parts := strings.Split(rawRange, "-")
 		if len(parts) != 2 {
@@ -220,7 +220,7 @@ func TestDownloadFileWithHashFromCandidatesUsesFirstHealthyCandidateBeforeFallba
 		writer.WriteHeader(http.StatusPartialContent)
 		_, _ = writer.Write(body)
 	}))
-	defer cst.Close()
+	defer onie.Close()
 
 	var fallbackRequests atomic.Int32
 	fallback := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
@@ -229,10 +229,10 @@ func TestDownloadFileWithHashFromCandidatesUsesFirstHealthyCandidateBeforeFallba
 	}))
 	defer fallback.Close()
 
-	target := filepath.Join(t.TempDir(), "cst-first.zip")
+	target := filepath.Join(t.TempDir(), "onie-first.zip")
 	gotHash, err := downloadFileWithHashFromCandidates(
 		&http.Client{Timeout: 30 * time.Second},
-		[]string{cst.URL + "/asset.zip", fallback.URL + "/asset.zip"},
+		[]string{onie.URL + "/asset.zip", fallback.URL + "/asset.zip"},
 		target,
 		nil,
 		nil,
@@ -244,7 +244,7 @@ func TestDownloadFileWithHashFromCandidatesUsesFirstHealthyCandidateBeforeFallba
 		t.Fatalf("hash mismatch: got %s", gotHash)
 	}
 	if got := fallbackRequests.Load(); got != 0 {
-		t.Fatalf("fallback must not be probed after Cst succeeds, got %d requests", got)
+		t.Fatalf("fallback must not be probed after ONIE succeeds, got %d requests", got)
 	}
 }
 

@@ -106,9 +106,7 @@ type App struct {
 	driverMaintenance           map[string]int
 	dataRootApplyMu             sync.Mutex
 	configDir                   string
-	downloadSourceMu            sync.RWMutex
-	downloadSource              DownloadSource
-	downloadSourceLoaded        bool
+	downloadSourceState         downloadSourceState
 	sqliteTableStatsMu          sync.Mutex
 	secretStore                 secretstore.SecretStore
 	runningQueries              map[string]queryContext // queryID -> cancelFunc and start time
@@ -226,7 +224,7 @@ func NewAppWithSecretStore(store secretstore.SecretStore) *App {
 		sqlTransactions:               make(map[string]*managedSQLTransaction),
 		requestTraceStore:             requesttrace.NewStore(requesttrace.DefaultCapacity),
 		configDir:                     resolveAppConfigDir(),
-		downloadSource:                DownloadSourceCst,
+		downloadSourceState:           newDownloadSourceState(),
 		secretStore:                   store,
 		localizer:                     newAppLocalizer(),
 		jvmPreviewTokens:              make(map[string]jvmPreviewConfirmationToken),

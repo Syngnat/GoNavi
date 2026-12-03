@@ -145,7 +145,7 @@ func downloadOptionalDriverAgentFromBundle(a *App, definition driverDefinition, 
 		return "", "", newLocalizedDriverBackendError("driver_manager.backend.error.bundle_url_empty", nil, nil)
 	}
 
-	preferredSource := DownloadSourceCst
+	preferredSource := DownloadSourceOnie
 	if a != nil {
 		preferredSource = a.preferredDownloadSource()
 	}

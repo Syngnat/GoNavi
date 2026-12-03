@@ -1,5 +1,5 @@
 name: Publish verified download edges
-description: Publish immutable assets to the Cst edge and Bero origin
+description: Publish immutable assets to the ONIE edge and Bero origin
 
 inputs:
   channel: { required: true, description: stable or dev }
@@ -11,11 +11,11 @@ inputs:
   driver-dir: { required: false, default: '', description: Driver release assets }
   driver-version-index: { required: false, default: '', description: Versioned driver index }
   driver-latest-index: { required: false, default: '', description: Mutable driver index }
-  cst-ssh-host: { required: true, description: Cst SSH host }
-  cst-ssh-port: { required: true, description: Cst SSH port }
-  cst-ssh-user: { required: true, description: Restricted gonavi-cdn user }
-  cst-ssh-private-key: { required: true, description: Cst deployment key }
-  cst-ssh-known-hosts: { required: true, description: Pinned Cst host key }
+  onie-ssh-host: { required: true, description: ONIE SSH host; must be 23.132.252.108 }
+  onie-ssh-port: { required: true, description: ONIE SSH port; must be 41972 }
+  onie-ssh-user: { required: true, description: Restricted gonavi-cdn user }
+  onie-ssh-private-key: { required: true, description: ONIE deployment key }
+  onie-ssh-known-hosts: { required: true, description: Pinned ONIE host key }
   bero-ssh-host: { required: true, description: Bero origin SSH host; must be 94.103.173.47 }
   bero-ssh-port: { required: true, description: Bero origin SSH port; must be 37167 }
   bero-ssh-user: { required: true, description: Restricted gonavi-cdn user }
@@ -23,8 +23,8 @@ inputs:
   bero-ssh-known-hosts: { required: true, description: Pinned Bero origin host key }
   bero-base-url: { required: true, description: HTTPS Bero origin base URL }
   throughput-warning-mbps: { required: false, default: '20', description: Observability-only public eight-Range warning threshold }
-  cst-max-bytes: { required: false, default: '16000000000', description: Maximum Cst mirror bytes }
-  cst-reserve-free-bytes: { required: false, default: '2000000000', description: Minimum free bytes preserved on Cst }
+  onie-max-bytes: { required: false, default: '16000000000', description: Maximum ONIE mirror bytes }
+  onie-reserve-free-bytes: { required: false, default: '2000000000', description: Minimum free bytes preserved on ONIE }
   bero-max-bytes: { required: false, default: '16000000000', description: Maximum Bero origin bytes }
   bero-reserve-free-bytes: { required: false, default: '2000000000', description: Minimum free bytes preserved on Bero }
 
@@ -68,15 +68,15 @@ runs:
         PUB_DRIVER_LATEST_INDEX: ${{ inputs.driver-latest-index }}
         PUB_GENERATION: ${{ inputs.channel }}-${{ github.run_id }}-${{ github.run_attempt }}
         PUB_THROUGHPUT_WARN_MBPS: ${{ inputs.throughput-warning-mbps }}
-        EDGE_CST_HOST: ${{ inputs.cst-ssh-host }}
-        EDGE_CST_PORT: ${{ inputs.cst-ssh-port }}
-        EDGE_CST_USER: ${{ inputs.cst-ssh-user }}
-        EDGE_CST_PRIVATE_KEY: ${{ inputs.cst-ssh-private-key }}
-        EDGE_CST_KNOWN_HOSTS: ${{ inputs.cst-ssh-known-hosts }}
-        EDGE_CST_ROOT: /srv/gonavi-downloads
-        EDGE_CST_BASE_URL: https://download.syngnat.top
-        EDGE_CST_MAX_BYTES: ${{ inputs.cst-max-bytes }}
-        EDGE_CST_RESERVE_FREE_BYTES: ${{ inputs.cst-reserve-free-bytes }}
+        EDGE_ONIE_HOST: ${{ inputs.onie-ssh-host }}
+        EDGE_ONIE_PORT: ${{ inputs.onie-ssh-port }}
+        EDGE_ONIE_USER: ${{ inputs.onie-ssh-user }}
+        EDGE_ONIE_PRIVATE_KEY: ${{ inputs.onie-ssh-private-key }}
+        EDGE_ONIE_KNOWN_HOSTS: ${{ inputs.onie-ssh-known-hosts }}
+        EDGE_ONIE_ROOT: /srv/gonavi-downloads
+        EDGE_ONIE_BASE_URL: https://download.syngnat.top
+        EDGE_ONIE_MAX_BYTES: ${{ inputs.onie-max-bytes }}
+        EDGE_ONIE_RESERVE_FREE_BYTES: ${{ inputs.onie-reserve-free-bytes }}
         EDGE_BERO_HOST: ${{ inputs.bero-ssh-host }}
         EDGE_BERO_PORT: ${{ inputs.bero-ssh-port }}
         EDGE_BERO_USER: ${{ inputs.bero-ssh-user }}

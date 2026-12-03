@@ -32,6 +32,9 @@ func (a *App) downloadDriverPackage(ctx context.Context, driverType string, vers
 		return a.driverDownloadCanceledResult()
 	}
 
+	releaseActiveDownload := a.trackActiveDownload()
+	defer releaseActiveDownload()
+
 	// 按驱动类型加锁：不同类型可并行，同类型串行（见 driver_install_lock.go）。
 	release := a.driverInstallLock.lockDriver(normalizeDriverType(driverType))
 	defer release()

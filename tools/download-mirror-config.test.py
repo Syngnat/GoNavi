@@ -11,18 +11,20 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 class DownloadMirrorConfigTest(unittest.TestCase):
-    def test_cst_uses_public_tls_8443_without_claiming_sing_box_ports(self) -> None:
-        config = (ROOT / "deploy/download-mirror/cst-download.conf").read_text(encoding="utf-8")
+    def test_onie_uses_public_tls_2096_without_claiming_reserved_ports(self) -> None:
+        config = (ROOT / "deploy/download-mirror/onie-download.conf").read_text(encoding="utf-8")
 
         self.assertIn("server_name download.syngnat.top", config)
-        self.assertIn("listen 8443 ssl;", config)
-        self.assertIn("listen [::]:8443 ssl;", config)
+        self.assertIn("listen 2096 ssl;", config)
+        self.assertIn("listen [::]:2096 ssl;", config)
         self.assertNotIn("listen 80", config)
         self.assertNotIn("listen 443", config)
         self.assertNotIn("listen 2053", config)
+        self.assertNotIn("listen 8443", config)
         self.assertIn("ssl_certificate /etc/ssl/cloudflare/download.syngnat.top.pem;", config)
         self.assertIn("ssl_certificate_key /etc/ssl/cloudflare/download.syngnat.top.key;", config)
         self.assertIn("root /srv/gonavi-downloads", config)
+        self.assertFalse((ROOT / "deploy/download-mirror/cst-download.conf").exists())
 
     def test_bero_uses_public_tls_8443_without_claiming_sing_box_ports(self) -> None:
         config = (ROOT / "deploy/download-mirror/bero-origin-download.conf").read_text(encoding="utf-8")
@@ -40,9 +42,11 @@ class DownloadMirrorConfigTest(unittest.TestCase):
     def test_installer_accepts_only_static_nginx_origins(self) -> None:
         installer = (ROOT / "deploy/download-mirror/install-edge.sh").read_text(encoding="utf-8")
 
-        self.assertIn("cst:nginx|bero:nginx", installer)
-        self.assertIn("Cst must use the Nginx static-site configuration", installer)
+        self.assertIn("onie:nginx|bero:nginx", installer)
+        self.assertIn("ONIE must use the Nginx static-site configuration", installer)
         self.assertIn("Nginx config must declare server_name", installer)
+        self.assertIn("Nginx config for ONIE must listen on 2096 with TLS", installer)
+        self.assertIn("Nginx config must not claim ports 80, 443, 2053, or 8443", installer)
         self.assertIn("Nginx config must listen on 8443 with TLS", installer)
         self.assertIn("Nginx config must not claim ports 80, 443, or 2053", installer)
         self.assertIn("nginx -t", installer)
@@ -51,30 +55,37 @@ class DownloadMirrorConfigTest(unittest.TestCase):
         self.assertLess(installer.index("nginx -t"), installer.index("systemctl enable --now nginx"))
         self.assertNotIn("caddy", installer.lower())
         self.assertNotIn("dmit", installer.lower())
+        self.assertNotIn("cst", installer.lower())
         self.assertIn("/usr/local/libexec/gonavi-edge-transaction", installer)
         self.assertIn("NOPASSWD: GONAVI_EDGE_CONTROL", installer)
 
-    def test_publication_uses_cst_and_bero_with_no_cloudflare_control_plane(self) -> None:
+    def test_publication_uses_onie_and_bero_with_no_cloudflare_control_plane(self) -> None:
         action = (ROOT / ".github/actions/publish-vps-mirror/action.yml").read_text(encoding="utf-8")
         publication = (ROOT / "tools/publish-edge-release.sh").read_text(encoding="utf-8")
         stable_workflow = (ROOT / ".github/workflows/publish-release.yml").read_text(encoding="utf-8")
         dev_workflow = (ROOT / ".github/workflows/dev-build.yml").read_text(encoding="utf-8")
 
-        self.assertIn("cst-ssh-host", action)
-        self.assertIn("cst-max-bytes", action)
-        self.assertIn("EDGE_CST_HOST", action)
-        self.assertIn("CDN_CST_SSH_HOST", stable_workflow)
-        self.assertIn("CDN_CST_SSH_HOST", dev_workflow)
+        self.assertIn("onie-ssh-host", action)
+        self.assertIn("onie-max-bytes", action)
+        self.assertIn("EDGE_ONIE_HOST", action)
+        self.assertIn("CDN_ONIE_SSH_HOST", stable_workflow)
+        self.assertIn("CDN_ONIE_SSH_HOST", dev_workflow)
         self.assertIn("CDN_BERO_SSH_HOST", stable_workflow)
         self.assertIn("CDN_BERO_SSH_HOST", dev_workflow)
         self.assertIn("CDN_BERO_BASE_URL", stable_workflow)
         self.assertIn("CDN_BERO_BASE_URL", dev_workflow)
         self.assertIn("publish_prepared_edges", publication)
-        self.assertLess(publication.index("stage_node bero"), publication.index("stage_node cst &"))
-        self.assertIn("cst SSH target must be 189.24.81.251:19375", publication)
+        self.assertLess(publication.index("stage_node bero"), publication.index("stage_node onie &"))
+        self.assertIn("onie SSH target must be 23.132.252.108:41972", publication)
         self.assertIn("Bero origin SSH host must be 94.103.173.47", publication)
         self.assertIn("Bero origin SSH port must be 37167", publication)
         self.assertIn("https://origin-download.syngnat.top:8443", publication)
+        self.assertNotIn("cst", action.lower())
+        self.assertNotIn("cst", publication.lower())
+        self.assertNotIn("cdn_cst", stable_workflow.lower())
+        self.assertNotIn("cdn_cst", dev_workflow.lower())
+        self.assertNotIn("cst-ssh", stable_workflow.lower())
+        self.assertNotIn("cst-ssh", dev_workflow.lower())
         self.assertNotIn("dmit", action.lower())
         self.assertNotIn("dmit", publication.lower())
         self.assertNotIn("dmit", stable_workflow.lower())
@@ -90,7 +101,7 @@ class DownloadMirrorConfigTest(unittest.TestCase):
         self.assertIn('PUB_SSH_CONTROL_PERSIST_SECONDS="${PUB_SSH_CONTROL_PERSIST_SECONDS:-300}"', publication)
         self.assertIn("ssh_control_path()", publication)
         self.assertIn("ControlMaster=auto", publication)
-        self.assertIn('stop_ssh_control_master cst', publication)
+        self.assertIn('stop_ssh_control_master onie', publication)
         self.assertIn('stop_ssh_control_master bero', publication)
         self.assertNotIn("PUB_KV_REQUEST_TIMEOUT_SECONDS", publication)
         self.assertNotIn("CLOUDFLARE_KV_API_TOKEN", stable_workflow)

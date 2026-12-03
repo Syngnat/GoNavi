@@ -26,7 +26,7 @@ func TestDownloadFileWithHashParallelAwareResolvesGatedDevFallbackAfterNetworkFa
 	expectedHash := fmt.Sprintf("%x", sha256.Sum256(payload))
 	assetPath := "/gonavi/dev/releases/download/dev-current/GoNavi.zip"
 	gated := downloadDispatcherURLRequiringCurrentDevAsset(downloadDispatcherURLForPath(assetPath))
-	cstURL := "https://download.syngnat.top" + assetPath
+	onieURL := "https://download.syngnat.top" + assetPath
 	beroURL := "https://origin-download.syngnat.top:8443" + assetPath
 	githubURL := "https://github.com/Syngnat/GoNavi/releases/download/dev-latest/GoNavi.zip"
 
@@ -52,9 +52,9 @@ func TestDownloadFileWithHashParallelAwareResolvesGatedDevFallbackAfterNetworkFa
 				if query.Get("format") != "json" {
 					return response(http.StatusServiceUnavailable, strings.NewReader("gated Dispatcher unavailable")), nil
 				}
-				return response(http.StatusOK, strings.NewReader(fmt.Sprintf(`{"candidates":[{"source":"cst","url":%q},{"source":"bero","url":%q},{"source":"github","url":%q}]}`, cstURL, beroURL, githubURL))), nil
+				return response(http.StatusOK, strings.NewReader(fmt.Sprintf(`{"candidates":[{"source":"onie","url":%q},{"source":"bero","url":%q},{"source":"github","url":%q}]}`, onieURL, beroURL, githubURL))), nil
 			case "download.syngnat.top", "origin-download.syngnat.top":
-				return response(http.StatusServiceUnavailable, strings.NewReader("Cst/Bero unavailable")), nil
+				return response(http.StatusServiceUnavailable, strings.NewReader("ONIE/Bero unavailable")), nil
 			case "github.com":
 				response := response(http.StatusOK, bytes.NewReader(payload))
 				response.Header.Set("Content-Length", strconv.FormatInt(expectedSize, 10))
@@ -87,7 +87,7 @@ func TestDownloadFileWithHashParallelAwareResolvesGatedDevFallbackAfterNetworkFa
 		t.Fatalf("fallback payload = %q, want %q", gotPayload, payload)
 	}
 	if len(requests) != 5 {
-		t.Fatalf("request count = %d, want 5 (gated, JSON, Cst, Bero, GitHub): %#v", len(requests), requests)
+		t.Fatalf("request count = %d, want 5 (gated, JSON, ONIE, Bero, GitHub): %#v", len(requests), requests)
 	}
 	if !strings.Contains(requests[0], "require-current=1") || strings.Contains(requests[0], "format=json") {
 		t.Fatalf("first request was not the gated asset request: %q", requests[0])
@@ -95,8 +95,8 @@ func TestDownloadFileWithHashParallelAwareResolvesGatedDevFallbackAfterNetworkFa
 	if !strings.Contains(requests[1], "require-current=1") || !strings.Contains(requests[1], "format=json") {
 		t.Fatalf("second request was not the gated JSON fallback request: %q", requests[1])
 	}
-	if requests[2] != cstURL || requests[3] != beroURL || requests[4] != githubURL {
-		t.Fatalf("fallback request order = %#v, want Cst -> Bero -> GitHub", requests[2:])
+	if requests[2] != onieURL || requests[3] != beroURL || requests[4] != githubURL {
+		t.Fatalf("fallback request order = %#v, want ONIE -> Bero -> GitHub", requests[2:])
 	}
 }
 
@@ -106,7 +106,7 @@ func TestDownloadFileWithHashParallelAwarePreferredBeroKeepsGatedResolverAndReor
 	expectedHash := fmt.Sprintf("%x", sha256.Sum256(payload))
 	assetPath := "/gonavi/dev/releases/download/dev-current/GoNavi.zip"
 	gated := downloadDispatcherURLRequiringCurrentDevAsset(downloadDispatcherURLForPath(assetPath))
-	cstURL := "https://download.syngnat.top" + assetPath
+	onieURL := "https://download.syngnat.top" + assetPath
 	beroURL := "https://origin-download.syngnat.top:8443" + assetPath
 	githubURL := "https://github.com/Syngnat/GoNavi/releases/download/dev-latest/GoNavi.zip"
 
@@ -129,9 +129,9 @@ func TestDownloadFileWithHashParallelAwarePreferredBeroKeepsGatedResolverAndReor
 				if query.Get("require-current") != "1" || query.Get("format") != "json" {
 					return response(http.StatusBadRequest, strings.NewReader("missing gated resolver query")), nil
 				}
-				// Return canonical Cst-first data to verify the user preference is applied
+				// Return canonical ONIE-first data to verify the user preference is applied
 				// after the Dispatcher gate resolves the immutable asset.
-				return response(http.StatusOK, strings.NewReader(fmt.Sprintf(`{"candidates":[{"source":"cst","url":%q},{"source":"bero","url":%q},{"source":"github","url":%q}]}`, cstURL, beroURL, githubURL))), nil
+				return response(http.StatusOK, strings.NewReader(fmt.Sprintf(`{"candidates":[{"source":"onie","url":%q},{"source":"bero","url":%q},{"source":"github","url":%q}]}`, onieURL, beroURL, githubURL))), nil
 			case "origin-download.syngnat.top":
 				return response(http.StatusServiceUnavailable, strings.NewReader("Bero unavailable")), nil
 			case "download.syngnat.top":
@@ -160,28 +160,28 @@ func TestDownloadFileWithHashParallelAwarePreferredBeroKeepsGatedResolverAndReor
 		t.Fatalf("hash = %q, want %q", gotHash, expectedHash)
 	}
 	if len(requests) != 3 {
-		t.Fatalf("request count = %d, want 3 (JSON, Bero, Cst): %#v", len(requests), requests)
+		t.Fatalf("request count = %d, want 3 (JSON, Bero, ONIE): %#v", len(requests), requests)
 	}
 	// Query.Encode may place format before require-current; inspect parsed values.
 	parsed, parseErr := url.Parse(requests[0])
 	if parseErr != nil || parsed.Query().Get("require-current") != "1" || parsed.Query().Get("format") != "json" {
 		t.Fatalf("first request was not the gated JSON resolver: %q", requests[0])
 	}
-	if requests[0] == beroURL || requests[0] == cstURL || requests[0] == githubURL {
+	if requests[0] == beroURL || requests[0] == onieURL || requests[0] == githubURL {
 		t.Fatalf("preferred download bypassed Dispatcher JSON resolution: %#v", requests)
 	}
-	if requests[1] != beroURL || requests[2] != cstURL {
-		t.Fatalf("preferred fallback request order = %#v, want JSON -> Bero -> Cst", requests)
+	if requests[1] != beroURL || requests[2] != onieURL {
+		t.Fatalf("preferred fallback request order = %#v, want JSON -> Bero -> ONIE", requests)
 	}
 }
 
-func TestDownloadFileWithHashParallelAwareFallsBackToCstWhenApplicationDispatcherAndJSONAreUnavailable(t *testing.T) {
-	payload := []byte("application update package from Cst")
+func TestDownloadFileWithHashParallelAwareFallsBackToOnieWhenApplicationDispatcherAndJSONAreUnavailable(t *testing.T) {
+	payload := []byte("application update package from ONIE")
 	expectedSize := int64(len(payload))
 	expectedHash := fmt.Sprintf("%x", sha256.Sum256(payload))
 	assetPath := "/gonavi/releases/download/v1.2.3/GoNavi.zip"
 	dispatcherURL := downloadDispatcherURLForPath(assetPath)
-	cstURL := "https://download.syngnat.top" + assetPath
+	onieURL := "https://download.syngnat.top" + assetPath
 
 	var requests []string
 	client := &http.Client{
@@ -215,23 +215,23 @@ func TestDownloadFileWithHashParallelAwareFallsBackToCstWhenApplicationDispatche
 		expectedSize,
 	)
 	if err != nil {
-		t.Fatalf("application package did not fall back to Cst: %v", err)
+		t.Fatalf("application package did not fall back to ONIE: %v", err)
 	}
 	if gotHash != expectedHash {
 		t.Fatalf("hash = %q, want %q", gotHash, expectedHash)
 	}
 	gotPayload, err := os.ReadFile(target)
 	if err != nil {
-		t.Fatalf("read Cst fallback payload: %v", err)
+		t.Fatalf("read ONIE fallback payload: %v", err)
 	}
 	if !bytes.Equal(gotPayload, payload) {
 		t.Fatalf("fallback payload = %q, want %q", gotPayload, payload)
 	}
 	if len(requests) != 3 {
-		t.Fatalf("request count = %d, want 3 (Dispatcher, JSON, Cst): %#v", len(requests), requests)
+		t.Fatalf("request count = %d, want 3 (Dispatcher, JSON, ONIE): %#v", len(requests), requests)
 	}
-	if requests[0] != dispatcherURL || requests[2] != cstURL {
-		t.Fatalf("request order = %#v, want Dispatcher -> JSON -> Cst", requests)
+	if requests[0] != dispatcherURL || requests[2] != onieURL {
+		t.Fatalf("request order = %#v, want Dispatcher -> JSON -> ONIE", requests)
 	}
 	parsedJSON, err := url.Parse(requests[1])
 	if err != nil || parsedJSON.Hostname() != downloadDispatcherHostname || parsedJSON.Query().Get("path") != assetPath || parsedJSON.Query().Get("format") != "json" {
@@ -246,7 +246,7 @@ func TestDownloadFileWithHashParallelAwareFallsBackAfterApplicationCandidateSize
 	expectedHash := fmt.Sprintf("%x", sha256.Sum256(payload))
 	assetPath := "/gonavi/releases/download/v1.2.3/GoNavi.zip"
 	dispatcherURL := downloadDispatcherURLForPath(assetPath)
-	cstURL := "https://download.syngnat.top" + assetPath
+	onieURL := "https://download.syngnat.top" + assetPath
 	beroURL := "https://origin-download.syngnat.top:8443" + assetPath
 
 	var requests []string
@@ -288,46 +288,46 @@ func TestDownloadFileWithHashParallelAwareFallsBackAfterApplicationCandidateSize
 		expectedSize,
 	)
 	if err != nil {
-		t.Fatalf("size-mismatched Cst did not fall back to Bero: %v", err)
+		t.Fatalf("size-mismatched ONIE did not fall back to Bero: %v", err)
 	}
 	if gotHash != expectedHash {
 		t.Fatalf("hash = %q, want %q", gotHash, expectedHash)
 	}
 	if len(requests) != 4 {
-		t.Fatalf("request count = %d, want 4 (Dispatcher, JSON, Cst, Bero): %#v", len(requests), requests)
+		t.Fatalf("request count = %d, want 4 (Dispatcher, JSON, ONIE, Bero): %#v", len(requests), requests)
 	}
-	if requests[0] != dispatcherURL || requests[2] != cstURL || requests[3] != beroURL {
-		t.Fatalf("request order = %#v, want Dispatcher -> JSON -> Cst -> Bero", requests)
+	if requests[0] != dispatcherURL || requests[2] != onieURL || requests[3] != beroURL {
+		t.Fatalf("request order = %#v, want Dispatcher -> JSON -> ONIE -> Bero", requests)
 	}
 }
 
-func TestDownloadFileWithHashParallelAwareFallsBackWhenRedirectedCstReturnsNotFound(t *testing.T) {
-	payload := []byte("github fallback after redirected cst missing")
+func TestDownloadFileWithHashParallelAwareFallsBackWhenRedirectedOnieReturnsNotFound(t *testing.T) {
+	payload := []byte("github fallback after redirected onie missing")
 	expectedSize := int64(len(payload))
 	expectedHash := fmt.Sprintf("%x", sha256.Sum256(payload))
 	assetPath := "/gonavi/dev/releases/download/dev-current/GoNavi.zip"
 	gated := downloadDispatcherURLRequiringCurrentDevAsset(downloadDispatcherURLForPath(assetPath))
 
 	var dispatcherRequests atomic.Int32
-	var cstRequests atomic.Int32
+	var onieRequests atomic.Int32
 	var githubRequests atomic.Int32
 	dispatcher := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		dispatcherRequests.Add(1)
 		if request.URL.Query().Get("format") == "json" {
 			writer.Header().Set("Content-Type", "application/json")
-			_, _ = fmt.Fprintf(writer, `{"candidates":[{"source":"cst","url":"https://download.syngnat.top%s"},{"source":"github","url":"https://github.com/Syngnat/GoNavi/releases/download/dev-latest/GoNavi.zip"}]}`, assetPath)
+			_, _ = fmt.Fprintf(writer, `{"candidates":[{"source":"onie","url":"https://download.syngnat.top%s"},{"source":"github","url":"https://github.com/Syngnat/GoNavi/releases/download/dev-latest/GoNavi.zip"}]}`, assetPath)
 			return
 		}
-		// The test transport rewrites this logical redirect to the Cst test
+		// The test transport rewrites this logical redirect to the ONIE test
 		// server while retaining the original Dispatcher request metadata.
 		http.Redirect(writer, request, "https://download.syngnat.top"+assetPath, http.StatusFound)
 	}))
 	defer dispatcher.Close()
-	cst := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		cstRequests.Add(1)
-		http.Error(writer, "asset is absent on Cst", http.StatusNotFound)
+	onie := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		onieRequests.Add(1)
+		http.Error(writer, "asset is absent on ONIE", http.StatusNotFound)
 	}))
-	defer cst.Close()
+	defer onie.Close()
 	github := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		githubRequests.Add(1)
 		writer.Header().Set("Content-Length", strconv.FormatInt(expectedSize, 10))
@@ -336,7 +336,7 @@ func TestDownloadFileWithHashParallelAwareFallsBackWhenRedirectedCstReturnsNotFo
 	defer github.Close()
 
 	dispatcherTarget, _ := url.Parse(dispatcher.URL)
-	cstTarget, _ := url.Parse(cst.URL)
+	onieTarget, _ := url.Parse(onie.URL)
 	githubTarget, _ := url.Parse(github.URL)
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.Proxy = nil
@@ -346,7 +346,7 @@ func TestDownloadFileWithHashParallelAwareFallsBackWhenRedirectedCstReturnsNotFo
 		case downloadDispatcherHostname:
 			target = dispatcherTarget
 		case "download.syngnat.top":
-			target = cstTarget
+			target = onieTarget
 		case "github.com":
 			target = githubTarget
 		default:
@@ -368,7 +368,7 @@ func TestDownloadFileWithHashParallelAwareFallsBackWhenRedirectedCstReturnsNotFo
 	target := filepath.Join(t.TempDir(), "GoNavi.zip")
 	gotHash, err := downloadFileWithHashParallelAwareAndExpectedSizeWithClient(client, gated, target, nil, expectedSize)
 	if err != nil {
-		t.Fatalf("redirected Cst failure did not fall back: %v", err)
+		t.Fatalf("redirected ONIE failure did not fall back: %v", err)
 	}
 	if gotHash != expectedHash {
 		t.Fatalf("hash = %q, want %q", gotHash, expectedHash)
@@ -376,8 +376,8 @@ func TestDownloadFileWithHashParallelAwareFallsBackWhenRedirectedCstReturnsNotFo
 	if dispatcherRequests.Load() < 2 {
 		t.Fatalf("Dispatcher requests = %d, want gated request plus JSON resolution", dispatcherRequests.Load())
 	}
-	if cstRequests.Load() == 0 {
-		t.Fatal("expected redirected Cst request")
+	if onieRequests.Load() == 0 {
+		t.Fatal("expected redirected ONIE request")
 	}
 	if githubRequests.Load() == 0 {
 		t.Fatal("expected GitHub fallback request")

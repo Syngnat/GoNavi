@@ -6,6 +6,7 @@ import {sqlaudit} from '../models';
 import {context} from '../models';
 import {sync} from '../models';
 import {syncjob} from '../models';
+import {scriptlib} from '../models';
 import {requesttrace} from '../models';
 import {jvm} from '../models';
 import {db} from '../models';
@@ -67,6 +68,8 @@ export function CancelSQLFileExecution(arg1:string):Promise<connection.QueryResu
 
 export function CancelSavedConnectionsHealthRun(arg1:string):Promise<connection.ConnectionHealthRun>;
 
+export function CancelScriptWorkbenchRun(arg1:string):Promise<connection.QueryResult>;
+
 export function CancelUpdateDownload():Promise<connection.QueryResult>;
 
 export function CheckDriverNetworkStatus():Promise<connection.QueryResult>;
@@ -101,6 +104,8 @@ export function CopyDatabase(arg1:connection.ConnectionConfig,arg2:string):Promi
 
 export function CopyTable(arg1:connection.ConnectionConfig,arg2:string,arg3:string,arg4:string):Promise<connection.QueryResult>;
 
+export function CopyView(arg1:connection.ConnectionConfig,arg2:string,arg3:string,arg4:string,arg5:string,arg6:string):Promise<connection.QueryResult>;
+
 export function CreateDatabase(arg1:connection.ConnectionConfig,arg2:string,arg3:string,arg4:string):Promise<connection.QueryResult>;
 
 export function CreateSQLDirectory(arg1:string,arg2:string):Promise<connection.QueryResult>;
@@ -116,6 +121,8 @@ export function DBCommitTransactionWithTrigger(arg1:string,arg2:string):Promise<
 export function DBConnect(arg1:connection.ConnectionConfig):Promise<connection.QueryResult>;
 
 export function DBExecuteSessionAction(arg1:connection.ConnectionConfig,arg2:string,arg3:connection.SessionActionRequest):Promise<connection.QueryResult>;
+
+export function DBExecuteSessionActions(arg1:connection.ConnectionConfig,arg2:string,arg3:Array<connection.SessionActionRequest>):Promise<connection.QueryResult>;
 
 export function DBGetAllColumns(arg1:connection.ConnectionConfig,arg2:string):Promise<connection.QueryResult>;
 
@@ -317,6 +324,10 @@ export function DeleteSQLFile(arg1:string):Promise<connection.QueryResult>;
 
 export function DeleteSavedQueryGroup(arg1:string):Promise<void>;
 
+export function DeleteScriptLibraryFolder(arg1:scriptlib.DeleteInput):Promise<connection.QueryResult>;
+
+export function DeleteScriptLibraryScript(arg1:scriptlib.DeleteInput):Promise<connection.QueryResult>;
+
 export function DiagnoseQuery(arg1:connection.ConnectionConfig,arg2:string,arg3:string):Promise<connection.QueryResult>;
 
 export function DiagnoseQueryWithOptions(arg1:connection.ConnectionConfig,arg2:string,arg3:string,arg4:connection.DiagnoseOptions):Promise<connection.QueryResult>;
@@ -451,11 +462,19 @@ export function GetSQLAuditSettings():Promise<connection.QueryResult>;
 
 export function GetSavedConnections():Promise<Array<connection.SavedConnectionView>>;
 
+export function GetSavedConnectionsContext(arg1:context.Context):Promise<Array<connection.SavedConnectionView>>;
+
 export function GetSavedConnectionsHealthRun(arg1:string):Promise<connection.ConnectionHealthRun>;
 
 export function GetSavedQueries():Promise<Array<connection.SavedQuery>>;
 
 export function GetSavedQueryGroups():Promise<Array<connection.SavedQueryGroup>>;
+
+export function GetScriptLibrarySnapshot():Promise<connection.QueryResult>;
+
+export function GetScriptWorkbenchOutput(arg1:string,arg2:number,arg3:number,arg4:number):Promise<connection.QueryResult>;
+
+export function GetScriptWorkbenchRun(arg1:string):Promise<connection.QueryResult>;
 
 export function GetSecurityUpdateStatus():Promise<app.SecurityUpdateStatus>;
 
@@ -552,6 +571,8 @@ export function ListInstalledFontFamilies():Promise<connection.QueryResult>;
 export function ListReproductionBundleSources():Promise<connection.QueryResult>;
 
 export function ListSQLDirectory(arg1:string):Promise<connection.QueryResult>;
+
+export function ListScriptInputSheets(arg1:app.ScriptWorkbenchInput):Promise<connection.QueryResult>;
 
 export function LoadConnectionSidebarLayout():Promise<connection.ConnectionSidebarLayout>;
 
@@ -697,9 +718,9 @@ export function PluginMarketInspect(arg1:string,arg2:string,arg3:string,arg4:str
 
 export function PluginMarketInstall(arg1:string,arg2:string,arg3:string,arg4:boolean,arg5:string):Promise<connection.QueryResult>;
 
-export function PluginMarketRatings(arg1:string):Promise<connection.QueryResult>;
-
 export function PluginMarketRateAnonymous(arg1:string,arg2:number,arg3:string,arg4:string):Promise<connection.QueryResult>;
+
+export function PluginMarketRatings(arg1:string):Promise<connection.QueryResult>;
 
 export function PluginMarketSaveSources(arg1:Array<pluginmarket.SourceConfig>):Promise<connection.QueryResult>;
 
@@ -709,9 +730,9 @@ export function PluginMarketSourceCatalog(arg1:string,arg2:string,arg3:string,ar
 
 export function PluginMarketSourceDetail(arg1:string,arg2:string):Promise<connection.QueryResult>;
 
-export function PluginMarketSourceRatings(arg1:string,arg2:string):Promise<connection.QueryResult>;
-
 export function PluginMarketSourceRateAnonymous(arg1:string,arg2:string,arg3:number,arg4:string,arg5:string):Promise<connection.QueryResult>;
+
+export function PluginMarketSourceRatings(arg1:string,arg2:string):Promise<connection.QueryResult>;
 
 export function PluginMarketSourceSearch(arg1:string,arg2:string,arg3:string,arg4:string,arg5:marketfilter.Filters):Promise<connection.QueryResult>;
 
@@ -759,6 +780,8 @@ export function PluginUpdateWindowPreferences(arg1:string):Promise<connection.Qu
 
 export function PreflightDatabaseSQLImport(arg1:connection.ConnectionConfig,arg2:string,arg3:string):Promise<connection.QueryResult>;
 
+export function PrepareScriptWorkbenchWrite(arg1:app.ScriptWorkbenchRunRequest):Promise<connection.QueryResult>;
+
 export function PrepareWindowsBrandIconRestart(arg1:string):Promise<connection.QueryResult>;
 
 export function PreviewChanges(arg1:connection.ConnectionConfig,arg2:string,arg3:string,arg4:connection.ChangeSet):Promise<connection.QueryResult>;
@@ -768,6 +791,8 @@ export function PreviewImportFile(arg1:string):Promise<connection.QueryResult>;
 export function PreviewImportFileWithOptions(arg1:string,arg2:app.ImportFileOptions):Promise<connection.QueryResult>;
 
 export function PreviewReproductionBundle(arg1:string):Promise<connection.QueryResult>;
+
+export function ProbeDownloadSourceLatencies(arg1:boolean):Promise<app.DownloadSourceLatencyReport>;
 
 export function ReadAppLogTail(arg1:number,arg2:string):Promise<connection.QueryResult>;
 
@@ -893,6 +918,8 @@ export function RollbackDataSyncRun(arg1:string):Promise<connection.QueryResult>
 
 export function RollbackImportJob(arg1:string):Promise<connection.QueryResult>;
 
+export function RunScriptWorkbench(arg1:app.ScriptWorkbenchRunRequest):Promise<connection.QueryResult>;
+
 export function SaveCloudBackupConfig(arg1:app.CloudBackupConfigInput):Promise<app.CloudBackupConfig>;
 
 export function SaveConnection(arg1:connection.SavedConnectionInput):Promise<connection.SavedConnectionView>;
@@ -906,6 +933,10 @@ export function SaveGlobalProxy(arg1:connection.SaveGlobalProxyInput):Promise<co
 export function SaveQuery(arg1:connection.SavedQuery):Promise<connection.SavedQuery>;
 
 export function SaveSavedQueryGroup(arg1:connection.SavedQueryGroup):Promise<connection.SavedQueryGroup>;
+
+export function SaveScriptLibraryFolder(arg1:scriptlib.SaveFolderInput):Promise<connection.QueryResult>;
+
+export function SaveScriptLibraryScript(arg1:scriptlib.SaveScriptInput):Promise<connection.QueryResult>;
 
 export function SelectBackupDirectory(arg1:string):Promise<connection.QueryResult>;
 
@@ -940,6 +971,8 @@ export function SelectSSHKeyFile(arg1:string):Promise<connection.QueryResult>;
 export function SelectSSHKnownHostsFile(arg1:string):Promise<connection.QueryResult>;
 
 export function SelectSavedQueryDirectory(arg1:string):Promise<connection.QueryResult>;
+
+export function SelectScriptInputFile(arg1:string):Promise<connection.QueryResult>;
 
 export function SessionAgentAdd(arg1:string,arg2:string):Promise<connection.QueryResult>;
 
@@ -980,6 +1013,10 @@ export function SetApplicationBrandIcon(arg1:string):Promise<connection.QueryRes
 export function SetLanguage(arg1:string):Promise<void>;
 
 export function SetMacNativeWindowControls(arg1:boolean):Promise<void>;
+
+export function SetScriptLibraryFolderVisibility(arg1:scriptlib.ShareInput):Promise<connection.QueryResult>;
+
+export function SetScriptLibraryScriptVisibility(arg1:scriptlib.ShareInput):Promise<connection.QueryResult>;
 
 export function SetUpdateChannel(arg1:string):Promise<connection.QueryResult>;
 

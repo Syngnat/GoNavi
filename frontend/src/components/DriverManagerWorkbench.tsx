@@ -29,7 +29,7 @@ export default function DriverManagerWorkbench({
   const { token } = theme.useToken();
   const closeTab = useStore((state) => state.closeTab);
   const darkMode = useStore((state) => state.theme === 'dark');
-  const [downloadSource, setDownloadSource] = useState<DownloadSourceId>('cst');
+  const [downloadSource, setDownloadSource] = useState<DownloadSourceId>('onie');
   const [downloadSourceSwitching, setDownloadSourceSwitching] = useState(false);
   const loadDownloadSource = useCallback(async () => {
     const backendApp = (window as any).go?.app?.App;

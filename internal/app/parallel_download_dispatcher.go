@@ -152,7 +152,7 @@ func staticDispatcherDownloadCandidates(rawURL string) ([]string, error) {
 			url.PathEscape(githubTag) + "/" + url.PathEscape(assetName)
 	}
 	return []string{
-		downloadCstBaseURL + relativePath,
+		downloadOnieBaseURL + relativePath,
 		downloadBeroBaseURL + relativePath,
 		githubURL,
 	}, nil
@@ -224,7 +224,7 @@ func isCurrentAssetTerminalHTTPStatus(status int) bool {
 // markGatedDispatcherTerminalError preserves the current-asset gate when the
 // resolver itself answers with an identity status. Errors from redirected
 // origins are classified at the response boundary and remain ordinary
-// candidate failures so the caller can continue through Cst/Bero/GitHub.
+// candidate failures so the caller can continue through ONIE/Bero/GitHub.
 func markGatedDispatcherTerminalError(rawURL string, downloadErr error) (error, bool) {
 	if downloadErr == nil || !dispatcherURLRequiresCurrentDevAsset(rawURL) {
 		return downloadErr, false

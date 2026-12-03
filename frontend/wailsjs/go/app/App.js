@@ -102,6 +102,10 @@ export function CancelSavedConnectionsHealthRun(arg1) {
   return window['go']['app']['App']['CancelSavedConnectionsHealthRun'](arg1);
 }
 
+export function CancelScriptWorkbenchRun(arg1) {
+  return window['go']['app']['App']['CancelScriptWorkbenchRun'](arg1);
+}
+
 export function CancelUpdateDownload() {
   return window['go']['app']['App']['CancelUpdateDownload']();
 }
@@ -170,6 +174,10 @@ export function CopyTable(arg1, arg2, arg3, arg4) {
   return window['go']['app']['App']['CopyTable'](arg1, arg2, arg3, arg4);
 }
 
+export function CopyView(arg1, arg2, arg3, arg4, arg5, arg6) {
+  return window['go']['app']['App']['CopyView'](arg1, arg2, arg3, arg4, arg5, arg6);
+}
+
 export function CreateDatabase(arg1, arg2, arg3, arg4) {
   return window['go']['app']['App']['CreateDatabase'](arg1, arg2, arg3, arg4);
 }
@@ -200,6 +208,10 @@ export function DBConnect(arg1) {
 
 export function DBExecuteSessionAction(arg1, arg2, arg3) {
   return window['go']['app']['App']['DBExecuteSessionAction'](arg1, arg2, arg3);
+}
+
+export function DBExecuteSessionActions(arg1, arg2, arg3) {
+  return window['go']['app']['App']['DBExecuteSessionActions'](arg1, arg2, arg3);
 }
 
 export function DBGetAllColumns(arg1, arg2) {
@@ -602,6 +614,14 @@ export function DeleteSavedQueryGroup(arg1) {
   return window['go']['app']['App']['DeleteSavedQueryGroup'](arg1);
 }
 
+export function DeleteScriptLibraryFolder(arg1) {
+  return window['go']['app']['App']['DeleteScriptLibraryFolder'](arg1);
+}
+
+export function DeleteScriptLibraryScript(arg1) {
+  return window['go']['app']['App']['DeleteScriptLibraryScript'](arg1);
+}
+
 export function DiagnoseQuery(arg1, arg2, arg3) {
   return window['go']['app']['App']['DiagnoseQuery'](arg1, arg2, arg3);
 }
@@ -870,6 +890,10 @@ export function GetSavedConnections() {
   return window['go']['app']['App']['GetSavedConnections']();
 }
 
+export function GetSavedConnectionsContext(arg1) {
+  return window['go']['app']['App']['GetSavedConnectionsContext'](arg1);
+}
+
 export function GetSavedConnectionsHealthRun(arg1) {
   return window['go']['app']['App']['GetSavedConnectionsHealthRun'](arg1);
 }
@@ -880,6 +904,18 @@ export function GetSavedQueries() {
 
 export function GetSavedQueryGroups() {
   return window['go']['app']['App']['GetSavedQueryGroups']();
+}
+
+export function GetScriptLibrarySnapshot() {
+  return window['go']['app']['App']['GetScriptLibrarySnapshot']();
+}
+
+export function GetScriptWorkbenchOutput(arg1, arg2, arg3, arg4) {
+  return window['go']['app']['App']['GetScriptWorkbenchOutput'](arg1, arg2, arg3, arg4);
+}
+
+export function GetScriptWorkbenchRun(arg1) {
+  return window['go']['app']['App']['GetScriptWorkbenchRun'](arg1);
 }
 
 export function GetSecurityUpdateStatus() {
@@ -1072,6 +1108,10 @@ export function ListReproductionBundleSources() {
 
 export function ListSQLDirectory(arg1) {
   return window['go']['app']['App']['ListSQLDirectory'](arg1);
+}
+
+export function ListScriptInputSheets(arg1) {
+  return window['go']['app']['App']['ListScriptInputSheets'](arg1);
 }
 
 export function LoadConnectionSidebarLayout() {
@@ -1362,12 +1402,12 @@ export function PluginMarketInstall(arg1, arg2, arg3, arg4, arg5) {
   return window['go']['app']['App']['PluginMarketInstall'](arg1, arg2, arg3, arg4, arg5);
 }
 
-export function PluginMarketRatings(arg1) {
-  return window['go']['app']['App']['PluginMarketRatings'](arg1);
-}
-
 export function PluginMarketRateAnonymous(arg1, arg2, arg3, arg4) {
   return window['go']['app']['App']['PluginMarketRateAnonymous'](arg1, arg2, arg3, arg4);
+}
+
+export function PluginMarketRatings(arg1) {
+  return window['go']['app']['App']['PluginMarketRatings'](arg1);
 }
 
 export function PluginMarketSaveSources(arg1) {
@@ -1386,12 +1426,12 @@ export function PluginMarketSourceDetail(arg1, arg2) {
   return window['go']['app']['App']['PluginMarketSourceDetail'](arg1, arg2);
 }
 
-export function PluginMarketSourceRatings(arg1, arg2) {
-  return window['go']['app']['App']['PluginMarketSourceRatings'](arg1, arg2);
-}
-
 export function PluginMarketSourceRateAnonymous(arg1, arg2, arg3, arg4, arg5) {
   return window['go']['app']['App']['PluginMarketSourceRateAnonymous'](arg1, arg2, arg3, arg4, arg5);
+}
+
+export function PluginMarketSourceRatings(arg1, arg2) {
+  return window['go']['app']['App']['PluginMarketSourceRatings'](arg1, arg2);
 }
 
 export function PluginMarketSourceSearch(arg1, arg2, arg3, arg4, arg5) {
@@ -1486,6 +1526,10 @@ export function PreflightDatabaseSQLImport(arg1, arg2, arg3) {
   return window['go']['app']['App']['PreflightDatabaseSQLImport'](arg1, arg2, arg3);
 }
 
+export function PrepareScriptWorkbenchWrite(arg1) {
+  return window['go']['app']['App']['PrepareScriptWorkbenchWrite'](arg1);
+}
+
 export function PrepareWindowsBrandIconRestart(arg1) {
   return window['go']['app']['App']['PrepareWindowsBrandIconRestart'](arg1);
 }
@@ -1504,6 +1548,10 @@ export function PreviewImportFileWithOptions(arg1, arg2) {
 
 export function PreviewReproductionBundle(arg1) {
   return window['go']['app']['App']['PreviewReproductionBundle'](arg1);
+}
+
+export function ProbeDownloadSourceLatencies(arg1) {
+  return window['go']['app']['App']['ProbeDownloadSourceLatencies'](arg1);
 }
 
 export function ReadAppLogTail(arg1, arg2) {
@@ -1754,6 +1802,10 @@ export function RollbackImportJob(arg1) {
   return window['go']['app']['App']['RollbackImportJob'](arg1);
 }
 
+export function RunScriptWorkbench(arg1) {
+  return window['go']['app']['App']['RunScriptWorkbench'](arg1);
+}
+
 export function SaveCloudBackupConfig(arg1) {
   return window['go']['app']['App']['SaveCloudBackupConfig'](arg1);
 }
@@ -1780,6 +1832,14 @@ export function SaveQuery(arg1) {
 
 export function SaveSavedQueryGroup(arg1) {
   return window['go']['app']['App']['SaveSavedQueryGroup'](arg1);
+}
+
+export function SaveScriptLibraryFolder(arg1) {
+  return window['go']['app']['App']['SaveScriptLibraryFolder'](arg1);
+}
+
+export function SaveScriptLibraryScript(arg1) {
+  return window['go']['app']['App']['SaveScriptLibraryScript'](arg1);
 }
 
 export function SelectBackupDirectory(arg1) {
@@ -1848,6 +1908,10 @@ export function SelectSSHKnownHostsFile(arg1) {
 
 export function SelectSavedQueryDirectory(arg1) {
   return window['go']['app']['App']['SelectSavedQueryDirectory'](arg1);
+}
+
+export function SelectScriptInputFile(arg1) {
+  return window['go']['app']['App']['SelectScriptInputFile'](arg1);
 }
 
 export function SessionAgentAdd(arg1, arg2) {
@@ -1928,6 +1992,14 @@ export function SetLanguage(arg1) {
 
 export function SetMacNativeWindowControls(arg1) {
   return window['go']['app']['App']['SetMacNativeWindowControls'](arg1);
+}
+
+export function SetScriptLibraryFolderVisibility(arg1) {
+  return window['go']['app']['App']['SetScriptLibraryFolderVisibility'](arg1);
+}
+
+export function SetScriptLibraryScriptVisibility(arg1) {
+  return window['go']['app']['App']['SetScriptLibraryScriptVisibility'](arg1);
 }
 
 export function SetUpdateChannel(arg1) {

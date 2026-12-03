@@ -124,7 +124,7 @@ func ensureOptionalDriverAgentBinary(ctx context.Context, a *App, definition dri
 		if expandErr != nil {
 			return "", "", newLocalizedDriverBackendError("driver_manager.backend.error.download_failed", nil, expandErr)
 		}
-		preferredSource := DownloadSourceCst
+		preferredSource := DownloadSourceOnie
 		if a != nil {
 			preferredSource = a.preferredDownloadSource()
 		}

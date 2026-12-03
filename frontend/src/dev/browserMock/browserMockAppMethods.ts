@@ -23,7 +23,7 @@ export interface CreateBrowserMockAppMethodsInput {
     buildMockUpdateInfo: () => { hasUpdate: boolean; channel: "latest" | "dev"; currentVersion: string; latestVersion: string; releaseName: string; releasePublishedAt: string; releaseNotesUrl: string; releaseNotes: string; };
     mockUpdateChannelRef: { current: "latest" | "dev"; };
     mockGlobalProxyRef: { current: any; };
-    mockDownloadSourceRef: { current: "cst" | "bero" | "github"; };
+    mockDownloadSourceRef: { current: "onie" | "bero" | "github"; };
     saveMockGlobalProxy: (input: any) => any;
 }
 
@@ -441,12 +441,24 @@ export const createBrowserMockAppMethods = ({
         }) => ({ success: false, message: t('app.browser_mock.export_connection_package_unsupported') }),
         ExportData: async () => ({ success: false }),
         GetGlobalProxyConfig: async () => ({ success: true, data: cloneBrowserMockValue(mockGlobalProxyRef.current) }),
-        GetDownloadSourceConfig: async () => ({ source: mockDownloadSourceRef.current }),
+        GetDownloadSourceConfig: async () => ({ source: mockDownloadSourceRef.current, manual: false }),
         SaveDownloadSourceConfig: async (source: string) => {
             const normalized = String(source || '').trim().toLowerCase();
-            mockDownloadSourceRef.current = normalized === 'bero' || normalized === 'github' ? normalized : 'cst';
-            return { source: mockDownloadSourceRef.current };
+            mockDownloadSourceRef.current = normalized === 'bero' || normalized === 'github' ? normalized : 'onie';
+            return { source: mockDownloadSourceRef.current, manual: true };
         },
+        ProbeDownloadSourceLatencies: async () => ({
+            items: [
+                { source: 'onie', host: 'download.syngnat.top', port: 443, latencyMs: 42, reachable: true },
+                { source: 'bero', host: 'origin-download.syngnat.top', port: 8443, latencyMs: 168, reachable: true },
+                { source: 'github', host: 'github.com', port: 443, latencyMs: 95, reachable: true },
+            ],
+            fastestSource: 'onie',
+            activeSource: mockDownloadSourceRef.current,
+            autoSwitched: false,
+            manual: false,
+            checkedAt: new Date().toISOString(),
+        }),
         SetUpdateChannel: async (channel: string) => {
             mockUpdateChannelRef.current = String(channel || '').trim().toLowerCase() === 'dev' ? 'dev' : 'latest';
             return { success: true, data: { channel: mockUpdateChannelRef.current } };

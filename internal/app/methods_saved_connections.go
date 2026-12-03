@@ -167,6 +167,7 @@ func legacySavedConnectionInputs(items []connection.LegacySavedConnection) []con
 func (a *App) SaveGlobalProxy(input connection.SaveGlobalProxyInput) (connection.GlobalProxyView, error) {
 	view, err := a.saveGlobalProxy(input)
 	if err == nil {
+		a.invalidateDownloadSourceLatencyCache()
 		a.markCloudBackupDirty()
 	}
 	return view, err
