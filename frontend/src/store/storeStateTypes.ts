@@ -45,6 +45,7 @@ import type { RedisDbAliasMap } from "../utils/redisDbAlias";
 import type { SidebarTableMetadataField } from "../utils/sidebarTableMetadata";
 import type { SidebarObjectGroupKey } from "../utils/sidebarObjectVisibility";
 import type { ToolbarButtonColorOverrides } from "../utils/toolbarAppearance";
+import type { ToolbarCustomization } from "../utils/toolbarButtonConfig";
 import type {
   SidebarTableSortPreference,
   SidebarTreeOrders,
@@ -100,6 +101,8 @@ export interface AppearanceSettings
   tabAppearanceStyle: TabAppearanceStyle;
   tabCloseButtonPosition: TabCloseButtonPosition;
   toolbarButtonColorOverrides: ToolbarButtonColorOverrides;
+  topToolbarCustomization: ToolbarCustomization;
+  queryToolbarCustomization: ToolbarCustomization;
   sidebarSingleDatabaseExpansion: boolean;
   workbenchSidebarAutoCollapse: boolean;
   favoriteSettings: string[];

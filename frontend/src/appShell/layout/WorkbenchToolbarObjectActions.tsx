@@ -34,6 +34,7 @@ export type WorkbenchToolbarObjectActionItem =
       onClick: () => void;
       // 激活态（如开关类按钮）。
       active?: boolean;
+      order?: number;
     }
   | { type: 'divider'; key: string }
   | {
@@ -43,6 +44,7 @@ export type WorkbenchToolbarObjectActionItem =
       label: string;
       title?: string;
       children: WorkbenchToolbarObjectMenuChild[];
+      order?: number;
     };
 
 export interface WorkbenchToolbarObjectActionsProps {
@@ -99,6 +101,7 @@ const WorkbenchToolbarObjectActions: React.FC<WorkbenchToolbarObjectActionsProps
               title={item.title}
               aria-haspopup="menu"
               data-gonavi-workbench-object-action={item.key}
+              style={item.order !== undefined ? { order: item.order } : undefined}
               onClick={(event) => event.stopPropagation()}
             >
               {renderObjectActionContent(item.label, <DownOutlined />)}
@@ -116,6 +119,7 @@ const WorkbenchToolbarObjectActions: React.FC<WorkbenchToolbarObjectActionsProps
           disabled={item.disabled}
           data-gonavi-workbench-object-action={item.key}
           data-titlebar-toolbar-item-active={item.active ? 'true' : undefined}
+          style={item.order !== undefined ? { order: item.order } : undefined}
           onClick={item.onClick}
         >
           {renderObjectActionContent(item.label, item.icon)}

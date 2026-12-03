@@ -31,6 +31,8 @@ export interface TitleBarQuickAction {
   /** Disabled placeholder shown while a lazy menu is empty, loading or unavailable. */
   emptyMenuLabel?: string;
   menu?: TitleBarQuickAction[];
+  // Optional CSS flex order used when user custom ordering is active.
+  order?: number;
 }
 
 interface TitleBarQuickActionsProps {
@@ -121,6 +123,7 @@ const TitleBarQuickActions: React.FC<TitleBarQuickActionsProps> = ({ label, acti
             aria-label={action.label}
             data-titlebar-toolbar-item-active={action.active ? 'true' : undefined}
             aria-current={action.active ? 'true' : undefined}
+            style={action.order !== undefined ? { order: action.order } : undefined}
           >
             {renderToolbarContent(action)}
           </button>
@@ -138,6 +141,7 @@ const TitleBarQuickActions: React.FC<TitleBarQuickActionsProps> = ({ label, acti
           onClick={action.onClick}
           data-titlebar-toolbar-item-active={action.active ? 'true' : undefined}
           aria-current={action.active ? 'true' : undefined}
+          style={action.order !== undefined ? { order: action.order } : undefined}
         >
           {renderToolbarContent(action)}
         </button>

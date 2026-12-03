@@ -2,12 +2,23 @@ import { QuickPreferences } from '../settings/preferences/QuickPreferences';
 import React from 'react';
 
 import { useI18n } from '../../i18n/provider';
+import { useStore } from '../../store';
 import type { TitlebarActionsDisplay, TitlebarActionsPlacement } from '../../utils/titlebarActionsPlacement';
+import {
+  DEFAULT_TOOLBAR_CUSTOMIZATION,
+  TOP_TOOLBAR_ITEMS,
+  hasCustomToolbarOrder,
+  isToolbarItemVisible,
+  resolveOrderedToolbarIds,
+  resolveTopToolbarItemCssOrder,
+} from '../../utils/toolbarButtonConfig';
 import TitleBarPrimaryActions from '../TitleBarPrimaryActions';
 import TitleBarToolBar from './TitleBarToolBar';
 import TitleBarToolBarAiAction from './TitleBarToolBarAiAction';
 
 import './titleBarActionRow.css';
+
+const TOP_TOOLBAR_BASE_IDS = TOP_TOOLBAR_ITEMS.map((item) => item.id);
 
 // Sidebar 通过 portal 注入「数据工作流 / SQL 工具 / 用户管理」的插槽 id。
 export const TITLEBAR_QUICK_ACTIONS_SLOT_ID = 'gonavi-titlebar-quick-actions';
@@ -54,6 +65,17 @@ export default function TitleBarActionRow({
   objectActions,
 }: TitleBarActionRowProps) {
   const { t } = useI18n();
+  const customization = useStore((state) => state.appearance?.topToolbarCustomization) ?? DEFAULT_TOOLBAR_CUSTOMIZATION;
+  const customOrdered = hasCustomToolbarOrder(customization);
+  const aiVisible = isToolbarItemVisible('ai', customization);
+  const aiOrderStyle = customOrdered
+    ? {
+        order: resolveTopToolbarItemCssOrder(
+          'ai',
+          resolveOrderedToolbarIds([...TOP_TOOLBAR_BASE_IDS, ...customization.order], customization),
+        ),
+      }
+    : undefined;
   const inline = placement === 'titlebar';
   const shortLabels = inline ? {
     newConnection: t('app.titlebar.short_label.new_connection'),
@@ -75,12 +97,15 @@ export default function TitleBarActionRow({
       />
       {!inline && objectActions}
       <div id={TITLEBAR_QUICK_ACTIONS_SLOT_ID} className="gonavi-titlebar-quick-actions-slot" />
-      <TitleBarToolBarAiAction
-        label={t('app.titlebar.toolbar.ai')}
-        title={t('app.sidebar.ai_assistant')}
-        active={aiActive}
-        onClick={onToggleAI}
-      />
+      {aiVisible && (
+        <TitleBarToolBarAiAction
+          label={t('app.titlebar.toolbar.ai')}
+          title={t('app.sidebar.ai_assistant')}
+          active={aiActive}
+          style={aiOrderStyle}
+          onClick={onToggleAI}
+        />
+      )}
       <div id={TITLEBAR_AFTER_AI_ACTIONS_SLOT_ID} className="gonavi-titlebar-quick-actions-slot" />
       {trailingSlot}
     </>
@@ -92,6 +117,7 @@ export default function TitleBarActionRow({
         className="gonavi-titlebar-inline-actions"
         data-titlebar-actions-placement="titlebar"
         data-titlebar-actions-display={display}
+        data-toolbar-custom-order={customOrdered ? 'true' : undefined}
         role="group"
         aria-label={t('app.titlebar.toolbar.aria')}
       >

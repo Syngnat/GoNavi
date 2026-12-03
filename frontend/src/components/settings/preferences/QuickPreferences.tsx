@@ -16,6 +16,11 @@ export function QuickPreferencePanel({ area, onNavigate }: { area: QuickPreferen
     <h3>{t(preferenceTitleKey(pages[area]))}</h3>
     <PreferenceControls compact controls={controls[area]} />
     {area === 'toolbar' && <TitlebarActionsPlacementSettings />}
+    {area === 'toolbar' && (
+      <Button type="link" onClick={() => { onNavigate?.(); openPreferencePage('layout-settings'); }}>
+        {t('settings.toolbar_customization.action.customize')}
+      </Button>
+    )}
     <Button type="link" onClick={() => { onNavigate?.(); openPreferencePage(pages[area]); }}>{t('settings.quick.all')}</Button>
   </div>;
 }

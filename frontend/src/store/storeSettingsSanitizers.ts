@@ -38,6 +38,7 @@ import {
 } from "../utils/sidebarTableMetadata";
 import { sanitizeSidebarHiddenObjectGroups } from "../utils/sidebarObjectVisibility";
 import { sanitizeToolbarButtonColorOverrides } from "../utils/toolbarAppearance";
+import { sanitizeQueryToolbarCustomization, sanitizeTopToolbarCustomization } from "../utils/toolbarButtonConfig";
 import { normalizeTableAliasPrefix } from "../utils/tableAliasPrefix";
 import type { SidebarTableSortPreference } from "../utils/sidebarTreeOrder";
 import {
@@ -563,6 +564,8 @@ export const sanitizeAppearance = (
     toolbarButtonColorOverrides: sanitizeToolbarButtonColorOverrides(
       appearance.toolbarButtonColorOverrides,
     ),
+    topToolbarCustomization: sanitizeTopToolbarCustomization(appearance.topToolbarCustomization),
+    queryToolbarCustomization: sanitizeQueryToolbarCustomization(appearance.queryToolbarCustomization),
     workbenchSidebarAutoCollapse: appearance.workbenchSidebarAutoCollapse === true,
     favoriteSettings: sanitizeFavoriteSettings(appearance.favoriteSettings),
     sidebarSingleDatabaseExpansion:

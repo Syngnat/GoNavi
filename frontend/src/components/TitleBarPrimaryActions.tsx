@@ -5,6 +5,14 @@ import {
   type ShortcutOptions,
   type ShortcutPlatform,
 } from '../utils/shortcuts';
+import {
+  DEFAULT_TOOLBAR_CUSTOMIZATION,
+  TOP_TOOLBAR_ITEMS,
+  hasCustomToolbarOrder,
+  isToolbarItemVisible,
+  resolveOrderedToolbarIds,
+  resolveTopToolbarItemCssOrder,
+} from '../utils/toolbarButtonConfig';
 import { useStore } from '../store';
 import {
   TitlebarDatabaseIcon,
@@ -14,6 +22,8 @@ import {
   TitlebarPlugIcon,
   TitlebarPlugLineIcon,
 } from './titlebar/gonaviTitlebarIcons';
+
+const TOP_TOOLBAR_BASE_IDS = TOP_TOOLBAR_ITEMS.map((item) => item.id);
 
 type TitleBarPrimaryShortcutAction = 'newQueryTab' | 'newConnection';
 
@@ -83,43 +93,92 @@ const TitleBarPrimaryActions: React.FC<TitleBarPrimaryActionsProps> = ({
   shortLabels,
 }) => {
   // Navicat 布局用线稿图标；classic 保持原实心图标。
-  const configuredLayout = useStore(state => state.appearance.uiLayoutMode);
+  const configuredLayout = useStore(state => state.appearance?.uiLayoutMode);
+  const customization = useStore(state => state.appearance?.topToolbarCustomization) ?? DEFAULT_TOOLBAR_CUSTOMIZATION;
   const navicatLayout = (layoutMode ?? configuredLayout) === 'navicat';
   const PlugIcon = navicatLayout ? TitlebarPlugLineIcon : TitlebarPlugIcon;
   const QueryIcon = navicatLayout ? TitlebarGridLineIcon : TitlebarGridIcon;
   const GroupIcon = navicatLayout ? TitlebarDatabaseLineIcon : TitlebarDatabaseIcon;
+
+  const customOrdered = hasCustomToolbarOrder(customization);
+  const resolvedOrder = customOrdered
+    ? resolveOrderedToolbarIds([...TOP_TOOLBAR_BASE_IDS, ...customization.order], customization)
+    : [];
+
+  const definitions: Array<{
+    id: 'create-connection' | 'connection-groups' | 'new-query';
+    label: string;
+    title: string;
+    shortLabel?: string;
+    icon: React.ReactNode;
+    dataAttr: Record<string, string>;
+    onClick: () => void;
+  }> = [
+    {
+      id: 'create-connection',
+      label: newConnectionLabel,
+      title: getActionTitle(newConnectionLabel, newConnectionShortcut),
+      shortLabel: shortLabels?.newConnection,
+      icon: <PlugIcon size="100%" />,
+      dataAttr: { 'data-gonavi-create-connection-action': 'true' },
+      onClick: onNewConnection,
+    },
+    ...(connectionGroupLabel && onConnectionGroupManagement
+      ? [{
+          id: 'connection-groups' as const,
+          label: connectionGroupLabel,
+          title: connectionGroupLabel,
+          shortLabel: shortLabels?.connectionGroup,
+          icon: <GroupIcon size="100%" />,
+          dataAttr: { 'data-gonavi-connection-group-management-action': 'true' },
+          onClick: onConnectionGroupManagement,
+        }]
+      : []),
+    {
+      id: 'new-query',
+      label: newQueryLabel,
+      title: getActionTitle(newQueryLabel, newQueryShortcut),
+      shortLabel: shortLabels?.newQuery,
+      icon: <QueryIcon size="100%" />,
+      dataAttr: { 'data-gonavi-new-query-action': 'true' },
+      onClick: onNewQuery,
+    },
+  ];
+
+  const visibleItems = definitions.filter((item) => isToolbarItemVisible(item.id, customization));
+  if (visibleItems.length === 0) {
+    return null;
+  }
+
+  const orderedItems = customOrdered
+    ? [...visibleItems].sort(
+        (left, right) => resolveTopToolbarItemCssOrder(left.id, resolvedOrder) - resolveTopToolbarItemCssOrder(right.id, resolvedOrder),
+      )
+    : visibleItems;
+
   return (
-  <div
-    className="gonavi-titlebar-primary-actions"
-    data-titlebar-primary-actions="true"
-    data-no-titlebar-toggle="true"
-    onDoubleClick={(event) => event.stopPropagation()}
-  >
-    {/* Connection precedes query, matching the application toolbar. */}
-    <button
-      type="button"
-      className="gonavi-titlebar-primary-action"
-      aria-label={newConnectionLabel}
-      title={getActionTitle(newConnectionLabel, newConnectionShortcut)}
-      data-gonavi-create-connection-action="true"
-      onClick={onNewConnection}
+    <div
+      className="gonavi-titlebar-primary-actions"
+      data-titlebar-primary-actions="true"
+      data-no-titlebar-toggle="true"
+      onDoubleClick={(event) => event.stopPropagation()}
     >
-      {renderToolbarActionContent(newConnectionLabel, <PlugIcon size="100%" />, shortLabels?.newConnection)}
-    </button>
-    {connectionGroupLabel && onConnectionGroupManagement && <button type="button" className="gonavi-titlebar-primary-action" aria-label={connectionGroupLabel} title={connectionGroupLabel} data-gonavi-connection-group-management-action="true" onClick={onConnectionGroupManagement}>
-      {renderToolbarActionContent(connectionGroupLabel, <GroupIcon size="100%" />, shortLabels?.connectionGroup)}
-    </button>}
-    <button
-      type="button"
-      className="gonavi-titlebar-primary-action"
-      aria-label={newQueryLabel}
-      title={getActionTitle(newQueryLabel, newQueryShortcut)}
-      data-gonavi-new-query-action="true"
-      onClick={onNewQuery}
-    >
-      {renderToolbarActionContent(newQueryLabel, <QueryIcon size="100%" />, shortLabels?.newQuery)}
-    </button>
-  </div>
+      {/* Connection precedes query by default, matching the application toolbar. */}
+      {orderedItems.map((item) => (
+        <button
+          key={item.id}
+          type="button"
+          className="gonavi-titlebar-primary-action"
+          aria-label={item.label}
+          title={item.title}
+          style={customOrdered ? { order: resolveTopToolbarItemCssOrder(item.id, resolvedOrder) } : undefined}
+          {...item.dataAttr}
+          onClick={item.onClick}
+        >
+          {renderToolbarActionContent(item.label, item.icon, item.shortLabel)}
+        </button>
+      ))}
+    </div>
   );
 };
 

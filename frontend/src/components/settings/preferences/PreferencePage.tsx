@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { useOptionalI18n } from '../../../i18n/provider';
 import { t as defaultTranslate } from '../../../i18n';
 import { SidebarSearchModeSettings } from '../SidebarLayoutSettings';
+import TopToolbarCustomizationSection from '../TopToolbarCustomizationSection';
 import { ActionPlacementPreferencePreview } from './ActionPlacementPreferencePreview';
 import { TitlebarPreferencePreviews } from './TitlebarPreferencePreviews';
 import { PreferenceControls } from './PreferenceControls';
@@ -22,6 +23,7 @@ export function PreferencePage({ page, renderTheme, metadata, objects }: Props) 
     {page === 'layout-settings' && <>
       <PreferenceControls controls={['layout']} />
       <TitlebarPreferencePreviews />
+      <TopToolbarCustomizationSection />
       <ActionPlacementPreferencePreview area="sidebar" />
     </>}
     {page === 'sidebar-settings' && <>
