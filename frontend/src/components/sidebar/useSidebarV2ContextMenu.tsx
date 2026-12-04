@@ -631,6 +631,7 @@ export const useSidebarV2ContextMenu = ({
       const onPointerDown = (event: MouseEvent) => {
           const target = event.target instanceof Node ? event.target : null;
           if (target && contextMenuPortalRef.current?.contains(target)) return;
+          if ((target as Element | null)?.closest?.('[data-v2-profile-submenu="true"]')) return;
           setContextMenu(null);
       };
       const onKeyDown = (event: KeyboardEvent) => {

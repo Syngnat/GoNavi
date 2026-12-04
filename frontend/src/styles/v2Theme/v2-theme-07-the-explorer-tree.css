@@ -430,9 +430,12 @@ body[data-ui-version="v2"] .gn-v2-tree-title.is-connection .gn-v2-tree-connectio
 }
 
 body[data-ui-version="v2"] .gn-v2-tree-connection-profile-badge {
-  flex: 0 1 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: 0 0 auto;
   min-width: 0;
-  max-width: 104px;
+  max-width: 118px;
   padding: 1px 6px;
   border-radius: 999px;
   border: 1px solid var(--gn-accent-border, rgba(59, 130, 246, 0.35));
@@ -441,6 +444,16 @@ body[data-ui-version="v2"] .gn-v2-tree-connection-profile-badge {
   font-size: 11px;
   font-weight: 500;
   line-height: 1.35;
+}
+
+body[data-ui-version="v2"] .gn-v2-tree-connection-profile-badge-icon {
+  flex: 0 0 auto;
+  font-size: 10px;
+  opacity: 0.9;
+}
+
+body[data-ui-version="v2"] .gn-v2-tree-connection-profile-badge-text {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

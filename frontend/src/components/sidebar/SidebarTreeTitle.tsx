@@ -1,5 +1,5 @@
 import React from 'react';
-import { StarFilled } from '@ant-design/icons';
+import { StarFilled, TagOutlined } from '@ant-design/icons';
 import { t } from '../../i18n';
 import {
   type SidebarTableMetadataField,
@@ -206,7 +206,8 @@ export const renderSidebarV2TreeTitle = ({
               data-sidebar-connection-profile-badge="true"
               title={t('connection.profile.badge.tooltip', { name: activeProfileBadge })}
             >
-              {activeProfileBadge}
+              <TagOutlined className="gn-v2-tree-connection-profile-badge-icon" aria-hidden="true" />
+              <span className="gn-v2-tree-connection-profile-badge-text">{activeProfileBadge}</span>
             </span>
           ) : null}
         </span>

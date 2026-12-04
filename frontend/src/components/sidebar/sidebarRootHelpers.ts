@@ -71,6 +71,7 @@ export const buildConnectionRootRedisMonitorTabTitle = (redisDbLabel = 'db0') =>
 export const buildConnectionReloadSignature = (conn?: SavedConnection | null): string => {
   if (!conn) return '';
   return JSON.stringify({
+    activeProfileId: conn.activeProfileId || '',
     config: conn.config || {},
     includeDatabases: conn.includeDatabases || [],
     includeDatabasePatterns: conn.includeDatabasePatterns || [],

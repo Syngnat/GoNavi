@@ -34,6 +34,7 @@ vi.mock('@ant-design/icons', async () => {
     'PlayCircleOutlined',
     'PushpinOutlined',
     'ReloadOutlined',
+    'RightOutlined',
     'SaveOutlined',
     'SendOutlined',
     'SettingOutlined',
@@ -68,28 +69,27 @@ const findButtonWithText = (root: ReactTestInstance, text: string): ReactTestIns
     return content.length > 0;
   })[0];
 
-describe('V2ConnectionContextMenuView connection profiles', () => {
-  it('renders active profile meta and quick switch items alongside manage action', () => {
+describe('V2ConnectionContextMenuView connection profiles hover submenu', () => {
+  it('renders switch trigger with active profile pill instead of flattening profile list inline', () => {
     const markup = renderToStaticMarkup(
       <V2ConnectionContextMenuView
         connectionName="Conn A"
         driverLabel="mysql"
         activeProfileName="A_user1"
         profiles={[
-          { id: '', name: '默认配置', selected: false, isDefault: true },
+          { id: '', name: 'DefaultProfileLabel', selected: false, isDefault: true },
           { id: 'prof-1', name: 'A_user1', selected: true },
           { id: 'prof-2', name: 'A_user2', selected: false },
         ]}
       />,
     );
 
-    expect(markup).toContain(t('connection.profile.menu.section'));
-    expect(markup).toContain(t('connection.profile.menu.manage'));
+    expect(markup).toContain(t('connection.profile.menu.switch'));
     expect(markup).toContain('A_user1');
-    expect(markup).toContain('A_user2');
+    expect(markup).not.toContain('data-v2-profile-submenu="true"');
   });
 
-  it('triggers switch-profile:<id> and manage-profiles callbacks on click', () => {
+  it('opens flyout submenu on hover and triggers switch-profile:<id> or manage-profiles on click', () => {
     const onAction = vi.fn<(action: V2ConnectionContextMenuActionKey) => void>();
     let renderer: ReactTestRenderer;
     act(() => {
@@ -108,27 +108,50 @@ describe('V2ConnectionContextMenuView connection profiles', () => {
       );
     });
 
-    const switchDefaultBtn = findButtonWithText(renderer!.root, 'DefaultProfileLabel');
-    const switchSubBtn = findButtonWithText(renderer!.root, 'A_user2');
-    const manageBtn = findButtonWithText(renderer!.root, t('connection.profile.menu.manage'));
+    const trigger = renderer!.root.find((node) => node.props['data-v2-profile-submenu-trigger'] === 'true');
+    expect(renderer!.root.findAll((node) => node.props['data-v2-profile-submenu'] === 'true')).toHaveLength(0);
+
+    act(() => {
+      trigger.props.onMouseEnter();
+    });
+
+    const submenu = renderer!.root.find((node) => node.props['data-v2-profile-submenu'] === 'true');
+    const switchDefaultBtn = findButtonWithText(submenu, 'DefaultProfileLabel');
+    const switchSubBtn = findButtonWithText(submenu, 'A_user2');
+    const manageInSubmenuBtn = findButtonWithText(submenu, t('connection.profile.menu.manage'));
 
     expect(switchDefaultBtn).toBeDefined();
     expect(switchSubBtn).toBeDefined();
-    expect(manageBtn).toBeDefined();
+    expect(manageInSubmenuBtn).toBeDefined();
 
     const mockEvent = { preventDefault: vi.fn(), stopPropagation: vi.fn() };
     act(() => {
       switchDefaultBtn!.props.onClick(mockEvent);
       switchSubBtn!.props.onClick(mockEvent);
-      manageBtn!.props.onClick(mockEvent);
+      manageInSubmenuBtn!.props.onClick(mockEvent);
+      trigger.props.onClick(mockEvent);
     });
 
     expect(onAction).toHaveBeenNthCalledWith(1, `switch-profile:${DEFAULT_CONNECTION_PROFILE_ID}`);
     expect(onAction).toHaveBeenNthCalledWith(2, 'switch-profile:prof-2');
     expect(onAction).toHaveBeenNthCalledWith(3, 'manage-profiles');
+    expect(onAction).toHaveBeenNthCalledWith(4, 'manage-profiles');
 
     act(() => {
       renderer!.unmount();
     });
+  });
+
+  it('renders direct manage-profiles item without submenu when connection has no sub-profiles', () => {
+    const markup = renderToStaticMarkup(
+      <V2ConnectionContextMenuView
+        connectionName="Conn B"
+        driverLabel="mysql"
+        profiles={[]}
+      />,
+    );
+
+    expect(markup).toContain(t('connection.profile.menu.manage'));
+    expect(markup).not.toContain('data-v2-profile-submenu-trigger="true"');
   });
 });

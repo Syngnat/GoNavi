@@ -33,7 +33,7 @@ describe('SidebarTreeTitle active connection profile badge', () => {
     expect(markup).not.toContain('data-sidebar-connection-profile-badge="true"');
   });
 
-  it('renders profile pill badge right after connection name when switched to sub-profile', () => {
+  it('renders tag icon and profile pill badge right after connection name when switched to sub-profile', () => {
     const markup = renderToStaticMarkup(
       renderSidebarV2TreeTitle({
         ...baseOptions,
@@ -54,7 +54,8 @@ describe('SidebarTreeTitle active connection profile badge', () => {
     );
 
     expect(markup).toContain('data-sidebar-connection-profile-badge="true"');
-    expect(markup).toContain('>A_user1</span>');
+    expect(markup).toContain('gn-v2-tree-connection-profile-badge-icon');
+    expect(markup).toContain('<span class="gn-v2-tree-connection-profile-badge-text">A_user1</span>');
     expect(markup).toContain(t('connection.profile.badge.tooltip', { name: 'A_user1' }));
     const labelIndex = markup.indexOf('>Conn A</span>');
     const badgeIndex = markup.indexOf('data-sidebar-connection-profile-badge="true"');
