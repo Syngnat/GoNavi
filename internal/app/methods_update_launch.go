@@ -152,7 +152,6 @@ LOG_FILE="%s"
 TMP_APP="${TARGET_APP}.new"
 BACKUP_APP="${TARGET_APP}.backup"
 EXTRACT_DIR="${STAGED}/_extract"
-RESTART_PARENT_ARG="--gonavi-restart-parent-pid=${PID}"
 APP_SRC=""
 APP_BIN_REL=""
 DETACH_NEEDED=0
@@ -263,9 +262,20 @@ on run argv
     "rm -rf " & quoted form of tmpPath & " " & quoted form of bakPath & "; " & ¬
     "/usr/bin/ditto " & quoted form of srcPath & " " & quoted form of tmpPath & "; " & ¬
     "if [ ! -x " & quoted form of (tmpPath & "/" & binRel) & " ]; then echo 'tmp app binary missing' >> " & quoted form of logPath & "; exit 1; fi; " & ¬
-    "if [ -d " & quoted form of dstPath & " ]; then mv " & quoted form of dstPath & " " & quoted form of bakPath & "; fi; " & ¬
-    "mv " & quoted form of tmpPath & " " & quoted form of dstPath & "; " & ¬
-    "rm -rf " & quoted form of bakPath
+    "if [ -d " & quoted form of (dstPath & "/Contents") & " ] && [ -d " & quoted form of (tmpPath & "/Contents") & " ]; then " & ¬
+      "mkdir -p " & quoted form of bakPath & "; " & ¬
+      "mv " & quoted form of (dstPath & "/Contents") & " " & quoted form of (bakPath & "/Contents") & "; " & ¬
+      "if ! mv " & quoted form of (tmpPath & "/Contents") & " " & quoted form of (dstPath & "/Contents") & "; then " & ¬
+        "mv " & quoted form of (bakPath & "/Contents") & " " & quoted form of (dstPath & "/Contents") & " || true; " & ¬
+        "exit 1; " & ¬
+      "fi; " & ¬
+      "/usr/bin/touch " & quoted form of dstPath & " || true; " & ¬
+      "rm -rf " & quoted form of tmpPath & " " & quoted form of bakPath & "; " & ¬
+    "else " & ¬
+      "if [ -d " & quoted form of dstPath & " ]; then mv " & quoted form of dstPath & " " & quoted form of bakPath & "; fi; " & ¬
+      "mv " & quoted form of tmpPath & " " & quoted form of dstPath & "; " & ¬
+      "rm -rf " & quoted form of bakPath & "; " & ¬
+    "fi"
   do shell script cmd with administrator privileges
 end run
 APPLESCRIPT
@@ -278,9 +288,29 @@ replace_app_direct() {
     log "tmp app binary missing: $TMP_APP/$APP_BIN_REL"
     return 1
   fi
-  # 把旧包挪走这一步必须判失败：挪不动时（App Management / uchg / 权限）若继续往下走，
-  # 下面的 mv 会把新包塞进旧包内部，而旧包的可执行文件仍在原位，
-  # 后面的存在性校验照样通过 —— 结果就是「更新成功但版本没变」。
+  # 优先保留外层 .app 目录本身（仅原地替换 Contents/），确保 macOS Dock
+  # 固定图标的 inode 书签不断裂；旧包挪不动时必须中止，避免新包被嵌套进旧包内部。
+  if [ -d "$TARGET_APP/Contents" ] && [ -d "$TMP_APP/Contents" ]; then
+    if ! /bin/mkdir -p "$BACKUP_APP" >>"$LOG_FILE" 2>&1; then
+      log "create backup dir failed: $BACKUP_APP"
+      return 1
+    fi
+    if ! /bin/mv "$TARGET_APP/Contents" "$BACKUP_APP/Contents" >>"$LOG_FILE" 2>&1; then
+      log "move existing app contents aside failed: $TARGET_APP/Contents -> $BACKUP_APP/Contents"
+      /bin/rm -rf "$BACKUP_APP" >>"$LOG_FILE" 2>&1 || true
+      return 1
+    fi
+    if ! /bin/mv "$TMP_APP/Contents" "$TARGET_APP/Contents" >>"$LOG_FILE" 2>&1; then
+      log "move new app contents failed, trying rollback"
+      if [ -d "$BACKUP_APP/Contents" ]; then
+        /bin/mv "$BACKUP_APP/Contents" "$TARGET_APP/Contents" >>"$LOG_FILE" 2>&1 || true
+      fi
+      return 1
+    fi
+    /usr/bin/touch "$TARGET_APP" >>"$LOG_FILE" 2>&1 || true
+    /bin/rm -rf "$TMP_APP" "$BACKUP_APP" >>"$LOG_FILE" 2>&1 || true
+    return 0
+  fi
   if [ -d "$TARGET_APP" ]; then
     if ! /bin/mv "$TARGET_APP" "$BACKUP_APP" >>"$LOG_FILE" 2>&1; then
       log "move existing app aside failed: $TARGET_APP -> $BACKUP_APP"
@@ -300,21 +330,89 @@ replace_app_direct() {
 }
 
 relaunch_app() {
-  # open -a 需要应用名，不能传完整路径；路径必须用 open -n "xxx.app"
-  if /usr/bin/open -n "$TARGET_APP" --args "$RESTART_PARENT_ARG" >>"$LOG_FILE" 2>&1; then
-    log "relaunch via open -n path ok; new process waits for old pid $PID"
+  # 通过 launchd 托管的轻量后置重启 helper 等待旧 PID 完全退出且 Dock 释放
+  # 固定图标槽位后，再用普通 open "$TARGET_APP"（不带 -n）唤醒原 Dock 位置。
+  local relaunch_dir
+  relaunch_dir=$(/usr/bin/mktemp -d /tmp/gonavi-relaunch.XXXXXX 2>/dev/null || /bin/mktemp -d /tmp/gonavi-relaunch.XXXXXX 2>/dev/null || true)
+  if [ -n "$relaunch_dir" ] && [ -d "$relaunch_dir" ]; then
+    local relaunch_script="$relaunch_dir/relaunch.sh"
+    local relaunch_plist="$relaunch_dir/relaunch.plist"
+    local relaunch_label="com.gonavi.relaunch.${PID}.$(date '+%%s')"
+    local q_target q_bin_rel q_dir q_label
+    q_target=$(printf '%%q' "$TARGET_APP")
+    q_bin_rel=$(printf '%%q' "$APP_BIN_REL")
+    q_dir=$(printf '%%q' "$relaunch_dir")
+    q_label=$(printf '%%q' "$relaunch_label")
+
+    cat > "$relaunch_script" <<EOF
+#!/bin/bash
+set -uo pipefail
+PID=${PID}
+TARGET_APP=${q_target}
+APP_BIN_REL=${q_bin_rel}
+RELAUNCH_DIR=${q_dir}
+RELAUNCH_LABEL=${q_label}
+WAIT_TICKS=0
+while /bin/kill -0 "\$PID" 2>/dev/null; do
+  WAIT_TICKS=\$((WAIT_TICKS + 1))
+  if [ "\$WAIT_TICKS" -ge 300 ]; then
+    break
+  fi
+  /bin/sleep 0.1
+done
+# 等待 Dock 处理完旧进程退出通知（kLSNotifyApplicationDeath），避免复用或重复图标。
+/bin/sleep 0.4
+LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+if [ -x "\$LSREGISTER" ]; then
+  "\$LSREGISTER" -f "\$TARGET_APP" >/dev/null 2>&1 || true
+fi
+if ! /usr/bin/open "\$TARGET_APP" >/dev/null 2>&1; then
+  APP_NAME=\$(basename "\$TARGET_APP" .app)
+  if [ -z "\$APP_NAME" ] || ! /usr/bin/open -a "\$APP_NAME" >/dev/null 2>&1; then
+    if [ -x "\$TARGET_APP/\$APP_BIN_REL" ]; then
+      nohup "\$TARGET_APP/\$APP_BIN_REL" >/dev/null 2>&1 </dev/null &
+    fi
+  fi
+fi
+/bin/rm -rf "\$RELAUNCH_DIR" >/dev/null 2>&1 || true
+if [ -n "\$RELAUNCH_LABEL" ] && [ -x /bin/launchctl ]; then
+  /bin/launchctl bootout "gui/\$(/usr/bin/id -u)/\$RELAUNCH_LABEL" >/dev/null 2>&1 || true
+fi
+exit 0
+EOF
+    /bin/chmod 700 "$relaunch_script" >>"$LOG_FILE" 2>&1 || true
+
+    cat > "$relaunch_plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key><string>${relaunch_label}</string>
+<key>ProgramArguments</key><array><string>/bin/bash</string><string>${relaunch_script}</string></array>
+<key>RunAtLoad</key><true/>
+<key>LaunchOnlyOnce</key><true/>
+<key>AbandonProcessGroup</key><true/>
+</dict></plist>
+PLIST
+    /bin/chmod 600 "$relaunch_plist" >>"$LOG_FILE" 2>&1 || true
+
+    if [ -x /bin/launchctl ] && /bin/launchctl bootstrap "gui/$(/usr/bin/id -u)" "$relaunch_plist" >>"$LOG_FILE" 2>&1; then
+      log "relaunch scheduled via launchctl label=$relaunch_label; waiting for old pid $PID to exit"
+      return 0
+    fi
+    nohup /bin/bash "$relaunch_script" >/dev/null 2>&1 </dev/null &
+    log "launchctl bootstrap unavailable; relaunch scheduled via detached helper pid=$! waiting for old pid $PID"
+    return 0
+  fi
+
+  # 临时目录创建失败时的最后兜底：直接通过 open 拉起 .app。
+  if /usr/bin/open "$TARGET_APP" >>"$LOG_FILE" 2>&1; then
+    log "relaunch fallback via open path ok"
     return 0
   fi
   local app_name
   app_name=$(basename "$TARGET_APP" .app)
-  if [ -n "$app_name" ] && /usr/bin/open -n -a "$app_name" --args "$RESTART_PARENT_ARG" >>"$LOG_FILE" 2>&1; then
-    log "relaunch via open -n -a name ok: $app_name; new process waits for old pid $PID"
-    return 0
-  fi
-  log "open failed, trying binary launch: $TARGET_APP/$APP_BIN_REL"
-  if [ -x "$TARGET_APP/$APP_BIN_REL" ]; then
-    nohup "$TARGET_APP/$APP_BIN_REL" "$RESTART_PARENT_ARG" >/dev/null 2>&1 &
-    log "relaunch via binary pid=$!"
+  if [ -n "$app_name" ] && /usr/bin/open -a "$app_name" >>"$LOG_FILE" 2>&1; then
+    log "relaunch fallback via open -a name ok: $app_name"
     return 0
   fi
   log "relaunch failed: no launch method succeeded"
