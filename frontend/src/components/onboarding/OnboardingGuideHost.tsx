@@ -6,7 +6,6 @@ import { useStore } from '../../store';
 import type { OverlayWorkbenchTheme } from '../../utils/overlayWorkbenchTheme';
 import {
   OPEN_ONBOARDING_GUIDE_EVENT,
-  type OnboardingGuideActionKind,
   type OpenOnboardingGuideDetail,
 } from '../../utils/onboardingGuideCatalog';
 import {
@@ -15,7 +14,6 @@ import {
   resolveAutoOnboardingSession,
   resolveManualOnboardingSession,
 } from '../../utils/onboardingGuideState';
-import { openPreferencePage } from '../settings/preferences/preferencePages';
 import OnboardingGuideOverlay from './OnboardingGuideOverlay';
 
 export interface OnboardingGuideHostProps {
@@ -141,41 +139,6 @@ export const OnboardingGuideHost: React.FC<OnboardingGuideHostProps> = ({
     setSession(null);
   }, [persistActiveSession, session]);
 
-  const handleAction = useCallback(
-    (action: OnboardingGuideActionKind) => {
-      persistActiveSession(session);
-      setSession(null);
-
-      switch (action) {
-        case 'open-layout-settings':
-          openPreferencePage('layout-settings');
-          break;
-        case 'open-editor-settings':
-          openPreferencePage('editor-settings');
-          break;
-        case 'create-query-tab':
-          window.dispatchEvent(new CustomEvent('gonavi:create-query-tab'));
-          break;
-        case 'open-connection-groups':
-          window.dispatchEvent(
-            new CustomEvent('gonavi:open-connection-tag-form', { detail: {} }),
-          );
-          break;
-        case 'open-ai-panel': {
-          const state = useStore.getState();
-          if (!state.aiPanelVisible) {
-            state.setAIPanelVisible(true);
-          }
-          break;
-        }
-        case 'open-shortcut-settings':
-          window.dispatchEvent(new CustomEvent('gonavi:open-shortcut-settings'));
-          break;
-      }
-    },
-    [persistActiveSession, session],
-  );
-
   return (
     <OnboardingGuideOverlay
       open={Boolean(session)}
@@ -189,7 +152,6 @@ export const OnboardingGuideHost: React.FC<OnboardingGuideHostProps> = ({
       onStepChange={setCurrentIndex}
       onSkip={handleSkip}
       onComplete={handleComplete}
-      onAction={handleAction}
     />
   );
 };

@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { t } from '../../i18n';
+import { useStore } from '../../store';
 import { ONBOARDING_GUIDE_STEPS } from '../../utils/onboardingGuideCatalog';
 import { buildOverlayWorkbenchTheme } from '../../utils/overlayWorkbenchTheme';
 import OnboardingGuideOverlay from './OnboardingGuideOverlay';
@@ -25,8 +26,8 @@ vi.mock('@ant-design/icons', async () => {
   const Icon = (props: Record<string, unknown>) => ReactModule.createElement('i', props);
   return {
     AppstoreOutlined: Icon,
-    ArrowRightOutlined: Icon,
     CheckCircleFilled: Icon,
+    CheckOutlined: Icon,
     CheckSquareFilled: Icon,
     CloseOutlined: Icon,
     CloudSyncOutlined: Icon,
@@ -43,6 +44,9 @@ vi.mock('@ant-design/icons', async () => {
 });
 
 const overlayTheme = buildOverlayWorkbenchTheme(false);
+const initialTopCustomization = structuredClone(
+  useStore.getState().appearance.topToolbarCustomization,
+);
 
 const findButtonContainingText = (
   root: ReactTestInstance,
@@ -57,11 +61,22 @@ const findButtonContainingText = (
   })[0];
 
 describe('OnboardingGuideOverlay', () => {
-  it('renders centered visual card when no target element exists and handles step navigation and skip', () => {
+  beforeEach(() => {
+    useStore.getState().setAppearance({
+      topToolbarCustomization: structuredClone(initialTopCustomization),
+    });
+  });
+
+  afterEach(() => {
+    useStore.getState().setAppearance({
+      topToolbarCustomization: structuredClone(initialTopCustomization),
+    });
+  });
+
+  it('renders inline grouped toggle controls without interrupting the onboarding flow', () => {
     const onStepChange = vi.fn();
     const onSkip = vi.fn();
     const onComplete = vi.fn();
-    const onAction = vi.fn();
 
     let renderer: ReactTestRenderer;
     act(() => {
@@ -76,7 +91,6 @@ describe('OnboardingGuideOverlay', () => {
           onStepChange={onStepChange}
           onSkip={onSkip}
           onComplete={onComplete}
-          onAction={onAction}
         />,
       );
     });
@@ -85,27 +99,34 @@ describe('OnboardingGuideOverlay', () => {
     expect(dialog.props['data-onboarding-step']).toBe('top-toolbar-customization');
     expect(dialog.props['data-onboarding-mode']).toBe('centered');
 
-    const visual = renderer!.root.find((n) => n.props['data-visual'] === 'top-toolbar');
-    expect(visual).toBeDefined();
+    const controls = renderer!.root.find(
+      (n) => n.props['data-onboarding-controls'] === 'top-toolbar',
+    );
+    expect(controls).toBeDefined();
 
-    const customizeBtn = findButtonContainingText(
-      renderer!.root,
-      t('onboarding.guide.action.customize_top_toolbar'),
+    const aiToggle = renderer!.root.find(
+      (n) => n.type === 'button' && n.props['data-onboarding-toggle'] === 'top-toolbar:ai',
     );
     const nextBtn = findButtonContainingText(renderer!.root, t('onboarding.guide.action.next'));
     const skipBtn = findButtonContainingText(renderer!.root, t('onboarding.guide.action.skip'));
 
-    expect(customizeBtn).toBeDefined();
+    expect(aiToggle).toBeDefined();
     expect(nextBtn).toBeDefined();
     expect(skipBtn).toBeDefined();
 
     act(() => {
-      customizeBtn!.props.onClick();
+      aiToggle.props.onClick();
+    });
+
+    expect(useStore.getState().appearance.topToolbarCustomization.hidden).toContain('ai');
+    expect(onSkip).not.toHaveBeenCalled();
+    expect(onComplete).not.toHaveBeenCalled();
+
+    act(() => {
       nextBtn!.props.onClick();
       skipBtn!.props.onClick();
     });
 
-    expect(onAction).toHaveBeenCalledWith('open-layout-settings');
     expect(onStepChange).toHaveBeenCalledWith(2);
     expect(onSkip).toHaveBeenCalledTimes(1);
 
@@ -132,7 +153,6 @@ describe('OnboardingGuideOverlay', () => {
           onStepChange={onStepChange}
           onSkip={onSkip}
           onComplete={onComplete}
-          onAction={vi.fn()}
         />,
       );
     });

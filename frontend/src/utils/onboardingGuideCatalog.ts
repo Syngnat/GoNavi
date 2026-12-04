@@ -13,21 +13,16 @@ export type OnboardingGuideVisualKind =
   | 'plugins-appearance'
   | 'shortcuts-replay';
 
-export type OnboardingGuideActionKind =
-  | 'open-layout-settings'
-  | 'open-editor-settings'
-  | 'create-query-tab'
-  | 'open-connection-groups'
-  | 'open-ai-panel'
-  | 'open-shortcut-settings';
+export type OnboardingGuideControlPreset =
+  | 'top-toolbar'
+  | 'query-toolbar'
+  | 'sidebar-tree'
+  | 'sidebar-search'
+  | 'ai-assistant'
+  | 'data-workflows'
+  | 'appearance-layout';
 
 export type OnboardingGuidePlacement = 'bottom' | 'top' | 'right' | 'left';
-
-export interface OnboardingGuideStepAction {
-  kind: OnboardingGuideActionKind;
-  labelKey: string;
-  primary?: boolean;
-}
 
 export interface OnboardingGuideStepDef {
   id: string;
@@ -39,7 +34,7 @@ export interface OnboardingGuideStepDef {
   visual: OnboardingGuideVisualKind;
   targetSelectors?: readonly string[];
   preferredPlacement?: OnboardingGuidePlacement;
-  actions?: readonly OnboardingGuideStepAction[];
+  controlPreset?: OnboardingGuideControlPreset;
 }
 
 export const OPEN_ONBOARDING_GUIDE_EVENT = 'gonavi:open-onboarding-guide';
@@ -93,12 +88,7 @@ export const ONBOARDING_GUIDE_STEPS: readonly OnboardingGuideStepDef[] = [
       '[data-titlebar-primary-actions="true"]',
     ],
     preferredPlacement: 'bottom',
-    actions: [
-      {
-        kind: 'open-layout-settings',
-        labelKey: 'onboarding.guide.action.customize_top_toolbar',
-      },
-    ],
+    controlPreset: 'top-toolbar',
   },
   {
     id: 'query-toolbar-customization',
@@ -114,16 +104,7 @@ export const ONBOARDING_GUIDE_STEPS: readonly OnboardingGuideStepDef[] = [
     visual: 'query-toolbar',
     targetSelectors: ['.gn-v2-query-toolbar'],
     preferredPlacement: 'bottom',
-    actions: [
-      {
-        kind: 'open-editor-settings',
-        labelKey: 'onboarding.guide.action.customize_query_toolbar',
-      },
-      {
-        kind: 'create-query-tab',
-        labelKey: 'onboarding.guide.action.new_query',
-      },
-    ],
+    controlPreset: 'query-toolbar',
   },
   {
     id: 'connection-profiles',
@@ -142,12 +123,7 @@ export const ONBOARDING_GUIDE_STEPS: readonly OnboardingGuideStepDef[] = [
       '.gn-v2-sidebar',
     ],
     preferredPlacement: 'right',
-    actions: [
-      {
-        kind: 'open-connection-groups',
-        labelKey: 'onboarding.guide.action.manage_groups',
-      },
-    ],
+    controlPreset: 'sidebar-tree',
   },
   {
     id: 'sidebar-search-filter',
@@ -166,6 +142,7 @@ export const ONBOARDING_GUIDE_STEPS: readonly OnboardingGuideStepDef[] = [
       '.gn-v2-sidebar',
     ],
     preferredPlacement: 'right',
+    controlPreset: 'sidebar-search',
   },
   {
     id: 'ai-assistant',
@@ -184,12 +161,7 @@ export const ONBOARDING_GUIDE_STEPS: readonly OnboardingGuideStepDef[] = [
       '[data-titlebar-quick-action="ai"]',
     ],
     preferredPlacement: 'bottom',
-    actions: [
-      {
-        kind: 'open-ai-panel',
-        labelKey: 'onboarding.guide.action.open_ai',
-      },
-    ],
+    controlPreset: 'ai-assistant',
   },
   {
     id: 'data-workflows',
@@ -209,6 +181,7 @@ export const ONBOARDING_GUIDE_STEPS: readonly OnboardingGuideStepDef[] = [
       '[data-titlebar-quick-actions="true"]',
     ],
     preferredPlacement: 'bottom',
+    controlPreset: 'data-workflows',
   },
   {
     id: 'plugins-and-appearance',
@@ -227,12 +200,7 @@ export const ONBOARDING_GUIDE_STEPS: readonly OnboardingGuideStepDef[] = [
       '[data-titlebar-system-actions="true"]',
     ],
     preferredPlacement: 'bottom',
-    actions: [
-      {
-        kind: 'open-layout-settings',
-        labelKey: 'onboarding.guide.action.open_layout_settings',
-      },
-    ],
+    controlPreset: 'appearance-layout',
   },
   {
     id: 'shortcuts-and-replay',
@@ -246,11 +214,5 @@ export const ONBOARDING_GUIDE_STEPS: readonly OnboardingGuideStepDef[] = [
       'onboarding.guide.step.shortcuts_replay.bullet3',
     ],
     visual: 'shortcuts-replay',
-    actions: [
-      {
-        kind: 'open-shortcut-settings',
-        labelKey: 'onboarding.guide.action.open_shortcuts',
-      },
-    ],
   },
 ];

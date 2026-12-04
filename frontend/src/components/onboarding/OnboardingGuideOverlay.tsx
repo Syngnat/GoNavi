@@ -2,7 +2,6 @@ import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'reac
 import { createPortal } from 'react-dom';
 import { Button } from 'antd';
 import {
-  ArrowRightOutlined,
   CheckCircleFilled,
   CloseOutlined,
   CompassOutlined,
@@ -12,10 +11,10 @@ import { t as defaultTranslate } from '../../i18n';
 import type { OverlayWorkbenchTheme } from '../../utils/overlayWorkbenchTheme';
 import { APP_NESTED_MODAL_Z_INDEX } from '../../utils/overlayZIndex';
 import type {
-  OnboardingGuideActionKind,
   OnboardingGuideMode,
   OnboardingGuideStepDef,
 } from '../../utils/onboardingGuideCatalog';
+import { OnboardingStepControls } from './OnboardingStepControls';
 import { OnboardingStepVisual } from './OnboardingStepVisual';
 import {
   computePopoverPlacement,
@@ -36,14 +35,14 @@ export interface OnboardingGuideOverlayProps {
   onStepChange: (index: number) => void;
   onSkip: () => void;
   onComplete: () => void;
-  onAction: (action: OnboardingGuideActionKind) => void;
 }
 
 const SPOTLIGHT_PADDING = 6;
 const SPOTLIGHT_RADIUS = 10;
 const DEFAULT_CARD_HEIGHT = 340;
 const SPOTLIGHT_CARD_WIDTH = 408;
-const CENTERED_CARD_WIDTH = 540;
+const SPOTLIGHT_CONTROLS_CARD_WIDTH = 464;
+const CENTERED_CARD_WIDTH = 548;
 
 const applySurfaceOpacity = (token: string, surfaceOpacity: number): string => {
   const normalized = Math.min(1, Math.max(0.1, surfaceOpacity));
@@ -77,7 +76,6 @@ export const OnboardingGuideOverlay: React.FC<OnboardingGuideOverlayProps> = ({
   onStepChange,
   onSkip,
   onComplete,
-  onAction,
 }) => {
   const t = useOptionalI18n()?.t ?? defaultTranslate;
   const maskId = useId();
@@ -87,7 +85,9 @@ export const OnboardingGuideOverlay: React.FC<OnboardingGuideOverlayProps> = ({
   const rawTargetRect = useOnboardingTargetRect(open, step?.targetSelectors);
   const targetRect = padSpotlightRect(rawTargetRect);
   const isLastStep = clampedIndex >= steps.length - 1;
-  const cardWidth = targetRect ? SPOTLIGHT_CARD_WIDTH : CENTERED_CARD_WIDTH;
+  const cardWidth = targetRect
+    ? (step?.controlPreset ? SPOTLIGHT_CONTROLS_CARD_WIDTH : SPOTLIGHT_CARD_WIDTH)
+    : CENTERED_CARD_WIDTH;
   const [measuredHeight, setMeasuredHeight] = useState(DEFAULT_CARD_HEIGHT);
   const [viewport, setViewport] = useState(() => ({
     width: typeof window !== 'undefined' ? window.innerWidth : 1280,
@@ -109,11 +109,21 @@ export const OnboardingGuideOverlay: React.FC<OnboardingGuideOverlayProps> = ({
 
   useLayoutEffect(() => {
     if (!open || !cardRef.current) return;
-    const nextHeight = Math.round(cardRef.current.getBoundingClientRect().height);
-    if (nextHeight > 0 && Math.abs(nextHeight - measuredHeight) > 4) {
-      setMeasuredHeight(nextHeight);
+    const node = cardRef.current;
+    const syncHeight = () => {
+      const nextHeight = Math.round(node.getBoundingClientRect().height);
+      if (nextHeight > 0 && Math.abs(nextHeight - measuredHeight) > 4) {
+        setMeasuredHeight(nextHeight);
+      }
+    };
+    syncHeight();
+    if (typeof ResizeObserver === 'undefined') {
+      return;
     }
-  }, [open, clampedIndex, targetRect, measuredHeight]);
+    const observer = new ResizeObserver(syncHeight);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [open, clampedIndex, targetRect, measuredHeight, step?.controlPreset]);
 
   useEffect(() => {
     if (!open || typeof window === 'undefined') return;
@@ -151,7 +161,11 @@ export const OnboardingGuideOverlay: React.FC<OnboardingGuideOverlayProps> = ({
     step.preferredPlacement ?? 'bottom',
   );
   const bodyColor = darkMode ? 'rgba(255,255,255,0.84)' : '#334155';
-  const showVisual = !targetRect || step.visual === 'welcome' || step.visual === 'shortcuts-replay';
+  const showVisual =
+    step.visual === 'welcome'
+    || step.visual === 'shortcuts-replay'
+    || (!targetRect && !step.controlPreset)
+    || (!targetRect && step.visual === 'connection-profiles');
 
   const content = (
     <div
@@ -271,19 +285,12 @@ export const OnboardingGuideOverlay: React.FC<OnboardingGuideOverlayProps> = ({
           ))}
         </ul>
 
-        {step.actions && step.actions.length > 0 && (
-          <div className="gn-onboarding-quick-actions">
-            {step.actions.map((action) => (
-              <Button
-                key={action.kind}
-                size="small"
-                icon={<ArrowRightOutlined />}
-                onClick={() => onAction(action.kind)}
-              >
-                {t(action.labelKey)}
-              </Button>
-            ))}
-          </div>
+        {step.controlPreset && (
+          <OnboardingStepControls
+            preset={step.controlPreset}
+            darkMode={darkMode}
+            overlayTheme={overlayTheme}
+          />
         )}
 
         <div className="gn-onboarding-footer">
