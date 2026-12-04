@@ -2882,6 +2882,7 @@ export namespace connection {
 	export class ConnectionConfig {
 	    metadataScope?: MetadataDiscoveryScope;
 	    id?: string;
+	    profileId?: string;
 	    type: string;
 	    host: string;
 	    port: number;
@@ -2941,6 +2942,7 @@ export namespace connection {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.metadataScope = this.convertValues(source["metadataScope"], MetadataDiscoveryScope);
 	        this.id = source["id"];
+	        this.profileId = source["profileId"];
 	        this.type = source["type"];
 	        this.host = source["host"];
 	        this.port = source["port"];
@@ -3095,6 +3097,146 @@ export namespace connection {
 	        this.currentConnectionId = source["currentConnectionId"];
 	        this.remainingConnectionIds = source["remainingConnectionIds"];
 	        this.cancelRequested = source["cancelRequested"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class ConnectionProfile {
+	    id: string;
+	    name: string;
+	    createdAt?: number;
+	    environmentType?: string;
+	    config: ConnectionConfig;
+	    hasPrimaryPassword?: boolean;
+	    hasSSHPassword?: boolean;
+	    hasSSHKeyPassphrase?: boolean;
+	    hasProxyPassword?: boolean;
+	    hasHttpTunnelPassword?: boolean;
+	    hasMySQLReplicaPassword?: boolean;
+	    hasMongoReplicaPassword?: boolean;
+	    hasRedisSentinelPassword?: boolean;
+	    hasOpaqueURI?: boolean;
+	    hasOpaqueDSN?: boolean;
+	    hasJVMJMXPassword?: boolean;
+	    hasJVMEndpointAPIKey?: boolean;
+	    hasJVMAgentAPIKey?: boolean;
+	    hasJVMDiagnosticAPIKey?: boolean;
+	    hasSensitiveConnectionParams?: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new ConnectionProfile(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.createdAt = source["createdAt"];
+	        this.environmentType = source["environmentType"];
+	        this.config = this.convertValues(source["config"], ConnectionConfig);
+	        this.hasPrimaryPassword = source["hasPrimaryPassword"];
+	        this.hasSSHPassword = source["hasSSHPassword"];
+	        this.hasSSHKeyPassphrase = source["hasSSHKeyPassphrase"];
+	        this.hasProxyPassword = source["hasProxyPassword"];
+	        this.hasHttpTunnelPassword = source["hasHttpTunnelPassword"];
+	        this.hasMySQLReplicaPassword = source["hasMySQLReplicaPassword"];
+	        this.hasMongoReplicaPassword = source["hasMongoReplicaPassword"];
+	        this.hasRedisSentinelPassword = source["hasRedisSentinelPassword"];
+	        this.hasOpaqueURI = source["hasOpaqueURI"];
+	        this.hasOpaqueDSN = source["hasOpaqueDSN"];
+	        this.hasJVMJMXPassword = source["hasJVMJMXPassword"];
+	        this.hasJVMEndpointAPIKey = source["hasJVMEndpointAPIKey"];
+	        this.hasJVMAgentAPIKey = source["hasJVMAgentAPIKey"];
+	        this.hasJVMDiagnosticAPIKey = source["hasJVMDiagnosticAPIKey"];
+	        this.hasSensitiveConnectionParams = source["hasSensitiveConnectionParams"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class ConnectionProfileInput {
+	    connectionId: string;
+	    id?: string;
+	    name: string;
+	    createdAt?: number;
+	    environmentType?: string;
+	    config: ConnectionConfig;
+	    cloneSecretsFromProfileId?: string;
+	    clearPrimaryPassword?: boolean;
+	    clearSSHPassword?: boolean;
+	    clearSSHKeyPassphrase?: boolean;
+	    clearProxyPassword?: boolean;
+	    clearHttpTunnelPassword?: boolean;
+	    clearMySQLReplicaPassword?: boolean;
+	    clearMongoReplicaPassword?: boolean;
+	    clearRedisSentinelPassword?: boolean;
+	    clearOpaqueURI?: boolean;
+	    clearOpaqueDSN?: boolean;
+	    clearJVMJMXPassword?: boolean;
+	    clearJVMEndpointAPIKey?: boolean;
+	    clearJVMAgentAPIKey?: boolean;
+	    clearJVMDiagnosticAPIKey?: boolean;
+	    clearSensitiveConnectionParams?: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new ConnectionProfileInput(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.connectionId = source["connectionId"];
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.createdAt = source["createdAt"];
+	        this.environmentType = source["environmentType"];
+	        this.config = this.convertValues(source["config"], ConnectionConfig);
+	        this.cloneSecretsFromProfileId = source["cloneSecretsFromProfileId"];
+	        this.clearPrimaryPassword = source["clearPrimaryPassword"];
+	        this.clearSSHPassword = source["clearSSHPassword"];
+	        this.clearSSHKeyPassphrase = source["clearSSHKeyPassphrase"];
+	        this.clearProxyPassword = source["clearProxyPassword"];
+	        this.clearHttpTunnelPassword = source["clearHttpTunnelPassword"];
+	        this.clearMySQLReplicaPassword = source["clearMySQLReplicaPassword"];
+	        this.clearMongoReplicaPassword = source["clearMongoReplicaPassword"];
+	        this.clearRedisSentinelPassword = source["clearRedisSentinelPassword"];
+	        this.clearOpaqueURI = source["clearOpaqueURI"];
+	        this.clearOpaqueDSN = source["clearOpaqueDSN"];
+	        this.clearJVMJMXPassword = source["clearJVMJMXPassword"];
+	        this.clearJVMEndpointAPIKey = source["clearJVMEndpointAPIKey"];
+	        this.clearJVMAgentAPIKey = source["clearJVMAgentAPIKey"];
+	        this.clearJVMDiagnosticAPIKey = source["clearJVMDiagnosticAPIKey"];
+	        this.clearSensitiveConnectionParams = source["clearSensitiveConnectionParams"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -3552,6 +3694,9 @@ export namespace connection {
 	    createdAt?: number;
 	    environmentType?: string;
 	    config: ConnectionConfig;
+	    activeProfileId?: string;
+	    profiles?: ConnectionProfile[];
+	    replaceProfiles?: boolean;
 	    includeDatabases?: string[];
 	    includeDatabasePatterns?: string[];
 	    excludeDatabasePatterns?: string[];
@@ -3587,6 +3732,9 @@ export namespace connection {
 	        this.createdAt = source["createdAt"];
 	        this.environmentType = source["environmentType"];
 	        this.config = this.convertValues(source["config"], ConnectionConfig);
+	        this.activeProfileId = source["activeProfileId"];
+	        this.profiles = this.convertValues(source["profiles"], ConnectionProfile);
+	        this.replaceProfiles = source["replaceProfiles"];
 	        this.includeDatabases = source["includeDatabases"];
 	        this.includeDatabasePatterns = source["includeDatabasePatterns"];
 	        this.excludeDatabasePatterns = source["excludeDatabasePatterns"];
@@ -3659,6 +3807,9 @@ export namespace connection {
 	    hasJVMAgentAPIKey?: boolean;
 	    hasJVMDiagnosticAPIKey?: boolean;
 	    hasSensitiveConnectionParams?: boolean;
+	    activeProfileId?: string;
+	    activeProfileName?: string;
+	    profiles?: ConnectionProfile[];
 	    revision?: number;
 	
 	    static createFrom(source: any = {}) {
@@ -3695,6 +3846,9 @@ export namespace connection {
 	        this.hasJVMAgentAPIKey = source["hasJVMAgentAPIKey"];
 	        this.hasJVMDiagnosticAPIKey = source["hasJVMDiagnosticAPIKey"];
 	        this.hasSensitiveConnectionParams = source["hasSensitiveConnectionParams"];
+	        this.activeProfileId = source["activeProfileId"];
+	        this.activeProfileName = source["activeProfileName"];
+	        this.profiles = this.convertValues(source["profiles"], ConnectionProfile);
 	        this.revision = source["revision"];
 	    }
 	
@@ -3861,6 +4015,44 @@ export namespace connection {
 	    }
 	}
 	
+	export class SwitchConnectionProfileResult {
+	    switched: boolean;
+	    requiresTransactionConfirmation?: boolean;
+	    pendingTransactionCount?: number;
+	    rolledBackTransactions?: number;
+	    connection: SavedConnectionView;
+	
+	    static createFrom(source: any = {}) {
+	        return new SwitchConnectionProfileResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.switched = source["switched"];
+	        this.requiresTransactionConfirmation = source["requiresTransactionConfirmation"];
+	        this.pendingTransactionCount = source["pendingTransactionCount"];
+	        this.rolledBackTransactions = source["rolledBackTransactions"];
+	        this.connection = this.convertValues(source["connection"], SavedConnectionView);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class TestGlobalProxyInput {
 	    proxy: SaveGlobalProxyInput;
 	    url: string;

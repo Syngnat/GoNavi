@@ -322,6 +322,7 @@ export const useSidebarObjectMenuActions = ({
       handleV2ConnectionGroupContextMenuAction,
   } = useSidebarV2ActionHandlers({
       connections,
+      expandedKeys,
       connectionTags,
       pinnedSidebarTables,
       pinnedSidebarDatabases,

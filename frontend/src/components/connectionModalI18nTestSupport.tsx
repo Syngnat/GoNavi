@@ -247,6 +247,7 @@ export const mockModule5 = () => {
     ExclamationCircleFilled: Icon,
     ReloadOutlined: Icon,
     FolderOpenOutlined: Icon,
+    SwapOutlined: Icon,
   };
 };
 

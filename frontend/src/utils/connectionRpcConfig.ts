@@ -130,6 +130,7 @@ export function buildRpcConnectionConfig(
   const { oceanBaseProtocol: _oceanBaseProtocol, ...rpcPayload } = rpcMerged;
 
   const baseId = toStringValue(config.id).trim() || toStringValue(overrides.id).trim() || undefined;
+  const profileId = toStringValue(overrides.profileId ?? config.profileId).trim() || undefined;
   const timeout = toOptionalInteger(rpcMerged.timeout, toOptionalInteger(config.timeout));
   const queryTimeout = toOptionalInteger(rpcMerged.queryTimeout, toOptionalInteger(config.queryTimeout));
   const redisDB = toOptionalInteger(rpcMerged.redisDB, toOptionalInteger(config.redisDB));
@@ -175,6 +176,9 @@ export function buildRpcConnectionConfig(
       ((rpcMerged.httpTunnel ?? {}) as HttpTunnelConfigInput).encodeBase64 !== false;
   }
   rpcConfig.id = baseId;
+  if (profileId) {
+    rpcConfig.profileId = profileId;
+  }
   rpcConfig.metadataScope = rpcMerged.metadataScope;
   return rpcConfig;
 }

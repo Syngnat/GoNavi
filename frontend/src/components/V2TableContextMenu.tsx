@@ -3,7 +3,12 @@ import React from 'react';
 import { GnNewConnectionIcon, GnNewQueryIcon } from './icons/gnIcons';
 import type { SidebarTableSortPreference } from '../utils/sidebarTreeOrder';
 import {
+  renderV2ConnectionProfileMenuSection,
+  type V2ConnectionContextMenuProfileItem,
+} from './sidebar/connectionProfileMenu';
+import {
   ConsoleSqlOutlined,
+  ControlOutlined,
   CopyOutlined,
   DeleteOutlined,
   DisconnectOutlined,
@@ -332,6 +337,8 @@ export type V2ConnectionContextMenuActionKey =
   | 'open-monitor'
   | 'user-management'
   | 'edit'
+  | 'manage-profiles'
+  | `switch-profile:${string}`
   | 'copy-connection'
   | 'batch-connections'
   | 'disconnect'
@@ -405,6 +412,8 @@ export const V2ConnectionContextMenuView: React.FC<{
   supportsMessagePublish?: boolean;
   supportsUserManagement?: boolean;
   tags?: V2ConnectionContextMenuTagItem[];
+  profiles?: V2ConnectionContextMenuProfileItem[];
+  activeProfileName?: string;
   pluginActions?: { key: string; title: string; onSelect: () => void }[];
   onAction?: (action: V2ConnectionContextMenuActionKey) => void;
 }> = ({
@@ -423,6 +432,8 @@ export const V2ConnectionContextMenuView: React.FC<{
   supportsMessagePublish = false,
   supportsUserManagement = false,
   tags = [],
+  profiles = [],
+  activeProfileName,
   pluginActions = [],
   onAction,
 }) => {
@@ -433,6 +444,7 @@ export const V2ConnectionContextMenuView: React.FC<{
   const hasSelectedTag = tags.some((tag) => tag.selected);
   const meta = [
     driverLabel || (isRedis ? 'redis' : 'database'),
+    activeProfileName || '',
     hostSummary || t('connection.sidebar.menu.hostFallback'),
   ].filter(Boolean).join(' · ');
 
@@ -477,11 +489,14 @@ export const V2ConnectionContextMenuView: React.FC<{
           ...(supportsVisibility ? [{ action: 'visibility' as const, icon: <EyeInvisibleOutlined />, title: t('sidebar.database_schema_visibility.menu.manage') }] : []),
           ...(supportsUserManagement ? [{ action: 'user-management' as const, icon: <TeamOutlined />, title: t('sidebar.action.user_management') }] : []),
           { action: 'edit', icon: <EditOutlined />, title: t('sidebar.menu.edit_connection'), kbd: 'F2' },
+          { action: 'manage-profiles', icon: <ControlOutlined />, title: t('connection.profile.menu.manage') },
           { action: 'copy-connection', icon: <CopyOutlined />, title: t('connection.sidebar.menu.copy') },
           { action: 'batch-connections', icon: <AppstoreOutlined />, title: t('sidebar.action.batch_connections') },
           { action: 'disconnect', icon: <DisconnectOutlined />, title: t('connection.sidebar.menu.disconnect') },
           { action: 'sidebar-settings', icon: <SettingOutlined />, title: t('settings.page.sidebar-settings.title') },
         ])}
+
+        {renderV2ConnectionProfileMenuSection({ profiles, renderItems })}
 
         {tags.length > 0 && (
           <>

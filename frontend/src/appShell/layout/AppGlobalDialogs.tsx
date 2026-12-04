@@ -16,6 +16,7 @@ import ConnectionPackagePasswordModal from '../../components/ConnectionPackagePa
 import ConnectionHealthModal from '../../components/ConnectionHealthModal';
 import UpdateReleaseNotesModal from '../../components/UpdateReleaseNotesModal';
 import BuiltinAIAnnouncementModal from '../../components/BuiltinAIAnnouncementModal';
+import ConnectionProfileManagerHost from '../../components/connectionModal/ConnectionProfileManagerHost';
 import { BrowserOpenURL } from '../../../wailsjs/runtime';
 import type { AppProxySettingsApi } from '../hooks/useAppProxySettings';
 import type { AppSecurityUpdateApi } from '../hooks/useAppSecurityUpdate';
@@ -373,5 +374,10 @@ export const AppGlobalDialogs = ({
         {renderProxySettingsContent()}
     </Modal>
     )}
+    <ConnectionProfileManagerHost
+      connections={connections}
+      shellStyle={utilityModalShellStyle}
+      modalZIndex={settingsChildModalZIndex}
+    />
   </>
 );

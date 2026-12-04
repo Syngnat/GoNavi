@@ -29,7 +29,7 @@ func (a *App) GetSavedConnectionsContext(ctx context.Context) ([]connection.Save
 	if err != nil {
 		return nil, err
 	}
-	items = sanitizeSavedConnectionViews(items)
+	items = projectActiveSavedConnectionViews(items)
 	if a == nil || !a.webRuntime {
 		return items, nil
 	}
@@ -56,13 +56,21 @@ func (a *App) GetEditableSavedConnection(id string) (connection.SavedConnectionV
 	if err != nil {
 		return connection.SavedConnectionView{}, err
 	}
-	// Editing relies on the Has* flags and explicit clear fields. Returning the
-	// resolved bundle would expose every saved credential to the WebView.
-	return sanitizeSavedConnectionView(view), nil
+	// Editing the main connection targets the default profile configuration,
+	// while keeping activeProfileId/activeProfileName/profiles metadata intact.
+	sanitized := sanitizeSavedConnectionView(view)
+	sanitized.ActiveProfileID = normalizeConnectionProfileID(view.ActiveProfileID)
+	if idx := findConnectionProfileIndex(sanitized.Profiles, sanitized.ActiveProfileID); idx >= 0 {
+		sanitized.ActiveProfileName = sanitized.Profiles[idx].Name
+	} else {
+		sanitized.ActiveProfileID = ""
+		sanitized.ActiveProfileName = ""
+	}
+	return sanitized, nil
 }
 
 func (a *App) RevealSavedConnectionPrimaryPassword(id string) (string, error) {
-	view, bundle, err := a.savedConnectionRepository().loadConnectionSnapshot(id)
+	view, bundle, err := a.savedConnectionRepository().loadConnectionProfileSnapshot(id, defaultConnectionProfileSentinel)
 	if err != nil {
 		return "", err
 	}
@@ -79,7 +87,7 @@ func (a *App) SaveConnection(input connection.SavedConnectionInput) (connection.
 	}
 	a.markCloudBackupDirty()
 	a.notifySavedConnectionsChanged()
-	return sanitizeSavedConnectionView(view), nil
+	return projectActiveSavedConnectionView(view), nil
 }
 
 func (a *App) UpdateConnectionVisibility(input connection.ConnectionVisibilityInput) (connection.SavedConnectionView, error) {
@@ -89,7 +97,7 @@ func (a *App) UpdateConnectionVisibility(input connection.ConnectionVisibilityIn
 	}
 	a.markCloudBackupDirty()
 	a.notifySavedConnectionsChanged()
-	return sanitizeSavedConnectionView(view), nil
+	return projectActiveSavedConnectionView(view), nil
 }
 
 func (a *App) DeleteConnection(id string) error {
@@ -123,7 +131,7 @@ func (a *App) DuplicateConnection(id string) (connection.SavedConnectionView, er
 	}
 	a.markCloudBackupDirty()
 	a.notifySavedConnectionsChanged()
-	return sanitizeSavedConnectionView(view), nil
+	return projectActiveSavedConnectionView(view), nil
 }
 
 func (a *App) ImportLegacyConnections(items []connection.LegacySavedConnection) ([]connection.SavedConnectionView, error) {
@@ -133,7 +141,7 @@ func (a *App) ImportLegacyConnections(items []connection.LegacySavedConnection) 
 	}
 	a.markCloudBackupDirty()
 	a.notifySavedConnectionsChanged()
-	return sanitizeSavedConnectionViews(views), nil
+	return projectActiveSavedConnectionViews(views), nil
 }
 
 // legacySavedConnectionInputs converts legacy JSON entries into import inputs.

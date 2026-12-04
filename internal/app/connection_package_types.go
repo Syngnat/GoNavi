@@ -165,6 +165,38 @@ type connectionPackagePayload struct {
 	RedisDbAliases map[string]map[string]string `json:"redisDbAliases,omitempty"`
 }
 
+type connectionPackageProfileItem struct {
+	ID              string                      `json:"id"`
+	Name            string                      `json:"name"`
+	CreatedAt       int64                       `json:"createdAt,omitempty"`
+	EnvironmentType string                      `json:"environmentType,omitempty"`
+	Config          connection.ConnectionConfig `json:"config"`
+	Secrets         connectionSecretBundle      `json:"secrets,omitempty"`
+}
+
+func (p connectionPackageProfileItem) MarshalJSON() ([]byte, error) {
+	type connectionPackageProfileItemJSON struct {
+		ID              string                      `json:"id"`
+		Name            string                      `json:"name"`
+		CreatedAt       int64                       `json:"createdAt,omitempty"`
+		EnvironmentType string                      `json:"environmentType,omitempty"`
+		Config          connection.ConnectionConfig `json:"config"`
+		Secrets         *connectionSecretBundle     `json:"secrets,omitempty"`
+	}
+	item := connectionPackageProfileItemJSON{
+		ID:              p.ID,
+		Name:            p.Name,
+		CreatedAt:       p.CreatedAt,
+		EnvironmentType: p.EnvironmentType,
+		Config:          p.Config,
+	}
+	if p.Secrets.hasAny() {
+		secrets := p.Secrets
+		item.Secrets = &secrets
+	}
+	return json.Marshal(item)
+}
+
 type connectionPackageItem struct {
 	ID                         string                                     `json:"id"`
 	Name                       string                                     `json:"name"`
@@ -175,11 +207,13 @@ type connectionPackageItem struct {
 	IncludeRedisDatabases      []int                                      `json:"includeRedisDatabases,omitempty"`
 	SchemaVisibilityByDatabase map[string]connection.SchemaVisibilityRule `json:"schemaVisibilityByDatabase,omitempty"`
 	// RedisDbAliases：该连接下 db 序号 → 别名（如 "0"→"cache"），与前端 redisDbAliases 对齐。
-	RedisDbAliases map[string]string           `json:"redisDbAliases,omitempty"`
-	IconType       string                      `json:"iconType,omitempty"`
-	IconColor      string                      `json:"iconColor,omitempty"`
-	Config         connection.ConnectionConfig `json:"config"`
-	Secrets        connectionSecretBundle      `json:"secrets,omitempty"`
+	RedisDbAliases  map[string]string              `json:"redisDbAliases,omitempty"`
+	IconType        string                         `json:"iconType,omitempty"`
+	IconColor       string                         `json:"iconColor,omitempty"`
+	Config          connection.ConnectionConfig    `json:"config"`
+	Secrets         connectionSecretBundle         `json:"secrets,omitempty"`
+	ActiveProfileID string                         `json:"activeProfileId,omitempty"`
+	Profiles        []connectionPackageProfileItem `json:"profiles,omitempty"`
 }
 
 func (i connectionPackageItem) MarshalJSON() ([]byte, error) {
@@ -197,6 +231,8 @@ func (i connectionPackageItem) MarshalJSON() ([]byte, error) {
 		IconColor                  string                                     `json:"iconColor,omitempty"`
 		Config                     connection.ConnectionConfig                `json:"config"`
 		Secrets                    *connectionSecretBundle                    `json:"secrets,omitempty"`
+		ActiveProfileID            string                                     `json:"activeProfileId,omitempty"`
+		Profiles                   []connectionPackageProfileItem             `json:"profiles,omitempty"`
 	}
 
 	item := connectionPackageItemJSON{
@@ -212,6 +248,8 @@ func (i connectionPackageItem) MarshalJSON() ([]byte, error) {
 		IconType:                   i.IconType,
 		IconColor:                  i.IconColor,
 		Config:                     i.Config,
+		ActiveProfileID:            i.ActiveProfileID,
+		Profiles:                   i.Profiles,
 	}
 	if i.Secrets.hasAny() {
 		secrets := i.Secrets

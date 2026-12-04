@@ -1,0 +1,90 @@
+.gn-conn-profiles-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.gn-conn-profiles-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.gn-conn-profiles-subtitle {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ant-color-text-secondary, rgba(0, 0, 0, 0.55));
+}
+
+.gn-conn-profiles-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 420px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.gn-conn-profile-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--ant-color-border-secondary, rgba(128, 128, 128, 0.22));
+  background: var(--ant-color-bg-container, transparent);
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.gn-conn-profile-card[data-active="true"] {
+  border-color: var(--ant-color-primary, #1677ff);
+  background: color-mix(in srgb, var(--ant-color-primary, #1677ff) 6%, transparent);
+}
+
+.gn-conn-profile-info {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.gn-conn-profile-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.gn-conn-profile-name {
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 20px;
+  word-break: break-all;
+}
+
+.gn-conn-profile-summary {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ant-color-text-secondary, rgba(0, 0, 0, 0.55));
+  word-break: break-all;
+}
+
+.gn-conn-profile-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.gn-conn-profiles-empty {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px dashed var(--ant-color-border-secondary, rgba(128, 128, 128, 0.28));
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ant-color-text-secondary, rgba(0, 0, 0, 0.55));
+}

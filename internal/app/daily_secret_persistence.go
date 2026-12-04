@@ -85,6 +85,7 @@ func stripConnectionSecretFields(config connection.ConnectionConfig) connection.
 	stripped.URI = ""
 	stripped.DSN = ""
 	stripped.TLSServerName = ""
+	stripped.ProfileID = ""
 	stripped.SSH.ConnectTimeout = 0
 	stripped.JVM.JMX.Password = ""
 	stripped.JVM.Endpoint.APIKey = ""
@@ -97,6 +98,9 @@ func stripConnectionSecretFields(config connection.ConnectionConfig) connection.
 func sanitizeSavedConnectionView(view connection.SavedConnectionView) connection.SavedConnectionView {
 	view.EnvironmentType = normalizeConnectionEnvironmentType(view.EnvironmentType)
 	view.Config = stripConnectionSecretFields(view.Config)
+	if len(view.Profiles) > 0 {
+		view.Profiles = cloneConnectionProfiles(view.Profiles, view.ID)
+	}
 	return view
 }
 

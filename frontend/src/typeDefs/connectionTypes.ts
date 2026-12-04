@@ -37,6 +37,7 @@ export interface ConnectionProtectionConfig {
 
 export interface ConnectionConfig {
   id?: string;
+  profileId?: string;
   type: string;
   host: string;
   port: number;
@@ -103,12 +104,71 @@ export interface MongoMemberInfo {
   isSelf?: boolean;
 }
 
+export interface ConnectionProfile {
+  id: string;
+  name: string;
+  createdAt?: number;
+  environmentType?: ConnectionEnvironmentType;
+  config: ConnectionConfig;
+  hasPrimaryPassword?: boolean;
+  hasSSHPassword?: boolean;
+  hasSSHKeyPassphrase?: boolean;
+  hasProxyPassword?: boolean;
+  hasHttpTunnelPassword?: boolean;
+  hasMySQLReplicaPassword?: boolean;
+  hasMongoReplicaPassword?: boolean;
+  hasRedisSentinelPassword?: boolean;
+  hasOpaqueURI?: boolean;
+  hasOpaqueDSN?: boolean;
+  hasJVMJMXPassword?: boolean;
+  hasJVMEndpointAPIKey?: boolean;
+  hasJVMAgentAPIKey?: boolean;
+  hasJVMDiagnosticAPIKey?: boolean;
+  hasSensitiveConnectionParams?: boolean;
+}
+
+export interface ConnectionProfileInput {
+  connectionId: string;
+  id?: string;
+  name: string;
+  createdAt?: number;
+  environmentType?: ConnectionEnvironmentType;
+  config: ConnectionConfig;
+  cloneSecretsFromProfileId?: string;
+  clearPrimaryPassword?: boolean;
+  clearSSHPassword?: boolean;
+  clearSSHKeyPassphrase?: boolean;
+  clearProxyPassword?: boolean;
+  clearHttpTunnelPassword?: boolean;
+  clearMySQLReplicaPassword?: boolean;
+  clearMongoReplicaPassword?: boolean;
+  clearRedisSentinelPassword?: boolean;
+  clearOpaqueURI?: boolean;
+  clearOpaqueDSN?: boolean;
+  clearJVMJMXPassword?: boolean;
+  clearJVMEndpointAPIKey?: boolean;
+  clearJVMAgentAPIKey?: boolean;
+  clearJVMDiagnosticAPIKey?: boolean;
+  clearSensitiveConnectionParams?: boolean;
+}
+
+export interface SwitchConnectionProfileResult {
+  switched: boolean;
+  requiresTransactionConfirmation?: boolean;
+  pendingTransactionCount?: number;
+  rolledBackTransactions?: number;
+  connection: SavedConnection;
+}
+
 export interface SavedConnection {
   id: string;
   name: string;
   createdAt?: number;
   environmentType?: ConnectionEnvironmentType;
   config: ConnectionConfig;
+  activeProfileId?: string;
+  activeProfileName?: string;
+  profiles?: ConnectionProfile[];
   secretRef?: string;
   hasPrimaryPassword?: boolean;
   hasSSHPassword?: boolean;

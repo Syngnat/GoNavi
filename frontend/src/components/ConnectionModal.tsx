@@ -31,18 +31,20 @@ import { useConnectionModalChrome } from "./connectionModal/useConnectionModalCh
 import { ConnectionModalSSHHostKeyTrustDialog } from "./connectionModal/ConnectionModalSSHHostKeyTrustDialog";
 import { ConnectionModalTestFailureLogModal } from "./connectionModal/ConnectionModalTestFailureLogModal";
 import { useConnectionTestLog } from "./connectionModal/useConnectionTestLog";
+import type { ConnectionModalProfileMode } from "./connectionModal/connectionProfileTypes";
 
 export interface ConnectionModalProps {
   open: boolean;
   onClose: () => void;
   initialValues?: SavedConnection | null;
+  profileMode?: ConnectionModalProfileMode | null;
   modalZIndex?: number;
   onOpenDriverManager?: () => void;
   onSaved?: (savedConnection: SavedConnection) => void | Promise<void>;
   onOpenConnectionHealth?: (savedConnection: SavedConnection) => void;
 }
 
-const ConnectionModal: React.FC<ConnectionModalProps> = ({ open, onClose, initialValues, modalZIndex = APP_FOREGROUND_MODAL_Z_INDEX, onOpenDriverManager, onSaved, onOpenConnectionHealth }) => {
+const ConnectionModal: React.FC<ConnectionModalProps> = ({ open, onClose, initialValues, profileMode = null, modalZIndex = APP_FOREGROUND_MODAL_Z_INDEX, onOpenDriverManager, onSaved, onOpenConnectionHealth }) => {
   const {
     form,
     saving,
@@ -272,6 +274,7 @@ const ConnectionModal: React.FC<ConnectionModalProps> = ({ open, onClose, initia
   } = useConnectionModalUriActions({
     dbType,
     initialValues,
+    profileMode,
     clearSecrets,
     form,
     setUriFeedback,
@@ -335,6 +338,7 @@ const ConnectionModal: React.FC<ConnectionModalProps> = ({ open, onClose, initia
 
   const { handleOk, requestTest, handleTest } = useConnectionModalSaveAndTest({
     initialValues,
+    profileMode,
     onSaved,
     form,
     dbType,
@@ -467,6 +471,7 @@ const ConnectionModal: React.FC<ConnectionModalProps> = ({ open, onClose, initia
     darkMode,
     setConnectionTypePinned,
     initialValues,
+    profileMode,
     activeConfigSection,
     setActiveConfigSection,
     activeNetworkConfig,
@@ -569,6 +574,7 @@ const ConnectionModal: React.FC<ConnectionModalProps> = ({ open, onClose, initia
 
   const { getFooter, getStudioTitle } = useConnectionModalChrome({
     initialValues,
+    profileMode,
     onOpenConnectionHealth,
     step,
     setStep,
@@ -618,7 +624,7 @@ const ConnectionModal: React.FC<ConnectionModalProps> = ({ open, onClose, initia
           footer: { background: "transparent" },
         }}
       >
-        <ConnectionModalContent open={open} step={step} formKey={(initialValues?.id || "new") + ":" + dbType}
+        <ConnectionModalContent open={open} step={step} formKey={(profileMode ? `profile:${profileMode.connectionId}:${profileMode.profileId || "new"}` : (initialValues?.id || "new")) + ":" + dbType}
           renderPicker={renderStep1} renderForm={renderStep2} />
       </Modal>
       <Modal

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Menu } from 'antd';
+import { resolveV2ConnectionProfileMenuProps } from './connectionProfileMenu';
 import V2ActionMenuPopup from '../common/V2ActionMenuPopup';
 import {
   V2DatabaseContextMenuView,
@@ -564,6 +565,7 @@ export const useSidebarV2ContextMenu = ({
       const capabilities = getDataSourceCapabilities(conn?.config);
       const isMessageQueue = ['mqtt', 'kafka', 'rocketmq', 'rabbitmq', 'pulsar'].includes(capabilities.type);
       const currentTagId = connectionTags.find((tag) => tag.connectionIds.includes(String(conn.id || node.key)))?.id || '';
+      const profileMenuProps = resolveV2ConnectionProfileMenuProps(conn);
       return (
           <V2ConnectionContextMenuView
               connectionName={String(conn?.name || node.title || t('connection.unnamed'))}
@@ -582,11 +584,8 @@ export const useSidebarV2ContextMenu = ({
               isMessageQueue={isMessageQueue}
               supportsMessagePublish={capabilities.supportsMessagePublish}
               supportsUserManagement={capabilities.supportsUserManagement}
-              tags={connectionTags.map((tag) => ({
-                  id: tag.id,
-                  name: tag.name,
-                  selected: tag.id === currentTagId,
-              }))}
+              tags={connectionTags.map((tag) => ({ id: tag.id, name: tag.name, selected: tag.id === currentTagId }))}
+              {...profileMenuProps}
               pluginActions={buildPluginActions(node, 'connection')}
               onAction={(action) => {
                   setContextMenu(null);

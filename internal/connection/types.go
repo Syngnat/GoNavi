@@ -270,6 +270,7 @@ type ConnectionProtectionConfig struct {
 type ConnectionConfig struct {
 	MetadataScope            *MetadataDiscoveryScope    `json:"metadataScope,omitempty"` // Per-request catalog scope; stripped before opening/caching a connection.
 	ID                       string                     `json:"id,omitempty"`
+	ProfileID                string                     `json:"profileId,omitempty"` // Transient profile selector for connection testing; stripped before persistence.
 	Type                     string                     `json:"type"`
 	Host                     string                     `json:"host"`
 	Port                     int                        `json:"port"`

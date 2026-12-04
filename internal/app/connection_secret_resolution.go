@@ -19,7 +19,16 @@ func (a *App) resolveConnectionSecrets(config connection.ConnectionConfig) (conn
 	}
 
 	repo := newSavedConnectionRepository(a.configDir, a.secretStore)
-	view, bundle, err := repo.loadConnectionSnapshot(config.ID)
+	var (
+		view   connection.SavedConnectionView
+		bundle connectionSecretBundle
+		err    error
+	)
+	if strings.TrimSpace(config.ProfileID) != "" {
+		view, bundle, err = repo.loadConnectionProfileSnapshot(config.ID, config.ProfileID)
+	} else {
+		view, bundle, err = repo.loadConnectionSnapshot(config.ID)
+	}
 	if err != nil {
 		if shouldFallbackToInlineConnectionSecrets(config, err) {
 			base := config
@@ -28,6 +37,7 @@ func (a *App) resolveConnectionSecrets(config connection.ConnectionConfig) (conn
 			}
 			resolved := mergeInlineConnectionSecrets(base, config)
 			resolved = preserveOracleRuntimeSchema(resolved, config)
+			resolved.ProfileID = ""
 			if a.headlessRuntime {
 				resolved = resolved.WithResolvedSavedSnapshot()
 			}
@@ -51,6 +61,7 @@ func (a *App) resolveConnectionSecrets(config connection.ConnectionConfig) (conn
 	resolved := mergeConnectionSecretBundleIntoConfig(base, bundle)
 	resolved = preserveOracleRuntimeSchema(resolved, config)
 	resolved.ID = view.ID
+	resolved.ProfileID = ""
 	if a.headlessRuntime {
 		resolved = resolved.WithResolvedSavedSnapshot()
 	}

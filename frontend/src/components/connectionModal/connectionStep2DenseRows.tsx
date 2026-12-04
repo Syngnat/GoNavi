@@ -5,13 +5,15 @@ import { DEFAULT_CONNECTION_ENVIRONMENT } from "../../utils/connectionEnvironmen
 import ConnectionEnvironmentSelect from "../ConnectionEnvironmentSelect";
 import type { ConnectionStep2UriBlockApi } from "./connectionStep2UriBlock";
 import type { ConnectionModalStep2Props } from "./ConnectionModalStep2";
+import type { ConnectionModalProfileMode } from "./connectionProfileTypes";
 
 export interface CreateConnectionStep2DenseRowsInput {
   isJVM: ConnectionModalStep2Props['isJVM'];
   denseLabel: ConnectionStep2UriBlockApi['denseLabel'];
+  profileMode?: ConnectionModalProfileMode | null;
 }
 
-export const createConnectionStep2DenseRows = ({ isJVM, denseLabel }: CreateConnectionStep2DenseRowsInput) => {
+export const createConnectionStep2DenseRows = ({ isJVM, denseLabel, profileMode = null }: CreateConnectionStep2DenseRowsInput) => {
   /** 集群模式附加节点 · 扁平面板（Demo: .mode-extra .el/.eh + 全宽输入） */
   const renderClusterHostsExtra = ({
     fieldName,
@@ -37,22 +39,41 @@ export const createConnectionStep2DenseRows = ({ isJVM, denseLabel }: CreateConn
     </div>
   );
 
+  const nameFieldLabel = profileMode
+    ? t("connection.profile.modal.name_label")
+    : t("connection.modal.field.name.label");
+  const nameDenseLabel = profileMode
+    ? t("connection.profile.modal.name_label")
+    : t("connection.modal.dense.name");
+  const namePlaceholder = profileMode
+    ? t("connection.profile.modal.name_placeholder")
+    : isJVM
+      ? t("connection.modal.field.name.placeholder.jvm")
+      : t("connection.modal.field.name.placeholder.default");
+
   const denseIdentityRows = (
     <div className="gn-conn-f-row">
-      {denseLabel(
-        t("connection.modal.dense.name"),
-        t("connection.modal.field.name.label"),
-      )}
+      {denseLabel(nameDenseLabel, nameFieldLabel)}
       <div className="gn-conn-f-ctrl gn-conn-f-inline">
         <div className="gn-conn-w gn-conn-w-name">
-          <Form.Item name="name" style={{ marginBottom: 0 }}>
+          <Form.Item
+            name="name"
+            style={{ marginBottom: 0 }}
+            rules={
+              profileMode
+                ? [
+                    {
+                      required: true,
+                      whitespace: true,
+                      message: t("connection.profile.modal.name_required"),
+                    },
+                  ]
+                : undefined
+            }
+          >
             <Input
               {...noAutoCapInputProps}
-              placeholder={
-                isJVM
-                  ? t("connection.modal.field.name.placeholder.jvm")
-                  : t("connection.modal.field.name.placeholder.default")
-              }
+              placeholder={namePlaceholder}
             />
           </Form.Item>
         </div>

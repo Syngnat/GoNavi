@@ -590,6 +590,10 @@ export function DeleteConnectionGroup(arg1) {
   return window['go']['app']['App']['DeleteConnectionGroup'](arg1);
 }
 
+export function DeleteConnectionProfile(arg1, arg2) {
+  return window['go']['app']['App']['DeleteConnectionProfile'](arg1, arg2);
+}
+
 export function DeleteConnections(arg1) {
   return window['go']['app']['App']['DeleteConnections'](arg1);
 }
@@ -664,6 +668,10 @@ export function DropView(arg1, arg2, arg3) {
 
 export function DuplicateConnection(arg1) {
   return window['go']['app']['App']['DuplicateConnection'](arg1);
+}
+
+export function DuplicateConnectionProfile(arg1, arg2) {
+  return window['go']['app']['App']['DuplicateConnectionProfile'](arg1, arg2);
 }
 
 export function ExecuteElasticsearchConsole(arg1, arg2, arg3, arg4, arg5, arg6) {
@@ -848,6 +856,10 @@ export function GetDriverVersionList(arg1, arg2) {
 
 export function GetDriverVersionPackageSize(arg1, arg2) {
   return window['go']['app']['App']['GetDriverVersionPackageSize'](arg1, arg2);
+}
+
+export function GetEditableConnectionProfile(arg1, arg2) {
+  return window['go']['app']['App']['GetEditableConnectionProfile'](arg1, arg2);
 }
 
 export function GetEditableSavedConnection(arg1) {
@@ -1790,6 +1802,10 @@ export function RevealSavedConnectionPrimaryPassword(arg1) {
   return window['go']['app']['App']['RevealSavedConnectionPrimaryPassword'](arg1);
 }
 
+export function RevealSavedConnectionProfilePrimaryPassword(arg1, arg2) {
+  return window['go']['app']['App']['RevealSavedConnectionProfilePrimaryPassword'](arg1, arg2);
+}
+
 export function RevealSavedQueryInFolder(arg1) {
   return window['go']['app']['App']['RevealSavedQueryInFolder'](arg1);
 }
@@ -1812,6 +1828,10 @@ export function SaveCloudBackupConfig(arg1) {
 
 export function SaveConnection(arg1) {
   return window['go']['app']['App']['SaveConnection'](arg1);
+}
+
+export function SaveConnectionProfile(arg1) {
+  return window['go']['app']['App']['SaveConnectionProfile'](arg1);
 }
 
 export function SaveConnectionSidebarLayout(arg1) {
@@ -2032,6 +2052,10 @@ export function StartSecurityUpdate(arg1) {
 
 export function StartUpdateDownload() {
   return window['go']['app']['App']['StartUpdateDownload']();
+}
+
+export function SwitchConnectionProfile(arg1, arg2, arg3) {
+  return window['go']['app']['App']['SwitchConnectionProfile'](arg1, arg2, arg3);
 }
 
 export function TestConnection(arg1) {

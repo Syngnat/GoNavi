@@ -8,6 +8,7 @@ import {
   formatSidebarTableTimestamp,
 } from './sidebarHelpers';
 import { resolveConnectionHostSummary } from '../../utils/tabDisplay';
+import { getActiveConnectionProfileBadge } from '../../utils/connectionProfiles';
 
 export type SidebarEntityHoverModel = {
   badge: string;
@@ -75,8 +76,10 @@ export const buildSidebarEntityHoverModel = (
   const hasLoadedChildren = Array.isArray(node?.children) && node.children.length > 0;
 
   if (kind === 'connection') {
+    const activeProfileBadge = getActiveConnectionProfileBadge(dataRef);
     const rows: MetadataHoverRow[] = [];
     pushRow(rows, 'type', t('tab_manager.hover.label.type'), t('sidebar.entity_hover.kind.connection'));
+    pushRow(rows, 'activeProfile', t('connection.profile.hover.label'), activeProfileBadge);
     pushRow(rows, 'driver', t('sidebar.entity_hover.label.driver'), driverLabel);
     pushRow(rows, 'host', 'Host', hostSummary || t('tab_manager.hover.fallback.host_not_configured'));
     pushRow(rows, 'database', t('tab_manager.hover.label.database'), dbName || t('tab_manager.hover.fallback.database_not_specified'));

@@ -93,6 +93,7 @@ const ConnectionModalStep2: React.FC<ConnectionModalStep2Props> = (props) => {
     oceanBaseProtocol,
     onOpenDriverManager,
     oracleMode,
+    profileMode = null,
     primaryPasswordVisible,
     handlePrimaryPasswordVisibleChange,
     proxyType,
@@ -183,7 +184,7 @@ const ConnectionModalStep2: React.FC<ConnectionModalStep2Props> = (props) => {
     initialValues,
   });
 
-  const { renderClusterHostsExtra, denseIdentityRows } = createConnectionStep2DenseRows({ isJVM, denseLabel });
+  const { renderClusterHostsExtra, denseIdentityRows } = createConnectionStep2DenseRows({ isJVM, denseLabel, profileMode });
 
   const { baseInfoSection, advancedSection, networkSecuritySection } = createConnectionStep2Sections({
     isCustom,
@@ -544,6 +545,17 @@ const ConnectionModalStep2: React.FC<ConnectionModalStep2Props> = (props) => {
               })}
             </nav>
             <div className="gn-conn-form-main">
+              {!profileMode && initialValues?.activeProfileName ? (
+                <Alert
+                  type="info"
+                  showIcon
+                  banner
+                  style={{ marginBottom: 12 }}
+                  message={t("connection.profile.modal.editing_default_banner", {
+                    name: initialValues.activeProfileName,
+                  })}
+                />
+              ) : null}
               {testResult ? (
                 <div
                   className="gn-conn-studio-test-banner"

@@ -420,9 +420,30 @@ body[data-ui-version="v2"] .gn-v2-tree-title:not(.is-mono) {
 }
 
 body[data-ui-version="v2"] .gn-v2-tree-title.is-connection .gn-v2-tree-connection-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   min-width: 0;
+  max-width: 100%;
   flex: 0 1 auto;
   overflow: hidden;
+}
+
+body[data-ui-version="v2"] .gn-v2-tree-connection-profile-badge {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 104px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--gn-accent-border, rgba(59, 130, 246, 0.35));
+  background: var(--gn-accent-soft, rgba(59, 130, 246, 0.12));
+  color: var(--gn-accent-text, var(--gn-accent, #2563eb));
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 body[data-ui-version="v2"] .gn-v2-tree-title.is-connection .gn-v2-tree-label,

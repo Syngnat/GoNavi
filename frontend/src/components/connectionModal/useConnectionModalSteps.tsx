@@ -29,6 +29,7 @@ import type { ConnectionModalSectionRenderersApi } from "./useConnectionModalSec
 import type { ConnectionModalSshAndMongoApi } from "./useConnectionModalSshAndMongo";
 import type { ConnectionModalLifecycleApi } from "./useConnectionModalLifecycle";
 import type { ConnectionModalProps } from "../ConnectionModal";
+import type { ConnectionModalProfileMode } from "./connectionProfileTypes";
 
 export interface UseConnectionModalStepsInput {
   onOpenDriverManager: ConnectionModalProps['onOpenDriverManager'];
@@ -50,6 +51,7 @@ export interface UseConnectionModalStepsInput {
   darkMode: ConnectionModalStateApi['darkMode'];
   setConnectionTypePinned: ConnectionModalStateApi['setConnectionTypePinned'];
   initialValues: ConnectionModalProps['initialValues'];
+  profileMode?: ConnectionModalProfileMode | null;
   activeConfigSection: ConnectionModalStateApi['activeConfigSection'];
   setActiveConfigSection: ConnectionModalStateApi['setActiveConfigSection'];
   activeNetworkConfig: ConnectionModalStateApi['activeNetworkConfig'];
@@ -170,6 +172,7 @@ export const useConnectionModalSteps = ({
   darkMode,
   setConnectionTypePinned,
   initialValues,
+  profileMode = null,
   activeConfigSection,
   setActiveConfigSection,
   activeNetworkConfig,
@@ -534,6 +537,7 @@ export const useConnectionModalSteps = ({
         handleSelectDatabaseFile,
         handleSelectSSHKeyFile,
         initialValues,
+        profileMode,
         isCustom,
         isFileDb,
         isJVM,

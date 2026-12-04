@@ -312,6 +312,8 @@ export function DeleteConnection(arg1:string):Promise<void>;
 
 export function DeleteConnectionGroup(arg1:connection.DeleteConnectionGroupInput):Promise<void>;
 
+export function DeleteConnectionProfile(arg1:string,arg2:string):Promise<connection.SavedConnectionView>;
+
 export function DeleteConnections(arg1:Array<string>):Promise<void>;
 
 export function DeleteImportJob(arg1:string):Promise<connection.QueryResult>;
@@ -349,6 +351,8 @@ export function DropTable(arg1:connection.ConnectionConfig,arg2:string,arg3:stri
 export function DropView(arg1:connection.ConnectionConfig,arg2:string,arg3:string):Promise<connection.QueryResult>;
 
 export function DuplicateConnection(arg1:string):Promise<connection.SavedConnectionView>;
+
+export function DuplicateConnectionProfile(arg1:string,arg2:string):Promise<connection.SavedConnectionView>;
 
 export function ExecuteElasticsearchConsole(arg1:connection.ConnectionConfig,arg2:string,arg3:string,arg4:string,arg5:string,arg6:string):Promise<app.ElasticsearchConsoleExecutionResult>;
 
@@ -441,6 +445,8 @@ export function GetDriverStatusList(arg1:string,arg2:string):Promise<connection.
 export function GetDriverVersionList(arg1:string,arg2:string):Promise<connection.QueryResult>;
 
 export function GetDriverVersionPackageSize(arg1:string,arg2:string):Promise<connection.QueryResult>;
+
+export function GetEditableConnectionProfile(arg1:string,arg2:string):Promise<connection.SavedConnectionView>;
 
 export function GetEditableSavedConnection(arg1:string):Promise<connection.SavedConnectionView>;
 
@@ -912,6 +918,8 @@ export function RetrySecurityUpdateCurrentRound(arg1:app.RetrySecurityUpdateRequ
 
 export function RevealSavedConnectionPrimaryPassword(arg1:string):Promise<string>;
 
+export function RevealSavedConnectionProfilePrimaryPassword(arg1:string,arg2:string):Promise<string>;
+
 export function RevealSavedQueryInFolder(arg1:string):Promise<connection.QueryResult>;
 
 export function RollbackDataSyncRun(arg1:string):Promise<connection.QueryResult>;
@@ -923,6 +931,8 @@ export function RunScriptWorkbench(arg1:app.ScriptWorkbenchRunRequest):Promise<c
 export function SaveCloudBackupConfig(arg1:app.CloudBackupConfigInput):Promise<app.CloudBackupConfig>;
 
 export function SaveConnection(arg1:connection.SavedConnectionInput):Promise<connection.SavedConnectionView>;
+
+export function SaveConnectionProfile(arg1:connection.ConnectionProfileInput):Promise<connection.SavedConnectionView>;
 
 export function SaveConnectionSidebarLayout(arg1:connection.SaveConnectionSidebarLayoutInput):Promise<connection.SaveConnectionSidebarLayoutResult>;
 
@@ -1033,6 +1043,8 @@ export function StartSavedConnectionsHealthRun(arg1:Array<string>):Promise<conne
 export function StartSecurityUpdate(arg1:app.StartSecurityUpdateRequest):Promise<app.SecurityUpdateStatus>;
 
 export function StartUpdateDownload():Promise<connection.QueryResult>;
+
+export function SwitchConnectionProfile(arg1:string,arg2:string,arg3:boolean):Promise<connection.SwitchConnectionProfileResult>;
 
 export function TestConnection(arg1:connection.ConnectionConfig):Promise<connection.QueryResult>;
 
