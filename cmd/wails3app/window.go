@@ -3,8 +3,10 @@
 package main
 
 import (
+	"context"
 	"os"
 	"strings"
+	"sync/atomic"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -56,4 +58,20 @@ func isLowMemoryMode() bool {
 	default:
 		return false
 	}
+}
+
+// shouldAllowApplicationQuit guards Wails v3 ShouldQuit callbacks against
+// re-entry during teardown (for example when Windows DestroyWindow fires
+// WM_DESTROY on the hidden main-thread window after quit is already allowed).
+func shouldAllowApplicationQuit(quitting *atomic.Bool, closeGuard func(context.Context) bool) bool {
+	if quitting != nil && quitting.Load() {
+		return true
+	}
+	if closeGuard != nil && closeGuard(nil) {
+		return false
+	}
+	if quitting != nil {
+		quitting.Store(true)
+	}
+	return true
 }

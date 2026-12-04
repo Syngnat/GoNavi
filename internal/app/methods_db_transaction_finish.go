@@ -22,6 +22,13 @@ type managedTransactionContextRollerBacker interface {
 	RollbackContext(context.Context) error
 }
 
+// managedTransactionShutdownTimeout bounds how long application shutdown waits
+// for outlived transaction finalizers and pending transaction rollbacks before
+// yielding the UI/lifecycle thread.
+const managedTransactionShutdownTimeout = 5 * time.Second
+
+var shutdownManagedTransactionTimeout = managedTransactionShutdownTimeout
+
 var managedTransactionFinishTracker = struct {
 	sync.Mutex
 	next    uint64
@@ -49,15 +56,47 @@ func registerManagedTransactionFinish() (uint64, func()) {
 }
 
 // waitForManagedTransactionFinishes waits for finalizers that have outlived
-// their caller deadline. It deliberately has no timeout: shutdown must not
-// close shared database/audit resources while a finalizer can still touch them.
+// their caller deadline without a timeout. Shutdown paths must use
+// waitForManagedTransactionFinishesContext or
+// waitForManagedTransactionFinishesWithTimeout so a hung driver cannot freeze
+// application exit indefinitely.
 func waitForManagedTransactionFinishes() {
+	_ = waitForManagedTransactionFinishesContext(context.Background())
+}
+
+func hasPendingManagedTransactionFinishes() bool {
+	tracker := &managedTransactionFinishTracker
+	tracker.Lock()
+	pending := len(tracker.pending) > 0
+	tracker.Unlock()
+	return pending
+}
+
+func waitForManagedTransactionFinishesWithTimeout(timeout time.Duration) bool {
+	if timeout <= 0 {
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		return waitForManagedTransactionFinishesContext(ctx)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	return waitForManagedTransactionFinishesContext(ctx)
+}
+
+func waitForManagedTransactionFinishesContext(ctx context.Context) bool {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	tracker := &managedTransactionFinishTracker
 	for {
 		tracker.Lock()
 		if len(tracker.pending) == 0 {
 			tracker.Unlock()
-			return
+			return true
+		}
+		if ctx.Err() != nil {
+			tracker.Unlock()
+			return false
 		}
 		pending := make([]chan struct{}, 0, len(tracker.pending))
 		for _, done := range tracker.pending {
@@ -65,7 +104,11 @@ func waitForManagedTransactionFinishes() {
 		}
 		tracker.Unlock()
 		for _, done := range pending {
-			<-done
+			select {
+			case <-done:
+			case <-ctx.Done():
+				return false
+			}
 		}
 	}
 }
@@ -345,12 +388,47 @@ func normalizeSQLTransactionFinishTrigger(trigger string) string {
 	}
 }
 
-func (a *App) rollbackPendingSQLTransactionsOnShutdown() {
-	// Finalizers that already outlived a caller deadline still own their
-	// sessions. Wait for them before enumerating and closing the remaining
-	// transactions so shutdown never closes a session underneath them.
-	waitForManagedTransactionFinishes()
-	a.rollbackAllPendingSQLTransactions("app_shutdown", "关闭应用时")
+func (a *App) rollbackPendingSQLTransactionsOnShutdown() bool {
+	return a.rollbackPendingSQLTransactionsOnShutdownWithTimeout(shutdownManagedTransactionTimeout)
+}
+
+func (a *App) rollbackPendingSQLTransactionsOnShutdownWithTimeout(timeout time.Duration) bool {
+	if a == nil {
+		return true
+	}
+	if timeout <= 0 {
+		timeout = managedTransactionShutdownTimeout
+	}
+
+	// Drain remaining entries from a.sqlTransactions before waiting on
+	// managedTransactionFinishTracker: finishManagedSQLTransactionContext always
+	// registers in the tracker before deleting from a.sqlTransactions, so any
+	// concurrent commit/rollback that won a transaction before this drain is
+	// guaranteed to be observed below, while healthy pending transactions still
+	// roll back in parallel even if another finalizer is stuck.
+	pending := a.takePendingSQLTransactionsMatching(nil)
+	if len(pending) == 0 && !hasPendingManagedTransactionFinishes() {
+		return true
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+
+	for _, tx := range pending {
+		tx := tx
+		_, finish := registerManagedTransactionFinish()
+		go func() {
+			defer finish()
+			a.rollbackSingleSQLTransaction(ctx, tx, "app_shutdown", "关闭应用时")
+		}()
+	}
+
+	if !waitForManagedTransactionFinishesContext(ctx) {
+		cancel()
+		logger.Warnf("应用关闭回滚或等待 SQL 事务收尾超时：场景=应用关闭 | 操作=回滚并等待SQL托管事务收尾 | 结果=超时 | 失败阶段=等待在途事务结束或执行回滚 | 初步判断=存在在途语句或未响应取消的底层驱动提交、回滚或会话关闭阻塞 | 建议=跳过共享数据库与审计资源同步关闭以避免阻塞主线程 pending=%d timeout=%s", len(pending), timeout)
+		return false
+	}
+	return true
 }
 
 // rollbackAbandonedSQLTransactionsOnReload 回滚前端重载后已无法再被引用的托管事务。
@@ -384,7 +462,7 @@ func (a *App) rollbackPendingSQLTransactionsForDriverType(driverType string, aud
 	}, auditSource, logPrefix)
 }
 
-func (a *App) rollbackPendingSQLTransactionsMatching(match func(*managedSQLTransaction) bool, auditSource string, logPrefix string) int {
+func (a *App) takePendingSQLTransactionsMatching(match func(*managedSQLTransaction) bool) []*managedSQLTransaction {
 	a.sqlTransactionMu.Lock()
 	pending := make([]*managedSQLTransaction, 0, len(a.sqlTransactions))
 	for id, tx := range a.sqlTransactions {
@@ -399,79 +477,103 @@ func (a *App) rollbackPendingSQLTransactionsMatching(match func(*managedSQLTrans
 		delete(a.sqlTransactions, id)
 	}
 	a.sqlTransactionMu.Unlock()
+	return pending
+}
 
-	for _, tx := range pending {
-		tx.mu.Lock()
-		if tx.finished {
-			tx.mu.Unlock()
-			continue
-		}
-		tx.finished = true
-		ctx, cancel := context.WithTimeout(context.Background(), sqlEditorTransactionFinishTimeout)
-		a.recordSQLAuditTransactionEvent(sqlAuditTransactionEventInput{
-			Config:        tx.config,
-			Database:      tx.config.Database,
-			DBType:        tx.dbType,
-			TransactionID: tx.id,
-			RunID:         tx.auditRunID,
-			Actor:         tx.auditActor,
-			EventType:     "transaction_rollback_requested",
-			Status:        "success",
-			Source:        auditSource,
-			CommitMode:    "auto",
-			BoundaryMode:  tx.boundaryMode,
-		})
-		startedAt := time.Now()
-		var rollbackErr error
-		if tx.transactor != nil {
-			if finisher, ok := tx.transactor.(managedTransactionContextRollerBacker); ok {
-				if err := finisher.RollbackContext(ctx); err != nil {
-					rollbackErr = err
-					logger.Warnf("%s回滚 SQL 编辑器事务失败：id=%s dbType=%s err=%v", logPrefix, tx.id, tx.dbType, err)
-				}
-			} else if err := tx.transactor.Rollback(); err != nil {
-				rollbackErr = err
-				logger.Warnf("%s回滚 SQL 编辑器事务失败：id=%s dbType=%s err=%v", logPrefix, tx.id, tx.dbType, err)
-			}
-		} else if strings.TrimSpace(tx.rollbackSQL) != "" && tx.execer != nil {
-			if _, err := tx.execer.ExecContext(ctx, tx.rollbackSQL); err != nil {
-				rollbackErr = err
-				logger.Warnf("%s回滚 SQL 编辑器事务失败：id=%s dbType=%s err=%v", logPrefix, tx.id, tx.dbType, err)
-			}
-		}
-		cancel()
-		if tx.cancel != nil {
-			tx.cancel()
-		}
-		var closeErr error
-		if tx.execer != nil {
-			if err := tx.execer.Close(); err != nil {
-				closeErr = err
-				logger.Warnf("%s关闭 SQL 编辑器事务会话失败：id=%s dbType=%s err=%v", logPrefix, tx.id, tx.dbType, err)
-			}
-		}
-		auditErr := rollbackErr
-		status := sqlAuditStatusFromError(rollbackErr)
-		if auditErr == nil && closeErr != nil {
-			// The database rollback succeeded; retain only the cleanup warning.
-			auditErr = closeErr
-		}
-		a.recordSQLAuditTransactionEvent(sqlAuditTransactionEventInput{
-			Config:        tx.config,
-			Database:      tx.config.Database,
-			DBType:        tx.dbType,
-			TransactionID: tx.id,
-			RunID:         tx.auditRunID,
-			Actor:         tx.auditActor,
-			EventType:     "transaction_auto_rollback",
-			Status:        status,
-			Source:        auditSource,
-			CommitMode:    "auto",
-			BoundaryMode:  tx.boundaryMode,
-			Duration:      time.Since(startedAt),
-			Err:           auditErr,
-		})
-		tx.mu.Unlock()
+func (a *App) rollbackPendingSQLTransactionsMatching(match func(*managedSQLTransaction) bool, auditSource string, logPrefix string) int {
+	pending := a.takePendingSQLTransactionsMatching(match)
+	if len(pending) == 0 {
+		return 0
 	}
+	a.rollbackTakenSQLTransactions(context.Background(), pending, auditSource, logPrefix)
 	return len(pending)
+}
+
+func (a *App) rollbackTakenSQLTransactions(parentCtx context.Context, pending []*managedSQLTransaction, auditSource string, logPrefix string) {
+	if parentCtx == nil {
+		parentCtx = context.Background()
+	}
+	for _, tx := range pending {
+		a.rollbackSingleSQLTransaction(parentCtx, tx, auditSource, logPrefix)
+	}
+}
+
+func (a *App) rollbackSingleSQLTransaction(parentCtx context.Context, tx *managedSQLTransaction, auditSource string, logPrefix string) {
+	if tx == nil {
+		return
+	}
+	if parentCtx == nil {
+		parentCtx = context.Background()
+	}
+	tx.mu.Lock()
+	if tx.finished {
+		tx.mu.Unlock()
+		return
+	}
+	tx.finished = true
+	ctx, cancel := context.WithTimeout(parentCtx, sqlEditorTransactionFinishTimeout)
+	a.recordSQLAuditTransactionEvent(sqlAuditTransactionEventInput{
+		Config:        tx.config,
+		Database:      tx.config.Database,
+		DBType:        tx.dbType,
+		TransactionID: tx.id,
+		RunID:         tx.auditRunID,
+		Actor:         tx.auditActor,
+		EventType:     "transaction_rollback_requested",
+		Status:        "success",
+		Source:        auditSource,
+		CommitMode:    "auto",
+		BoundaryMode:  tx.boundaryMode,
+	})
+	startedAt := time.Now()
+	var rollbackErr error
+	if tx.transactor != nil {
+		if finisher, ok := tx.transactor.(managedTransactionContextRollerBacker); ok {
+			if err := finisher.RollbackContext(ctx); err != nil {
+				rollbackErr = err
+				logger.Warnf("%s回滚 SQL 编辑器事务失败：id=%s dbType=%s err=%v", logPrefix, tx.id, tx.dbType, err)
+			}
+		} else if err := tx.transactor.Rollback(); err != nil {
+			rollbackErr = err
+			logger.Warnf("%s回滚 SQL 编辑器事务失败：id=%s dbType=%s err=%v", logPrefix, tx.id, tx.dbType, err)
+		}
+	} else if strings.TrimSpace(tx.rollbackSQL) != "" && tx.execer != nil {
+		if _, err := tx.execer.ExecContext(ctx, tx.rollbackSQL); err != nil {
+			rollbackErr = err
+			logger.Warnf("%s回滚 SQL 编辑器事务失败：id=%s dbType=%s err=%v", logPrefix, tx.id, tx.dbType, err)
+		}
+	}
+	cancel()
+	if tx.cancel != nil {
+		tx.cancel()
+	}
+	var closeErr error
+	if tx.execer != nil {
+		if err := tx.execer.Close(); err != nil {
+			closeErr = err
+			logger.Warnf("%s关闭 SQL 编辑器事务会话失败：id=%s dbType=%s err=%v", logPrefix, tx.id, tx.dbType, err)
+		}
+	}
+	auditErr := rollbackErr
+	status := sqlAuditStatusFromError(rollbackErr)
+	if auditErr == nil && closeErr != nil {
+		// The database rollback succeeded; retain only the cleanup warning.
+		auditErr = closeErr
+	}
+	a.recordSQLAuditTransactionEvent(sqlAuditTransactionEventInput{
+		Config:        tx.config,
+		Database:      tx.config.Database,
+		DBType:        tx.dbType,
+		TransactionID: tx.id,
+		RunID:         tx.auditRunID,
+		Actor:         tx.auditActor,
+		EventType:     "transaction_auto_rollback",
+		Status:        status,
+		Source:        auditSource,
+		CommitMode:    "auto",
+		BoundaryMode:  tx.boundaryMode,
+		Duration:      time.Since(startedAt),
+		Err:           auditErr,
+	})
+	tx.mu.Unlock()
 }

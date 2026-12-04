@@ -31,7 +31,9 @@ func NewBeforeCloseHandler(a *App) func(context.Context) bool {
 func (a *App) beforeClose(ctx context.Context) bool {
 	a.applicationQuitMu.Lock()
 	if a.allowApplicationQuit {
-		a.allowApplicationQuit = false
+		// Keep quit authorized across concurrent/re-entrant WindowClosing,
+		// ShouldQuit, and Windows WM_DESTROY teardown callbacks; only
+		// CancelApplicationQuit clears this flag.
 		a.applicationQuitPromptInFlight = false
 		a.applicationQuitMu.Unlock()
 		return false

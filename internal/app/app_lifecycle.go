@@ -215,10 +215,14 @@ func (a *App) Shutdown() {
 		logger.Warnf("导入任务未能在关闭超时内全部退出；将继续释放数据库资源")
 	}
 	a.beginDatabaseShutdown()
+	a.cancelRunningQueriesForShutdown()
 	a.stopConnectionKeepAliveLoop()
 	closeJVMMonitoringSessions()
 	a.closeResultDiffSessions()
-	a.rollbackPendingSQLTransactionsOnShutdown()
+	if !a.rollbackPendingSQLTransactionsOnShutdown() {
+		logger.Warnf("应用关闭跳过共享数据库与审计资源同步释放：场景=应用关闭 | 操作=回滚并等待SQL托管事务收尾 | 结果=超时 | 失败阶段=事务收尾等待 | 初步判断=仍有托管事务收尾在途，不能在其运行期间关闭底层数据库或审计存储 | 建议=直接结束关闭流程由操作系统回收进程句柄")
+		return
+	}
 	a.sqlAuditAsync.stop(5 * time.Second)
 	a.closeSQLAuditStore()
 	a.closeCachedDatabasesForShutdown()

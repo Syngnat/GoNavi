@@ -3,6 +3,8 @@
 package main
 
 import (
+	"context"
+	"sync/atomic"
 	"testing"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -84,4 +86,45 @@ func TestResolveV3WindowChrome(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestShouldAllowApplicationQuitPreventsReentrantPromptDuringTeardown(t *testing.T) {
+	var quitting atomic.Bool
+	guardCalls := 0
+	prevent := true
+	closeGuard := func(context.Context) bool {
+		guardCalls++
+		return prevent
+	}
+
+	if shouldAllowApplicationQuit(&quitting, closeGuard) {
+		t.Fatal("expected first close guard interception to block quit")
+	}
+	if quitting.Load() {
+		t.Fatal("expected quitting flag to stay false when close guard intercepts")
+	}
+	if guardCalls != 1 {
+		t.Fatalf("guard calls = %d, want 1", guardCalls)
+	}
+
+	// Simulate ForceQuitApplication allowing the retried quit, followed by a
+	// re-entrant ShouldQuit triggered by Windows DestroyWindow(WM_DESTROY).
+	prevent = false
+	if !shouldAllowApplicationQuit(&quitting, closeGuard) {
+		t.Fatal("expected allowed quit to pass")
+	}
+	if !quitting.Load() {
+		t.Fatal("expected quitting flag to be set once quit is allowed")
+	}
+	if guardCalls != 2 {
+		t.Fatalf("guard calls = %d, want 2", guardCalls)
+	}
+
+	prevent = true
+	if !shouldAllowApplicationQuit(&quitting, closeGuard) {
+		t.Fatal("expected re-entrant quit during teardown to pass immediately")
+	}
+	if guardCalls != 2 {
+		t.Fatalf("expected re-entrant quit not to re-invoke closeGuard, got %d calls", guardCalls)
+	}
 }
