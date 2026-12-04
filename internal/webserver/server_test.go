@@ -60,6 +60,10 @@ func (webserverTestReceiver) RevealSavedConnectionPrimaryPassword(id string) (st
 	return "secret-for-" + id, nil
 }
 
+func (webserverTestReceiver) RevealSavedConnectionProfilePrimaryPassword(id string, profileID string) (string, error) {
+	return "secret-for-" + id + ":" + profileID, nil
+}
+
 func TestInjectRuntimeBridgeAddsScriptOnce(t *testing.T) {
 	indexHTML := "<html><head><title>GoNavi</title></head><body></body></html>"
 
@@ -427,7 +431,7 @@ func TestMethodInvokerRejectsDesktopOnlyAppMethodsBeforeReflection(t *testing.T)
 		"ImportData", "GetDataRootDirectoryInfo",
 		"ApplyDataRootDirectory", "OpenDataRootDirectory", "SelectLogDirectory", "ApplyLogDirectory", "OpenLogDirectory",
 		"SelectSavedQueryDirectory", "ApplySavedQueryDirectory", "OpenSavedQueryDirectory", "RevealSavedQueryInFolder", "SetApplicationBrandIcon", "PrepareWindowsBrandIconRestart", "RestartApplication",
-		"RefreshWebViewBounds", "RevealSavedConnectionPrimaryPassword",
+		"RefreshWebViewBounds", "RevealSavedConnectionPrimaryPassword", "RevealSavedConnectionProfilePrimaryPassword",
 	} {
 		_, err := invoker.Invoke(context.Background(), invokeRequest{Namespace: "app", Receiver: "app", Method: method})
 		if err == nil || !strings.Contains(err.Error(), "unavailable in web runtime") {
@@ -471,6 +475,20 @@ func TestSharedMethodInvokerAllowsSavedPasswordReveal(t *testing.T) {
 	}
 	if result != "secret-for-conn-1" {
 		t.Fatalf("unexpected revealed password: %#v", result)
+	}
+
+	rawProfileID, _ := json.Marshal("prof-1")
+	profileResult, profileErr := invoker.Invoke(context.Background(), invokeRequest{
+		Namespace: "app",
+		Receiver:  "app",
+		Method:    "RevealSavedConnectionProfilePrimaryPassword",
+		Args:      []json.RawMessage{rawID, rawProfileID},
+	})
+	if profileErr != nil {
+		t.Fatalf("shared desktop profile password reveal was rejected: %v", profileErr)
+	}
+	if profileResult != "secret-for-conn-1:prof-1" {
+		t.Fatalf("unexpected revealed profile password: %#v", profileResult)
 	}
 }
 
