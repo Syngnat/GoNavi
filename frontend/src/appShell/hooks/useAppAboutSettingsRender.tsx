@@ -14,11 +14,13 @@ import {
   SkinOutlined,
   BgColorsOutlined,
   AppstoreOutlined,
+  CompassOutlined,
 } from '@ant-design/icons';
 import React from 'react';
 import { BrowserOpenURL } from '../../../wailsjs/runtime';
 import { formatAboutReleaseTime } from '../aboutSettingsFormat';
 import { AUTO_CHECK_FOR_UPDATES_INTERVAL_OPTIONS } from '../../store';
+import { openOnboardingGuide } from '../../utils/onboardingGuideCatalog';
 import DownloadSourceSelect from '../../components/DownloadSourceSelect';
 import type { AppUpdateAndDiagnosticsApi } from './useAppUpdateAndDiagnostics';
 import type { AppCoreStateApi } from './useAppCoreState';
@@ -196,17 +198,23 @@ export const useAppAboutSettingsRender = ({
       description,
       url,
       copyText,
+      onClick,
   }: {
       icon: React.ReactNode;
       title: string;
       description: string;
       url?: string;
       copyText?: string;
+      onClick?: () => void;
   }) => (
       <button
         className="gonavi-about-project-entry"
         type="button"
         onClick={() => {
+            if (onClick) {
+                onClick();
+                return;
+            }
             if (copyText) {
                 void navigator.clipboard.writeText(copyText).then(() => {
                     void message.success(t('app.about.project.wechat.copied'));
@@ -217,7 +225,7 @@ export const useAppAboutSettingsRender = ({
                 BrowserOpenURL(url);
             }
         }}
-        disabled={!url && !copyText}
+        disabled={!url && !copyText && !onClick}
         style={{
             width: '100%',
             display: 'flex',
@@ -228,8 +236,8 @@ export const useAppAboutSettingsRender = ({
             borderRadius: 8,
             background: darkMode ? 'rgba(255,255,255,0.03)' : 'rgba(255,255,255,0.72)',
             color: darkMode ? 'rgba(255,255,255,0.90)' : '#101828',
-            cursor: url || copyText ? 'pointer' : 'not-allowed',
-            opacity: url || copyText ? 1 : 0.58,
+            cursor: url || copyText || onClick ? 'pointer' : 'not-allowed',
+            opacity: url || copyText || onClick ? 1 : 0.58,
             textAlign: 'left',
         }}
       >
@@ -440,6 +448,12 @@ export const useAppAboutSettingsRender = ({
                           title: t('app.about.project.wechat.title'),
                           description: t('app.about.project.wechat.description'),
                           copyText: t('app.about.project.wechat.id'),
+                      })}
+                      {renderSettingsCenterAboutProjectEntry({
+                          icon: <CompassOutlined />,
+                          title: t('onboarding.guide.entry.title'),
+                          description: t('onboarding.guide.entry.desc'),
+                          onClick: () => openOnboardingGuide({ mode: 'full' }),
                       })}
                   </div>
               </section>

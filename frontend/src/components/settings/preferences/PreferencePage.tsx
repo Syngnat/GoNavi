@@ -1,7 +1,10 @@
 import { FavoriteSettings } from './FavoriteSettings';
 import type { ReactNode } from 'react';
+import { Button } from 'antd';
+import { CompassOutlined } from '@ant-design/icons';
 import { useOptionalI18n } from '../../../i18n/provider';
 import { t as defaultTranslate } from '../../../i18n';
+import { openOnboardingGuide } from '../../../utils/onboardingGuideCatalog';
 import { SidebarSearchModeSettings } from '../SidebarLayoutSettings';
 import TopToolbarCustomizationSection from '../TopToolbarCustomizationSection';
 import { ActionPlacementPreferencePreview } from './ActionPlacementPreferencePreview';
@@ -19,7 +22,18 @@ export function PreferencePage({ page, renderTheme, metadata, objects }: Props) 
   }
   return <div className="gn-preference-page" data-settings-page={page}>
     <header><h2>{t(preferenceTitleKey(page))}</h2><p>{t(preferenceDescriptionKey(page))}</p></header>
-    {page === 'common-settings' && <FavoriteSettings />}
+    {page === 'common-settings' && (
+      <>
+        <FavoriteSettings />
+        <section className="gn-preference-section" data-onboarding-replay-section="true">
+          <h3>{t('onboarding.guide.entry.title')}</h3>
+          <p style={{ margin: '0 0 10px', opacity: 0.78 }}>{t('onboarding.guide.entry.desc')}</p>
+          <Button icon={<CompassOutlined />} onClick={() => openOnboardingGuide({ mode: 'full' })}>
+            {t('onboarding.guide.action.replay')}
+          </Button>
+        </section>
+      </>
+    )}
     {page === 'layout-settings' && <>
       <PreferenceControls controls={['layout']} />
       <TitlebarPreferencePreviews />

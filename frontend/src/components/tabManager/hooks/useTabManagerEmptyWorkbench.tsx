@@ -8,7 +8,9 @@ import {
   PushpinOutlined,
   DatabaseOutlined,
   FolderOpenOutlined,
+  CompassOutlined,
 } from '@ant-design/icons';
+import { openOnboardingGuide } from '../../../utils/onboardingGuideCatalog';
 import type { SavedQuery } from '../../../types';
 import { t } from '../../../i18n';
 import type { RecentSQLFile } from '../../../store';
@@ -154,6 +156,9 @@ export const useTabManagerEmptyWorkbench = ({
           </Tooltip>
           <Button icon={<AiSparkOutlined />} onClick={handleOpenAI}>
             {t('tab_manager.empty.action.open_ai')}
+          </Button>
+          <Button icon={<CompassOutlined />} onClick={() => openOnboardingGuide({ mode: 'full' })}>
+            {t('onboarding.guide.action.open')}
           </Button>
         </div>
       </section>

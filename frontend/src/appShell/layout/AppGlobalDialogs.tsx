@@ -17,6 +17,7 @@ import ConnectionHealthModal from '../../components/ConnectionHealthModal';
 import UpdateReleaseNotesModal from '../../components/UpdateReleaseNotesModal';
 import BuiltinAIAnnouncementModal from '../../components/BuiltinAIAnnouncementModal';
 import ConnectionProfileManagerHost from '../../components/connectionModal/ConnectionProfileManagerHost';
+import OnboardingGuideHost from '../../components/onboarding/OnboardingGuideHost';
 import { BrowserOpenURL } from '../../../wailsjs/runtime';
 import type { AppProxySettingsApi } from '../hooks/useAppProxySettings';
 import type { AppSecurityUpdateApi } from '../hooks/useAppSecurityUpdate';
@@ -377,6 +378,16 @@ export const AppGlobalDialogs = ({
     <ConnectionProfileManagerHost
       connections={connections}
       shellStyle={utilityModalShellStyle}
+      modalZIndex={settingsChildModalZIndex}
+    />
+    <OnboardingGuideHost
+      darkMode={darkMode}
+      overlayTheme={overlayTheme}
+      surfaceOpacity={effectiveOpacity}
+      isSecurityUpdateIntroOpen={isSecurityUpdateIntroOpen}
+      isSecurityUpdateProgressOpen={isSecurityUpdateProgressOpen}
+      isBuiltinAIAnnouncementOpen={builtinAIAnnouncement.open}
+      isReleaseNotesOpen={releaseNotesModalVisible}
       modalZIndex={settingsChildModalZIndex}
     />
   </>
