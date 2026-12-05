@@ -4,6 +4,7 @@ import {
     shouldLetNativeHorizontalWheelPass,
     resolveNativeHorizontalWheelScrollLeft,
 } from '../../dataGridLayout';
+import { resetDataGridHeaderToNativeScroll } from '../../dataGridVirtualScroll';
 import { useDataGridLayoutEffect } from '../dataGridScrollTiming';
 import {
     resolvePaginationTotalForControl,
@@ -123,21 +124,26 @@ export const useDataGridLayoutEffects = ({
             if (!isTableDataAreaTarget(event.target)) return;
 
             if (enableVirtual) {
-                // 空数据回退：virtual-holder 不存在时，手动滚动表头
+                // 空数据回退：virtual-holder 不存在时，同步滚动表体与表头并清除遗留 translate
                 const virtualHolder = container.querySelector('.ant-table-tbody-virtual-holder') as HTMLElement | null;
                 if (!virtualHolder) {
                     event.preventDefault();
                     event.stopPropagation();
                     horizontalSyncSourceRef.current = 'table';
+                    const bodyEl = container.querySelector('.ant-table-body') as HTMLElement | null;
                     const headerEl = container.querySelector('.ant-table-header') as HTMLElement | null;
                     const contentEl = container.querySelector('.ant-table-content') as HTMLElement | null;
-                    const fallbackTargets = [headerEl, contentEl].filter((el): el is HTMLElement => el instanceof HTMLElement && el.scrollWidth > el.clientWidth + 1);
+                    const fallbackTargets = [bodyEl, headerEl, contentEl].filter((el): el is HTMLElement => el instanceof HTMLElement && el.scrollWidth > el.clientWidth + 1);
                     if (fallbackTargets.length > 0) {
+                        const primaryTarget = fallbackTargets[0];
+                        const max = Math.max(0, primaryTarget.scrollWidth - primaryTarget.clientWidth);
+                        const nextLeft = Math.max(0, Math.min(max, primaryTarget.scrollLeft + horizontalDelta));
                         fallbackTargets.forEach((target) => {
-                            const max = Math.max(0, target.scrollWidth - target.clientWidth);
-                            target.scrollLeft = Math.max(0, Math.min(max, target.scrollLeft + horizontalDelta));
+                            const targetMax = Math.max(0, target.scrollWidth - target.clientWidth);
+                            target.scrollLeft = Math.max(0, Math.min(targetMax, nextLeft));
                         });
-                        lastTableScrollLeftRef.current = (fallbackTargets[0]).scrollLeft;
+                        resetDataGridHeaderToNativeScroll(container, primaryTarget.scrollLeft);
+                        lastTableScrollLeftRef.current = primaryTarget.scrollLeft;
                         const externalScroll = externalHorizontalScrollRef.current;
                         if (externalScroll && Math.abs(externalScroll.scrollLeft - lastTableScrollLeftRef.current) > 1) {
                             externalScroll.scrollLeft = lastTableScrollLeftRef.current;
@@ -426,8 +432,11 @@ export const useDataGridLayoutEffects = ({
                 && source?.classList.contains('ant-table-header')
             ) {
                 const { holderEl } = resolveVirtualHorizontalElements(tableContainer);
-                if (holderEl) syncVirtualHorizontalVisualOffset(tableContainer, holderEl.scrollLeft);
-                return;
+                if (holderEl) {
+                    syncVirtualHorizontalVisualOffset(tableContainer, holderEl.scrollLeft);
+                    return;
+                }
+                resetDataGridHeaderToNativeScroll(tableContainer, source.scrollLeft);
             }
             if (
                 virtualListItemHorizontalOffsetComposited
