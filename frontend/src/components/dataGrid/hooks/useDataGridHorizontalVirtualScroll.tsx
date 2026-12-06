@@ -11,10 +11,12 @@ import {
 import {
     shouldVirtualizeDataGridColumns,
     applyDataGridFixedCellPreviewOffset,
+    resetDataGridHeaderToNativeScroll,
     syncDataGridHeaderHorizontalOffset,
     createDataGridVisualFrameGuard,
     commitDataGridFixedCellOffset,
 } from '../../dataGridVirtualScroll';
+import { useDataGridLayoutEffect } from '../dataGridScrollTiming';
 import { EditableCell, SortableHeaderCell } from '../../DataGridCore';
 import type { DataGridCommitApi } from './useDataGridCommit';
 import type { DataGridCellEditorStateApi } from './useDataGridCellEditorState';
@@ -337,8 +339,39 @@ export const useDataGridHorizontalVirtualScroll = ({
         if (innerEl instanceof HTMLElement) {
             return Math.max(0, Math.abs(parseFloat(innerEl.style.marginLeft) || 0));
         }
+        const bodyEl = tableContainer.querySelector('.ant-table-body') as HTMLElement | null;
+        if (bodyEl instanceof HTMLElement) {
+            return Math.max(0, bodyEl.scrollLeft);
+        }
         return headerEl ? Math.max(0, headerEl.scrollLeft) : 0;
     }, [resolveVirtualHorizontalElements, virtualListItemHorizontalOffsetComposited]);
+
+    // 空表时 rc-table 会退回普通 .ant-table-body 并用原生 header.scrollLeft 同步表头；
+    // 在首次绘制前清掉上一轮虚拟表遗留的 header translate 与固定列偏移，防止双重位移或表头整段偏出视口。
+    useDataGridLayoutEffect(() => {
+        if (!isTableSurfaceActive || !enableVirtual || mergedDisplayData.length > 0) return;
+        const tableContainer = tableContainerRef.current;
+        if (!(tableContainer instanceof HTMLElement)) return;
+        const { holderEl } = resolveVirtualHorizontalElements(tableContainer);
+        if (holderEl) return;
+        virtualHorizontalPostCommitGuardRef.current?.cancel();
+        virtualHorizontalPreviewActiveRef.current = false;
+        const resolvedLeft = resetDataGridHeaderToNativeScroll(tableContainer);
+        lastTableScrollLeftRef.current = resolvedLeft;
+        lastCommittedVirtualHorizontalOffsetRef.current = resolvedLeft;
+        const externalScroll = externalHorizontalScrollRef.current;
+        if (externalScroll && Math.abs(externalScroll.scrollLeft - resolvedLeft) > 1) {
+            externalScroll.scrollLeft = resolvedLeft;
+        }
+        lastExternalScrollLeftRef.current = externalScroll?.scrollLeft ?? resolvedLeft;
+    }, [
+        enableVirtual,
+        isTableSurfaceActive,
+        mergedDisplayData.length,
+        resolveVirtualHorizontalElements,
+        tableScrollX,
+        tableSurfaceEpoch,
+    ]);
 
     /**
      * 虚拟表横滚视觉同步：
@@ -534,7 +567,12 @@ export const useDataGridHorizontalVirtualScroll = ({
                 : externalScroll?.scrollLeft ?? lastTableScrollLeftRef.current
             ));
             const applied = applyVirtualHorizontalOffset(tableContainer, nextLeft, { forceInternalScroll: nextLeft !== 0 || lastCommittedVirtualHorizontalOffsetRef.current !== 0 });
-            const resolvedLeft = applied ? readVirtualHorizontalOffset(tableContainer) : nextLeft;
+            const resolvedLeft = applied
+                ? readVirtualHorizontalOffset(tableContainer)
+                : resetDataGridHeaderToNativeScroll(tableContainer, preferredLeft);
+            if (!applied) {
+                lastCommittedVirtualHorizontalOffsetRef.current = resolvedLeft;
+            }
             lastTableScrollLeftRef.current = resolvedLeft;
             if (externalScroll && Math.abs(externalScroll.scrollLeft - resolvedLeft) > 1) {
                 externalScroll.scrollLeft = resolvedLeft;

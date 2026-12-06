@@ -12,6 +12,7 @@ import type { LanguagePreference } from "../i18n";
 import { DEFAULT_TAB_DISPLAY_SETTINGS } from "../utils/tabDisplay";
 import { DEFAULT_REDIS_DB_ALIASES } from "../utils/redisDbAlias";
 import { DEFAULT_TOOLBAR_BUTTON_COLOR_OVERRIDES } from "../utils/toolbarAppearance";
+import { DEFAULT_TOOLBAR_CUSTOMIZATION } from "../utils/toolbarButtonConfig";
 import type {
   AppearanceSettings,
   TableDoubleClickAction,
@@ -57,6 +58,14 @@ export const DEFAULT_APPEARANCE: AppearanceSettings = {
   tabAppearanceStyle: DEFAULT_TAB_APPEARANCE_STYLE,
   tabCloseButtonPosition: DEFAULT_TAB_CLOSE_BUTTON_POSITION,
   toolbarButtonColorOverrides: { ...DEFAULT_TOOLBAR_BUTTON_COLOR_OVERRIDES },
+  topToolbarCustomization: {
+    hidden: [...DEFAULT_TOOLBAR_CUSTOMIZATION.hidden],
+    order: [...DEFAULT_TOOLBAR_CUSTOMIZATION.order],
+  },
+  queryToolbarCustomization: {
+    hidden: [...DEFAULT_TOOLBAR_CUSTOMIZATION.hidden],
+    order: [...DEFAULT_TOOLBAR_CUSTOMIZATION.order],
+  },
   sidebarSingleDatabaseExpansion: false,
   workbenchSidebarAutoCollapse: false,
   favoriteSettings: [...DEFAULT_FAVORITE_SETTINGS],

@@ -1,8 +1,9 @@
 import { message, MenuProps } from 'antd';
 import { format } from 'sql-formatter';
 import { useRef, useEffect } from 'react';
-import { UndoOutlined, CodeOutlined, KeyOutlined } from '@ant-design/icons';
+import { UndoOutlined, CodeOutlined, KeyOutlined, SettingOutlined } from '@ant-design/icons';
 import { formatElasticsearchConsoleSource } from '../../../utils/elasticsearchConsole';
+import { openPreferencePage } from '../../settings/preferences/preferencePages';
 import { t as translate } from '../../../i18n';
 import {
     queryEditorFormatNow,
@@ -282,6 +283,12 @@ export const useQueryEditorFormatting = ({
                     label: translate('query_editor.format.shortcut_settings'),
                     icon: <KeyOutlined />,
                     onClick: () => window.dispatchEvent(new CustomEvent('gonavi:open-shortcut-settings')),
+                },
+                {
+                    key: 'customize-toolbar',
+                    label: translate('settings.toolbar_customization.action.customize'),
+                    icon: <SettingOutlined />,
+                    onClick: () => openPreferencePage('editor-settings'),
                 },
             ],
         },

@@ -19,7 +19,16 @@ func (a *App) resolveConnectionSecrets(config connection.ConnectionConfig) (conn
 	}
 
 	repo := newSavedConnectionRepository(a.configDir, a.secretStore)
-	view, bundle, err := repo.loadConnectionSnapshot(config.ID)
+	var (
+		view   connection.SavedConnectionView
+		bundle connectionSecretBundle
+		err    error
+	)
+	if strings.TrimSpace(config.ProfileID) != "" {
+		view, bundle, err = repo.loadConnectionProfileSnapshot(config.ID, config.ProfileID)
+	} else {
+		view, bundle, err = repo.loadConnectionSnapshot(config.ID)
+	}
 	if err != nil {
 		if shouldFallbackToInlineConnectionSecrets(config, err) {
 			base := config
@@ -28,6 +37,7 @@ func (a *App) resolveConnectionSecrets(config connection.ConnectionConfig) (conn
 			}
 			resolved := mergeInlineConnectionSecrets(base, config)
 			resolved = preserveOracleRuntimeSchema(resolved, config)
+			resolved.ProfileID = ""
 			if a.headlessRuntime {
 				resolved = resolved.WithResolvedSavedSnapshot()
 			}
@@ -51,6 +61,7 @@ func (a *App) resolveConnectionSecrets(config connection.ConnectionConfig) (conn
 	resolved := mergeConnectionSecretBundleIntoConfig(base, bundle)
 	resolved = preserveOracleRuntimeSchema(resolved, config)
 	resolved.ID = view.ID
+	resolved.ProfileID = ""
 	if a.headlessRuntime {
 		resolved = resolved.WithResolvedSavedSnapshot()
 	}
@@ -79,6 +90,7 @@ func shouldFallbackToInlineConnectionSecrets(config connection.ConnectionConfig,
 func connectionConfigCarriesInlineSecrets(config connection.ConnectionConfig) bool {
 	return strings.TrimSpace(config.Password) != "" ||
 		strings.TrimSpace(config.SSH.Password) != "" ||
+		strings.TrimSpace(config.SSH.KeyPassphrase) != "" ||
 		strings.TrimSpace(config.Proxy.Password) != "" ||
 		strings.TrimSpace(config.HTTPTunnel.Password) != "" ||
 		strings.TrimSpace(config.MySQLReplicaPassword) != "" ||
@@ -103,6 +115,9 @@ func mergeInlineConnectionSecrets(base connection.ConnectionConfig, inline conne
 	}
 	if strings.TrimSpace(inline.SSH.Password) != "" {
 		merged.SSH.Password = inline.SSH.Password
+	}
+	if strings.TrimSpace(inline.SSH.KeyPassphrase) != "" {
+		merged.SSH.KeyPassphrase = inline.SSH.KeyPassphrase
 	}
 	if strings.TrimSpace(inline.Proxy.Password) != "" {
 		merged.Proxy.Password = inline.Proxy.Password
@@ -185,6 +200,9 @@ func mergeConnectionSecretBundleIntoConfig(config connection.ConnectionConfig, b
 	}
 	if strings.TrimSpace(merged.SSH.Password) == "" {
 		merged.SSH.Password = bundle.SSHPassword
+	}
+	if strings.TrimSpace(merged.SSH.KeyPassphrase) == "" {
+		merged.SSH.KeyPassphrase = bundle.SSHKeyPassphrase
 	}
 	if strings.TrimSpace(merged.Proxy.Password) == "" {
 		merged.Proxy.Password = bundle.ProxyPassword

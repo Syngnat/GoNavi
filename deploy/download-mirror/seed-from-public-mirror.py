@@ -153,6 +153,32 @@ def download_many(
             future.result()
 
 
+def fetch_source_health(source_base_url: str) -> dict[str, Any] | None:
+    try:
+        health, _ = fetch_json(f"{source_base_url}/healthz")
+    except (OSError, ValueError, urllib.error.URLError):
+        return None
+    return health
+
+
+def source_channel_order(source_health: dict[str, Any] | None) -> list[str]:
+    default_order = ["stable", "dev"]
+    if not isinstance(source_health, dict):
+        return default_order
+    channels = source_health.get("channels")
+    if not isinstance(channels, dict):
+        return default_order
+    # Promote channels in the same chronological order as the source mirror so
+    # the final top-level healthz.generation matches it when seeding finishes.
+    def sort_key(channel: str) -> tuple[int, str, int]:
+        entry = channels.get(channel)
+        promoted_at = entry.get("promotedAt") if isinstance(entry, dict) else None
+        has_time = 0 if isinstance(promoted_at, str) and promoted_at else 1
+        return (has_time, str(promoted_at or ""), default_order.index(channel))
+
+    return sorted(default_order, key=sort_key)
+
+
 def seed_channel(
     source_base_url: str,
     mirror_root: Path,
@@ -161,6 +187,7 @@ def seed_channel(
     node_id: str,
     workers: int,
     channel: str,
+    source_health: dict[str, Any] | None = None,
 ) -> None:
     if channel == "stable":
         app_latest_path = "gonavi/releases/latest/latest.json"
@@ -242,6 +269,14 @@ def seed_channel(
     download_many(driver_items, workers, f"{channel} drivers")
 
     deployment_id = f"seed-{channel}-{int(time.time())}"
+    if isinstance(source_health, dict):
+        channels_meta = source_health.get("channels")
+        if isinstance(channels_meta, dict):
+            channel_meta = channels_meta.get(channel)
+            if isinstance(channel_meta, dict):
+                source_generation = channel_meta.get("generation")
+                if isinstance(source_generation, str) and TAG_RE.fullmatch(source_generation):
+                    deployment_id = source_generation
     staging_dir = mirror_root / ".incoming" / deployment_id
     subprocess.run(
         [
@@ -292,8 +327,9 @@ def main() -> int:
         print("error: --workers must be between 1 and 8", file=sys.stderr)
         return 2
     source_base_url = args.source_base_url.rstrip("/")
+    source_health = fetch_source_health(source_base_url)
     try:
-        for channel in ("stable", "dev"):
+        for channel in source_channel_order(source_health):
             seed_channel(
                 source_base_url,
                 args.mirror_root,
@@ -302,6 +338,7 @@ def main() -> int:
                 args.node_id,
                 args.workers,
                 channel,
+                source_health,
             )
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as exc:
         print(f"error: {exc}", file=sys.stderr)

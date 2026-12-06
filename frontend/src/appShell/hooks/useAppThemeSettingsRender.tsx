@@ -17,6 +17,7 @@ import { ThemeAppearanceSettingsSection } from '../settings/ThemeAppearanceSetti
 import { TabAppearanceSettingsSection } from '../settings/TabAppearanceSettingsSection';
 import { TabDisplaySettingsSection } from '../settings/TabDisplaySettingsSection';
 import { DataTableSettingsFields } from '../settings/DataTableSettingsFields';
+import QueryToolbarCustomizationSection from '../../components/settings/QueryToolbarCustomizationSection';
 
 export interface UseAppThemeSettingsRenderInput {
   t: AppCoreStateApi['t'];
@@ -297,6 +298,11 @@ export const useAppThemeSettingsRender = ({
                                     sidebarTreeFontSizeFollowsGlobal={sidebarTreeFontSizeFollowsGlobal}
                                     effectiveSidebarTreeFontSize={effectiveSidebarTreeFontSize}
                                   />,
+                              )}
+                              {renderThemeSettingsSection(
+                                  t('settings.toolbar_customization.query.title'),
+                                  <QueryToolbarCustomizationSection />,
+                                  t('settings.toolbar_customization.query.description'),
                               )}
                               {renderThemeSettingsSection(
                                   t('app.theme.startup_window.title'),

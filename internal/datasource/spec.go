@@ -226,7 +226,11 @@ func (s Spec) AgentKeyFor(requestedVariant string) string {
 }
 
 // Agents 返回该数据源的全部代理构建：默认代理在前，独立构建档位随后。
+// 无驱动类型（如专用工作台）没有代理构建，直接返回空切片。
 func (s Spec) Agents() []AgentSpec {
+	if !s.HasDriver() {
+		return nil
+	}
 	agents := []AgentSpec{s.AgentFor("")}
 	for _, item := range s.Variants.Items {
 		if item.Build != nil {

@@ -2,11 +2,16 @@
 import React from 'react';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, create } from 'react-test-renderer';
 import { Select } from 'antd';
 
 import { t } from '../i18n';
+import {
+  DOWNLOAD_SOURCE_LATENCY_TTL_MS,
+  resetDownloadSourceLatencyStoreForTest,
+} from '../hooks/useDownloadSourceLatencies';
+import { DOWNLOAD_SOURCE_CHANGED_EVENT } from '../utils/driverManagerTab';
 import DownloadSourceSelect, {
   DOWNLOAD_SOURCE_META,
   resolveDownloadSourceMeta,
@@ -30,21 +35,27 @@ const renderSelect = (props: Partial<React.ComponentProps<typeof DownloadSourceS
   let renderer!: ReturnType<typeof create>;
   act(() => {
     renderer = create(
-      <DownloadSourceSelect value="cst" darkMode={false} onChange={onChange} {...props} />,
+      <DownloadSourceSelect value="onie" darkMode={false} onChange={onChange} {...props} />,
     );
   });
   return { renderer, onChange, select: renderer.root.findByType(Select as any) };
 };
 
 describe('DownloadSourceSelect', () => {
-  it('covers cst / bero / github with i18n text in every locale', () => {
-    expect(DOWNLOAD_SOURCE_META.map((item) => item.id)).toEqual(['cst', 'bero', 'github']);
+  afterEach(() => {
+    resetDownloadSourceLatencyStoreForTest();
+    delete (window as any).go;
+  });
+
+  it('covers onie / bero / github with i18n text in every locale', () => {
+    expect(DOWNLOAD_SOURCE_META.map((item) => item.id)).toEqual(['onie', 'bero', 'github']);
 
     for (const locale of LOCALES) {
       const messages = JSON.parse(readFileSync(
         fileURLToPath(new globalThis.URL(`../../../shared/i18n/${locale}.json`, import.meta.url)),
         'utf8',
       )) as Record<string, string>;
+      expect(messages['app.download_source.latency.timeout'], `${locale} timeout`).toBeTruthy();
       for (const source of DOWNLOAD_SOURCE_META) {
         for (const key of [source.labelKey, source.descKey, source.guideKey, source.tagKey]) {
           expect(messages[key], `${locale} ${key}`).toBeTruthy();
@@ -54,9 +65,10 @@ describe('DownloadSourceSelect', () => {
   });
 
   it('falls back to the default source for blank or unknown values and ignores case', () => {
-    expect(resolveDownloadSourceMeta(undefined).id).toBe('cst');
-    expect(resolveDownloadSourceMeta('').id).toBe('cst');
-    expect(resolveDownloadSourceMeta('mystery').id).toBe('cst');
+    expect(resolveDownloadSourceMeta(undefined).id).toBe('onie');
+    expect(resolveDownloadSourceMeta('').id).toBe('onie');
+    expect(resolveDownloadSourceMeta('cst').id).toBe('onie');
+    expect(resolveDownloadSourceMeta('mystery').id).toBe('onie');
     expect(resolveDownloadSourceMeta(' GitHub ').id).toBe('github');
     expect(resolveDownloadSourceMeta('BERO').id).toBe('bero');
   });
@@ -67,7 +79,7 @@ describe('DownloadSourceSelect', () => {
     expect(select.props.value).toBe('github');
     expect(textContent(renderer.toJSON())).toContain(t('app.download_source.option.github'));
     expect(select.props.options.map((item: { value: string }) => item.value)).toEqual([
-      'cst',
+      'onie',
       'bero',
       'github',
     ]);
@@ -103,6 +115,90 @@ describe('DownloadSourceSelect', () => {
       info.props.onMouseDown({ stopPropagation: stop });
       info.props.onClick({ stopPropagation: stop });
       expect(stop).toHaveBeenCalledTimes(2);
+    }
+  });
+
+  it('displays tcping ms in both collapsed label and expanded options, and renders timeout when unreachable', () => {
+    const latencies = {
+      onie: { source: 'onie' as const, latencyMs: 42, reachable: true },
+      bero: { source: 'bero' as const, latencyMs: 210, reachable: true },
+      github: { source: 'github' as const, latencyMs: -1, reachable: false },
+    };
+    const { select } = renderSelect({ value: 'onie', latencies });
+
+    let labelRenderer!: ReturnType<typeof create>;
+    act(() => {
+      labelRenderer = create(select.props.labelRender());
+    });
+    expect(textContent(labelRenderer.toJSON())).toContain('42ms');
+
+    const expectedTexts: Record<string, string> = {
+      onie: '42ms',
+      bero: '210ms',
+      github: t('app.download_source.latency.timeout'),
+    };
+    for (const source of DOWNLOAD_SOURCE_META) {
+      let optionRenderer!: ReturnType<typeof create>;
+      act(() => {
+        optionRenderer = create(select.props.optionRender({ value: source.id }));
+      });
+      expect(textContent(optionRenderer.toJSON())).toContain(expectedTexts[source.id]);
+    }
+  });
+
+  it('throttles dropdown re-probes within TTL and refreshes once TTL expires while broadcasting auto-switch', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-03T10:00:00Z'));
+
+    const probeMock = vi.fn().mockResolvedValue({
+      items: [
+        { source: 'onie', latencyMs: 120, reachable: true },
+        { source: 'bero', latencyMs: 280, reachable: true },
+        { source: 'github', latencyMs: 36, reachable: true },
+      ],
+      fastestSource: 'github',
+      activeSource: 'github',
+      autoSwitched: true,
+      manual: false,
+    });
+    (window as any).go = {
+      app: {
+        App: {
+          ProbeDownloadSourceLatencies: probeMock,
+        },
+      },
+    };
+
+    const syncedSources: string[] = [];
+    const onSourceChanged = (event: Event) => {
+      syncedSources.push(String((event as CustomEvent<{ source?: string }>).detail?.source || ''));
+    };
+    window.addEventListener(DOWNLOAD_SOURCE_CHANGED_EVENT, onSourceChanged);
+    try {
+      const { select } = renderSelect({ value: 'onie' });
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(probeMock).toHaveBeenCalledTimes(1);
+      expect(probeMock).toHaveBeenLastCalledWith(false);
+      expect(syncedSources).toContain('github');
+
+      await act(async () => {
+        select.props.onOpenChange(true);
+        await Promise.resolve();
+      });
+      expect(probeMock).toHaveBeenCalledTimes(1);
+
+      vi.advanceTimersByTime(DOWNLOAD_SOURCE_LATENCY_TTL_MS + 1000);
+      await act(async () => {
+        select.props.onOpenChange(true);
+        await Promise.resolve();
+      });
+      expect(probeMock).toHaveBeenCalledTimes(2);
+      expect(probeMock).toHaveBeenLastCalledWith(false);
+    } finally {
+      window.removeEventListener(DOWNLOAD_SOURCE_CHANGED_EVENT, onSourceChanged);
+      vi.useRealTimers();
     }
   });
 });

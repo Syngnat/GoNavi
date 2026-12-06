@@ -120,7 +120,7 @@ func updateMirrorManifestURLs(channel updateChannel) []string {
 	}
 	mirrors := make([]string, 0, 2)
 	for _, candidate := range candidates {
-		if source := downloadSourceForURL(candidate); source == DownloadSourceCst || source == DownloadSourceBero {
+		if source := downloadSourceForURL(candidate); source == DownloadSourceOnie || source == DownloadSourceBero {
 			mirrors = append(mirrors, candidate)
 		}
 	}
@@ -464,7 +464,7 @@ func validateRemoteUpdateManifest(channel updateChannel, manifest *updateRelease
 }
 
 func fetchReleaseForChannelPreferringStatic(channel updateChannel, forceNetwork bool) (*githubRelease, error) {
-	return fetchReleaseForChannelWithSource(channel, forceNetwork, DownloadSourceCst)
+	return fetchReleaseForChannelWithSource(channel, forceNetwork, DownloadSourceOnie)
 }
 
 // GitHub 来源先查静态清单，再查 API，最后尝试镜像；其他来源先查所选镜像。
@@ -565,7 +565,7 @@ func markUpdateNetworkCheck(channel updateChannel) {
 }
 
 func fetchLatestUpdateInfo(channel updateChannel) (UpdateInfo, error) {
-	return fetchLatestUpdateInfoWithOptions(channel, true, DownloadSourceCst)
+	return fetchLatestUpdateInfoWithOptions(channel, true, DownloadSourceOnie)
 }
 
 func fetchLatestUpdateInfoWithOptions(channel updateChannel, forceNetwork bool, preferred DownloadSource) (UpdateInfo, error) {

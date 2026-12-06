@@ -3,6 +3,14 @@ import React, { useMemo } from 'react';
 import { useStore } from '../../store';
 import { t } from '../../i18n';
 import {
+  DEFAULT_TOOLBAR_CUSTOMIZATION,
+  TOP_TOOLBAR_ITEMS,
+  hasCustomToolbarOrder,
+  isToolbarItemVisible,
+  resolveOrderedToolbarIds,
+  resolveTopToolbarItemCssOrder,
+} from '../../utils/toolbarButtonConfig';
+import {
   type ObjectOverviewKind,
   openObjectOverview,
 } from '../../components/objectOverview/objectOverviewActions';
@@ -61,6 +69,8 @@ const hasActiveDatabase = (
   && connections.some(c => c.id === context.connectionId)
 );
 
+const TOP_TOOLBAR_BASE_IDS = TOP_TOOLBAR_ITEMS.map((item) => item.id);
+
 export const useWorkbenchToolbarObjectActions = (): { node: React.ReactNode } => {
   const connections = useStore(state => state.connections);
   const activeContext = useStore(state => state.activeContext);
@@ -68,7 +78,8 @@ export const useWorkbenchToolbarObjectActions = (): { node: React.ReactNode } =>
   const sidebarExternalSqlVisible = useStore(state => state.sidebarExternalSqlVisible);
   const toggleSidebarExternalSqlVisible = useStore(state => state.toggleSidebarExternalSqlVisible);
   // 对象类按钮只属于 Navicat 布局主题；classic 保持既有工具条形态。
-  const navicatLayout = useStore(state => state.appearance.uiLayoutMode === 'navicat');
+  const navicatLayout = useStore(state => state.appearance?.uiLayoutMode === 'navicat');
+  const customization = useStore(state => state.appearance?.topToolbarCustomization) ?? DEFAULT_TOOLBAR_CUSTOMIZATION;
 
   const context = resolveToolbarContext(activeContext);
   const contextReady = hasActiveDatabase(context, connections);
@@ -242,7 +253,7 @@ export const useWorkbenchToolbarObjectActions = (): { node: React.ReactNode } =>
       } : { type: 'divider' as const, key: 'external-sql-divider' },
     ];
 
-    return [
+    const objectButtons: WorkbenchToolbarObjectActionItem[] = [
       overviewButton('tables', t('workbench.toolbar.tables'), <TitlebarTableIcon size="100%" />),
       overviewButton('views', t('workbench.toolbar.views'), <TitlebarViewIcon size="100%" />),
       overviewButton('routines', t('workbench.toolbar.functions'), <TitlebarFunctionIcon size="100%" />),
@@ -275,19 +286,47 @@ export const useWorkbenchToolbarObjectActions = (): { node: React.ReactNode } =>
           }));
         },
       },
-      { type: 'divider', key: 'sep-more' },
-      {
-        type: 'overflow',
-        key: 'more',
-        label: t('workbench.toolbar.more'),
-        title: t('workbench.toolbar.more_hint'),
-        children: moreMenuChildren,
-      },
     ];
-  }, [addTab, context, contextReady, needDatabase, needTable, sidebarExternalSqlVisible, tableReady, tabIdSuffix, toggleSidebarExternalSqlVisible]);
+    const moreItem: WorkbenchToolbarObjectActionItem = {
+      type: 'overflow',
+      key: 'more',
+      label: t('workbench.toolbar.more'),
+      title: t('workbench.toolbar.more_hint'),
+      children: moreMenuChildren,
+    };
+
+    const visibleObjectButtons = objectButtons.filter((item) => isToolbarItemVisible(item.key, customization));
+    const moreVisible = isToolbarItemVisible('more', customization);
+
+    if (hasCustomToolbarOrder(customization)) {
+      const resolvedOrder = resolveOrderedToolbarIds(
+        [...TOP_TOOLBAR_BASE_IDS, ...customization.order],
+        customization,
+      );
+      const visibleAll = moreVisible ? [...visibleObjectButtons, moreItem] : visibleObjectButtons;
+      return visibleAll
+        .map((item) => (
+          item.type === 'divider'
+            ? item
+            : { ...item, order: resolveTopToolbarItemCssOrder(item.key, resolvedOrder) }
+        ))
+        .sort(
+          (left, right) => (
+            resolveTopToolbarItemCssOrder(left.key, resolvedOrder)
+            - resolveTopToolbarItemCssOrder(right.key, resolvedOrder)
+          ),
+        );
+    }
+
+    return [
+      ...visibleObjectButtons,
+      ...(visibleObjectButtons.length > 0 && moreVisible ? [{ type: 'divider' as const, key: 'sep-more' }] : []),
+      ...(moreVisible ? [moreItem] : []),
+    ];
+  }, [addTab, context, contextReady, customization, needDatabase, needTable, sidebarExternalSqlVisible, tableReady, tabIdSuffix, toggleSidebarExternalSqlVisible]);
 
   const node = useMemo(() => (
-    navicatLayout ? <WorkbenchToolbarObjectActions items={items} /> : null
+    navicatLayout && items.length > 0 ? <WorkbenchToolbarObjectActions items={items} /> : null
   ), [items, navicatLayout]);
 
   return { node };

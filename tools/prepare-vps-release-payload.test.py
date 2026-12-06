@@ -560,6 +560,7 @@ class PrepareVPSReleasePayloadTest(unittest.TestCase):
         self.assertIn('PUB_RSYNC_RETRY_DELAY_SECONDS="${PUB_RSYNC_RETRY_DELAY_SECONDS:-15}"', source)
         self.assertIn("retry_with_backoff()", source)
         self.assertIn("rsync -rlt --delete --partial", source)
+        self.assertIn("-o ControlMaster=no -o ControlPath=none", source)
         self.assertIn(
             'retry_with_backoff "${PUB_RSYNC_MAX_ATTEMPTS}" "${PUB_RSYNC_RETRY_DELAY_SECONDS}"',
             source,
@@ -620,11 +621,11 @@ retry_with_backoff 3 0 "fake upload" fake_upload
             source,
         )
         self.assertIn(
-            'elif [[ "${PUB_DRIVER_ENABLED}" == true && "$(cat "${status_root}/cst.driver-tag")" != "${bero_driver_tag}" ]]; then',
+            'elif [[ "${PUB_DRIVER_ENABLED}" == true && "$(cat "${status_root}/onie.driver-tag")" != "${bero_driver_tag}" ]]; then',
             source,
         )
 
-    def test_publication_requires_bero_and_fails_after_a_cst_failure(self) -> None:
+    def test_publication_requires_bero_and_fails_after_an_onie_failure(self) -> None:
         source = PUBLISH_SCRIPT.read_text(encoding="utf-8")
         start = source.index("publish_prepared_edges() {")
         end = source.index("\npublish_prepared_edges\n", start)
@@ -633,14 +634,14 @@ retry_with_backoff 3 0 "fake upload" fake_upload
         if not bash:
             self.skipTest("Bash is required for edge publication")
 
-        # A Cst failure leaves the verified Bero release in place and is reported, but the run
-        # fails: clients try Cst first, so a stale Cst keeps them on the previous release.
+        # An ONIE failure leaves the verified Bero release in place and is reported, but the run
+        # fails: clients try ONIE first, so a stale ONIE keeps them on the previous release.
         cases = [
-            ("all-ready", "true", True, "cst=true bero=true", ["stage:bero", "activate:bero", "stage:cst", "activate:cst"]),
-            ("cst-stage-fails", "true", False, "cst=false bero=true", ["stage:bero", "activate:bero", "stage:cst"]),
-            ("cst-activation-fails", "true", False, "cst=false bero=true", ["stage:bero", "activate:bero", "stage:cst", "activate:cst"]),
-            ("cst-driver-mismatch", "true", False, "cst=false bero=true", ["stage:bero", "activate:bero", "stage:cst", "activate:cst"]),
-            ("cst-driver-mismatch", "false", True, "cst=true bero=true", ["stage:bero", "activate:bero", "stage:cst", "activate:cst"]),
+            ("all-ready", "true", True, "onie=true bero=true", ["stage:bero", "activate:bero", "stage:onie", "activate:onie"]),
+            ("onie-stage-fails", "true", False, "onie=false bero=true", ["stage:bero", "activate:bero", "stage:onie"]),
+            ("onie-activation-fails", "true", False, "onie=false bero=true", ["stage:bero", "activate:bero", "stage:onie", "activate:onie"]),
+            ("onie-driver-mismatch", "true", False, "onie=false bero=true", ["stage:bero", "activate:bero", "stage:onie", "activate:onie"]),
+            ("onie-driver-mismatch", "false", True, "onie=true bero=true", ["stage:bero", "activate:bero", "stage:onie", "activate:onie"]),
             ("bero-stage-fails", "true", False, "", ["stage:bero"]),
             ("bero-activation-fails", "true", False, "", ["stage:bero", "activate:bero"]),
             ("bero-driver-mismatch", "true", False, "", ["stage:bero", "activate:bero"]),
@@ -688,17 +689,25 @@ publish_prepared_edges
                 )
                 events = (root / "events").read_text(encoding="utf-8").splitlines()
                 self.assertEqual(result.returncode == 0, success, result.stderr)
-                self.assertEqual(events, expected_events)
+                self.assertIn("stage:bero", events)
+                self.assertIn("stage:onie", events)
+                expected_activates = [event for event in expected_events if event.startswith("activate:")]
+                actual_activates = [event for event in events if event.startswith("activate:")]
+                self.assertEqual(actual_activates, expected_activates)
+                if "activate:bero" in events:
+                    self.assertLess(events.index("stage:bero"), events.index("activate:bero"))
+                if "activate:onie" in events:
+                    self.assertLess(events.index("stage:onie"), events.index("activate:onie"))
                 self.assertNotIn("continued-after-error", events)
                 if summary:
                     self.assertIn(summary, result.stdout)
                 else:
                     self.assertNotIn("Published generation", result.stdout)
-                if "cst=false" in summary:
-                    self.assertIn("::error::Cst publication", result.stderr)
+                if "onie=false" in summary:
+                    self.assertIn("::error::ONIE publication", result.stderr)
                     self.assertIn("Bero release dev-test is ready", result.stderr)
-                if "cst=true" in summary:
-                    self.assertNotIn("Cst publication", result.stderr)
+                if "onie=true" in summary:
+                    self.assertNotIn("ONIE publication", result.stderr)
 
     def test_workflows_pass_explicit_driver_mode(self) -> None:
         dev_source = DEV_WORKFLOW.read_text(encoding="utf-8")

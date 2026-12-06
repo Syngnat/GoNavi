@@ -202,9 +202,10 @@ export const useDataGridPageFind = ({
             if (virtualListItemHorizontalOffsetComposited && holderEl) {
                 return [holderEl];
             }
+            const bodyEl = tableContainer.querySelector('.ant-table-body') as HTMLElement | null;
             const headerEl = tableContainer.querySelector('.ant-table-header') as HTMLElement | null;
             const contentEl = tableContainer.querySelector('.ant-table-content') as HTMLElement | null;
-            const candidates = [headerEl, contentEl].filter((node): node is HTMLElement => node instanceof HTMLElement);
+            const candidates = [bodyEl, headerEl, contentEl].filter((node): node is HTMLElement => node instanceof HTMLElement);
             const active = candidates.find((target) => target.scrollWidth > target.clientWidth + 1) || candidates[0];
             if (active) {
                 return [active];

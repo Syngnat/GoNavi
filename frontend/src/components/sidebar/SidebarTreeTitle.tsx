@@ -1,5 +1,5 @@
 import React from 'react';
-import { StarFilled } from '@ant-design/icons';
+import { StarFilled, TagOutlined } from '@ant-design/icons';
 import { t } from '../../i18n';
 import {
   type SidebarTableMetadataField,
@@ -15,6 +15,7 @@ import { normalizeOracleObjectCompileStatus } from './oracleObjectCompilation';
 import NacosGroupHealthBadge from './NacosGroupHealthBadge';
 import { MetadataHoverCard, MetadataHoverTooltip } from '../common/MetadataHoverCard';
 import { buildSidebarEntityHoverModel } from './sidebarEntityHoverModel';
+import { getActiveConnectionProfileBadge } from '../../utils/connectionProfiles';
 
 /** Connection / database state, expressed by the row icon via CSS (no status dot). */
 export type SidebarTreeConnectionStatus = 'loading' | 'success' | 'error' | 'default';
@@ -184,6 +185,7 @@ export const renderSidebarV2TreeTitle = ({
     ? <span className={`gn-v2-tree-status is-${connectionStatusAttr}`} aria-hidden="true" />
     : null;
   if (node.type === 'connection') {
+    const activeProfileBadge = getActiveConnectionProfileBadge(node?.dataRef);
     const connectionTitleNode = (
       <span
         className={`${titleClassName} is-connection`}
@@ -198,6 +200,16 @@ export const renderSidebarV2TreeTitle = ({
       >
         <span className="gn-v2-tree-connection-copy">
           <span className="gn-v2-tree-label">{displayTitle}</span>
+          {activeProfileBadge ? (
+            <span
+              className="gn-v2-tree-connection-profile-badge"
+              data-sidebar-connection-profile-badge="true"
+              title={t('connection.profile.badge.tooltip', { name: activeProfileBadge })}
+            >
+              <TagOutlined className="gn-v2-tree-connection-profile-badge-icon" aria-hidden="true" />
+              <span className="gn-v2-tree-connection-profile-badge-text">{activeProfileBadge}</span>
+            </span>
+          ) : null}
         </span>
         {statusDot}
       </span>

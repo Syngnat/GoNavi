@@ -1,4 +1,4 @@
-import { ConnectionConfig, SavedConnection } from "../types";
+import { ConnectionConfig, ConnectionProfile, SavedConnection } from "../types";
 import { pluginDataSourcePersistenceOverrides } from "../plugins/dataSource/persistence";
 import { getDataSourceCapabilities } from "../utils/dataSourceCapabilities";
 import { normalizeConnectionEnvironmentType } from "../utils/connectionEnvironment";
@@ -183,6 +183,8 @@ const sanitizeConnectionConfig = (value: unknown): ConnectionConfig => {
     user: toTrimmedString(sshRaw.user),
     password: toTrimmedString(sshRaw.password),
     keyPath: toTrimmedString(sshRaw.keyPath),
+    keyPassphrase:
+      typeof sshRaw.keyPassphrase === "string" ? sshRaw.keyPassphrase : "",
     knownHostsPath: toTrimmedString(sshRaw.knownHostsPath),
     hostKeyFingerprint: toTrimmedString(sshRaw.hostKeyFingerprint),
   };
@@ -368,6 +370,53 @@ const resolveConnectionConfigPayload = (
   return undefined;
 };
 
+const sanitizeConnectionProfiles = (
+  rawProfiles: unknown,
+  connectionId: string,
+): ConnectionProfile[] | undefined => {
+  if (!Array.isArray(rawProfiles) || rawProfiles.length === 0) {
+    return undefined;
+  }
+  const result: ConnectionProfile[] = [];
+  const seen = new Set<string>();
+  rawProfiles.forEach((entry, idx) => {
+    if (!entry || typeof entry !== "object") return;
+    const rawProfile = entry as Record<string, unknown>;
+    const profileId = toTrimmedString(rawProfile.id);
+    if (!profileId || seen.has(profileId)) return;
+    seen.add(profileId);
+    const rawCfg =
+      rawProfile.config && typeof rawProfile.config === "object"
+        ? (rawProfile.config as Record<string, unknown>)
+        : undefined;
+    const hadExplicitHost = toTrimmedString(rawCfg?.host) !== "";
+    const sanitizedConfig = sanitizeConnectionConfig(rawCfg);
+    if (rawProfile.hasOpaqueURI === true && !hadExplicitHost) {
+      sanitizedConfig.host = "";
+    }
+    const createdAtValue = Number(rawProfile.createdAt);
+    const name = toTrimmedString(rawProfile.name, `profile-${idx + 1}`) || `profile-${idx + 1}`;
+    result.push({
+      id: profileId,
+      name,
+      createdAt: Number.isFinite(createdAtValue) && createdAtValue > 0 ? createdAtValue : 0,
+      environmentType: normalizeConnectionEnvironmentType(rawProfile.environmentType),
+      config: { ...sanitizedConfig, id: sanitizedConfig.id || connectionId },
+      hasPrimaryPassword: rawProfile.hasPrimaryPassword === true,
+      hasSSHPassword: rawProfile.hasSSHPassword === true,
+      hasSSHKeyPassphrase: rawProfile.hasSSHKeyPassphrase === true,
+      hasProxyPassword: rawProfile.hasProxyPassword === true,
+      hasHttpTunnelPassword: rawProfile.hasHttpTunnelPassword === true,
+      hasMySQLReplicaPassword: rawProfile.hasMySQLReplicaPassword === true,
+      hasMongoReplicaPassword: rawProfile.hasMongoReplicaPassword === true,
+      hasRedisSentinelPassword: rawProfile.hasRedisSentinelPassword === true,
+      hasOpaqueURI: rawProfile.hasOpaqueURI === true,
+      hasOpaqueDSN: rawProfile.hasOpaqueDSN === true,
+    });
+  });
+  return result.length > 0 ? result : undefined;
+};
+
 export const sanitizeSavedConnection = (
   value: unknown,
   index: number,
@@ -418,6 +467,7 @@ export const sanitizeSavedConnection = (
     secretRef: toTrimmedString(raw.secretRef) || undefined,
     hasPrimaryPassword: raw.hasPrimaryPassword === true,
     hasSSHPassword: raw.hasSSHPassword === true,
+    hasSSHKeyPassphrase: raw.hasSSHKeyPassphrase === true,
     hasProxyPassword: raw.hasProxyPassword === true,
     hasHttpTunnelPassword: raw.hasHttpTunnelPassword === true,
     hasMySQLReplicaPassword: raw.hasMySQLReplicaPassword === true,
@@ -440,6 +490,9 @@ export const sanitizeSavedConnection = (
     schemaVisibilityByDatabase,
     iconType: sanitizeConnectionIconType(raw.iconType),
     iconColor: sanitizeConnectionIconColor(raw.iconColor),
+    activeProfileId: toTrimmedString(raw.activeProfileId) || undefined,
+    activeProfileName: toTrimmedString(raw.activeProfileName) || undefined,
+    profiles: sanitizeConnectionProfiles(raw.profiles, id),
   };
 };
 

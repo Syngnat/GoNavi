@@ -45,9 +45,12 @@ import type { SidebarTreeLoadOptions } from './useSidebarTreeLoaders';
 import { supportsTableClearAction } from '../tableDataDangerActions';
 import { isElasticsearchFamilyType } from '../../utils/elasticsearchFamily';
 import { buildSidebarDatabaseDefinitionTab } from './sidebarDatabaseDefinitionTab';
+import { useSidebarConnectionProfiles } from './useSidebarConnectionProfiles';
+import { openConnectionProfilesModal } from '../../utils/connectionProfiles';
 
 type UseSidebarV2ActionHandlersArgs = {
   connections: SavedConnection[];
+  expandedKeys?: React.Key[];
   connectionTags: ConnectionTag[];
   pinnedSidebarTables: any[];
   pinnedSidebarDatabases: string[];
@@ -124,6 +127,7 @@ type UseSidebarV2ActionHandlersArgs = {
 
 export const useSidebarV2ActionHandlers = ({
   connections,
+  expandedKeys,
   connectionTags,
   pinnedSidebarTables,
   pinnedSidebarDatabases,
@@ -603,6 +607,19 @@ export const useSidebarV2ActionHandlers = ({
     return findTreeNodeByKeyRef.current(treeDataRef.current, conn.id) || createConnectionTreeNode(conn);
   };
 
+  const { switchConnectionProfile } = useSidebarConnectionProfiles({
+    connections,
+    treeDataRef,
+    expandedKeys,
+    findTreeNodeByKeyRef,
+    refreshConnectionResources,
+    invalidateConnectionLoads,
+    setConnectionStates,
+    setLoadedKeys,
+    replaceTreeNodeChildren,
+    loadingNodesRef,
+  });
+
   const handleV2ConnectionContextMenuAction = (node: any, action: V2ConnectionContextMenuActionKey) => {
     const connId = String(node?.key || node?.dataRef?.id || '');
     if (!connId) return;
@@ -682,6 +699,9 @@ export const useSidebarV2ActionHandlers = ({
       case 'edit':
         if (onEditConnection) onEditConnection(node.dataRef);
         return;
+      case 'manage-profiles':
+        openConnectionProfilesModal(connId);
+        return;
       case 'copy-connection':
         void handleDuplicateConnection(node.dataRef as SavedConnection);
         return;
@@ -698,6 +718,14 @@ export const useSidebarV2ActionHandlers = ({
         moveConnectionToTag(connId, null);
         return;
       default:
+        if (action.startsWith('switch-profile:')) {
+          const targetProfileId = action.slice('switch-profile:'.length);
+          const targetConn = connections.find((item) => item.id === connId) || (node?.dataRef as SavedConnection);
+          if (targetConn) {
+            void switchConnectionProfile(targetConn, targetProfileId);
+          }
+          return;
+        }
         if (action.startsWith('move-to-tag:')) {
           moveConnectionToTag(connId, action.slice('move-to-tag:'.length));
         }

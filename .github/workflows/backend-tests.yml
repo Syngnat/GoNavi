@@ -135,6 +135,32 @@ jobs:
       - name: Run backend tests
         run: go test -tags webkit2_41 ./... -count=1 -timeout=30m
 
+  driver-suites:
+    name: Driver build-tag suites
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: 'go.mod'
+
+      - name: Prepare frontend embed
+        shell: bash
+        run: |
+          mkdir -p frontend/dist
+          printf '<!doctype html><title>GoNavi test</title>\n' > frontend/dist/index.html
+          cp tools/stub-dist.tar.br frontend/dist.tar.br
+
+      - name: Install Wails Linux build dependencies
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgtk-3-dev libwebkit2gtk-4.1-dev
+
       # DuckDB 附加模块带 gonavi_duckdb_driver 构建标签（需 CGO），主套件
       # 的 webkit2_41 标签不编译这批文件；单独跑一遍防止无覆盖回归。
       - name: Run DuckDB driver tests
@@ -250,6 +276,7 @@ jobs:
     needs:
       - frontend
       - full
+      - driver-suites
       - marketplace-contract
       - platform-sensitive
       - frontend-full
@@ -266,6 +293,7 @@ jobs:
           jq -e '
             .frontend.result == "success" and
             .full.result == "success" and
+            .["driver-suites"].result == "success" and
             .["marketplace-contract"].result == "success" and
             .["platform-sensitive"].result == "success" and
             (.["frontend-full"].result == "success" or .["frontend-full"].result == "skipped")

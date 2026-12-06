@@ -302,14 +302,14 @@ export const buildDataGridTableCss = ({
                 .${gridId} .data-grid-table-wrap[data-horizontal-scroll-sync="transform"] .ant-table-header > table {
                     will-change: translate;
                 }
-                .${gridId} .data-grid-table-wrap[data-horizontal-scroll-sync="transform"] .ant-table-header .ant-table-thead > tr > th.ant-table-cell-fix-left,
-                .${gridId} .data-grid-table-wrap[data-horizontal-scroll-sync="transform"] .ant-table-header .ant-table-thead > tr > th.ant-table-cell-fix-left-first,
-                .${gridId} .data-grid-table-wrap[data-horizontal-scroll-sync="transform"] .ant-table-header .ant-table-thead > tr > th.ant-table-cell-fix-left-last,
-                .${gridId} .data-grid-table-wrap[data-horizontal-scroll-sync="transform"] .ant-table-header .ant-table-thead > tr > th.ant-table-selection-column,
-                .${gridId} .data-grid-table-wrap[data-horizontal-scroll-sync="transform"] .ant-table-header .ant-table-thead > tr > th.data-grid-row-number-cell,
-                .${gridId} .data-grid-table-wrap[data-horizontal-scroll-sync="transform"] .ant-table-header thead > tr > th.ant-table-cell-fix-left,
-                .${gridId} .data-grid-table-wrap[data-horizontal-scroll-sync="transform"] .ant-table-header thead > tr > th.ant-table-selection-column,
-                .${gridId} .data-grid-table-wrap[data-horizontal-scroll-sync="transform"] .ant-table-header thead > tr > th.data-grid-row-number-cell {
+                .${gridId}:not(.data-grid-empty) .data-grid-table-wrap[data-horizontal-scroll-sync="transform"] .ant-table-header .ant-table-thead > tr > th.ant-table-cell-fix-left,
+                .${gridId}:not(.data-grid-empty) .data-grid-table-wrap[data-horizontal-scroll-sync="transform"] .ant-table-header .ant-table-thead > tr > th.ant-table-cell-fix-left-first,
+                .${gridId}:not(.data-grid-empty) .data-grid-table-wrap[data-horizontal-scroll-sync="transform"] .ant-table-header .ant-table-thead > tr > th.ant-table-cell-fix-left-last,
+                .${gridId}:not(.data-grid-empty) .data-grid-table-wrap[data-horizontal-scroll-sync="transform"] .ant-table-header .ant-table-thead > tr > th.ant-table-selection-column,
+                .${gridId}:not(.data-grid-empty) .data-grid-table-wrap[data-horizontal-scroll-sync="transform"] .ant-table-header .ant-table-thead > tr > th.data-grid-row-number-cell,
+                .${gridId}:not(.data-grid-empty) .data-grid-table-wrap[data-horizontal-scroll-sync="transform"] .ant-table-header thead > tr > th.ant-table-cell-fix-left,
+                .${gridId}:not(.data-grid-empty) .data-grid-table-wrap[data-horizontal-scroll-sync="transform"] .ant-table-header thead > tr > th.ant-table-selection-column,
+                .${gridId}:not(.data-grid-empty) .data-grid-table-wrap[data-horizontal-scroll-sync="transform"] .ant-table-header thead > tr > th.data-grid-row-number-cell {
                     position: relative !important;
                     left: auto !important;
                     right: auto !important;
@@ -317,9 +317,9 @@ export const buildDataGridTableCss = ({
                     translate: var(--gn-datagrid-h-scroll, 0px) 0 !important;
                     will-change: translate;
                 }
-                .${gridId} .data-grid-table-wrap[data-horizontal-scroll-sync="transform"] .ant-table-header .ant-table-thead > tr > th.ant-table-cell-fix-right,
-                .${gridId} .data-grid-table-wrap[data-horizontal-scroll-sync="transform"] .ant-table-header .ant-table-thead > tr > th.ant-table-cell-fix-right-first,
-                .${gridId} .data-grid-table-wrap[data-horizontal-scroll-sync="transform"] .ant-table-header .ant-table-thead > tr > th.ant-table-cell-fix-right-last {
+                .${gridId}:not(.data-grid-empty) .data-grid-table-wrap[data-horizontal-scroll-sync="transform"] .ant-table-header .ant-table-thead > tr > th.ant-table-cell-fix-right,
+                .${gridId}:not(.data-grid-empty) .data-grid-table-wrap[data-horizontal-scroll-sync="transform"] .ant-table-header .ant-table-thead > tr > th.ant-table-cell-fix-right-first,
+                .${gridId}:not(.data-grid-empty) .data-grid-table-wrap[data-horizontal-scroll-sync="transform"] .ant-table-header .ant-table-thead > tr > th.ant-table-cell-fix-right-last {
                     position: relative !important;
                     left: auto !important;
                     right: auto !important;

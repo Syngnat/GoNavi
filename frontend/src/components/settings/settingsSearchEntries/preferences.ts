@@ -98,4 +98,12 @@ export const PREFERENCES_SEARCH_ENTRIES: ReadonlyArray<SettingsCenterSearchEntry
     'app.settings.sidebar_objects.action.show_all',
     'app.settings.sidebar_objects.action.tables_only',
   ]),
+
+  ...page('layout-settings', 'layout-settings', [
+    ['settings.toolbar_customization.top.title', 'settings.toolbar_customization.top.description'],
+  ]),
+
+  ...page('editor-settings', 'editor-settings', [
+    ['settings.toolbar_customization.query.title', 'settings.toolbar_customization.query.description'],
+  ]),
 ];

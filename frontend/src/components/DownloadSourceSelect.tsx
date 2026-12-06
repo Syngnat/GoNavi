@@ -3,19 +3,23 @@ import { Select, Tooltip } from 'antd';
 import { InfoCircleOutlined } from '@ant-design/icons';
 
 import { useI18n } from '../i18n/provider';
+import {
+  useDownloadSourceLatencies,
+  type DownloadSourceLatencyMap,
+} from '../hooks/useDownloadSourceLatencies';
 import type { DownloadSourceId } from '../utils/driverManagerTab';
 import './DownloadSourceSelect.css';
 
 // 下载镜像源选择器（下拉框）。
 //
-// 此前各处「切换」按钮直接跳到循环里的下一项（cst → bero → github → cst）：
-// 用户既看不到有哪些可选项，也不知道点下去会落到哪个源上 —— 想从 CSTServer
+// 此前各处「切换」按钮直接跳到循环里的下一项（onie → bero → github → onie）：
+// 用户既看不到有哪些可选项，也不知道点下去会落到哪个源上 —— 想从 ONIE
 // 换到 GitHub 得连点两次，中途还会误切到 BeroHost 并触发一次保存。
 //
 // 现在改为显式下拉选择，每个选项旁挂一个说明图标：鼠标悬停即可看到该源的
 // 定位与「什么情况下选它」，不必先切过去再判断。
 
-/** 单个镜像源的静态元数据：文案 key 与主题色点。 */
+// 单个镜像源的静态元数据：文案 key 与主题色点。
 type DownloadSourceMeta = {
   id: DownloadSourceId;
   labelKey: string;
@@ -28,11 +32,11 @@ type DownloadSourceMeta = {
 
 export const DOWNLOAD_SOURCE_META: readonly DownloadSourceMeta[] = [
   {
-    id: 'cst',
-    labelKey: 'app.download_source.option.cst',
-    descKey: 'app.download_source.option.cst.desc',
-    guideKey: 'app.download_source.option.cst.guide',
-    tagKey: 'app.download_source.option.cst.tag',
+    id: 'onie',
+    labelKey: 'app.download_source.option.onie',
+    descKey: 'app.download_source.option.onie.desc',
+    guideKey: 'app.download_source.option.onie.guide',
+    tagKey: 'app.download_source.option.onie.tag',
     darkDot: '#f59e0b',
     lightDot: '#d97706',
   },
@@ -67,6 +71,8 @@ export type DownloadSourceSelectProps = {
   saving?: boolean;
   darkMode: boolean;
   onChange: (source: DownloadSourceId) => void;
+  /** 可选延迟映射；未传时由共享 TCPing hook 提供。 */
+  latencies?: DownloadSourceLatencyMap;
   /** 尺寸，缺省 middle。 */
   size?: 'small' | 'middle';
   /** 无边框样式，用于嵌在工具条里的紧凑场景。 */
@@ -77,18 +83,13 @@ export type DownloadSourceSelectProps = {
   style?: React.CSSProperties;
 };
 
-/**
- * 镜像源下拉选择框。
- *
- * 下拉项里带一个说明图标：Tooltip 汇总该源的定位（tag）、适用场景（guide）
- * 与差异说明（desc）。说明图标上的鼠标事件必须阻止冒泡 —— 否则点图标看说明
- * 会被 rc-select 当成选中该项，弹层直接关掉。
- */
+// 镜像源下拉选择框：展示名称、标签、TCPing 延迟（ms）和说明图标，展开时刷新延迟。
 const DownloadSourceSelect: React.FC<DownloadSourceSelectProps> = ({
   value,
   saving = false,
   darkMode,
   onChange,
+  latencies: externalLatencies,
   size = 'middle',
   borderless = false,
   ariaLabel,
@@ -96,6 +97,8 @@ const DownloadSourceSelect: React.FC<DownloadSourceSelectProps> = ({
   style,
 }) => {
   const { t } = useI18n();
+  const { latencies: probedLatencies, probing, refresh } = useDownloadSourceLatencies(externalLatencies === undefined);
+  const latencies = externalLatencies ?? probedLatencies;
   const current = resolveDownloadSourceMeta(value);
 
   const renderDot = (source: DownloadSourceMeta) => (
@@ -106,11 +109,49 @@ const DownloadSourceSelect: React.FC<DownloadSourceSelectProps> = ({
     />
   );
 
+  const renderLatencyBadge = (sourceId: DownloadSourceId) => {
+    const info = latencies[sourceId];
+    const themeClass = darkMode ? ' is-dark' : '';
+    if (info) {
+      if (info.reachable && info.latencyMs > 0) {
+        const tierClass = info.latencyMs <= 500 ? 'is-fast' : info.latencyMs <= 1200 ? 'is-medium' : 'is-slow';
+        return (
+          <span
+            className={`gn-download-source-latency ${tierClass}${themeClass}`}
+            data-download-source-latency={sourceId}
+          >
+            {info.latencyMs}ms
+          </span>
+        );
+      }
+      return (
+        <span
+          className={`gn-download-source-latency is-timeout${themeClass}`}
+          data-download-source-latency={sourceId}
+        >
+          {t('app.download_source.latency.timeout')}
+        </span>
+      );
+    }
+    if (probing && externalLatencies === undefined) {
+      return (
+        <span
+          className={`gn-download-source-latency is-probing${themeClass}`}
+          data-download-source-latency={sourceId}
+        >
+          ...
+        </span>
+      );
+    }
+    return null;
+  };
+
   const renderOption = (source: DownloadSourceMeta) => (
     <div className="gn-download-source-option" data-download-source-option={source.id}>
       {renderDot(source)}
       <span className="gn-download-source-option-name">{t(source.labelKey)}</span>
       <span className="gn-download-source-option-tag">{t(source.tagKey)}</span>
+      {renderLatencyBadge(source.id)}
       <Tooltip
         // 说明与「该怎么选」都收在这里，鼠标悬停即可对照，不必先切过去试。
         title={(
@@ -148,6 +189,11 @@ const DownloadSourceSelect: React.FC<DownloadSourceSelectProps> = ({
       aria-label={ariaLabel || t('driver_manager.mirror_source.label')}
       popupMatchSelectWidth={false}
       onChange={(next) => onChange(next)}
+      onOpenChange={(open) => {
+        if (open && externalLatencies === undefined) {
+          void refresh(false);
+        }
+      }}
       options={DOWNLOAD_SOURCE_META.map((source) => ({
         value: source.id,
         label: t(source.labelKey),
@@ -160,6 +206,7 @@ const DownloadSourceSelect: React.FC<DownloadSourceSelectProps> = ({
         <span className="gn-download-source-value">
           {renderDot(current)}
           <span className="gn-download-source-value-name">{t(current.labelKey)}</span>
+          {renderLatencyBadge(current.id)}
         </span>
       )}
     />

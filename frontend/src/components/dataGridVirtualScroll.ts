@@ -174,6 +174,21 @@ export const syncDataGridHeaderHorizontalOffset = (
   if (Math.abs(header.scrollLeft - normalizedOffset) > 1) header.scrollLeft = normalizedOffset;
 };
 
+export const resetDataGridHeaderToNativeScroll = (
+  tableContainer: ParentNode,
+  fallbackScrollLeft?: number,
+): number => {
+  const headerEl = tableContainer.querySelector('.ant-table-header') as HTMLElement | null;
+  const bodyEl = tableContainer.querySelector('.ant-table-body') as HTMLElement | null;
+  const resolvedScrollLeft = normalizeHorizontalOffset(
+    fallbackScrollLeft ?? (bodyEl ? bodyEl.scrollLeft : (headerEl ? headerEl.scrollLeft : 0)),
+  );
+  if (headerEl) {
+    syncDataGridHeaderHorizontalOffset(headerEl, resolvedScrollLeft, false);
+  }
+  return resolvedScrollLeft;
+};
+
 export const shouldVirtualizeDataGridColumns = (columnCount: number): boolean => (
   Number.isFinite(columnCount)
   && Math.max(0, Math.floor(columnCount)) > DATA_GRID_COLUMN_VIRTUALIZATION_THRESHOLD

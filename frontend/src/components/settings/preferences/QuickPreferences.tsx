@@ -4,6 +4,7 @@ import { useOptionalI18n } from '../../../i18n/provider';
 import { t as defaultTranslate } from '../../../i18n';
 import { PreferenceControls, type PreferenceControl } from './PreferenceControls';
 import { openPreferencePage, preferenceTitleKey, type PreferencePage } from './preferencePages';
+import { openOnboardingGuide } from '../../../utils/onboardingGuideCatalog';
 import TitlebarActionsPlacementSettings from '../TitlebarActionsPlacementSettings';
 import './preferences.css';
 
@@ -16,6 +17,16 @@ export function QuickPreferencePanel({ area, onNavigate }: { area: QuickPreferen
     <h3>{t(preferenceTitleKey(pages[area]))}</h3>
     <PreferenceControls compact controls={controls[area]} />
     {area === 'toolbar' && <TitlebarActionsPlacementSettings />}
+    {area === 'toolbar' && (
+      <Button type="link" onClick={() => { onNavigate?.(); openPreferencePage('layout-settings'); }}>
+        {t('settings.toolbar_customization.action.customize')}
+      </Button>
+    )}
+    {area === 'toolbar' && (
+      <Button type="link" onClick={() => { onNavigate?.(); openOnboardingGuide({ mode: 'full' }); }}>
+        {t('onboarding.guide.action.open')}
+      </Button>
+    )}
     <Button type="link" onClick={() => { onNavigate?.(); openPreferencePage(pages[area]); }}>{t('settings.quick.all')}</Button>
   </div>;
 }

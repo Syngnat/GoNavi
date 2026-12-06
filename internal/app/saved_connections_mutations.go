@@ -97,8 +97,7 @@ func (r *savedConnectionRepository) loadConnectionSnapshot(id string) (connectio
 			if item.ID != connectionID {
 				continue
 			}
-			view = item
-			bundle, err = r.loadSecretBundle(item)
+			view, bundle, err = r.loadActiveProfileSnapshotUnlocked(item)
 			return err
 		}
 		return fmt.Errorf("saved connection not found: %s", id)
@@ -184,7 +183,7 @@ func (r *savedConnectionRepository) loadSecretBundleFromStore(view connection.Sa
 }
 
 func savedConnectionViewHasSecrets(view connection.SavedConnectionView) bool {
-	return view.HasPrimaryPassword || view.HasSSHPassword || view.HasProxyPassword || view.HasHTTPTunnelPassword ||
+	return view.HasPrimaryPassword || view.HasSSHPassword || view.HasSSHKeyPassphrase || view.HasProxyPassword || view.HasHTTPTunnelPassword ||
 		view.HasMySQLReplicaPassword || view.HasMongoReplicaPassword || view.HasRedisSentinelPassword || view.HasOpaqueURI || view.HasOpaqueDSN ||
 		view.HasJVMJMXPassword || view.HasJVMEndpointAPIKey || view.HasJVMAgentAPIKey || view.HasJVMDiagnosticAPIKey || view.HasSensitiveParams
 }
@@ -192,6 +191,7 @@ func savedConnectionViewHasSecrets(view connection.SavedConnectionView) bool {
 func applyConnectionBundleFlags(view *connection.SavedConnectionView, bundle connectionSecretBundle) {
 	view.HasPrimaryPassword = strings.TrimSpace(bundle.Password) != ""
 	view.HasSSHPassword = strings.TrimSpace(bundle.SSHPassword) != ""
+	view.HasSSHKeyPassphrase = strings.TrimSpace(bundle.SSHKeyPassphrase) != ""
 	view.HasProxyPassword = strings.TrimSpace(bundle.ProxyPassword) != ""
 	view.HasHTTPTunnelPassword = strings.TrimSpace(bundle.HTTPTunnelPassword) != ""
 	view.HasMySQLReplicaPassword = strings.TrimSpace(bundle.MySQLReplicaPassword) != ""
@@ -281,6 +281,11 @@ func (r *savedConnectionRepository) DeleteMany(ids []string) error {
 				if deleteErr := r.deleteSecretBundle(item.ID); deleteErr != nil {
 					return deleteErr
 				}
+				for _, profile := range item.Profiles {
+					if delProfErr := r.deleteSecretBundle(connectionProfileSecretKey(item.ID, profile.ID)); delProfErr != nil {
+						return delProfErr
+					}
+				}
 				continue
 			}
 			filtered = append(filtered, item)
@@ -329,6 +334,31 @@ func (r *savedConnectionRepository) Duplicate(id string, unnamedName string, cop
 		}
 		duplicate.SecretRef = ""
 		applyConnectionBundleFlags(&duplicate, bundle)
+		if len(original.Profiles) > 0 {
+			clonedProfiles := make([]connection.ConnectionProfile, 0, len(original.Profiles))
+			for _, origProfile := range original.Profiles {
+				profBundle, profErr := r.loadProfileSecretBundle(original.ID, origProfile)
+				if profErr != nil {
+					return profErr
+				}
+				clonedProfile := sanitizeConnectionProfile(origProfile, duplicate.ID)
+				if len(origProfile.Config.Hosts) > 0 {
+					clonedProfile.Config.Hosts = cloneStringSlice(origProfile.Config.Hosts)
+				}
+				if profBundle.hasAny() {
+					if storeErr := r.saveSecretBundle(connectionProfileSecretKey(duplicate.ID, clonedProfile.ID), profBundle); storeErr != nil {
+						return storeErr
+					}
+				}
+				applyProfileBundleFlags(&clonedProfile, profBundle)
+				clonedProfiles = append(clonedProfiles, clonedProfile)
+			}
+			duplicate.Profiles = clonedProfiles
+		}
+		duplicate.ActiveProfileID = normalizeConnectionProfileID(original.ActiveProfileID)
+		if findConnectionProfileIndex(duplicate.Profiles, duplicate.ActiveProfileID) < 0 {
+			duplicate.ActiveProfileID = ""
+		}
 
 		connections = append(connections, duplicate)
 		if err := r.saveAll(connections); err != nil {

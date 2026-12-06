@@ -16,6 +16,8 @@ export type ConnectionSecretKey =
 
   | "sshPassword"
 
+  | "sshKeyPassphrase"
+
   | "proxyPassword"
 
   | "httpTunnelPassword"
@@ -39,6 +41,8 @@ export const createEmptyConnectionSecretClearState =
     primaryPassword: false,
 
     sshPassword: false,
+
+    sshKeyPassphrase: false,
 
     proxyPassword: false,
 
@@ -102,6 +106,12 @@ export const buildSavedConnectionInput = ({
     valueInput: config.ssh?.password,
     clearSecret: clearSecrets.sshPassword,
     forceClear: !config.useSSH,
+  });
+  const sshKeyPassphraseDraft = resolveConnectionSecretDraft({
+    hasSecret: initialValues?.hasSSHKeyPassphrase,
+    valueInput: config.ssh?.keyPassphrase,
+    clearSecret: clearSecrets.sshKeyPassphrase,
+    forceClear: !config.useSSH || !String(config.ssh?.keyPath || "").trim(),
   });
   const proxyDraft = resolveConnectionSecretDraft({
     hasSecret: initialValues?.hasProxyPassword,
@@ -191,11 +201,13 @@ export const buildSavedConnectionInput = ({
           user: "",
           password: "",
           keyPath: "",
+          keyPassphrase: "",
           knownHostsPath: "",
           hostKeyFingerprint: "",
           execFallback: false,
         }),
         password: sshDraft.value,
+        keyPassphrase: sshKeyPassphraseDraft.value,
       },
       proxy: {
         ...(config.proxy || {
@@ -234,6 +246,7 @@ export const buildSavedConnectionInput = ({
     iconColor: customIconColor || "",
     clearPrimaryPassword: primaryDraft.clearStoredSecret,
     clearSSHPassword: sshDraft.clearStoredSecret,
+    clearSSHKeyPassphrase: sshKeyPassphraseDraft.clearStoredSecret,
     clearProxyPassword: proxyDraft.clearStoredSecret,
     clearHttpTunnelPassword: httpTunnelDraft.clearStoredSecret,
     clearMySQLReplicaPassword: mysqlReplicaDraft.clearStoredSecret,
@@ -264,6 +277,14 @@ export const getBlockingSecretClearMessage = ({
     String(values.sshPassword ?? "") === ""
   ) {
     return t("connection.modal.secret.blocking.ssh");
+  }
+  if (
+    clearSecrets.sshKeyPassphrase &&
+    values.useSSH &&
+    String(values.sshKeyPath ?? "").trim() !== "" &&
+    String(values.sshKeyPassphrase ?? "") === ""
+  ) {
+    return t("connection.modal.secret.blocking.sshKeyPassphrase");
   }
   if (
     clearSecrets.proxyPassword &&

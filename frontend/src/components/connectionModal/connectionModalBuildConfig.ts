@@ -509,6 +509,9 @@ export const buildConnectionConfig = async ({
         user: mergedValues.sshUser,
         password: mergedValues.sshPassword || "",
         keyPath: mergedValues.sshKeyPath || "",
+        keyPassphrase: String(mergedValues.sshKeyPath || "").trim()
+          ? mergedValues.sshKeyPassphrase || ""
+          : "",
         knownHostsPath: String(mergedValues.sshKnownHostsPath || "").trim(),
         hostKeyFingerprint: String(
           mergedValues.sshHostKeyFingerprint || "",
@@ -521,6 +524,7 @@ export const buildConnectionConfig = async ({
         user: "",
         password: "",
         keyPath: "",
+        keyPassphrase: "",
         knownHostsPath: "",
         hostKeyFingerprint: "",
         execFallback: false,

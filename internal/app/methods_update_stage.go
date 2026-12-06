@@ -116,7 +116,7 @@ func (a *App) downloadAndStageUpdate(ctx context.Context, info UpdateInfo, expec
 
 	preferred := a.preferredDownloadSource()
 	var err error
-	if preferred == DownloadSourceCst {
+	if preferred == DownloadSourceOnie {
 		_, err = downloadUpdateAssetWithFallback(
 			ctx,
 			[]string{info.AssetURL, info.AssetAPIURL},
@@ -198,7 +198,7 @@ func downloadUpdateAssetWithFallback(
 		expectedSHA256,
 		expectedSize,
 		onProgress,
-		DownloadSourceCst,
+		DownloadSourceOnie,
 		false,
 	)
 }

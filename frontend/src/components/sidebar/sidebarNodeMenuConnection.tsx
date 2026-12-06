@@ -18,6 +18,7 @@ import { isElasticsearchFamilyType } from '../../utils/elasticsearchFamily';
 import { GnNewQueryIcon } from '../icons/gnIcons';
 import { registryAllowsImport } from '../../utils/dataSourceRegistry';
 import { buildPluginConnectionActionMenuItems } from './pluginConnectionActionMenu';
+import { buildConnectionProfileAntdMenuItems } from './connectionProfileMenu';
 
 export interface BuildConnectionNodeMenuItemsInput {
   isRedis: boolean;
@@ -37,7 +38,16 @@ export const buildConnectionNodeMenuItems = ({ isRedis, refreshConnectionResourc
     loadDatabases, connectionTags, moveConnectionToTag, resolveMessagePublishTarget,
     buildConnectionRootQueryTabTitle, setTargetConnection, setIsCreateDbModalOpen,
     openMessageQueueWorkbench, openMessagePublishModal, handleRunSQLFile,
-  } = context;
+    handleV2ConnectionContextMenuAction,
+  } = context as SidebarNodeMenuContext & {
+    handleV2ConnectionContextMenuAction?: (node: any, action: any) => void;
+  };
+  const profileMenuItems = buildConnectionProfileAntdMenuItems({
+    conn,
+    onManageProfiles: () => handleV2ConnectionContextMenuAction?.(node, 'manage-profiles'),
+    onSwitchProfile: (profileId) =>
+      handleV2ConnectionContextMenuAction?.(node, `switch-profile:${profileId || '__default__'}`),
+  });
   const pluginActionItems = buildPluginConnectionActionMenuItems({
     actions: context.pluginConnectionActions ?? [],
     connectionType: conn?.config?.type ?? '',
@@ -101,6 +111,7 @@ export const buildConnectionNodeMenuItems = ({ isRedis, refreshConnectionResourc
                   if (onEditConnection) onEditConnection(node.dataRef);
               }
           },
+          ...profileMenuItems,
           {
               key: 'copy-connection',
               label: t('connection.sidebar.menu.copy'),
@@ -179,6 +190,7 @@ export const buildConnectionNodeMenuItems = ({ isRedis, refreshConnectionResourc
                   if (onEditConnection) onEditConnection(node.dataRef);
               },
           },
+          ...profileMenuItems,
           {
               key: 'copy-connection',
               label: t('connection.sidebar.menu.copy'),
@@ -333,6 +345,7 @@ export const buildConnectionNodeMenuItems = ({ isRedis, refreshConnectionResourc
                if (onEditConnection) onEditConnection(node.dataRef);
            }
        },
+       ...profileMenuItems,
        {
            key: 'copy-connection',
            label: t('connection.sidebar.menu.copy'),

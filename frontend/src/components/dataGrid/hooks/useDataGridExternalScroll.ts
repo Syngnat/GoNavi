@@ -1,6 +1,9 @@
 import React, { useCallback, useEffect } from 'react';
 import { message } from 'antd';
-import { commitDataGridFixedCellOffset } from '../../dataGridVirtualScroll';
+import {
+    commitDataGridFixedCellOffset,
+    resetDataGridHeaderToNativeScroll,
+} from '../../dataGridVirtualScroll';
 import {
     EXTERNAL_HORIZONTAL_SCROLL_IDLE_SETTLE_MS,
     VIRTUAL_HORIZONTAL_RANGE_COMMIT_THRESHOLD_PX,
@@ -129,6 +132,8 @@ export const useDataGridExternalScroll = ({
                     const synced = syncVirtualHorizontalVisualOffset(tableContainer, resolvedScrollLeft);
                     if (synced) {
                         resolvedScrollLeft = synced.clampedOffset;
+                    } else {
+                        resolvedScrollLeft = resetDataGridHeaderToNativeScroll(tableContainer, resolvedScrollLeft);
                     }
                 }
             }
@@ -222,15 +227,17 @@ export const useDataGridExternalScroll = ({
                     return;
                 }
 
-                // 空数据回退：virtual-holder 不存在时，直接滚动表头。
+                // 空数据回退：virtual-holder 不存在时，同步滚动表体与表头并清除遗留 translate。
+                const bodyEl = tableContainer.querySelector('.ant-table-body') as HTMLElement | null;
                 const headerEl = tableContainer.querySelector('.ant-table-header') as HTMLElement | null;
                 const contentEl = tableContainer.querySelector('.ant-table-content') as HTMLElement | null;
-                const fallbackTargets = [headerEl, contentEl].filter((el): el is HTMLElement => el instanceof HTMLElement && el.scrollWidth > el.clientWidth + 1);
+                const fallbackTargets = [bodyEl, headerEl, contentEl].filter((el): el is HTMLElement => el instanceof HTMLElement && el.scrollWidth > el.clientWidth + 1);
                 fallbackTargets.forEach((target) => {
                     if (Math.abs(target.scrollLeft - requestedExternalScrollLeft) > 1) {
                         target.scrollLeft = requestedExternalScrollLeft;
                     }
                 });
+                resetDataGridHeaderToNativeScroll(tableContainer, requestedExternalScrollLeft);
                 lastTableScrollLeftRef.current = requestedExternalScrollLeft;
                 scheduleExternalHorizontalScrollSettle(syncSequence);
                 return;
@@ -349,6 +356,7 @@ export const useDataGridExternalScroll = ({
                         target.scrollLeft = nextScrollLeft;
                     }
                 });
+                resetDataGridHeaderToNativeScroll(tableContainer, nextScrollLeft);
                 lastTableScrollLeftRef.current = nextScrollLeft;
                 syncExternalScrollFromTargets(tableToExternalTargets, tableToExternalTargets[0] ?? referenceScrollTarget);
             }

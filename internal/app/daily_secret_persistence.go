@@ -16,6 +16,7 @@ func extractConnectionSecretBundle(config connection.ConnectionConfig) connectio
 	return connectionSecretBundle{
 		Password:              config.Password,
 		SSHPassword:           config.SSH.Password,
+		SSHKeyPassphrase:      config.SSH.KeyPassphrase,
 		ProxyPassword:         config.Proxy.Password,
 		HTTPTunnelPassword:    config.HTTPTunnel.Password,
 		MySQLReplicaPassword:  config.MySQLReplicaPassword,
@@ -35,6 +36,7 @@ func toDailyConnectionBundle(bundle connectionSecretBundle) dailysecret.Connecti
 	return dailysecret.ConnectionBundle{
 		Password:              bundle.Password,
 		SSHPassword:           bundle.SSHPassword,
+		SSHKeyPassphrase:      bundle.SSHKeyPassphrase,
 		ProxyPassword:         bundle.ProxyPassword,
 		HTTPTunnelPassword:    bundle.HTTPTunnelPassword,
 		MySQLReplicaPassword:  bundle.MySQLReplicaPassword,
@@ -54,6 +56,7 @@ func fromDailyConnectionBundle(bundle dailysecret.ConnectionBundle) connectionSe
 	return connectionSecretBundle{
 		Password:              bundle.Password,
 		SSHPassword:           bundle.SSHPassword,
+		SSHKeyPassphrase:      bundle.SSHKeyPassphrase,
 		ProxyPassword:         bundle.ProxyPassword,
 		HTTPTunnelPassword:    bundle.HTTPTunnelPassword,
 		MySQLReplicaPassword:  bundle.MySQLReplicaPassword,
@@ -73,6 +76,7 @@ func stripConnectionSecretFields(config connection.ConnectionConfig) connection.
 	stripped := config
 	stripped.Password = ""
 	stripped.SSH.Password = ""
+	stripped.SSH.KeyPassphrase = ""
 	stripped.Proxy.Password = ""
 	stripped.HTTPTunnel.Password = ""
 	stripped.MySQLReplicaPassword = ""
@@ -81,6 +85,7 @@ func stripConnectionSecretFields(config connection.ConnectionConfig) connection.
 	stripped.URI = ""
 	stripped.DSN = ""
 	stripped.TLSServerName = ""
+	stripped.ProfileID = ""
 	stripped.SSH.ConnectTimeout = 0
 	stripped.JVM.JMX.Password = ""
 	stripped.JVM.Endpoint.APIKey = ""
@@ -93,6 +98,9 @@ func stripConnectionSecretFields(config connection.ConnectionConfig) connection.
 func sanitizeSavedConnectionView(view connection.SavedConnectionView) connection.SavedConnectionView {
 	view.EnvironmentType = normalizeConnectionEnvironmentType(view.EnvironmentType)
 	view.Config = stripConnectionSecretFields(view.Config)
+	if len(view.Profiles) > 0 {
+		view.Profiles = cloneConnectionProfiles(view.Profiles, view.ID)
+	}
 	return view
 }
 

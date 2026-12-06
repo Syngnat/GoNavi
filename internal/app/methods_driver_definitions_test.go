@@ -2,6 +2,8 @@ package app
 
 import (
 	"testing"
+
+	"GoNavi-Wails/internal/datasource"
 )
 
 func TestIRISDriverDefinitionUsesOptionalAgent(t *testing.T) {
@@ -264,5 +266,46 @@ func TestGaussDBDriverDefinitionUsesOptionalAgent(t *testing.T) {
 	}
 	if tags != "gonavi_gaussdb_driver" {
 		t.Fatalf("unexpected gaussdb build tag: %q", tags)
+	}
+}
+
+func TestDriverlessDataSourcesAreExcludedFromDriverManager(t *testing.T) {
+	var driverlessTypes []string
+	for _, spec := range datasource.All() {
+		if !spec.HasDriver() {
+			driverlessTypes = append(driverlessTypes, spec.Type)
+		}
+	}
+	if len(driverlessTypes) == 0 {
+		t.Fatal("expected at least one driverless spec such as xxljob")
+	}
+
+	driverlessSet := make(map[string]struct{}, len(driverlessTypes))
+	for _, driverType := range driverlessTypes {
+		driverlessSet[driverType] = struct{}{}
+		if def, ok := resolveDriverDefinition(driverType); ok {
+			t.Fatalf("driverless spec %q must not resolve in driver definitions: %#v", driverType, def)
+		}
+		if pkg, ok := pinnedDriverPackageMap[driverType]; ok {
+			t.Fatalf("driverless spec %q must not register pinned package: %#v", driverType, pkg)
+		}
+	}
+
+	for _, def := range allDriverDefinitionsWithPackages(nil) {
+		if _, isDriverless := driverlessSet[normalizeDriverType(def.Type)]; isDriverless {
+			t.Fatalf("driverless spec %q must not appear in allDriverDefinitionsWithPackages", def.Type)
+		}
+	}
+
+	app := NewApp()
+	result := app.GetDriverStatusList(t.TempDir(), "")
+	if !result.Success {
+		t.Fatalf("GetDriverStatusList failed: %s", result.Message)
+	}
+	items := result.Data.(map[string]interface{})["drivers"].([]driverStatusItem)
+	for _, item := range items {
+		if _, isDriverless := driverlessSet[normalizeDriverType(item.Type)]; isDriverless {
+			t.Fatalf("driverless spec %q must not appear in GetDriverStatusList: %#v", item.Type, item)
+		}
 	}
 }

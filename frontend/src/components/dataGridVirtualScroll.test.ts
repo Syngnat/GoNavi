@@ -10,6 +10,7 @@ import {
   createDataGridIdleCommitScheduler,
   createDataGridVisualFrameGuard,
   readDataGridVirtualInnerOffset,
+  resetDataGridHeaderToNativeScroll,
   shouldVirtualizeDataGridColumns,
   syncDataGridHeaderHorizontalOffset,
   type DataGridVisualFrameGuard,
@@ -166,6 +167,37 @@ describe('header fixed cell pin offset', () => {
     syncDataGridHeaderHorizontalOffset(header as unknown as HTMLElement, 480, true, 120);
     expect(table.style.translate).toBe('-360px 0');
     expect(readScrollLeft).not.toHaveBeenCalled();
+  });
+
+  it('resets stale header translate and pin offsets back to native scroll using body scrollLeft', () => {
+    const cell = { style: createStyleStub() };
+    cell.style.setProperty('--gn-datagrid-h-scroll', '640px');
+    const table = { style: { translate: '-640px 0' } };
+    const header = {
+      scrollLeft: 900,
+      querySelector: vi.fn(() => table),
+      querySelectorAll: vi.fn(() => [cell]),
+    };
+    const body = { scrollLeft: 180 };
+    const container = {
+      querySelector: vi.fn((selector: string) => {
+        if (selector === '.ant-table-header') return header;
+        if (selector === '.ant-table-body') return body;
+        return null;
+      }),
+    };
+
+    const resolved = resetDataGridHeaderToNativeScroll(container as unknown as ParentNode);
+    expect(resolved).toBe(180);
+    expect(table.style.translate).toBe('');
+    expect(cell.style.removeProperty).toHaveBeenCalledWith('--gn-datagrid-h-scroll');
+    expect(header.scrollLeft).toBe(180);
+
+    table.style.translate = '900px 0';
+    const explicitResolved = resetDataGridHeaderToNativeScroll(container as unknown as ParentNode, 0);
+    expect(explicitResolved).toBe(0);
+    expect(table.style.translate).toBe('');
+    expect(header.scrollLeft).toBe(0);
   });
 });
 

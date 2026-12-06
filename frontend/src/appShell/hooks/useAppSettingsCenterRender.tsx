@@ -433,7 +433,7 @@ export const useAppSettingsCenterRender = ({
   // Navicat 界面风格：对象工具条（表 / 视图 / 函数…）是该风格的组成部分，
   // 不随「功能入口位置」内联而消失；功能入口内联到标题栏时，对象工具条
   // 独立成行渲染在标题栏下方（工具条形态下已随 titleBarActionRow 同行渲染）。
-  const titleBarObjectActionsRow = appearance.uiLayoutMode === 'navicat' && titleBarActionsInline ? (
+  const titleBarObjectActionsRow = appearance.uiLayoutMode === 'navicat' && titleBarActionsInline && workbenchToolbarObjectActions.node ? (
     <TitleBarToolBar ariaLabel={t('app.titlebar.toolbar.aria')}>
       {workbenchToolbarObjectActions.node}
     </TitleBarToolBar>

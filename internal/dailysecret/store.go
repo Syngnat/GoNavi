@@ -18,6 +18,7 @@ const (
 type ConnectionBundle struct {
 	Password              string `json:"password,omitempty"`
 	SSHPassword           string `json:"sshPassword,omitempty"`
+	SSHKeyPassphrase      string `json:"sshKeyPassphrase,omitempty"`
 	ProxyPassword         string `json:"proxyPassword,omitempty"`
 	HTTPTunnelPassword    string `json:"httpTunnelPassword,omitempty"`
 	MySQLReplicaPassword  string `json:"mysqlReplicaPassword,omitempty"`
@@ -35,6 +36,7 @@ type ConnectionBundle struct {
 func (b ConnectionBundle) HasAny() bool {
 	return strings.TrimSpace(b.Password) != "" ||
 		strings.TrimSpace(b.SSHPassword) != "" ||
+		strings.TrimSpace(b.SSHKeyPassphrase) != "" ||
 		strings.TrimSpace(b.ProxyPassword) != "" ||
 		strings.TrimSpace(b.HTTPTunnelPassword) != "" ||
 		strings.TrimSpace(b.MySQLReplicaPassword) != "" ||

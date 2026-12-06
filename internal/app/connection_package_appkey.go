@@ -127,6 +127,10 @@ func encryptSecretBundle(appKey []byte, bundle connectionSecretBundle, connectio
 	if err != nil {
 		return connectionSecretBundle{}, err
 	}
+	encrypted.SSHKeyPassphrase, err = encryptSecretField(appKey, bundle.SSHKeyPassphrase, connectionID)
+	if err != nil {
+		return connectionSecretBundle{}, err
+	}
 	encrypted.ProxyPassword, err = encryptSecretField(appKey, bundle.ProxyPassword, connectionID)
 	if err != nil {
 		return connectionSecretBundle{}, err
@@ -188,6 +192,10 @@ func decryptSecretBundle(appKey []byte, bundle connectionSecretBundle, connectio
 		return connectionSecretBundle{}, err
 	}
 	decrypted.SSHPassword, err = decryptSecretField(appKey, bundle.SSHPassword, connectionID)
+	if err != nil {
+		return connectionSecretBundle{}, err
+	}
+	decrypted.SSHKeyPassphrase, err = decryptSecretField(appKey, bundle.SSHKeyPassphrase, connectionID)
 	if err != nil {
 		return connectionSecretBundle{}, err
 	}

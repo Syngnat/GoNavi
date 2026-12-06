@@ -289,6 +289,24 @@ func (r *savedConnectionRepository) saveUnlocked(input connection.SavedConnectio
 	view.SecretRef = ""
 	applyConnectionBundleFlags(&view, mergedBundle)
 
+	if index >= 0 && !input.ReplaceProfiles {
+		view.Profiles = cloneConnectionProfiles(existing.Profiles, view.ID)
+		view.ActiveProfileID = normalizeConnectionProfileID(existing.ActiveProfileID)
+		if findConnectionProfileIndex(view.Profiles, view.ActiveProfileID) < 0 {
+			view.ActiveProfileID = ""
+		}
+	} else {
+		savedProfiles, profileErr := r.saveImportedProfilesSecretsUnlocked(view.ID, existing.Profiles, input.Profiles)
+		if profileErr != nil {
+			return connection.SavedConnectionView{}, profileErr
+		}
+		view.Profiles = savedProfiles
+		view.ActiveProfileID = normalizeConnectionProfileID(input.ActiveProfileID)
+		if findConnectionProfileIndex(view.Profiles, view.ActiveProfileID) < 0 {
+			view.ActiveProfileID = ""
+		}
+	}
+
 	if index >= 0 {
 		view.Revision = existing.Revision + 1
 		connections[index] = view

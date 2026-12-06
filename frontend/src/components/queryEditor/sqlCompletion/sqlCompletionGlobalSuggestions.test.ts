@@ -16,7 +16,8 @@ import {
     stripCompletionIdentifierDelimiters,
     stripCompletionTableQualifiers,
 } from './sqlCompletionGlobalSuggestions';
-import type { CompletionColumnMeta } from '../QueryEditorHelpers';
+import { createSqlCompletionRankingContext } from './sqlCompletionRankingContext';
+import { rankQueryEditorCompletionCandidate, type CompletionColumnMeta } from '../QueryEditorHelpers';
 
 const monaco = {
     languages: {
@@ -233,5 +234,151 @@ describe('buildSqlCompletionGlobalSuggestions', () => {
         // 其后是两位定宽档位：'02' 与 '10'。
         expect(String(ids[0].sortText).slice(1, 3)).toBe('02');
         expect(String(ids[1].sortText).slice(1, 3)).toBe('10');
+    });
+
+    it('ranks prefix-matched databases ahead of current and other tables when FROM prefix is non-empty even with 220 matching tables', () => {
+        state.sharedVisibleDbs.push('CRH_FUS', 'CRH_JOB', 'CRH_USER');
+        const ranking = createSqlCompletionRankingContext({
+            completionReferenceText: 'SELECT * FROM crh_',
+            activeDialect: 'mysql' as any,
+            getActiveCompletionDbName: () => 'CRH_MAIN',
+            activeConnectionHasScopedMetadata: false,
+            word: { word: 'crh_', startColumn: 15, endColumn: 19 } as any,
+            isTableSourceCompletion: true,
+            linePrefix: 'SELECT * FROM crh_',
+            dialectKeywords: [],
+            currentStatementPrefix: 'SELECT * FROM crh_',
+        });
+
+        const tables = [
+            ...Array.from({ length: 220 }, (_, index) => ({
+                dbName: 'CRH_MAIN',
+                tableName: `crh_table_${String(index).padStart(3, '0')}`,
+                comment: '',
+            })),
+            { dbName: 'CRH_MAIN', tableName: 'biz_record', comment: 'crh_归档表' },
+            { dbName: 'CRH_FUS', tableName: 't_item', comment: '' },
+        ];
+
+        const { suggestions } = buildSqlCompletionGlobalSuggestions(buildInput({
+            expectsTableName: ranking.expectsTableName,
+            wordPrefix: ranking.wordPrefix,
+            rawWordPrefix: ranking.rawWordPrefix,
+            currentDatabase: ranking.currentDatabase,
+            isCurrentCompletionDatabase: ranking.isCurrentCompletionDatabase,
+            sortGroups: ranking.sortGroups,
+            getPrefixMatchRank: ranking.getPrefixMatchRank,
+            completionTables: tables,
+        }) as any);
+
+        const sorted = [...suggestions].sort((a: any, b: any) => String(a.sortText).localeCompare(String(b.sortText)));
+        const labels = sorted.map((item: any) => String(item.label?.label ?? item.label));
+
+        expect(labels.slice(0, 3)).toEqual(['CRH_FUS', 'CRH_JOB', 'CRH_USER']);
+        expect(sorted[0].kind).toBe(monaco.languages.CompletionItemKind.Module);
+        expect(labels).toContain('crh_table_000');
+        expect(labels.indexOf('CRH_USER')).toBeLessThan(labels.indexOf('crh_table_000'));
+    });
+
+    it('ranks exact database match ahead of longer prefix matches', () => {
+        state.sharedVisibleDbs.push('CRH_USER_SMA', 'CRH_USER', 'CRH_USER_LOG');
+        const ranking = createSqlCompletionRankingContext({
+            completionReferenceText: 'SELECT * FROM crh_user',
+            activeDialect: 'mysql' as any,
+            getActiveCompletionDbName: () => 'CRH_MAIN',
+            activeConnectionHasScopedMetadata: false,
+            word: { word: 'crh_user', startColumn: 15, endColumn: 23 } as any,
+            isTableSourceCompletion: true,
+            linePrefix: 'SELECT * FROM crh_user',
+            dialectKeywords: [],
+            currentStatementPrefix: 'SELECT * FROM crh_user',
+        });
+
+        const { suggestions } = buildSqlCompletionGlobalSuggestions(buildInput({
+            expectsTableName: ranking.expectsTableName,
+            wordPrefix: ranking.wordPrefix,
+            rawWordPrefix: ranking.rawWordPrefix,
+            currentDatabase: ranking.currentDatabase,
+            isCurrentCompletionDatabase: ranking.isCurrentCompletionDatabase,
+            sortGroups: ranking.sortGroups,
+            getPrefixMatchRank: (...candidates: string[]) => {
+                const rank = rankQueryEditorCompletionCandidate(ranking.wordPrefix, candidates);
+                return rank === null ? '9' : String(rank);
+            },
+            completionTables: [{ dbName: 'CRH_MAIN', tableName: 'crh_user_ext', comment: '' }],
+        }) as any);
+
+        const sorted = [...suggestions].sort((a: any, b: any) => String(a.sortText).localeCompare(String(b.sortText)));
+        const labels = sorted.map((item: any) => String(item.label?.label ?? item.label));
+
+        expect(labels).toEqual(['CRH_USER', 'CRH_USER_LOG', 'CRH_USER_SMA', 'crh_user_ext']);
+    });
+
+    it('keeps current-database tables first when prefix matches no database name', () => {
+        state.sharedVisibleDbs.push('CRH_FUS', 'CRH_USER');
+        const ranking = createSqlCompletionRankingContext({
+            completionReferenceText: 'SELECT * FROM t_ord',
+            activeDialect: 'mysql' as any,
+            getActiveCompletionDbName: () => 'CRH_MAIN',
+            activeConnectionHasScopedMetadata: false,
+            word: { word: 't_ord', startColumn: 15, endColumn: 20 } as any,
+            isTableSourceCompletion: true,
+            linePrefix: 'SELECT * FROM t_ord',
+            dialectKeywords: [],
+            currentStatementPrefix: 'SELECT * FROM t_ord',
+        });
+
+        const { suggestions } = buildSqlCompletionGlobalSuggestions(buildInput({
+            expectsTableName: ranking.expectsTableName,
+            wordPrefix: ranking.wordPrefix,
+            rawWordPrefix: ranking.rawWordPrefix,
+            currentDatabase: ranking.currentDatabase,
+            isCurrentCompletionDatabase: ranking.isCurrentCompletionDatabase,
+            sortGroups: ranking.sortGroups,
+            getPrefixMatchRank: ranking.getPrefixMatchRank,
+            completionTables: [
+                { dbName: 'CRH_MAIN', tableName: 't_order_item', comment: '' },
+                { dbName: 'CRH_FUS', tableName: 't_order_other', comment: '' },
+            ],
+        }) as any);
+
+        const sorted = [...suggestions].sort((a: any, b: any) => String(a.sortText).localeCompare(String(b.sortText)));
+        const labels = sorted.map((item: any) => String(item.label?.label ?? item.label));
+
+        expect(labels).toEqual(['t_order_item', 'CRH_FUS.t_order_other']);
+    });
+
+    it('ranks current-database tables ahead of databases and other-database tables when FROM prefix is empty', () => {
+        state.sharedVisibleDbs.push('CRH_FUS', 'CRH_USER');
+        const ranking = createSqlCompletionRankingContext({
+            completionReferenceText: 'SELECT * FROM ',
+            activeDialect: 'mysql' as any,
+            getActiveCompletionDbName: () => 'CRH_MAIN',
+            activeConnectionHasScopedMetadata: false,
+            word: { word: '', startColumn: 15, endColumn: 15 } as any,
+            isTableSourceCompletion: true,
+            linePrefix: 'SELECT * FROM ',
+            dialectKeywords: [],
+            currentStatementPrefix: 'SELECT * FROM ',
+        });
+
+        const { suggestions } = buildSqlCompletionGlobalSuggestions(buildInput({
+            expectsTableName: ranking.expectsTableName,
+            wordPrefix: ranking.wordPrefix,
+            rawWordPrefix: ranking.rawWordPrefix,
+            currentDatabase: ranking.currentDatabase,
+            isCurrentCompletionDatabase: ranking.isCurrentCompletionDatabase,
+            sortGroups: ranking.sortGroups,
+            getPrefixMatchRank: ranking.getPrefixMatchRank,
+            completionTables: [
+                { dbName: 'CRH_MAIN', tableName: 'local_order', comment: '' },
+                { dbName: 'CRH_FUS', tableName: 'remote_order', comment: '' },
+            ],
+        }) as any);
+
+        const sorted = [...suggestions].sort((a: any, b: any) => String(a.sortText).localeCompare(String(b.sortText)));
+        const labels = sorted.map((item: any) => String(item.label?.label ?? item.label));
+
+        expect(labels).toEqual(['local_order', 'CRH_FUS', 'CRH_USER', 'CRH_FUS.remote_order']);
     });
 });

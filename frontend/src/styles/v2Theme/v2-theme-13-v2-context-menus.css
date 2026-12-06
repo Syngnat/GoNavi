@@ -391,6 +391,37 @@ body[data-ui-version="v2"] .gn-v2-context-menu-kbd {
   text-align: center;
 }
 
+body[data-ui-version="v2"] .gn-v2-context-menu-submenu-trigger.is-submenu-open {
+  background: var(--gn-bg-hover);
+}
+
+body[data-ui-version="v2"] .gn-v2-context-menu-submenu-pill {
+  flex: 0 1 auto;
+  max-width: 84px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--gn-accent-border, rgba(59, 130, 246, 0.35));
+  background: var(--gn-accent-soft, rgba(59, 130, 246, 0.12));
+  color: var(--gn-accent-text, var(--gn-accent, #2563eb));
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+body[data-ui-version="v2"] .gn-v2-context-menu-submenu-arrow {
+  flex: 0 0 auto;
+  font-size: 10px;
+  color: var(--gn-fg-5);
+}
+
+body[data-ui-version="v2"] .gn-v2-context-menu-submenu-flyout {
+  width: 224px;
+  max-height: min(360px, calc(100vh - 24px));
+}
+
 @keyframes gnV2ContextMenuFadeIn {
   from {
     opacity: 0;

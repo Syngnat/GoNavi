@@ -17,6 +17,15 @@ import (
 )
 
 func newConnectionPackageItem(view connection.SavedConnectionView, bundle connectionSecretBundle, redisDbAliases map[string]string) connectionPackageItem {
+	return newConnectionPackageItemWithProfiles(view, bundle, nil, redisDbAliases)
+}
+
+func newConnectionPackageItemWithProfiles(
+	view connection.SavedConnectionView,
+	bundle connectionSecretBundle,
+	profileBundles map[string]connectionSecretBundle,
+	redisDbAliases map[string]string,
+) connectionPackageItem {
 	return connectionPackageItem{
 		ID:                         view.ID,
 		Name:                       view.Name,
@@ -31,6 +40,8 @@ func newConnectionPackageItem(view connection.SavedConnectionView, bundle connec
 		IconColor:                  view.IconColor,
 		Config:                     stripConnectionSecretFields(view.Config),
 		Secrets:                    bundle,
+		ActiveProfileID:            normalizeConnectionProfileID(view.ActiveProfileID),
+		Profiles:                   buildPackageProfileItems(view, profileBundles),
 	}
 }
 
@@ -180,11 +191,15 @@ func (a *App) buildConnectionPackagePayloadUnlocked(
 		if bundleErr != nil {
 			return connectionPackagePayload{}, bundleErr
 		}
+		profileBundles, profErr := loadConnectionProfileSecretBundles(repo, item)
+		if profErr != nil {
+			return connectionPackagePayload{}, profErr
+		}
 		var itemAliases map[string]string
 		if aliasesByConnection != nil {
 			itemAliases = aliasesByConnection[itemID]
 		}
-		connections = append(connections, newConnectionPackageItem(item, bundle, itemAliases))
+		connections = append(connections, newConnectionPackageItemWithProfiles(item, bundle, profileBundles, itemAliases))
 	}
 	if idFilter != nil && len(connections) == 0 {
 		return connectionPackagePayload{}, errors.New(a.appText("app.connection_package.error.no_selected_connections", nil))
@@ -206,6 +221,7 @@ func (a *App) buildExportedConnectionPackage(options ConnectionExportOptions) ([
 	if !options.IncludeSecrets {
 		for index := range payload.Connections {
 			payload.Connections[index].Secrets = connectionSecretBundle{}
+			clearExportedProfileSecrets(payload.Connections[index].Profiles)
 		}
 	}
 
@@ -236,26 +252,16 @@ func newSavedConnectionInputFromPackageItem(item connectionPackageItem) connecti
 	config.SavePassword = false
 
 	secrets := item.Secrets
-	config.Password = secrets.Password
-	config.SSH.Password = secrets.SSHPassword
-	config.Proxy.Password = secrets.ProxyPassword
-	config.HTTPTunnel.Password = secrets.HTTPTunnelPassword
-	config.MySQLReplicaPassword = secrets.MySQLReplicaPassword
-	config.MongoReplicaPassword = secrets.MongoReplicaPassword
-	config.RedisSentinelPassword = secrets.RedisSentinelPassword
-	config.URI = secrets.OpaqueURI
-	config.DSN = secrets.OpaqueDSN
-	config.JVM.JMX.Password = secrets.JVMJMXPassword
-	config.JVM.Endpoint.APIKey = secrets.JVMEndpointAPIKey
-	config.JVM.Agent.APIKey = secrets.JVMAgentAPIKey
-	config.JVM.Diagnostic.APIKey = secrets.JVMDiagnosticAPIKey
-	config.ConnectionParams = mergeConnectionParams(config.ConnectionParams, secrets.SensitiveParams)
+	config = applyPackageSecretsToConfig(config, secrets)
 
 	return connection.SavedConnectionInput{
 		ID:                         id,
 		Name:                       item.Name,
 		EnvironmentType:            item.EnvironmentType,
 		Config:                     config,
+		ActiveProfileID:            normalizeConnectionProfileID(item.ActiveProfileID),
+		Profiles:                   buildSavedConnectionProfilesFromPackage(id, item.Profiles),
+		ReplaceProfiles:            true,
 		IncludeDatabases:           cloneStringSlice(item.IncludeDatabases),
 		IncludeDatabasePatterns:    cloneStringSlice(item.IncludeDatabasePatterns),
 		ExcludeDatabasePatterns:    cloneStringSlice(item.ExcludeDatabasePatterns),
@@ -266,6 +272,7 @@ func newSavedConnectionInputFromPackageItem(item connectionPackageItem) connecti
 		// 连接恢复包以最新导入文件为准；载荷中缺失的密文字段需要显式清空旧值。
 		ClearPrimaryPassword:       strings.TrimSpace(secrets.Password) == "",
 		ClearSSHPassword:           strings.TrimSpace(secrets.SSHPassword) == "",
+		ClearSSHKeyPassphrase:      strings.TrimSpace(secrets.SSHKeyPassphrase) == "",
 		ClearProxyPassword:         strings.TrimSpace(secrets.ProxyPassword) == "",
 		ClearHTTPTunnelPassword:    strings.TrimSpace(secrets.HTTPTunnelPassword) == "",
 		ClearMySQLReplicaPassword:  strings.TrimSpace(secrets.MySQLReplicaPassword) == "",
@@ -424,7 +431,7 @@ func (a *App) importConnectionPackagePayloadUnlocked(repo *savedConnectionReposi
 
 func connectionPackageImportResultFromViews(views []connection.SavedConnectionView, redisDbAliases map[string]map[string]string) ConnectionPackageImportResult {
 	return ConnectionPackageImportResult{
-		Connections:    sanitizeSavedConnectionViews(views),
+		Connections:    projectActiveSavedConnectionViews(views),
 		RedisDbAliases: sanitizeConnectionPackageRedisDbAliases(redisDbAliases),
 	}
 }

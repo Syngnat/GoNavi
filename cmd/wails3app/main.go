@@ -276,11 +276,7 @@ func main() {
 			// Cmd+Q and the menu quit path must honour the same pending-edit
 			// confirmation as the window close button. ForceQuitApplication sets
 			// the handler's allow flag, so the retried quit passes through.
-			if closeGuard(nil) {
-				return false
-			}
-			quitting.Store(true)
-			return true
+			return shouldAllowApplicationQuit(&quitting, closeGuard)
 		},
 	}
 	if !isDevRuntime {
@@ -400,10 +396,7 @@ func main() {
 	// reliably blocks the close. OnWindowEvent is asynchronous and could let the
 	// window close before the pending-edit confirmation appears.
 	mainWindow.RegisterHook(events.Common.WindowClosing, func(event *application.WindowEvent) {
-		if quitting.Load() {
-			return
-		}
-		if closeGuard(nil) {
+		if !shouldAllowApplicationQuit(&quitting, closeGuard) {
 			event.Cancel()
 		}
 	})

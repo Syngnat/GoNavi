@@ -9,6 +9,7 @@ import (
 func (b connectionSecretBundle) hasAny() bool {
 	return strings.TrimSpace(b.Password) != "" ||
 		strings.TrimSpace(b.SSHPassword) != "" ||
+		strings.TrimSpace(b.SSHKeyPassphrase) != "" ||
 		strings.TrimSpace(b.ProxyPassword) != "" ||
 		strings.TrimSpace(b.HTTPTunnelPassword) != "" ||
 		strings.TrimSpace(b.MySQLReplicaPassword) != "" ||
@@ -30,6 +31,9 @@ func mergeConnectionSecretBundles(base, overlay connectionSecretBundle) connecti
 	}
 	if strings.TrimSpace(overlay.SSHPassword) != "" {
 		merged.SSHPassword = overlay.SSHPassword
+	}
+	if strings.TrimSpace(overlay.SSHKeyPassphrase) != "" {
+		merged.SSHKeyPassphrase = overlay.SSHKeyPassphrase
 	}
 	if strings.TrimSpace(overlay.ProxyPassword) != "" {
 		merged.ProxyPassword = overlay.ProxyPassword
@@ -77,6 +81,9 @@ func applyConnectionSecretClears(bundle connectionSecretBundle, input connection
 	}
 	if input.ClearSSHPassword {
 		cleared.SSHPassword = ""
+	}
+	if input.ClearSSHKeyPassphrase {
+		cleared.SSHKeyPassphrase = ""
 	}
 	if input.ClearProxyPassword {
 		cleared.ProxyPassword = ""
@@ -148,6 +155,7 @@ func splitConnectionSecrets(input connection.SavedConnectionInput) (connection.S
 		IconColor:                strings.TrimSpace(input.IconColor),
 		HasPrimaryPassword:       strings.TrimSpace(bundle.Password) != "",
 		HasSSHPassword:           strings.TrimSpace(bundle.SSHPassword) != "",
+		HasSSHKeyPassphrase:      strings.TrimSpace(bundle.SSHKeyPassphrase) != "",
 		HasProxyPassword:         strings.TrimSpace(bundle.ProxyPassword) != "",
 		HasHTTPTunnelPassword:    strings.TrimSpace(bundle.HTTPTunnelPassword) != "",
 		HasMySQLReplicaPassword:  strings.TrimSpace(bundle.MySQLReplicaPassword) != "",

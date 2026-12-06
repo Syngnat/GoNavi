@@ -12,10 +12,12 @@ import { t } from "../../i18n";
 import { normalizeConnectionSecretErrorMessage } from "../../utils/connectionModalPresentation";
 import type { ConnectionModalStateApi } from "./useConnectionModalState";
 import type { ConnectionModalProps } from "../ConnectionModal";
+import type { ConnectionModalProfileMode } from "./connectionProfileTypes";
 
 export interface UseConnectionModalUriActionsInput {
   dbType: ConnectionModalStateApi['dbType'];
   initialValues: ConnectionModalProps['initialValues'];
+  profileMode?: ConnectionModalProfileMode | null;
   clearSecrets: ConnectionModalStateApi['clearSecrets'];
   form: ConnectionModalStateApi['form'];
   setUriFeedback: ConnectionModalStateApi['setUriFeedback'];
@@ -37,6 +39,7 @@ export interface UseConnectionModalUriActionsInput {
 export const useConnectionModalUriActions = ({
   dbType,
   initialValues,
+  profileMode = null,
   clearSecrets,
   form,
   setUriFeedback,
@@ -293,12 +296,21 @@ export const useConnectionModalUriActions = ({
 
     setPrimaryPasswordVisible(false);
     setPrimaryPasswordVisibilityRevision((revision) => revision + 1);
-    const connectionId = String(initialValues.id || "").trim();
     const backendApp = (window as any).go?.app?.App;
-    if (
-      connectionId === "" ||
-      typeof backendApp?.RevealSavedConnectionPrimaryPassword !== "function"
-    ) {
+    const connectionId = String(
+      profileMode ? profileMode.connectionId : initialValues.id || "",
+    ).trim();
+    const targetProfileId = String(
+      profileMode?.profileId || profileMode?.cloneSecretsFromProfileId || "",
+    ).trim();
+    const canReveal = profileMode
+      ? connectionId !== "" &&
+        targetProfileId !== "" &&
+        typeof backendApp?.RevealSavedConnectionProfilePrimaryPassword ===
+          "function"
+      : connectionId !== "" &&
+        typeof backendApp?.RevealSavedConnectionPrimaryPassword === "function";
+    if (!canReveal) {
       setPrimaryPasswordVisible(false);
       setPrimaryPasswordVisibilityRevision((revision) => revision + 1);
       message.error(
@@ -315,9 +327,12 @@ export const useConnectionModalUriActions = ({
       !clearSecretsRef.current.primaryPassword;
 
     try {
-      const password = await backendApp.RevealSavedConnectionPrimaryPassword(
-        connectionId,
-      );
+      const password = profileMode
+        ? await backendApp.RevealSavedConnectionProfilePrimaryPassword(
+            connectionId,
+            targetProfileId,
+          )
+        : await backendApp.RevealSavedConnectionPrimaryPassword(connectionId);
       if (!canApplyRevealResult()) {
         return;
       }

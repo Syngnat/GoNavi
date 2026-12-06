@@ -8,12 +8,15 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
 )
 
 const (
 	downloadSourceConfigFileName = "download_source.json"
 
-	DownloadSourceCst    DownloadSource = "cst"
+	DownloadSourceOnie   DownloadSource = "onie"
 	DownloadSourceBero   DownloadSource = "bero"
 	DownloadSourceGitHub DownloadSource = "github"
 )
@@ -24,6 +27,23 @@ type DownloadSource string
 
 type DownloadSourceConfig struct {
 	Source string `json:"source"`
+	Manual bool   `json:"manual,omitempty"`
+}
+
+type downloadSourceState struct {
+	mu               sync.RWMutex
+	source           DownloadSource
+	manual           bool
+	loaded           bool
+	activeDownloads  atomic.Int32
+	latencyMu        sync.Mutex
+	latencyCache     *DownloadSourceLatencyReport
+	latencyCheckedAt time.Time
+	probeFunc        downloadSourceProbeFunc
+}
+
+func newDownloadSourceState() downloadSourceState {
+	return downloadSourceState{source: DownloadSourceOnie}
 }
 
 func normalizeDownloadSource(value string) DownloadSource {
@@ -33,7 +53,7 @@ func normalizeDownloadSource(value string) DownloadSource {
 	case DownloadSourceGitHub:
 		return DownloadSourceGitHub
 	default:
-		return DownloadSourceCst
+		return DownloadSourceOnie
 	}
 }
 
@@ -43,12 +63,12 @@ func downloadSourceConfigPath(configDir string) string {
 
 func (a *App) preferredDownloadSource() DownloadSource {
 	if a == nil {
-		return DownloadSourceCst
+		return DownloadSourceOnie
 	}
 	a.ensureDownloadSourceLoaded()
-	a.downloadSourceMu.RLock()
-	source := normalizeDownloadSource(string(a.downloadSource))
-	a.downloadSourceMu.RUnlock()
+	a.downloadSourceState.mu.RLock()
+	source := normalizeDownloadSource(string(a.downloadSourceState.source))
+	a.downloadSourceState.mu.RUnlock()
 	return source
 }
 
@@ -56,9 +76,9 @@ func (a *App) ensureDownloadSourceLoaded() {
 	if a == nil {
 		return
 	}
-	a.downloadSourceMu.RLock()
-	loaded := a.downloadSourceLoaded
-	a.downloadSourceMu.RUnlock()
+	a.downloadSourceState.mu.RLock()
+	loaded := a.downloadSourceState.loaded
+	a.downloadSourceState.mu.RUnlock()
 	if loaded {
 		return
 	}
@@ -69,37 +89,48 @@ func (a *App) loadPersistedDownloadSource() {
 	if a == nil {
 		return
 	}
+	a.downloadSourceState.mu.Lock()
+	defer a.downloadSourceState.mu.Unlock()
+	if a.downloadSourceState.loaded {
+		return
+	}
+
 	configDir := strings.TrimSpace(a.configDir)
 	if configDir == "" {
 		configDir = resolveAppConfigDir()
 		a.configDir = configDir
 	}
 
-	source := DownloadSourceCst
+	source := DownloadSourceOnie
+	manual := false
 	data, err := os.ReadFile(downloadSourceConfigPath(configDir))
 	if err == nil {
 		var config DownloadSourceConfig
 		if unmarshalErr := json.Unmarshal(data, &config); unmarshalErr == nil {
 			source = normalizeDownloadSource(config.Source)
+			manual = config.Manual
 		}
 	} else if !os.IsNotExist(err) {
 		// A malformed or inaccessible preference must never block downloads.
 		err = nil
 	}
 
-	a.downloadSourceMu.Lock()
-	a.downloadSource = source
-	a.downloadSourceLoaded = true
-	a.downloadSourceMu.Unlock()
+	a.downloadSourceState.source = source
+	a.downloadSourceState.manual = manual
+	a.downloadSourceState.loaded = true
 }
 
 // GetDownloadSourceConfig returns the persisted preferred download origin.
 func (a *App) GetDownloadSourceConfig() DownloadSourceConfig {
 	if a == nil {
-		return DownloadSourceConfig{Source: string(DownloadSourceCst)}
+		return DownloadSourceConfig{Source: string(DownloadSourceOnie)}
 	}
 	a.ensureDownloadSourceLoaded()
-	return DownloadSourceConfig{Source: string(a.preferredDownloadSource())}
+	a.downloadSourceState.mu.RLock()
+	source := normalizeDownloadSource(string(a.downloadSourceState.source))
+	manual := a.downloadSourceState.manual
+	a.downloadSourceState.mu.RUnlock()
+	return DownloadSourceConfig{Source: string(source), Manual: manual}
 }
 
 // SaveDownloadSourceConfig persists the preferred origin. Fallback order is
@@ -110,6 +141,9 @@ func (a *App) SaveDownloadSourceConfig(source string) (DownloadSourceConfig, err
 		return DownloadSourceConfig{}, errors.New("application is unavailable")
 	}
 	preferred := normalizeDownloadSource(source)
+	a.downloadSourceState.mu.Lock()
+	defer a.downloadSourceState.mu.Unlock()
+
 	configDir := strings.TrimSpace(a.configDir)
 	if configDir == "" {
 		configDir = resolveAppConfigDir()
@@ -118,18 +152,87 @@ func (a *App) SaveDownloadSourceConfig(source string) (DownloadSourceConfig, err
 	if err := os.MkdirAll(configDir, 0o755); err != nil {
 		return DownloadSourceConfig{}, err
 	}
-	payload, err := json.MarshalIndent(DownloadSourceConfig{Source: string(preferred)}, "", "  ")
+	saved := DownloadSourceConfig{Source: string(preferred), Manual: true}
+	payload, err := json.MarshalIndent(saved, "", "  ")
 	if err != nil {
 		return DownloadSourceConfig{}, err
 	}
 	if err := os.WriteFile(downloadSourceConfigPath(configDir), payload, 0o644); err != nil {
 		return DownloadSourceConfig{}, err
 	}
-	a.downloadSourceMu.Lock()
-	a.downloadSource = preferred
-	a.downloadSourceLoaded = true
-	a.downloadSourceMu.Unlock()
-	return DownloadSourceConfig{Source: string(preferred)}, nil
+	a.downloadSourceState.source = preferred
+	a.downloadSourceState.manual = true
+	a.downloadSourceState.loaded = true
+	return saved, nil
+}
+
+func (a *App) trackActiveDownload() func() {
+	if a == nil {
+		return func() {}
+	}
+	a.downloadSourceState.activeDownloads.Add(1)
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			a.downloadSourceState.activeDownloads.Add(-1)
+		})
+	}
+}
+
+func (a *App) hasActiveDownload() bool {
+	if a == nil {
+		return false
+	}
+	if a.downloadSourceState.activeDownloads.Load() > 0 {
+		return true
+	}
+
+	a.updateMu.Lock()
+	updateDownloading := a.updateState.downloading
+	a.updateMu.Unlock()
+	if updateDownloading {
+		return true
+	}
+
+	a.driverDownloadTaskMu.RLock()
+	driverDownloading := false
+	for _, taskID := range a.driverDownloadActiveTaskIDByType {
+		if task, ok := a.driverDownloadTasks[strings.TrimSpace(taskID)]; ok && task.Running {
+			driverDownloading = true
+			break
+		}
+	}
+	a.driverDownloadTaskMu.RUnlock()
+	return driverDownloading
+}
+
+func (a *App) applyAutoSelectedDownloadSource(fastest DownloadSource) (DownloadSource, bool, bool) {
+	if a == nil {
+		if fastest != "" {
+			return fastest, false, false
+		}
+		return DownloadSourceOnie, false, false
+	}
+	a.ensureDownloadSourceLoaded()
+	downloadInFlight := a.hasActiveDownload()
+	a.downloadSourceState.mu.Lock()
+	defer a.downloadSourceState.mu.Unlock()
+
+	current := normalizeDownloadSource(string(a.downloadSourceState.source))
+	if a.downloadSourceState.manual {
+		return current, false, true
+	}
+	if downloadInFlight {
+		return current, false, false
+	}
+	if fastest == "" {
+		return current, false, false
+	}
+	if fastest == current {
+		return current, false, false
+	}
+	a.downloadSourceState.source = fastest
+	return fastest, true, false
 }
 
 func downloadSourceForURL(rawURL string) DownloadSource {
@@ -143,7 +246,7 @@ func downloadSourceForURL(rawURL string) DownloadSource {
 	}
 	switch {
 	case host == "download.syngnat.top", host == "download-dispatch.syngnat.top":
-		return DownloadSourceCst
+		return DownloadSourceOnie
 	case host == "origin-download.syngnat.top":
 		return DownloadSourceBero
 	case host == "github.com", strings.HasSuffix(host, ".github.com"),
@@ -155,12 +258,12 @@ func downloadSourceForURL(rawURL string) DownloadSource {
 }
 
 // reorderDownloadCandidates places the selected origin first, then keeps the
-// canonical fallback order Cst -> Bero -> GitHub. Unknown explicit URLs stay
+// canonical fallback order ONIE -> Bero -> GitHub. Unknown explicit URLs stay
 // after recognized mirrors in their original order.
 func reorderDownloadCandidates(candidates []string, preferred DownloadSource) []string {
 	preferred = normalizeDownloadSource(string(preferred))
 	order := []DownloadSource{preferred}
-	for _, source := range []DownloadSource{DownloadSourceCst, DownloadSourceBero, DownloadSourceGitHub} {
+	for _, source := range []DownloadSource{DownloadSourceOnie, DownloadSourceBero, DownloadSourceGitHub} {
 		if source != preferred {
 			order = append(order, source)
 		}

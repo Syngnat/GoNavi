@@ -51,6 +51,7 @@ func normalizeConnectionEnvironmentType(value string) string {
 type connectionSecretBundle struct {
 	Password              string `json:"password,omitempty"`
 	SSHPassword           string `json:"sshPassword,omitempty"`
+	SSHKeyPassphrase      string `json:"sshKeyPassphrase,omitempty"`
 	ProxyPassword         string `json:"proxyPassword,omitempty"`
 	HTTPTunnelPassword    string `json:"httpTunnelPassword,omitempty"`
 	MySQLReplicaPassword  string `json:"mysqlReplicaPassword,omitempty"`

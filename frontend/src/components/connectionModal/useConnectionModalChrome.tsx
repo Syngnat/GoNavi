@@ -12,10 +12,13 @@ import {
   PlusOutlined,
   RightOutlined,
   CloseOutlined,
+  SwapOutlined,
 } from "@ant-design/icons";
 import { getDbDefaultColor, getDbIcon } from "../DatabaseIcons";
 import { isAgentConnectionType } from "../../utils/agentConnectionTypes";
+import { openConnectionProfilesModal } from "../../utils/connectionProfiles";
 import React from "react";
+import type { ConnectionModalProfileMode } from "./connectionProfileTypes";
 import type { ConnectionModalStateApi } from "./useConnectionModalState";
 import type { ConnectionModalTypeCatalogApi } from "./useConnectionModalTypeCatalog";
 import type { ConnectionModalSaveAndTestApi } from "./useConnectionModalSaveAndTest";
@@ -24,6 +27,7 @@ import type { ConnectionModalProps } from "../ConnectionModal";
 
 export interface UseConnectionModalChromeInput {
   initialValues: ConnectionModalProps['initialValues'];
+  profileMode?: ConnectionModalProfileMode | null;
   onOpenConnectionHealth: ConnectionModalProps['onOpenConnectionHealth'];
   step: ConnectionModalStateApi['step'];
   setStep: ConnectionModalStateApi['setStep'];
@@ -45,6 +49,7 @@ export interface UseConnectionModalChromeInput {
 
 export const useConnectionModalChrome = ({
   initialValues,
+  profileMode = null,
   onOpenConnectionHealth,
   step,
   setStep,
@@ -136,7 +141,23 @@ export const useConnectionModalChrome = ({
           )}
         </div>
         <Space size={8} className="gn-conn-studio-foot-right">
-          {initialValues?.id && onOpenConnectionHealth && (
+          {initialValues?.id && !profileMode && (
+            <Button
+              key="manage-profiles"
+              className="gn-conn-studio-button"
+              icon={<SwapOutlined />}
+              disabled={saving || testingConnection}
+              onClick={() => openConnectionProfilesModal(initialValues.id)}
+            >
+              {Array.isArray(initialValues.profiles) &&
+              initialValues.profiles.length > 0
+                ? t("connection.profile.modal.manage_button_count", {
+                    count: initialValues.profiles.length,
+                  })
+                : t("connection.profile.modal.manage_button")}
+            </Button>
+          )}
+          {initialValues?.id && !profileMode && onOpenConnectionHealth && (
             <Button
               key="connection-health"
               className="gn-conn-studio-button"
@@ -207,9 +228,17 @@ export const useConnectionModalChrome = ({
     // 当前步骤对应的标题文案。
     const title = pickerStep
       ? t("connection.modal.title.step1")
-      : initialValues
-        ? t("connection.modal.studio.title.edit", { type: typeName })
-        : t("connection.modal.studio.title.connection", { type: typeName });
+      : profileMode
+        ? profileMode.profileId
+          ? t("connection.profile.modal.edit_title", {
+              name: profileMode.connectionName,
+            })
+          : t("connection.profile.modal.create_title", {
+              name: profileMode.connectionName,
+            })
+        : initialValues
+          ? t("connection.modal.studio.title.edit", { type: typeName })
+          : t("connection.modal.studio.title.connection", { type: typeName });
     return (
       <div className="gn-conn-studio-header" data-connection-step={step}>
         <div className="gn-conn-studio-header-left">

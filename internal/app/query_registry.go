@@ -124,6 +124,29 @@ func (a *App) CancelQuery(queryID string) connection.QueryResult {
 	return connection.QueryResult{Success: true, Message: a.appText("query_editor.message.cancel_success", nil)}
 }
 
+// cancelRunningQueriesForShutdown cancels all active queries during app
+// shutdown so cancellable in-flight statements (including those holding a
+// managed transaction mutex) unwind before transaction rollback begins.
+func (a *App) cancelRunningQueriesForShutdown() {
+	if a == nil {
+		return
+	}
+	a.queryMu.Lock()
+	cancels := make([]context.CancelFunc, 0, len(a.runningQueries))
+	for id, current := range a.runningQueries {
+		if current.cancel != nil {
+			cancels = append(cancels, current.cancel)
+		}
+		if !current.retainUntilDone {
+			delete(a.runningQueries, id)
+		}
+	}
+	a.queryMu.Unlock()
+	for _, cancel := range cancels {
+		cancel()
+	}
+}
+
 // cleanupStaleQueries removes queries older than maxAge.
 func (a *App) cleanupStaleQueries(maxAge time.Duration) {
 	a.queryMu.Lock()

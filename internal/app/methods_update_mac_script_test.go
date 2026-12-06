@@ -65,11 +65,13 @@ func TestBuildMacScriptContainsHardeningGuards(t *testing.T) {
 		"prepare_app_source_from_package",
 		"resolve_app_binary_rel",
 		"replace_app_direct",
+		`"$TARGET_APP/Contents"`,
+		`touch "$TARGET_APP"`,
 		"run_admin_replace",
 		"relaunch_app",
-		`RESTART_PARENT_ARG="--gonavi-restart-parent-pid=${PID}"`,
-		`open -n "$TARGET_APP" --args "$RESTART_PARENT_ARG"`,
-		`nohup "$TARGET_APP/$APP_BIN_REL" "$RESTART_PARENT_ARG" >/dev/null 2>&1 &`,
+		"/bin/launchctl bootstrap",
+		`/usr/bin/open "\$TARGET_APP"`,
+		"lsregister",
 		"mode=before-exit",
 		// 安装包扩展名分支
 		"dmg)",
@@ -83,6 +85,9 @@ func TestBuildMacScriptContainsHardeningGuards(t *testing.T) {
 		if !strings.Contains(script, token) {
 			t.Fatalf("mac update script missing required token %q\nscript:\n%s", token, script)
 		}
+	}
+	if strings.Contains(script, "open -n") {
+		t.Fatalf("mac update relaunch must not use open -n (creates duplicate Dock icon)\nscript:\n%s", script)
 	}
 	if strings.Contains(script, `rm -rf "$MOUNT_DIR" "$DMG" "$STAGED"`) {
 		t.Fatal("mac update script must not delete STAGED while the script may still be running from it")
@@ -191,6 +196,9 @@ func TestBuildMacScriptAbortsWhenExistingAppCannotBeMovedAside(t *testing.T) {
 	if strings.Contains(script, "\n    /bin/mv \"$TARGET_APP\" \"$BACKUP_APP\" >>\"$LOG_FILE\" 2>&1\n") {
 		t.Fatal("moving the existing app aside must be checked; an unchecked mv lets the new bundle nest inside the old one")
 	}
+	if !strings.Contains(script, `if ! /bin/mv "$TARGET_APP/Contents" "$BACKUP_APP/Contents"`) {
+		t.Fatal("expected a guarded in-place Contents mv-aside with failure handling")
+	}
 	if !strings.Contains(script, `if ! /bin/mv "$TARGET_APP" "$BACKUP_APP"`) {
 		t.Fatal("expected a guarded mv-aside with failure handling")
 	}
@@ -229,12 +237,16 @@ func TestBuildMacScriptInstallsBeforeHostExitAndBarriersRelaunch(t *testing.T) {
 	)
 
 	for _, token := range []string{
-		`RESTART_PARENT_ARG="--gonavi-restart-parent-pid=${PID}"`,
-		`open -n "$TARGET_APP" --args "$RESTART_PARENT_ARG"`,
+		`while /bin/kill -0 "\$PID" 2>/dev/null; do`,
+		`/bin/sleep 0.4`,
+		`/usr/bin/open "\$TARGET_APP"`,
 	} {
 		if !strings.Contains(script, token) {
-			t.Fatalf("relaunch must wait for the old process to exit, missing %q", token)
+			t.Fatalf("relaunch helper must wait for old process exit before opening app, missing %q", token)
 		}
+	}
+	if strings.Contains(script, "open -n") {
+		t.Fatal("relaunch helper must not pass -n to open")
 	}
 	prepareIdx := strings.Index(script, "if ! prepare_app_source_from_package; then")
 	replaceIdx := strings.Index(script, "if ! replace_app_direct; then")
@@ -259,7 +271,7 @@ func TestBuildMacScriptInstallsAndRelaunchesBeforeHostExit(t *testing.T) {
 	if err := os.MkdirAll(mountDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	argFile := filepath.Join(root, "launch-args.txt")
+	markerFile := filepath.Join(root, "launched.txt")
 	packagePath := filepath.Join(root, "GoNavi-test.zip")
 	sourceApp := filepath.Join(root, "source", "GoNavi.app")
 	if err := os.MkdirAll(filepath.Join(sourceApp, "Contents", "MacOS"), 0o755); err != nil {
@@ -278,7 +290,7 @@ func TestBuildMacScriptInstallsAndRelaunchesBeforeHostExit(t *testing.T) {
 		t.Fatal(err)
 	}
 	binary := filepath.Join(sourceApp, "Contents", "MacOS", "GoNavi")
-	if err := os.WriteFile(binary, []byte("#!/bin/bash\nprintf '%s\\n' \"$@\" > "+argFile+"\nexit 0\n"), 0o755); err != nil {
+	if err := os.WriteFile(binary, []byte("#!/bin/bash\nprintf 'launched\\n' > "+markerFile+"\nexit 0\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if output, err := exec.Command("/usr/bin/ditto", "-c", "-k", "--norsrc", filepath.Dir(sourceApp), packagePath).CombinedOutput(); err != nil {
@@ -286,7 +298,18 @@ func TestBuildMacScriptInstallsAndRelaunchesBeforeHostExit(t *testing.T) {
 	}
 
 	targetApp := filepath.Join(root, "GoNavi.app")
-	script := buildMacScript(packagePath, targetApp, updatesDir, stagedDir, mountDir, filepath.Join(stagedDir, "update.log"), os.Getpid())
+	if err := os.MkdirAll(filepath.Join(targetApp, "Contents", "MacOS"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	beforeInfo, err := os.Stat(targetApp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dummyParent := exec.Command("/bin/sleep", "0.3")
+	if err := dummyParent.Start(); err != nil {
+		t.Fatal(err)
+	}
+	script := buildMacScript(packagePath, targetApp, updatesDir, stagedDir, mountDir, filepath.Join(stagedDir, "update.log"), dummyParent.Process.Pid)
 	scriptPath := filepath.Join(stagedDir, "update.sh")
 	if err := os.WriteFile(scriptPath, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
@@ -297,22 +320,31 @@ func TestBuildMacScriptInstallsAndRelaunchesBeforeHostExit(t *testing.T) {
 		logPayload, _ := os.ReadFile(filepath.Join(stagedDir, "update.log"))
 		t.Fatalf("run generated update script: %v\nstdout:\n%s\nlog:\n%s", err, output, logPayload)
 	}
+	_ = dummyParent.Wait()
+
+	afterInfo, err := os.Stat(targetApp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !os.SameFile(beforeInfo, afterInfo) {
+		t.Fatalf("expected outer .app directory to preserve inode across in-place replacement")
+	}
 
 	installedBinary := filepath.Join(targetApp, "Contents", "MacOS", "GoNavi")
 	payload, err := os.ReadFile(installedBinary)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(payload), "#!/bin/bash") {
+	if !strings.Contains(string(payload), "launched") {
 		t.Fatalf("target app was not replaced with the staged payload: %q", payload)
 	}
-	deadline := time.Now().Add(3 * time.Second)
+	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		payload, err = os.ReadFile(argFile)
-		if err == nil && strings.Contains(string(payload), "--gonavi-restart-parent-pid=") {
+		payload, err = os.ReadFile(markerFile)
+		if err == nil && strings.Contains(string(payload), "launched") {
 			return
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	t.Fatalf("relaunched app did not receive the parent barrier argument: %v", err)
+	t.Fatalf("relaunched app did not execute after parent exit: %v", err)
 }

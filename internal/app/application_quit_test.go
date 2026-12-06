@@ -73,6 +73,15 @@ func TestForceQuitApplicationAllowsNextCloseRequest(t *testing.T) {
 	if prevent := NewBeforeCloseHandler(app)(context.Background()); prevent {
 		t.Fatal("expected next close request to be allowed after force quit")
 	}
+	if prevent := NewBeforeCloseHandler(app)(context.Background()); prevent {
+		t.Fatal("expected repeated close request during teardown to stay allowed without re-prompting")
+	}
+	if result := app.CancelApplicationQuit(); !result.Success {
+		t.Fatalf("expected cancel quit success, got %#v", result)
+	}
+	if prevent := NewBeforeCloseHandler(app)(context.Background()); !prevent {
+		t.Fatal("expected close request to be intercepted again after CancelApplicationQuit")
+	}
 }
 
 func TestRestartApplicationStartsChildBeforeQuitting(t *testing.T) {

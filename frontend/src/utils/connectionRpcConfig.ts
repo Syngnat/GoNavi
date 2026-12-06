@@ -54,6 +54,7 @@ const normalizeSSHConfig = (value: unknown): connection.SSHConfig => {
     user: toStringValue(raw.user),
     password: toStringValue(raw.password),
     keyPath: toStringValue(raw.keyPath),
+    keyPassphrase: toStringValue(raw.keyPassphrase),
     knownHostsPath: toStringValue(raw.knownHostsPath),
     hostKeyFingerprint: toStringValue(raw.hostKeyFingerprint),
     execFallback: raw.execFallback === true,
@@ -129,6 +130,7 @@ export function buildRpcConnectionConfig(
   const { oceanBaseProtocol: _oceanBaseProtocol, ...rpcPayload } = rpcMerged;
 
   const baseId = toStringValue(config.id).trim() || toStringValue(overrides.id).trim() || undefined;
+  const profileId = toStringValue(overrides.profileId ?? config.profileId).trim() || undefined;
   const timeout = toOptionalInteger(rpcMerged.timeout, toOptionalInteger(config.timeout));
   const queryTimeout = toOptionalInteger(rpcMerged.queryTimeout, toOptionalInteger(config.queryTimeout));
   const redisDB = toOptionalInteger(rpcMerged.redisDB, toOptionalInteger(config.redisDB));
@@ -174,6 +176,9 @@ export function buildRpcConnectionConfig(
       ((rpcMerged.httpTunnel ?? {}) as HttpTunnelConfigInput).encodeBase64 !== false;
   }
   rpcConfig.id = baseId;
+  if (profileId) {
+    rpcConfig.profileId = profileId;
+  }
   rpcConfig.metadataScope = rpcMerged.metadataScope;
   return rpcConfig;
 }

@@ -6,12 +6,9 @@ import {
   BulbOutlined,
   CheckOutlined,
   DatabaseOutlined,
-  DiffOutlined,
   EyeInvisibleOutlined,
   EyeOutlined,
   FileTextOutlined,
-  PlayCircleOutlined,
-  SearchOutlined,
   ThunderboltOutlined,
 } from "@ant-design/icons";
 import AiSparkOutlined from "./icons/AiSparkOutlined";
@@ -19,13 +16,13 @@ import {
   GnChevronDownIcon,
   GnFormatIcon,
   GnMoreIcon,
-  GnSaveIcon,
-  GnSettingsIcon,
   GnWrapIcon,
 } from "./icons/gnIcons";
 
 import { t as defaultTranslate } from '../i18n';
 import { useOptionalI18n } from '../i18n/provider';
+import { useStore } from '../store';
+import { DEFAULT_TOOLBAR_CUSTOMIZATION } from '../utils/toolbarButtonConfig';
 import type { ConnectionDisplaySortMode, ConnectionTag, SavedConnection } from "../types";
 import { flattenSidebarConnectionTagTree } from './sidebarV2Utils';
 import {
@@ -38,8 +35,10 @@ import QueryEditorTransactionSettings, {
 } from "./QueryEditorTransactionSettings";
 import { renderV2ActionMenuPopup } from './common/V2ActionMenuPopup';
 import { QueryEditorToolbarRunAction } from './queryEditor/QueryEditorToolbarRunAction';
-import { QueryEditorToolbarAnalysisAction } from './queryEditor/QueryEditorToolbarAnalysisAction';
-import { QueryEditorToolbarLogAction } from './queryEditor/QueryEditorToolbarLogAction';
+import {
+  QueryEditorToolbarActions,
+  type QueryToolbarMenuKey,
+} from './queryEditor/QueryEditorToolbarActions';
 
 export type QueryEditorMode = "sql" | "elasticsearch";
 
@@ -116,8 +115,6 @@ type FullNameSelectOption = {
   title: string;
   fullName: string;
 };
-
-type QueryToolbarMenuKey = "ai" | "more" | "format" | "templates" | "analysis";
 
 const normalizeV2ActionMenuItems = (
   items: MenuProps["items"],
@@ -226,6 +223,9 @@ const QueryEditorToolbar: React.FC<QueryEditorToolbarProps> = ({
 }) => {
   const i18n = useOptionalI18n();
   const t = i18n?.t ?? defaultTranslate;
+  const queryToolbarCustomization = useStore(
+    (state) => state?.appearance?.queryToolbarCustomization,
+  ) ?? DEFAULT_TOOLBAR_CUSTOMIZATION;
   const isElasticsearchMode = editorMode === "elasticsearch";
   const [openToolbarMenu, setOpenToolbarMenu] = React.useState<QueryToolbarMenuKey | null>(null);
   const updateToolbarMenuOpen = (key: QueryToolbarMenuKey, open: boolean) => {
@@ -489,288 +489,79 @@ const QueryEditorToolbar: React.FC<QueryEditorToolbarProps> = ({
     </div>
   );
 
+  const quickSaveTooltip = quickSaveTitle
+    ? quickSaveTitle
+    : saveQueryShortcutBinding.enabled && saveQueryShortcutBinding.combo
+      ? t("query_editor.action.save_with_shortcut", {
+          shortcut: getShortcutDisplayLabel(
+            saveQueryShortcutBinding.combo,
+            activeShortcutPlatform,
+          ),
+        })
+      : t("query_editor.action.save");
+
+  const runAction = (
+    <QueryEditorToolbarRunAction
+      title={
+        isElasticsearchMode
+          ? t("query_editor.elasticsearch.action.run_current")
+          : runQueryShortcutBinding.enabled && runQueryShortcutBinding.combo
+            ? t("query_editor.action.run_with_shortcut", {
+                shortcut: getShortcutDisplayLabel(
+                  runQueryShortcutBinding.combo,
+                  activeShortcutPlatform,
+                ),
+              })
+            : t("query_editor.action.run")
+      }
+      ariaLabel={t(isElasticsearchMode
+        ? "query_editor.elasticsearch.action.run_current"
+        : "query_editor.action.run")}
+      stopTitle={t("query_editor.action.stop")}
+      loading={loading}
+      disabled={runDisabled}
+      onCaptureEditorCursorPosition={onCaptureEditorCursorPosition}
+      onRun={onRun}
+      onCancel={onCancel}
+    />
+  );
+
   const actions = (
-    <div
-      className="gn-v2-query-toolbar-actions"
-      style={{
-        display: "flex",
-        gap: "8px",
-        flexShrink: 0,
-        alignItems: "center",
-      }}
-    >
-      <div
-        className="gn-v2-query-toolbar-action-group"
-        style={{ display: "flex", gap: "8px", alignItems: "center" }}
-      >
-        <QueryEditorToolbarRunAction
-          title={
-            isElasticsearchMode
-              ? t("query_editor.elasticsearch.action.run_current")
-              : runQueryShortcutBinding.enabled && runQueryShortcutBinding.combo
-              ? t("query_editor.action.run_with_shortcut", {
-                  shortcut: getShortcutDisplayLabel(
-                    runQueryShortcutBinding.combo,
-                    activeShortcutPlatform,
-                  ),
-                })
-              : t("query_editor.action.run")
-          }
-          ariaLabel={t(isElasticsearchMode
-            ? "query_editor.elasticsearch.action.run_current"
-            : "query_editor.action.run")}
-          stopTitle={t("query_editor.action.stop")}
-          loading={loading}
-          disabled={runDisabled}
-          onCaptureEditorCursorPosition={onCaptureEditorCursorPosition}
-          onRun={onRun}
-          onCancel={onCancel}
-        />
-        <QueryEditorToolbarLogAction enabled={showSqlExecutionLog} onToggle={onToggleSqlExecutionLog} />
-        {isElasticsearchMode && onRunAll && (
-          <Tooltip title={t("query_editor.elasticsearch.action.run_all")}>
-            <QueryToolbarButton
-              aria-label={t("query_editor.elasticsearch.action.run_all")}
-              className="gn-v2-query-toolbar-icon-action"
-              icon={<PlayCircleOutlined />}
-              disabled={loading}
-              onMouseDown={onCaptureEditorCursorPosition}
-              onClick={onRunAll}
-            />
-          </Tooltip>
-        )}
-        {!isElasticsearchMode && showViewDataVerify && onViewDataVerify && (
-          <Tooltip title={t("result_diff.view_verify.toolbar.tooltip")}>
-            <QueryToolbarButton
-              aria-label={t("result_diff.view_verify.toolbar")}
-              className="gn-v2-query-toolbar-icon-action"
-              icon={<DiffOutlined />}
-              disabled={loading}
-              onClick={onViewDataVerify}
-            />
-          </Tooltip>
-        )}
-      </div>
-      {!isElasticsearchMode && pendingTransactionToolbar}
-      <div
-        className="gn-v2-query-toolbar-action-pair"
-        style={{ display: "flex", gap: "8px", alignItems: "center" }}
-      >
-        <Tooltip
-          title={
-            quickSaveTitle
-              ? quickSaveTitle
-              : saveQueryShortcutBinding.enabled && saveQueryShortcutBinding.combo
-                ? t("query_editor.action.save_with_shortcut", {
-                  shortcut: getShortcutDisplayLabel(
-                    saveQueryShortcutBinding.combo,
-                    activeShortcutPlatform,
-                  ),
-                })
-              : t("query_editor.action.save")
-          }
-        >
-          <QueryToolbarButton
-            aria-label={t("query_editor.action.save")}
-            className="gn-v2-query-toolbar-icon-action gn-v2-query-toolbar-save-action"
-            type="default"
-            icon={<GnSaveIcon />}
-            onClick={onQuickSave}
-          />
-        </Tooltip>
-        {isElasticsearchMode ? (
-          <Tooltip
-            title={aiMoreTitle}
-            open={openToolbarMenu === "ai" ? false : undefined}
-          >
-            <span className="gn-v2-query-toolbar-menu-trigger">
-              <V2Dropdown
-                menu={{ items: aiActionMenuItems }}
-                placement="bottomRight"
-                trigger={["click"]}
-                  rootClassName="gn-v2-titlebar-quick-dropdown gn-v2-action-menu-popup-host"
-                popupRender={(menu) => renderV2ActionMenuPopup(menu, true, {
-                  title: aiMoreTitle,
-                  showHeader: false,
-                })}
-                open={openToolbarMenu === "ai"}
-                onOpenChange={(open) => updateToolbarMenuOpen("ai", open)}
-              >
-                <QueryToolbarButton
-                  className="gn-v2-query-toolbar-icon-action gn-v2-query-toolbar-ai-action"
-                  icon={<AiSparkOutlined />}
-                  aria-label={aiMoreTitle}
-                  aria-haspopup="menu"
-                  aria-expanded={openToolbarMenu === "ai"}
-                  onMouseDown={onCaptureEditorCursorPosition}
-                />
-              </V2Dropdown>
-            </span>
-          </Tooltip>
-        ) : (
-          <>
-            <div style={{ display: "flex", gap: "4px", alignItems: "center" }}>
-              <Tooltip title={triggerSqlAiCompletionLabel}>
-                <QueryToolbarButton
-                  aria-label={triggerSqlAiCompletionLabel}
-                  className="gn-v2-query-toolbar-icon-action gn-v2-query-toolbar-ai-action"
-                  icon={<AiSparkOutlined />}
-                  onMouseDown={onCaptureEditorCursorPosition}
-                  onClick={onTriggerSqlAiCompletion}
-                />
-              </Tooltip>
-              <Tooltip
-                title={aiMoreTitle}
-                open={openToolbarMenu === "ai" ? false : undefined}
-              >
-                <span className="gn-v2-query-toolbar-menu-trigger">
-                  <V2Dropdown
-                    menu={{ items: aiActionMenuItems }}
-                    placement="bottomRight"
-                    trigger={["click"]}
-                    rootClassName="gn-v2-titlebar-quick-dropdown gn-v2-action-menu-popup-host"
-                    popupRender={(menu) => renderV2ActionMenuPopup(menu, true, {
-                      title: aiMoreTitle,
-                      showHeader: false,
-                    })}
-                    open={openToolbarMenu === "ai"}
-                    onOpenChange={(open) => updateToolbarMenuOpen("ai", open)}
-                  >
-                    <QueryToolbarButton
-                      className="gn-v2-query-toolbar-icon-action"
-                      icon={<GnChevronDownIcon />}
-                      aria-label={aiMoreTitle}
-                      aria-haspopup="menu"
-                      aria-expanded={openToolbarMenu === "ai"}
-                      onMouseDown={onCaptureEditorCursorPosition}
-                    />
-                  </V2Dropdown>
-                </span>
-              </Tooltip>
-            </div>
-            {analysisMenuItems && (
-              <QueryEditorToolbarAnalysisAction
-                items={analysisMenuItems}
-                open={openToolbarMenu === "analysis"}
-                label={t("query_editor.action.analysis")}
-                tooltip={t("query_editor.action.analysis_tooltip")}
-                onOpenChange={(open) => updateToolbarMenuOpen("analysis", open)}
-              />
-            )}
-            <Tooltip
-              title={t("query_editor.action.more")}
-              open={openToolbarMenu === "more" ? false : undefined}
-            >
-              <span className="gn-v2-query-toolbar-menu-trigger">
-                <V2Dropdown
-                  menu={{ items: moreActionMenuItems }}
-                  placement="bottomRight"
-                  trigger={["click"]}
-                  rootClassName="gn-v2-titlebar-quick-dropdown gn-v2-action-menu-popup-host"
-                  popupRender={(menu) => renderV2ActionMenuPopup(menu, true, {
-                    title: t('query_editor.action.more'),
-                    showHeader: false,
-                  })}
-                  open={openToolbarMenu === "more"}
-                  onOpenChange={(open) => updateToolbarMenuOpen("more", open)}
-                >
-                  <QueryToolbarButton
-                    aria-label={t("query_editor.action.more")}
-                    className="gn-v2-query-toolbar-icon-action"
-                    icon={<GnMoreIcon />}
-                    aria-haspopup="menu"
-                    aria-expanded={openToolbarMenu === "more"}
-                  />
-                </V2Dropdown>
-              </span>
-            </Tooltip>
-          </>
-        )}
-      </div>
-
-      <div
-        className="gn-v2-query-toolbar-action-pair"
-        style={{ display: "flex", gap: "8px", alignItems: "center" }}
-      >
-        {!isElasticsearchMode && (
-          <>
-            <Tooltip title={findInEditorTitle}>
-              <QueryToolbarButton
-                aria-label={t("query_editor.action.find_in_editor")}
-                className="gn-v2-query-toolbar-icon-action"
-                icon={<SearchOutlined />}
-                onClick={onFindInEditor}
-              />
-            </Tooltip>
-            <Tooltip
-              title={t(
-                wordWrapEnabled
-                  ? "query_editor.action.disable_word_wrap"
-                  : "query_editor.action.enable_word_wrap",
-              )}
-            >
-              <QueryToolbarButton
-                className="gn-v2-query-toolbar-icon-action gn-v2-query-toolbar-word-wrap-action"
-                type={wordWrapEnabled ? "primary" : "default"}
-                icon={<GnWrapIcon />}
-                aria-label={t(
-                  wordWrapEnabled
-                    ? "query_editor.action.disable_word_wrap"
-                    : "query_editor.action.enable_word_wrap",
-                )}
-                aria-pressed={wordWrapEnabled}
-                onClick={onToggleWordWrap}
-              />
-            </Tooltip>
-          </>
-        )}
-        <Tooltip title={formatSqlTitle}>
-          <QueryToolbarButton
-            aria-label={t(isElasticsearchMode
-              ? "query_editor.elasticsearch.action.format"
-              : "query_editor.action.format_sql")}
-            className="gn-v2-query-toolbar-icon-action"
-            icon={<GnFormatIcon />}
-            onClick={onFormat}
-          />
-        </Tooltip>
-        {!isElasticsearchMode && (
-          <Tooltip
-            title={formatSettingsTitle}
-            open={openToolbarMenu === "format" ? false : undefined}
-          >
-            <span className="gn-v2-query-toolbar-menu-trigger">
-            <V2Dropdown
-                menu={{
-                  items: formatActionMenuItems,
-                  selectable: true,
-                  selectedKeys: formatSettingsSelectedKeys,
-                }}
-                placement="bottomRight"
-                trigger={["click"]}
-                rootClassName="gn-v2-titlebar-quick-dropdown gn-v2-action-menu-popup-host"
-                popupRender={(menu) => renderV2ActionMenuPopup(menu, true, {
-                  title: formatSettingsTitle,
-                  showHeader: false,
-                })}
-                open={openToolbarMenu === "format"}
-                onOpenChange={(open) => updateToolbarMenuOpen("format", open)}
-              >
-                <QueryToolbarButton
-                  aria-label={formatSettingsTitle}
-                  className="gn-v2-query-toolbar-icon-action"
-                  icon={<GnSettingsIcon />}
-                  aria-haspopup="menu"
-                  aria-expanded={openToolbarMenu === "format"}
-                />
-              </V2Dropdown>
-            </span>
-          </Tooltip>
-        )}
-        {editorFullscreenAction}
-      </div>
-
-    </div>
+    <QueryEditorToolbarActions
+      isElasticsearchMode={isElasticsearchMode}
+      customization={queryToolbarCustomization}
+      openToolbarMenu={openToolbarMenu}
+      onUpdateToolbarMenuOpen={updateToolbarMenuOpen}
+      loading={loading}
+      showSqlExecutionLog={showSqlExecutionLog}
+      wordWrapEnabled={wordWrapEnabled}
+      runAction={runAction}
+      wordWrapIcon={<GnWrapIcon />}
+      pendingTransactionToolbar={pendingTransactionToolbar}
+      editorFullscreenAction={editorFullscreenAction}
+      showViewDataVerify={showViewDataVerify}
+      onViewDataVerify={onViewDataVerify}
+      onRunAll={onRunAll}
+      onCaptureEditorCursorPosition={onCaptureEditorCursorPosition}
+      onToggleSqlExecutionLog={onToggleSqlExecutionLog}
+      onQuickSave={onQuickSave}
+      quickSaveTooltip={quickSaveTooltip}
+      onTriggerSqlAiCompletion={onTriggerSqlAiCompletion}
+      triggerSqlAiCompletionLabel={triggerSqlAiCompletionLabel}
+      aiMoreTitle={aiMoreTitle}
+      aiActionMenuItems={aiActionMenuItems}
+      analysisMenuItems={analysisMenuItems}
+      moreActionMenuItems={moreActionMenuItems}
+      findInEditorTitle={findInEditorTitle}
+      onFindInEditor={onFindInEditor}
+      onToggleWordWrap={onToggleWordWrap}
+      formatSqlTitle={formatSqlTitle}
+      onFormat={onFormat}
+      formatSettingsTitle={formatSettingsTitle}
+      formatActionMenuItems={formatActionMenuItems}
+      formatSettingsSelectedKeys={formatSettingsSelectedKeys}
+      t={t}
+    />
   );
 
   return (

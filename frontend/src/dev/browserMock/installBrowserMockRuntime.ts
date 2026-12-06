@@ -204,7 +204,7 @@ export const installBrowserMockRuntime = ({
     } = createBrowserMockMcp();
     const mockSkillsRef: { current: any[] } = { current: [] };
     const mockGlobalProxyRef: { current: any } = { current: { enabled: false, type: 'socks5', host: '', port: 1080, user: '', password: '', hasPassword: false } };
-    const mockDownloadSourceRef: { current: 'cst' | 'bero' | 'github' } = { current: 'cst' };
+    const mockDownloadSourceRef: { current: 'onie' | 'bero' | 'github' } = { current: 'onie' };
     const mockUpdateChannelRef: { current: 'latest' | 'dev' } = { current: 'latest' };
     const mockReleasePublishedAt = '2026-07-08T11:15:00Z';
     const buildMockUpdateInfo = () => ({

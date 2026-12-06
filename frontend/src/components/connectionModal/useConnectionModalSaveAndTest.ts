@@ -30,6 +30,8 @@ import {
   DBGetDatabases,
 } from "../../../wailsjs/go/app/App";
 import { readSSHHostKeyTrustDetails } from "./sshHostKeyTrust";
+import { DEFAULT_CONNECTION_PROFILE_ID } from "../../utils/connectionProfiles";
+import type { ConnectionModalProfileMode } from "./connectionProfileTypes";
 import type { ConnectionModalStateApi } from "./useConnectionModalState";
 import type { ConnectionModalDriverStatusApi } from "./useConnectionModalDriverStatus";
 import type { ConnectionModalLifecycleApi } from "./useConnectionModalLifecycle";
@@ -37,6 +39,7 @@ import type { ConnectionModalProps } from "../ConnectionModal";
 
 export interface UseConnectionModalSaveAndTestInput {
   initialValues: ConnectionModalProps['initialValues'];
+  profileMode?: ConnectionModalProfileMode | null;
   onSaved: ConnectionModalProps['onSaved'];
   form: ConnectionModalStateApi['form'];
   dbType: ConnectionModalStateApi['dbType'];
@@ -77,6 +80,7 @@ export interface UseConnectionModalSaveAndTestInput {
 
 export const useConnectionModalSaveAndTest = ({
   initialValues,
+  profileMode = null,
   onSaved,
   form,
   dbType,
@@ -139,6 +143,13 @@ export const useConnectionModalSaveAndTest = ({
         );
         return;
       }
+      if (profileMode) {
+        const profileName = String(values.name || "").trim();
+        if (!profileName) {
+          message.error(t("connection.profile.modal.name_required"));
+          return;
+        }
+      }
       setSaving(true);
 
       const config = await buildConnectionConfig({
@@ -160,17 +171,45 @@ export const useConnectionModalSaveAndTest = ({
         customIconColor,
       });
       const backendApp = (window as any).go?.app?.App;
-      const savedConnection = await backendApp?.SaveConnection?.(payload);
-      if (!savedConnection) {
-        throw new Error(t("connection.modal.save.backendUnavailable"));
-      }
-
-      if (initialValues) {
+      let savedConnection: any;
+      if (profileMode) {
+        savedConnection = await backendApp?.SaveConnectionProfile?.({
+          connectionId: profileMode.connectionId,
+          id: profileMode.profileId || "",
+          name: String(values.name || "").trim(),
+          createdAt: profileMode.createdAt,
+          environmentType: payload.environmentType,
+          config: payload.config,
+          cloneSecretsFromProfileId: profileMode.cloneSecretsFromProfileId || "",
+          clearPrimaryPassword: payload.clearPrimaryPassword,
+          clearSSHPassword: payload.clearSSHPassword,
+          clearSSHKeyPassphrase: payload.clearSSHKeyPassphrase,
+          clearProxyPassword: payload.clearProxyPassword,
+          clearHttpTunnelPassword: payload.clearHttpTunnelPassword,
+          clearMySQLReplicaPassword: payload.clearMySQLReplicaPassword,
+          clearMongoReplicaPassword: payload.clearMongoReplicaPassword,
+          clearRedisSentinelPassword: payload.clearRedisSentinelPassword,
+          clearOpaqueURI: payload.clearOpaqueURI,
+          clearOpaqueDSN: payload.clearOpaqueDSN,
+        });
+        if (!savedConnection) {
+          throw new Error(t("connection.modal.save.backendUnavailable"));
+        }
         updateConnection(savedConnection);
-        message.success(t("connection.modal.save.updatedUnconnected"));
+        message.success(t("connection.profile.message.saved"));
       } else {
-        addConnection(savedConnection);
-        message.success(t("connection.modal.save.savedUnconnected"));
+        savedConnection = await backendApp?.SaveConnection?.(payload);
+        if (!savedConnection) {
+          throw new Error(t("connection.modal.save.backendUnavailable"));
+        }
+
+        if (initialValues) {
+          updateConnection(savedConnection);
+          message.success(t("connection.modal.save.updatedUnconnected"));
+        } else {
+          addConnection(savedConnection);
+          message.success(t("connection.modal.save.savedUnconnected"));
+        }
       }
 
       if (onSaved) {
@@ -339,6 +378,16 @@ export const useConnectionModalSaveAndTest = ({
       }
       if (initialValues?.id) {
         config.id = initialValues.id;
+      }
+      if (profileMode) {
+        config.id = profileMode.connectionId;
+        const testProfileId =
+          profileMode.profileId || profileMode.cloneSecretsFromProfileId || "";
+        if (testProfileId) {
+          (config as any).profileId = testProfileId;
+        }
+      } else if (initialValues?.id && initialValues.activeProfileId) {
+        (config as any).profileId = DEFAULT_CONNECTION_PROFILE_ID;
       }
       const timeoutSecondsRaw = Number(values.timeout);
       const timeoutSeconds =

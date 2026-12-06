@@ -12,6 +12,7 @@
 - 单元格复制矩阵：`dataGridSelectionCopy.ts`
 - 复制事件与菜单：`dataGrid/v2Actions/useDataGridV2ColumnActions.ts`
 - 编辑草稿：`dataGrid/hooks/useDataGridCellEditing.ts`、`useDataGridCommit.ts`
+- 横向虚拟滚动与表头同步：`dataGridVirtualScroll.ts`、`dataGridStylesTable.ts`、`dataGrid/hooks/useDataGridHorizontalVirtualScroll.tsx`、`useDataGridLayoutEffects.ts`、`useDataGridExternalScroll.ts`、`useDataGridPageFind.ts`
 
 ## 运行时路径
 
@@ -27,6 +28,8 @@
 - 单元格复制保持可见行列顺序；稀疏矩阵缺失位置写空字符串。
 - 单值粘贴可填充多单元格选区；矩阵粘贴按起点平铺，越过边界必须提示。
 - 截断预览值禁止粘贴写回，避免覆盖数据库原始 LOB。
+- 虚拟表横向同步区分「有数据（存在 `.ant-table-tbody-virtual-holder`）」与「空数据回退（`rc-table` 退回常规 `.ant-table-body`）」两条路径：进入空表或未命中虚拟滚动宿主时必须经 `resetDataGridHeaderToNativeScroll` 清除遗留的 `.ant-table-header > table` inline `translate` 与固定表头 `--gn-datagrid-h-scroll`，回退到原生 `header.scrollLeft` 与 `body.scrollLeft` 同步。
+- `[data-horizontal-scroll-sync="transform"]` 下的固定表头单元格覆盖规则仅作用于非空表格（`:not(.data-grid-empty)`），保证空表下选择列、行号列与左右固定列保留原生 `position: sticky`。
 
 ## 失败语义
 
@@ -38,7 +41,7 @@
 
 ```bash
 cd frontend
-npx vitest run src/components/dataGrid src/components/dataGridClipboardPaste.test.ts src/components/dataGridSelectionCopy.test.ts src/components/useDataGridBatchActions.test.tsx
+npx vitest run src/components/dataGrid src/components/dataGridClipboardPaste.test.ts src/components/dataGridSelectionCopy.test.ts src/components/useDataGridBatchActions.test.tsx src/components/DataGrid.empty-horizontal-scroll.test.tsx src/components/dataGridVirtualScroll.test.ts src/components/DataGrid.layout.test.tsx
 npx tsc --noEmit
 ```
 

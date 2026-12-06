@@ -78,6 +78,7 @@ func getXxlJobClientCacheKey(config connection.ConnectionConfig) string {
 		SSHUser               string `json:"sshUser"`
 		SSHPassword           string `json:"sshPassword"`
 		SSHKeyPath            string `json:"sshKeyPath"`
+		SSHKeyPassphrase      string `json:"sshKeyPassphrase"`
 		SSHKnownHostsPath     string `json:"sshKnownHostsPath"`
 		SSHHostKeyFingerprint string `json:"sshHostKeyFingerprint"`
 		UseProxy              bool   `json:"useProxy"`
@@ -110,6 +111,7 @@ func getXxlJobClientCacheKey(config connection.ConnectionConfig) string {
 		SSHUser:               strings.TrimSpace(normalized.SSH.User),
 		SSHPassword:           normalized.SSH.Password,
 		SSHKeyPath:            strings.TrimSpace(normalized.SSH.KeyPath),
+		SSHKeyPassphrase:      normalized.SSH.KeyPassphrase,
 		SSHKnownHostsPath:     strings.TrimSpace(normalized.SSH.KnownHostsPath),
 		SSHHostKeyFingerprint: strings.TrimSpace(normalized.SSH.HostKeyFingerprint),
 		UseProxy:              normalized.UseProxy,

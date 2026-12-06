@@ -68,3 +68,17 @@ body[data-ui-version='v2'] .gn-v2-titlebar .gonavi-titlebar-inline-actions[data-
   background: color-mix(in srgb, var(--gn-accent) 14%, var(--gn-bg-active));
   color: var(--gn-accent);
 }
+
+/* Flatten portaled quick-action containers inside the standalone toolbar so cross-group CSS flex order works. */
+body[data-ui-version='v2'] .gn-titlebar-toolbar .gn-v2-titlebar-quick-actions {
+  display: contents;
+}
+
+/* When custom ordering is active in inline titlebar mode, flatten action wrappers so buttons reorder across groups while GoNavi stays first at order 0. */
+body[data-ui-version='v2'] .gn-v2-titlebar .gonavi-titlebar-inline-actions[data-toolbar-custom-order='true'] :is(.gonavi-titlebar-primary-actions, .gonavi-titlebar-quick-actions-slot, .gn-v2-titlebar-quick-actions, .gn-v2-titlebar-quick-primary) {
+  display: contents;
+}
+
+body[data-ui-version='v2'] .gn-v2-titlebar .gonavi-titlebar-inline-actions[data-toolbar-custom-order='true'] .gonavi-titlebar-primary-actions::after {
+  display: none;
+}

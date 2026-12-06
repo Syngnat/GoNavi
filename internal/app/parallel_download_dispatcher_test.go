@@ -244,7 +244,7 @@ func TestResolveDispatcherDownloadCandidatesRejectsMalformedRecognizedURLWithout
 		return &http.Response{
 			StatusCode: http.StatusOK,
 			Header:     make(http.Header),
-			Body:       io.NopCloser(strings.NewReader(`{"candidates":[{"source":"cst","url":"https://download.syngnat.top/gonavi/releases/download/v1/GoNavi.zip"}]}`)),
+			Body:       io.NopCloser(strings.NewReader(`{"candidates":[{"source":"onie","url":"https://download.syngnat.top/gonavi/releases/download/v1/GoNavi.zip"}]}`)),
 			Request:    request,
 		}, nil
 	})}
@@ -305,7 +305,7 @@ func TestResolveDispatcherDownloadCandidatesDistinguishesRedirectedMirrorStatus(
 		wantCandidates bool
 	}{
 		{name: "dispatcher not found", responseHost: downloadDispatcherHostname, wantCandidates: false},
-		{name: "cst not found after redirect", responseHost: "download.syngnat.top", wantCandidates: true},
+		{name: "onie not found after redirect", responseHost: "download.syngnat.top", wantCandidates: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			client := &http.Client{Transport: roundTripperFunc(func(request *http.Request) (*http.Response, error) {
@@ -396,7 +396,7 @@ func TestShouldResolveDispatcherFallbackClassifiesGatedDevAssetErrors(t *testing
 		err  error
 		want bool
 	}{
-		{name: "network failure", err: errors.New("Cst connection refused"), want: true},
+		{name: "network failure", err: errors.New("ONIE connection refused"), want: true},
 		{name: "upstream unavailable", err: localizedUpdateError{httpStatus: http.StatusServiceUnavailable}, want: true},
 		{name: "current asset mismatch", err: downloadCurrentAssetMismatchError{}, want: false},
 		{name: "localized missing source", err: localizedUpdateError{httpStatus: http.StatusNotFound}, want: true},
@@ -412,7 +412,7 @@ func TestShouldResolveDispatcherFallbackClassifiesGatedDevAssetErrors(t *testing
 	}
 
 	stable := "https://download-dispatch.syngnat.top/v1/resolve?path=%2Fgonavi%2Freleases%2Fdownload%2Fv1.2.3%2FGoNavi.zip"
-	if !shouldResolveDispatcherFallback(stable, parallelDownloadMinimumSize, errors.New("Cst unavailable")) {
+	if !shouldResolveDispatcherFallback(stable, parallelDownloadMinimumSize, errors.New("ONIE unavailable")) {
 		t.Fatal("stable dispatcher asset should retain JSON fallback candidates")
 	}
 }

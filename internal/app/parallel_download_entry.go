@@ -115,7 +115,7 @@ func downloadFileWithHashParallelAwareAndExpectedSize(
 	timeout time.Duration,
 	expectedSize int64,
 ) (string, error) {
-	return downloadFileWithHashParallelAwareAndExpectedSizePreferred(rawURL, filePath, onProgress, timeout, expectedSize, DownloadSourceCst)
+	return downloadFileWithHashParallelAwareAndExpectedSizePreferred(rawURL, filePath, onProgress, timeout, expectedSize, DownloadSourceOnie)
 }
 
 func downloadFileWithHashParallelAwareAndExpectedSizePreferred(
@@ -143,7 +143,7 @@ func downloadFileWithHashParallelAwareAndExpectedSizeWithClient(
 	onProgress func(downloaded, total int64),
 	expectedSize int64,
 ) (string, error) {
-	return downloadFileWithHashParallelAwareAndExpectedSizeWithClientPreferred(client, rawURL, filePath, onProgress, expectedSize, DownloadSourceCst)
+	return downloadFileWithHashParallelAwareAndExpectedSizeWithClientPreferred(client, rawURL, filePath, onProgress, expectedSize, DownloadSourceOnie)
 }
 
 func downloadFileWithHashParallelAwareAndExpectedSizeWithClientPreferred(
@@ -164,12 +164,12 @@ func downloadFileWithHashParallelAwareAndExpectedSizeWithClientPreferred(
 		_, ok := downloadDispatcherAssetPath(rawURL)
 		return ok
 	}() {
-		if preferred == DownloadSourceCst {
-			// Cst remains the zero-latency default: the manifest already authenticates
+		if preferred == DownloadSourceOnie {
+			// ONIE remains the zero-latency default: the manifest already authenticates
 			// the asset size, so start the real Range requests through the Dispatcher.
 			candidates = []string{strings.TrimSpace(rawURL)}
 		} else {
-			// A non-Cst preference must resolve through the same Dispatcher gate first.
+			// A non-ONIE preference must resolve through the same Dispatcher gate first.
 			// This preserves require-current=1 for dev assets while allowing the user
 			// to select Bero or GitHub before any bytes are downloaded.
 			resolved, resolveErr := resolveDispatcherDownloadCandidates(client, rawURL)
@@ -207,7 +207,7 @@ func downloadFileWithHashParallelAwareAndExpectedSizeWithClientPreferred(
 	}
 	// Older cached manifests may omit AssetAPIURL. Only pay for the dispatcher
 	// JSON fallback after the zero-probe path fails, so GitHub remains available
-	// without adding latency to healthy Cst downloads.
+	// without adding latency to healthy ONIE downloads.
 	fallbackCandidates, resolveErr := resolveDispatcherDownloadCandidates(client, candidates[0])
 	if resolveErr != nil {
 		return result, errors.Join(err, resolveErr)
@@ -247,7 +247,7 @@ func downloadFileWithHashFromCandidatesWithExpectedSize(
 	for _, candidate := range candidates {
 		// The Dispatcher order is strict: probe and download a candidate before
 		// touching its fallback, so an unreachable GitHub endpoint cannot hold an
-		// otherwise healthy Cst download at 0%.
+		// otherwise healthy ONIE download at 0%.
 		var ranked []downloadCandidateProbe
 		var probeErrors []error
 		if expectedSize > 0 {

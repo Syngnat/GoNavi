@@ -38,6 +38,7 @@ import {
 } from "../utils/sidebarTableMetadata";
 import { sanitizeSidebarHiddenObjectGroups } from "../utils/sidebarObjectVisibility";
 import { sanitizeToolbarButtonColorOverrides } from "../utils/toolbarAppearance";
+import { sanitizeQueryToolbarCustomization, sanitizeTopToolbarCustomization } from "../utils/toolbarButtonConfig";
 import { normalizeTableAliasPrefix } from "../utils/tableAliasPrefix";
 import type { SidebarTableSortPreference } from "../utils/sidebarTreeOrder";
 import {
@@ -234,6 +235,7 @@ export const hasLegacyConnectionSecrets = (
     return (
       toTrimmedString(config.password) !== "" ||
       toTrimmedString(ssh.password) !== "" ||
+      toTrimmedString(ssh.keyPassphrase) !== "" ||
       toTrimmedString(proxy.password) !== "" ||
       toTrimmedString(httpTunnel.password) !== "" ||
       toTrimmedString(config.mysqlReplicaPassword) !== "" ||
@@ -562,6 +564,8 @@ export const sanitizeAppearance = (
     toolbarButtonColorOverrides: sanitizeToolbarButtonColorOverrides(
       appearance.toolbarButtonColorOverrides,
     ),
+    topToolbarCustomization: sanitizeTopToolbarCustomization(appearance.topToolbarCustomization),
+    queryToolbarCustomization: sanitizeQueryToolbarCustomization(appearance.queryToolbarCustomization),
     workbenchSidebarAutoCollapse: appearance.workbenchSidebarAutoCollapse === true,
     favoriteSettings: sanitizeFavoriteSettings(appearance.favoriteSettings),
     sidebarSingleDatabaseExpansion:

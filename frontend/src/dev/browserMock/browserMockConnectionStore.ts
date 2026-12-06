@@ -49,6 +49,7 @@ export const createBrowserMockConnectionStore = ({
         const nextSecrets: Record<string, string> = {
             password: retainMockConnectionSecret(config.password, existingSecrets.password),
             sshPassword: retainMockConnectionSecret(ssh.password, existingSecrets.sshPassword),
+            sshKeyPassphrase: retainMockConnectionSecret(ssh.keyPassphrase, existingSecrets.sshKeyPassphrase),
             proxyPassword: retainMockConnectionSecret(proxy.password, existingSecrets.proxyPassword),
             httpTunnelPassword: retainMockConnectionSecret(httpTunnel.password, existingSecrets.httpTunnelPassword),
             mysqlReplicaPassword: retainMockConnectionSecret(config.mysqlReplicaPassword, existingSecrets.mysqlReplicaPassword),
@@ -59,6 +60,7 @@ export const createBrowserMockConnectionStore = ({
         };
         if (input?.clearPrimaryPassword) delete nextSecrets.password;
         if (input?.clearSSHPassword) delete nextSecrets.sshPassword;
+        if (input?.clearSSHKeyPassphrase) delete nextSecrets.sshKeyPassphrase;
         if (input?.clearProxyPassword) delete nextSecrets.proxyPassword;
         if (input?.clearHttpTunnelPassword) delete nextSecrets.httpTunnelPassword;
         if (input?.clearMySQLReplicaPassword) delete nextSecrets.mysqlReplicaPassword;
@@ -84,7 +86,7 @@ export const createBrowserMockConnectionStore = ({
                 ...config,
                 id: nextId,
                 password: '',
-                ssh: { ...ssh, password: '' },
+                ssh: { ...ssh, password: '', keyPassphrase: '' },
                 proxy: { ...proxy, password: '' },
                 httpTunnel: { ...httpTunnel, password: '' },
                 uri: '',
@@ -114,6 +116,7 @@ export const createBrowserMockConnectionStore = ({
             iconColor: typeof input?.iconColor === 'string' ? input.iconColor : (existing?.iconColor || ''),
             hasPrimaryPassword: resolveBrowserMockSecretFlag(config.password, !!input?.clearPrimaryPassword, existing?.hasPrimaryPassword),
             hasSSHPassword: resolveBrowserMockSecretFlag(ssh.password, !!input?.clearSSHPassword, existing?.hasSSHPassword),
+            hasSSHKeyPassphrase: resolveBrowserMockSecretFlag(ssh.keyPassphrase, !!input?.clearSSHKeyPassphrase, existing?.hasSSHKeyPassphrase),
             hasProxyPassword: resolveBrowserMockSecretFlag(proxy.password, !!input?.clearProxyPassword, existing?.hasProxyPassword),
             hasHttpTunnelPassword: resolveBrowserMockSecretFlag(httpTunnel.password, !!input?.clearHttpTunnelPassword, existing?.hasHttpTunnelPassword),
             hasMySQLReplicaPassword: resolveBrowserMockSecretFlag(config.mysqlReplicaPassword, !!input?.clearMySQLReplicaPassword, existing?.hasMySQLReplicaPassword),

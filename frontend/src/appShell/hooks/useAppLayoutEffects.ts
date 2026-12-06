@@ -151,8 +151,8 @@ export const useAppLayoutEffects = ({
     uiLayoutMode,
   ]);
 
-  useEffect(() => installImePointerGuard(), []);
-  useEffect(() => installPointerClickFallback(), []);
+  useEffect(() => (isMacRuntime ? installImePointerGuard() : undefined), [isMacRuntime]);
+  useEffect(() => (isMacRuntime ? installPointerClickFallback() : undefined), [isMacRuntime]);
 
   // 低配档位 / 减少动画：单字段 selector 订阅，避免外观对象其它字段变化时连带重渲染整个根组件。
   const lowSpecModePreference = useStore((state) => state.appearance.lowSpecMode);

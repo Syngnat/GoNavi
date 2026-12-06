@@ -189,6 +189,8 @@ export const resolveInitialSecretFieldValue = (
       return String(config.password || "");
     case "sshPassword":
       return String(config.ssh?.password || "");
+    case "sshKeyPassphrase":
+      return String(config.ssh?.keyPassphrase || "");
     case "proxyPassword":
       return String(config.proxy?.password || "");
     case "httpTunnelPassword":
