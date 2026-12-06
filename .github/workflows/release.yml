@@ -183,6 +183,9 @@ jobs:
           python3 tools/windows-release-artifacts.test.py
           python3 tools/macos-file-associations.test.py
           python3 tools/generate-release-notes.test.py
+          if [[ -f tools/upload-github-release-assets.test.py ]]; then
+            python3 tools/upload-github-release-assets.test.py
+          fi
 
       - name: Setup Node
         uses: actions/setup-node@v5
@@ -2088,6 +2091,15 @@ jobs:
             --revision-map "windows/amd64=canonical-driver-revision-maps/canonical-driver-revision-map-windows-amd64/driver_agent_revisions_gen.go" \
             --revision-map "windows/arm64=canonical-driver-revision-maps/canonical-driver-revision-map-windows-arm64/driver_agent_revisions_gen.go"
 
+      - name: Checkout driver release uploader
+        if: steps.driver_assets.outputs.has_driver_assets == 'true'
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: tools/upload-github-release-assets.py
+          sparse-checkout-cone-mode: false
+          path: .release-tooling
+
       - name: Create Driver Agents Release
         if: steps.driver_assets.outputs.has_driver_assets == 'true'
         env:
@@ -2095,35 +2107,25 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mapfile -t DRIVER_RELEASE_ASSETS < <(find driver-release-assets -maxdepth 1 -type f | sort)
-          if [ ${#DRIVER_RELEASE_ASSETS[@]} -eq 0 ]; then
-            echo "未找到 driver release assets"
-            exit 1
-          fi
-
           NOTES_FILE="$RUNNER_TEMP/driver-release-notes.md"
           cat > "$NOTES_FILE" <<EOF
             GoNavi driver-agent assets for $RELEASE_TAG.
           EOF
 
-          if gh release view "$RELEASE_TAG" --repo Syngnat/GoNavi-DriverAgents >/dev/null 2>&1; then
-            if [[ "${{ needs.driver_agents.outputs.replace_stale_release }}" == "true" ]]; then
-              # A stale release cannot be repaired by preserving its assets: the tag's own binary
-              # expects the revisions rebuilt above. Replace the whole set under the same tag.
-              echo "♻️ Replacing stale Driver Agents release $RELEASE_TAG assets."
-              gh release upload "$RELEASE_TAG" "${DRIVER_RELEASE_ASSETS[@]}" \
-                --repo Syngnat/GoNavi-DriverAgents \
-                --clobber
-            else
-              echo "🧭 Driver Agents release $RELEASE_TAG already exists; preserving immutable assets."
-            fi
-          else
-            gh release create "$RELEASE_TAG" "${DRIVER_RELEASE_ASSETS[@]}" \
-              --repo Syngnat/GoNavi-DriverAgents \
-              --title "GoNavi Driver Agents $RELEASE_TAG" \
-              --notes-file "$NOTES_FILE" \
-              --latest
+          REPLACE_ARGS=()
+          if [[ "${{ needs.driver_agents.outputs.replace_stale_release }}" == "true" ]]; then
+            # A stale release cannot be repaired by preserving its assets: the tag's own binary
+            # expects the revisions rebuilt above. Replace the whole set under the same tag.
+            REPLACE_ARGS=(--replace-existing)
           fi
+
+          python3 .release-tooling/tools/upload-github-release-assets.py \
+            --repo Syngnat/GoNavi-DriverAgents \
+            --tag "$RELEASE_TAG" \
+            --title "GoNavi Driver Agents $RELEASE_TAG" \
+            --notes-file "$NOTES_FILE" \
+            --assets-dir driver-release-assets \
+            "${REPLACE_ARGS[@]}"
 
       - name: Checkout code for changelog
         if: ${{ !inputs.drivers_only }}
