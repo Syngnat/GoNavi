@@ -84,6 +84,24 @@ jobs:
               return;
             }
 
+            const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+            const waitForRunCompletion = async (run) => {
+              let current = run;
+              const deadline = Date.now() + 90_000;
+              while (current && current.status !== 'completed' && Date.now() < deadline) {
+                core.info(
+                  `Waiting for Release workflow run ${current.id} (status=${current.status}) to finish...`
+                );
+                await sleep(5_000);
+                current = (await github.rest.actions.getWorkflowRun({
+                  owner,
+                  repo,
+                  run_id: current.id,
+                })).data;
+              }
+              return current;
+            };
+
             const workflowRuns = await github.rest.actions.listWorkflowRuns({
               owner,
               repo,
@@ -98,6 +116,18 @@ jobs:
               && run.status === 'completed'
               && run.conclusion === 'success'
             ));
+            if (!successfulRun) {
+              const activeTagRun = runs.find((run) => (
+                run.head_sha === commitSha
+                && run.status !== 'completed'
+              ));
+              if (activeTagRun) {
+                const settledTagRun = await waitForRunCompletion(activeTagRun);
+                if (settledTagRun.status === 'completed' && settledTagRun.conclusion === 'success') {
+                  successfulRun = settledTagRun;
+                }
+              }
+            }
             if (!successfulRun) {
               const provenanceMatch = String(releaseForValidation.body || '').match(
                 /<!--\s*gonavi-release-provenance\s+(\{[\s\S]*?\})\s*-->/
@@ -130,27 +160,49 @@ jobs:
                 return;
               }
               const repository = await github.rest.repos.get({ owner, repo });
-              const dispatchedWorkflowRuns = await github.rest.actions.listWorkflowRuns({
-                owner,
-                repo,
-                workflow_id: 'release.yml',
-                event: 'workflow_dispatch',
-                branch: repository.data.default_branch,
-                per_page: 100,
-              });
-              successfulRun = dispatchedWorkflowRuns.data.workflow_runs.find((run) => (
-                Number(run.id) === provenanceRunId
-                && run.status === 'completed'
-                && run.conclusion === 'success'
-              ));
+              const trustedManualBranches = [
+                ...new Set([repository.data.default_branch, 'main'].filter(Boolean)),
+              ];
+              let matchedManualRun = null;
+              for (const branch of trustedManualBranches) {
+                const dispatchedWorkflowRuns = await github.rest.actions.listWorkflowRuns({
+                  owner,
+                  repo,
+                  workflow_id: 'release.yml',
+                  event: 'workflow_dispatch',
+                  branch,
+                  per_page: 100,
+                });
+                const candidate = dispatchedWorkflowRuns.data.workflow_runs.find(
+                  (run) => Number(run.id) === provenanceRunId
+                );
+                if (candidate) {
+                  matchedManualRun = candidate;
+                  break;
+                }
+              }
+              if (matchedManualRun && matchedManualRun.status !== 'completed') {
+                matchedManualRun = await waitForRunCompletion(matchedManualRun);
+              }
+              if (
+                matchedManualRun
+                && matchedManualRun.status === 'completed'
+                && matchedManualRun.conclusion === 'success'
+              ) {
+                successfulRun = matchedManualRun;
+              }
               if (!successfulRun) {
+                const detail = matchedManualRun
+                  ? ` (branch=${matchedManualRun.head_branch}, status=${matchedManualRun.status}, conclusion=${matchedManualRun.conclusion})`
+                  : ` (searched branches: ${trustedManualBranches.join(', ')})`;
                 core.setFailed(
-                  'No successful manual Release workflow matches provenance run ' + provenanceRunId
+                  'No successful manual Release workflow matches provenance run ' + provenanceRunId + detail
                 );
                 return;
               }
               core.notice(
                 'Validated manual Release workflow ' + provenanceRunId
+                + ' on ' + successfulRun.head_branch
                 + ' for immutable tag ' + tag
               );
             }

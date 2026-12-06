@@ -463,6 +463,12 @@ class UploadGitHubReleaseAssetsTests(unittest.TestCase):
         self.assertIn("upload-github-release-assets.py", workflow)
         self.assertNotIn('gh release create "$RELEASE_TAG" "${DRIVER_RELEASE_ASSETS[@]}"', workflow)
 
+    def test_publish_workflow_validates_manual_release_on_main_and_waits_for_completion(self) -> None:
+        workflow = (ROOT / ".github" / "workflows" / "publish-release.yml").read_text(encoding="utf-8")
+        self.assertIn("trustedManualBranches", workflow)
+        self.assertIn("[repository.data.default_branch, 'main']", workflow)
+        self.assertIn("waitForRunCompletion", workflow)
+
 
 if __name__ == "__main__":
     unittest.main()
