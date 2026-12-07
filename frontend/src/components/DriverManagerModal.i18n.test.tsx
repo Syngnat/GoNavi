@@ -289,7 +289,7 @@ describe('DriverManagerModal i18n', () => {
           {
             probeCode: 'download_mirror',
             name: 'GoNavi Mirror',
-            url: 'https://download.syngnat.top/drivers/releases/latest/GoNavi-DriverAgents-Index.json',
+            url: 'https://origin-download.syngnat.top:8443/drivers/releases/latest/GoNavi-DriverAgents-Index.json',
             reachable: false,
             httpStatus: 403,
             error: 'HTTP 403',
@@ -559,7 +559,7 @@ describe('DriverManagerModal i18n', () => {
           {
             probeCode: 'download_mirror',
             name: 'GoNavi Mirror',
-            url: 'https://download.syngnat.top/drivers/releases/latest/GoNavi-DriverAgents-Index.json',
+            url: 'https://origin-download.syngnat.top:8443/drivers/releases/latest/GoNavi-DriverAgents-Index.json',
             reachable: true,
             httpStatus: 200,
             httpLatencyMs: 88,
@@ -771,7 +771,7 @@ describe('DriverManagerModal i18n', () => {
         reachable: true,
         summary: 'reachable',
         downloadChainReachable: true,
-        downloadRequiredHosts: ['download.syngnat.top'],
+        downloadRequiredHosts: ['download-dispatch.syngnat.top', 'origin-download.syngnat.top'],
         recommendedProxy: false,
         proxyConfigured: true,
         proxyEnv: {
@@ -782,7 +782,7 @@ describe('DriverManagerModal i18n', () => {
           {
             probeCode: 'download_mirror',
             name: 'GoNavi Mirror',
-            url: 'https://download.syngnat.top/drivers/releases/latest/GoNavi-DriverAgents-Index.json',
+            url: 'https://origin-download.syngnat.top:8443/drivers/releases/latest/GoNavi-DriverAgents-Index.json',
             reachable: true,
             httpStatus: 403,
             httpLatencyMs: 123,
@@ -814,7 +814,7 @@ describe('DriverManagerModal i18n', () => {
         reachable: false,
         summary: 'download chain blocked',
         downloadChainReachable: false,
-        downloadRequiredHosts: ['download.syngnat.top'],
+        downloadRequiredHosts: ['download-dispatch.syngnat.top', 'origin-download.syngnat.top'],
         recommendedProxy: true,
         proxyConfigured: true,
         proxyEnv: {},
@@ -828,7 +828,7 @@ describe('DriverManagerModal i18n', () => {
     });
 
     const unreachableContent = textContent(renderer!.toJSON());
-    expect(unreachableContent).toContain('allow these hosts in the proxy rules: download.syngnat.top.');
+    expect(unreachableContent).toContain('allow these hosts in the proxy rules: download-dispatch.syngnat.top, origin-download.syngnat.top.');
   });
 
   it('uses structured slim-build reason code instead of raw Chinese message when importing a directory', async () => {
@@ -893,7 +893,7 @@ describe('DriverManagerModal i18n', () => {
           {
             probeCode: 'download_mirror',
             name: '原始镜像名称',
-            url: 'https://download.syngnat.top/drivers/releases/latest/GoNavi-DriverAgents-Index.json',
+            url: 'https://origin-download.syngnat.top:8443/drivers/releases/latest/GoNavi-DriverAgents-Index.json',
             reachable: false,
             httpStatus: 403,
             httpLatencyMs: 321,

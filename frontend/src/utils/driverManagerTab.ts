@@ -5,18 +5,16 @@ export const DRIVER_MANAGER_WORKBENCH_TAB_ID = 'driver-manager';
 export const DOWNLOAD_SOURCE_CHANGED_EVENT = 'gonavi:download-source-changed';
 export const OPEN_GLOBAL_PROXY_SETTINGS_EVENT = 'gonavi:open-global-proxy-settings';
 
-export type DownloadSourceId = 'onie' | 'bero' | 'github';
+export type DownloadSourceId = 'bero' | 'github';
 
 export const normalizeDownloadSource = (value: unknown): DownloadSourceId => {
   const normalized = String(value || '').trim().toLowerCase();
-  return normalized === 'bero' || normalized === 'github' ? normalized : 'onie';
+  return normalized === 'github' ? 'github' : 'bero';
 };
 
 export const getNextDownloadSource = (value: unknown): DownloadSourceId => {
   const current = normalizeDownloadSource(value);
-  if (current === 'onie') return 'bero';
-  if (current === 'bero') return 'github';
-  return 'onie';
+  return current === 'bero' ? 'github' : 'bero';
 };
 
 export const buildDriverManagerWorkbenchTab = (): TabData => ({

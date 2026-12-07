@@ -9,7 +9,6 @@ import (
 
 func TestReorderDownloadCandidatesUsesSelectedSourceAndCanonicalFallbacks(t *testing.T) {
 	candidates := []string{
-		"https://download.syngnat.top/asset.zip",
 		"https://github.com/Syngnat/GoNavi/releases/download/v1/asset.zip",
 		"https://origin-download.syngnat.top:8443/asset.zip",
 	}
@@ -19,19 +18,14 @@ func TestReorderDownloadCandidatesUsesSelectedSourceAndCanonicalFallbacks(t *tes
 		want      []string
 	}{
 		{
-			name:      "onie preferred",
-			preferred: DownloadSourceOnie,
-			want:      []string{candidates[0], candidates[2], candidates[1]},
-		},
-		{
 			name:      "bero preferred",
 			preferred: DownloadSourceBero,
-			want:      []string{candidates[2], candidates[0], candidates[1]},
+			want:      []string{candidates[1], candidates[0]},
 		},
 		{
 			name:      "github preferred",
 			preferred: DownloadSourceGitHub,
-			want:      []string{candidates[1], candidates[0], candidates[2]},
+			want:      []string{candidates[0], candidates[1]},
 		},
 	}
 	for _, test := range tests {
@@ -43,13 +37,13 @@ func TestReorderDownloadCandidatesUsesSelectedSourceAndCanonicalFallbacks(t *tes
 	}
 }
 
-func TestDownloadSourceConfigPersistsAndDefaultsInvalidValuesToOnie(t *testing.T) {
+func TestDownloadSourceConfigPersistsAndDefaultsInvalidValuesToBero(t *testing.T) {
 	configDir := t.TempDir()
 	app := NewApp()
 	app.configDir = configDir
 
-	if got := app.GetDownloadSourceConfig(); got.Source != string(DownloadSourceOnie) || got.Manual {
-		t.Fatalf("default source = %#v, want onie manual=false", got)
+	if got := app.GetDownloadSourceConfig(); got.Source != string(DownloadSourceBero) || got.Manual {
+		t.Fatalf("default source = %#v, want bero manual=false", got)
 	}
 	saved, err := app.SaveDownloadSourceConfig("github")
 	if err != nil {
@@ -68,10 +62,13 @@ func TestDownloadSourceConfigPersistsAndDefaultsInvalidValuesToOnie(t *testing.T
 	if _, err := os.Stat(filepath.Join(configDir, downloadSourceConfigFileName)); err != nil {
 		t.Fatalf("download source config was not written: %v", err)
 	}
-	if got, err := restarted.SaveDownloadSourceConfig("cst"); err != nil || got.Source != string(DownloadSourceOnie) {
+	if got, err := restarted.SaveDownloadSourceConfig("onie"); err != nil || got.Source != string(DownloadSourceBero) {
+		t.Fatalf("legacy onie source normalization = %#v, err=%v", got, err)
+	}
+	if got, err := restarted.SaveDownloadSourceConfig("cst"); err != nil || got.Source != string(DownloadSourceBero) {
 		t.Fatalf("legacy cst source normalization = %#v, err=%v", got, err)
 	}
-	if got, err := restarted.SaveDownloadSourceConfig("unknown"); err != nil || got.Source != string(DownloadSourceOnie) {
+	if got, err := restarted.SaveDownloadSourceConfig("unknown"); err != nil || got.Source != string(DownloadSourceBero) {
 		t.Fatalf("invalid source normalization = %#v, err=%v", got, err)
 	}
 }

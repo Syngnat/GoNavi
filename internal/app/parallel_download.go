@@ -18,7 +18,6 @@ const (
 	downloadCandidateProbeTimeout = 15 * time.Second
 	downloadCandidateCacheTTL     = 6 * time.Hour
 	downloadRegionalBiasRatio     = 1.20
-	downloadOnieBaseURL           = "https://download.syngnat.top"
 	downloadBeroBaseURL           = "https://origin-download.syngnat.top:8443"
 )
 
@@ -36,7 +35,7 @@ func (downloadCurrentAssetMismatchError) Error() string {
 // downloadCurrentAssetTerminalError marks an HTTP status returned by the
 // Dispatcher itself for a gated dev asset. A Dispatcher 404/410 means that the
 // immutable tag is stale and should refresh the manifest; the same status from
-// a redirected ONIE/Bero origin is an ordinary source failure and must continue
+// a redirected Bero origin is an ordinary source failure and must continue
 // through the fallback chain.
 type downloadCurrentAssetTerminalError struct {
 	cause error

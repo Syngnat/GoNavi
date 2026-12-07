@@ -463,7 +463,7 @@ func isExpiredUpdateAssetError(err error) bool {
 		return true
 	}
 	// Only statuses observed directly from the gated Dispatcher identify a
-	// stale dev asset. A 404/410 from ONIE, Bero, GitHub, or a joined fallback
+	// stale dev asset. A 404/410 from Bero, GitHub, or a joined fallback
 	// error is an ordinary source failure and must not trigger a manifest
 	// refresh loop.
 	var terminal downloadCurrentAssetTerminalError

@@ -35,7 +35,7 @@ const renderSelect = (props: Partial<React.ComponentProps<typeof DownloadSourceS
   let renderer!: ReturnType<typeof create>;
   act(() => {
     renderer = create(
-      <DownloadSourceSelect value="onie" darkMode={false} onChange={onChange} {...props} />,
+      <DownloadSourceSelect value="bero" darkMode={false} onChange={onChange} {...props} />,
     );
   });
   return { renderer, onChange, select: renderer.root.findByType(Select as any) };
@@ -47,8 +47,8 @@ describe('DownloadSourceSelect', () => {
     delete (window as any).go;
   });
 
-  it('covers onie / bero / github with i18n text in every locale', () => {
-    expect(DOWNLOAD_SOURCE_META.map((item) => item.id)).toEqual(['onie', 'bero', 'github']);
+  it('covers bero / github with i18n text in every locale', () => {
+    expect(DOWNLOAD_SOURCE_META.map((item) => item.id)).toEqual(['bero', 'github']);
 
     for (const locale of LOCALES) {
       const messages = JSON.parse(readFileSync(
@@ -65,10 +65,11 @@ describe('DownloadSourceSelect', () => {
   });
 
   it('falls back to the default source for blank or unknown values and ignores case', () => {
-    expect(resolveDownloadSourceMeta(undefined).id).toBe('onie');
-    expect(resolveDownloadSourceMeta('').id).toBe('onie');
-    expect(resolveDownloadSourceMeta('cst').id).toBe('onie');
-    expect(resolveDownloadSourceMeta('mystery').id).toBe('onie');
+    expect(resolveDownloadSourceMeta(undefined).id).toBe('bero');
+    expect(resolveDownloadSourceMeta('').id).toBe('bero');
+    expect(resolveDownloadSourceMeta('onie').id).toBe('bero');
+    expect(resolveDownloadSourceMeta('cst').id).toBe('bero');
+    expect(resolveDownloadSourceMeta('mystery').id).toBe('bero');
     expect(resolveDownloadSourceMeta(' GitHub ').id).toBe('github');
     expect(resolveDownloadSourceMeta('BERO').id).toBe('bero');
   });
@@ -79,7 +80,6 @@ describe('DownloadSourceSelect', () => {
     expect(select.props.value).toBe('github');
     expect(textContent(renderer.toJSON())).toContain(t('app.download_source.option.github'));
     expect(select.props.options.map((item: { value: string }) => item.value)).toEqual([
-      'onie',
       'bero',
       'github',
     ]);
@@ -120,20 +120,18 @@ describe('DownloadSourceSelect', () => {
 
   it('displays tcping ms in both collapsed label and expanded options, and renders timeout when unreachable', () => {
     const latencies = {
-      onie: { source: 'onie' as const, latencyMs: 42, reachable: true },
       bero: { source: 'bero' as const, latencyMs: 210, reachable: true },
       github: { source: 'github' as const, latencyMs: -1, reachable: false },
     };
-    const { select } = renderSelect({ value: 'onie', latencies });
+    const { select } = renderSelect({ value: 'bero', latencies });
 
     let labelRenderer!: ReturnType<typeof create>;
     act(() => {
       labelRenderer = create(select.props.labelRender());
     });
-    expect(textContent(labelRenderer.toJSON())).toContain('42ms');
+    expect(textContent(labelRenderer.toJSON())).toContain('210ms');
 
     const expectedTexts: Record<string, string> = {
-      onie: '42ms',
       bero: '210ms',
       github: t('app.download_source.latency.timeout'),
     };
@@ -152,7 +150,6 @@ describe('DownloadSourceSelect', () => {
 
     const probeMock = vi.fn().mockResolvedValue({
       items: [
-        { source: 'onie', latencyMs: 120, reachable: true },
         { source: 'bero', latencyMs: 280, reachable: true },
         { source: 'github', latencyMs: 36, reachable: true },
       ],
@@ -175,7 +172,7 @@ describe('DownloadSourceSelect', () => {
     };
     window.addEventListener(DOWNLOAD_SOURCE_CHANGED_EVENT, onSourceChanged);
     try {
-      const { select } = renderSelect({ value: 'onie' });
+      const { select } = renderSelect({ value: 'bero' });
       await act(async () => {
         await Promise.resolve();
       });

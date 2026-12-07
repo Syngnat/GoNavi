@@ -29,11 +29,11 @@ describe('driverManagerTab', () => {
   it('cycles mirrors in place instead of opening the download source settings page', () => {
     expect(normalizeDownloadSource(' BERO ')).toBe('bero');
     expect(normalizeDownloadSource('GitHub')).toBe('github');
-    expect(normalizeDownloadSource('cst')).toBe('onie');
-    expect(getNextDownloadSource('onie')).toBe('bero');
+    expect(normalizeDownloadSource('onie')).toBe('bero');
+    expect(normalizeDownloadSource('cst')).toBe('bero');
     expect(getNextDownloadSource('bero')).toBe('github');
-    expect(getNextDownloadSource('github')).toBe('onie');
-    expect(getNextDownloadSource('unknown')).toBe('bero');
+    expect(getNextDownloadSource('github')).toBe('bero');
+    expect(getNextDownloadSource('unknown')).toBe('github');
   });
 
   it('notifies the workbench when the download source changes', () => {

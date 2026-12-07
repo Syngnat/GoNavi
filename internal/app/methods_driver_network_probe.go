@@ -123,7 +123,7 @@ func (a *App) checkDriverNetworkStatusWithProbe(probe driverNetworkProbeFunc) co
 		}
 	}
 
-	downloadRequiredHosts := []string{"download.syngnat.top"}
+	downloadRequiredHosts := []string{"download-dispatch.syngnat.top", "origin-download.syngnat.top"}
 	if fallbackChecked {
 		downloadRequiredHosts = append(downloadRequiredHosts,
 			"github.com",

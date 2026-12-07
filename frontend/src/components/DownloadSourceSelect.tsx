@@ -12,12 +12,8 @@ import './DownloadSourceSelect.css';
 
 // 下载镜像源选择器（下拉框）。
 //
-// 此前各处「切换」按钮直接跳到循环里的下一项（onie → bero → github → onie）：
-// 用户既看不到有哪些可选项，也不知道点下去会落到哪个源上 —— 想从 ONIE
-// 换到 GitHub 得连点两次，中途还会误切到 BeroHost 并触发一次保存。
-//
-// 现在改为显式下拉选择，每个选项旁挂一个说明图标：鼠标悬停即可看到该源的
-// 定位与「什么情况下选它」，不必先切过去再判断。
+// 显式展示可用镜像源（BeroHost / GitHub），每个选项旁挂一个说明图标：
+// 鼠标悬停即可看到该源的定位与「什么情况下选它」，不必先切过去再判断。
 
 // 单个镜像源的静态元数据：文案 key 与主题色点。
 type DownloadSourceMeta = {
@@ -31,15 +27,6 @@ type DownloadSourceMeta = {
 };
 
 export const DOWNLOAD_SOURCE_META: readonly DownloadSourceMeta[] = [
-  {
-    id: 'onie',
-    labelKey: 'app.download_source.option.onie',
-    descKey: 'app.download_source.option.onie.desc',
-    guideKey: 'app.download_source.option.onie.guide',
-    tagKey: 'app.download_source.option.onie.tag',
-    darkDot: '#f59e0b',
-    lightDot: '#d97706',
-  },
   {
     id: 'bero',
     labelKey: 'app.download_source.option.bero',

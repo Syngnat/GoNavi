@@ -65,7 +65,7 @@ const parseLatencyMap = (items: BackendLatencyItem[] | undefined): DownloadSourc
   if (!Array.isArray(items)) return next;
   for (const item of items) {
     const rawSource = String(item?.source || '').trim().toLowerCase();
-    if (rawSource !== 'onie' && rawSource !== 'bero' && rawSource !== 'github') {
+    if (rawSource !== 'bero' && rawSource !== 'github') {
       continue;
     }
     const source = rawSource as DownloadSourceId;

@@ -80,7 +80,7 @@ func driverReleaseDownloadCoordinates(rawURL string) (string, string, bool) {
 		return "", "", false
 	}
 	if assetPath, ok := downloadDispatcherAssetPath(rawURL); ok {
-		parsed, err = url.Parse("https://download.syngnat.top" + assetPath)
+		parsed, err = url.Parse(downloadBeroBaseURL + assetPath)
 		if err != nil {
 			return "", "", false
 		}
@@ -91,7 +91,7 @@ func driverReleaseDownloadCoordinates(rawURL string) (string, string, bool) {
 	switch host {
 	case "github.com":
 		knownSource = len(segments) >= 2 && strings.EqualFold(segments[0], "Syngnat") && strings.EqualFold(segments[1], "GoNavi-DriverAgents")
-	case "download.syngnat.top":
+	case "origin-download.syngnat.top":
 		knownSource = len(segments) >= 1 && strings.EqualFold(segments[0], "drivers")
 	}
 	if !knownSource {

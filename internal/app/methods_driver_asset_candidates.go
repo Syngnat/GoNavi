@@ -98,7 +98,7 @@ func isDriverMirrorDownloadURL(rawURL string) bool {
 		return true
 	}
 	parsed, err := url.Parse(strings.TrimSpace(rawURL))
-	return err == nil && strings.EqualFold(parsed.Hostname(), "download.syngnat.top")
+	return err == nil && strings.EqualFold(parsed.Hostname(), "origin-download.syngnat.top")
 }
 
 func resolveMirrorDriverDownloadURLForTagAsset(tag string, assetName string) string {

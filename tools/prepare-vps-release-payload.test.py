@@ -620,12 +620,8 @@ retry_with_backoff 3 0 "fake upload" fake_upload
             'if [[ "${PUB_DRIVER_ENABLED}" == true && "${bero_driver_tag}" != "${PUB_DRIVER_TAG}" ]]; then',
             source,
         )
-        self.assertIn(
-            'elif [[ "${PUB_DRIVER_ENABLED}" == true && "$(cat "${status_root}/onie.driver-tag")" != "${bero_driver_tag}" ]]; then',
-            source,
-        )
 
-    def test_publication_requires_bero_and_fails_after_an_onie_failure(self) -> None:
+    def test_publication_requires_bero_verification_and_activation(self) -> None:
         source = PUBLISH_SCRIPT.read_text(encoding="utf-8")
         start = source.index("publish_prepared_edges() {")
         end = source.index("\npublish_prepared_edges\n", start)
@@ -634,14 +630,9 @@ retry_with_backoff 3 0 "fake upload" fake_upload
         if not bash:
             self.skipTest("Bash is required for edge publication")
 
-        # An ONIE failure leaves the verified Bero release in place and is reported, but the run
-        # fails: clients try ONIE first, so a stale ONIE keeps them on the previous release.
         cases = [
-            ("all-ready", "true", True, "onie=true bero=true", ["stage:bero", "activate:bero", "stage:onie", "activate:onie"]),
-            ("onie-stage-fails", "true", False, "onie=false bero=true", ["stage:bero", "activate:bero", "stage:onie"]),
-            ("onie-activation-fails", "true", False, "onie=false bero=true", ["stage:bero", "activate:bero", "stage:onie", "activate:onie"]),
-            ("onie-driver-mismatch", "true", False, "onie=false bero=true", ["stage:bero", "activate:bero", "stage:onie", "activate:onie"]),
-            ("onie-driver-mismatch", "false", True, "onie=true bero=true", ["stage:bero", "activate:bero", "stage:onie", "activate:onie"]),
+            ("all-ready", "true", True, "bero=true", ["stage:bero", "activate:bero"]),
+            ("bero-driver-mismatch", "false", True, "bero=true", ["stage:bero", "activate:bero"]),
             ("bero-stage-fails", "true", False, "", ["stage:bero"]),
             ("bero-activation-fails", "true", False, "", ["stage:bero", "activate:bero"]),
             ("bero-driver-mismatch", "true", False, "", ["stage:bero", "activate:bero"]),
@@ -689,25 +680,12 @@ publish_prepared_edges
                 )
                 events = (root / "events").read_text(encoding="utf-8").splitlines()
                 self.assertEqual(result.returncode == 0, success, result.stderr)
-                self.assertIn("stage:bero", events)
-                self.assertIn("stage:onie", events)
-                expected_activates = [event for event in expected_events if event.startswith("activate:")]
-                actual_activates = [event for event in events if event.startswith("activate:")]
-                self.assertEqual(actual_activates, expected_activates)
-                if "activate:bero" in events:
-                    self.assertLess(events.index("stage:bero"), events.index("activate:bero"))
-                if "activate:onie" in events:
-                    self.assertLess(events.index("stage:onie"), events.index("activate:onie"))
+                self.assertEqual(events, expected_events)
                 self.assertNotIn("continued-after-error", events)
                 if summary:
                     self.assertIn(summary, result.stdout)
                 else:
                     self.assertNotIn("Published generation", result.stdout)
-                if "onie=false" in summary:
-                    self.assertIn("::error::ONIE publication", result.stderr)
-                    self.assertIn("Bero release dev-test is ready", result.stderr)
-                if "onie=true" in summary:
-                    self.assertNotIn("ONIE publication", result.stderr)
 
     def test_workflows_pass_explicit_driver_mode(self) -> None:
         dev_source = DEV_WORKFLOW.read_text(encoding="utf-8")

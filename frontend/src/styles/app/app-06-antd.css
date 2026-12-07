@@ -176,11 +176,6 @@
     background: #94a3b8;
 }
 
-.driver-manager-mirror-chip[data-download-source='onie']::before,
-.gonavi-about-download-source[data-download-source='onie']::before {
-    background: #f59e0b;
-}
-
 .driver-manager-mirror-chip[data-download-source='bero']::before,
 .gonavi-about-download-source[data-download-source='bero']::before {
     background: #0ea5e9;

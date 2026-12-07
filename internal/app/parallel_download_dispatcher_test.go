@@ -52,7 +52,6 @@ func TestStaticDriverDispatcherDownloadCandidatesMapsStableAndDev(t *testing.T) 
 			name:      "stable",
 			assetPath: "/drivers/releases/download/v1.9.6/sqlserver-driver-agent-darwin-arm64.zip",
 			want: []string{
-				"https://download.syngnat.top/drivers/releases/download/v1.9.6/sqlserver-driver-agent-darwin-arm64.zip",
 				"https://origin-download.syngnat.top:8443/drivers/releases/download/v1.9.6/sqlserver-driver-agent-darwin-arm64.zip",
 				"https://github.com/Syngnat/GoNavi-DriverAgents/releases/download/v1.9.6/sqlserver-driver-agent-darwin-arm64.zip",
 			},
@@ -61,7 +60,6 @@ func TestStaticDriverDispatcherDownloadCandidatesMapsStableAndDev(t *testing.T) 
 			name:      "dev",
 			assetPath: "/drivers/dev/releases/download/dev-5b7ef3c/sqlserver-driver-agent-darwin-arm64.zip",
 			want: []string{
-				"https://download.syngnat.top/drivers/dev/releases/download/dev-5b7ef3c/sqlserver-driver-agent-darwin-arm64.zip",
 				"https://origin-download.syngnat.top:8443/drivers/dev/releases/download/dev-5b7ef3c/sqlserver-driver-agent-darwin-arm64.zip",
 				"https://github.com/Syngnat/GoNavi-DriverAgents/releases/download/dev-latest/sqlserver-driver-agent-darwin-arm64.zip",
 			},
@@ -96,7 +94,6 @@ func TestStaticDispatcherDownloadCandidatesMapsApplicationAssets(t *testing.T) {
 			name:      "latest manifest",
 			assetPath: "/gonavi/releases/latest/latest.json",
 			want: []string{
-				"https://download.syngnat.top/gonavi/releases/latest/latest.json",
 				"https://origin-download.syngnat.top:8443/gonavi/releases/latest/latest.json",
 				"https://github.com/Syngnat/GoNavi/releases/latest/download/latest.json",
 			},
@@ -105,7 +102,6 @@ func TestStaticDispatcherDownloadCandidatesMapsApplicationAssets(t *testing.T) {
 			name:      "dev latest manifest",
 			assetPath: "/gonavi/dev/releases/latest/latest-dev.json",
 			want: []string{
-				"https://download.syngnat.top/gonavi/dev/releases/latest/latest-dev.json",
 				"https://origin-download.syngnat.top:8443/gonavi/dev/releases/latest/latest-dev.json",
 				"https://github.com/Syngnat/GoNavi/releases/download/dev-latest/latest-dev.json",
 			},
@@ -114,7 +110,6 @@ func TestStaticDispatcherDownloadCandidatesMapsApplicationAssets(t *testing.T) {
 			name:      "stable package",
 			assetPath: "/gonavi/releases/download/v1.2.3/GoNavi-1.2.3.zip",
 			want: []string{
-				"https://download.syngnat.top/gonavi/releases/download/v1.2.3/GoNavi-1.2.3.zip",
 				"https://origin-download.syngnat.top:8443/gonavi/releases/download/v1.2.3/GoNavi-1.2.3.zip",
 				"https://github.com/Syngnat/GoNavi/releases/download/v1.2.3/GoNavi-1.2.3.zip",
 			},
@@ -123,7 +118,6 @@ func TestStaticDispatcherDownloadCandidatesMapsApplicationAssets(t *testing.T) {
 			name:      "dev package",
 			assetPath: "/gonavi/dev/releases/download/dev-abc1234/GoNavi-dev.zip",
 			want: []string{
-				"https://download.syngnat.top/gonavi/dev/releases/download/dev-abc1234/GoNavi-dev.zip",
 				"https://origin-download.syngnat.top:8443/gonavi/dev/releases/download/dev-abc1234/GoNavi-dev.zip",
 				"https://github.com/Syngnat/GoNavi/releases/download/dev-latest/GoNavi-dev.zip",
 			},
@@ -244,7 +238,7 @@ func TestResolveDispatcherDownloadCandidatesRejectsMalformedRecognizedURLWithout
 		return &http.Response{
 			StatusCode: http.StatusOK,
 			Header:     make(http.Header),
-			Body:       io.NopCloser(strings.NewReader(`{"candidates":[{"source":"onie","url":"https://download.syngnat.top/gonavi/releases/download/v1/GoNavi.zip"}]}`)),
+			Body:       io.NopCloser(strings.NewReader(`{"candidates":[{"source":"bero","url":"https://origin-download.syngnat.top:8443/gonavi/releases/download/v1/GoNavi.zip"}]}`)),
 			Request:    request,
 		}, nil
 	})}
@@ -287,7 +281,7 @@ func TestResolveDispatcherDownloadCandidatesRejectsMalformedRecognizedURLWithout
 
 	appURL := downloadDispatcherURLForPath("/gonavi/releases/download/v1/GoNavi.zip")
 	candidates, err = resolveDispatcherDownloadCandidates(client, appURL)
-	if err != nil || len(candidates) != 1 || candidates[0] != "https://download.syngnat.top/gonavi/releases/download/v1/GoNavi.zip" {
+	if err != nil || len(candidates) != 1 || candidates[0] != "https://origin-download.syngnat.top:8443/gonavi/releases/download/v1/GoNavi.zip" {
 		t.Fatalf("valid app Dispatcher URL = %#v, %v", candidates, err)
 	}
 	if got := requests.Load(); got != 1 {
@@ -305,7 +299,7 @@ func TestResolveDispatcherDownloadCandidatesDistinguishesRedirectedMirrorStatus(
 		wantCandidates bool
 	}{
 		{name: "dispatcher not found", responseHost: downloadDispatcherHostname, wantCandidates: false},
-		{name: "onie not found after redirect", responseHost: "download.syngnat.top", wantCandidates: true},
+		{name: "bero not found after redirect", responseHost: "origin-download.syngnat.top", wantCandidates: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			client := &http.Client{Transport: roundTripperFunc(func(request *http.Request) (*http.Response, error) {
@@ -396,7 +390,7 @@ func TestShouldResolveDispatcherFallbackClassifiesGatedDevAssetErrors(t *testing
 		err  error
 		want bool
 	}{
-		{name: "network failure", err: errors.New("ONIE connection refused"), want: true},
+		{name: "network failure", err: errors.New("Bero connection refused"), want: true},
 		{name: "upstream unavailable", err: localizedUpdateError{httpStatus: http.StatusServiceUnavailable}, want: true},
 		{name: "current asset mismatch", err: downloadCurrentAssetMismatchError{}, want: false},
 		{name: "localized missing source", err: localizedUpdateError{httpStatus: http.StatusNotFound}, want: true},
@@ -412,7 +406,7 @@ func TestShouldResolveDispatcherFallbackClassifiesGatedDevAssetErrors(t *testing
 	}
 
 	stable := "https://download-dispatch.syngnat.top/v1/resolve?path=%2Fgonavi%2Freleases%2Fdownload%2Fv1.2.3%2FGoNavi.zip"
-	if !shouldResolveDispatcherFallback(stable, parallelDownloadMinimumSize, errors.New("ONIE unavailable")) {
+	if !shouldResolveDispatcherFallback(stable, parallelDownloadMinimumSize, errors.New("Bero unavailable")) {
 		t.Fatal("stable dispatcher asset should retain JSON fallback candidates")
 	}
 }

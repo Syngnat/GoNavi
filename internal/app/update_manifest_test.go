@@ -680,7 +680,7 @@ func TestGitHubUpdateCheckRetainsMirrorAndDiskFallbacks(t *testing.T) {
 					calls = append(calls, "github-static")
 					return nil, errors.New("GitHub manifest unavailable")
 				}
-				if len(urls) != 2 || downloadSourceForURL(urls[0]) != DownloadSourceOnie || downloadSourceForURL(urls[1]) != DownloadSourceBero {
+				if len(urls) != 1 || downloadSourceForURL(urls[0]) != DownloadSourceBero {
 					t.Fatalf("mirror fallback URLs = %v", urls)
 				}
 				calls = append(calls, "mirror")
@@ -764,10 +764,10 @@ func TestGitHubUpdateCheckFallsBackToAPIAfterStaticManifestFails(t *testing.T) {
 func TestUpdateManifestURLsHonorEachDownloadSource(t *testing.T) {
 	for _, channel := range []updateChannel{updateChannelLatest, updateChannelDev} {
 		mirrors := updateMirrorManifestURLs(channel)
-		if len(mirrors) != 2 || downloadSourceForURL(mirrors[0]) != DownloadSourceOnie || downloadSourceForURL(mirrors[1]) != DownloadSourceBero {
-			t.Fatalf("channel %s mirror fallback URLs = %v, want ONIE then Bero without GitHub duplication", channel, mirrors)
+		if len(mirrors) != 1 || downloadSourceForURL(mirrors[0]) != DownloadSourceBero {
+			t.Fatalf("channel %s mirror fallback URLs = %v, want Bero without GitHub duplication", channel, mirrors)
 		}
-		for _, source := range []DownloadSource{DownloadSourceOnie, DownloadSourceBero, DownloadSourceGitHub} {
+		for _, source := range []DownloadSource{DownloadSourceBero, DownloadSourceGitHub} {
 			t.Run(string(channel)+"/"+string(source), func(t *testing.T) {
 				urls := updateManifestRemoteURLsForSource(channel, source)
 				if len(urls) == 0 || downloadSourceForURL(urls[0]) != source {

@@ -45,7 +45,7 @@ func TestDriverDownloadMirrorProbeUsesProviderNeutralIdentity(t *testing.T) {
 	item := driverNetworkProbeItem{
 		ProbeCode: driverNetworkProbeCodeDownloadMirror,
 		Name:      driverNetworkProbeNameDownloadMirror,
-		URL:       "https://download.syngnat.top/health.txt",
+		URL:       "https://origin-download.syngnat.top:8443/healthz",
 	}
 
 	payload, err := json.Marshal(item)

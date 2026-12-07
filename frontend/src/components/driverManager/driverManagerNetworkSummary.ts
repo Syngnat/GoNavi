@@ -22,7 +22,8 @@ export const buildDriverManagerNetworkSummary = ({ downloadSource, networkStatus
   const downloadRequiredHostText = (downloadRequiredHosts.length > 0
     ? downloadRequiredHosts
     : [
-        'download.syngnat.top',
+        'download-dispatch.syngnat.top',
+        'origin-download.syngnat.top',
         'github.com',
         'api.github.com',
         'release-assets.githubusercontent.com',

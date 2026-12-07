@@ -155,14 +155,13 @@ export const parseOptionalLatency = (value: unknown): number | undefined => {
 export const sharedInfoAlertIcon = <InfoCircleFilled style={{ fontSize: 24 }} />;
 
 const DRIVER_DOWNLOAD_SOURCE_META: Record<string, { labelKey: string; darkDot: string; lightDot: string }> = {
-  onie: { labelKey: 'app.download_source.option.onie', darkDot: '#f59e0b', lightDot: '#d97706' },
   bero: { labelKey: 'app.download_source.option.bero', darkDot: '#38bdf8', lightDot: '#0284c7' },
   github: { labelKey: 'app.download_source.option.github', darkDot: '#cbd5e1', lightDot: '#475569' },
 };
 
 export const resolveDriverDownloadSourceMeta = (value: unknown) => {
   const normalized = String(value || '').trim().toLowerCase();
-  return DRIVER_DOWNLOAD_SOURCE_META[normalized] || DRIVER_DOWNLOAD_SOURCE_META.onie;
+  return DRIVER_DOWNLOAD_SOURCE_META[normalized] || DRIVER_DOWNLOAD_SOURCE_META.bero;
 };
 
 export type DriverVersionOption = {

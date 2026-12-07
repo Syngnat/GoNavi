@@ -698,11 +698,6 @@ jobs:
           driver-dir: ${{ runner.temp }}/driver-release
           driver-version-index: ${{ runner.temp }}/driver-version-index.json
           driver-latest-index: ${{ runner.temp }}/driver-latest-index.json
-          onie-ssh-host: ${{ secrets.CDN_ONIE_SSH_HOST }}
-          onie-ssh-port: ${{ secrets.CDN_ONIE_SSH_PORT }}
-          onie-ssh-user: ${{ secrets.CDN_ONIE_SSH_USER }}
-          onie-ssh-private-key: ${{ secrets.CDN_ONIE_SSH_PRIVATE_KEY }}
-          onie-ssh-known-hosts: ${{ secrets.CDN_ONIE_SSH_KNOWN_HOSTS }}
           bero-ssh-host: ${{ secrets.CDN_BERO_SSH_HOST }}
           bero-ssh-port: ${{ secrets.CDN_BERO_SSH_PORT }}
           bero-ssh-user: ${{ secrets.CDN_BERO_SSH_USER }}

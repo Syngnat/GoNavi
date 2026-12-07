@@ -1881,7 +1881,7 @@ jobs:
           set -euo pipefail
           PREV_SHA=""
           for url in \
-            "https://download.syngnat.top/gonavi/dev/releases/latest/latest-dev.json" \
+            "https://origin-download.syngnat.top:8443/gonavi/dev/releases/latest/latest-dev.json" \
             "https://github.com/${{ github.repository }}/releases/download/dev-latest/latest-dev.json"
           do
             if curl -fsSL --max-time 20 "$url" -o "$RUNNER_TEMP/prev-latest-dev.json"; then
@@ -2235,11 +2235,6 @@ jobs:
           driver-dir: driver-release-assets
           driver-version-index: ${{ runner.temp }}/driver-dev-version-index.json
           driver-latest-index: ${{ runner.temp }}/driver-dev-latest-index.json
-          onie-ssh-host: ${{ secrets.CDN_ONIE_SSH_HOST }}
-          onie-ssh-port: ${{ secrets.CDN_ONIE_SSH_PORT }}
-          onie-ssh-user: ${{ secrets.CDN_ONIE_SSH_USER }}
-          onie-ssh-private-key: ${{ secrets.CDN_ONIE_SSH_PRIVATE_KEY }}
-          onie-ssh-known-hosts: ${{ secrets.CDN_ONIE_SSH_KNOWN_HOSTS }}
           bero-ssh-host: ${{ secrets.CDN_BERO_SSH_HOST }}
           bero-ssh-port: ${{ secrets.CDN_BERO_SSH_PORT }}
           bero-ssh-user: ${{ secrets.CDN_BERO_SSH_USER }}
