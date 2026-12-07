@@ -309,27 +309,85 @@
   flex: 0 0 auto;
 }
 
-/* 编辑器：页签、表单、口令、权限矩阵、对象权限、预览 */
+/* 编辑器：页签栏固定在顶部，滚动下沉到各页签内容区（对象权限由左右两栏各自独立滚动） */
 .gn-user-mgmt-editor {
   display: flex;
   flex: 1 1 auto;
   min-height: 0;
   flex-direction: column;
   padding: 0 0 0 28px;
-  overflow-y: auto;
+  overflow: hidden;
 }
 
 .gn-user-mgmt-editor-alert {
+  flex: 0 0 auto;
   margin: 4px 24px 0 0;
 }
 
-/* 页签：工作台嵌在 .gn-v2-main-tabs 内，主页签的固定宽高/零内边距会按后代选择器泄漏进来，这里显式复位。
-   文字页签 + 底部下划线，首个页签与下方内容左对齐；导航吸顶，长列表滚动时仍可切换。 */
-body[data-ui-version="v2"] .gn-user-mgmt-editor-tabs > .ant-tabs-nav {
-  position: sticky;
-  top: 0;
-  z-index: 3;
+.gn-user-mgmt-editor-tabs {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.gn-user-mgmt-editor-tabs > .ant-tabs-nav {
   flex: 0 0 auto;
+  margin-bottom: 0;
+}
+
+.gn-user-mgmt-editor-tabs > .ant-tabs-content-holder {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.gn-user-mgmt-editor-tabs > .ant-tabs-content-holder > .ant-tabs-content {
+  display: flex;
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+}
+
+/* 复位 .main-tabs 后代选择器对嵌套 Tabs 的 overflow: hidden 与子块 flex: 1 泄漏 */
+.gn-user-mgmt-editor-tabs > .ant-tabs-content-holder > .ant-tabs-content > .ant-tabs-tabpane {
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.gn-user-mgmt-editor-tabs > .ant-tabs-content-holder > .ant-tabs-content > .ant-tabs-tabpane-active {
+  display: flex;
+  flex-direction: column;
+}
+
+.gn-user-mgmt-editor-tabs > .ant-tabs-content-holder > .ant-tabs-content > .ant-tabs-tabpane > div {
+  flex: 0 0 auto;
+  min-height: auto;
+}
+
+.gn-user-mgmt-editor-tabs > .ant-tabs-content-holder > .ant-tabs-content > .ant-tabs-tabpane > .gn-user-mgmt-empty-state,
+.gn-user-mgmt-editor-tabs > .ant-tabs-content-holder > .ant-tabs-content > .ant-tabs-tabpane > .gn-user-mgmt-preview-loading {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* 页签：工作台嵌在 .gn-v2-main-tabs 内，主页签的固定宽高/零内边距会按后代选择器泄漏进来，这里显式复位。
+   文字页签 + 底部下划线，首个页签与下方内容左对齐；页签栏固定在内容滚动区上方。 */
+body[data-ui-version="v2"] .gn-user-mgmt-editor-tabs > .ant-tabs-nav {
+  flex: 0 0 auto;
+  margin-bottom: 0;
   background: var(--gn-bg-app);
 }
 
@@ -581,121 +639,6 @@ body[data-ui-version="v2"] .gn-user-mgmt-editor-tabs > .ant-tabs-nav .ant-tabs-t
   width: 100%;
 }
 
-/* 对象权限：左侧对象树 + 手动指定，右侧权限矩阵 */
-.gn-user-mgmt-object-privileges {
-  display: grid;
-  min-height: 360px;
-  grid-template-columns: minmax(240px, 300px) minmax(0, 1fr);
-  align-items: start;
-  gap: 32px;
-  padding: 24px 24px 28px 0;
-}
-
-.gn-user-mgmt-object-tree,
-.gn-user-mgmt-object-matrix {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 18px;
-}
-
-.gn-user-mgmt-object-matrix > .gn-user-mgmt-empty-state {
-  min-height: 240px;
-}
-
-.gn-user-mgmt-tree-box {
-  max-height: 340px;
-  overflow: auto;
-}
-
-.gn-user-mgmt-tree-box .ant-tree .ant-tree-treenode {
-  align-items: center;
-}
-
-.gn-user-mgmt-tree-box .ant-tree .ant-tree-switcher {
-  display: inline-flex;
-  width: 20px;
-  height: 28px;
-  align-items: center;
-  justify-content: center;
-  margin-inline-end: 2px;
-  line-height: 1;
-}
-
-.gn-user-mgmt-tree-box .ant-tree .ant-tree-switcher .ant-tree-switcher-icon {
-  font-size: 12px;
-  transition: transform 0.15s ease;
-}
-
-.gn-user-mgmt-tree-box .ant-tree .ant-tree-switcher .ant-tree-switcher-icon svg {
-  transform: none;
-}
-
-.gn-user-mgmt-tree-box .ant-tree .ant-tree-switcher_open .ant-tree-switcher-icon {
-  transform: rotate(90deg);
-}
-
-.gn-user-mgmt-tree-box .ant-tree .ant-tree-node-content-wrapper {
-  display: flex;
-  min-height: 28px;
-  align-items: center;
-  gap: 8px;
-}
-
-.gn-user-mgmt-tree-box .ant-tree .ant-tree-node-content-wrapper .ant-tree-iconEle {
-  display: inline-flex;
-  width: auto;
-  height: auto;
-  flex: 0 0 auto;
-  align-items: center;
-  color: var(--gn-accent);
-  font-size: 14px;
-  line-height: 1;
-}
-
-.gn-user-mgmt-tree-box .ant-tree .ant-tree-title {
-  flex: 1 1 auto;
-  padding: 0;
-  line-height: 20px;
-}
-
-.gn-user-mgmt-granted-targets {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.gn-user-mgmt-target-chip {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 8px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: inherit;
-  font-family: var(--gn-font-mono);
-  font-size: 12px;
-  text-align: left;
-  cursor: pointer;
-}
-
-.gn-user-mgmt-target-chip:hover,
-.gn-user-mgmt-target-chip.is-selected {
-  background: var(--gn-bg-hover);
-}
-
-.gn-user-mgmt-manual-target {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.gn-user-mgmt-manual-target .ant-select,
-.gn-user-mgmt-manual-target .ant-select-auto-complete {
-  width: 100%;
-}
-
 /* 批量授权：模糊搜索库/表后合并进对象权限草稿 */
 .gn-user-mgmt-batch-grant {
   display: flex;
@@ -921,8 +864,7 @@ body[data-ui-version="v2"] .gn-user-mgmt-editor-tabs > .ant-tabs-nav .ant-tabs-t
 }
 
 @container (max-width: 720px) {
-  .gn-user-mgmt-body,
-  .gn-user-mgmt-object-privileges {
+  .gn-user-mgmt-body {
     grid-template-columns: minmax(0, 1fr);
   }
 }
