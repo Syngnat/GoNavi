@@ -87,6 +87,7 @@ jobs:
           python3 tools/windows-release-artifacts.test.py
           python3 tools/macos-file-associations.test.py
           python3 tools/generate-release-notes.test.py
+          python3 tools/upload-github-release-assets.test.py
           python3 tools/prune-ghcr-dev-snapshots.test.py
 
   frontend:
@@ -1983,6 +1984,97 @@ jobs:
           echo "📄 latest-dev.json ready:"
           head -n 40 release-assets/latest-dev.json
 
+      # 先发布驱动预发布版（约 280+ 资产，需限速节流），成功后才重置主仓 dev-latest，
+      # 避免驱动上传异常时把主仓现有 dev-latest 提前删空。
+      - name: Reset Previous Driver Dev Release
+        if: steps.driver_assets.outputs.has_driver_assets == 'true'
+        uses: actions/github-script@v8
+        with:
+          github-token: ${{ secrets.DRIVER_RELEASE_TOKEN }}
+          script: |
+            const tag = 'dev-latest';
+            const ref = `tags/${tag}`;
+            const currentSha = context.sha;
+            const [owner, repo] = 'Syngnat/GoNavi-DriverAgents'.split('/');
+            const releases = await github.paginate(github.rest.repos.listReleases, {
+              owner,
+              repo,
+              per_page: 100,
+            });
+
+            const matchedReleases = releases.filter((release) => release.tag_name === tag);
+            let preservedDraftId = null;
+            let deletedNonDraft = false;
+            if (matchedReleases.length === 0) {
+              core.info(`No existing driver releases found for tag ${tag}`);
+            } else {
+              for (const release of matchedReleases) {
+                const isSameCommitDraft = Boolean(
+                  release.draft
+                  && currentSha
+                  && String(release.body || '').includes(currentSha)
+                  && preservedDraftId === null
+                );
+                if (isSameCommitDraft) {
+                  preservedDraftId = release.id;
+                  core.info(`Preserving existing same-commit draft driver release ${release.id} for tag ${tag}`);
+                  continue;
+                }
+                if (!release.draft) {
+                  deletedNonDraft = true;
+                }
+                core.info(`Deleting driver release ${release.id} (${release.name || 'unnamed'}, draft=${Boolean(release.draft)}) for tag ${tag}`);
+                await github.rest.repos.deleteRelease({
+                  owner,
+                  repo,
+                  release_id: release.id,
+                });
+              }
+            }
+
+            if (deletedNonDraft || preservedDraftId === null) {
+              try {
+                await github.rest.git.deleteRef({
+                  owner,
+                  repo,
+                  ref,
+                });
+                core.info(`Deleted driver ref ${ref}`);
+              } catch (error) {
+                const message = String(error.response?.data?.message || error.message || '');
+                if (error.status === 404 || (error.status === 422 && message.includes('Reference does not exist'))) {
+                  core.info(`No existing driver ref found for ${ref}`);
+                } else {
+                  throw error;
+                }
+              }
+            }
+
+      - name: Create Dev Driver Agents Pre-release
+        if: steps.driver_assets.outputs.has_driver_assets == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.DRIVER_RELEASE_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          NOTES_FILE="$RUNNER_TEMP/dev-driver-release-notes.md"
+          cat > "$NOTES_FILE" <<'EOF'
+            GoNavi dev driver-agent assets.
+
+            **版本**: `${{ steps.version.outputs.version }}`
+            **来源仓库**: `${{ github.repository }}`
+            **提交**: [`${{ github.sha }}`](${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }})
+          EOF
+
+          python3 tools/upload-github-release-assets.py \
+            --repo Syngnat/GoNavi-DriverAgents \
+            --tag dev-latest \
+            --title "GoNavi Driver Agents (${{ steps.version.outputs.version }})" \
+            --notes-file "$NOTES_FILE" \
+            --assets-dir driver-release-assets \
+            --prerelease \
+            --no-latest
+
       # 删除旧的 dev pre-release（保持只有最新一个）
       - name: Reset Previous Dev Release
         uses: actions/github-script@v8
@@ -2027,80 +2119,6 @@ jobs:
                 throw error;
               }
             }
-
-      - name: Reset Previous Driver Dev Release
-        if: steps.driver_assets.outputs.has_driver_assets == 'true'
-        uses: actions/github-script@v8
-        with:
-          github-token: ${{ secrets.DRIVER_RELEASE_TOKEN }}
-          script: |
-            const tag = 'dev-latest';
-            const ref = `tags/${tag}`;
-            const [owner, repo] = 'Syngnat/GoNavi-DriverAgents'.split('/');
-            const releases = await github.paginate(github.rest.repos.listReleases, {
-              owner,
-              repo,
-              per_page: 100,
-            });
-
-            const matchedReleases = releases.filter((release) => release.tag_name === tag);
-            if (matchedReleases.length === 0) {
-              core.info(`No existing driver releases found for tag ${tag}`);
-            } else {
-              for (const release of matchedReleases) {
-                core.info(`Deleting driver release ${release.id} (${release.name || 'unnamed'}) for tag ${tag}`);
-                await github.rest.repos.deleteRelease({
-                  owner,
-                  repo,
-                  release_id: release.id,
-                });
-              }
-            }
-
-            try {
-              await github.rest.git.deleteRef({
-                owner,
-                repo,
-                ref,
-              });
-              core.info(`Deleted driver ref ${ref}`);
-            } catch (error) {
-              const message = String(error.response?.data?.message || error.message || '');
-              if (error.status === 404 || (error.status === 422 && message.includes('Reference does not exist'))) {
-                core.info(`No existing driver ref found for ${ref}`);
-              } else {
-                throw error;
-              }
-            }
-
-      - name: Create Dev Driver Agents Pre-release
-        if: steps.driver_assets.outputs.has_driver_assets == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.DRIVER_RELEASE_TOKEN }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          mapfile -t DRIVER_RELEASE_ASSETS < <(find driver-release-assets -maxdepth 1 -type f | sort)
-          if [ ${#DRIVER_RELEASE_ASSETS[@]} -eq 0 ]; then
-            echo "未找到 driver release assets"
-            exit 1
-          fi
-
-          NOTES_FILE="$RUNNER_TEMP/dev-driver-release-notes.md"
-          cat > "$NOTES_FILE" <<'EOF'
-            GoNavi dev driver-agent assets.
-
-            **版本**: `${{ steps.version.outputs.version }}`
-            **来源仓库**: `${{ github.repository }}`
-            **提交**: [`${{ github.sha }}`](${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }})
-          EOF
-
-          gh release create dev-latest "${DRIVER_RELEASE_ASSETS[@]}" \
-            --repo Syngnat/GoNavi-DriverAgents \
-            --title "GoNavi Driver Agents (${{ steps.version.outputs.version }})" \
-            --notes-file "$NOTES_FILE" \
-            --prerelease \
-            --latest=false
 
       - name: Create Dev Pre-release
         uses: softprops/action-gh-release@v3

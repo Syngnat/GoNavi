@@ -83,7 +83,8 @@ while IFS= read -r file; do
     tools/generate-driver-release-manifest.py|\
     tools/validate-driver-release-assets.py|\
     tools/complete-driver-release-assets.py|\
-    tools/resolve-driver-release-source.py)
+    tools/resolve-driver-release-source.py|\
+    tools/upload-github-release-assets.py)
       packaging_only_changes="${packaging_only_changes}${packaging_only_changes:+, }${file}"
       ;;
   esac

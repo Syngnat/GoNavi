@@ -50,6 +50,7 @@ class FakeGitHubReleasesServer:
             "name": f"GoNavi Driver Agents {tag}",
             "body": f"Notes for {tag}",
             "draft": draft,
+            "prerelease": False,
             "upload_url": f"https://uploads.github.com/repos/Syngnat/GoNavi-DriverAgents/releases/{release_id}/assets{{?name,label}}",
         }
         self.releases[release_id] = release
@@ -99,6 +100,7 @@ class FakeGitHubReleasesServer:
             release = self.add_release(tag=body["tag_name"], draft=bool(body.get("draft", False)))
             release["name"] = body.get("name", "")
             release["body"] = body.get("body", "")
+            release["prerelease"] = bool(body.get("prerelease", False))
             return self._json_response(201, release)
 
         if method == "GET" and path.endswith("/assets"):
@@ -126,6 +128,8 @@ class FakeGitHubReleasesServer:
             release["draft"] = bool(body.get("draft", release["draft"]))
             release["name"] = body.get("name", release["name"])
             release["body"] = body.get("body", release["body"])
+            if "prerelease" in body:
+                release["prerelease"] = bool(body["prerelease"])
             release["make_latest"] = body.get("make_latest")
             return self._json_response(200, release)
 
@@ -458,10 +462,53 @@ class UploadGitHubReleaseAssetsTests(unittest.TestCase):
         self.assertEqual(received["body"], b"streamed-binary-data")
         self.assertEqual(received["content_type"], "application/octet-stream")
 
+    def test_creates_and_publishes_prerelease_without_marking_latest(self) -> None:
+        server = FakeGitHubReleasesServer()
+        client, _ = self._make_client(server, min_interval_seconds=0.0)
+        with tempfile.TemporaryDirectory() as tmp:
+            assets_dir = Path(tmp)
+            (assets_dir / "driver-a.zip").write_bytes(b"payload-a")
+
+            outcome = MODULE.sync_release_assets(
+                client,
+                tag="dev-latest",
+                title="GoNavi Driver Agents (dev-237cd53)",
+                notes="dev notes",
+                assets_dir=assets_dir,
+                prerelease=True,
+                latest=True,
+            )
+
+        self.assertEqual(outcome, "published")
+        release = next(iter(server.releases.values()))
+        self.assertFalse(release["draft"])
+        self.assertTrue(release["prerelease"])
+        self.assertEqual(release["make_latest"], "false")
+
     def test_release_workflow_uses_throttled_uploader(self) -> None:
         workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
         self.assertIn("upload-github-release-assets.py", workflow)
         self.assertNotIn('gh release create "$RELEASE_TAG" "${DRIVER_RELEASE_ASSETS[@]}"', workflow)
+
+    def test_dev_build_workflow_uses_throttled_uploader_and_safe_reset_order(self) -> None:
+        workflow = (ROOT / ".github" / "workflows" / "dev-build.yml").read_text(encoding="utf-8")
+        self.assertIn("python3 tools/upload-github-release-assets.test.py", workflow)
+        self.assertIn("python3 tools/upload-github-release-assets.py", workflow)
+        self.assertIn("--prerelease", workflow)
+        self.assertIn("--no-latest", workflow)
+        self.assertNotIn('gh release create dev-latest "${DRIVER_RELEASE_ASSETS[@]}"', workflow)
+        driver_create_idx = workflow.index("- name: Create Dev Driver Agents Pre-release")
+        app_reset_idx = workflow.index("- name: Reset Previous Dev Release")
+        self.assertLess(
+            driver_create_idx,
+            app_reset_idx,
+            "Driver pre-release upload must succeed before resetting the main app dev-latest release",
+        )
+        driver_reset_section = workflow.split("- name: Reset Previous Driver Dev Release", 1)[1].split(
+            "- name: Create Dev Driver Agents Pre-release", 1
+        )[0]
+        self.assertIn("release.draft", driver_reset_section)
+        self.assertIn("context.sha", driver_reset_section)
 
     def test_publish_workflow_validates_manual_release_on_main_and_waits_for_completion(self) -> None:
         workflow = (ROOT / ".github" / "workflows" / "publish-release.yml").read_text(encoding="utf-8")
