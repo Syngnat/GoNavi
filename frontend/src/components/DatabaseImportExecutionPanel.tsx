@@ -74,6 +74,7 @@ const DatabaseImportExecutionPanel: React.FC<DatabaseImportExecutionPanelProps> 
   const [cancelRequested, setCancelRequested] = useState(false);
   const lastReportedRunningRef = useRef<boolean | null>(null);
   const executionRPCAbortRef = useRef<AbortController | null>(null);
+  const startingRef = useRef(false);
   const {
     state,
     reset,
@@ -128,15 +129,27 @@ const DatabaseImportExecutionPanel: React.FC<DatabaseImportExecutionPanelProps> 
   }, []);
 
   const startImport = useCallback(async () => {
-    if (!connectionConfig || !String(filePath || '').trim() || taskRunning) return;
-    const approved = await confirmProductionRisk({
-      connection,
-      action: t('connection.production_risk.action.execute_sql'),
-      target: [dbName, fileName || getFileName(filePath)].filter(Boolean).join(' / '),
-      translate: t,
-    });
-    if (!approved) return;
+    if (!connectionConfig || !String(filePath || '').trim() || taskRunning || startingRef.current) return;
+    startingRef.current = true;
     setExecutionPending(true);
+    let approved = false;
+    try {
+      approved = await confirmProductionRisk({
+        connection,
+        action: t('connection.production_risk.action.execute_sql'),
+        target: [dbName, fileName || getFileName(filePath)].filter(Boolean).join(' / '),
+        translate: t,
+      });
+    } catch {
+      startingRef.current = false;
+      setExecutionPending(false);
+      return;
+    }
+    if (!approved) {
+      startingRef.current = false;
+      setExecutionPending(false);
+      return;
+    }
     setCancelRequested(false);
     setPreflightError('');
     try {
@@ -213,6 +226,7 @@ const DatabaseImportExecutionPanel: React.FC<DatabaseImportExecutionPanelProps> 
     } catch {
       // The shared runner already records and displays the RPC error state.
     } finally {
+      startingRef.current = false;
       setExecutionStarted(false);
       setExecutionPending(false);
     }

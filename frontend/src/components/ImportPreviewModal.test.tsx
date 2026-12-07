@@ -1281,4 +1281,33 @@ describe("ImportPreviewModal i18n", () => {
     );
   });
 
+  it("transitions embedded header title from preview to progress and result", async () => {
+    let resolveImport!: (value: any) => void;
+    mocks.importDataWithProgressOptions.mockImplementation(() => new Promise((resolve) => {
+      resolveImport = resolve;
+    }));
+    const renderer = await renderImportPreview("D:/imports/users.csv", "embedded");
+
+    expect(textContent(renderer.root.findByProps({ "data-import-preview-title": "true" }))).toBe("Import data preview");
+    const startButton = renderer.root.findAllByType("button")
+      .find((node) => textContent(node.props.children) === "Start import");
+
+    await act(async () => {
+      startButton?.props.onClick();
+      await Promise.resolve();
+    });
+
+    expect(textContent(renderer.root.findByProps({ "data-import-preview-title": "true" }))).toBe("Import progress");
+    expect(renderer.root.findByProps({ "data-import-preview-embedded": "true" }).props["data-import-preview-stage"]).toBe("running");
+
+    await act(async () => {
+      resolveImport({ success: true, data: { success: 12, failed: 0, total: 12, errorLogs: [] } });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(textContent(renderer.root.findByProps({ "data-import-preview-title": "true" }))).toBe("Import result");
+    expect(renderer.root.findByProps({ "data-import-preview-embedded": "true" }).props["data-import-preview-stage"]).toBe("result");
+  });
+
 });

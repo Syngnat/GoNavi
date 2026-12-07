@@ -87,6 +87,7 @@ export const useImportPreviewState = ({
   const [targetColumnDefinitions, setTargetColumnDefinitions] = useState<unknown[]>([]);
   const [columnMappings, setColumnMappings] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
   const [importing, setImporting] = useState(false);
   const [stopping, setStopping] = useState(false);
   const [progress, setProgress] = useState<ImportProgress | null>(null);
@@ -94,6 +95,7 @@ export const useImportPreviewState = ({
   const previewRequestRef = useRef(0);
   const importRequestRef = useRef(0);
   const importRPCAbortRef = useRef<AbortController | null>(null);
+  const startingRef = useRef(false);
   const importingRef = useRef(false);
   const stoppingRef = useRef(false);
   const activeImportJobIdRef = useRef("");
@@ -146,6 +148,7 @@ export const useImportPreviewState = ({
 
   useEffect(() => () => {
     importRequestRef.current += 1;
+    startingRef.current = false;
     importRPCAbortRef.current?.abort();
     importRPCAbortRef.current = null;
   }, []);
@@ -208,10 +211,12 @@ export const useImportPreviewState = ({
 
   const loadPreview = async (requestId: number, signal: AbortSignal) => {
     importRequestRef.current += 1;
+    startingRef.current = false;
     importingRef.current = false;
     stoppingRef.current = false;
     activeImportJobIdRef.current = "";
     previewConnectionConfigRef.current = null;
+    setStarting(false);
     setImporting(false);
     setStopping(false);
     setLoading(true);
@@ -389,7 +394,8 @@ export const useImportPreviewState = ({
         : null);
   return {
     i18n, t, connection, parserOptions, loading, previewData, targetColumns, columnMappings,
-    setColumnMappings, error, setError, importing, setImporting, stopping, setStopping, progress,
+    setColumnMappings, error, setError, starting, setStarting, startingRef, importing, setImporting,
+    stopping, setStopping, progress,
     setProgress, importResult, setImportResult, importRequestRef, importRPCAbortRef, importingRef,
     stoppingRef, activeImportJobIdRef, previewConnectionConfigRef, importStartedAtRef,
     latestProgressRef, secondaryTextColor, mappingHeaderColor, mappingFieldBackground, dividerColor,

@@ -1,6 +1,7 @@
 import { message, Empty } from 'antd';
 import DatabaseImportExecutionPanel from '../DatabaseImportExecutionPanel';
 import ImportPreviewModal from '../ImportPreviewModal';
+import { DataImportExecutionHeader } from './DataImportExecutionHeader';
 import { Text } from './dataImportWorkbenchModel';
 import type { DataImportWorkbenchFileSourceApi } from './hooks/useDataImportWorkbenchFileSource';
 import type { DataImportWorkbenchStateApi } from './hooks/useDataImportWorkbenchState';
@@ -26,6 +27,8 @@ export interface DataImportPreviewPanelProps {
   autoCreateTable: ImportAutoCreateTableDraft | null;
   onAutoCreateTableCreated: () => void;
   clearSelectedFile: DataImportWorkbenchStateApi['clearSelectedFile'];
+  executionPage?: boolean;
+  importing?: boolean;
   t: DataImportWorkbenchStateApi['t'];
 }
 
@@ -33,10 +36,11 @@ export const DataImportPreviewPanel = ({
   panelBorder, panelBackground, filePath, capabilityAllowsImport, importMode, selectedConnectionId,
   selectedDbName, selectedConnection, selectedConnectionConfig, fileName, fileSizeMB, darkMode,
   continueOnError, handleImportingChange, selectedTableName, activePreferences, clearSelectedFile,
-  autoCreateTable, onAutoCreateTableCreated, t,
+  autoCreateTable, onAutoCreateTableCreated, executionPage = false, importing = false, t,
 }: DataImportPreviewPanelProps) => (
   <section
     data-data-import-preview-panel="true"
+    data-data-import-execution-page={executionPage ? 'true' : undefined}
     style={{
       minWidth: 0,
       minHeight: 420,
@@ -45,8 +49,21 @@ export const DataImportPreviewPanel = ({
       border: panelBorder,
       borderRadius: 8,
       background: panelBackground,
+      ...(executionPage ? { gridColumn: '1 / -1' } : {}),
     }}
   >
+    {executionPage && importMode === 'table' && filePath && capabilityAllowsImport ? (
+      <DataImportExecutionHeader
+        connectionName={selectedConnection?.name || ''}
+        dbName={selectedDbName}
+        tableName={selectedTableName}
+        fileName={fileName}
+        importing={importing}
+        dividerBorder={panelBorder}
+        t={t}
+        onBackToConfig={clearSelectedFile}
+      />
+    ) : null}
     {filePath && capabilityAllowsImport ? (
       importMode === 'database' ? (
         <DatabaseImportExecutionPanel

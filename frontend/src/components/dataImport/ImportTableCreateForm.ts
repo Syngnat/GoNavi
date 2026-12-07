@@ -7,10 +7,13 @@ import {
   prepareImportTableColumns,
   resolveImportTableTypeFamily,
   supportsImportTableColumnComment,
+  supportsImportTableIndex,
   type ImportTableColumnDraft,
+  type ImportTableColumnIndexKind,
   type ImportTableCreatePayload,
   type ImportTableSchemaInference,
 } from './importTableTypeMapping';
+import { buildImportTableIndexStatements } from './importTableIndexSql';
 
 export interface UseImportTableCreateFormInput {
   open: boolean;
@@ -72,6 +75,7 @@ export const useImportTableCreateForm = ({
     [normalizedDialect],
   );
   const commentsSupported = supportsImportTableColumnComment(normalizedDialect);
+  const indexesSupported = supportsImportTableIndex(normalizedDialect);
   const showMysqlCharacterOptions = resolveImportTableTypeFamily(normalizedDialect) === 'mysql';
   const trimmedTableName = tableName.trim();
   const hasEmptyType = columns.some((column) => !column.type.trim());
@@ -86,14 +90,30 @@ export const useImportTableCreateForm = ({
   );
   const previewSql = useMemo(() => {
     if (!trimmedTableName || sqlColumns.length === 0) return '';
-    return buildCreateTablePreviewSql({
+    const createTableSql = buildCreateTablePreviewSql({
       dbType: normalizedDialect,
       tableName: trimmedTableName,
       columns: sqlColumns,
       charset: showMysqlCharacterOptions ? charset.trim() : '',
       collation: showMysqlCharacterOptions ? collation.trim() : '',
     });
-  }, [charset, collation, normalizedDialect, showMysqlCharacterOptions, sqlColumns, trimmedTableName]);
+    if (!indexesSupported) return createTableSql;
+    const indexStatements = buildImportTableIndexStatements({
+      dbType: normalizedDialect,
+      tableName: trimmedTableName,
+      columns,
+    });
+    return [createTableSql, ...indexStatements].filter(Boolean).join('\n');
+  }, [
+    charset,
+    collation,
+    columns,
+    indexesSupported,
+    normalizedDialect,
+    showMysqlCharacterOptions,
+    sqlColumns,
+    trimmedTableName,
+  ]);
   const confirmDisabled = !trimmedTableName
     || columns.length === 0
     || hasEmptyType
@@ -114,8 +134,15 @@ export const useImportTableCreateForm = ({
   const updatePrimaryKey = (key: string, checked: boolean) => {
     setColumns((current) => patchColumn(current, key, {
       primaryKey: checked,
-      ...(checked ? { nullable: false } : {}),
+      ...(checked ? { nullable: false, indexKind: '' } : {}),
     }));
+  };
+  const updateIndexKind = (key: string, value: ImportTableColumnIndexKind) => {
+    setColumns((current) => current.map((column) => (
+      column.key === key
+        ? { ...column, indexKind: column.primaryKey ? '' : value }
+        : column
+    )));
   };
   const updateComment = (key: string, value: string) => {
     setColumns((current) => patchColumn(current, key, { comment: value }));
@@ -146,6 +173,7 @@ export const useImportTableCreateForm = ({
     setCollation,
     typeOptions,
     commentsSupported,
+    indexesSupported,
     showMysqlCharacterOptions,
     trimmedTableName,
     timeIndexIssue,
@@ -158,6 +186,7 @@ export const useImportTableCreateForm = ({
     updateType,
     updateNullable,
     updatePrimaryKey,
+    updateIndexKind,
     updateComment,
     buildPayload,
   };

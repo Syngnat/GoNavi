@@ -227,6 +227,23 @@ func TestNormalizeImportAutoCreateStatements(t *testing.T) {
 	if err != nil || len(statements) != 2 {
 		t.Fatalf("sqlserver extended properties should pass: statements=%#v err=%v", statements, err)
 	}
+	statements, err = normalizeImportAutoCreateStatements(
+		"mysql",
+		"CREATE TABLE `orders` (`id` BIGINT, `code` VARCHAR(64)); CREATE INDEX `idx_orders_id` ON `orders` (`id`); CREATE UNIQUE INDEX `uk_orders_code` ON `orders` (`code`);",
+	)
+	if err != nil || len(statements) != 3 {
+		t.Fatalf("create table with normal and unique indexes should pass: statements=%#v err=%v", statements, err)
+	}
+	statements, err = normalizeImportAutoCreateStatements(
+		"postgres",
+		`CREATE TABLE "public"."orders" ("id" bigint); CREATE INDEX "idx_orders_id" ON "public"."orders" USING btree ("id");`,
+	)
+	if err != nil || len(statements) != 2 {
+		t.Fatalf("postgres create index with USING clause should pass: statements=%#v err=%v", statements, err)
+	}
+	if _, err := normalizeImportAutoCreateStatements("mysql", "CREATE TABLE `t` (`id` BIGINT); CREATE INDEX `idx_t_id` ON `t` (`id`) WHERE (SELECT 1) = 1;"); err == nil {
+		t.Fatal("index statements with trailing expressions or subqueries must be rejected")
+	}
 	if _, err := normalizeImportAutoCreateStatements("mysql", "CREATE TABLE `t` (`id` BIGINT); DROP TABLE `x`"); err == nil {
 		t.Fatal("unsupported follow-up statements must be rejected")
 	}
@@ -289,6 +306,38 @@ func TestEnsureImportAutoCreateTarget(t *testing.T) {
 			t.Fatalf("unexpected error: %v", err)
 		}
 		if len(database.executed) != 2 || !strings.HasPrefix(database.executed[1], "COMMENT ON COLUMN") {
+			t.Fatalf("executed = %#v", database.executed)
+		}
+	})
+
+	t.Run("executes follow-up index statements targeting the created table", func(t *testing.T) {
+		database := &autoCreateProbeDB{}
+		withIndexes := ImportFileOptions{AutoCreateTable: &ImportAutoCreateTable{
+			TableName: "orders",
+			SQL: strings.Join([]string{
+				"CREATE TABLE `orders` (`id` BIGINT, `code` VARCHAR(64));",
+				"CREATE INDEX `idx_orders_id` ON `orders` (`id`);",
+				"CREATE UNIQUE INDEX `uk_orders_code` ON `orders` (`code`);",
+			}, "\n"),
+		}}
+		if err := NewApp().ensureImportAutoCreateTarget(context.Background(), database, config, "app", "orders", withIndexes, false); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if len(database.executed) != 3 || !strings.HasPrefix(database.executed[1], "CREATE INDEX") || !strings.HasPrefix(database.executed[2], "CREATE UNIQUE INDEX") {
+			t.Fatalf("executed = %#v", database.executed)
+		}
+	})
+
+	t.Run("rejects a follow-up index statement targeting a different table before executing anything", func(t *testing.T) {
+		database := &autoCreateProbeDB{}
+		mismatchedIndex := ImportFileOptions{AutoCreateTable: &ImportAutoCreateTable{
+			TableName: "orders",
+			SQL:       "CREATE TABLE `orders` (`id` BIGINT);\nCREATE INDEX `idx_other_id` ON `other_orders` (`id`);",
+		}}
+		if err := NewApp().ensureImportAutoCreateTarget(context.Background(), database, config, "app", "orders", mismatchedIndex, false); err == nil {
+			t.Fatal("expected an index target mismatch error")
+		}
+		if len(database.executed) != 0 {
 			t.Fatalf("executed = %#v", database.executed)
 		}
 	})

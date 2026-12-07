@@ -49,6 +49,8 @@ export type ImportTableCreatePayload = Pick<
   'tableName' | 'sql' | 'columns' | 'columnMappings'
 >;
 
+export type ImportTableColumnIndexKind = '' | 'normal' | 'unique';
+
 export interface ImportTableColumnDraft {
   key: string;
   name: string;
@@ -57,6 +59,7 @@ export interface ImportTableColumnDraft {
   type: string;
   nullable: boolean;
   primaryKey: boolean;
+  indexKind: ImportTableColumnIndexKind;
   comment: string;
   maxLength?: number;
   precision?: number;

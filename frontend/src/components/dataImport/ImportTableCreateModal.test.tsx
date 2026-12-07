@@ -76,8 +76,21 @@ vi.mock('antd', async () => {
     value,
     onChange: (event: React.ChangeEvent<HTMLInputElement>) => onChange?.(Number(event.target.value)),
   });
+  const Select = ({ value, options, onChange, ...props }: any) => React.createElement(
+    'select',
+    {
+      ...props,
+      value,
+      onChange: (event: React.ChangeEvent<HTMLSelectElement>) => onChange?.(event.target.value),
+    },
+    (options || []).map((option: any) => React.createElement(
+      'option',
+      { key: option.value, value: option.value },
+      option.label,
+    )),
+  );
   const Space = ({ children }: { children?: React.ReactNode }) => React.createElement('div', null, children);
-  return { Alert, AutoComplete, Button, Checkbox, Input, InputNumber, Space, Switch };
+  return { Alert, AutoComplete, Button, Checkbox, Input, InputNumber, Select, Space, Switch };
 });
 
 const t = (key: string, params?: Record<string, unknown>) => (
@@ -305,5 +318,57 @@ describe('ImportTableCreateModal', () => {
     expect(renderer.root.findByProps({
       'data-import-create-table-confirm': 'true',
     }).props.disabled).toBe(true);
+    expect(renderer.root.findByProps({
+      'data-import-create-table-column-index': 'value',
+    }).props.disabled).toBe(true);
+  });
+
+  it('adds normal and unique indexes to SQL preview, clears index on PK, and guards double confirm', async () => {
+    const { renderer, onConfirm } = await renderModal();
+
+    await act(async () => {
+      renderer.root.findByProps({
+        'data-import-create-table-column-index': 'amount',
+      }).props.onChange('unique');
+      renderer.root.findByProps({
+        'data-import-create-table-column-index': 'created_at',
+      }).props.onChange('normal');
+    });
+
+    const sqlWithIndexes = renderer.root.findByProps({
+      'data-import-create-table-sql': 'true',
+    }).children.join('');
+    expect(sqlWithIndexes).toContain('CREATE UNIQUE INDEX `uk_imported_data_amount` ON `imported_data` (`amount`);');
+    expect(sqlWithIndexes).toContain('CREATE INDEX `idx_imported_data_created_at` ON `imported_data` (`created_at`);');
+
+    await act(async () => {
+      renderer.root.findByProps({
+        'data-import-create-table-column-primary-key': 'amount',
+      }).props.onChange({ target: { checked: true } });
+    });
+
+    const amountIndex = renderer.root.findByProps({
+      'data-import-create-table-column-index': 'amount',
+    });
+    expect(amountIndex.props.disabled).toBe(true);
+    expect(amountIndex.props.value).toBe('');
+
+    const sqlAfterPk = renderer.root.findByProps({
+      'data-import-create-table-sql': 'true',
+    }).children.join('');
+    expect(sqlAfterPk).not.toContain('uk_imported_data_amount');
+    expect(sqlAfterPk).toContain('CREATE INDEX `idx_imported_data_created_at` ON `imported_data` (`created_at`);');
+
+    const confirmButton = renderer.root.findByProps({
+      'data-import-create-table-confirm': 'true',
+    });
+    await act(async () => {
+      confirmButton.props.onClick();
+      confirmButton.props.onClick();
+    });
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({
+      sql: expect.stringContaining('CREATE INDEX `idx_imported_data_created_at` ON `imported_data` (`created_at`);'),
+    }));
   });
 });

@@ -40,7 +40,8 @@ const ImportPreviewModal: React.FC<ImportPreviewModalProps> = ({
 }) => {
   const {
     i18n, t, connection, parserOptions, loading, previewData, targetColumns, columnMappings,
-    setColumnMappings, error, setError, importing, setImporting, stopping, setStopping, progress,
+    setColumnMappings, error, setError, starting, setStarting, startingRef, importing, setImporting,
+    stopping, setStopping, progress,
     setProgress, importResult, setImportResult, importRequestRef, importRPCAbortRef, importingRef,
     stoppingRef, activeImportJobIdRef, previewConnectionConfigRef, importStartedAtRef,
     latestProgressRef, secondaryTextColor, mappingHeaderColor, mappingFieldBackground, dividerColor,
@@ -57,12 +58,20 @@ const ImportPreviewModal: React.FC<ImportPreviewModalProps> = ({
     errorArtifactOmittedCount, errorArtifactRetryableCount, errorArtifactUnretryableCount,
     hasErrorArtifactMetadata, handleExportRejectedRows, footer,
   } = useImportPreviewActions({
-    dbName, tableName, filePath, onSuccess, previewData, mappingValidationError, importingRef,
+    dbName, tableName, filePath, onSuccess, previewData, mappingValidationError, starting,
+    setStarting, startingRef, importingRef,
     connection, t, importRequestRef, stoppingRef, activeImportJobIdRef, importStartedAtRef,
     setImporting, setStopping, setError, latestProgressRef, setProgress, setImportResult,
     importRPCAbortRef, previewConnectionConfigRef, columnMappings, parserOptions, progress, i18n,
     importResult, onClose, importing, stopping, loading, autoCreateTable,
   });
+
+  const headerTitle = importing
+    ? t("import_preview.execution.title")
+    : importResult
+      ? t("import_preview.result.title")
+      : t("import_preview.title");
+  const modalLocked = importing || starting;
 
   const { content } = useImportPreviewContent({
     error, loading, t, previewData, importing, importResult, mappingFieldBackground,
@@ -79,6 +88,7 @@ const ImportPreviewModal: React.FC<ImportPreviewModalProps> = ({
     return (
       <section
         data-import-preview-embedded="true"
+        data-import-preview-stage={importing ? "running" : importResult ? "result" : "preview"}
         style={{
           display: "flex",
           minWidth: 0,
@@ -87,13 +97,14 @@ const ImportPreviewModal: React.FC<ImportPreviewModalProps> = ({
         }}
       >
         <div
+          data-import-preview-title="true"
           style={{
             marginBottom: 16,
             fontSize: 15,
             fontWeight: 600,
           }}
         >
-          {t("import_preview.title")}
+          {headerTitle}
         </div>
         <div
           data-import-preview-embedded-content="true"
@@ -121,14 +132,14 @@ const ImportPreviewModal: React.FC<ImportPreviewModalProps> = ({
 
   return (
     <Modal
-      title={t("import_preview.title")}
+      title={headerTitle}
       open={visible}
       onCancel={() => {
-        if (!importing) onClose();
+        if (!modalLocked) onClose();
       }}
-      closable={!importing}
-      maskClosable={!importing}
-      keyboard={!importing}
+      closable={!modalLocked}
+      maskClosable={!modalLocked}
+      keyboard={!modalLocked}
       width={900}
       footer={footer}
     >

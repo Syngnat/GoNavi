@@ -24,13 +24,19 @@ var (
 	// PG/Oracle 的列注释是独立 COMMENT ON 语句；SQL Server 由表设计器生成
 	// IF EXISTS (...) BEGIN EXEC sp_updateextendedproperty ... END ELSE BEGIN
 	// EXEC sp_addextendedproperty ... END 的幂等写法（见 buildSqlServerColumnCommentSql）。
-	// 只允许这些紧随 CREATE TABLE 的注释语句，其余语句一律拒绝。
+	// 只允许紧随 CREATE TABLE 的注释语句与同表 CREATE [UNIQUE] INDEX 语句，其余语句一律拒绝。
 	importAutoCreateCommentPattern = regexp.MustCompile(`(?is)^\s*(?:comment\s+on\s+(?:column|table)\b|exec(?:ute)?\s+sp_addextendedproperty\b|if\s+(?:not\s+)?exists\b[\s\S]*\bsp_(?:add|update)extendedproperty\b)`)
+	importAutoCreateIndexPattern   = regexp.MustCompile(`(?is)^\s*create\s+(?:unique\s+)?(?:(?:non)?clustered\s+)?index\s+(?:if\s+not\s+exists\s+)?(?:` + "`(?:[^`]|``)+`" + `|"(?:[^"]|"")+"|\[(?:[^\]]|\]\])+\]|[^\s(]+)\s+on\s+([^(]+?)\s*\([^;()]+\)\s*;?\s*$`)
+	importAutoCreateUsingSuffix    = regexp.MustCompile(`(?is)\s+using\s+[a-z0-9_]+\s*$`)
 	// CREATE TABLE 的目标名：表设计器生成的标识符最多包含引号/反引号/方括号与点。
 	importCreateTableTargetPattern = regexp.MustCompile(`(?is)^\s*create\s+table\s+(?:if\s+not\s+exists\s+)?([^(]+?)\s*(?:\(|$)`)
 	// 仅拦截标准 CTAS 形态（表名后直接 AS SELECT/WITH）；列定义里的注释字符串不受影响。
 	importCreateTableAsQueryPattern = regexp.MustCompile(`(?is)^\s*create\s+table\s+(?:if\s+not\s+exists\s+)?[^\s(]+\s+as\s+(?:select|with)\b`)
 )
+
+func isImportAutoCreateIndexStatement(statement string) bool {
+	return importAutoCreateIndexPattern.MatchString(statement)
+}
 
 func normalizeImportAutoCreateStatements(dbType string, raw string) ([]string, error) {
 	statements := splitSQLStatementsForDialect(dbType, raw)
@@ -47,7 +53,7 @@ func normalizeImportAutoCreateStatements(dbType string, raw string) ([]string, e
 		if trimmed == "" {
 			continue
 		}
-		if !importAutoCreateCommentPattern.MatchString(trimmed) {
+		if !importAutoCreateCommentPattern.MatchString(trimmed) && !isImportAutoCreateIndexStatement(trimmed) {
 			return nil, errors.New("import auto create SQL contains an unsupported follow-up statement")
 		}
 		normalized = append(normalized, trimmed)
@@ -75,6 +81,20 @@ func validateImportAutoCreateTarget(tableName string, statement string) (string,
 		return match[1], fmt.Errorf("import auto create target %q does not match %q", match[1], tableName)
 	}
 	return match[1], nil
+}
+
+func validateImportAutoCreateIndexTarget(tableName string, statement string) (string, error) {
+	match := importAutoCreateIndexPattern.FindStringSubmatch(statement)
+	if len(match) < 2 {
+		return "", errors.New("import auto create index SQL is missing a target table")
+	}
+	rawTarget := strings.TrimSpace(importAutoCreateUsingSuffix.ReplaceAllString(match[1], ""))
+	actual := normalizeImportCreateTableIdentifier(rawTarget)
+	expected := normalizeImportCreateTableIdentifier(tableName)
+	if actual == "" || expected == "" || actual != expected {
+		return rawTarget, fmt.Errorf("import auto create index target %q does not match %q", rawTarget, tableName)
+	}
+	return rawTarget, nil
 }
 
 // ensureImportAutoCreateTarget 在导入开始前按需建表。调用点位于回滚快照之后，
@@ -136,6 +156,18 @@ func (a *App) ensureImportAutoCreateTarget(
 			key = "file.backend.error.import_auto_create_as_select"
 		}
 		return errors.New(a.appText(key, map[string]any{"expected": tableName, "actual": actualTarget}))
+	}
+	for _, statement := range statements[1:] {
+		if !isImportAutoCreateIndexStatement(statement) {
+			continue
+		}
+		indexTarget, err := validateImportAutoCreateIndexTarget(tableName, statement)
+		if err != nil {
+			return errors.New(a.appText("file.backend.error.import_auto_create_target_mismatch", map[string]any{
+				"expected": tableName,
+				"actual":   indexTarget,
+			}))
+		}
 	}
 	for _, statement := range statements {
 		if _, err := execSQLFileStatement(ctx, database, statement); err != nil {

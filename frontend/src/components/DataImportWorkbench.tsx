@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Alert, Button, Checkbox, Segmented, Select, message } from 'antd';
 import {
   DatabaseOutlined,
@@ -31,9 +31,9 @@ const DataImportWorkbench: React.FC<DataImportWorkbenchProps> = ({ tab }) => {
     selectedTableName, databaseOptions, tableOptions, filePath, setFilePath, fileName, setFileName,
     autoCreateTable,
     fileSizeMB, setFileSizeMB, loadingDatabases, loadingTables, selectingFile, setSelectingFile,
-    importing, setImporting, conflictKeyColumnsInput, setConflictKeyColumnsInput,
+    importing, setImporting, tableExecutionView, setTableExecutionView, conflictKeyColumnsInput, setConflictKeyColumnsInput,
     historyRefreshToken, setHistoryRefreshToken, databaseError, tableError,
-    setCapabilityRequestToken, fileSelectionRequestRef, browserFileInputRef, wasImportingRef,
+    setCapabilityRequestToken, fileSelectionRequestRef, browserFileInputRef, workbenchScrollRef, wasImportingRef,
     selectedConnection, selectedConnectionConfig, targetLocked, modeCapability,
     capabilityAllowsImport, activePreferences, continueOnError, supportedConflictPolicies,
     conflictPolicySupported, conflictKeysValid, tableImportOptionsValid, capabilityReason,
@@ -64,12 +64,23 @@ const DataImportWorkbench: React.FC<DataImportWorkbenchProps> = ({ tab }) => {
     handleImportingChange, handleSelectFile, handleBrowserFileChange, shellBackground,
     panelBackground, panelBorder, selectedFileBackground,
   } = useDataImportWorkbenchFileSource({
-    wasImportingRef, setHistoryRefreshToken, setImporting, syncWorkbenchTab, selectedConnectionId,
+    wasImportingRef, setHistoryRefreshToken, setImporting, setTableExecutionView, syncWorkbenchTab, selectedConnectionId,
     selectedDbName, importMode, selectedTableName, capabilityAllowsImport, selectedConnectionConfig,
     selectedConnection, loadingDatabases, loadingTables, tableImportOptionsValid, autoCreateTable,
     browserFileInputRef, fileSelectionRequestRef, setSelectingFile, setFilePath, setFileName,
     setFileSizeMB, t, darkMode,
   });
+
+  const isTableExecutionPage = importMode === 'table'
+    && tableExecutionView
+    && Boolean(filePath)
+    && capabilityAllowsImport;
+
+  useEffect(() => {
+    if (isTableExecutionPage && workbenchScrollRef.current) {
+      workbenchScrollRef.current.scrollTop = 0;
+    }
+  }, [isTableExecutionPage, workbenchScrollRef]);
 
   return (
     <div
@@ -147,6 +158,7 @@ const DataImportWorkbench: React.FC<DataImportWorkbenchProps> = ({ tab }) => {
       </header>
 
       <div
+        ref={workbenchScrollRef}
         data-data-import-workbench-layout="true"
         style={{
           display: 'grid',
@@ -163,7 +175,13 @@ const DataImportWorkbench: React.FC<DataImportWorkbenchProps> = ({ tab }) => {
       >
         <section
           data-data-import-target-config="true"
-          style={{ padding: 20, border: panelBorder, borderRadius: 8, background: panelBackground }}
+          style={{
+            padding: 20,
+            border: panelBorder,
+            borderRadius: 8,
+            background: panelBackground,
+            ...(isTableExecutionPage ? { display: 'none' } : {}),
+          }}
         >
           <div style={{ marginBottom: 16, fontSize: 13, fontWeight: 600 }}>
             {t('data_import.workbench.section.target')}
@@ -342,7 +360,10 @@ const DataImportWorkbench: React.FC<DataImportWorkbenchProps> = ({ tab }) => {
           handleImportingChange={handleImportingChange} selectedTableName={selectedTableName}
           activePreferences={activePreferences} autoCreateTable={autoCreateTable}
           onAutoCreateTableCreated={markAutoCreateTableCreated}
-          clearSelectedFile={clearSelectedFile} t={t}
+          clearSelectedFile={clearSelectedFile}
+          executionPage={isTableExecutionPage}
+          importing={importing}
+          t={t}
         />
         <div
           data-data-import-history-panel="true"

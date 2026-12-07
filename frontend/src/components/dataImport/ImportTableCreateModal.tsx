@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Alert, Button, Space } from 'antd';
 import Modal from '../common/ResizableDraggableModal';
 import { useImportTableCreateForm } from './ImportTableCreateForm';
@@ -40,9 +40,16 @@ export const ImportTableCreateModal: React.FC<ImportTableCreateModalProps> = ({
   onConfirm,
 }) => {
   const form = useImportTableCreateForm({ open, inference, dialect });
+  const confirmingRef = useRef(false);
+  useEffect(() => {
+    confirmingRef.current = false;
+  }, [open, inference]);
   const handleConfirm = () => {
+    if (confirmingRef.current) return;
     const payload = form.buildPayload();
-    if (payload) onConfirm(payload);
+    if (!payload) return;
+    confirmingRef.current = true;
+    onConfirm(payload);
   };
 
   return (
@@ -146,11 +153,13 @@ export const ImportTableCreateModal: React.FC<ImportTableCreateModalProps> = ({
           columns={form.columns}
           typeOptions={form.typeOptions}
           commentsSupported={form.commentsSupported}
+          indexesSupported={form.indexesSupported}
           t={t}
           onNameChange={form.updateName}
           onTypeChange={form.updateType}
           onNullableChange={form.updateNullable}
           onPrimaryKeyChange={form.updatePrimaryKey}
+          onIndexKindChange={form.updateIndexKind}
           onCommentChange={form.updateComment}
         />
         <ImportTableCreateSqlPreview sql={form.previewSql} t={t} />

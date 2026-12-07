@@ -12,6 +12,7 @@ export interface UseDataImportWorkbenchFileSourceInput {
   wasImportingRef: DataImportWorkbenchStateApi['wasImportingRef'];
   setHistoryRefreshToken: DataImportWorkbenchStateApi['setHistoryRefreshToken'];
   setImporting: DataImportWorkbenchStateApi['setImporting'];
+  setTableExecutionView: DataImportWorkbenchStateApi['setTableExecutionView'];
   syncWorkbenchTab: DataImportWorkbenchStateApi['syncWorkbenchTab'];
   selectedConnectionId: DataImportWorkbenchStateApi['selectedConnectionId'];
   selectedDbName: DataImportWorkbenchStateApi['selectedDbName'];
@@ -35,7 +36,7 @@ export interface UseDataImportWorkbenchFileSourceInput {
 }
 
 export const useDataImportWorkbenchFileSource = ({
-  wasImportingRef, setHistoryRefreshToken, setImporting, syncWorkbenchTab, selectedConnectionId,
+  wasImportingRef, setHistoryRefreshToken, setImporting, setTableExecutionView, syncWorkbenchTab, selectedConnectionId,
   selectedDbName, importMode, selectedTableName, capabilityAllowsImport, selectedConnectionConfig,
   selectedConnection, loadingDatabases, loadingTables, tableImportOptionsValid, browserFileInputRef,
   autoCreateTable, fileSelectionRequestRef, setSelectingFile, setFilePath, setFileName, setFileSizeMB,
@@ -47,6 +48,9 @@ export const useDataImportWorkbenchFileSource = ({
     }
     wasImportingRef.current = nextImporting;
     setImporting(nextImporting);
+    if (nextImporting && importMode === 'table') {
+      setTableExecutionView(true);
+    }
     syncWorkbenchTab({
       connectionId: selectedConnectionId,
       dbName: selectedDbName || undefined,
@@ -54,7 +58,7 @@ export const useDataImportWorkbenchFileSource = ({
       dataImportMode: importMode,
       dataImportRunning: nextImporting,
     });
-  }, [importMode, selectedConnectionId, selectedDbName, selectedTableName, syncWorkbenchTab]);
+  }, [importMode, selectedConnectionId, selectedDbName, selectedTableName, setImporting, setHistoryRefreshToken, setTableExecutionView, syncWorkbenchTab, wasImportingRef]);
 
   const handleSelectFile = async () => {
     if (!capabilityAllowsImport || !selectedConnectionConfig || !selectedConnection || loadingDatabases || loadingTables) return;
