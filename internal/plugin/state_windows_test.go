@@ -3,6 +3,7 @@
 package plugin
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -53,5 +54,47 @@ func TestReplaceStateFileOutlastsATransientExclusiveHandle(t *testing.T) {
 	}
 	if string(content) != "new" {
 		t.Fatalf("destination content = %q, want %q", content, "new")
+	}
+}
+
+// TestOpenStateFileOutlastsATransientExclusiveHandle verifies that readers tolerate transient
+// exclusive holds (such as antivirus scans or concurrent replacement) instead of failing
+// immediately and making Manager.List return an empty snapshot mid-startup.
+func TestOpenStateFileOutlastsATransientExclusiveHandle(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "state.json")
+	if err := os.WriteFile(path, []byte(`{"schemaVersion":1}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	name, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handle, err := windows.CreateFile(name, windows.GENERIC_READ|windows.GENERIC_WRITE, 0, nil, windows.OPEN_EXISTING, windows.FILE_ATTRIBUTE_NORMAL, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	released := make(chan struct{})
+	go func() {
+		time.Sleep(300 * time.Millisecond)
+		windows.CloseHandle(handle)
+		close(released)
+	}()
+
+	f, err := openStateFile(path)
+	if err != nil {
+		<-released
+		t.Fatalf("open while state.json is exclusively held for 300ms: %v", err)
+	}
+	defer f.Close()
+	<-released
+
+	content, err := io.ReadAll(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(content) != `{"schemaVersion":1}` {
+		t.Fatalf("opened content = %q, want %q", content, `{"schemaVersion":1}`)
 	}
 }
