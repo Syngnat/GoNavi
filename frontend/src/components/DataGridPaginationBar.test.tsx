@@ -30,11 +30,11 @@ vi.mock('antd', async () => {
   );
   const Select = ({ popupRender, open, ...props }: Props) => ReactModule.createElement(
     'div',
-    omit(props, ['size', 'popupMatchSelectWidth', 'options', 'onChange', 'onOpenChange']),
+    omit(props, ['size', 'placement', 'popupMatchSelectWidth', 'options', 'onChange', 'onOpenChange']),
     ReactModule.createElement(
       'select',
       {
-        ...omit(props, ['size', 'popupMatchSelectWidth', 'options', 'onChange', 'onOpenChange']),
+        ...omit(props, ['size', 'placement', 'popupMatchSelectWidth', 'options', 'onChange', 'onOpenChange']),
         onChange: (event: React.ChangeEvent<HTMLSelectElement>) => props.onChange?.(event.target.value),
       },
       (props.options || []).map((option: { value: string; label: React.ReactNode }) => (
@@ -108,6 +108,7 @@ describe('DataGridPaginationBar custom page size values', () => {
     });
 
     const select = renderer.root.findAllByType(Select)[0];
+    expect(select.props.placement).toBe('topRight');
     expect(select.props.options.map((option: { value: string }) => option.value)).toEqual(['100', '200']);
     expect(select.props.popupRender).toEqual(expect.any(Function));
     await act(async () => {

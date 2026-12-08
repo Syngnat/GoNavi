@@ -1,5 +1,5 @@
 diff --git a/node_modules/@rc-component/trigger/es/hooks/useAlign.js b/node_modules/@rc-component/trigger/es/hooks/useAlign.js
-index 3532e7c..4fae58b 100644
+index 3532e7c..62fa7e1 100644
 --- a/node_modules/@rc-component/trigger/es/hooks/useAlign.js
 +++ b/node_modules/@rc-component/trigger/es/hooks/useAlign.js
 @@ -116,7 +116,9 @@ export default function useAlign(open, popupEle, target, placement, builtinPlace
@@ -12,17 +12,38 @@ index 3532e7c..4fae58b 100644
  
        // Placement
        var placementInfo = _objectSpread(_objectSpread({}, builtinPlacements[placement]), popupAlign);
-@@ -131,11 +133,26 @@ export default function useAlign(open, popupEle, target, placement, builtinPlace
+@@ -130,12 +132,51 @@ export default function useAlign(open, popupEle, target, placement, builtinPlace
+       placeholderElement.style.height = "".concat(popupElement.offsetHeight, "px");
        placeholderElement.style.width = "".concat(popupElement.offsetWidth, "px");
  
++      var flushPopupLayout = function flushPopupLayout() {
++        var activeElement = doc.activeElement;
++        var hadFocusInside = Boolean(activeElement && popupElement.contains(activeElement));
++        var originDisplay = popupElement.style.display;
++        popupElement.style.display = 'none';
++        void popupElement.offsetHeight;
++        popupElement.style.display = originDisplay;
++        if (hadFocusInside && typeof activeElement.focus === 'function' && doc.activeElement !== activeElement) {
++          try {
++            activeElement.focus({
++              preventScroll: true
++            });
++          } catch (_err) {
++            activeElement.focus();
++          }
++        }
++      };
++      var beforeRect = popupElement.getBoundingClientRect();
++      var isOriginAtTopLeft = (originLeft === '0px' || originLeft === '0') && (originTop === '0px' || originTop === '0') && (!originRight || originRight === 'auto') && (!originBottom || originBottom === 'auto');
++
        // Reset first
 -      popupElement.style.left = '0';
 -      popupElement.style.top = '0';
 -      popupElement.style.right = 'auto';
 -      popupElement.style.bottom = 'auto';
-+      // WebKitGTK serializes React's four longhands as `inset`; writing the
-+      // longhands afterwards does not relayout there and the popup is measured
-+      // at its initial -1000vw position. Prefer the shorthand when supported.
++      // WebKitGTK and macOS WKWebView can leave positioned layout stale when
++      // updating inset / longhands in the same frame, measuring the popup at
++      // its previous position (-1000vw or prior align rect).
 +      if (supportsInset) {
 +        popupElement.style.inset = '0 auto auto 0';
 +      } else {
@@ -33,17 +54,21 @@ index 3532e7c..4fae58b 100644
 +      }
        popupElement.style.overflow = 'hidden';
 +      var needsLayoutFlush = false;
-+      if (supportsInset && win.getComputedStyle(popupElement).left !== '0px') {
++      var probeComputed = win.getComputedStyle(popupElement);
++      var probeMarginLeft = parseFloat(probeComputed.marginLeft) || 0;
++      var probeMarginTop = parseFloat(probeComputed.marginTop) || 0;
++      var probeRectBeforeFlush = popupElement.getBoundingClientRect();
++      var isProbe1ComputedStale = supportsInset && (probeComputed.left !== '0px' || probeComputed.top !== '0px');
++      var isProbe1OffsetStale = Math.abs(popupElement.offsetLeft - probeMarginLeft) > 1 || Math.abs(popupElement.offsetTop - probeMarginTop) > 1;
++      var isProbe1RectStale = !isOriginAtTopLeft && (Math.abs(beforeRect.left) > 1 || Math.abs(beforeRect.top) > 1) && Math.abs(probeRectBeforeFlush.left - beforeRect.left) < 0.5 && Math.abs(probeRectBeforeFlush.top - beforeRect.top) < 0.5;
++      if (isProbe1ComputedStale || isProbe1OffsetStale || isProbe1RectStale) {
 +        needsLayoutFlush = true;
-+        var originDisplay = popupElement.style.display;
-+        popupElement.style.display = 'none';
-+        void popupElement.offsetHeight;
-+        popupElement.style.display = originDisplay;
++        flushPopupLayout();
 +      }
  
        // Calculate align style, we should consider `transform` case
        var targetRect;
-@@ -205,17 +222,31 @@ export default function useAlign(open, popupEle, target, placement, builtinPlace
+@@ -205,18 +246,53 @@ export default function useAlign(open, popupEle, target, placement, builtinPlace
        var adjustCheckVisibleArea = isVisibleFirst ? visibleRegionArea : visibleArea;
  
        // Record right & bottom align data
@@ -60,31 +85,75 @@ index 3532e7c..4fae58b 100644
 +        popupElement.style.bottom = '0';
 +      }
 +      if (needsLayoutFlush) {
-+        var mirrorDisplay = popupElement.style.display;
-+        popupElement.style.display = 'none';
-+        void popupElement.offsetHeight;
-+        popupElement.style.display = mirrorDisplay;
++        flushPopupLayout();
 +      }
        var popupMirrorRect = popupElement.getBoundingClientRect();
++      if (!needsLayoutFlush) {
++        var mirrorComputed = win.getComputedStyle(popupElement);
++        var mirrorMarginRight = parseFloat(mirrorComputed.marginRight) || 0;
++        var mirrorMarginBottom = parseFloat(mirrorComputed.marginBottom) || 0;
++        var offsetParent = popupElement.offsetParent;
++        var bodyPosition = offsetParent === doc.body ? win.getComputedStyle(doc.body).position : '';
++        var useViewportContainer = !offsetParent || offsetParent === doc.documentElement || offsetParent === doc.body && (!bodyPosition || bodyPosition === 'static');
++        var containerWidth = useViewportContainer ? clientWidth : offsetParent.clientWidth;
++        var containerHeight = useViewportContainer ? clientHeight : offsetParent.clientHeight;
++        var isMirrorComputedStale = supportsInset && (mirrorComputed.right !== '0px' || mirrorComputed.bottom !== '0px');
++        var isMirrorOffsetStale = containerWidth > 0 && popupElement.offsetWidth > 0 && Math.abs(popupElement.offsetLeft + popupElement.offsetWidth + mirrorMarginRight - containerWidth) > 2 || containerHeight > 0 && popupElement.offsetHeight > 0 && Math.abs(popupElement.offsetTop + popupElement.offsetHeight + mirrorMarginBottom - containerHeight) > 2;
++        var isMirrorRectStuckAtProbe1 = (containerWidth > popupWidth + 2 || containerHeight > popupHeight + 2) && Math.abs(popupMirrorRect.left - popupRect.left) < 0.5 && Math.abs(popupMirrorRect.top - popupRect.top) < 0.5;
++        if (isMirrorComputedStale || isMirrorOffsetStale || isMirrorRectStuckAtProbe1) {
++          needsLayoutFlush = true;
++          flushPopupLayout();
++          popupMirrorRect = popupElement.getBoundingClientRect();
++        }
++      }
  
        // Reset back
 -      popupElement.style.left = originLeft;
 -      popupElement.style.top = originTop;
 -      popupElement.style.right = originRight;
 -      popupElement.style.bottom = originBottom;
-+      if (supportsInset) {
++      if (supportsInset && originInset) {
 +        popupElement.style.inset = originInset;
 +      } else {
++        if (supportsInset) {
++          popupElement.style.inset = '';
++        }
 +        popupElement.style.left = originLeft;
 +        popupElement.style.top = originTop;
 +        popupElement.style.right = originRight;
 +        popupElement.style.bottom = originBottom;
 +      }
        popupElement.style.overflow = originOverflow;
++      if (needsLayoutFlush) {
++        flushPopupLayout();
++      }
        (_popupElement$parentE2 = popupElement.parentElement) === null || _popupElement$parentE2 === void 0 || _popupElement$parentE2.removeChild(placeholderElement);
  
+       // Calculate scale
+@@ -384,7 +460,9 @@ export default function useAlign(open, popupEle, target, placement, builtinPlace
+           prevFlipRef.current.rl = true;
+           nextOffsetX = tmpNextOffsetX;
+           popupOffsetX = -popupOffsetX;
+-          nextAlignInfo.points = [reversePoints(popupPoints, 1), reversePoints(targetPoints, 1)];
++          var rlPopupPoints = splitPoints(nextAlignInfo.points && nextAlignInfo.points[0] || popupPoint);
++          var rlTargetPoints = splitPoints(nextAlignInfo.points && nextAlignInfo.points[1] || targetPoint);
++          nextAlignInfo.points = [reversePoints(rlPopupPoints, 1), reversePoints(rlTargetPoints, 1)];
+         } else {
+           prevFlipRef.current.rl = false;
+         }
+@@ -408,7 +486,9 @@ export default function useAlign(open, popupEle, target, placement, builtinPlace
+           prevFlipRef.current.lr = true;
+           nextOffsetX = _tmpNextOffsetX;
+           popupOffsetX = -popupOffsetX;
+-          nextAlignInfo.points = [reversePoints(popupPoints, 1), reversePoints(targetPoints, 1)];
++          var lrPopupPoints = splitPoints(nextAlignInfo.points && nextAlignInfo.points[0] || popupPoint);
++          var lrTargetPoints = splitPoints(nextAlignInfo.points && nextAlignInfo.points[1] || targetPoint);
++          nextAlignInfo.points = [reversePoints(lrPopupPoints, 1), reversePoints(lrTargetPoints, 1)];
+         } else {
+           prevFlipRef.current.lr = false;
+         }
 diff --git a/node_modules/@rc-component/trigger/lib/hooks/useAlign.js b/node_modules/@rc-component/trigger/lib/hooks/useAlign.js
-index 3b1a5c7..8725c72 100644
+index 3b1a5c7..cf72106 100644
 --- a/node_modules/@rc-component/trigger/lib/hooks/useAlign.js
 +++ b/node_modules/@rc-component/trigger/lib/hooks/useAlign.js
 @@ -124,7 +124,9 @@ function useAlign(open, popupEle, target, placement, builtinPlacements, popupAli
@@ -97,17 +166,38 @@ index 3b1a5c7..8725c72 100644
  
        // Placement
        var placementInfo = (0, _objectSpread2.default)((0, _objectSpread2.default)({}, builtinPlacements[placement]), popupAlign);
-@@ -139,11 +141,26 @@ function useAlign(open, popupEle, target, placement, builtinPlacements, popupAli
+@@ -138,12 +140,51 @@ function useAlign(open, popupEle, target, placement, builtinPlacements, popupAli
+       placeholderElement.style.height = "".concat(popupElement.offsetHeight, "px");
        placeholderElement.style.width = "".concat(popupElement.offsetWidth, "px");
  
++      var flushPopupLayout = function flushPopupLayout() {
++        var activeElement = doc.activeElement;
++        var hadFocusInside = Boolean(activeElement && popupElement.contains(activeElement));
++        var originDisplay = popupElement.style.display;
++        popupElement.style.display = 'none';
++        void popupElement.offsetHeight;
++        popupElement.style.display = originDisplay;
++        if (hadFocusInside && typeof activeElement.focus === 'function' && doc.activeElement !== activeElement) {
++          try {
++            activeElement.focus({
++              preventScroll: true
++            });
++          } catch (_err) {
++            activeElement.focus();
++          }
++        }
++      };
++      var beforeRect = popupElement.getBoundingClientRect();
++      var isOriginAtTopLeft = (originLeft === '0px' || originLeft === '0') && (originTop === '0px' || originTop === '0') && (!originRight || originRight === 'auto') && (!originBottom || originBottom === 'auto');
++
        // Reset first
 -      popupElement.style.left = '0';
 -      popupElement.style.top = '0';
 -      popupElement.style.right = 'auto';
 -      popupElement.style.bottom = 'auto';
-+      // WebKitGTK serializes React's four longhands as `inset`; writing the
-+      // longhands afterwards does not relayout there and the popup is measured
-+      // at its initial -1000vw position. Prefer the shorthand when supported.
++      // WebKitGTK and macOS WKWebView can leave positioned layout stale when
++      // updating inset / longhands in the same frame, measuring the popup at
++      // its previous position (-1000vw or prior align rect).
 +      if (supportsInset) {
 +        popupElement.style.inset = '0 auto auto 0';
 +      } else {
@@ -118,17 +208,21 @@ index 3b1a5c7..8725c72 100644
 +      }
        popupElement.style.overflow = 'hidden';
 +      var needsLayoutFlush = false;
-+      if (supportsInset && win.getComputedStyle(popupElement).left !== '0px') {
++      var probeComputed = win.getComputedStyle(popupElement);
++      var probeMarginLeft = parseFloat(probeComputed.marginLeft) || 0;
++      var probeMarginTop = parseFloat(probeComputed.marginTop) || 0;
++      var probeRectBeforeFlush = popupElement.getBoundingClientRect();
++      var isProbe1ComputedStale = supportsInset && (probeComputed.left !== '0px' || probeComputed.top !== '0px');
++      var isProbe1OffsetStale = Math.abs(popupElement.offsetLeft - probeMarginLeft) > 1 || Math.abs(popupElement.offsetTop - probeMarginTop) > 1;
++      var isProbe1RectStale = !isOriginAtTopLeft && (Math.abs(beforeRect.left) > 1 || Math.abs(beforeRect.top) > 1) && Math.abs(probeRectBeforeFlush.left - beforeRect.left) < 0.5 && Math.abs(probeRectBeforeFlush.top - beforeRect.top) < 0.5;
++      if (isProbe1ComputedStale || isProbe1OffsetStale || isProbe1RectStale) {
 +        needsLayoutFlush = true;
-+        var originDisplay = popupElement.style.display;
-+        popupElement.style.display = 'none';
-+        void popupElement.offsetHeight;
-+        popupElement.style.display = originDisplay;
++        flushPopupLayout();
 +      }
  
        // Calculate align style, we should consider `transform` case
        var targetRect;
-@@ -213,17 +230,31 @@ function useAlign(open, popupEle, target, placement, builtinPlacements, popupAli
+@@ -213,18 +254,53 @@ function useAlign(open, popupEle, target, placement, builtinPlacements, popupAli
        var adjustCheckVisibleArea = isVisibleFirst ? visibleRegionArea : visibleArea;
  
        // Record right & bottom align data
@@ -145,26 +239,70 @@ index 3b1a5c7..8725c72 100644
 +        popupElement.style.bottom = '0';
 +      }
 +      if (needsLayoutFlush) {
-+        var mirrorDisplay = popupElement.style.display;
-+        popupElement.style.display = 'none';
-+        void popupElement.offsetHeight;
-+        popupElement.style.display = mirrorDisplay;
++        flushPopupLayout();
 +      }
        var popupMirrorRect = popupElement.getBoundingClientRect();
++      if (!needsLayoutFlush) {
++        var mirrorComputed = win.getComputedStyle(popupElement);
++        var mirrorMarginRight = parseFloat(mirrorComputed.marginRight) || 0;
++        var mirrorMarginBottom = parseFloat(mirrorComputed.marginBottom) || 0;
++        var offsetParent = popupElement.offsetParent;
++        var bodyPosition = offsetParent === doc.body ? win.getComputedStyle(doc.body).position : '';
++        var useViewportContainer = !offsetParent || offsetParent === doc.documentElement || offsetParent === doc.body && (!bodyPosition || bodyPosition === 'static');
++        var containerWidth = useViewportContainer ? clientWidth : offsetParent.clientWidth;
++        var containerHeight = useViewportContainer ? clientHeight : offsetParent.clientHeight;
++        var isMirrorComputedStale = supportsInset && (mirrorComputed.right !== '0px' || mirrorComputed.bottom !== '0px');
++        var isMirrorOffsetStale = containerWidth > 0 && popupElement.offsetWidth > 0 && Math.abs(popupElement.offsetLeft + popupElement.offsetWidth + mirrorMarginRight - containerWidth) > 2 || containerHeight > 0 && popupElement.offsetHeight > 0 && Math.abs(popupElement.offsetTop + popupElement.offsetHeight + mirrorMarginBottom - containerHeight) > 2;
++        var isMirrorRectStuckAtProbe1 = (containerWidth > popupWidth + 2 || containerHeight > popupHeight + 2) && Math.abs(popupMirrorRect.left - popupRect.left) < 0.5 && Math.abs(popupMirrorRect.top - popupRect.top) < 0.5;
++        if (isMirrorComputedStale || isMirrorOffsetStale || isMirrorRectStuckAtProbe1) {
++          needsLayoutFlush = true;
++          flushPopupLayout();
++          popupMirrorRect = popupElement.getBoundingClientRect();
++        }
++      }
  
        // Reset back
 -      popupElement.style.left = originLeft;
 -      popupElement.style.top = originTop;
 -      popupElement.style.right = originRight;
 -      popupElement.style.bottom = originBottom;
-+      if (supportsInset) {
++      if (supportsInset && originInset) {
 +        popupElement.style.inset = originInset;
 +      } else {
++        if (supportsInset) {
++          popupElement.style.inset = '';
++        }
 +        popupElement.style.left = originLeft;
 +        popupElement.style.top = originTop;
 +        popupElement.style.right = originRight;
 +        popupElement.style.bottom = originBottom;
 +      }
        popupElement.style.overflow = originOverflow;
++      if (needsLayoutFlush) {
++        flushPopupLayout();
++      }
        (_popupElement$parentE2 = popupElement.parentElement) === null || _popupElement$parentE2 === void 0 || _popupElement$parentE2.removeChild(placeholderElement);
  
+       // Calculate scale
+@@ -392,7 +468,9 @@ function useAlign(open, popupEle, target, placement, builtinPlacements, popupAli
+           prevFlipRef.current.rl = true;
+           nextOffsetX = tmpNextOffsetX;
+           popupOffsetX = -popupOffsetX;
+-          nextAlignInfo.points = [reversePoints(popupPoints, 1), reversePoints(targetPoints, 1)];
++          var rlPopupPoints = splitPoints(nextAlignInfo.points && nextAlignInfo.points[0] || popupPoint);
++          var rlTargetPoints = splitPoints(nextAlignInfo.points && nextAlignInfo.points[1] || targetPoint);
++          nextAlignInfo.points = [reversePoints(rlPopupPoints, 1), reversePoints(rlTargetPoints, 1)];
+         } else {
+           prevFlipRef.current.rl = false;
+         }
+@@ -416,7 +494,9 @@ function useAlign(open, popupEle, target, placement, builtinPlacements, popupAli
+           prevFlipRef.current.lr = true;
+           nextOffsetX = _tmpNextOffsetX;
+           popupOffsetX = -popupOffsetX;
+-          nextAlignInfo.points = [reversePoints(popupPoints, 1), reversePoints(targetPoints, 1)];
++          var lrPopupPoints = splitPoints(nextAlignInfo.points && nextAlignInfo.points[0] || popupPoint);
++          var lrTargetPoints = splitPoints(nextAlignInfo.points && nextAlignInfo.points[1] || targetPoint);
++          nextAlignInfo.points = [reversePoints(lrPopupPoints, 1), reversePoints(lrTargetPoints, 1)];
+         } else {
+           prevFlipRef.current.lr = false;
+         }
