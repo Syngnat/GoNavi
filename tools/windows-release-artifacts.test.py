@@ -262,12 +262,31 @@ class WindowsReleaseArtifactsTest(unittest.TestCase):
         assert apply_script is not None
         self.assertEqual(apply_script.attrib["Source"], "$(var.ApplyBrandIconScript)")
         self.assertEqual(apply_script.attrib["Name"], "apply-brand-icon.ps1")
+        remove_staged_icons = package.find(".//wix:RemoveFile[@Id='RemoveStagedBrandIcons']", ns)
+        self.assertIsNotNone(remove_staged_icons)
+        assert remove_staged_icons is not None
+        self.assertEqual(remove_staged_icons.attrib["Name"], "gonavi-staged-brand-*.ico")
+        self.assertEqual(remove_staged_icons.attrib["On"], "uninstall")
 
-        # Install-time brand icon restore: the deferred SYSTEM action rewrites
-        # the freshly created default-icon shortcuts to the user's persisted
-        # brand icon before the first launch (the in-app restore only runs
-        # once GoNavi starts). Failures must be ignored, and the action must
-        # never run on uninstall.
+        # Security boundary: machine-level public shortcuts must remain
+        # admin-only writable; the installer must never grant BUILTIN\Users
+        # Modify permissions on them.
+        installer_source = INSTALLER.read_text(encoding="utf-8")
+        for forbidden in (
+            "GrantUsersModifyStartMenuShortcut",
+            "GrantUsersModifyDesktopShortcut",
+            "SetGrantUsersModifyStartMenuShortcutCmd",
+            "SetGrantUsersModifyDesktopShortcutCmd",
+            "S-1-5-32-545",
+            "icacls.exe",
+        ):
+            self.assertNotIn(forbidden, installer_source)
+
+        # Install-time brand icon restore: the deferred SYSTEM action validates
+        # the icon inside the launching user's profile, stages a copy into the
+        # admin-protected INSTALLFOLDER, and rewrites the freshly created
+        # shortcuts before the first launch. Failures must be ignored, and the
+        # action must never run on uninstall.
         set_apply_cmd = package.find("wix:CustomAction[@Id='SetApplyPersistedBrandIconCmd']", ns)
         self.assertIsNotNone(set_apply_cmd)
         assert set_apply_cmd is not None
@@ -279,12 +298,14 @@ class WindowsReleaseArtifactsTest(unittest.TestCase):
             '-ApplicationDataFolder "[AppDataFolder]." >> -ApplicationDataFolder "[AppDataFolder]"'.split(" >> ")[0],
             '-StartMenuShortcut "[ProgramMenuFolder]$(var.ProductName).lnk"',
             '-DesktopShortcut "[DesktopFolder]$(var.ProductName).lnk"',
+            '-StagedIconDirectory "[INSTALLFOLDER]."',
         ):
             self.assertIn(token, command_value)
-        # [AppDataFolder] ends with a backslash; quoted raw it escapes the
-        # closing quote and swallows every remaining argument (observed: the
-        # whole action silently did nothing). The trailing "." is load-bearing.
+        # [AppDataFolder] and [INSTALLFOLDER] end with a backslash; quoted raw
+        # they escape the closing quote and swallow every remaining argument.
+        # The trailing "." is load-bearing.
         self.assertNotIn('[AppDataFolder]"', command_value)
+        self.assertNotIn('[INSTALLFOLDER]"', command_value)
         apply_action = package.find("wix:CustomAction[@Id='ApplyPersistedBrandIcon']", ns)
         self.assertIsNotNone(apply_action)
         assert apply_action is not None
@@ -330,7 +351,7 @@ class WindowsReleaseArtifactsTest(unittest.TestCase):
         assert cleanup_action is not None
         self.assertEqual(cleanup_action.attrib["Directory"], "SystemFolder")
         self.assertEqual(cleanup_action.attrib["Execute"], "deferred")
-        self.assertEqual(cleanup_action.attrib["Impersonate"], "no")
+        self.assertEqual(cleanup_action.attrib["Impersonate"], "yes")
         self.assertEqual(cleanup_action.attrib["Return"], "ignore")
         self.assertEqual(cleanup_action.attrib["ExeCommand"], "[UninstallBrandCleanup]")
         set_cleanup_entry = sequence.find("wix:Custom[@Action='SetUninstallBrandCleanupCmd']", ns)

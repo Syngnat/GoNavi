@@ -16,10 +16,11 @@ param(
     [string]$ApplicationDataFolder,
     [string]$StartMenuShortcut,
     [string]$DesktopShortcut,
+    [string]$StagedIconDirectory,
     # Uninstall mode: remove the app's user-layer leftovers (the startup
-    # migration moves the machine Start Menu shortcut into the user profile,
-    # so MSI RemoveFiles never sees it, and the taskbar pin keeps launching
-    # the uninstalled executable).
+    # migration or runtime repair creates a per-user Start Menu shortcut, so
+    # MSI RemoveFiles never sees it, and the taskbar pin keeps launching the
+    # uninstalled executable).
     [switch]$UninstallCleanup,
     [string]$ExpectedTarget
 )
@@ -50,6 +51,183 @@ function Get-BrandNormalizedFilePath {
     } catch {
         return $null
     }
+}
+
+function Test-GoNaviLocalDrivePath {
+    param([string]$Path)
+
+    if ([string]::IsNullOrWhiteSpace($Path)) {
+        return $false
+    }
+    $trimmed = $Path.Trim()
+    if ($trimmed -notmatch '^[A-Za-z]:[\\/]') {
+        return $false
+    }
+    try {
+        $full = [IO.Path]::GetFullPath($trimmed)
+        return $full -match '^[A-Za-z]:\\'
+    } catch {
+        return $false
+    }
+}
+
+function Test-GoNaviPathWithinRoot {
+    param(
+        [string]$CandidatePath,
+        [string]$RootPath
+    )
+
+    if (-not (Test-GoNaviLocalDrivePath $CandidatePath) -or -not (Test-GoNaviLocalDrivePath $RootPath)) {
+        return $false
+    }
+    try {
+        $normalizedRoot = [IO.Path]::GetFullPath($RootPath.Trim()).TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+        $normalizedCandidate = [IO.Path]::GetFullPath($CandidatePath.Trim()).TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+        return $normalizedCandidate.StartsWith($normalizedRoot, [StringComparison]::OrdinalIgnoreCase)
+    } catch {
+        return $false
+    }
+}
+
+function Test-GoNaviPathHasReparsePoint {
+    param(
+        [string]$TargetPath,
+        [string]$StopAtRoot,
+        [switch]$ExcludeStopRoot
+    )
+
+    if ([string]::IsNullOrWhiteSpace($TargetPath)) {
+        return $true
+    }
+    try {
+        $current = [IO.Path]::GetFullPath($TargetPath.Trim()).TrimEnd('\', '/')
+        if ($current.Length -eq 2 -and $current[1] -eq ':') {
+            $current += [IO.Path]::DirectorySeparatorChar
+        }
+        $stop = ''
+        if (-not [string]::IsNullOrWhiteSpace($StopAtRoot)) {
+            $stop = [IO.Path]::GetFullPath($StopAtRoot.Trim()).TrimEnd('\', '/')
+            if ($stop.Length -eq 2 -and $stop[1] -eq ':') {
+                $stop += [IO.Path]::DirectorySeparatorChar
+            }
+        }
+        while (-not [string]::IsNullOrWhiteSpace($current)) {
+            if ($ExcludeStopRoot -and -not [string]::IsNullOrWhiteSpace($stop) -and [string]::Equals($current, $stop, [StringComparison]::OrdinalIgnoreCase)) {
+                break
+            }
+            if ([IO.File]::Exists($current) -or [IO.Directory]::Exists($current)) {
+                $attrs = [IO.File]::GetAttributes($current)
+                if (($attrs -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+                    return $true
+                }
+            }
+            if (-not [string]::IsNullOrWhiteSpace($stop) -and [string]::Equals($current, $stop, [StringComparison]::OrdinalIgnoreCase)) {
+                break
+            }
+            $parent = [IO.Path]::GetDirectoryName($current)
+            if ([string]::IsNullOrWhiteSpace($parent) -or [string]::Equals($parent, $current, [StringComparison]::OrdinalIgnoreCase)) {
+                break
+            }
+            $current = $parent
+        }
+        return $false
+    } catch {
+        return $true
+    }
+}
+
+function Test-GoNaviLeafIsReparsePoint {
+    param([string]$Path)
+
+    if ([string]::IsNullOrWhiteSpace($Path)) {
+        return $true
+    }
+    try {
+        if (-not ([IO.File]::Exists($Path) -or [IO.Directory]::Exists($Path))) {
+            return $false
+        }
+        $attrs = [IO.File]::GetAttributes($Path)
+        return (($attrs -band [IO.FileAttributes]::ReparsePoint) -ne 0)
+    } catch {
+        return $true
+    }
+}
+
+function Test-GoNaviValidIcoBytes {
+    param([byte[]]$Bytes)
+
+    if ($null -eq $Bytes) {
+        return $false
+    }
+    if ($Bytes.Length -lt 22 -or $Bytes.Length -gt (4 * 1024 * 1024)) {
+        return $false
+    }
+    if ($Bytes[0] -ne 0 -or $Bytes[1] -ne 0 -or $Bytes[2] -ne 1 -or $Bytes[3] -ne 0) {
+        return $false
+    }
+    $iconCount = [int]$Bytes[4] + ([int]$Bytes[5] * 256)
+    return $iconCount -ge 1
+}
+
+function Copy-GoNaviStagedBrandIcon {
+    param(
+        [byte[]]$IconBytes,
+        [string]$StagedDirectory
+    )
+
+    if (-not (Test-GoNaviLocalDrivePath $StagedDirectory)) {
+        return $null
+    }
+    $resolvedDir = [IO.Path]::GetFullPath($StagedDirectory.Trim())
+    if (-not [IO.Directory]::Exists($resolvedDir)) {
+        return $null
+    }
+    if (Test-GoNaviLeafIsReparsePoint -Path $resolvedDir) {
+        return $null
+    }
+    $sha256 = [Security.Cryptography.SHA256]::Create()
+    try {
+        $hashBytes = $sha256.ComputeHash($IconBytes)
+    } finally {
+        $sha256.Dispose()
+    }
+    $hex = ([BitConverter]::ToString($hashBytes, 0, 8) -replace '-', '').ToLowerInvariant()
+    $stagedName = 'gonavi-staged-brand-' + $hex + '.ico'
+    $stagedPath = [IO.Path]::Combine($resolvedDir, $stagedName)
+    if ([IO.File]::Exists($stagedPath) -and (Test-GoNaviLeafIsReparsePoint -Path $stagedPath)) {
+        return $null
+    }
+    foreach ($existing in @(Get-ChildItem -LiteralPath $resolvedDir -Filter 'gonavi-staged-brand-*.ico' -File -ErrorAction SilentlyContinue)) {
+        if (-not [string]::Equals($existing.Name, $stagedName, [StringComparison]::OrdinalIgnoreCase)) {
+            if (-not (Test-GoNaviLeafIsReparsePoint -Path $existing.FullName)) {
+                Remove-Item -LiteralPath $existing.FullName -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+    $needsWrite = $true
+    if ([IO.File]::Exists($stagedPath)) {
+        try {
+            $existingBytes = [IO.File]::ReadAllBytes($stagedPath)
+            if ($existingBytes.Length -eq $IconBytes.Length) {
+                $same = $true
+                for ($i = 0; $i -lt $IconBytes.Length; $i++) {
+                    if ($existingBytes[$i] -ne $IconBytes[$i]) {
+                        $same = $false
+                        break
+                    }
+                }
+                if ($same) {
+                    $needsWrite = $false
+                }
+            }
+        } catch {
+            $needsWrite = $true
+        }
+    }
+    if ($needsWrite) {
+        [IO.File]::WriteAllBytes($stagedPath, $IconBytes)
+    }
+    return $stagedPath
 }
 
 function Test-BrandSameFilePath {
@@ -149,11 +327,18 @@ function Remove-GoNaviUserShortcutsForUninstall {
             Write-ApplyBrandIconLog ("uninstall cleanup skipped missing directory: " + $directory)
             continue
         }
+        if (Test-GoNaviPathHasReparsePoint -TargetPath $directory -StopAtRoot $UserProfile -ExcludeStopRoot) {
+            Write-ApplyBrandIconLog ("uninstall cleanup skipped reparse point directory: " + $directory)
+            continue
+        }
         $isPinsDirectory = Test-BrandSameFilePath $directory $taskbarPins
         $entries = @(Get-ChildItem -LiteralPath $directory -Filter 'GoNavi*.lnk' -File -ErrorAction SilentlyContinue)
         Write-ApplyBrandIconLog ("uninstall cleanup scanned " + (@($entries).Count) + " GoNavi shortcut(s) in " + $directory)
         foreach ($entry in $entries) {
             try {
+                if (Test-GoNaviPathHasReparsePoint -TargetPath $entry.FullName -StopAtRoot $UserProfile -ExcludeStopRoot) {
+                    continue
+                }
                 $shortcut = $shell.CreateShortcut($entry.FullName)
                 $targetPath = [string]$shortcut.TargetPath
                 $matchesTarget = $false
@@ -331,39 +516,14 @@ public static class GoNaviInstallerPropertyStore
     }
 }
 
-function Restore-GoNaviShortcutUserModifyGrant {
-    param([string]$ShortcutPath)
-
-    # The whole-file replacement builds the shortcut fresh from the parent
-    # directory's inherited ACLs, which silently drops the per-file
-    # Users-Modify grant the GrantUsersModify custom actions applied to the
-    # original file. The runtime repair script treats a machine shortcut
-    # that is read-only for standard users as a hard failure (a brand switch
-    # must never leave the public entries on a stale icon), so leaving the
-    # replacement read-only would break the very next in-app switch.
-    # Re-grant while this action still runs as SYSTEM, using the same
-    # well-known SID form as the installer custom actions. Best effort:
-    # failures are logged and ignored.
-    try {
-        if ([string]::IsNullOrWhiteSpace($ShortcutPath) -or -not [IO.File]::Exists($ShortcutPath)) {
-            return
-        }
-        $icacls = [IO.Path]::Combine([Environment]::SystemDirectory, 'icacls.exe')
-        & $icacls $ShortcutPath /grant '*S-1-5-32-545:M' | Out-Null
-        if ($LASTEXITCODE -ne 0) {
-            Write-ApplyBrandIconLog ("shortcut ACL grant failed for " + $ShortcutPath + " exit=" + $LASTEXITCODE)
-        }
-    } catch {
-        Write-ApplyBrandIconLog ("shortcut ACL grant failed for " + $ShortcutPath + ": " + $_.Exception.Message)
-    }
-}
-
 try {
     if ($UninstallCleanup) {
-        # The deferred uninstall action runs as SYSTEM; AppDataFolder still
-        # carries the installing user's roaming directory, and the profile is
-        # two levels up (mirrors the install path below).
+        # Runs impersonated as the uninstalling user; AppDataFolder carries the
+        # user's roaming directory, and the profile is two levels up.
         if ([string]::IsNullOrWhiteSpace($ApplicationDataFolder)) {
+            exit 0
+        }
+        if (-not (Test-GoNaviLocalDrivePath $ApplicationDataFolder)) {
             exit 0
         }
         $appDataRoot = [IO.Path]::GetFullPath($ApplicationDataFolder.Trim())
@@ -373,8 +533,13 @@ try {
         }
         try {
             $brandIconDirectory = [IO.Path]::Combine($userProfile, '.gonavi\application-icons')
-            [void](New-Item -ItemType Directory -Path $brandIconDirectory -Force -ErrorAction SilentlyContinue)
-            $script:ApplyBrandIconLogFile = [IO.Path]::Combine($brandIconDirectory, 'installer-brand-icon.log')
+            if (-not (Test-GoNaviPathHasReparsePoint -TargetPath $brandIconDirectory -StopAtRoot $userProfile -ExcludeStopRoot)) {
+                [void](New-Item -ItemType Directory -Path $brandIconDirectory -Force -ErrorAction SilentlyContinue)
+                $logCandidate = [IO.Path]::Combine($brandIconDirectory, 'installer-brand-icon.log')
+                if (-not (Test-GoNaviPathHasReparsePoint -TargetPath $logCandidate -StopAtRoot $userProfile -ExcludeStopRoot)) {
+                    $script:ApplyBrandIconLogFile = $logCandidate
+                }
+            }
         } catch {
             # Logging stays best effort.
         }
@@ -383,6 +548,9 @@ try {
     }
     Invoke-GoNaviShellAssocRefresh
     if ([string]::IsNullOrWhiteSpace($ApplicationDataFolder)) {
+        exit 0
+    }
+    if (-not (Test-GoNaviLocalDrivePath $ApplicationDataFolder)) {
         exit 0
     }
     # AppDataFolder is <user>\AppData\Roaming; two levels up is the profile.
@@ -396,13 +564,29 @@ try {
     }
 
     $gonaviRoot = [IO.Path]::Combine($userProfile, '.gonavi')
+    if (Test-GoNaviPathHasReparsePoint -TargetPath $gonaviRoot -StopAtRoot $userProfile -ExcludeStopRoot) {
+        exit 0
+    }
     $activeRoot = $gonaviRoot
     $bootstrapPath = [IO.Path]::Combine($gonaviRoot, 'storage_root.json')
     if ([IO.File]::Exists($bootstrapPath)) {
+        if (Test-GoNaviPathHasReparsePoint -TargetPath $bootstrapPath -StopAtRoot $userProfile -ExcludeStopRoot) {
+            exit 0
+        }
         try {
+            $bootstrapInfo = New-Object IO.FileInfo($bootstrapPath)
+            if ($bootstrapInfo.Length -gt (64 * 1024)) {
+                exit 0
+            }
             $bootstrap = Get-Content -LiteralPath $bootstrapPath -Raw | ConvertFrom-Json
             $configuredRoot = [string]$bootstrap.dataRoot
             if (-not [string]::IsNullOrWhiteSpace($configuredRoot)) {
+                # Restrict SYSTEM-context redirects strictly to the launching
+                # user's own local profile tree; external dataRoot paths wait
+                # for user-mode startup restore.
+                if (-not (Test-GoNaviPathWithinRoot -CandidatePath $configuredRoot -RootPath $userProfile)) {
+                    exit 0
+                }
                 $activeRoot = [IO.Path]::GetFullPath($configuredRoot.Trim())
             }
         } catch {
@@ -410,12 +594,20 @@ try {
         }
     }
 
+    # Install-time restore runs as SYSTEM: never open or create log files inside
+    # user-writable directories (prevents arbitrary log writes and junction/
+    # hardlink races).
     $iconDir = [IO.Path]::Combine($activeRoot, 'application-icons')
-    $script:ApplyBrandIconLogFile = [IO.Path]::Combine($iconDir, 'installer-brand-icon.log')
+    if (Test-GoNaviPathHasReparsePoint -TargetPath $iconDir -StopAtRoot $userProfile -ExcludeStopRoot) {
+        exit 0
+    }
     $statePath = [IO.Path]::Combine($iconDir, 'active-icon.txt')
 
     $iconName = $null
     if ([IO.File]::Exists($statePath)) {
+        if (Test-GoNaviPathHasReparsePoint -TargetPath $statePath -StopAtRoot $userProfile -ExcludeStopRoot) {
+            exit 0
+        }
         $rawLine = Get-Content -LiteralPath $statePath -TotalCount 1
         $candidate = ''
         if ($null -ne $rawLine) {
@@ -448,10 +640,32 @@ try {
     if (-not [IO.File]::Exists($iconPath)) {
         exit 0
     }
+    if (Test-GoNaviPathHasReparsePoint -TargetPath $iconPath -StopAtRoot $userProfile -ExcludeStopRoot) {
+        exit 0
+    }
+    $iconInfo = New-Object IO.FileInfo($iconPath)
+    if ($iconInfo.Length -lt 22 -or $iconInfo.Length -gt (4 * 1024 * 1024)) {
+        exit 0
+    }
+    $iconBytes = [IO.File]::ReadAllBytes($iconPath)
+    if (-not (Test-GoNaviValidIcoBytes -Bytes $iconBytes)) {
+        exit 0
+    }
+    $effectiveIconPath = $iconPath
+    if (-not [string]::IsNullOrWhiteSpace($StagedIconDirectory)) {
+        $stagedPath = Copy-GoNaviStagedBrandIcon -IconBytes $iconBytes -StagedDirectory $StagedIconDirectory
+        if ([string]::IsNullOrWhiteSpace($stagedPath)) {
+            exit 0
+        }
+        $effectiveIconPath = $stagedPath
+    }
 
     # Remove replacement stubs a previous killed run may have left behind.
     foreach ($directory in @([IO.Path]::GetDirectoryName($StartMenuShortcut), [IO.Path]::GetDirectoryName($DesktopShortcut))) {
         if ([string]::IsNullOrWhiteSpace($directory) -or -not [IO.Directory]::Exists($directory)) {
+            continue
+        }
+        if (Test-GoNaviLeafIsReparsePoint -Path $directory) {
             continue
         }
         Get-ChildItem -LiteralPath $directory -Filter '*-gonavi-apply-*.lnk' -File -ErrorAction SilentlyContinue |
@@ -462,6 +676,9 @@ try {
         if ([string]::IsNullOrWhiteSpace($shortcutPath) -or -not [IO.File]::Exists($shortcutPath)) {
             continue
         }
+        if (Test-GoNaviLeafIsReparsePoint -Path $shortcutPath) {
+            continue
+        }
         try {
             $shell = New-Object -ComObject WScript.Shell
             $shortcut = $shell.CreateShortcut($shortcutPath)
@@ -469,7 +686,7 @@ try {
             if ([string]::IsNullOrWhiteSpace($targetPath) -or -not [IO.File]::Exists($targetPath)) {
                 continue
             }
-            $wantedIconLocation = $iconPath + ',0'
+            $wantedIconLocation = $effectiveIconPath + ',0'
             if ([string]::Equals([string]$shortcut.IconLocation, $wantedIconLocation, [StringComparison]::OrdinalIgnoreCase)) {
                 continue
             }
@@ -477,7 +694,8 @@ try {
             # The Start menu never re-reads an in-place IconLocation rewrite;
             # a whole-file replacement is what makes it pick up the new icon
             # immediately (the same mechanism the runtime repair script and the
-            # MSI's own shortcut creation use).
+            # MSI's own shortcut creation use). The replacement inherits the
+            # machine directory's admin-only write ACLs (never Users-Modify).
             $replaced = $false
             $replacementPath = ''
             try {
@@ -503,19 +721,14 @@ try {
             if (-not $replaced) {
                 $shortcut.Save()
             }
-            # The rewrite must not leave the machine shortcut read-only for
-            # standard users. The grant runs before the relaunch property
-            # restore below, whose failure path skips the rest of the
-            # iteration.
-            Restore-GoNaviShortcutUserModifyGrant -ShortcutPath $shortcutPath
             # A WScript.Shell save - and any replacement - drops the
             # AppUserModel property bag the MSI wrote on the shortcut. Restore
             # the relaunch identity with the ID (pid 5) written last so
             # Explorer re-reads the taskbar group.
-            if (-not (Set-GoNaviShortcutRelaunchProperties -ShortcutPath $shortcutPath -TargetPath $targetPath -IconPath $iconPath)) {
+            if (-not (Set-GoNaviShortcutRelaunchProperties -ShortcutPath $shortcutPath -TargetPath $targetPath -IconPath $effectiveIconPath)) {
                 continue
             }
-            Write-ApplyBrandIconLog ("applied persisted brand icon: " + $shortcutPath + " -> " + $iconPath)
+            Write-ApplyBrandIconLog ("applied persisted brand icon: " + $shortcutPath + " -> " + $effectiveIconPath)
         } catch {
             Write-ApplyBrandIconLog ("brand icon apply failed for " + $shortcutPath + ": " + $_.Exception.Message)
         }

@@ -36,6 +36,21 @@ function Get-NormalizedFilePath {
     }
 }
 
+function Test-GoNaviPathUnderDirectory {
+    param(
+        [string]$FilePath,
+        [string]$DirectoryPath
+    )
+
+    $normalizedFile = Get-NormalizedFilePath $FilePath
+    $normalizedDirectory = Get-NormalizedFilePath $DirectoryPath
+    if ([string]::IsNullOrWhiteSpace($normalizedFile) -or [string]::IsNullOrWhiteSpace($normalizedDirectory)) {
+        return $false
+    }
+    $directoryPrefix = $normalizedDirectory.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+    return $normalizedFile.StartsWith($directoryPrefix, [StringComparison]::OrdinalIgnoreCase)
+}
+
 function Test-SameFilePath {
     param(
         [string]$Left,
@@ -774,6 +789,14 @@ function Set-GoNaviMachineShortcutMigration {
                     # executable are not part of this migration; leave them.
                     continue
                 }
+                if (-not (Test-GoNaviShortcutWritable $shortcutFile.FullName)) {
+                    # Machine-level shortcuts remain admin-only writable for
+                    # cross-user security. A standard user leaves the shared
+                    # entry untouched and relies on Ensure-GoNaviAumidShortcut
+                    # to create the writable per-user Start Menu entry.
+                    Write-ShortcutRepairLog ("skipped read-only machine shortcut migration: " + $shortcutFile.FullName)
+                    continue
+                }
                 $userShortcutPath = Join-Path $userDirectory $shortcutFile.Name
                 if (Test-Path -LiteralPath $userShortcutPath -PathType Leaf) {
                     # A same-named user entry already exists (e.g. created by
@@ -813,7 +836,8 @@ function Set-GoNaviShortcutBrandIcon {
         [string]$IconPath,
         [string]$ApplicationUserModelID = 'Syngnat.GoNavi',
         [string[]]$ShortcutDirectories,
-        [string]$TaskbarDirectory
+        [string]$TaskbarDirectory,
+        [string[]]$MachineShortcutDirectories
     )
 
     # Keep every GoNavi pin in the installer identity. A per-icon AUMID makes
@@ -881,6 +905,16 @@ function Set-GoNaviShortcutBrandIcon {
         $commonDesktopDirectory = Get-NormalizedFilePath ([Environment]::GetFolderPath([Environment+SpecialFolder]::CommonDesktopDirectory))
         $userProgramsDirectory = Get-NormalizedFilePath ([Environment]::GetFolderPath([Environment+SpecialFolder]::Programs))
         $commonProgramsDirectory = Get-NormalizedFilePath ([Environment]::GetFolderPath([Environment+SpecialFolder]::CommonPrograms))
+        if ($null -eq $MachineShortcutDirectories -or $MachineShortcutDirectories.Count -eq 0) {
+            $MachineShortcutDirectories = @($commonDesktopDirectory, $commonProgramsDirectory)
+        }
+        $normalizedMachineDirectories = @()
+        foreach ($machineDir in $MachineShortcutDirectories) {
+            $normMachine = Get-NormalizedFilePath $machineDir
+            if (-not [string]::IsNullOrWhiteSpace($normMachine)) {
+                $normalizedMachineDirectories += $normMachine
+            }
+        }
 
         # Startup migration mode: converge machine-layer shortcuts to the
         # user layer even when no brand icon was ever selected (closes the
@@ -1069,6 +1103,13 @@ function Set-GoNaviShortcutBrandIcon {
                         }
                         continue
                     }
+                    $isMachineShortcut = $false
+                    foreach ($machineDirectory in $normalizedMachineDirectories) {
+                        if (Test-GoNaviPathUnderDirectory -FilePath $shortcutFile.FullName -DirectoryPath $machineDirectory) {
+                            $isMachineShortcut = $true
+                            break
+                        }
+                    }
                     $wantedIconLocation = $normalizedIconPath + ',0'
                     $needsSave = $false
                     if (-not [string]::Equals([string]$shortcut.IconLocation, $wantedIconLocation, [StringComparison]::OrdinalIgnoreCase)) {
@@ -1076,9 +1117,12 @@ function Set-GoNaviShortcutBrandIcon {
                         $needsSave = $true
                     }
                     if ($needsSave) {
-                        # A matching shared Start Menu shortcut may be read-only for a
-                        # standard user. Surface that failure so the caller cannot
-                        # activate an icon while this entry still shows the old one.
+                        # Machine-level shortcuts (Public Desktop / Common Start
+                        # Menu) are intentionally admin-only writable so a
+                        # standard user cannot hijack another user's launcher.
+                        # Skip read-only machine entries cleanly and let
+                        # user-scope shortcuts carry the user's brand icon;
+                        # unexpected read-only user shortcuts still fail.
                         if (Test-GoNaviShortcutWritable $shortcutFile.FullName) {
                             # The Start menu snapshots each shortcut's icon when it
                             # enumerates the folder and never re-reads an in-place
@@ -1088,10 +1132,7 @@ function Set-GoNaviShortcutBrandIcon {
                             # notification, while the same shortcut recreated by the
                             # MSI installer refreshed immediately). Replacing the file
                             # is what the installer does, so do the same: build the
-                            # replacement next to the target and move it over. The
-                            # replacement inherits the parent directory's ACEs, so a
-                            # standard user replacing a machine shortcut keeps write
-                            # access through CREATOR OWNER.
+                            # replacement next to the target and move it over.
                             $replaced = $false
                             $replacementPath = ''
                             try {
@@ -1113,15 +1154,14 @@ function Set-GoNaviShortcutBrandIcon {
                                 Write-ShortcutRepairLog ("shortcut replacement failed, falling back to in-place save: " + $shortcutFile.FullName + ": " + $_.Exception.Message)
                             }
                             if (-not $replaced) {
-                                # The MSI grants Users modify access to the
-                                # existing public Desktop/Start Menu shortcut,
-                                # but its directory may deny creating a sibling.
-                                # Preserve that single shortcut and fall back to
-                                # an in-place save; never delete it and create a
-                                # second user-level Desktop entry.
+                                # Preserve the existing shortcut with an in-place
+                                # save when sibling creation is rejected.
                                 $shortcut.Save()
                             }
                             $updatedCount++
+                        } elseif ($isMachineShortcut) {
+                            Write-ShortcutRepairLog ("skipped read-only machine shortcut icon: " + $shortcutFile.FullName)
+                            continue
                         } else {
                             Write-ShortcutRepairLog ("failed to update read-only shortcut icon: " + $shortcutFile.FullName)
                             throw ('shortcut is not writable: ' + $shortcutFile.FullName)
@@ -1136,6 +1176,10 @@ function Set-GoNaviShortcutBrandIcon {
                         $existingAumid = [string](Get-GoNaviShortcutAppUserModelID $shortcutFile.FullName)
                         $identityNeedsRepair = -not [string]::Equals($existingAumid, 'Syngnat.GoNavi', [StringComparison]::OrdinalIgnoreCase)
                         if ($needsSave -or $identityNeedsRepair) {
+                            if ($isMachineShortcut -and -not (Test-GoNaviShortcutWritable $shortcutFile.FullName)) {
+                                Write-ShortcutRepairLog ("skipped read-only machine shortcut identity repair: " + $shortcutFile.FullName)
+                                continue
+                            }
                             if (-not (Set-GoNaviShortcutRelaunchProperties -ShortcutPath $shortcutFile.FullName -TargetPath $shortcut.TargetPath -IconPath $normalizedIconPath -ApplicationUserModelID $ApplicationUserModelID)) {
                                 Write-ShortcutRepairLog ("shortcut identity restore failed: " + $shortcutFile.FullName)
                             }
