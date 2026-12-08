@@ -55,7 +55,9 @@ type SimulatedPopupOptions = {
   initialLonghands?: Partial<Record<'left' | 'top' | 'right' | 'bottom', string>>;
   staleProbe1UntilFlush?: boolean;
   staleProbe2UntilFlush?: boolean;
+  staleProbe2FlushesRequired?: number;
   staleProbe2Box?: RectBox;
+  staleResetUntilFlush?: boolean;
 };
 
 function makeDomRect(box: RectBox): DOMRect {
@@ -101,10 +103,13 @@ function createSimulatedPopup(options: SimulatedPopupOptions) {
   let currentOverflow = '';
   let layoutBox: RectBox = { ...options.initialBox };
   let pendingBox: RectBox | null = null;
+  let pendingFlushesRemaining = 0;
   let flushCount = 0;
+  let insetWriteCount = 0;
   let sawDisplayNone = false;
 
   const updateFromInset = (value: string) => {
+    insetWriteCount += 1;
     currentInset = value;
     const normalized = value.trim();
     if (normalized === '0 auto auto 0' || normalized === '0px auto auto 0px') {
@@ -126,7 +131,16 @@ function createSimulatedPopup(options: SimulatedPopupOptions) {
 
     const targetBox = resolveInsetBox(value);
     if (!targetBox) {
+      if (options.staleResetUntilFlush && normalized === (options.initialInset ?? '').trim()) {
+        pendingBox = { ...options.initialBox };
+        pendingFlushesRemaining = 1;
+        return;
+      }
+      if (normalized === (options.initialInset ?? '').trim()) {
+        layoutBox = { ...options.initialBox };
+      }
       pendingBox = null;
+      pendingFlushesRemaining = 0;
       return;
     }
 
@@ -134,18 +148,21 @@ function createSimulatedPopup(options: SimulatedPopupOptions) {
     const isProbe2 = normalized === 'auto 0 0 auto' || normalized === 'auto 0px 0px auto';
     if (isProbe1 && options.staleProbe1UntilFlush) {
       pendingBox = targetBox;
+      pendingFlushesRemaining = 1;
       return;
     }
-    if (isProbe2 && options.staleProbe2UntilFlush) {
+    if (isProbe2 && (options.staleProbe2UntilFlush || (options.staleProbe2FlushesRequired ?? 0) > 0)) {
       if (options.staleProbe2Box) {
         layoutBox = { ...options.staleProbe2Box };
       }
       pendingBox = targetBox;
+      pendingFlushesRemaining = options.staleProbe2FlushesRequired ?? 1;
       return;
     }
 
     layoutBox = targetBox;
     pendingBox = null;
+    pendingFlushesRemaining = 0;
   };
 
   const fakeStyle: Record<string, unknown> = {
@@ -189,8 +206,11 @@ function createSimulatedPopup(options: SimulatedPopupOptions) {
       } else if (sawDisplayNone) {
         sawDisplayNone = false;
         if (pendingBox) {
-          layoutBox = pendingBox;
-          pendingBox = null;
+          pendingFlushesRemaining = Math.max(0, pendingFlushesRemaining - 1);
+          if (pendingFlushesRemaining === 0) {
+            layoutBox = pendingBox;
+            pendingBox = null;
+          }
         }
       }
     },
@@ -236,8 +256,11 @@ function createSimulatedPopup(options: SimulatedPopupOptions) {
   return {
     popup,
     getFlushCount: () => flushCount,
+    getInsetWriteCount: () => insetWriteCount,
+    getLayoutBox: () => ({ ...layoutBox }),
     getComputed: () => ({
       position: 'absolute',
+      transform: 'none',
       left: currentLeft,
       top: currentTop,
       right: currentRight,
@@ -435,6 +458,126 @@ describe('@rc-component/trigger useAlign macOS WebKit & double-flip regression',
     expect(document.activeElement).toBe(input);
   });
 
+  it('uses fresh sibling probes without mutating live popup style when layout engine positions probes', async () => {
+    const sim = createSimulatedPopup({
+      initialBox: { x: 1201, y: 545, width: POPUP_WIDTH, height: POPUP_HEIGHT },
+      initialInset: 'auto 7px 47px auto',
+      initialLonghands: { left: 'auto', top: 'auto', right: '7px', bottom: '47px' },
+    });
+    stubViewportAndComputedStyle(sim.getComputed, sim.popup);
+
+    // Simulate a real browser layout engine positioning newly inserted 0x0 sibling probes.
+    const originalCreateElement = document.createElement.bind(document);
+    vi.spyOn(document, 'createElement').mockImplementation(((tagName: string) => {
+      const el = originalCreateElement(tagName);
+      el.getBoundingClientRect = () => {
+        const css = el.style.cssText;
+        if (css.includes('right: 0px') || css.includes('right:0px') || el.style.right === '0px' || el.style.right === '0') {
+          return makeDomRect({ x: VIEWPORT_WIDTH, y: VIEWPORT_HEIGHT, width: 0, height: 0 });
+        }
+        return makeDomRect({ x: 0, y: 0, width: 0, height: 0 });
+      };
+      return el;
+    }) as typeof document.createElement);
+
+    const target = createTargetElement({ x: 1213, y: 645, width: 60, height: 24 });
+
+    const result = await runUseAlign(sim.popup, target, 'topRight');
+
+    expect(result.ready).toBe(true);
+    expect(result.align.points).toEqual(['br', 'tr']);
+    expect(result.offsetR).toBe(7);
+    expect(result.offsetB).toBe(47);
+    expect(result.offsetX).toBe(1201);
+    expect(result.offsetY).toBe(545);
+    expect(sim.getInsetWriteCount()).toBe(0);
+    expect(sim.getFlushCount()).toBe(0);
+    expect(sim.getLayoutBox()).toEqual({ x: 1201, y: 545, width: POPUP_WIDTH, height: POPUP_HEIGHT });
+  });
+
+  it('falls back to live probe when a right-anchored popup is left-edge clamped or wider than its containing block', async () => {
+    const mockSiblingProbes = (cbWidth: number, cbHeight: number) => {
+      const originalCreateElement = document.createElement.bind(document);
+      vi.spyOn(document, 'createElement').mockImplementation(((tagName: string) => {
+        const el = originalCreateElement(tagName);
+        el.getBoundingClientRect = () => {
+          const css = el.style.cssText;
+          if (css.includes('right: 0px') || css.includes('right:0px') || el.style.right === '0px' || el.style.right === '0') {
+            return makeDomRect({ x: cbWidth, y: cbHeight, width: 0, height: 0 });
+          }
+          return makeDomRect({ x: 0, y: 0, width: 0, height: 0 });
+        };
+        return el;
+      }) as typeof document.createElement);
+    };
+
+    // Case 1: left-edge clamped (originRight near left edge, beforeRect.left === 0)
+    const clampedSim = createSimulatedPopup({
+      initialBox: { x: 0, y: 100, width: 40, height: 180 },
+      initialInset: '100px 1240px auto auto',
+      initialLonghands: { left: 'auto', top: '100px', right: '1240px', bottom: 'auto' },
+    });
+    stubViewportAndComputedStyle(clampedSim.getComputed, clampedSim.popup);
+    mockSiblingProbes(VIEWPORT_WIDTH, VIEWPORT_HEIGHT);
+    const target = createTargetElement({ x: 600, y: 300, width: 60, height: 24 });
+
+    const clampedResult = await runUseAlign(clampedSim.popup, target, 'topRight');
+    expect(clampedSim.getInsetWriteCount()).toBeGreaterThan(0);
+    expect(clampedResult.ready).toBe(true);
+
+    vi.restoreAllMocks();
+    document.body.innerHTML = '';
+
+    // Case 2: offscreen -1000vw popup wider than containing block (e.g. unwrapped text)
+    const wideSim = createSimulatedPopup({
+      initialBox: { x: -12800, y: -6880, width: VIEWPORT_WIDTH + 400, height: 24 },
+      initialInset: '-1000vh auto auto -1000vw',
+      initialLonghands: { left: '-1000vw', top: '-1000vh', right: 'auto', bottom: 'auto' },
+    });
+    stubViewportAndComputedStyle(wideSim.getComputed, wideSim.popup);
+    mockSiblingProbes(VIEWPORT_WIDTH, VIEWPORT_HEIGHT);
+    const target2 = createTargetElement({ x: 600, y: 300, width: 60, height: 24 });
+
+    const wideResult = await runUseAlign(wideSim.popup, target2, 'topRight');
+    expect(wideSim.getInsetWriteCount()).toBeGreaterThan(0);
+    expect(wideResult.ready).toBe(true);
+  });
+
+  it('still detects and flushes stale Probe 2 mirror layout even when Probe 1 already set needsLayoutFlush', async () => {
+    const sim = createSimulatedPopup({
+      initialBox: { x: 1201, y: 545, width: POPUP_WIDTH, height: POPUP_HEIGHT },
+      initialInset: 'auto 7px 47px auto',
+      initialLonghands: { left: 'auto', top: 'auto', right: '7px', bottom: '47px' },
+      staleProbe1UntilFlush: true,
+      staleProbe2FlushesRequired: 2,
+      staleProbe2Box: { x: 1201, y: 545, width: POPUP_WIDTH, height: POPUP_HEIGHT },
+    });
+    stubViewportAndComputedStyle(sim.getComputed, sim.popup);
+    const target = createTargetElement({ x: 1213, y: 645, width: 60, height: 24 });
+
+    const result = await runUseAlign(sim.popup, target, 'topRight');
+
+    expect(result.offsetR).toBe(7);
+    expect(result.offsetB).toBe(47);
+  });
+
+  it('flushes Reset Back if popup layout stays stuck at Probe 2 when Probe 1 and Probe 2 did not flush', async () => {
+    const sim = createSimulatedPopup({
+      initialBox: { x: 1201, y: 545, width: POPUP_WIDTH, height: POPUP_HEIGHT },
+      initialInset: 'auto 7px 47px auto',
+      initialLonghands: { left: 'auto', top: 'auto', right: '7px', bottom: '47px' },
+      staleResetUntilFlush: true,
+    });
+    stubViewportAndComputedStyle(sim.getComputed, sim.popup);
+    const target = createTargetElement({ x: 1213, y: 645, width: 60, height: 24 });
+
+    const result = await runUseAlign(sim.popup, target, 'topRight');
+
+    expect(result.offsetR).toBe(7);
+    expect(result.offsetB).toBe(47);
+    expect(sim.getLayoutBox()).toEqual({ x: 1201, y: 545, width: POPUP_WIDTH, height: POPUP_HEIGHT });
+  });
+
   it('ships identical fixes in both es and lib hunks of the @rc-component/trigger patch', () => {
     const patch = readFileSync(
       resolve(process.cwd(), 'patches/@rc-component+trigger+2.3.1.patch'),
@@ -442,7 +585,12 @@ describe('@rc-component/trigger useAlign macOS WebKit & double-flip regression',
     );
     expect(patch).toContain('a/node_modules/@rc-component/trigger/es/hooks/useAlign.js');
     expect(patch).toContain('a/node_modules/@rc-component/trigger/lib/hooks/useAlign.js');
+    expect(patch).toContain('a/node_modules/@rc-component/trigger/es/Popup/index.js');
+    expect(patch).toContain('a/node_modules/@rc-component/trigger/lib/Popup/index.js');
     expect(patch).toContain('flushPopupLayout');
+    expect(patch).toContain('probeTL');
+    expect(patch).toContain('probeBR');
     expect(patch).toContain('nextAlignInfo.points');
+    expect(patch).toContain('motionDeadline: 500');
   });
 });

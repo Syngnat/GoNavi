@@ -30,6 +30,28 @@ import { MIN_DATA_TABLE_COLUMN_WIDTH } from '../../../utils/dataGridDisplay';
 import type { DataGridCoreStateApi } from './useDataGridCoreState';
 import type { DataGridProps } from '../../DataGridCore';
 
+const DATA_GRID_PORTAL_POPUP_SELECTOR = [
+  '.ant-select-dropdown',
+  '.ant-dropdown',
+  '.ant-cascader-dropdown',
+  '.ant-tree-select-dropdown',
+  '.ant-popover',
+].join(', ');
+
+export const isDataGridOverlayPopupTarget = (target: EventTarget | null | undefined): boolean => {
+  if (!target) return false;
+  const element = typeof (target as Element).closest === 'function'
+    ? (target as Element)
+    : ((target as Node).parentElement ?? null);
+  if (isTemporalPickerPopupTarget(element)) return true;
+  if (!element || typeof element.closest !== 'function') return false;
+  try {
+    return Boolean(element.closest(DATA_GRID_PORTAL_POPUP_SELECTOR));
+  } catch {
+    return false;
+  }
+};
+
 export interface UseDataGridCellEditorStateInput {
     mongoAwareEditableText: DataGridCoreStateApi['mongoAwareEditableText'];
     cellEditorSourceRef: DataGridCoreStateApi['cellEditorSourceRef'];
@@ -386,9 +408,10 @@ export const useDataGridCellEditorState = ({
         const target = e.target as HTMLElement;
         const tableContainer = containerRef.current;
         if (tableContainer && !tableContainer.contains(target)) {
-          // Ant Design renders the picker panel in a body portal. Its controls
-          // are outside the table DOM but still belong to the active editor.
-          if (isTemporalPickerPopupTarget(target)) {
+          // Ant Design renders picker/select/dropdown popups in a body portal.
+          // Their controls are outside the table DOM but still belong to the
+          // active table or pagination control.
+          if (isDataGridOverlayPopupTarget(target)) {
             return;
           }
           // Remove focus from any input elements in the table
