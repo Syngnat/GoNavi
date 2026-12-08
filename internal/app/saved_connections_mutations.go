@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -85,9 +86,13 @@ func (r *savedConnectionRepository) Find(id string) (connection.SavedConnectionV
 // the only read path that may return both files' contents as one execution
 // snapshot.
 func (r *savedConnectionRepository) loadConnectionSnapshot(id string) (connection.SavedConnectionView, connectionSecretBundle, error) {
+	return r.loadConnectionSnapshotContext(context.Background(), id)
+}
+
+func (r *savedConnectionRepository) loadConnectionSnapshotContext(ctx context.Context, id string) (connection.SavedConnectionView, connectionSecretBundle, error) {
 	var view connection.SavedConnectionView
 	var bundle connectionSecretBundle
-	err := r.withWriteLock(func() error {
+	err := r.withWriteLockContext(ctx, func() error {
 		connections, err := r.load()
 		if err != nil {
 			return err

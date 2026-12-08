@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -11,6 +12,10 @@ import (
 )
 
 func (a *App) resolveConnectionSecrets(config connection.ConnectionConfig) (connection.ConnectionConfig, error) {
+	return a.resolveConnectionSecretsContext(context.Background(), config)
+}
+
+func (a *App) resolveConnectionSecretsContext(ctx context.Context, config connection.ConnectionConfig) (connection.ConnectionConfig, error) {
 	if config.HasResolvedSavedSnapshot() {
 		return config, nil
 	}
@@ -25,11 +30,14 @@ func (a *App) resolveConnectionSecrets(config connection.ConnectionConfig) (conn
 		err    error
 	)
 	if strings.TrimSpace(config.ProfileID) != "" {
-		view, bundle, err = repo.loadConnectionProfileSnapshot(config.ID, config.ProfileID)
+		view, bundle, err = repo.loadConnectionProfileSnapshotContext(ctx, config.ID, config.ProfileID)
 	} else {
-		view, bundle, err = repo.loadConnectionSnapshot(config.ID)
+		view, bundle, err = repo.loadConnectionSnapshotContext(ctx, config.ID)
 	}
 	if err != nil {
+		if ctx != nil && ctx.Err() != nil {
+			return config, ctx.Err()
+		}
 		if shouldFallbackToInlineConnectionSecrets(config, err) {
 			base := config
 			if strings.TrimSpace(view.ID) != "" && (a.headlessRuntime || connectionMetadataLooksEmpty(base)) {

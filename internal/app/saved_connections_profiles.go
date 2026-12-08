@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -212,9 +213,13 @@ func (r *savedConnectionRepository) loadActiveProfileSnapshotUnlocked(item conne
 }
 
 func (r *savedConnectionRepository) loadConnectionProfileSnapshot(connectionID, profileID string) (connection.SavedConnectionView, connectionSecretBundle, error) {
+	return r.loadConnectionProfileSnapshotContext(context.Background(), connectionID, profileID)
+}
+
+func (r *savedConnectionRepository) loadConnectionProfileSnapshotContext(ctx context.Context, connectionID, profileID string) (connection.SavedConnectionView, connectionSecretBundle, error) {
 	var view connection.SavedConnectionView
 	var bundle connectionSecretBundle
-	err := r.withWriteLock(func() error {
+	err := r.withWriteLockContext(ctx, func() error {
 		connections, loadErr := r.load()
 		if loadErr != nil {
 			return loadErr

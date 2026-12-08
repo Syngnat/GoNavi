@@ -21,6 +21,13 @@ func newMetadataCacheTestApp() *App {
 	}
 }
 
+func (a *App) metadataCacheSet(key string, value interface{}) {
+	store := a.metadataStore()
+	store.mu.Lock()
+	store.entries[key] = metadataCacheEntry{value: value, fetchedAt: time.Now()}
+	store.mu.Unlock()
+}
+
 func metadataTestConfig(host string) connection.ConnectionConfig {
 	return connection.ConnectionConfig{Type: "mysql", Host: host, Port: 3306, User: "u", Database: "d"}
 }
@@ -341,7 +348,7 @@ func TestMetadataCacheDropForConfigClearsEveryDatabase(t *testing.T) {
 
 	keys := []string{
 		app.buildMetadataCacheKey(runConfig, "app", metadataCacheKindTables),
-		app.buildMetadataCacheKey(runConfig, "report", metadataCacheKindAllColumns),
+		app.buildMetadataCacheKey(normalizeMetadataRunConfig(config, "report"), "report", metadataCacheKindAllColumns),
 		app.buildMetadataCacheKey(runConfig, "app", metadataColumnCacheKind("S1", "T")),
 	}
 	for _, key := range keys {
@@ -350,7 +357,7 @@ func TestMetadataCacheDropForConfigClearsEveryDatabase(t *testing.T) {
 	otherKey := app.buildMetadataCacheKey(normalizeMetadataRunConfig(otherConfig, "app"), "app", metadataCacheKindTables)
 	app.metadataCacheSet(otherKey, "other")
 
-	app.dropMetadataCacheForConfig(getCacheKey(runConfig))
+	app.releaseCachedDatabaseConnectionsForConfig(config)
 
 	for _, key := range keys {
 		if _, ok := app.metadataCacheGet(key); ok {

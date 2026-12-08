@@ -206,18 +206,8 @@ func (a *App) openDatabaseIsolated(config connection.ConnectionConfig) (db.Datab
 	if isPluginDataSourceType(effectiveConfig.Type) {
 		return a.openPluginDataSource(a.pluginDataSourceContext(), effectiveConfig)
 	}
-	runtimeDriverType := optionalDriverTypeForConnectionConfig(effectiveConfig)
-	a.mu.RLock()
-	shuttingDown := a.dbShuttingDown
-	driverMaintenance := runtimeDriverType != "" && a.driverMaintenance[runtimeDriverType] > 0
-	a.mu.RUnlock()
-	if shuttingDown {
-		return nil, errDatabaseConnectionShutdown
-	}
-	if driverMaintenance {
-		return nil, fmt.Errorf("%s", a.appText("driver_manager.backend.error.driver_maintenance_active", map[string]any{
-			"name": a.driverStatusDisplayName(driverDefinition{Type: runtimeDriverType}),
-		}))
+	if err := a.checkDatabaseConnectionState(effectiveConfig); err != nil {
+		return nil, err
 	}
 	if supported, reason := driverRuntimeSupportStatusFunc(effectiveConfig.Type); !supported {
 		if strings.TrimSpace(reason) == "" {
@@ -247,13 +237,20 @@ func (a *App) openDatabaseIsolated(config connection.ConnectionConfig) (db.Datab
 }
 
 func (a *App) resolveEffectiveConnectionConfig(config connection.ConnectionConfig) (connection.ConnectionConfig, error) {
+	return a.resolveEffectiveConnectionConfigContext(context.Background(), config)
+}
+
+func (a *App) resolveEffectiveConnectionConfigContext(ctx context.Context, config connection.ConnectionConfig) (connection.ConnectionConfig, error) {
 	if isPluginDataSourceType(config.Type) {
 		if _, valid := pluginDataSourceDialect(config.Type); !valid {
 			return config, fmt.Errorf("invalid plugin data source type")
 		}
 	}
-	resolvedConfig, err := a.resolveConnectionSecrets(config)
+	resolvedConfig, err := a.resolveConnectionSecretsContext(ctx, config)
 	if err != nil {
+		if ctx != nil && ctx.Err() != nil {
+			return config, ctx.Err()
+		}
 		return config, wrapConnectError(config, err)
 	}
 	runtimeConfig, err := a.resolveCustomClickHouseRuntimeConfig(resolvedConfig)
@@ -282,18 +279,8 @@ func (a *App) getDatabaseWithPingLane(config connection.ConnectionConfig, forceP
 	if isPluginDataSourceType(effectiveConfig.Type) {
 		return a.getPluginDataSource(a.pluginDataSourceContext(), effectiveConfig, forcePing, cacheKeySuffix)
 	}
-	runtimeDriverType := optionalDriverTypeForConnectionConfig(effectiveConfig)
-	a.mu.RLock()
-	shuttingDown := a.dbShuttingDown
-	driverMaintenance := runtimeDriverType != "" && a.driverMaintenance[runtimeDriverType] > 0
-	a.mu.RUnlock()
-	if shuttingDown {
-		return nil, errDatabaseConnectionShutdown
-	}
-	if driverMaintenance {
-		return nil, fmt.Errorf("%s", a.appText("driver_manager.backend.error.driver_maintenance_active", map[string]any{
-			"name": a.driverStatusDisplayName(driverDefinition{Type: runtimeDriverType}),
-		}))
+	if err := a.checkDatabaseConnectionState(effectiveConfig); err != nil {
+		return nil, err
 	}
 	isFileDB := isFileDatabaseType(effectiveConfig.Type)
 
@@ -306,27 +293,8 @@ func (a *App) getDatabaseWithPingLane(config connection.ConnectionConfig, forceP
 			strings.TrimSpace(effectiveConfig.Type), rawDSN, normalizedDSN, effectiveConfig.Timeout, forcePing, shortKey)
 	}
 
-	if supported, reason := driverRuntimeSupportStatusFunc(effectiveConfig.Type); !supported {
-		if strings.TrimSpace(reason) == "" {
-			reason = a.appText("driver_manager.backend.status.optional_disabled", map[string]any{"name": strings.TrimSpace(effectiveConfig.Type)})
-		}
-		// Best-effort cleanup: if cached instance exists for this exact config, close it.
-		var staleDatabase db.Database
-		a.mu.Lock()
-		groupKeys := a.cancelDatabaseConnectFlightsLocked(func(flight *databaseConnectFlight) bool {
-			return flight.cacheKey == key
-		}, errDatabaseConnectionReleased, 0)
-		groupKeys = append(groupKeys, key)
-		if cur, exists := a.dbCache[key]; exists && cur.inst != nil {
-			staleDatabase = cur.inst
-			delete(a.dbCache, key)
-		}
-		a.forgetDatabaseConnectGroupsLocked(groupKeys)
-		a.mu.Unlock()
-		if staleDatabase != nil {
-			_ = staleDatabase.Close()
-		}
-		return nil, withLogHint{err: fmt.Errorf("%s", reason), logPath: logger.Path()}
+	if err := a.checkBuiltinDriverSupport(effectiveConfig, cacheKeySuffix); err != nil {
+		return nil, err
 	}
 
 	if cached, found, cacheErr := a.cachedBuiltinDatabaseForLookup(effectiveConfig, key, forcePing, isFileDB); found {
@@ -363,6 +331,76 @@ func (a *App) getDatabaseWithPingLane(config connection.ConnectionConfig, forceP
 		return nil, returnErr
 	}
 	return result.inst, nil
+}
+
+func (a *App) checkDatabaseConnectionState(config connection.ConnectionConfig) error {
+	runtimeDriverType := optionalDriverTypeForConnectionConfig(config)
+	if err := a.checkSingleAppConnectionState(runtimeDriverType); err != nil {
+		return err
+	}
+	if owner := a.pluginRuntimeOwner(); owner != nil && owner != a {
+		return owner.checkSingleAppConnectionState(runtimeDriverType)
+	}
+	return nil
+}
+
+func (a *App) checkSingleAppConnectionState(runtimeDriverType string) error {
+	if a == nil {
+		return errDatabaseConnectionShutdown
+	}
+	a.mu.RLock()
+	shuttingDown := a.dbShuttingDown
+	driverMaintenance := runtimeDriverType != "" && a.driverMaintenance[runtimeDriverType] > 0
+	a.mu.RUnlock()
+	if shuttingDown {
+		return errDatabaseConnectionShutdown
+	}
+	if driverMaintenance {
+		return fmt.Errorf("%s", a.appText("driver_manager.backend.error.driver_maintenance_active", map[string]any{
+			"name": a.driverStatusDisplayName(driverDefinition{Type: runtimeDriverType}),
+		}))
+	}
+	return nil
+}
+
+// checkBuiltinDriverSupport 校验驱动可用性；不可用时仅清理当前 App 在目标通道上的缓存连接，
+// 不越权关闭主 App（owner）的连接，避免主 App 正在执行的查询中途被并发 Close。
+func (a *App) checkBuiltinDriverSupport(config connection.ConnectionConfig, cacheKeySuffix string) error {
+	supported, reason := driverRuntimeSupportStatusFunc(config.Type)
+	if supported {
+		return nil
+	}
+	if strings.TrimSpace(reason) == "" {
+		reason = a.appText("driver_manager.backend.status.optional_disabled", map[string]any{"name": strings.TrimSpace(config.Type)})
+	}
+
+	key := getCacheKey(config) + cacheKeySuffix
+	a.evictUnavailableDriverCacheEntry(config.Type, key)
+	return withLogHint{err: fmt.Errorf("%s", reason), logPath: logger.Path()}
+}
+
+func (a *App) evictUnavailableDriverCacheEntry(driverType string, key string) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	groupKeys := a.cancelDatabaseConnectFlightsLocked(func(flight *databaseConnectFlight) bool {
+		return flight.cacheKey == key
+	}, errDatabaseConnectionReleased, 0)
+	groupKeys = append(groupKeys, key)
+	stale := a.dbCache[key].inst
+	delete(a.dbCache, key)
+	a.forgetDatabaseConnectGroupsLocked(groupKeys)
+	a.mu.Unlock()
+
+	if stale != nil {
+		if err := stale.Close(); err != nil {
+			logger.Error(err, "场景=驱动不可用 | 操作=释放缓存连接 | 结果=失败 | "+
+				"失败阶段=关闭连接 | 初步判断=驱动资源可能尚未完整释放 | "+
+				"建议=根据错误链检查驱动运行状态 | 类型=%s 缓存Key=%s",
+				strings.TrimSpace(driverType), shortenCacheKey(key))
+		}
+	}
 }
 
 // cachedBuiltinDatabaseForLookup keeps legacy cache reuse separate from plugin generation fencing.
