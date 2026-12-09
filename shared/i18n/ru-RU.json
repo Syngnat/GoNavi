@@ -2895,7 +2895,7 @@
   "ai_settings.provider_preset.gonavi_ai.waiting_browser": "Ожидание подтверждения в браузере. Код устройства {{code}}: убедитесь, что на странице показан тот же код.",
   "ai_settings.provider_preset.grok.desc": "Local Grok CLI / Grok subscription login",
   "ai_settings.provider_preset.grok.label": "Grok Subscription",
-  "ai_settings.provider_preset.minimax.desc": "Серия M3 / M2.7 (Anthropic-совместимая)",
+  "ai_settings.provider_preset.minimax.desc": "Серия M4 / M3 / M2.7 (Anthropic-совместимая)",
   "ai_settings.provider_preset.minimax.label": "MiniMax",
   "ai_settings.provider_preset.moonshot.desc": "Kimi K3 / OpenAI-совместимый",
   "ai_settings.provider_preset.moonshot.label": "Kimi",

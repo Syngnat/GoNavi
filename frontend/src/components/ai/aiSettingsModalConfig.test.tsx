@@ -135,6 +135,7 @@ describe('aiSettingsModalConfig', () => {
   it('supports every configured MiniMax region and protocol endpoint', () => {
     const preset = findPreset('minimax');
 
+    expect(preset.models).toContain('MiniMax-M4');
     expect(preset.defaultBaseUrl).toBe('https://api.minimax.io/anthropic');
     expect(MINIMAX_ENDPOINTS).toEqual([
       { backendType: 'anthropic', baseUrl: 'https://api.minimax.io/anthropic' },
@@ -258,7 +259,7 @@ describe('aiSettingsModalConfig', () => {
     });
     expect(localized.find((item) => item.key === 'anthropic')?.modes?.[1]).toMatchObject({ label: 'Claude Subscription', authMode: 'local-cli' });
     expect(localized.find((item) => item.key === 'minimax')).toMatchObject({
-      desc: 'M3 / M2.7 series (Anthropic-compatible)',
+      desc: 'M4 / M3 / M2.7 series (Anthropic-compatible)',
     });
     expect(localized.find((item) => item.key === 'xiaomi-mimo')).toMatchObject({
       label: 'Xiaomi MiMo',
