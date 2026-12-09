@@ -38,6 +38,9 @@ func (s *Service) repairInstalledLocalMCPClientConfigs() error {
 	if err := repairExternalJSONMCPClientConfig(cursorMCPClientSpec, command, args, s.serviceText); err != nil {
 		repairErrors = append(repairErrors, fmt.Errorf("Cursor: %w", err))
 	}
+	if err := repairExternalJSONMCPClientConfig(antigravityMCPClientSpec, command, args, s.serviceText); err != nil {
+		repairErrors = append(repairErrors, fmt.Errorf("Antigravity: %w", err))
+	}
 	if err := repairExternalJSONMCPClientConfig(zCodeMCPClientSpec, command, args, s.serviceText); err != nil {
 		repairErrors = append(repairErrors, fmt.Errorf("ZCode: %w", err))
 	}

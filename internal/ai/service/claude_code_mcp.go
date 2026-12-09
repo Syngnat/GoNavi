@@ -90,6 +90,9 @@ func (s *Service) AIGetMCPClientInstallStatuses() []ai.MCPClientInstallStatus {
 			return inspectExternalJSONMCPClientInstallStatus(cursorMCPClientSpec, command, args, resolveErr, s.serviceText)
 		},
 		func() ai.MCPClientInstallStatus {
+			return inspectExternalJSONMCPClientInstallStatus(antigravityMCPClientSpec, command, args, resolveErr, s.serviceText)
+		},
+		func() ai.MCPClientInstallStatus {
 			return inspectExternalJSONMCPClientInstallStatus(zCodeMCPClientSpec, command, args, resolveErr, s.serviceText)
 		},
 		func() ai.MCPClientInstallStatus {

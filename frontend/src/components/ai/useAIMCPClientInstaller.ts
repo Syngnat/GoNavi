@@ -41,6 +41,7 @@ const MCP_CLIENT_DISPLAY_NAMES: Record<MCPClientKey, string> = {
   codex: 'Codex',
   opencode: 'OpenCode',
   cursor: 'Cursor',
+  antigravity: 'Antigravity',
   zcode: 'ZCode',
   'deepseek-harness': 'DeepSeek Harness',
   kimi: 'Kimi Code',

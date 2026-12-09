@@ -487,6 +487,10 @@ describe('main browser mock', () => {
         message: t('ai_chat.mcp_client.install.summary.missing', { label: 'Cursor' }),
       }),
       expect.objectContaining({
+        client: 'antigravity',
+        message: t('ai_chat.mcp_client.install.summary.missing', { label: 'Antigravity' }),
+      }),
+      expect.objectContaining({
         client: 'zcode',
         message: t('ai_chat.mcp_client.install.summary.missing', { label: 'ZCode' }),
       }),
@@ -518,6 +522,7 @@ describe('main browser mock', () => {
     }));
     for (const [method, label, command] of [
       ['AIInstallCursorMCP', 'Cursor', 'cursor'],
+      ['AIInstallAntigravityMCP', 'Antigravity', 'agy'],
       ['AIInstallZCodeMCP', 'ZCode', 'zcode'],
       ['AIInstallDeepSeekHarnessMCP', 'DeepSeek Harness', 'dsh'],
       ['AIInstallKimiMCP', 'Kimi Code', 'kimi'],

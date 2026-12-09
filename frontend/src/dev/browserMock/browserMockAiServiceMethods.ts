@@ -308,6 +308,7 @@ export const createBrowserMockAiServiceMethods = ({
         },
         AIInstallZCodeMCP: async () => installBrowserMockMCPClient('zcode', 'ZCode', 'C:/Users/mock/.zcode/cli/config.json'),
         AIInstallCursorMCP: async () => installBrowserMockMCPClient('cursor', 'Cursor', 'C:/Users/mock/.cursor/mcp.json'),
+        AIInstallAntigravityMCP: async () => installBrowserMockMCPClient('antigravity', 'Antigravity', 'C:/Users/mock/.gemini/config/mcp_config.json'),
         AIInstallDeepSeekHarnessMCP: async () => installBrowserMockMCPClient('deepseek-harness', 'DeepSeek Harness', 'C:/Users/mock/.dsh/cordis.patch.yml'),
         AIInstallKimiMCP: async () => installBrowserMockMCPClient('kimi', 'Kimi Code', 'C:/Users/mock/.kimi-code/mcp.json'),
         AIInstallGrokBuildMCP: async () => installBrowserMockMCPClient('grok-build', 'Grok Build', 'C:/Users/mock/.grok/config.toml'),

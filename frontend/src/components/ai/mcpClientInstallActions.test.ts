@@ -17,11 +17,14 @@ describe('mcpClientInstallActions', () => {
     const service = {
       AIInstallClaudeCodeMCP: vi.fn(async () => ({})),
       AIInstallCursorMCP: vi.fn(async () => ({})),
+      AIInstallAntigravityMCP: vi.fn(async () => ({})),
     };
 
     await installLocalMCPClient(service, 'cursor', copy, 'Cursor');
+    await installLocalMCPClient(service, 'antigravity', copy, 'Antigravity');
 
     expect(service.AIInstallCursorMCP).toHaveBeenCalledTimes(1);
+    expect(service.AIInstallAntigravityMCP).toHaveBeenCalledTimes(1);
     expect(service.AIInstallClaudeCodeMCP).not.toHaveBeenCalled();
   });
 

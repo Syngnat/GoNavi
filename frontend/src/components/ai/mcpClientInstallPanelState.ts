@@ -122,6 +122,9 @@ export const resolveMCPClientCommandName = (status: AIMCPClientInstallStatus | u
   if (status?.client === 'cursor') {
     return 'cursor';
   }
+  if (status?.client === 'antigravity') {
+    return 'agy';
+  }
   if (status?.client === 'zcode') {
     return 'zcode';
   }

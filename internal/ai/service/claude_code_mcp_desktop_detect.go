@@ -23,6 +23,7 @@ var localMCPClientDesktopAppNames = map[string]string{
 	"claude":   "Claude",
 	"codex":    "Codex",
 	"cursor":   "Cursor",
+	"agy":      "Antigravity",
 	"kimi":     "Kimi",
 	"zcode":    "ZCode",
 	"grok":     "Grok",
