@@ -30,6 +30,66 @@ const (
 	metadataCacheKindColumnPrefix = "cols:"
 )
 
+// metadataConnectError 区分「元数据通道建连失败」与「目录查询失败」，
+// 让 getMetadataDatabase 下沉到 metadataCacheFetch 未命中闭包后，调用方（含 singleflight 跟随者）
+// 仍能保留既有的建连错误日志与返回语义。
+type metadataConnectError struct {
+	err error
+}
+
+// Error 返回底层建连错误的消息。
+func (e *metadataConnectError) Error() string {
+	if e == nil || e.err == nil {
+		return ""
+	}
+	return e.err.Error()
+}
+
+// Unwrap 保留底层建连错误，供调用方按类型判断。
+func (e *metadataConnectError) Unwrap() error {
+	if e == nil {
+		return nil
+	}
+	return e.err
+}
+
+// prepareMetadataCacheConfig 在查 metadataCache 前解析并校验保存连接、凭据及驱动可用性，
+// 防止已删除连接、凭据变更或停用/维护中的驱动误命中旧缓存。
+// 返回的 effectiveConfig 带有 ResolvedSavedSnapshot 标记，既作为缓存键输入，
+// 也可在未命中时直接传给 getMetadataDatabase 避免二次读盘解析凭据。
+func (a *App) prepareMetadataCacheConfig(runConfig connection.ConnectionConfig) (connection.ConnectionConfig, error) {
+	if err := a.metadataSessionContextErr(); err != nil {
+		return runConfig, err
+	}
+	if isPluginDataSourceType(runConfig.Type) {
+		return runConfig, nil
+	}
+	effectiveConfig, err := a.resolveMetadataConnectionConfig(runConfig)
+	if ctxErr := a.metadataSessionContextErr(); ctxErr != nil {
+		return runConfig, ctxErr
+	}
+	if err != nil {
+		return runConfig, err
+	}
+	if isPluginDataSourceType(effectiveConfig.Type) {
+		return effectiveConfig.WithResolvedSavedSnapshot(), nil
+	}
+	if err := a.checkDatabaseConnectionState(effectiveConfig); err != nil {
+		return effectiveConfig, err
+	}
+	if err := a.checkBuiltinDriverSupport(effectiveConfig, metadataLaneSuffixForConfig(effectiveConfig)); err != nil {
+		return effectiveConfig, err
+	}
+	return effectiveConfig.WithResolvedSavedSnapshot(), nil
+}
+
+func (a *App) resolveMetadataConnectionConfig(config connection.ConnectionConfig) (connection.ConnectionConfig, error) {
+	if a != nil && a.metadataSession != nil && a.metadataSession.ctx != nil {
+		return a.resolveEffectiveConnectionConfigContext(a.metadataSession.ctx, config)
+	}
+	return a.resolveEffectiveConnectionConfig(config)
+}
+
 type metadataCacheEntry struct {
 	value     interface{}
 	fetchedAt time.Time
@@ -52,13 +112,19 @@ type metadataCacheEntry struct {
 type metadataCacheStore struct {
 	mu      sync.RWMutex
 	entries map[string]metadataCacheEntry
+	// 按连接的释放匹配键记录释放代数：只阻止该连接在释放前发起的查询回填或被新请求合并，
+	// 不影响其他连接正在进行的元数据查询写入缓存。
+	releaseRevisions map[string]uint64
 	// sf 合并同 key 的并发拉取。合并组与缓存绑在同一个 store 上，但 flight key 会带上
 	// 调用方的会话标识（见 metadataFlightScope），所以跨会话的请求不会互相合并。
 	sf singleflight.Group
 }
 
 func newMetadataCacheStore() *metadataCacheStore {
-	return &metadataCacheStore{entries: make(map[string]metadataCacheEntry)}
+	return &metadataCacheStore{
+		entries:          make(map[string]metadataCacheEntry),
+		releaseRevisions: make(map[string]uint64),
+	}
 }
 
 // metadataFlightScope 返回调用方的合并作用域。
@@ -93,17 +159,26 @@ func metadataColumnCacheKind(schemaName, tableName string) string {
 	return metadataCacheKindColumnPrefix + schemaName + "\x00" + tableName
 }
 
-// buildMetadataCacheKey 以「连接缓存键 + 库名 + 元数据种类」组成键。
-// getCacheKey 已含库名（网络库）或文件来源（文件库），天然 per-connection-per-db 隔离。
-//
-// 有意不带元数据通道后缀：缓存键归属于连接配置，元数据通道与查询通道是同一个配置的
-// 两条物理连接，共用一份结构缓存才不会出现「同一张表两条通道各存一份、失效漏清一条」。
+// buildMetadataCacheKey 共享查询与元数据通道的结构缓存。完整配置隔离缓存值，
+// 释放匹配键允许在没有物理连接时也按连接释放所有库的条目。
 func (a *App) buildMetadataCacheKey(config connection.ConnectionConfig, dbName, kind string) string {
-	key := getCacheKey(config) + "\x00" + dbName + "\x00" + kind
+	key := metadataCacheDatabasePrefix(config, dbName) + kind
 	if isPluginDataSourceType(config.Type) {
 		return pluginMetadataUncachedPrefix + key
 	}
 	return key
+}
+
+func metadataCacheDatabasePrefix(config connection.ConnectionConfig, dbName string) string {
+	return getConnectionReleaseMatchKey(config) + "\x00" + getCacheKey(config) + "\x00" + dbName + "\x00"
+}
+
+func metadataCacheReleaseMatchKey(key string) string {
+	matchKey, _, ok := strings.Cut(key, "\x00")
+	if !ok {
+		return ""
+	}
+	return matchKey
 }
 
 // buildScopedMetadataCacheKey 隔离不同模式范围，并保留按连接和库失效全部目录缓存的前缀。
@@ -166,16 +241,27 @@ func (a *App) metadataCacheGet(key string) (interface{}, bool) {
 	return entry.value, true
 }
 
-func (a *App) metadataCacheSet(key string, value interface{}) {
-	if isPluginMetadataUncachedKey(key) {
-		return
+func (store *metadataCacheStore) currentReleaseRevision(releaseMatchKey string) uint64 {
+	if releaseMatchKey == "" {
+		return 0
 	}
-	store := a.metadataStore()
-	if store == nil {
+	store.mu.RLock()
+	defer store.mu.RUnlock()
+	return store.releaseRevisions[releaseMatchKey]
+}
+
+func (store *metadataCacheStore) setIfCurrent(key, releaseMatchKey string, value interface{}, releaseRevision uint64) {
+	if isPluginMetadataUncachedKey(key) {
 		return
 	}
 	store.mu.Lock()
 	defer store.mu.Unlock()
+	if releaseMatchKey != "" && store.releaseRevisions[releaseMatchKey] != releaseRevision {
+		return
+	}
+	if store.entries == nil {
+		store.entries = make(map[string]metadataCacheEntry)
+	}
 	store.entries[key] = metadataCacheEntry{value: value, fetchedAt: time.Now()}
 }
 
@@ -200,20 +286,25 @@ func (a *App) metadataCacheDelete(key string) {
 //   - fetchFn 返回 error 时，value 仍会透传给调用方但不落缓存：Pulsar 这类驱动会
 //     「部分成功」（表列表与错误同时返回），调用方需要它渲染降级提示。
 func (a *App) metadataCacheFetch(key string, fetchFn func() (interface{}, error)) (interface{}, error) {
+	if err := a.metadataSessionContextErr(); err != nil {
+		return nil, err
+	}
 	if isPluginMetadataUncachedKey(key) {
 		return fetchFn()
 	}
 	if value, ok := a.metadataCacheGet(key); ok {
-		return value, nil
+		return value, a.metadataSessionContextErr()
 	}
 	store := a.metadataStore()
 	if store == nil {
 		return fetchFn()
 	}
+	releaseMatchKey := metadataCacheReleaseMatchKey(key)
+	releaseRevision := store.currentReleaseRevision(releaseMatchKey)
 
 	fetch := func() (interface{}, error) {
 		if value, ok := a.metadataCacheGet(key); ok {
-			return value, nil
+			return value, a.metadataSessionContextErr()
 		}
 		value, err := fetchFn()
 		if err != nil {
@@ -222,11 +313,12 @@ func (a *App) metadataCacheFetch(key string, fetchFn func() (interface{}, error)
 		if a.metadataSessionContextErr() != nil {
 			return value, nil
 		}
-		a.metadataCacheSet(key, value)
+		store.setIfCurrent(key, releaseMatchKey, value, releaseRevision)
 		return value, nil
 	}
 
-	value, err, _ := store.sf.Do(a.metadataFlightScope()+"\x00"+key, fetch)
+	flightKey := a.metadataFlightScope() + "\x00" + strconv.FormatUint(releaseRevision, 10) + "\x00" + key
+	value, err, _ := store.sf.Do(flightKey, fetch)
 	return value, err
 }
 
@@ -246,12 +338,25 @@ func (a *App) invalidateMetadata(config connection.ConnectionConfig, dbName stri
 		return
 	}
 	runConfig := normalizeMetadataRunConfig(config, dbName)
-	prefix := getCacheKey(runConfig) + "\x00" + dbName + "\x00"
+	prefixes := []string{metadataCacheDatabasePrefix(runConfig, dbName)}
+	if effectiveConfig, err := a.resolveEffectiveConnectionConfig(runConfig); err == nil {
+		effectivePrefix := metadataCacheDatabasePrefix(effectiveConfig, dbName)
+		if effectivePrefix != prefixes[0] {
+			prefixes = append(prefixes, effectivePrefix)
+		}
+		normalizedEffective := normalizeMetadataRunConfig(effectiveConfig, dbName)
+		normalizedPrefix := metadataCacheDatabasePrefix(normalizedEffective, dbName)
+		if normalizedPrefix != prefixes[0] && normalizedPrefix != effectivePrefix {
+			prefixes = append(prefixes, normalizedPrefix)
+		}
+	}
 	store.mu.Lock()
-	dropMetadataEntriesByPrefix(store, prefix)
+	for _, prefix := range prefixes {
+		dropMetadataEntriesByPrefix(store, prefix)
+	}
 	store.mu.Unlock()
 	// 先放锁再写日志：日志要走文件 I/O，不该占着缓存写锁。
-	logger.Infof("已失效元数据缓存：库=%s 前缀=%s", strings.TrimSpace(dbName), shortenCacheKey(prefix))
+	logger.Infof("已失效元数据缓存：库=%s 前缀=%s", strings.TrimSpace(dbName), shortenCacheKey(prefixes[0]))
 }
 
 // invalidateMetadataAfterDDL 在结构变更成功后失效该连接该库的元数据缓存。
@@ -298,36 +403,20 @@ func statementsAffectMetadata(statements []string) bool {
 	return false
 }
 
-// dropMetadataCacheForConfig 清除某连接（所有库）的缓存元数据，供连接被释放/失效时
-// 级联清理：重连后同一 config 会重新建连，结构缓存不清就会让新连接继续返回旧连接
-// 读到的表结构。
-func (a *App) dropMetadataCacheForConfig(cacheKey string) {
-	if strings.TrimSpace(cacheKey) == "" {
-		return
-	}
-	store := a.peekMetadataStore()
-	if store == nil {
-		return
-	}
-	store.mu.Lock()
-	defer store.mu.Unlock()
-	dropMetadataEntriesByPrefix(store, cacheKey+"\x00")
-}
-
-// dropMetadataCacheForConfigLocked 供「调用方已持有 a.mu」的路径使用（连接释放/关闭
-// 与 dbCache 的清理处在同一临界区时不能再去抢 a.mu，sync.Mutex 不可重入）：此时读
-// a.metadataCache 字段本身已受 a.mu 保护，只需再取 store.mu。
-func (a *App) dropMetadataCacheForConfigLocked(cacheKey string) {
-	if a == nil || strings.TrimSpace(cacheKey) == "" {
-		return
-	}
+// releaseMetadataCacheLocked 与物理连接释放共用 a.mu。会话与宿主共享元数据存储，
+// 因此释放匹配的条目即使没有对应的宿主物理连接也要失效。
+func (a *App) releaseMetadataCacheLocked(releaseMatchKey string) {
 	store := a.metadataCache
-	if store == nil {
+	if store == nil || strings.TrimSpace(releaseMatchKey) == "" {
 		return
 	}
 	store.mu.Lock()
 	defer store.mu.Unlock()
-	dropMetadataEntriesByPrefix(store, cacheKey+"\x00")
+	if store.releaseRevisions == nil {
+		store.releaseRevisions = make(map[string]uint64)
+	}
+	store.releaseRevisions[releaseMatchKey]++
+	dropMetadataEntriesByPrefix(store, releaseMatchKey+"\x00")
 }
 
 // dropMetadataEntriesByPrefix 必须在调用方已持有 store.mu 时调用。

@@ -10,20 +10,25 @@ import (
 func TestPluginDataSourceMetadataCacheBypassesReadWriteAndCoalescing(t *testing.T) {
 	a := &App{}
 	config := connection.ConnectionConfig{Type: "plugin:test.reader:fixture:sqlite"}
+	store := a.metadataStore()
 	for _, kind := range []string{metadataCacheKindTables, metadataCacheKindAllColumns, metadataColumnCacheKind("fixture", "people")} {
 		key := a.buildMetadataCacheKey(config, "fixture", kind)
 		if !isPluginMetadataUncachedKey(key) {
 			t.Fatal("plugin cache key lost its bypass marker")
 		}
-		a.metadataCacheSet(key, "must-not-persist")
-		if _, hit := a.metadataCacheGet(key); hit {
-			t.Fatal("plugin metadata write persisted")
+		// 覆盖生产写入路径 setIfCurrent：插件 key 必须被直接拒写，不进入 store.entries。
+		store.setIfCurrent(key, metadataCacheReleaseMatchKey(key), "stale", 0)
+		store.mu.RLock()
+		_, written := store.entries[key]
+		store.mu.RUnlock()
+		if written {
+			t.Fatal("plugin metadata bypassed write guard in setIfCurrent")
 		}
-		// Even an old/injected entry must not be read through the common fetch path.
-		store := a.metadataStore()
-		store.mu.Lock()
-		store.entries[key] = metadataCacheEntry{value: "stale", fetchedAt: time.Now()}
-		store.mu.Unlock()
+		// 即使通过测试辅助直接注入条目，读取路径仍必须跳过插件 key。
+		a.metadataCacheSet(key, "stale")
+		if _, hit := a.metadataCacheGet(key); hit {
+			t.Fatal("plugin metadata read an injected entry")
+		}
 		calls := 0
 		for i := 0; i < 2; i++ {
 			value, err := a.metadataCacheFetch(key, func() (any, error) { calls++; return "fresh", nil })

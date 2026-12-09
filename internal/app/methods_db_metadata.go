@@ -86,72 +86,33 @@ func (a *App) DBGetDatabases(config connection.ConnectionConfig) connection.Quer
 	return connection.QueryResult{Success: true, Data: resData}
 }
 
+// DBGetTables 返回指定库的表清单及可用统计信息。Redis 连接返回键清单。
 func (a *App) DBGetTables(config connection.ConnectionConfig, dbName string) connection.QueryResult {
 	scope := config.MetadataScope
 	config.MetadataScope = nil
 	runConfig := normalizeMetadataRunConfig(config, dbName)
 	if strings.EqualFold(strings.TrimSpace(runConfig.Type), "redis") {
-		runConfig.Type = "redis"
-		client, err := a.getRedisClient(runConfig)
-		if err != nil {
-			logger.Error(err, "DBGetTables 获取 Redis 连接失败：%s", formatConnSummary(runConfig))
-			return connection.QueryResult{Success: false, Message: err.Error()}
-		}
-		cursor := uint64(0)
-		tables := make([]string, 0, 128)
-		seen := make(map[string]struct{}, 128)
-		seenCursors := map[uint64]struct{}{cursor: {}}
-		for {
-			result, err := client.ScanKeys("*", cursor, 1000)
-			if err != nil {
-				logger.Error(err, "DBGetTables 扫描 Redis Key 失败：%s", formatConnSummary(runConfig))
-				return connection.QueryResult{Success: false, Message: err.Error()}
-			}
-			for _, item := range result.Keys {
-				key := strings.TrimSpace(item.Key)
-				if key == "" {
-					continue
-				}
-				if _, ok := seen[key]; ok {
-					continue
-				}
-				seen[key] = struct{}{}
-				tables = append(tables, key)
-			}
-			rawCursor := strings.TrimSpace(result.Cursor)
-			if rawCursor == "0" {
-				break
-			}
-			next, err := strconv.ParseUint(rawCursor, 10, 64)
-			if err != nil {
-				return buildRedisTablesPartialResult(tables, fmt.Sprintf("invalid cursor %q: %v", rawCursor, err))
-			}
-			if _, exists := seenCursors[next]; exists {
-				return buildRedisTablesPartialResult(tables, fmt.Sprintf("cursor loop detected (cursor=%d next=%d)", cursor, next))
-			}
-			seenCursors[next] = struct{}{}
-			cursor = next
-		}
-		resData := make([]map[string]string, 0, len(tables))
-		for _, name := range tables {
-			resData = append(resData, map[string]string{"Table": name})
-		}
-		return connection.QueryResult{Success: true, Data: resData, ScannedCount: len(tables)}
+		return a.redisTableList(runConfig)
 	}
 
-	// 元数据通道：与用户查询分属两条物理连接，避免逐表补全占满查询连接池。
-	dbInst, err := a.getMetadataDatabase(runConfig)
+	// 表清单缓存：先解析并校验有效连接配置，再查缓存；未命中时才取元数据通道连接，
+	// 避免 DBGetTablesWithCancel / Web RPC / MCP 在缓存命中时仍新建并立即关闭一条物理连接。
+	// 只缓存 GetTables 本身，行数与存储大小仍在下面按需查。fetch 闭包返回副本，避免驱动复用切片时
+	// 改写到缓存里的同一块内存。
+	effectiveConfig, err := a.prepareMetadataCacheConfig(runConfig)
 	if err != nil {
 		logger.Error(err, "DBGetTables 获取连接失败：%s", formatConnSummary(runConfig))
 		return connection.QueryResult{Success: false, Message: err.Error()}
 	}
-
-	// 表清单缓存：只缓存 GetTables 本身，行数与存储大小仍在下面实时查（它们随写入
-	// 变化，缓存会让侧栏数字长期不更新）。fetch 闭包返回副本，避免驱动复用切片时
-	// 改写到缓存里的同一块内存。
-	tablesMetaKey := a.buildScopedMetadataCacheKey(runConfig, dbName, metadataCacheKindTables, scope)
+	tablesMetaKey := a.buildScopedMetadataCacheKey(effectiveConfig, dbName, metadataCacheKindTables, scope)
+	var dbInst db.Database
 	rawTables, err := a.metadataCacheFetch(tablesMetaKey, func() (interface{}, error) {
-		fetched, fetchErr := db.DiscoverTables(db.MetadataContext(dbInst), dbInst, runConfig, dbName, scope)
+		inst, connErr := a.getMetadataDatabase(effectiveConfig)
+		if connErr != nil {
+			return nil, &metadataConnectError{err: connErr}
+		}
+		dbInst = inst
+		fetched, fetchErr := db.DiscoverTables(db.MetadataContext(inst), inst, effectiveConfig, dbName, scope)
 		if fetchErr != nil {
 			// 错误与表列表可能同时返回（Pulsar 主题发现不完整）：原样透传，
 			// tableMetadataErrorResult 需要用它渲染降级提示。
@@ -159,27 +120,85 @@ func (a *App) DBGetTables(config connection.ConnectionConfig, dbName string) con
 		}
 		return append([]string(nil), fetched...), nil
 	})
+	var connErr *metadataConnectError
+	if errors.As(err, &connErr) {
+		logger.Error(connErr.err, "DBGetTables 获取连接失败：场景=读取表清单 | 操作=获取元数据通道连接 | 结果=失败 | "+
+			"失败阶段=获取元数据连接 | 初步判断=缓存未命中后无法建立或复用源库元数据连接 | "+
+			"建议=检查连接配置、驱动可用性与目标库连通性 | %s", formatConnSummary(runConfig))
+		return connection.QueryResult{Success: false, Message: connErr.Error()}
+	}
 	var tables []string
 	if rawTables != nil {
 		tables, _ = rawTables.([]string)
 	}
 	if err != nil && shouldRefreshCachedConnection(err) {
-		if a.invalidateMetadataDatabase(runConfig, err) {
+		if a.invalidateMetadataDatabase(effectiveConfig, err) {
 			a.metadataCacheDelete(tablesMetaKey)
-			retryInst, retryErr := a.getMetadataDatabaseForcePing(runConfig)
+			retryInst, retryErr := a.getMetadataDatabaseForcePing(effectiveConfig)
 			if retryErr != nil {
 				logger.Error(retryErr, "DBGetTables 重建连接失败：%s", formatConnSummary(runConfig))
 				return connection.QueryResult{Success: false, Message: retryErr.Error()}
 			}
 			dbInst = retryInst
-			tables, err = db.DiscoverTables(db.MetadataContext(retryInst), retryInst, runConfig, dbName, scope)
+			tables, err = db.DiscoverTables(db.MetadataContext(retryInst), retryInst, effectiveConfig, dbName, scope)
 		}
 	}
 	if err != nil {
-		return a.tableMetadataErrorResult(runConfig, tables, err)
+		return a.tableMetadataErrorResult(effectiveConfig, tables, err)
 	}
-	tables = dedupeMetadataTableNames(tables)
+	return a.tableListWithStats(dbInst, runConfig, effectiveConfig, dbName, dedupeMetadataTableNames(tables))
+}
 
+func (a *App) redisTableList(runConfig connection.ConnectionConfig) connection.QueryResult {
+	runConfig.Type = "redis"
+	client, err := a.getRedisClient(runConfig)
+	if err != nil {
+		logger.Error(err, "DBGetTables 获取 Redis 连接失败：%s", formatConnSummary(runConfig))
+		return connection.QueryResult{Success: false, Message: err.Error()}
+	}
+	cursor := uint64(0)
+	tables := make([]string, 0, 128)
+	seen := make(map[string]struct{}, 128)
+	seenCursors := map[uint64]struct{}{cursor: {}}
+	for {
+		result, err := client.ScanKeys("*", cursor, 1000)
+		if err != nil {
+			logger.Error(err, "DBGetTables 扫描 Redis Key 失败：%s", formatConnSummary(runConfig))
+			return connection.QueryResult{Success: false, Message: err.Error()}
+		}
+		for _, item := range result.Keys {
+			key := strings.TrimSpace(item.Key)
+			if key == "" {
+				continue
+			}
+			if _, ok := seen[key]; ok {
+				continue
+			}
+			seen[key] = struct{}{}
+			tables = append(tables, key)
+		}
+		rawCursor := strings.TrimSpace(result.Cursor)
+		if rawCursor == "0" {
+			break
+		}
+		next, err := strconv.ParseUint(rawCursor, 10, 64)
+		if err != nil {
+			return buildRedisTablesPartialResult(tables, fmt.Sprintf("invalid cursor %q: %v", rawCursor, err))
+		}
+		if _, exists := seenCursors[next]; exists {
+			return buildRedisTablesPartialResult(tables, fmt.Sprintf("cursor loop detected (cursor=%d next=%d)", cursor, next))
+		}
+		seenCursors[next] = struct{}{}
+		cursor = next
+	}
+	resData := make([]map[string]string, 0, len(tables))
+	for _, name := range tables {
+		resData = append(resData, map[string]string{"Table": name})
+	}
+	return connection.QueryResult{Success: true, Data: resData, ScannedCount: len(tables)}
+}
+
+func (a *App) tableListWithStats(dbInst db.Database, runConfig, effectiveConfig connection.ConnectionConfig, dbName string, tables []string) connection.QueryResult {
 	if isSQLiteConnection(runConfig) {
 		cachedStats, cacheErr := a.readSQLiteTableStats(runConfig, dbName)
 		if cacheErr != nil {
@@ -195,6 +214,19 @@ func (a *App) DBGetTables(config connection.ConnectionConfig, dbName string) con
 			resData = append(resData, item)
 		}
 		return connection.QueryResult{Success: true, Data: resData}
+	}
+
+	// 仅传保存连接 ID 调用 DBGetTables 时 runConfig.Type 为空，未走上方 SQLite 统计缓存分支；
+	// 命中表清单缓存后若底层解析为 SQLite，仍需取连接实时读取行数/存储统计；建连失败时与基线一致直接报错。
+	if dbInst == nil && isSQLiteConnection(effectiveConfig) {
+		inst, statsConnErr := a.getMetadataDatabase(effectiveConfig)
+		if statsConnErr != nil {
+			logger.Error(statsConnErr, "DBGetTables 获取连接失败：场景=补齐SQLite表统计 | 操作=获取元数据通道连接 | 结果=失败 | "+
+				"失败阶段=获取元数据连接 | 初步判断=命中表清单缓存后无法打开SQLite连接以读取实时行数与存储统计 | "+
+				"建议=检查SQLite文件路径、访问权限与驱动状态 | %s", formatConnSummary(effectiveConfig))
+			return connection.QueryResult{Success: false, Message: statsConnErr.Error()}
+		}
+		dbInst = inst
 	}
 
 	tableRowCounts := map[string]int64{}
