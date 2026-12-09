@@ -44,6 +44,14 @@ func shouldRetryMySQLCompatibilityPlan(err error) bool {
 		"unexpected eof",
 		"connection reset by peer",
 		"broken pipe",
+		"ssh: rejected",
+		"ssh execution-channel",
+		"ssh exec",
+		"ssh: exec",
+		"ssh: handshake",
+		"ssh handshake",
+		"ssh dial",
+		"host key",
 	}
 	for _, hint := range noRetryHints {
 		if strings.Contains(text, hint) {

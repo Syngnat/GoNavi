@@ -178,9 +178,11 @@ type sshExecConn struct {
 	stderr     *sshExecStderr
 	remoteAddr net.Addr
 
-	closeOnce sync.Once
-	closeErr  error
-	done      chan struct{}
+	closeWriteOnce sync.Once
+	closeWriteErr  error
+	closeOnce      sync.Once
+	closeErr       error
+	done           chan struct{}
 
 	waitMu  sync.Mutex
 	waitErr error
@@ -209,17 +211,29 @@ func (c *sshExecConn) Write(payload []byte) (int, error) {
 	return n, nil
 }
 
+func (c *sshExecConn) CloseWrite() error {
+	if c == nil {
+		return nil
+	}
+	c.closeWriteOnce.Do(func() {
+		c.closeWriteErr = c.stdin.Close()
+	})
+	return c.closeWriteErr
+}
+
 func (c *sshExecConn) Close() error {
 	if c == nil {
 		return nil
 	}
 	c.closeOnce.Do(func() {
-		_ = c.stdin.Close()
+		_ = c.CloseWrite()
 		c.closeErr = c.session.Close()
 	})
+	timer := time.NewTimer(time.Second)
+	defer timer.Stop()
 	select {
 	case <-c.done:
-	case <-time.After(time.Second):
+	case <-timer.C:
 	}
 	return c.closeErr
 }

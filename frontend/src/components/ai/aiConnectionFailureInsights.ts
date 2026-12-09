@@ -304,7 +304,7 @@ const inferConnectionFailureCategory = (
 
   if (
     hasLocalizedSSHFailurePrefix
-    || /ssh\s+(dial|handshake|tunnel)/i.test(text)
+    || /ssh:?\s+(dial|handshake|tunnel|rejected|execution-channel|exec)/i.test(text)
     || /ssh.*(认证失败|连接失败|超时)/i.test(text)
   ) {
     return 'ssh';

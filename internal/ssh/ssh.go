@@ -841,20 +841,7 @@ func sshClientFlightKey(key sshClientCacheKey) string {
 // DialThroughSSH creates a connection through SSH tunnel
 // This is a generic dialer that can be used by any database driver
 func DialThroughSSH(config connection.SSHConfig, network, address string) (net.Conn, error) {
-	client, err := GetOrCreateSSHClient(config)
-	if err != nil {
-		return nil, fmt.Errorf("failed to establish SSH connection: %w", err)
-	}
-
-	conn, err := client.Dial(network, address)
-	if err != nil {
-		retireIfChannelRejected(client, err)
-		return nil, fmt.Errorf("failed to connect to %s through SSH tunnel: %w", address, err)
-	}
-
-	logger.Infof("已通过 SSH 隧道连接到：%s", address)
-	config.ReportProgress("tunnel_ready", "success")
-	return conn, nil
+	return DialContextThroughSSH(context.Background(), config, network, address)
 }
 
 // CloseAllSSHClients closes all cached SSH clients

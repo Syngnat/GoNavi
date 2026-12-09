@@ -63,11 +63,23 @@ func rewritePluginTunnelConfig(config connection.ConnectionConfig, localAddr str
 	return rewritten, nil
 }
 
+func pluginTunnelLeaseKey(config connection.ConnectionConfig) string {
+	return fmt.Sprintf(
+		"%s:%d|%s|%t|%s:%d",
+		config.SSH.Host,
+		config.SSH.Port,
+		config.SSH.User,
+		config.SSH.ExecFallback,
+		config.Host,
+		config.Port,
+	)
+}
+
 // acquirePluginTunnel keeps one forwarder lease per saved connection. Leases are
 // refcounted by internal/ssh, so reusing the endpoint for later sessions costs
 // nothing while the SSH session stays warm.
 func acquirePluginTunnel(config connection.ConnectionConfig) (*ssh.LocalForwarder, error) {
-	key := fmt.Sprintf("%s:%d|%s|%s:%d", config.SSH.Host, config.SSH.Port, config.SSH.User, config.Host, config.Port)
+	key := pluginTunnelLeaseKey(config)
 	pluginTunnelMu.Lock()
 	if lease, ok := pluginTunnelLeases[config.ID]; ok && lease.key == key && !lease.forwarder.IsClosed() {
 		pluginTunnelMu.Unlock()

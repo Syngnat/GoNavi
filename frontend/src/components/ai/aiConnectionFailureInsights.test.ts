@@ -306,4 +306,29 @@ describe('buildRecentConnectionFailureSnapshot', () => {
     expect(snapshot.nextActions).toContain('CHECK CURRENT 127.0.0.1:48749');
     expect(snapshot.message).toBe('FOUND 1 PARAM LABEL');
   });
+
+  it.each([
+    [
+      'ssh forwarding rejected',
+      '2026/12/07 21:48:50.716931 [ERROR] DBGetDatabases 获取连接失败：类型=mysql 地址=10.0.0.8:3306 数据库=(default) 用户=root SSH=jump.internal:32222 用户=dbx；错误链：连接建立后验证失败：10.0.0.8:3306 [默认方案（multiStatements=true）] 验证失败: ssh: rejected: administratively prohibited ("open failed"); enable SSH execution-channel fallback (nc) if the server permits command execution',
+    ],
+    [
+      'ssh exec tunnel closed without nc',
+      '2026/12/07 21:49:10.000000 [ERROR] DBGetDatabases 获取连接失败：类型=mysql 地址=10.0.0.8:3306 数据库=(default) 用户=root SSH=jump.internal:32222 用户=dbx；错误链：连接建立后验证失败：10.0.0.8:3306 [默认方案（multiStatements=true）] 验证失败: SSH exec tunnel closed: EOF: GoNavi SSH exec fallback: nc, ncat, or busybox nc is required',
+    ],
+  ])('classifies MySQL-wrapped %s as ssh instead of parameter_compatibility', (_label, line) => {
+    const snapshot = buildRecentConnectionFailureSnapshot({
+      readResult: {
+        success: true,
+        data: {
+          lines: [line],
+        },
+      },
+    });
+
+    expect(snapshot.failureEventCount).toBe(1);
+    expect(snapshot.primaryCategory).toBe('ssh');
+    expect(snapshot.sshFailureCount).toBe(1);
+    expect(snapshot.latestFailure?.category).toBe('ssh');
+  });
 });

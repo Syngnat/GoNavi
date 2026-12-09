@@ -187,6 +187,7 @@ const sanitizeConnectionConfig = (value: unknown): ConnectionConfig => {
       typeof sshRaw.keyPassphrase === "string" ? sshRaw.keyPassphrase : "",
     knownHostsPath: toTrimmedString(sshRaw.knownHostsPath),
     hostKeyFingerprint: toTrimmedString(sshRaw.hostKeyFingerprint),
+    execFallback: sshRaw.execFallback === true,
   };
   const proxyRaw =
     raw.proxy && typeof raw.proxy === "object"
