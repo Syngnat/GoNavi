@@ -16,6 +16,12 @@ func mysqlBatchSchemaLiteral(dbName string) (string, error) {
 	return strings.ReplaceAll(schema, "'", "''"), nil
 }
 
+var (
+	_ DatabaseForeignKeyProvider = (*MySQLDB)(nil)
+	_ TableColumnsBatcher        = (*MySQLDB)(nil)
+	_ TableIndexesBatcher        = (*MySQLDB)(nil)
+)
+
 // GetColumnsBatch 一次取回整库的列定义。
 //
 // 动机：整库结构对比在千表规模上是每表一次 SHOW FULL COLUMNS，往返数千次；
@@ -23,6 +29,29 @@ func mysqlBatchSchemaLiteral(dbName string) (string, error) {
 // 返回的 map 只包含真正存在的表——调用方用「不在 map 里」判断目标表缺失，
 // 因此不会为缺表再补一次存在性查询。
 func (m *MySQLDB) GetColumnsBatch(dbName string, tableNames []string) (map[string][]connection.ColumnDefinition, error) {
+	return queryMySQLFamilyColumnsBatch(m.Query, dbName, tableNames)
+}
+
+// GetIndexesBatch 一次取回整库的索引定义（索引列按 SEQ_IN_INDEX 顺序）。
+//
+// 与列定义同理：结构对比要为每张表判断索引缺失，逐表 SHOW INDEX 是第二大类
+// 往返；information_schema.STATISTICS 一条查询覆盖整库。
+func (m *MySQLDB) GetIndexesBatch(dbName string, tableNames []string) (map[string][]connection.IndexDefinition, error) {
+	return queryMySQLFamilyIndexesBatch(m.Query, dbName, tableNames)
+}
+
+// GetDatabaseForeignKeys 一次取回整库全部外键约束，避免整库 ER 图逐表查外键。
+func (m *MySQLDB) GetDatabaseForeignKeys(dbName string) (map[string][]connection.ForeignKeyDefinition, error) {
+	return queryMySQLFamilyDatabaseForeignKeys(m.Query, dbName)
+}
+
+type mysqlFamilyQueryFunc func(query string) ([]map[string]interface{}, []string, error)
+
+func queryMySQLFamilyColumnsBatch(
+	queryFn mysqlFamilyQueryFunc,
+	dbName string,
+	tableNames []string,
+) (map[string][]connection.ColumnDefinition, error) {
 	schema, err := mysqlBatchSchemaLiteral(dbName)
 	if err != nil {
 		return nil, err
@@ -31,7 +60,7 @@ func (m *MySQLDB) GetColumnsBatch(dbName string, tableNames []string) (map[strin
 		FROM information_schema.COLUMNS
 		WHERE TABLE_SCHEMA = '%s'
 		ORDER BY TABLE_NAME, ORDINAL_POSITION`, schema)
-	rows, _, queryErr := m.Query(query)
+	rows, _, queryErr := queryFn(query)
 	if queryErr != nil {
 		return nil, queryErr
 	}
@@ -52,11 +81,11 @@ func (m *MySQLDB) GetColumnsBatch(dbName string, tableNames []string) (map[strin
 	return result, nil
 }
 
-// GetIndexesBatch 一次取回整库的索引定义（索引列按 SEQ_IN_INDEX 顺序）。
-//
-// 与列定义同理：结构对比要为每张表判断索引缺失，逐表 SHOW INDEX 是第二大类
-// 往返；information_schema.STATISTICS 一条查询覆盖整库。
-func (m *MySQLDB) GetIndexesBatch(dbName string, tableNames []string) (map[string][]connection.IndexDefinition, error) {
+func queryMySQLFamilyIndexesBatch(
+	queryFn mysqlFamilyQueryFunc,
+	dbName string,
+	tableNames []string,
+) (map[string][]connection.IndexDefinition, error) {
 	schema, err := mysqlBatchSchemaLiteral(dbName)
 	if err != nil {
 		return nil, err
@@ -65,7 +94,7 @@ func (m *MySQLDB) GetIndexesBatch(dbName string, tableNames []string) (map[strin
 		FROM information_schema.STATISTICS
 		WHERE TABLE_SCHEMA = '%s'
 		ORDER BY TABLE_NAME, INDEX_NAME, SEQ_IN_INDEX`, schema)
-	rows, _, queryErr := m.Query(query)
+	rows, _, queryErr := queryFn(query)
 	if queryErr != nil {
 		return nil, queryErr
 	}
@@ -87,6 +116,47 @@ func (m *MySQLDB) GetIndexesBatch(dbName string, tableNames []string) (map[strin
 			SeqInIndex: mysqlBatchInt(row, "SEQ_IN_INDEX"),
 			IndexType:  mysqlBatchText(row, "INDEX_TYPE"),
 			SubPart:    mysqlBatchInt(row, "SUB_PART"),
+		})
+	}
+	return result, nil
+}
+
+func queryMySQLFamilyDatabaseForeignKeys(
+	queryFn mysqlFamilyQueryFunc,
+	dbName string,
+) (map[string][]connection.ForeignKeyDefinition, error) {
+	schema, err := mysqlBatchSchemaLiteral(dbName)
+	if err != nil {
+		return nil, err
+	}
+	query := fmt.Sprintf(`SELECT TABLE_NAME, CONSTRAINT_NAME, COLUMN_NAME, REFERENCED_TABLE_SCHEMA, REFERENCED_TABLE_NAME, REFERENCED_COLUMN_NAME
+		FROM information_schema.KEY_COLUMN_USAGE
+		WHERE TABLE_SCHEMA = '%s'
+		  AND REFERENCED_TABLE_NAME IS NOT NULL
+		ORDER BY TABLE_NAME, CONSTRAINT_NAME, ORDINAL_POSITION`, schema)
+	rows, _, queryErr := queryFn(query)
+	if queryErr != nil {
+		return nil, queryErr
+	}
+	result := make(map[string][]connection.ForeignKeyDefinition)
+	for _, row := range rows {
+		table := mysqlBatchText(row, "TABLE_NAME")
+		refTable := mysqlBatchText(row, "REFERENCED_TABLE_NAME")
+		columnName := mysqlBatchText(row, "COLUMN_NAME")
+		if table == "" || refTable == "" || columnName == "" {
+			continue
+		}
+		refSchema := mysqlBatchText(row, "REFERENCED_TABLE_SCHEMA")
+		if refSchema != "" && !strings.EqualFold(refSchema, strings.TrimSpace(dbName)) {
+			refTable = refSchema + "." + refTable
+		}
+		constraintName := mysqlBatchText(row, "CONSTRAINT_NAME")
+		result[table] = append(result[table], connection.ForeignKeyDefinition{
+			Name:           constraintName,
+			ColumnName:     columnName,
+			RefTableName:   refTable,
+			RefColumnName:  mysqlBatchText(row, "REFERENCED_COLUMN_NAME"),
+			ConstraintName: constraintName,
 		})
 	}
 	return result, nil

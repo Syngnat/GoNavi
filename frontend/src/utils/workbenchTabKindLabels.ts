@@ -7,6 +7,7 @@ export const getWorkbenchTabKindLabel = (tab: TabData): string => {
   if (tab.type === 'table') return t('tab_manager.kind_badge.table');
   if (tab.type === 'design') return t('tab_manager.kind_badge.design');
   if (tab.type === 'table-overview') return t('tab_manager.kind_badge.table_overview');
+  if (tab.type === 'er-diagram') return t('tab_manager.kind_badge.er_diagram');
   if (tab.type === 'table-export') return t('tab_manager.kind_badge.table_export');
   if (tab.type === 'data-import') return t('tab_manager.kind_badge.data_import');
   if (tab.type === 'mock-data') return t('tab_manager.kind_badge.mock_data');
@@ -53,6 +54,7 @@ export const getWorkbenchTabKindTooltipLabel = (tab: TabData): string => {
   if (tab.type === 'table') return t('tab_manager.hover.kind.table');
   if (tab.type === 'design') return t('tab_manager.hover.kind.design');
   if (tab.type === 'table-overview') return t('tab_manager.hover.kind.table_overview');
+  if (tab.type === 'er-diagram') return t('tab_manager.hover.kind.er_diagram');
   if (tab.type === 'table-export') return t('tab_manager.hover.kind.table_export');
   if (tab.type === 'data-import') return t('tab_manager.hover.kind.data_import');
   if (tab.type === 'mock-data') return t('tab_manager.hover.kind.mock_data');

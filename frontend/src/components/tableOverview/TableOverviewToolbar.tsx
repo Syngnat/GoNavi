@@ -2,7 +2,7 @@ import React from 'react';
 import { Checkbox, Dropdown, Popover, Tooltip } from 'antd';
 import {
   TableOutlined, ReloadOutlined, SortAscendingOutlined, DatabaseOutlined,
-  AppstoreOutlined, UnorderedListOutlined, SettingOutlined,
+  AppstoreOutlined, UnorderedListOutlined, SettingOutlined, ApartmentOutlined,
 } from '@ant-design/icons';
 
 import { t } from '../../i18n';
@@ -64,6 +64,21 @@ const TableOverviewToolbar: React.FC<TableOverviewToolbarProps> = ({ tab, state,
         {actions.renderToolbarSummary()}
       </span>
       <div style={{ flex: 1 }} />
+      {actions.supportsErDiagram && (
+        <Tooltip title={t('table_overview.tooltip.er_diagram')}>
+          <button
+            type="button"
+            className="gn-v2-table-overview-column-picker-trigger"
+            data-table-overview-action="open-er-diagram"
+            aria-label={t('table_overview.toolbar.er_diagram')}
+            onClick={() => actions.openDatabaseErDiagram()}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '0 8px', width: 'auto' }}
+          >
+            <ApartmentOutlined style={{ fontSize: 14 }} />
+            <span style={{ fontSize: 12 }}>{t('table_overview.toolbar.er_diagram')}</span>
+          </button>
+        </Tooltip>
+      )}
       <TableOverviewSearchInput
         value={state.searchText}
         onChange={state.setSearchText}

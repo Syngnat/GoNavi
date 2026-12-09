@@ -31,6 +31,7 @@ import {
   runSidebarMultiTableDrop,
   runSidebarMultiTableTruncate,
 } from './sidebarMultiTableActions';
+import { buildDatabaseErDiagramTab } from '../../utils/erDiagramTab';
 import { useSidebarTableDragSelect } from './useSidebarTableDragSelect';
 import type { V2MultiTableContextMenuActionKey } from '../V2TableContextMenu';
 import {
@@ -304,6 +305,33 @@ export const useSidebarContextMenus = ({
           case 'open-data':
               nodes.forEach((node) => handleV2TableContextMenuAction(node, 'open-data'));
               return;
+          case 'view-er': {
+              const groups = new Map<string, { connectionId: string; dbName: string; schemaName?: string; tables: string[] }>();
+              nodes.forEach((node) => {
+                  const dataRef = node?.dataRef || {};
+                  const connectionId = String(dataRef.id || '').trim();
+                  const dbName = String(dataRef.dbName || '').trim();
+                  const schemaName = String(dataRef.schemaName || '').trim() || undefined;
+                  const tableName = String(dataRef.tableName || node?.title || '').trim();
+                  if (!connectionId || !tableName) return;
+                  const groupKey = `${connectionId}\u0000${dbName}\u0000${schemaName || ''}`;
+                  const existing = groups.get(groupKey);
+                  if (existing) {
+                      existing.tables.push(tableName);
+                      return;
+                  }
+                  groups.set(groupKey, { connectionId, dbName, schemaName, tables: [tableName] });
+              });
+              groups.forEach((group) => {
+                  addTab(buildDatabaseErDiagramTab({
+                      connectionId: group.connectionId,
+                      dbName: group.dbName,
+                      schemaName: group.schemaName,
+                      initialTables: group.tables,
+                  }));
+              });
+              return;
+          }
           case 'batch-tables':
               if (nodes[0]) handleV2TableContextMenuAction(nodes[0], 'batch-tables');
               return;

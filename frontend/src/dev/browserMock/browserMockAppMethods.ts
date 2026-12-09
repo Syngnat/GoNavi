@@ -206,6 +206,19 @@ export const createBrowserMockAppMethods = ({
         },
         DBGetAllColumns: async () => ({ success: true, data: cloneBrowserMockValue(mockQueryColumns) }),
         DBGetDatabaseForeignKeys: async () => ({ success: true, data: {} }),
+        DBGetDatabaseErSnapshot: async (_config: any, dbName: string, schemaName = '') => ({
+            success: true,
+            data: {
+                database: dbName,
+                schema: schemaName,
+                tables: [],
+                totalTableCount: 0,
+            },
+        }),
+        ExportImageFile: async (defaultName: string) => ({
+            success: true,
+            data: { fileName: `${defaultName || 'er-diagram'}.png` },
+        }),
         DBGetColumns: async (_config: any, _dbName: string, tableName: string) => ({
             success: true,
             data: cloneBrowserMockValue(

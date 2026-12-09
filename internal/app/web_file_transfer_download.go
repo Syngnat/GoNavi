@@ -320,6 +320,12 @@ func webDownloadMIMEForFormat(format string) string {
 		return "application/json"
 	case "md":
 		return "text/markdown; charset=utf-8"
+	case "mmd":
+		return "text/plain; charset=utf-8"
+	case "svg":
+		return "image/svg+xml"
+	case "png":
+		return "image/png"
 	case "html":
 		return "text/html; charset=utf-8"
 	case "xlsx":

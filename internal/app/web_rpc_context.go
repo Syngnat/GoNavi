@@ -20,7 +20,7 @@ var requiredIssue1098WebRPCContextMethods = []string{
 	"DBQueryMultiInTransaction", "DBQueryMultiInTransactionWithOptions", "DBQueryMultiWithParamsInTransaction",
 	"DBCommitTransaction", "DBRollbackTransaction", "DBCommitTransactionWithTrigger", "DBRollbackTransactionWithTrigger",
 	"DBGetDatabases", "DBGetTables", "DBGetViews", "DBGetObjects", "DBGetAllColumns", "DBGetColumns", "DBGetIndexes",
-	"DBGetForeignKeys", "DBGetDatabaseForeignKeys", "DBGetTriggers", "DBShowCreateTable", "DBTableExists",
+	"DBGetForeignKeys", "DBGetDatabaseForeignKeys", "DBGetDatabaseErSnapshot", "DBGetTriggers", "DBShowCreateTable", "DBTableExists",
 	"DBListSessions", "DBListLockWaits", "DBListLongTransactions", "DBExecuteSessionAction", "DBExecuteSessionActions",
 	"MySQLGetDatabases", "MySQLGetTables", "MySQLShowCreateTable", "MongoDiscoverMembers", "DBRefreshTableStats", "DiagnoseQuery", "DiagnoseQueryWithOptions",
 	"DataSyncDatabaseList", "DataSyncObjectList", "DataSyncFieldList", "DataSyncCapabilityResolve", "DataSyncCDCProbe", "DataSyncJobPreflight",
@@ -161,6 +161,11 @@ func WebRPCContextHandlers(a *App) map[string]any {
 		},
 		"DBGetDatabaseForeignKeys": func(ctx context.Context, config connection.ConnectionConfig, dbName string) connection.QueryResult {
 			return a.runWebMetadataWithContext(ctx, func(session *App) connection.QueryResult { return session.DBGetDatabaseForeignKeys(config, dbName) })
+		},
+		"DBGetDatabaseErSnapshot": func(ctx context.Context, config connection.ConnectionConfig, dbName, schemaName string, tableNames []string) connection.QueryResult {
+			return a.runWebMetadataWithContext(ctx, func(session *App) connection.QueryResult {
+				return session.DBGetDatabaseErSnapshot(config, dbName, schemaName, tableNames)
+			})
 		},
 		"DBGetTriggers": func(ctx context.Context, config connection.ConnectionConfig, dbName, tableName string) connection.QueryResult {
 			return a.runWebMetadataWithContext(ctx, func(session *App) connection.QueryResult { return session.DBGetTriggers(config, dbName, tableName) })

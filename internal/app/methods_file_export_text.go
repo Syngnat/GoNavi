@@ -25,6 +25,8 @@ var errExportedTextTooLarge = errors.New("exported text is too large")
 var exportTextFormats = map[string]struct{}{
 	"html": {},
 	"md":   {},
+	"mmd":  {},
+	"svg":  {},
 	"txt":  {},
 	"json": {},
 	"csv":  {},

@@ -35,6 +35,7 @@ import {
   V2TableContextMenuView,
 } from '../../V2TableContextMenu';
 import { buildMockDataWorkbenchTab, canGenerateMockData } from '../../../utils/mockDataTab';
+import { buildDatabaseErDiagramTab, canOpenDatabaseErDiagram } from '../../../utils/erDiagramTab';
 import {
   runSidebarMultiTableClear,
   runSidebarMultiTableDrop,
@@ -505,6 +506,18 @@ export const useTableOverviewTableActions = ({
       toggleOverviewTablePinned,
   ]);
 
+  const supportsErDiagram = useMemo(() => canOpenDatabaseErDiagram(connection), [connection]);
+
+  const openDatabaseErDiagram = useCallback((initialTables?: string[]) => {
+      if (!connection?.id) return;
+      addTab(buildDatabaseErDiagramTab({
+          connectionId: tab.connectionId,
+          dbName: tab.dbName,
+          schemaName: schemaName || undefined,
+          initialTables,
+      }));
+  }, [addTab, connection?.id, schemaName, tab.connectionId, tab.dbName]);
+
   const handleV2OverviewMultiTableContextMenuAction = useCallback((
       tableNames: string[],
       action: V2MultiTableContextMenuActionKey,
@@ -560,6 +573,10 @@ export const useTableOverviewTableActions = ({
           },
           getDatabaseNodeRef: () => null,
       };
+      if (action === 'view-er') {
+          openDatabaseErDiagram(names);
+          return;
+      }
       if (action === 'truncate-table') {
           void runSidebarMultiTableTruncate(deps, nodes);
       } else if (action === 'clear-table') {
@@ -567,7 +584,7 @@ export const useTableOverviewTableActions = ({
       } else if (action === 'drop-table') {
           void runSidebarMultiTableDrop(deps, nodes);
       }
-  }, [connection, loadData, schemaName, tab.connectionId, tab.dbName]);
+  }, [connection, loadData, openDatabaseErDiagram, schemaName, tab.connectionId, tab.dbName]);
 
   const renderV2OverviewTableContextMenu = useCallback((
       table: TableStatRow,
@@ -584,6 +601,7 @@ export const useTableOverviewTableActions = ({
               <V2MultiTableContextMenuView
                   tableNames={multiTableNames}
                   supportsOpenData={false}
+                  supportsErDiagram={supportsErDiagram}
                   supportsCopyTableName={false}
                   supportsRename={false}
                   supportsTruncate={allowTruncate}
@@ -630,12 +648,13 @@ export const useTableOverviewTableActions = ({
       schemaName,
       setV2ContextMenu,
       supportsCopyTable,
+      supportsErDiagram,
       tab.dbName,
   ]);
   return {
     textPrimary, textSecondary, textMuted, accentColor, containerBg, toggleSort, sortMenuItems,
     hasKnownTableSize, getCombinedTableSize, maxCombinedSize, renderToolbarSummary,
-    renderV2OverviewTableContextMenu,
+    renderV2OverviewTableContextMenu, supportsErDiagram, openDatabaseErDiagram,
   };
 };
 

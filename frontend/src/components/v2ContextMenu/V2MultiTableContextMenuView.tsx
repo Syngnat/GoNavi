@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  ApartmentOutlined,
   AppstoreOutlined,
   ClearOutlined,
   CopyOutlined,
@@ -21,6 +22,7 @@ import {
 
 export type V2MultiTableContextMenuActionKey =
   | 'open-data'
+  | 'view-er'
   | 'copy-table-name'
   | 'rename-table'
   | 'batch-tables'
@@ -32,6 +34,7 @@ export const V2MultiTableContextMenuView: React.FC<{
   /** 表数量（菜单头部展示）；表名清单仅用于 title 提示。 */
   tableNames: string[];
   supportsOpenData?: boolean;
+  supportsErDiagram?: boolean;
   supportsCopyTableName?: boolean;
   supportsRename?: boolean;
   supportsTruncate?: boolean;
@@ -41,6 +44,7 @@ export const V2MultiTableContextMenuView: React.FC<{
 }> = ({
   tableNames,
   supportsOpenData = true,
+  supportsErDiagram = false,
   supportsCopyTableName = true,
   supportsRename = true,
   supportsTruncate = true,
@@ -80,6 +84,11 @@ export const V2MultiTableContextMenuView: React.FC<{
       icon: <TableOutlined />,
       title: t('sidebar.v2_table_menu.open_data'),
       featured: true,
+    }] : []),
+    ...(supportsErDiagram ? [{
+      action: 'view-er' as const,
+      icon: <ApartmentOutlined />,
+      title: t('sidebar.multi_table_menu.view_er'),
     }] : []),
     ...(supportsCopyTableName ? [{
       action: 'copy-table-name',

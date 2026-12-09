@@ -31,6 +31,7 @@ import { isConnectionDataEditRestricted } from '../../utils/connectionReadOnly';
 import { resolveConnectionHostSummary } from '../../utils/tabDisplay';
 import { resolveConnectionIconType } from '../../utils/connectionVisual';
 import { supportsDatabaseDefinition } from '../../utils/databaseDefinition';
+import { canOpenDatabaseErDiagram } from '../../utils/erDiagramTab';
 import { resolveSidebarTreeMetaText } from './sidebarTreeMetaText';
 import { formatSidebarRowCount } from './sidebarHelpers';
 import { resolveMultiTableSelection } from './sidebarTableMultiSelect';
@@ -345,9 +346,11 @@ export const useSidebarV2ContextMenu = ({
       const supportsBatchTables = configs.length > 0 && configs.every((config) => (
           getDataSourceCapabilities(config).supportsSqlQueryExport
       ));
+      const supportsErDiagram = configs.length > 0 && configs.every((config) => canOpenDatabaseErDiagram(config));
       return (
           <V2MultiTableContextMenuView
               tableNames={nodes.map((node) => String(node?.dataRef?.tableName || node?.title || '').trim()).filter(Boolean)}
+              supportsErDiagram={supportsErDiagram}
               supportsTruncate={supportsTruncate}
               supportsClear={supportsClear}
               supportsBatchTables={supportsBatchTables}
@@ -416,6 +419,7 @@ export const useSidebarV2ContextMenu = ({
               dbName={String(groupData.dbName || '')}
               count={Array.isArray(node.children) ? node.children.length : 0}
               currentSort={currentSort}
+              supportsErDiagram={canOpenDatabaseErDiagram(groupData.config)}
               onAction={(action) => {
                   setContextMenu(null);
                   handleV2TableGroupContextMenuAction(node, action);
@@ -461,6 +465,7 @@ export const useSidebarV2ContextMenu = ({
               supportsBatchWorkbench={capabilities.supportsSqlQueryExport}
               supportsRunSqlFile={registryAllowsImport((node.dataRef as SavedConnection)?.config?.type, 'sqlFile')}
               supportsCreateDatabaseDdl={supportsDatabaseDefinition(dialect)}
+              supportsErDiagram={canOpenDatabaseErDiagram((node.dataRef as SavedConnection)?.config)}
               isPinned={isPinned}
               pluginActions={buildPluginActions(node, 'database')}
               onAction={(action) => {
@@ -479,6 +484,9 @@ export const useSidebarV2ContextMenu = ({
       switch (action) {
           case 'new-query':
               handleV2DatabaseContextMenuAction(node, 'new-query');
+              return;
+          case 'view-er':
+              handleV2DatabaseContextMenuAction(node, 'view-er');
               return;
           case 'rename-schema':
               openRenameSchemaModal(node);
@@ -508,6 +516,7 @@ export const useSidebarV2ContextMenu = ({
           dbName={String(node?.dataRef?.dbName || '')}
           schemaName={String(node?.dataRef?.schemaName || node?.title || '')}
           shortcutPlatform={activeShortcutPlatform}
+          supportsErDiagram={canOpenDatabaseErDiagram(node?.dataRef?.config)}
           onAction={(action) => {
               setContextMenu(null);
               handleV2SchemaContextMenuAction(node, action);
