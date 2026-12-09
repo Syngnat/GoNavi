@@ -90,6 +90,66 @@ func TestGenerateChangePreview_EmptyChanges(t *testing.T) {
 	}
 }
 
+func TestGenerateChangePreviewKeepsRowIDPseudocolumnUnquoted(t *testing.T) {
+	doubleQuote := func(name string) string { return `"` + name + `"` }
+	qualifiedTable := func(name string) string {
+		parts := strings.Split(name, ".")
+		for i, part := range parts {
+			parts[i] = doubleQuote(part)
+		}
+		return strings.Join(parts, ".")
+	}
+
+	deletes, updates, _ := GenerateChangePreviewWithDialect(
+		"PMSP.REGIMAIN",
+		connection.ChangeSet{
+			LocatorStrategy: "oracle-rowid",
+			Deletes:         []map[string]interface{}{{"ROWID": float64(105291)}},
+			Updates: []connection.UpdateRow{{
+				Keys:   map[string]interface{}{"ROWID": float64(105290)},
+				Values: map[string]interface{}{"REGINO": "A-1"},
+			}},
+		},
+		"dameng",
+		doubleQuote,
+		qualifiedTable,
+	)
+	if len(deletes) != 1 || deletes[0] != `DELETE FROM "PMSP"."REGIMAIN" WHERE ROWID = 105291;` {
+		t.Fatalf("dameng ROWID delete preview = %#v", deletes)
+	}
+	if len(updates) != 1 || updates[0] != `UPDATE "PMSP"."REGIMAIN" SET "REGINO" = 'A-1' WHERE ROWID = 105290;` {
+		t.Fatalf("dameng ROWID update preview = %#v", updates)
+	}
+
+	duckDeletes, _, _ := GenerateChangePreviewWithDialect(
+		"events",
+		connection.ChangeSet{
+			LocatorStrategy: "duckdb-rowid",
+			Deletes:         []map[string]interface{}{{"rowid": float64(17)}},
+		},
+		"duckdb",
+		doubleQuote,
+		doubleQuote,
+	)
+	if len(duckDeletes) != 1 || duckDeletes[0] != `DELETE FROM "events" WHERE rowid = 17;` {
+		t.Fatalf("duckdb rowid delete preview = %#v", duckDeletes)
+	}
+
+	pkDeletes, _, _ := GenerateChangePreviewWithDialect(
+		"custom_t",
+		connection.ChangeSet{
+			LocatorStrategy: "primary-key",
+			Deletes:         []map[string]interface{}{{"ROWID": "user-pk"}},
+		},
+		"dameng",
+		doubleQuote,
+		doubleQuote,
+	)
+	if len(pkDeletes) != 1 || pkDeletes[0] != `DELETE FROM "custom_t" WHERE "ROWID" = 'user-pk';` {
+		t.Fatalf("primary-key ROWID column preview = %#v", pkDeletes)
+	}
+}
+
 func TestFormatLiteral(t *testing.T) {
 	cases := []struct {
 		val      interface{}

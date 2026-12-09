@@ -540,16 +540,28 @@ func (d *DamengDB) applyDamengChangesTransaction(
 		identityInsertEnabled = true
 	}
 
-	// 1. Deletes
-	for _, pk := range changes.Deletes {
+	isOracleRowIDLocator := strings.EqualFold(strings.TrimSpace(changes.LocatorStrategy), "oracle-rowid")
+	buildWhere := func(keys map[string]interface{}, startIndex int) ([]string, []interface{}, int) {
 		var wheres []string
 		var args []interface{}
-		idx := 0
-		for k, v := range pk {
+		idx := startIndex
+		for _, k := range sortedKeys(keys) {
+			v := keys[k]
 			idx++
+			if isOracleRowIDLocator && strings.EqualFold(strings.TrimSpace(k), "ROWID") {
+				wheres = append(wheres, fmt.Sprintf("ROWID = :%d", idx))
+				args = append(args, normalizeDamengRowIDValue(v))
+				continue
+			}
 			wheres = append(wheres, fmt.Sprintf("%s = :%d", quoteIdent(k), idx))
 			args = append(args, normalizeDamengWriteValue(k, v, columnTypes))
 		}
+		return wheres, args, idx
+	}
+
+	// 1. Deletes
+	for _, pk := range changes.Deletes {
+		wheres, args, _ := buildWhere(pk, 0)
 		if len(wheres) == 0 {
 			continue
 		}
@@ -565,7 +577,8 @@ func (d *DamengDB) applyDamengChangesTransaction(
 		var args []interface{}
 		idx := 0
 
-		for k, v := range update.Values {
+		for _, k := range sortedKeys(update.Values) {
+			v := update.Values[k]
 			idx++
 			sets = append(sets, fmt.Sprintf("%s = :%d", quoteIdent(k), idx))
 			args = append(args, normalizeDamengWriteValue(k, v, columnTypes))
@@ -575,12 +588,8 @@ func (d *DamengDB) applyDamengChangesTransaction(
 			continue
 		}
 
-		var wheres []string
-		for k, v := range update.Keys {
-			idx++
-			wheres = append(wheres, fmt.Sprintf("%s = :%d", quoteIdent(k), idx))
-			args = append(args, normalizeDamengWriteValue(k, v, columnTypes))
-		}
+		wheres, whereArgs, _ := buildWhere(update.Keys, idx)
+		args = append(args, whereArgs...)
 
 		if len(wheres) == 0 {
 			return fmt.Errorf("更新操作需要主键条件")
