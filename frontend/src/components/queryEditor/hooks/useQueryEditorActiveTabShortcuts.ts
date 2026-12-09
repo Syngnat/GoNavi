@@ -460,7 +460,7 @@ export const useQueryEditorActiveTabShortcuts = ({
         }
 
         const handleDuplicateCurrentLineShortcut = (event: KeyboardEvent) => {
-            if (!isActiveRef.current) {
+            if (!isActiveRef.current || event.defaultPrevented) {
                 return;
             }
             if (!isShortcutMatch(event, binding.combo)) {
