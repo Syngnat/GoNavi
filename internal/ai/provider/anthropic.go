@@ -417,6 +417,10 @@ func (p *AnthropicProvider) applyThinkingToRequest(body *anthropicRequest) {
 	if intensity == "" {
 		return
 	}
+	if profile == ThinkingProfileMiniMaxM4 {
+		body.OutputConfig = &anthropicOutputConfig{Effort: string(intensity)}
+		return
+	}
 	if intensity == ai.ThinkingIntensityOff || intensity == ai.ThinkingIntensity("none") {
 		// DeepSeek 支持 disabled；官方 Anthropic 省略 thinking 更稳妥
 		if profile == ThinkingProfileDeepSeek {
