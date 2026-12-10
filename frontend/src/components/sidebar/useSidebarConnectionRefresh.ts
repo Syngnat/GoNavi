@@ -58,7 +58,8 @@ export const useSidebarConnectionRefresh = ({
           }
       });
 
-      await loadDatabases(node);
+      const freshNode = findTreeNodeByKeyRef.current(treeDataRef.current, connectionId) || node;
+      await loadDatabases(freshNode, { ensureFresh: true });
 
       const loadedKeysToRestore = new Set<string>();
       const refreshedConnection = findTreeNodeByKeyRef.current(treeDataRef.current, connectionId);

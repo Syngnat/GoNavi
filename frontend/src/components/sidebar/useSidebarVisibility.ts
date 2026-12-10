@@ -10,8 +10,10 @@ import {
   updateSchemaVisibilityRule,
   moveSchemaVisibilityEntry,
   removeSchemaVisibilityEntry,
+  includeSchemaVisibilityEntry,
 } from '../../utils/schemaVisibility';
 import {
+  includeExactDatabaseVisibilityEntry,
   moveExactDatabaseVisibilityEntry,
   resolveIncludeDatabasesAfterRemoval,
 } from '../../utils/databaseVisibility';
@@ -164,6 +166,37 @@ export const useSidebarVisibility = ({
       }
   }, [updateConnection]);
 
+  const includeVisibilityForCreatedDatabase = useCallback(async (
+      connection: SavedConnection,
+      dbName: string,
+  ): Promise<SavedConnection> => {
+      const currentConnection = connections.find((item) => item.id === connection.id) || connection;
+      const nextConnection = {
+          ...currentConnection,
+          includeDatabases: includeExactDatabaseVisibilityEntry(
+              currentConnection,
+              dbName,
+          ),
+      };
+      return persistConnectionVisibilityMetadata(currentConnection, nextConnection);
+  }, [connections, persistConnectionVisibilityMetadata]);
+
+  const includeVisibilityForCreatedSchema = useCallback(async (
+      connection: SavedConnection,
+      dbName: string,
+      schemaName: string,
+  ): Promise<SavedConnection> => {
+      const currentConnection = connections.find((item) => item.id === connection.id) || connection;
+      const capabilities = getDataSourceCapabilities(currentConnection.config);
+      const nextConnection = includeSchemaVisibilityEntry(
+          currentConnection,
+          dbName,
+          schemaName,
+          { caseSensitive: capabilities.schemaIdentifierCaseSensitive },
+      );
+      return persistConnectionVisibilityMetadata(currentConnection, nextConnection);
+  }, [connections, persistConnectionVisibilityMetadata]);
+
   const migrateVisibilityForRenamedDatabase = useCallback(async (
       connection: SavedConnection,
       oldDbName: string,
@@ -286,7 +319,8 @@ export const useSidebarVisibility = ({
   }, [pinnedSidebarDatabases, setSidebarDatabasePinned]);
   return {
     supportsConnectionVisibility, openConnectionVisibilitySettings, openSchemaVisibilitySettings,
-    handleSaveConnectionVisibility, migrateVisibilityForRenamedDatabase,
+    handleSaveConnectionVisibility, includeVisibilityForCreatedDatabase,
+    includeVisibilityForCreatedSchema, migrateVisibilityForRenamedDatabase,
     removeVisibilityForDeletedDatabase, migrateVisibilityForRenamedSchema,
     removeVisibilityForDeletedSchema, migratePinnedDatabaseKey,
   };

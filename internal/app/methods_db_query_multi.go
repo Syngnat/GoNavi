@@ -159,7 +159,7 @@ func (a *App) dbQueryMulti(
 	// defer 读的是命名返回值 result，因此只在 result.Success 时才真正失效。
 	if statementsAffectMetadata(statements) {
 		defer func() {
-			a.invalidateMetadataAfterDDL(result, config, dbName)
+			a.invalidateMetadataAfterSQLDDL(result, config, dbName, statements)
 		}()
 	}
 	auditSequentialStatements := trackSQLAudit && statementCount > 1

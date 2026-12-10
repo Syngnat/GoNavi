@@ -23,6 +23,7 @@ import {
 import {
   normalizeSidebarDatabaseRefreshRequest,
   SIDEBAR_DATABASE_REFRESH_EVENT,
+  type SidebarDatabaseRefreshRequest,
 } from '../../utils/sidebarDatabaseRefresh';
 import type { SidebarSearchStateApi } from './useSidebarSearchState';
 import type { SidebarTreeDataApi } from './useSidebarTreeData';
@@ -242,16 +243,76 @@ export const useSidebarLocate = ({
       };
   }, []);
 
+  const findDatabaseNodeForRefresh = (
+      connectionId: string,
+      dbName: string,
+  ) => {
+      const exact = findTreeNodeByKeyRef.current(treeDataRef.current, `${connectionId}-${dbName}`);
+      if (exact) return exact;
+      const connectionNode = findTreeNodeByKeyRef.current(treeDataRef.current, connectionId);
+      if (!connectionNode?.children?.length) return null;
+      const targetLower = dbName.toLowerCase();
+      return connectionNode.children.find((child) => (
+          child.type === 'database'
+          && String(child.dataRef?.dbName || child.title || '').trim().toLowerCase() === targetLower
+      )) || null;
+  };
+
+  const findSchemaNodeForRefresh = (
+      dbNode: NonNullable<ReturnType<typeof findDatabaseNodeForRefresh>>,
+      schemaName: string,
+  ) => {
+      const exact = findTreeNodeByKeyRef.current(
+          treeDataRef.current,
+          sidebarSchemaNodeKey(String(dbNode.key), schemaName),
+      );
+      if (exact) return exact;
+      const targetLower = schemaName.toLowerCase();
+      return (dbNode.children || []).find((child) => (
+          child.type === 'object-group'
+          && child.dataRef?.groupKey === 'schema'
+          && String(child.dataRef?.schemaName || child.title || '').trim().toLowerCase() === targetLower
+      )) || null;
+  };
+
+  const refreshDatabaseNodeTables = (
+      dbNode: NonNullable<ReturnType<typeof findDatabaseNodeForRefresh>>,
+      options: Partial<SidebarDatabaseRefreshRequest>,
+  ) => {
+      const schemaName = String(options.schemaName || '').trim();
+      if (schemaName) {
+          const schemaNode = findSchemaNodeForRefresh(dbNode, schemaName);
+          if (schemaNode?.dataRef?.schemaLazy) {
+              void loadTables(schemaNode, { ...options, ensureFresh: true });
+              return;
+          }
+      }
+      if (!options.schemaListChanged) {
+          const loadedLazySchemas = (dbNode.children || []).filter((child) => (
+              child.type === 'object-group'
+              && child.dataRef?.groupKey === 'schema'
+              && child.dataRef?.schemaLazy === true
+              && child.dataRef?.schemaLoaded === true
+          ));
+          if (loadedLazySchemas.length > 0) {
+              loadedLazySchemas.forEach((schemaNode) => {
+                  void loadTables(schemaNode, { ...options, ensureFresh: true });
+              });
+              return;
+          }
+      }
+      void loadTables(dbNode, { ...options, ensureFresh: true });
+  };
+
   useEffect(() => {
       const handleSidebarTableCreated = (event: Event) => {
           const detail = (event as CustomEvent).detail || {};
           const connectionId = String(detail.connectionId || '').trim();
           const dbName = String(detail.dbName || '').trim();
           if (!connectionId || !dbName) return;
-          const dbNode = findTreeNodeByKeyRef.current(treeDataRef.current, `${connectionId}-${dbName}`);
+          const dbNode = findDatabaseNodeForRefresh(connectionId, dbName);
           if (dbNode) {
-              const schemaNode = detail.schemaName ? findTreeNodeByKeyRef.current(treeDataRef.current, sidebarSchemaNodeKey(String(dbNode.key), String(detail.schemaName))) : null;
-              void loadTables(schemaNode?.dataRef?.schemaLazy ? schemaNode : dbNode, { ensureFresh: true });
+              refreshDatabaseNodeTables(dbNode, { schemaName: detail.schemaName });
           }
       };
       window.addEventListener('gonavi:sidebar-table-created', handleSidebarTableCreated as EventListener);
@@ -274,16 +335,9 @@ export const useSidebarLocate = ({
               }
               return;
           }
-          const dbNode = findTreeNodeByKeyRef.current(
-              treeDataRef.current,
-              `${request.connectionId}-${request.dbName}`,
-          );
+          const dbNode = findDatabaseNodeForRefresh(request.connectionId, request.dbName);
           if (dbNode) {
-              const schemaNode = request.schemaName ? findTreeNodeByKeyRef.current(treeDataRef.current, sidebarSchemaNodeKey(String(dbNode.key), request.schemaName)) : null;
-              void loadTables(
-                  schemaNode?.dataRef?.schemaLazy ? schemaNode : dbNode,
-                  { ...request, ensureFresh: true },
-              );
+              refreshDatabaseNodeTables(dbNode, request);
           }
       };
       window.addEventListener(SIDEBAR_DATABASE_REFRESH_EVENT, handleSidebarDatabaseRefresh as EventListener);

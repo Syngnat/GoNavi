@@ -163,3 +163,40 @@ export const removeSchemaVisibilityEntry = (
       : undefined;
   return updateSchemaVisibilityRule(connection, dbName, nextRule, options);
 };
+
+// 新建模式后，若该库配置了模式可见性规则（仅显示或排除名单），确保新建的模式立即可见。
+export const includeSchemaVisibilityEntry = (
+  connection: SavedConnection,
+  dbName: unknown,
+  schemaName: unknown,
+  options: SchemaIdentifierOptions = {},
+): SavedConnection => {
+  const rule = getSchemaVisibilityRule(connection, dbName, options);
+  const target = String(schemaName || '').trim();
+  const targetKey = normalizeIdentifier(target, options);
+  if (!rule || !target || !targetKey) return connection;
+
+  if (rule.mode === 'include') {
+    const exists = rule.schemas.some(
+      (schema) => normalizeIdentifier(schema, options) === targetKey,
+    );
+    if (exists) return connection;
+    return updateSchemaVisibilityRule(
+      connection,
+      dbName,
+      { mode: 'include', schemas: [...rule.schemas, target] },
+      options,
+    );
+  }
+
+  const remaining = rule.schemas.filter(
+    (schema) => normalizeIdentifier(schema, options) !== targetKey,
+  );
+  if (remaining.length === rule.schemas.length) return connection;
+  return updateSchemaVisibilityRule(
+    connection,
+    dbName,
+    remaining.length > 0 ? { mode: 'exclude', schemas: remaining } : undefined,
+    options,
+  );
+};

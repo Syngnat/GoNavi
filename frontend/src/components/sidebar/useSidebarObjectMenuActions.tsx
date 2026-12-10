@@ -90,6 +90,8 @@ export interface UseSidebarObjectMenuActionsInput {
   runExportWithProgress: SidebarStoreStateApi['runExportWithProgress'];
   setAIPanelVisible: SidebarStoreStateApi['setAIPanelVisible'];
   addAIContext: SidebarStoreStateApi['addAIContext'];
+  includeVisibilityForCreatedDatabase: SidebarVisibilityApi['includeVisibilityForCreatedDatabase'];
+  includeVisibilityForCreatedSchema: SidebarVisibilityApi['includeVisibilityForCreatedSchema'];
   migrateVisibilityForRenamedDatabase: SidebarVisibilityApi['migrateVisibilityForRenamedDatabase'];
   removeVisibilityForDeletedDatabase: SidebarVisibilityApi['removeVisibilityForDeletedDatabase'];
   migrateVisibilityForRenamedSchema: SidebarVisibilityApi['migrateVisibilityForRenamedSchema'];
@@ -171,7 +173,8 @@ export const useSidebarObjectMenuActions = ({
   setIsRenameViewModalOpen, renameSavedQueryForm, renameSavedQueryTarget, setRenameSavedQueryTarget,
   setIsRenameSavedQueryModalOpen, setMessagePublishTarget, buildRuntimeConfig, getConnectionNodeRef,
   getDatabaseNodeRef, extractObjectName, loadDatabases, loadTables, openDesign, onDoubleClick,
-  runExportWithProgress, setAIPanelVisible, addAIContext, migrateVisibilityForRenamedDatabase,
+  runExportWithProgress, setAIPanelVisible, addAIContext, includeVisibilityForCreatedDatabase,
+  includeVisibilityForCreatedSchema, migrateVisibilityForRenamedDatabase,
   removeVisibilityForDeletedDatabase, migrateVisibilityForRenamedSchema,
   removeVisibilityForDeletedSchema, migratePinnedDatabaseKey, onCreateConnectionInGroup,
   onEditConnection, connectionTags, pinnedSidebarTables, pinnedSidebarDatabases, loadingNodesRef,
@@ -301,6 +304,8 @@ export const useSidebarObjectMenuActions = ({
       runExportWithProgress,
       setAIPanelVisible,
       addAIContext,
+      includeVisibilityForCreatedDatabase,
+      includeVisibilityForCreatedSchema,
       migrateVisibilityForRenamedDatabase,
       removeVisibilityForDeletedDatabase,
       migrateVisibilityForRenamedSchema,

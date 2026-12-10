@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { SavedConnection } from '../types';
 import {
   getSchemaVisibilityRule,
+  includeSchemaVisibilityEntry,
   isSchemaVisible,
   moveSchemaVisibilityEntry,
   moveSchemaVisibilityRule,
@@ -122,6 +123,27 @@ describe('schema visibility', () => {
     });
     expect(removeSchemaVisibilityEntry(
       connection({ analytics: { mode: 'exclude', schemas: ['reporting'] } }),
+      'analytics',
+      'reporting',
+    ).schemaVisibilityByDatabase).toBeUndefined();
+  });
+
+  it('includes newly created schemas in active include/exclude visibility rules', () => {
+    expect(includeSchemaVisibilityEntry(
+      connection({ analytics: { mode: 'include', schemas: ['public'] } }),
+      'analytics',
+      'reporting',
+    ).schemaVisibilityByDatabase?.analytics).toEqual({
+      mode: 'include',
+      schemas: ['public', 'reporting'],
+    });
+    expect(includeSchemaVisibilityEntry(
+      connection({ analytics: { mode: 'exclude', schemas: ['reporting'] } }),
+      'analytics',
+      'reporting',
+    ).schemaVisibilityByDatabase).toBeUndefined();
+    expect(includeSchemaVisibilityEntry(
+      connection(),
       'analytics',
       'reporting',
     ).schemaVisibilityByDatabase).toBeUndefined();

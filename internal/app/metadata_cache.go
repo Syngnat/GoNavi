@@ -337,15 +337,24 @@ func (a *App) invalidateMetadata(config connection.ConnectionConfig, dbName stri
 	if store == nil {
 		return
 	}
-	runConfig := normalizeMetadataRunConfig(config, dbName)
-	prefixes := []string{metadataCacheDatabasePrefix(runConfig, dbName)}
+	trimmedDBName := strings.TrimSpace(dbName)
+	runConfig := normalizeMetadataRunConfig(config, trimmedDBName)
+	prefixFor := func(cfg connection.ConnectionConfig) string {
+		if trimmedDBName == "" {
+			// 连接级查询未指定库（例如右键连接新建查询后执行 CREATE TABLE db.t），
+			// 清空该连接下所有库的元数据缓存，避免目标库 45s 内仍读到旧表清单。
+			return getConnectionReleaseMatchKey(cfg) + "\x00"
+		}
+		return metadataCacheDatabasePrefix(cfg, trimmedDBName)
+	}
+	prefixes := []string{prefixFor(runConfig)}
 	if effectiveConfig, err := a.resolveEffectiveConnectionConfig(runConfig); err == nil {
-		effectivePrefix := metadataCacheDatabasePrefix(effectiveConfig, dbName)
+		effectivePrefix := prefixFor(effectiveConfig)
 		if effectivePrefix != prefixes[0] {
 			prefixes = append(prefixes, effectivePrefix)
 		}
-		normalizedEffective := normalizeMetadataRunConfig(effectiveConfig, dbName)
-		normalizedPrefix := metadataCacheDatabasePrefix(normalizedEffective, dbName)
+		normalizedEffective := normalizeMetadataRunConfig(effectiveConfig, trimmedDBName)
+		normalizedPrefix := prefixFor(normalizedEffective)
 		if normalizedPrefix != prefixes[0] && normalizedPrefix != effectivePrefix {
 			prefixes = append(prefixes, normalizedPrefix)
 		}
@@ -356,7 +365,7 @@ func (a *App) invalidateMetadata(config connection.ConnectionConfig, dbName stri
 	}
 	store.mu.Unlock()
 	// 先放锁再写日志：日志要走文件 I/O，不该占着缓存写锁。
-	logger.Infof("已失效元数据缓存：库=%s 前缀=%s", strings.TrimSpace(dbName), shortenCacheKey(prefixes[0]))
+	logger.Infof("已失效元数据缓存：库=%s 前缀=%s", trimmedDBName, shortenCacheKey(prefixes[0]))
 }
 
 // invalidateMetadataAfterDDL 在结构变更成功后失效该连接该库的元数据缓存。
@@ -369,6 +378,275 @@ func (a *App) invalidateMetadataAfterDDL(result connection.QueryResult, config c
 		return
 	}
 	a.invalidateMetadata(config, dbName)
+}
+
+// invalidateMetadataAfterSQLDDL 在 SQL 编辑器执行 DDL 成功后失效当前库及语句显式引用的跨库元数据缓存。
+func (a *App) invalidateMetadataAfterSQLDDL(result connection.QueryResult, config connection.ConnectionConfig, dbName string, statements []string) {
+	if !result.Success {
+		return
+	}
+	a.invalidateMetadata(config, dbName)
+	if strings.TrimSpace(dbName) == "" {
+		return
+	}
+	dbType := resolveDDLDBType(config)
+	seen := map[string]struct{}{strings.ToLower(strings.TrimSpace(dbName)): {}}
+	for _, targetDB := range extractCrossDatabaseDDLTargets(dbType, statements) {
+		key := strings.ToLower(strings.TrimSpace(targetDB))
+		if key == "" {
+			continue
+		}
+		if _, exists := seen[key]; exists {
+			continue
+		}
+		seen[key] = struct{}{}
+		a.invalidateMetadata(config, targetDB)
+	}
+}
+
+func extractCrossDatabaseDDLTargets(dbType string, statements []string) []string {
+	if len(statements) == 0 {
+		return nil
+	}
+	targets := make([]string, 0, 2)
+	appendTarget := func(raw string) {
+		name := strings.TrimSpace(raw)
+		if name == "" {
+			return
+		}
+		targets = append(targets, name)
+		// 达梦/Oracle 未加引号的跨库限定名在系统表里是大写，同时失效大写形式。
+		if (dbType == "dameng" || dbType == "oracle") && strings.ToUpper(name) != name {
+			targets = append(targets, strings.ToUpper(name))
+		}
+	}
+	for _, stmt := range statements {
+		cleaned := strings.TrimSpace(stripLeadingSQLComments(stmt))
+		if cleaned == "" {
+			continue
+		}
+		upper := strings.ToUpper(cleaned)
+		if strings.HasPrefix(upper, "USE ") || strings.HasPrefix(upper, "USE\t") || strings.HasPrefix(upper, "USE\n") {
+			rest := strings.TrimSpace(cleaned[3:])
+			if ident, _ := readLeadingSQLIdentifierPath(rest, dbType); len(ident) > 0 {
+				appendTarget(ident[0])
+			}
+			continue
+		}
+		if !isMetadataAffectingDDL(cleaned) {
+			continue
+		}
+		if rest, ok := stripLeadingTableOrViewDDLPrefix(cleaned); ok {
+			parts, consumed := readLeadingSQLIdentifierPath(rest, dbType)
+			if len(parts) >= 2 {
+				if dbType == "sqlserver" {
+					if len(parts) >= 3 {
+						appendTarget(parts[0])
+					}
+				} else if !isPostgresSchemaDDLDBType(dbType) && dbType != "duckdb" {
+					appendTarget(parts[0])
+				}
+			}
+			// RENAME TABLE db1.t1 TO db2.t2 需要同时失效目标库 db2。
+			if strings.HasPrefix(upper, "RENAME") && consumed < len(rest) {
+				after := strings.TrimSpace(rest[consumed:])
+				if len(after) >= 3 && strings.EqualFold(after[:2], "TO") && (after[2] == ' ' || after[2] == '\t' || after[2] == '\r' || after[2] == '\n') {
+					if toParts, _ := readLeadingSQLIdentifierPath(strings.TrimSpace(after[2:]), dbType); len(toParts) >= 2 {
+						if dbType == "sqlserver" {
+							if len(toParts) >= 3 {
+								appendTarget(toParts[0])
+							}
+						} else if !isPostgresSchemaDDLDBType(dbType) && dbType != "duckdb" {
+							appendTarget(toParts[0])
+						}
+					}
+				}
+			}
+		}
+	}
+	return targets
+}
+
+func stripLeadingSQLComments(sqlText string) string {
+	text := sqlText
+	for {
+		text = strings.TrimSpace(text)
+		switch {
+		case strings.HasPrefix(text, "--"):
+			if idx := strings.IndexByte(text, '\n'); idx >= 0 {
+				text = text[idx+1:]
+				continue
+			}
+			return ""
+		case strings.HasPrefix(text, "/*"):
+			if idx := strings.Index(text[2:], "*/"); idx >= 0 {
+				text = text[idx+4:]
+				continue
+			}
+			return ""
+		default:
+			return text
+		}
+	}
+}
+
+func stripLeadingTableOrViewDDLPrefix(cleaned string) (string, bool) {
+	pos := 0
+	readWord := func() (string, int) {
+		for pos < len(cleaned) && (cleaned[pos] == ' ' || cleaned[pos] == '\t' || cleaned[pos] == '\r' || cleaned[pos] == '\n') {
+			pos++
+		}
+		start := pos
+		for pos < len(cleaned) {
+			ch := cleaned[pos]
+			if (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch == '_' {
+				pos++
+				continue
+			}
+			break
+		}
+		return strings.ToUpper(cleaned[start:pos]), pos
+	}
+	verb, _ := readWord()
+	switch verb {
+	case "CREATE":
+		for {
+			word, _ := readWord()
+			switch word {
+			case "OR", "REPLACE", "TEMPORARY", "TEMP", "GLOBAL", "LOCAL", "UNLOGGED", "EXTERNAL", "MATERIALIZED", "FORCE", "NOFORCE", "ALGORITHM":
+				continue
+			case "TABLE", "VIEW":
+				saved := pos
+				w1, _ := readWord()
+				if w1 == "IF" {
+					w2, _ := readWord()
+					w3, _ := readWord()
+					if w2 == "NOT" && w3 == "EXISTS" {
+						return strings.TrimSpace(cleaned[pos:]), true
+					}
+				}
+				return strings.TrimSpace(cleaned[saved:]), true
+			default:
+				return "", false
+			}
+		}
+	case "ALTER":
+		word, _ := readWord()
+		if word != "TABLE" && word != "VIEW" {
+			return "", false
+		}
+		saved := pos
+		w1, _ := readWord()
+		if w1 == "IF" {
+			if w2, _ := readWord(); w2 == "EXISTS" {
+				saved = pos
+				w1, _ = readWord()
+			}
+		}
+		if w1 == "ONLY" {
+			return strings.TrimSpace(cleaned[pos:]), true
+		}
+		return strings.TrimSpace(cleaned[saved:]), true
+	case "DROP":
+		word, _ := readWord()
+		if word == "TEMPORARY" || word == "MATERIALIZED" {
+			word, _ = readWord()
+		}
+		if word != "TABLE" && word != "VIEW" {
+			return "", false
+		}
+		saved := pos
+		w1, _ := readWord()
+		if w1 == "IF" {
+			if w2, _ := readWord(); w2 == "EXISTS" {
+				return strings.TrimSpace(cleaned[pos:]), true
+			}
+		}
+		return strings.TrimSpace(cleaned[saved:]), true
+	case "RENAME":
+		if word, _ := readWord(); word == "TABLE" {
+			return strings.TrimSpace(cleaned[pos:]), true
+		}
+		return "", false
+	default:
+		return "", false
+	}
+}
+
+func readLeadingSQLIdentifierPath(text string, dbType string) ([]string, int) {
+	pos := 0
+	parts := make([]string, 0, 3)
+	for {
+		for pos < len(text) && (text[pos] == ' ' || text[pos] == '\t' || text[pos] == '\r' || text[pos] == '\n') {
+			pos++
+		}
+		if pos >= len(text) {
+			break
+		}
+		ch := text[pos]
+		var part string
+		switch {
+		case ch == '`' || ch == '"':
+			quote := ch
+			pos++
+			var sb strings.Builder
+			for pos < len(text) {
+				if text[pos] == quote {
+					if pos+1 < len(text) && text[pos+1] == quote {
+						sb.WriteByte(quote)
+						pos += 2
+						continue
+					}
+					pos++
+					break
+				}
+				sb.WriteByte(text[pos])
+				pos++
+			}
+			part = sb.String()
+		case ch == '[' && dbType == "sqlserver":
+			pos++
+			var sb strings.Builder
+			for pos < len(text) {
+				if text[pos] == ']' {
+					if pos+1 < len(text) && text[pos+1] == ']' {
+						sb.WriteByte(']')
+						pos += 2
+						continue
+					}
+					pos++
+					break
+				}
+				sb.WriteByte(text[pos])
+				pos++
+			}
+			part = sb.String()
+		default:
+			start := pos
+			for pos < len(text) {
+				c := text[pos]
+				if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '$' || c == '#' || c >= 0x80 {
+					pos++
+					continue
+				}
+				break
+			}
+			part = text[start:pos]
+		}
+		if part == "" {
+			break
+		}
+		parts = append(parts, part)
+		for pos < len(text) && (text[pos] == ' ' || text[pos] == '\t') {
+			pos++
+		}
+		if pos < len(text) && text[pos] == '.' {
+			pos++
+			continue
+		}
+		break
+	}
+	return parts, pos
 }
 
 // isMetadataAffectingDDL 判断 SQL 首关键词是否属于影响元数据缓存的 DDL。

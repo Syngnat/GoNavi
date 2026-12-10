@@ -16,12 +16,14 @@ export type SidebarDatabaseRefreshRequest = {
   droppedTables?: string[];
   /** True when the refresh follows DDL, so object-definition viewers must re-read too. */
   schemaChanged?: boolean;
+  /** True when schema-level DDL (CREATE/DROP/ALTER SCHEMA) changed the schema list itself. */
+  schemaListChanged?: boolean;
   reason?: 'data-sync' | 'external';
 };
 
 export type SidebarDatabaseListRefreshRequest = {
   connectionId: string;
-  reason?: 'elasticsearch-write' | 'external';
+  reason?: 'elasticsearch-write' | 'sql-database-ddl' | 'external';
 };
 
 export type TableTabsDroppedRequest = {
@@ -48,6 +50,7 @@ export const normalizeSidebarDatabaseRefreshRequest = (
     ...(Array.isArray(value?.clearedTables) ? { clearedTables: value.clearedTables.map(table => String(table).trim()).filter(Boolean) } : {}),
     ...(Array.isArray(value?.droppedTables) ? { droppedTables: value.droppedTables.map(table => String(table).trim()).filter(Boolean) } : {}),
     ...(value?.schemaChanged === true ? { schemaChanged: true } : {}),
+    ...(value?.schemaListChanged === true ? { schemaListChanged: true } : {}),
     ...(value?.reason ? { reason: value.reason } : {}),
   };
 };
