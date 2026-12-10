@@ -5,7 +5,9 @@ import {
   MIN_TAB_ENVIRONMENT_ACCENT_THICKNESS,
   MAX_TAB_ENVIRONMENT_ACCENT_THICKNESS,
   sanitizeTabEnvironmentAccentThickness,
+  useStore,
 } from '../../store';
+import { isWebRuntime } from '../../utils/browserFileTransfer';
 import { TAB_ENVIRONMENT_ACCENT_THICKNESS_SLIDER_MARKS } from '../appSettingsConstants';
 import type { UseAppThemeSettingsRenderInput } from '../hooks/useAppThemeSettingsRender';
 
@@ -41,10 +43,23 @@ export const TabDisplaySettingsSection = ({
   v2AntPrimaryColor, overlayTheme, v2AntPrimaryBgColor, resolvedMonoFontFamily, darkMode,
   updateTabDisplayElementVisibility, getTabDisplayElementLabel, utilityMutedTextStyle,
   getTabDisplayElementDescription, setTabDisplayElementRow, moveTabDisplayElement,
-}: TabDisplaySettingsSectionProps) => (
+}: TabDisplaySettingsSectionProps) => {
+  const closeWindowWhenNoTabs = useStore((state) => state.appearance.closeWindowWhenNoTabs === true);
+  return (
   <section className="gonavi-settings-section" ref={tabDisplaySettingsPanelRef}>
       <div className="gonavi-settings-section-title">{t('app.theme.tab_display.title')}</div>
       <div className="gonavi-settings-section-hint">{t('app.theme.tab_display.description')}</div>
+      {!isWebRuntime() && renderThemeSettingsRow({
+          label: t('app.theme.tab_display.close_window_when_no_tabs'),
+          hint: t('app.theme.tab_display.close_window_when_no_tabs_hint'),
+          control: (
+              <Switch
+                  data-testid="close-window-when-no-tabs-switch"
+                  checked={closeWindowWhenNoTabs}
+                  onChange={(checked) => setAppearance({ closeWindowWhenNoTabs: checked })}
+              />
+          ),
+      })}
       {renderThemeSettingsRow({
           label: t('app.theme.tab_display.title'),
           stacked: true,
@@ -238,4 +253,5 @@ export const TabDisplaySettingsSection = ({
               : ''}
       </div>
   </section>
-);
+  );
+};

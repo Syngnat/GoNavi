@@ -14691,5 +14691,7 @@
   "app.connection_package.dialog.export_format.package_title": "Зашифрованный пакет GoNavi (.gonavi-conn)",
   "app.connection_package.dialog.export_format.package_desc": "Полная резервная копия с профилями, псевдонимами Redis и шифрованием",
   "app.connection_package.dialog.export_format.excel_title": "Книга Excel (.xlsx)",
-  "app.connection_package.dialog.export_format.excel_desc": "Табличный формат для совместного редактирования с путями групп"
+  "app.connection_package.dialog.export_format.excel_desc": "Табличный формат для совместного редактирования с путями групп",
+  "app.theme.tab_display.close_window_when_no_tabs": "Закрывать главное окно, если нет открытых вкладок",
+  "app.theme.tab_display.close_window_when_no_tabs_hint": "Если включено, нажатие сочетания клавиш закрытия вкладки при отсутствии открытых вкладок закроет главное окно."
 }

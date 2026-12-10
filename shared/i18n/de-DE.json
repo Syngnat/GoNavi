@@ -14691,5 +14691,7 @@
   "app.connection_package.dialog.export_format.package_title": "GoNavi-Verschlüsselungspaket (.gonavi-conn)",
   "app.connection_package.dialog.export_format.package_desc": "Vollständiges Backup inkl. Profilen, Redis-Aliasen und optionalem Dateipasswort",
   "app.connection_package.dialog.export_format.excel_title": "Excel-Arbeitsmappe (.xlsx)",
-  "app.connection_package.dialog.export_format.excel_desc": "Tabellenformat für Team-Review und Massenbearbeitung inkl. Gruppenpfaden"
+  "app.connection_package.dialog.export_format.excel_desc": "Tabellenformat für Team-Review und Massenbearbeitung inkl. Gruppenpfaden",
+  "app.theme.tab_display.close_window_when_no_tabs": "Hauptfenster schließen, wenn keine Tabs geöffnet sind",
+  "app.theme.tab_display.close_window_when_no_tabs_hint": "Wenn aktiviert, schließt das Tastenkürzel „Aktiven Tab schließen“ das Hauptfenster, sobald keine Tabs mehr geöffnet sind."
 }

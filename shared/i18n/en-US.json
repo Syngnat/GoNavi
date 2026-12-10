@@ -14691,5 +14691,7 @@
   "app.connection_package.dialog.export_format.package_title": "GoNavi Encrypted Package (.gonavi-conn)",
   "app.connection_package.dialog.export_format.package_desc": "Full backup with profiles, Redis DB aliases, and optional file password",
   "app.connection_package.dialog.export_format.excel_title": "Excel Workbook (.xlsx)",
-  "app.connection_package.dialog.export_format.excel_desc": "Spreadsheet format for team review and bulk editing, with group paths"
+  "app.connection_package.dialog.export_format.excel_desc": "Spreadsheet format for team review and bulk editing, with group paths",
+  "app.theme.tab_display.close_window_when_no_tabs": "Close main window when no tabs are open",
+  "app.theme.tab_display.close_window_when_no_tabs_hint": "When enabled, pressing the Close Active Tab shortcut while no tabs are open closes the main window."
 }

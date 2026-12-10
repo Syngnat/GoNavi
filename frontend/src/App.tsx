@@ -316,8 +316,8 @@ function App() {
     useNativeMacWindowControls, closeShortcutScopeRef, capturingShortcutAction, shortcutOptions,
     activeShortcutPlatform, handleFocusSidebarSearch, switchActiveTabByOffset,
     handleCreateConnection, handleToggleOrFocusAIPanel, handleToggleLogPanel, selectPresetTheme,
-    themeMode, handleTitleBarWindowToggle, handleManualResetWindowZoom, setCapturingShortcutAction,
-    t, updateShortcut,
+    themeMode, handleTitleBarWindowToggle, handleManualResetWindowZoom, handleApplicationQuitRequest,
+    setCapturingShortcutAction, t, updateShortcut,
   });
 
   const {

@@ -26,12 +26,17 @@ export interface ConflictInfo {
 }
 
 const RESERVED_SHORTCUT_DEFINITIONS: ReservedShortcutDefinition[] = [
-  // Browser / WebView built-in shortcuts
-  { combo: 'Ctrl+S',           labelKey: 'app.shortcuts.reserved.browser_save',                 context: 'global' },
-  { combo: 'Ctrl+P',           labelKey: 'app.shortcuts.reserved.browser_print',                context: 'global' },
-  { combo: 'Ctrl+T',           labelKey: 'app.shortcuts.reserved.browser_new_tab',              context: 'global' },
-  { combo: 'Ctrl+N',           labelKey: 'app.shortcuts.reserved.browser_new_window',           context: 'global' },
-  { combo: 'Ctrl+Shift+N',     labelKey: 'app.shortcuts.reserved.browser_new_incognito_window', context: 'global' },
+  // Browser-only reserved shortcuts (relevant in Web runtime, not desktop WebView shells)
+  { combo: 'Ctrl+S',           labelKey: 'app.shortcuts.reserved.browser_save',                 context: 'global', platforms: ['windows'] },
+  { combo: 'Meta+S',           labelKey: 'app.shortcuts.reserved.browser_save',                 context: 'global', platforms: ['mac'] },
+  { combo: 'Ctrl+P',           labelKey: 'app.shortcuts.reserved.browser_print',                context: 'global', platforms: ['windows'] },
+  { combo: 'Meta+P',           labelKey: 'app.shortcuts.reserved.browser_print',                context: 'global', platforms: ['mac'] },
+  { combo: 'Ctrl+T',           labelKey: 'app.shortcuts.reserved.browser_new_tab',              context: 'global', platforms: ['windows'] },
+  { combo: 'Meta+T',           labelKey: 'app.shortcuts.reserved.browser_new_tab',              context: 'global', platforms: ['mac'] },
+  { combo: 'Ctrl+N',           labelKey: 'app.shortcuts.reserved.browser_new_window',           context: 'global', platforms: ['windows'] },
+  { combo: 'Meta+N',           labelKey: 'app.shortcuts.reserved.browser_new_window',           context: 'global', platforms: ['mac'] },
+  { combo: 'Ctrl+Shift+N',     labelKey: 'app.shortcuts.reserved.browser_new_incognito_window', context: 'global', platforms: ['windows'] },
+  { combo: 'Meta+Shift+N',     labelKey: 'app.shortcuts.reserved.browser_new_incognito_window', context: 'global', platforms: ['mac'] },
 
   // Monaco editor built-in shortcuts
   { combo: 'Ctrl+F',           labelKey: 'app.shortcuts.reserved.editor_find',               context: 'monaco', monacoCommandId: 'actions.find', platforms: ['windows'] },
@@ -91,15 +96,32 @@ export const splitConflictsByContext = (conflicts: ConflictInfo[]) => {
   };
 };
 
-export const findReservedConflict = (normalizedCombo: string): ConflictInfo | null => {
-  const conflict = findReservedConflicts(normalizedCombo)[0];
+export interface ReservedConflictCheckOptions {
+  // Browser reserved shortcuts only apply when running inside a web browser tab.
+  includeBrowserReserved?: boolean;
+}
+
+export const findReservedConflict = (
+  normalizedCombo: string,
+  options?: ReservedConflictCheckOptions,
+): ConflictInfo | null => {
+  const conflict = findReservedConflicts(normalizedCombo, undefined, options)[0];
   if (!conflict) return null;
   return conflict;
 };
 
-export const findReservedConflicts = (normalizedCombo: string, platform?: ShortcutPlatform): ConflictInfo[] => {
+export const findReservedConflicts = (
+  normalizedCombo: string,
+  platform?: ShortcutPlatform,
+  options?: ReservedConflictCheckOptions,
+): ConflictInfo[] => {
+  const includeBrowserReserved = options?.includeBrowserReserved ?? true;
   return RESERVED_SHORTCUTS
-    .filter((r) => r.combo === normalizedCombo && (!platform || !r.platforms || r.platforms.includes(platform)))
+    .filter((r) => (
+      r.combo === normalizedCombo
+      && (includeBrowserReserved || r.context !== 'global')
+      && (!platform || !r.platforms || r.platforms.includes(platform))
+    ))
     .map((r) => ({ label: r.label, context: r.context, monacoCommandId: r.monacoCommandId }));
 };
 
@@ -107,8 +129,9 @@ export const findReservedConflictsForAction = (
   action: ShortcutAction,
   normalizedCombo: string,
   platform?: ShortcutPlatform,
+  options?: ReservedConflictCheckOptions,
 ): ConflictInfo[] => {
-  const conflicts = findReservedConflicts(normalizedCombo, platform);
+  const conflicts = findReservedConflicts(normalizedCombo, platform, options);
   const allowedMonacoCommandIds = new Set(
     SHORTCUT_ACTION_META[action].allowedReservedMonacoCommandIds || [],
   );

@@ -14691,5 +14691,7 @@
   "app.connection_package.dialog.export_format.package_title": "GoNavi 暗号化パッケージ (.gonavi-conn)",
   "app.connection_package.dialog.export_format.package_desc": "プロファイル・Redis エイリアス・暗号化パスワードを含めて完全バックアップ",
   "app.connection_package.dialog.export_format.excel_title": "Excel ブック (.xlsx)",
-  "app.connection_package.dialog.export_format.excel_desc": "チームでの整理・一括編集向け。グループパスと環境列を含みます"
+  "app.connection_package.dialog.export_format.excel_desc": "チームでの整理・一括編集向け。グループパスと環境列を含みます",
+  "app.theme.tab_display.close_window_when_no_tabs": "タブがないときにメインウィンドウを閉じる",
+  "app.theme.tab_display.close_window_when_no_tabs_hint": "有効にすると、開いているタブがない状態で「現在のタブを閉じる」ショートカットを押したときにメインウィンドウを閉じます。"
 }

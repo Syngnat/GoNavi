@@ -561,6 +561,7 @@ export const sanitizeAppearance = (
     tabCloseButtonPosition: sanitizeTabCloseButtonPosition(
       appearance.tabCloseButtonPosition,
     ),
+    closeWindowWhenNoTabs: appearance.closeWindowWhenNoTabs === true,
     toolbarButtonColorOverrides: sanitizeToolbarButtonColorOverrides(
       appearance.toolbarButtonColorOverrides,
     ),

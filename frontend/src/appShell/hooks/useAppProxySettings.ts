@@ -11,6 +11,7 @@ import {
   normalizeShortcutCombo,
 } from '../../utils/shortcuts';
 import type { CloseShortcutScope } from '../../utils/closeTabShortcut';
+import { isWebRuntime } from '../../utils/browserFileTransfer';
 import { useInstalledFontFamilies } from './useInstalledFontFamilies';
 import { GlobalProxyConfig } from '../../types';
 import {
@@ -111,6 +112,7 @@ export const useAppProxySettings = ({
 
   const shortcutConflictMap = useMemo(() => {
       const map: Partial<Record<ShortcutAction, ConflictInfo[]>> = {};
+      const includeBrowserReserved = isWebRuntime();
       for (const action of SHORTCUT_ACTION_ORDER) {
           const binding = resolveShortcutBinding(shortcutOptions, action, activeShortcutPlatform);
           if (!binding?.enabled || !binding.combo) continue;
@@ -118,6 +120,7 @@ export const useAppProxySettings = ({
               action,
               normalizeShortcutCombo(binding.combo),
               activeShortcutPlatform,
+              { includeBrowserReserved },
           );
           if (conflicts.length > 0) {
               map[action] = conflicts;

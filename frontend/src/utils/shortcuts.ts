@@ -48,6 +48,6 @@ export {
   findReservedConflicts,
   findReservedConflictsForAction,
 } from './shortcutConflicts';
-export type { ConflictContext, ReservedShortcut, ConflictInfo } from './shortcutConflicts';
+export type { ConflictContext, ReservedShortcut, ConflictInfo, ReservedConflictCheckOptions } from './shortcutConflicts';
 export { comboToMonacoKeyBinding } from './shortcutMonaco';
 export type { MonacoKeyBinding } from './shortcutMonaco';

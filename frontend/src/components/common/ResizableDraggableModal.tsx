@@ -431,8 +431,6 @@ const ResizableDraggableModalBase: React.FC<ResizableDraggableModalProps> = ({
           props.rootClassName,
           props.className,
         ].filter(Boolean).join(' ')}
-        data-gonavi-close-shortcut-guard="true"
-        data-gonavi-close-shortcut-blocks-background="true"
         style={props.style}
       >
         {props.title || props.closable !== false ? (

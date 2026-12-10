@@ -14691,5 +14691,7 @@
   "app.connection_package.dialog.export_format.package_title": "GoNavi 加密連線包 (.gonavi-conn)",
   "app.connection_package.dialog.export_format.package_desc": "完整備份連線設定、多環境 Profile、Redis 別名與加密密碼",
   "app.connection_package.dialog.export_format.excel_title": "Excel 活頁簿 (.xlsx)",
-  "app.connection_package.dialog.export_format.excel_desc": "適合團隊整理與批次編輯，包含分組路徑、環境與下拉驗證"
+  "app.connection_package.dialog.export_format.excel_desc": "適合團隊整理與批次編輯，包含分組路徑、環境與下拉驗證",
+  "app.theme.tab_display.close_window_when_no_tabs": "無開啟標籤頁時關閉主視窗",
+  "app.theme.tab_display.close_window_when_no_tabs_hint": "開啟後，當工作區沒有任何開啟的標籤頁時，按下「關閉目前標籤頁」快速鍵將關閉目前主視窗。"
 }

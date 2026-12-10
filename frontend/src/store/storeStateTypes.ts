@@ -100,6 +100,7 @@ export interface AppearanceSettings
   tabEnvironmentAccentThickness: number;
   tabAppearanceStyle: TabAppearanceStyle;
   tabCloseButtonPosition: TabCloseButtonPosition;
+  closeWindowWhenNoTabs: boolean;
   toolbarButtonColorOverrides: ToolbarButtonColorOverrides;
   topToolbarCustomization: ToolbarCustomization;
   queryToolbarCustomization: ToolbarCustomization;
