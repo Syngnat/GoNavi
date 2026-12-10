@@ -283,10 +283,19 @@ func (d *DamengDB) GetDatabases() ([]string, error) {
 func (d *DamengDB) GetTables(dbName string) ([]string, error) {
 	// 始终返回 OWNER.TABLE_NAME，与 Oracle 实现对齐，避免下游 SQL 缺少 schema 前缀（refs issue #445）
 	// 列别名用双引号包裹强制大写，避免不同驱动版本返回不一致 case 导致 row map 取值失败
-	escapedDBName := escapeDamengMetadataLiteral(dbName)
+	trimmedDBName := strings.TrimSpace(dbName)
 	var query string
-	if escapedDBName != "" {
-		query = fmt.Sprintf(`SELECT owner AS "OWNER", table_name AS "TABLE_NAME" FROM all_tables WHERE owner = '%s' ORDER BY table_name`, escapedDBName)
+	if trimmedDBName != "" {
+		candidates := damengMetadataNameCandidates(trimmedDBName)
+		if len(candidates) == 1 {
+			query = fmt.Sprintf(`SELECT owner AS "OWNER", table_name AS "TABLE_NAME" FROM all_tables WHERE owner = '%s' ORDER BY table_name`, escapeDamengMetadataLiteralExact(candidates[0]))
+		} else {
+			literals := make([]string, len(candidates))
+			for idx, candidate := range candidates {
+				literals[idx] = "'" + escapeDamengMetadataLiteralExact(candidate) + "'"
+			}
+			query = fmt.Sprintf(`SELECT owner AS "OWNER", table_name AS "TABLE_NAME" FROM all_tables WHERE owner IN (%s) ORDER BY table_name`, strings.Join(literals, ", "))
+		}
 	} else {
 		query = `SELECT USER AS "OWNER", table_name AS "TABLE_NAME" FROM user_tables ORDER BY table_name`
 	}

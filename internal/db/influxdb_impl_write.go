@@ -43,6 +43,11 @@ func (x *InfluxDB) ExecContext(ctx context.Context, query string) (int64, error)
 	if x.isV3() {
 		return x.execV3Management(ctx, text)
 	}
+	if x.isV2() {
+		if handled, affected, err := x.execV2Management(ctx, text); handled {
+			return affected, err
+		}
+	}
 	if _, err := x.influxQL(ctx, x.database, text, true); err != nil {
 		return 0, influxWriteError(err)
 	}
@@ -111,12 +116,127 @@ func (x *InfluxDB) writeLines(ctx context.Context, database, retention string, l
 	return nil
 }
 
+// parseInfluxManagementCommand 解析 CREATE/DROP DATABASE 或 DROP MEASUREMENT/TABLE 语句，支持带空格的引号标识符。
+func parseInfluxManagementCommand(text string) (verb, object, name string, ok bool) {
+	fields := strings.Fields(text)
+	if len(fields) < 3 {
+		return "", "", "", false
+	}
+	verb = strings.ToUpper(fields[0])
+	object = strings.ToUpper(fields[1])
+	rest := strings.TrimSpace(text)
+	// 跳过前两个关键词，保留剩余标识符原文（支持带空格的双引号或反引号名称）。
+	for i := 0; i < 2; i++ {
+		idx := strings.IndexAny(rest, " \t\r\n")
+		if idx < 0 {
+			return "", "", "", false
+		}
+		rest = strings.TrimSpace(rest[idx:])
+	}
+	if rest == "" {
+		return "", "", "", false
+	}
+	if len(rest) >= 2 && ((rest[0] == '"' && rest[len(rest)-1] == '"') || (rest[0] == '`' && rest[len(rest)-1] == '`')) {
+		quote := rest[0]
+		inner := rest[1 : len(rest)-1]
+		if quote == '"' {
+			inner = strings.ReplaceAll(inner, `""`, `"`)
+		} else {
+			inner = strings.ReplaceAll(inner, "``", "`")
+		}
+		name = inner
+	} else if len(fields) == 3 {
+		name = strings.Trim(fields[2], "\"`")
+	} else {
+		return "", "", "", false
+	}
+	if strings.TrimSpace(name) == "" {
+		return "", "", "", false
+	}
+	return verb, object, name, true
+}
+
+// execV2Management 将 InfluxDB 2.x 的 CREATE/DROP DATABASE 映射到 /api/v2/buckets 接口。
+func (x *InfluxDB) execV2Management(ctx context.Context, text string) (bool, int64, error) {
+	verb, object, name, ok := parseInfluxManagementCommand(text)
+	if !ok || object != "DATABASE" {
+		return false, 0, nil
+	}
+	switch verb {
+	case "CREATE":
+		orgID, err := x.resolveV2OrgID(ctx)
+		if err != nil {
+			return true, 0, err
+		}
+		err = x.doJSON(ctx, http.MethodPost, "/api/v2/buckets", map[string]string{
+			"orgID": orgID,
+			"name":  name,
+		}, nil)
+		return true, 1, influxWriteError(err)
+	case "DROP":
+		bucketID, err := x.findV2BucketID(ctx, name)
+		if err != nil {
+			return true, 0, err
+		}
+		err = x.doJSON(ctx, http.MethodDelete, "/api/v2/buckets/"+url.PathEscape(bucketID), nil, nil)
+		return true, 1, influxWriteError(err)
+	default:
+		return false, 0, nil
+	}
+}
+
+func (x *InfluxDB) resolveV2OrgID(ctx context.Context) (string, error) {
+	query := url.Values{"limit": {"2"}}
+	if x.org != "" {
+		query.Set("org", x.org)
+	}
+	var payload struct {
+		Orgs []struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		} `json:"orgs"`
+	}
+	if err := x.doJSON(ctx, http.MethodGet, "/api/v2/orgs?"+query.Encode(), nil, &payload); err != nil {
+		return "", err
+	}
+	if x.org == "" && len(payload.Orgs) != 1 {
+		return "", localizedDatabaseRuntimeError("db.backend.error.influxdb_org_required", nil)
+	}
+	for _, org := range payload.Orgs {
+		if x.org == "" || strings.EqualFold(org.Name, x.org) {
+			if strings.TrimSpace(org.ID) != "" {
+				return org.ID, nil
+			}
+		}
+	}
+	return "", localizedDatabaseRuntimeError("db.backend.error.influxdb_org_required", nil)
+}
+
+func (x *InfluxDB) findV2BucketID(ctx context.Context, name string) (string, error) {
+	query := url.Values{"name": {name}}
+	if x.org != "" {
+		query.Set("org", x.org)
+	}
+	var payload struct {
+		Buckets []struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		} `json:"buckets"`
+	}
+	if err := x.doJSON(ctx, http.MethodGet, "/api/v2/buckets?"+query.Encode(), nil, &payload); err != nil {
+		return "", err
+	}
+	for _, bucket := range payload.Buckets {
+		if bucket.Name == name && strings.TrimSpace(bucket.ID) != "" {
+			return bucket.ID, nil
+		}
+	}
+	return "", &influxHTTPError{status: http.StatusNotFound, message: fmt.Sprintf("bucket %q not found", name)}
+}
+
 // execV3Management 把 3.x 不支持的 SQL 写语句里常用的几条映射到配置接口；其余提示用 INSERT 写入。
 func (x *InfluxDB) execV3Management(ctx context.Context, text string) (int64, error) {
-	fields := strings.Fields(text)
-	unquote := func(value string) string { return strings.Trim(value, "\"`") }
-	if len(fields) == 3 {
-		verb, object, name := strings.ToUpper(fields[0]), strings.ToUpper(fields[1]), unquote(fields[2])
+	if verb, object, name, ok := parseInfluxManagementCommand(text); ok {
 		switch {
 		case verb == "CREATE" && object == "DATABASE":
 			return 1, influxWriteError(x.doJSON(ctx, http.MethodPost, "/api/v3/configure/database", map[string]string{"db": name}, nil))

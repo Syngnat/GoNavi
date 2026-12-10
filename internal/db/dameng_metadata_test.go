@@ -184,6 +184,35 @@ func TestCollectDamengDatabaseNames_FallbackToCurrentUser(t *testing.T) {
 	}
 }
 
+func TestDamengDatabaseQueries_UsesNameColumnOnSysObjects(t *testing.T) {
+	t.Parallel()
+
+	first := damengDatabaseQueries[0]
+	if strings.Contains(first, "OBJECT_NAME") {
+		t.Fatalf("SYS.SYSOBJECTS does not have OBJECT_NAME column in Dameng DM8, got: %s", first)
+	}
+	if !strings.Contains(first, "SELECT DISTINCT NAME AS DATABASE_NAME FROM SYS.SYSOBJECTS") {
+		t.Fatalf("expected SYS.SYSOBJECTS query to select NAME, got: %s", first)
+	}
+
+	got, err := collectDamengDatabaseNames(func(query string) ([]map[string]interface{}, []string, error) {
+		if query == first {
+			return []map[string]interface{}{
+				{"DATABASE_NAME": "SYSDBA"},
+				{"DATABASE_NAME": "NEW_EMPTY_SCHEMA"},
+			}, nil, nil
+		}
+		return nil, nil, errors.New("not supported")
+	})
+	if err != nil {
+		t.Fatalf("collectDamengDatabaseNames error: %v", err)
+	}
+	want := []string{"NEW_EMPTY_SCHEMA", "SYSDBA"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got=%v want=%v", got, want)
+	}
+}
+
 func TestBuildDamengColumnsQuery_IncludesColumnCommentsJoin(t *testing.T) {
 	t.Parallel()
 

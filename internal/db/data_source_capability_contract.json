@@ -399,7 +399,8 @@
                                                       "sqlQueryExport":  true,
                                                       "copyInsert":  true,
                                                       "mockData":  true,
-                                                      "createDatabase":  true
+                                                      "createDatabase":  true,
+                                                      "dropDatabase":  true
                                                   },
                                            "navigation":  {
                                                               "primaryVisibilitySupported":  true,
@@ -633,7 +634,9 @@
                                                                 "parameterBinding":  true,
                                                    "sqlQueryExport":  true,
                                                    "copyInsert":  true,
-                                                   "mockData":  true
+                                                   "mockData":  true,
+                                                   "createDatabase":  true,
+                                                   "dropDatabase":  true
                                                },
                                         "navigation":  {
                                                            "primaryVisibilitySupported":  true,
@@ -835,7 +838,9 @@
                                                                },
                                        "ui":  {
                                                   "forceReadOnlyQueryResult":  true,
-                                                  "forceReadOnlyStructureDesigner":  true
+                                                  "forceReadOnlyStructureDesigner":  true,
+                                                  "createDatabase":  true,
+                                                  "dropDatabase":  true
                                               },
                                        "navigation":  {
                                                           "primaryVisibilitySupported":  true,
@@ -883,7 +888,9 @@
                                                                    "supported":  true
                                                                },
                                        "ui":  {
-                                                  "forceReadOnlyStructureDesigner":  true
+                                                  "forceReadOnlyStructureDesigner":  true,
+                                                  "createDatabase":  true,
+                                                  "dropDatabase":  true
                                               },
                                        "navigation":  {
                                                           "primaryVisibilitySupported":  true,
