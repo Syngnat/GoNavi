@@ -485,20 +485,21 @@ func buildDataSyncJobEngineConfig(definition syncjob.JobDefinition, runID string
 	}
 	effectiveSyncMode := dataSyncJobEffectiveSyncMode(definition)
 	config := syncbackend.SyncConfig{
-		SourceConfig:        source.Config,
-		TargetConfig:        target.Config,
-		SourceDatabase:      source.Database,
-		TargetDatabase:      target.Database,
-		TargetSchema:        firstNonEmptySyncJob(mapping.TargetSchema, target.Schema),
-		Tables:              []string{sourceTable},
-		Content:             definition.Options.Content,
-		Mode:                effectiveSyncMode,
-		JobID:               runID,
-		BatchSize:           definition.Options.BatchSize,
-		RowErrorPolicy:      string(definition.Options.ErrorPolicy),
-		AutoAddColumns:      definition.AutoAddColumnsEnabled(),
-		TargetTableStrategy: dataSyncJobEffectiveTargetTableStrategy(definition, mapping),
-		CreateIndexes:       definition.Options.CreateIndexes,
+		SourceConfig:         source.Config,
+		TargetConfig:         target.Config,
+		SourceDatabase:       source.Database,
+		TargetDatabase:       target.Database,
+		TargetSchema:         firstNonEmptySyncJob(mapping.TargetSchema, target.Schema),
+		Tables:               []string{sourceTable},
+		Content:              definition.Options.Content,
+		Mode:                 effectiveSyncMode,
+		JobID:                runID,
+		BatchSize:            definition.Options.BatchSize,
+		RowErrorPolicy:       string(definition.Options.ErrorPolicy),
+		AutoAddColumns:       definition.AutoAddColumnsEnabled(),
+		TargetTableStrategy:  dataSyncJobEffectiveTargetTableStrategy(definition, mapping),
+		CreateIndexes:        definition.Options.CreateIndexes,
+		DropTargetBeforeSync: definition.Options.DropTargetBeforeSync,
 		TableOptions: map[string]syncbackend.TableOptions{
 			sourceTable: {
 				Insert: true,
@@ -530,9 +531,16 @@ func buildDataSyncJobEngineConfig(definition syncjob.JobDefinition, runID string
 		return config, nil
 	}
 	if definition.Kind == syncjob.JobKindReconcile {
-		// 缺失的目标表由运行前的补建步骤建好（prepareDataSyncTargetTables），数据阶段只写已有表。
+		// 缺失的目标表（或开启同步前删表重建的表）由写前步骤建好，数据阶段只写已有表。
 		config.TargetTableStrategy = "existing_only"
 		config.CreateIndexes = false
+		if definition.Options.DropTargetBeforeSync {
+			config.AutoAddColumns = false
+		}
+	} else if definition.Kind == syncjob.JobKindMigration && definition.Options.DropTargetBeforeSync {
+		// 同步前删表后，目标表必须按源表结构重建，避免旧映射上的 existing_only 阻止建表。
+		config.TargetTableStrategy = "smart"
+		config.AutoAddColumns = false
 	}
 	needsExplicitProjection := dataSyncJobMappingNeedsExplicitProjection(definition, mapping)
 	if definition.Kind == syncjob.JobKindReconcile && !needsExplicitProjection {
@@ -542,7 +550,7 @@ func buildDataSyncJobEngineConfig(definition syncjob.JobDefinition, runID string
 		capability := syncbackend.ResolveMigrationCapability(source.Config, target.Config)
 		config.ExistingTargetInsertWithoutKey = dataSyncJobMappingCanCreateTarget(definition, mapping, capability)
 	}
-	if definition.Kind == syncjob.JobKindReconcile && definition.AutoAddColumnsEnabled() && !needsExplicitProjection {
+	if definition.Kind == syncjob.JobKindReconcile && definition.AutoAddColumnsEnabled() && !needsExplicitProjection && !definition.Options.DropTargetBeforeSync {
 		// 对账（差异同步）任务开启了「自动补字段」：引擎只有按结构同步内容运行才允许补齐目标缺失字段。
 		// 目标表策略仍由任务/映射决定（默认 existing_only，不会建表）；显式字段映射仍保持仅数据，
 		// 因为引擎对显式映射 + 结构内容是拒绝的。

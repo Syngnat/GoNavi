@@ -49,7 +49,7 @@ func dataSyncJobMayCreateDatabase(definition syncjob.JobDefinition) bool {
 	if !dataSyncJobCreatesTargets(definition) {
 		return false
 	}
-	if definition.Kind == syncjob.JobKindMigration {
+	if definition.Kind == syncjob.JobKindMigration || definition.Options.DropTargetBeforeSync {
 		return true
 	}
 	for _, mapping := range definition.Mappings {

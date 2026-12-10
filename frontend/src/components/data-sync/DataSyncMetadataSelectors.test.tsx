@@ -99,6 +99,8 @@ describe('data sync metadata selectors', () => {
     expect(
       sourceEndpoint.findAllByProps({ 'data-endpoint-control': 'database' }),
     ).toHaveLength(0);
+    // 底部工具栏已有「下一步」按钮，卡片内部不重复渲染「下一步」。
+    expect(renderer.root.findAllByProps({ 'data-guide-continue': 'true' })).toHaveLength(0);
     expect(connection.props.value).toBeUndefined();
     expect(connection.props.placeholder).toBe('选择连接');
     expect(connection.props.treeData.map((node: { value: string }) => node.value)).toEqual([

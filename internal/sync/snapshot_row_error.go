@@ -27,8 +27,8 @@ func validateSnapshotRowErrorConfig(config SyncConfig) error {
 	if normalizeSyncMode(config.Mode) == "full_overwrite" {
 		return errors.New("snapshot skip_row 不支持 full_overwrite")
 	}
-	if config.AutoAddColumns || config.CreateIndexes || normalizeTargetTableStrategy(config.TargetTableStrategy) != "existing_only" {
-		return errors.New("snapshot skip_row 要求目标表已存在，且不支持自动建表、补字段或创建索引")
+	if config.AutoAddColumns || config.CreateIndexes || config.DropTargetBeforeSync || normalizeTargetTableStrategy(config.TargetTableStrategy) != "existing_only" {
+		return errors.New("snapshot skip_row 要求目标表已存在，且不支持自动建表、补字段、创建索引或同步前删表重建")
 	}
 	for table, options := range config.TableOptions {
 		if options.Delete {

@@ -170,7 +170,8 @@ func (a *App) preflightDataSyncMappingContext(ctx context.Context, session *meta
 	targetExists := false
 	// 目标库待创建时库里必然没有表，也连不上库，直接按「不存在」处理。
 	if !target.DatabasePending {
-		targetTable := qualifyDataSyncJobObject(mapping.TargetSchema, mapping.TargetTable)
+		targetSchema := firstNonEmptySyncJob(mapping.TargetSchema, target.Schema)
+		targetTable := qualifyDataSyncJobObject(targetSchema, mapping.TargetTable)
 		existsResult := session.app.DBTableExists(target.Config, target.Database, targetTable)
 		if !existsResult.Success {
 			if ctx.Err() != nil {
@@ -182,6 +183,32 @@ func (a *App) preflightDataSyncMappingContext(ctx context.Context, session *meta
 		if payload, ok := existsResult.Data.(map[string]bool); ok {
 			targetExists = payload["exists"]
 		}
+	}
+	if definition.Options.DropTargetBeforeSync {
+		capability := syncengine.ResolveMigrationCapability(source.Config, target.Config)
+		if dropErr := dataSyncJobMappingCanDropAndRecreate(definition, mapping, capability, target); dropErr != nil {
+			code := "drop_target_before_sync_unsupported"
+			if sameDataSyncJobObject(definition, mapping) {
+				code = "same_object"
+			} else if err := ensureConnectionAllowsStructureEdit(target.Config, "connection.backend.action.drop_table"); err != nil {
+				code = "target_protection_blocked"
+			}
+			issues = append(issues, preflightIssue(code, DataSyncJobPreflightBlocker, "delivery", dropErr.Error(), mappingID))
+			return issues
+		}
+		if targetExists {
+			issues = append(issues, preflightIssue("target_table_will_be_dropped_and_recreated", DataSyncJobPreflightWarning, "mappings", "target table exists and will be dropped and recreated from source before syncing", mappingID))
+		} else {
+			issues = append(issues, preflightIssue("target_table_will_be_created", DataSyncJobPreflightInfo, "mappings", "target table will be created by the migration planner", mappingID))
+		}
+		if !target.DatabasePending && !targetExists {
+			indexDef := definition
+			if indexDef.Kind == syncjob.JobKindReconcile {
+				indexDef.Options.CreateIndexes = true
+			}
+			issues = append(issues, a.preflightUnmigratedIndexesContext(ctx, session, indexDef, source, target, mapping)...)
+		}
+		return issues
 	}
 	if !targetExists {
 		// 对比是只读任务，目标缺表正是它要发现的差异，不能当阻塞项挡在预检。

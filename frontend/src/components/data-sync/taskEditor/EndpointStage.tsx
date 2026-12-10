@@ -7,7 +7,7 @@ import type {
   DataSyncConnectionTreeItem,
   DataSyncSavedConnectionView,
 } from '../model';
-import { type DataSyncWorkbenchTranslate, dataSyncStageTextKey } from '../text';
+import type { DataSyncWorkbenchTranslate } from '../text';
 import { useDataSyncSavedConnections, useDataSyncDatabases } from '../useDataSyncMetadata';
 import { taskKindCanCreateTarget } from '../modelTaskKinds';
 import { type TaskPatch, clearEndpointMappings } from './taskEditorModel';
@@ -18,10 +18,7 @@ export const EndpointStage: React.FC<{
   connectionTree: DataSyncConnectionTreeItem[];
   t: DataSyncWorkbenchTranslate;
   onPatch: (patch: TaskPatch) => void;
-  onContinue: () => void;
-  // 对比只有一步（选完两端直接比），底部工具栏才是主操作，这里不显示「下一步」。
-  showContinue?: boolean;
-}> = ({ task, gateway, connectionTree, t, onPatch, onContinue, showContinue = true }) => {
+}> = ({ task, gateway, connectionTree, t, onPatch }) => {
   const connections = useDataSyncSavedConnections(gateway);
   const sourceDatabases = useDataSyncDatabases(gateway, task.source.connectionId,
     connections.items.some((connection) => connection.id === task.source.connectionId));
@@ -69,7 +66,6 @@ export const EndpointStage: React.FC<{
 
   const sourceReady = connections.items.some((connection) => connection.id === task.source.connectionId && connection.readable);
   const targetReady = connections.items.some((connection) => connection.id === task.target.connectionId && connection.writable);
-  const canContinue = sourceReady && targetReady;
 
   return (
   <section className="gn-data-sync-guide" data-data-sync-endpoints="true">
@@ -157,23 +153,6 @@ export const EndpointStage: React.FC<{
             onChange={(event) => onPatch({ sourceQuery: event.target.value })}
           />
         </Field>
-      </div>
-    ) : null}
-    {showContinue ? (
-      <div className="gn-data-sync-guide__actions">
-        <button
-          type="button"
-          className="gn-data-sync-button gn-data-sync-button--primary"
-          data-guide-continue="true"
-          disabled={!canContinue}
-          onClick={onContinue}
-        >
-          <span>
-            {t('workbench.next_step', {
-              stage: t(dataSyncStageTextKey('mappings', task.kind, task.compareMode)),
-            })}
-          </span>
-        </button>
       </div>
     ) : null}
     {task.kind === 'compare' ? (

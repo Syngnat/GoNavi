@@ -93,7 +93,7 @@ export type DataSyncDeliveryPolicy = {
   commitEvery: number;
   retryLimit: number;
   retryBackoffMs: number;
-  propagateDeletes: boolean;
+  propagateDeletes: boolean; dropTargetBeforeSync?: boolean;
   autoAddColumns: boolean;
   createIndexes: boolean;
   captureErrorPayload: boolean;
@@ -189,7 +189,7 @@ export type DataSyncValidationCode =
   | 'watermark_column_missing'
   | 'target_table_check_failed'
   | 'target_table_missing'
-  | 'target_table_will_be_created'
+  | 'target_table_will_be_created' | 'target_table_will_be_dropped_and_recreated' | 'drop_target_before_sync_unsupported'
   | 'target_columns_missing_for_sync'
   | 'target_columns_will_be_added'
   | 'key_columns_required'
@@ -899,7 +899,7 @@ export const createDataSyncTaskDraft = ({
     commitEvery: 1_000,
     retryLimit: kind === 'querySink' ? 0 : 3,
     retryBackoffMs: 500,
-    propagateDeletes: false,
+    propagateDeletes: false, dropTargetBeforeSync: false,
     // 迁移任务默认开启自动补字段（与一次性迁移弹窗一致），目标表缺列时
     // 才能补齐并回填；不支持的库对由交付阶段根据能力探测自动关闭。
     autoAddColumns: kind === 'migration',

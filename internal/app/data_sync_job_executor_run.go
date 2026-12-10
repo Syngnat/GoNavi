@@ -96,6 +96,12 @@ func (executor appDataSyncJobExecutor) Execute(ctx context.Context, request sync
 				return outcome, err
 			}
 		}
+		if definition.Options.DropTargetBeforeSync {
+			if err := executor.prepareDataSyncDropRecreateMapping(ctx, request, definition, mapping, source, target, reporter); err != nil {
+				outcome.Resumable = hasResumeCheckpoint(index) && !db.IsWriteOutcomeUnknown(err)
+				return outcome, err
+			}
+		}
 		configureDataSyncSnapshotErrorHandling(&config, definition, mapping, reporter)
 		mappingOutcome, runErr := executor.executeMappingWithRetry(ctx, request.Run.ID, definition, config, reporter)
 		outcome.RowsInserted += mappingOutcome.RowsInserted

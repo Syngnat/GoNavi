@@ -19,13 +19,14 @@ type SyncConfig struct {
 	JobID                 string                      `json:"jobId,omitempty"`
 	// CompareOnly 标记只读对比任务：目标缺表是它要报告的差异，不是失败，
 	// 分析阶段要按整表缺表返回结构化列差异，供前端生成建表语句。
-	CompareOnly           bool                        `json:"-"`
-	AutoAddColumns        bool                        `json:"autoAddColumns,omitempty"` // 自动补齐缺失字段
-	TargetTableStrategy   string                      `json:"targetTableStrategy,omitempty"`
-	CreateIndexes         bool                        `json:"createIndexes,omitempty"`
-	MongoCollectionName   string                      `json:"mongoCollectionName,omitempty"`
-	TableOptions          map[string]TableOptions     `json:"tableOptions,omitempty"`
-	Mappings              []SyncObjectMapping         `json:"mappings,omitempty"`
+	CompareOnly          bool                    `json:"-"`
+	AutoAddColumns       bool                    `json:"autoAddColumns,omitempty"` // 自动补齐缺失字段
+	TargetTableStrategy  string                  `json:"targetTableStrategy,omitempty"`
+	CreateIndexes        bool                    `json:"createIndexes,omitempty"`
+	DropTargetBeforeSync bool                    `json:"dropTargetBeforeSync,omitempty"` // 同步前删除已存在的同名目标表并按源表重建
+	MongoCollectionName  string                  `json:"mongoCollectionName,omitempty"`
+	TableOptions         map[string]TableOptions `json:"tableOptions,omitempty"`
+	Mappings             []SyncObjectMapping     `json:"mappings,omitempty"`
 	// identityMappingTarget is populated only while a schema planner handles a
 	// column-identity object rename. It is intentionally not part of the public
 	// config payload: callers express it through Mappings.
