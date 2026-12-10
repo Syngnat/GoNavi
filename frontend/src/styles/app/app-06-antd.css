@@ -176,6 +176,11 @@
     background: #94a3b8;
 }
 
+.driver-manager-mirror-chip[data-download-source='aliyun']::before,
+.gonavi-about-download-source[data-download-source='aliyun']::before {
+    background: #f59e0b;
+}
+
 .driver-manager-mirror-chip[data-download-source='bero']::before,
 .gonavi-about-download-source[data-download-source='bero']::before {
     background: #0ea5e9;

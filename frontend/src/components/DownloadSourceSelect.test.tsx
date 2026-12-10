@@ -47,8 +47,8 @@ describe('DownloadSourceSelect', () => {
     delete (window as any).go;
   });
 
-  it('covers bero / github with i18n text in every locale', () => {
-    expect(DOWNLOAD_SOURCE_META.map((item) => item.id)).toEqual(['bero', 'github']);
+  it('covers aliyun / bero / github with i18n text in every locale', () => {
+    expect(DOWNLOAD_SOURCE_META.map((item) => item.id)).toEqual(['aliyun', 'bero', 'github']);
 
     for (const locale of LOCALES) {
       const messages = JSON.parse(readFileSync(
@@ -65,13 +65,14 @@ describe('DownloadSourceSelect', () => {
   });
 
   it('falls back to the default source for blank or unknown values and ignores case', () => {
-    expect(resolveDownloadSourceMeta(undefined).id).toBe('bero');
-    expect(resolveDownloadSourceMeta('').id).toBe('bero');
-    expect(resolveDownloadSourceMeta('onie').id).toBe('bero');
-    expect(resolveDownloadSourceMeta('cst').id).toBe('bero');
-    expect(resolveDownloadSourceMeta('mystery').id).toBe('bero');
+    expect(resolveDownloadSourceMeta(undefined).id).toBe('aliyun');
+    expect(resolveDownloadSourceMeta('').id).toBe('aliyun');
+    expect(resolveDownloadSourceMeta('onie').id).toBe('aliyun');
+    expect(resolveDownloadSourceMeta('cst').id).toBe('aliyun');
+    expect(resolveDownloadSourceMeta('mystery').id).toBe('aliyun');
     expect(resolveDownloadSourceMeta(' GitHub ').id).toBe('github');
     expect(resolveDownloadSourceMeta('BERO').id).toBe('bero');
+    expect(resolveDownloadSourceMeta('ALIYUN').id).toBe('aliyun');
   });
 
   it('shows the current source and forwards the chosen one to onChange', () => {
@@ -80,6 +81,7 @@ describe('DownloadSourceSelect', () => {
     expect(select.props.value).toBe('github');
     expect(textContent(renderer.toJSON())).toContain(t('app.download_source.option.github'));
     expect(select.props.options.map((item: { value: string }) => item.value)).toEqual([
+      'aliyun',
       'bero',
       'github',
     ]);
@@ -120,18 +122,20 @@ describe('DownloadSourceSelect', () => {
 
   it('displays tcping ms in both collapsed label and expanded options, and renders timeout when unreachable', () => {
     const latencies = {
+      aliyun: { source: 'aliyun' as const, latencyMs: 28, reachable: true },
       bero: { source: 'bero' as const, latencyMs: 210, reachable: true },
       github: { source: 'github' as const, latencyMs: -1, reachable: false },
     };
-    const { select } = renderSelect({ value: 'bero', latencies });
+    const { select } = renderSelect({ value: 'aliyun', latencies });
 
     let labelRenderer!: ReturnType<typeof create>;
     act(() => {
       labelRenderer = create(select.props.labelRender());
     });
-    expect(textContent(labelRenderer.toJSON())).toContain('210ms');
+    expect(textContent(labelRenderer.toJSON())).toContain('28ms');
 
     const expectedTexts: Record<string, string> = {
+      aliyun: '28ms',
       bero: '210ms',
       github: t('app.download_source.latency.timeout'),
     };
@@ -150,6 +154,7 @@ describe('DownloadSourceSelect', () => {
 
     const probeMock = vi.fn().mockResolvedValue({
       items: [
+        { source: 'aliyun', latencyMs: 120, reachable: true },
         { source: 'bero', latencyMs: 280, reachable: true },
         { source: 'github', latencyMs: 36, reachable: true },
       ],
@@ -172,7 +177,7 @@ describe('DownloadSourceSelect', () => {
     };
     window.addEventListener(DOWNLOAD_SOURCE_CHANGED_EVENT, onSourceChanged);
     try {
-      const { select } = renderSelect({ value: 'bero' });
+      const { select } = renderSelect({ value: 'aliyun' });
       await act(async () => {
         await Promise.resolve();
       });

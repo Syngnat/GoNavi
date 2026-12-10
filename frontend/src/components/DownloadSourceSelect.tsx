@@ -12,7 +12,7 @@ import './DownloadSourceSelect.css';
 
 // 下载镜像源选择器（下拉框）。
 //
-// 显式展示可用镜像源（BeroHost / GitHub），每个选项旁挂一个说明图标：
+// 显式展示可用镜像源（阿里云深圳 / BeroHost / GitHub），每个选项旁挂一个说明图标：
 // 鼠标悬停即可看到该源的定位与「什么情况下选它」，不必先切过去再判断。
 
 // 单个镜像源的静态元数据：文案 key 与主题色点。
@@ -27,6 +27,15 @@ type DownloadSourceMeta = {
 };
 
 export const DOWNLOAD_SOURCE_META: readonly DownloadSourceMeta[] = [
+  {
+    id: 'aliyun',
+    labelKey: 'app.download_source.option.aliyun',
+    descKey: 'app.download_source.option.aliyun.desc',
+    guideKey: 'app.download_source.option.aliyun.guide',
+    tagKey: 'app.download_source.option.aliyun.tag',
+    darkDot: '#f59e0b',
+    lightDot: '#d97706',
+  },
   {
     id: 'bero',
     labelKey: 'app.download_source.option.bero',

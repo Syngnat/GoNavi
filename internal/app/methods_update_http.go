@@ -78,11 +78,11 @@ func downloadFileWithHashWithTimeoutPreferred(url, filePath string, onProgress f
 }
 
 func downloadFileWithHashPreferredForApp(a *App, url, filePath string, onProgress func(downloaded, total int64)) (string, error) {
-	preferred := DownloadSourceBero
+	preferred := DownloadSourceAliyun
 	if a != nil {
 		preferred = a.preferredDownloadSource()
 	}
-	if preferred == DownloadSourceBero {
+	if preferred == DownloadSourceAliyun {
 		return downloadFileWithHash(url, filePath, onProgress)
 	}
 	return downloadFileWithHashPreferred(url, filePath, onProgress, preferred)

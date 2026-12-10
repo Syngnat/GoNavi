@@ -1,5 +1,5 @@
 name: Publish verified download edges
-description: Publish immutable assets to the Bero origin
+description: Publish immutable assets to the Aliyun edge and Bero origin
 
 inputs:
   channel: { required: true, description: stable or dev }
@@ -11,6 +11,11 @@ inputs:
   driver-dir: { required: false, default: '', description: Driver release assets }
   driver-version-index: { required: false, default: '', description: Versioned driver index }
   driver-latest-index: { required: false, default: '', description: Mutable driver index }
+  aliyun-ssh-host: { required: true, description: Aliyun SSH host; must be 47.112.134.33 }
+  aliyun-ssh-port: { required: true, description: Aliyun SSH port; must be 31987 }
+  aliyun-ssh-user: { required: true, description: Restricted gonavi-cdn user }
+  aliyun-ssh-private-key: { required: true, description: Aliyun deployment key }
+  aliyun-ssh-known-hosts: { required: true, description: Pinned Aliyun host key }
   bero-ssh-host: { required: true, description: Bero origin SSH host; must be 94.103.173.47 }
   bero-ssh-port: { required: true, description: Bero origin SSH port; must be 37167 }
   bero-ssh-user: { required: true, description: Restricted gonavi-cdn user }
@@ -18,6 +23,8 @@ inputs:
   bero-ssh-known-hosts: { required: true, description: Pinned Bero origin host key }
   bero-base-url: { required: true, description: HTTPS Bero origin base URL }
   throughput-warning-mbps: { required: false, default: '20', description: Observability-only public eight-Range warning threshold }
+  aliyun-max-bytes: { required: false, default: '16000000000', description: Maximum Aliyun mirror bytes }
+  aliyun-reserve-free-bytes: { required: false, default: '2000000000', description: Minimum free bytes preserved on Aliyun }
   bero-max-bytes: { required: false, default: '16000000000', description: Maximum Bero origin bytes }
   bero-reserve-free-bytes: { required: false, default: '2000000000', description: Minimum free bytes preserved on Bero }
 
@@ -61,6 +68,15 @@ runs:
         PUB_DRIVER_LATEST_INDEX: ${{ inputs.driver-latest-index }}
         PUB_GENERATION: ${{ inputs.channel }}-${{ github.run_id }}-${{ github.run_attempt }}
         PUB_THROUGHPUT_WARN_MBPS: ${{ inputs.throughput-warning-mbps }}
+        EDGE_ALIYUN_HOST: ${{ inputs.aliyun-ssh-host }}
+        EDGE_ALIYUN_PORT: ${{ inputs.aliyun-ssh-port }}
+        EDGE_ALIYUN_USER: ${{ inputs.aliyun-ssh-user }}
+        EDGE_ALIYUN_PRIVATE_KEY: ${{ inputs.aliyun-ssh-private-key }}
+        EDGE_ALIYUN_KNOWN_HOSTS: ${{ inputs.aliyun-ssh-known-hosts }}
+        EDGE_ALIYUN_ROOT: /srv/gonavi-downloads
+        EDGE_ALIYUN_BASE_URL: https://47.112.134.33:8443
+        EDGE_ALIYUN_MAX_BYTES: ${{ inputs.aliyun-max-bytes }}
+        EDGE_ALIYUN_RESERVE_FREE_BYTES: ${{ inputs.aliyun-reserve-free-bytes }}
         EDGE_BERO_HOST: ${{ inputs.bero-ssh-host }}
         EDGE_BERO_PORT: ${{ inputs.bero-ssh-port }}
         EDGE_BERO_USER: ${{ inputs.bero-ssh-user }}

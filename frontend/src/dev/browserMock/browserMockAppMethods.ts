@@ -23,7 +23,7 @@ export interface CreateBrowserMockAppMethodsInput {
     buildMockUpdateInfo: () => { hasUpdate: boolean; channel: "latest" | "dev"; currentVersion: string; latestVersion: string; releaseName: string; releasePublishedAt: string; releaseNotesUrl: string; releaseNotes: string; };
     mockUpdateChannelRef: { current: "latest" | "dev"; };
     mockGlobalProxyRef: { current: any; };
-    mockDownloadSourceRef: { current: "bero" | "github"; };
+    mockDownloadSourceRef: { current: "aliyun" | "bero" | "github"; };
     saveMockGlobalProxy: (input: any) => any;
 }
 
@@ -460,15 +460,16 @@ export const createBrowserMockAppMethods = ({
         GetDownloadSourceConfig: async () => ({ source: mockDownloadSourceRef.current, manual: false }),
         SaveDownloadSourceConfig: async (source: string) => {
             const normalized = String(source || '').trim().toLowerCase();
-            mockDownloadSourceRef.current = normalized === 'github' ? 'github' : 'bero';
+            mockDownloadSourceRef.current = normalized === 'bero' || normalized === 'github' ? normalized : 'aliyun';
             return { source: mockDownloadSourceRef.current, manual: true };
         },
         ProbeDownloadSourceLatencies: async () => ({
             items: [
+                { source: 'aliyun', host: '47.112.134.33', port: 8443, latencyMs: 28, reachable: true },
                 { source: 'bero', host: 'origin-download.syngnat.top', port: 8443, latencyMs: 168, reachable: true },
                 { source: 'github', host: 'github.com', port: 443, latencyMs: 95, reachable: true },
             ],
-            fastestSource: 'github',
+            fastestSource: 'aliyun',
             activeSource: mockDownloadSourceRef.current,
             autoSwitched: false,
             manual: false,

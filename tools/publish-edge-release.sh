@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Publish one prepared generation to the Bero static origin.
+# Publish one prepared generation to the Bero origin, then the Aliyun static edge.
 # Secrets are consumed only from the environment and are never printed.
 
 require_value() {
@@ -19,8 +19,11 @@ done
 PUB_THROUGHPUT_WARN_MBPS="${PUB_THROUGHPUT_WARN_MBPS:-20}"
 [[ "${PUB_THROUGHPUT_WARN_MBPS}" =~ ^[0-9]+([.][0-9]+)?$ ]] || { echo "Invalid throughput warning threshold" >&2; exit 1; }
 # Retention keeps, per channel, the current release and the previous driver release: 11.2 GB
-# with both channels (measured October 2026), growing with the driver set. Bero has the
-# disk for 16 GB plus a staged payload and the reserve (Bero's disk was enlarged to 200 GB).
+# with both channels (measured October 2026), growing with the driver set. Both edges have the
+# disk for 16 GB plus a staged payload and the reserve (Bero's disk was enlarged to 200 GB;
+# Aliyun Shenzhen has a 40 GB disk with ~31 GB free).
+EDGE_ALIYUN_MAX_BYTES="${EDGE_ALIYUN_MAX_BYTES:-16000000000}"
+EDGE_ALIYUN_RESERVE_FREE_BYTES="${EDGE_ALIYUN_RESERVE_FREE_BYTES:-2000000000}"
 EDGE_BERO_MAX_BYTES="${EDGE_BERO_MAX_BYTES:-16000000000}"
 EDGE_BERO_RESERVE_FREE_BYTES="${EDGE_BERO_RESERVE_FREE_BYTES:-2000000000}"
 [[ "${EDGE_BERO_HOST:-}" == "94.103.173.47" ]] || {
@@ -113,6 +116,7 @@ stop_ssh_control_master() {
 cleanup() {
   local exit_code=$?
   trap - EXIT
+  stop_ssh_control_master aliyun
   stop_ssh_control_master bero
   rm -rf -- "${stage_dir}" "${credential_root}" "${status_root}" "${control_root}"
   exit "${exit_code}"
@@ -181,6 +185,17 @@ stage_node() (
   [[ "${port}" =~ ^[0-9]+$ ]] || { echo "${node} has an invalid SSH port" >&2; exit 1; }
   [[ "${max_bytes}" =~ ^[0-9]+$ && "${reserve_free_bytes}" =~ ^[0-9]+$ ]] || { echo "${node} has an invalid disk budget" >&2; exit 1; }
   [[ "${root}" == /srv/* && "${base_url}" =~ ^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$ ]] || { echo "${node} root or HTTPS URL is invalid" >&2; exit 1; }
+  if [[ "${node}" == aliyun && ( "${host}" != "47.112.134.33" || "${port}" != "31987" ) ]]; then
+    echo "aliyun SSH target must be 47.112.134.33:31987" >&2
+    exit 1
+  fi
+  if [[ "${node}" == aliyun ]]; then
+    base_url_without_slash="${base_url%/}"
+    [[ "${base_url_without_slash}" == "https://47.112.134.33:8443" ]] || {
+      echo "aliyun base URL must be https://47.112.134.33:8443" >&2
+      exit 1
+    }
+  fi
   if [[ "${node}" == bero && ( "${host}" != "94.103.173.47" || "${port}" != "37167" ) ]]; then
     echo "bero origin SSH target must be 94.103.173.47:37167" >&2
     exit 1
@@ -438,15 +453,19 @@ activate_node() (
 )
 
 publish_prepared_edges() {
-  local bero_pid bero_stage_ok=true
+  local bero_pid aliyun_pid bero_stage_ok=true aliyun_ready=false aliyun_error=""
   echo "[bero] staging generation ${PUB_GENERATION}"
   stage_node bero &
   bero_pid=$!
+  echo "[aliyun] staging generation ${PUB_GENERATION}"
+  stage_node aliyun &
+  aliyun_pid=$!
 
   if ! wait "${bero_pid}"; then
     bero_stage_ok=false
   fi
   if [[ "${bero_stage_ok}" != true || "$(cat "${status_root}/bero.status" 2>/dev/null || true)" != immutable ]]; then
+    wait "${aliyun_pid}" >/dev/null 2>&1 || true
     echo "Bero did not pass immutable verification" >&2
     return 1
   fi
@@ -454,19 +473,48 @@ publish_prepared_edges() {
   activate_node bero &
   bero_pid=$!
   if ! wait "${bero_pid}"; then
+    wait "${aliyun_pid}" >/dev/null 2>&1 || true
     return 1
   fi
   [[ "$(cat "${status_root}/bero.status" 2>/dev/null || true)" == ready ]] || {
+    wait "${aliyun_pid}" >/dev/null 2>&1 || true
     echo "Bero did not pass mutable activation" >&2
     return 1
   }
   bero_driver_tag="$(cat "${status_root}/bero.driver-tag")"
   if [[ "${PUB_DRIVER_ENABLED}" == true && "${bero_driver_tag}" != "${PUB_DRIVER_TAG}" ]]; then
+    wait "${aliyun_pid}" >/dev/null 2>&1 || true
     echo "Bero driver tag does not match the published driver tag" >&2
     return 1
   fi
 
-  echo "Published generation ${PUB_GENERATION}: bero=true (static dispatcher)"
+  # Aliyun is staged concurrently with Bero to cut upload wall time, and is
+  # activated only after the verified Bero release succeeds so an Aliyun failure
+  # never blocks Bero. It still fails the run: clients try Aliyun first, so a
+  # stale Aliyun keeps them on the previous release.
+  if ! wait "${aliyun_pid}"; then
+    aliyun_error="staging failed"
+  elif [[ "$(cat "${status_root}/aliyun.status" 2>/dev/null || true)" != immutable ]]; then
+    aliyun_error="immutable verification did not complete"
+  else
+    echo "[aliyun] activating generation ${PUB_GENERATION}"
+    activate_node aliyun &
+    aliyun_pid=$!
+    if ! wait "${aliyun_pid}"; then
+      aliyun_error="activation failed"
+    elif [[ "$(cat "${status_root}/aliyun.status" 2>/dev/null || true)" != ready ]]; then
+      aliyun_error="mutable verification did not complete"
+    elif [[ "${PUB_DRIVER_ENABLED}" == true && "$(cat "${status_root}/aliyun.driver-tag")" != "${bero_driver_tag}" ]]; then
+      aliyun_error="driver tag differs from Bero"
+    else
+      aliyun_ready=true
+    fi
+  fi
+  echo "Published generation ${PUB_GENERATION}: aliyun=${aliyun_ready} bero=true (static dispatcher)"
+  if [[ -n "${aliyun_error}" ]]; then
+    echo "::error::Aliyun publication ${aliyun_error}; Bero release ${PUB_GENERATION} is ready, but clients reach Aliyun first and still get the previous release until Aliyun is published" >&2
+    return 1
+  fi
 }
 
 publish_prepared_edges

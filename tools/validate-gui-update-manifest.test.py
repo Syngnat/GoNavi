@@ -18,8 +18,8 @@ PUBLISH_WORKFLOW = ROOT / ".github" / "workflows" / "publish-release.yml"
 DEV_WORKFLOW = ROOT / ".github" / "workflows" / "dev-build.yml"
 MIRROR_ACTION = ROOT / ".github" / "actions" / "publish-vps-mirror" / "action.yml"
 MIRROR_BASES = {
-    "stable": "https://origin-download.syngnat.top:8443/gonavi/releases/download",
-    "dev": "https://origin-download.syngnat.top:8443/gonavi/dev/releases/download",
+    "stable": "https://47.112.134.33:8443/gonavi/releases/download",
+    "dev": "https://47.112.134.33:8443/gonavi/dev/releases/download",
 }
 GITHUB_BASE = "https://github.com/Syngnat/GoNavi/releases/download"
 

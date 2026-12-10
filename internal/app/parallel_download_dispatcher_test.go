@@ -52,6 +52,7 @@ func TestStaticDriverDispatcherDownloadCandidatesMapsStableAndDev(t *testing.T) 
 			name:      "stable",
 			assetPath: "/drivers/releases/download/v1.9.6/sqlserver-driver-agent-darwin-arm64.zip",
 			want: []string{
+				"https://47.112.134.33:8443/drivers/releases/download/v1.9.6/sqlserver-driver-agent-darwin-arm64.zip",
 				"https://origin-download.syngnat.top:8443/drivers/releases/download/v1.9.6/sqlserver-driver-agent-darwin-arm64.zip",
 				"https://github.com/Syngnat/GoNavi-DriverAgents/releases/download/v1.9.6/sqlserver-driver-agent-darwin-arm64.zip",
 			},
@@ -60,6 +61,7 @@ func TestStaticDriverDispatcherDownloadCandidatesMapsStableAndDev(t *testing.T) 
 			name:      "dev",
 			assetPath: "/drivers/dev/releases/download/dev-5b7ef3c/sqlserver-driver-agent-darwin-arm64.zip",
 			want: []string{
+				"https://47.112.134.33:8443/drivers/dev/releases/download/dev-5b7ef3c/sqlserver-driver-agent-darwin-arm64.zip",
 				"https://origin-download.syngnat.top:8443/drivers/dev/releases/download/dev-5b7ef3c/sqlserver-driver-agent-darwin-arm64.zip",
 				"https://github.com/Syngnat/GoNavi-DriverAgents/releases/download/dev-latest/sqlserver-driver-agent-darwin-arm64.zip",
 			},
@@ -94,6 +96,7 @@ func TestStaticDispatcherDownloadCandidatesMapsApplicationAssets(t *testing.T) {
 			name:      "latest manifest",
 			assetPath: "/gonavi/releases/latest/latest.json",
 			want: []string{
+				"https://47.112.134.33:8443/gonavi/releases/latest/latest.json",
 				"https://origin-download.syngnat.top:8443/gonavi/releases/latest/latest.json",
 				"https://github.com/Syngnat/GoNavi/releases/latest/download/latest.json",
 			},
@@ -102,6 +105,7 @@ func TestStaticDispatcherDownloadCandidatesMapsApplicationAssets(t *testing.T) {
 			name:      "dev latest manifest",
 			assetPath: "/gonavi/dev/releases/latest/latest-dev.json",
 			want: []string{
+				"https://47.112.134.33:8443/gonavi/dev/releases/latest/latest-dev.json",
 				"https://origin-download.syngnat.top:8443/gonavi/dev/releases/latest/latest-dev.json",
 				"https://github.com/Syngnat/GoNavi/releases/download/dev-latest/latest-dev.json",
 			},
@@ -110,6 +114,7 @@ func TestStaticDispatcherDownloadCandidatesMapsApplicationAssets(t *testing.T) {
 			name:      "stable package",
 			assetPath: "/gonavi/releases/download/v1.2.3/GoNavi-1.2.3.zip",
 			want: []string{
+				"https://47.112.134.33:8443/gonavi/releases/download/v1.2.3/GoNavi-1.2.3.zip",
 				"https://origin-download.syngnat.top:8443/gonavi/releases/download/v1.2.3/GoNavi-1.2.3.zip",
 				"https://github.com/Syngnat/GoNavi/releases/download/v1.2.3/GoNavi-1.2.3.zip",
 			},
@@ -118,6 +123,7 @@ func TestStaticDispatcherDownloadCandidatesMapsApplicationAssets(t *testing.T) {
 			name:      "dev package",
 			assetPath: "/gonavi/dev/releases/download/dev-abc1234/GoNavi-dev.zip",
 			want: []string{
+				"https://47.112.134.33:8443/gonavi/dev/releases/download/dev-abc1234/GoNavi-dev.zip",
 				"https://origin-download.syngnat.top:8443/gonavi/dev/releases/download/dev-abc1234/GoNavi-dev.zip",
 				"https://github.com/Syngnat/GoNavi/releases/download/dev-latest/GoNavi-dev.zip",
 			},

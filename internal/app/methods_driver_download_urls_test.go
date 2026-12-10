@@ -122,11 +122,12 @@ func TestKeepOptionalDriverDownloadURLOrderExpandsDispatcherAndDeduplicatesGitHu
 		githubURL + "#" + assetName,
 	})
 	want := []string{
+		"https://47.112.134.33:8443/drivers/dev/releases/download/dev-5b7ef3c/" + assetName,
 		"https://origin-download.syngnat.top:8443/drivers/dev/releases/download/dev-5b7ef3c/" + assetName,
 		githubURL,
 	}
 	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("expected canonical Bero -> GitHub candidates, got %v", got)
+		t.Fatalf("expected canonical Aliyun -> Bero -> GitHub candidates, got %v", got)
 	}
 	expanded, err := expandOptionalDriverDownloadCandidates([]string{
 		dispatcherURL,
@@ -206,8 +207,8 @@ func TestDownloadDriverPackageFallsBackToGitHubAndPersistsActualSource(t *testin
 	if err != nil {
 		t.Fatalf("resolve expected driver fallback candidates: %v", err)
 	}
-	if len(expectedURLs) != 2 {
-		t.Fatalf("expected Bero and GitHub candidates, got %v", expectedURLs)
+	if len(expectedURLs) != 3 {
+		t.Fatalf("expected Aliyun, Bero, and GitHub candidates, got %v", expectedURLs)
 	}
 
 	type downloadAttempt struct {
@@ -225,7 +226,7 @@ func TestDownloadDriverPackageFallsBackToGitHubAndPersistsActualSource(t *testin
 		_ string,
 	) (string, error) {
 		attempts = append(attempts, downloadAttempt{URL: urlText, MetadataURL: metadataURL})
-		if urlText != expectedURLs[1] {
+		if urlText != expectedURLs[2] {
 			return "", fmt.Errorf("simulated unavailable driver source: %s", urlText)
 		}
 		if err := os.WriteFile(executablePath, []byte("github-sqlserver-driver-agent"), 0o755); err != nil {
@@ -241,7 +242,9 @@ func TestDownloadDriverPackageFallsBackToGitHubAndPersistsActualSource(t *testin
 	}
 
 	driverRoot := filepath.Join(t.TempDir(), "drivers")
-	result := NewApp().DownloadDriverPackage("sqlserver", selectedVersion, dispatcherURL, driverRoot)
+	app := NewApp()
+	app.configDir = t.TempDir()
+	result := app.DownloadDriverPackage("sqlserver", selectedVersion, dispatcherURL, driverRoot)
 	if !result.Success {
 		t.Fatalf("expected GitHub fallback install to succeed, got %q", result.Message)
 	}
@@ -261,8 +264,8 @@ func TestDownloadDriverPackageFallsBackToGitHubAndPersistsActualSource(t *testin
 	if !ok {
 		t.Fatal("expected installed.json after GitHub fallback")
 	}
-	if pkg.DownloadURL != expectedURLs[1] {
-		t.Fatalf("installed download URL = %q, want actual GitHub source %q", pkg.DownloadURL, expectedURLs[1])
+	if pkg.DownloadURL != expectedURLs[2] {
+		t.Fatalf("installed download URL = %q, want actual GitHub source %q", pkg.DownloadURL, expectedURLs[2])
 	}
 	if pkg.SHA256 != strings.Repeat("a", 64) {
 		t.Fatalf("installed SHA256 = %q, want downloader result", pkg.SHA256)

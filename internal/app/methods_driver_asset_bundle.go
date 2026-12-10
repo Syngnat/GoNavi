@@ -210,7 +210,7 @@ func cleanupOptionalDriverBundleCache(keepPaths ...string) {
 }
 
 func downloadOptionalDriverBundleToCache(bundleURL string, onProgress func(downloaded, total int64)) (string, error) {
-	return downloadOptionalDriverBundleToCachePreferred(bundleURL, onProgress, DownloadSourceBero)
+	return downloadOptionalDriverBundleToCachePreferred(bundleURL, onProgress, DownloadSourceAliyun)
 }
 
 func downloadOptionalDriverBundleToCachePreferred(bundleURL string, onProgress func(downloaded, total int64), preferred DownloadSource) (string, error) {
@@ -221,7 +221,7 @@ func downloadOptionalDriverBundleToCachePreferred(bundleURL string, onProgress f
 	tempPath := cachePath + fmt.Sprintf(".%d.tmp", time.Now().UnixNano())
 	_ = os.Remove(tempPath)
 	var downloadErr error
-	if preferred == DownloadSourceBero {
+	if preferred == DownloadSourceAliyun {
 		_, downloadErr = downloadFileWithHashWithTimeout(bundleURL, tempPath, onProgress, optionalDriverBundleDownloadTimeout)
 	} else {
 		_, downloadErr = downloadFileWithHashWithTimeoutPreferred(bundleURL, tempPath, onProgress, optionalDriverBundleDownloadTimeout, preferred)
@@ -255,7 +255,7 @@ func acquireOptionalDriverBundlePath(bundleURL string, onProgress func(downloade
 	if strings.TrimSpace(bundleURL) == "" {
 		return "", newLocalizedDriverBackendError("driver_manager.backend.error.bundle_url_empty", nil, nil)
 	}
-	return acquireOptionalDriverBundlePathPreferred(bundleURL, onProgress, onWaiting, DownloadSourceBero)
+	return acquireOptionalDriverBundlePathPreferred(bundleURL, onProgress, onWaiting, DownloadSourceAliyun)
 }
 
 func acquireOptionalDriverBundlePathPreferred(bundleURL string, onProgress func(downloaded, total int64), onWaiting func(), preferred DownloadSource) (string, error) {

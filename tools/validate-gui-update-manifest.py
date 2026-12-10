@@ -29,8 +29,8 @@ STABLE_TAG_RE = re.compile(r"^v\d+\.\d+\.\d+$")
 DEV_TAG_RE = re.compile(r"^dev-[0-9a-f]{7,40}$")
 REPOSITORY_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 DEFAULT_MIRROR_BASES = {
-    "stable": "https://origin-download.syngnat.top:8443/gonavi/releases/download",
-    "dev": "https://origin-download.syngnat.top:8443/gonavi/dev/releases/download",
+    "stable": "https://47.112.134.33:8443/gonavi/releases/download",
+    "dev": "https://47.112.134.33:8443/gonavi/dev/releases/download",
 }
 
 

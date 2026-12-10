@@ -179,6 +179,7 @@ func TestDownloadFileWithHashParallelAwareFallsBackToBeroWhenApplicationDispatch
 	expectedHash := fmt.Sprintf("%x", sha256.Sum256(payload))
 	assetPath := "/gonavi/releases/download/v1.2.3/GoNavi.zip"
 	dispatcherURL := downloadDispatcherURLForPath(assetPath)
+	aliyunURL := "https://47.112.134.33:8443" + assetPath
 	beroURL := "https://origin-download.syngnat.top:8443" + assetPath
 
 	var requests []string
@@ -189,6 +190,8 @@ func TestDownloadFileWithHashParallelAwareFallsBackToBeroWhenApplicationDispatch
 			switch request.URL.Hostname() {
 			case downloadDispatcherHostname:
 				return nil, errors.New("Dispatcher unavailable")
+			case "47.112.134.33":
+				return nil, errors.New("Aliyun unavailable")
 			case "origin-download.syngnat.top":
 				response := &http.Response{
 					StatusCode:    http.StatusOK,
@@ -225,11 +228,11 @@ func TestDownloadFileWithHashParallelAwareFallsBackToBeroWhenApplicationDispatch
 	if !bytes.Equal(gotPayload, payload) {
 		t.Fatalf("fallback payload = %q, want %q", gotPayload, payload)
 	}
-	if len(requests) != 3 {
-		t.Fatalf("request count = %d, want 3 (Dispatcher, JSON, Bero): %#v", len(requests), requests)
+	if len(requests) != 4 {
+		t.Fatalf("request count = %d, want 4 (Dispatcher, JSON, Aliyun, Bero): %#v", len(requests), requests)
 	}
-	if requests[0] != dispatcherURL || requests[2] != beroURL {
-		t.Fatalf("request order = %#v, want Dispatcher -> JSON -> Bero", requests)
+	if requests[0] != dispatcherURL || requests[2] != aliyunURL || requests[3] != beroURL {
+		t.Fatalf("request order = %#v, want Dispatcher -> JSON -> Aliyun -> Bero", requests)
 	}
 	parsedJSON, err := url.Parse(requests[1])
 	if err != nil || parsedJSON.Hostname() != downloadDispatcherHostname || parsedJSON.Query().Get("path") != assetPath || parsedJSON.Query().Get("format") != "json" {
@@ -244,6 +247,7 @@ func TestDownloadFileWithHashParallelAwareFallsBackAfterApplicationCandidateSize
 	expectedHash := fmt.Sprintf("%x", sha256.Sum256(payload))
 	assetPath := "/gonavi/releases/download/v1.2.3/GoNavi.zip"
 	dispatcherURL := downloadDispatcherURLForPath(assetPath)
+	aliyunURL := "https://47.112.134.33:8443" + assetPath
 	beroURL := "https://origin-download.syngnat.top:8443" + assetPath
 	githubURL := "https://github.com/Syngnat/GoNavi/releases/download/v1.2.3/GoNavi.zip"
 
@@ -255,6 +259,8 @@ func TestDownloadFileWithHashParallelAwareFallsBackAfterApplicationCandidateSize
 			switch request.URL.Hostname() {
 			case downloadDispatcherHostname:
 				return nil, errors.New("Dispatcher unavailable")
+			case "47.112.134.33":
+				return nil, errors.New("Aliyun unavailable")
 			case "origin-download.syngnat.top":
 				return &http.Response{
 					StatusCode:    http.StatusOK,
@@ -291,11 +297,11 @@ func TestDownloadFileWithHashParallelAwareFallsBackAfterApplicationCandidateSize
 	if gotHash != expectedHash {
 		t.Fatalf("hash = %q, want %q", gotHash, expectedHash)
 	}
-	if len(requests) != 4 {
-		t.Fatalf("request count = %d, want 4 (Dispatcher, JSON, Bero, GitHub): %#v", len(requests), requests)
+	if len(requests) != 5 {
+		t.Fatalf("request count = %d, want 5 (Dispatcher, JSON, Aliyun, Bero, GitHub): %#v", len(requests), requests)
 	}
-	if requests[0] != dispatcherURL || requests[2] != beroURL || requests[3] != githubURL {
-		t.Fatalf("request order = %#v, want Dispatcher -> JSON -> Bero -> GitHub", requests)
+	if requests[0] != dispatcherURL || requests[2] != aliyunURL || requests[3] != beroURL || requests[4] != githubURL {
+		t.Fatalf("request order = %#v, want Dispatcher -> JSON -> Aliyun -> Bero -> GitHub", requests)
 	}
 }
 

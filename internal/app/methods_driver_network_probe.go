@@ -41,7 +41,7 @@ func buildDriverNetworkFallbackProbeItems(a *App) []driverNetworkProbeItem {
 			ProbeCode: driverNetworkProbeCodeGitHubRelease,
 			Name:      a.appText("driver_manager.backend.network.probe.github_driver_release", nil),
 			// 探测小体积索引：新旧发布都带它，总包已从 ZIP 改为 7z，探测总包会在旧发布上 404。
-			URL:       driverReleaseLatestDownloadURLForCurrentChannel(optionalDriverBundleIndexAssetName),
+			URL: driverReleaseLatestDownloadURLForCurrentChannel(optionalDriverBundleIndexAssetName),
 		},
 		{
 			ProbeCode: driverNetworkProbeCodeGitHubReleaseAsset,
@@ -123,7 +123,7 @@ func (a *App) checkDriverNetworkStatusWithProbe(probe driverNetworkProbeFunc) co
 		}
 	}
 
-	downloadRequiredHosts := []string{"download-dispatch.syngnat.top", "origin-download.syngnat.top"}
+	downloadRequiredHosts := []string{"download-dispatch.syngnat.top", "47.112.134.33", "origin-download.syngnat.top"}
 	if fallbackChecked {
 		downloadRequiredHosts = append(downloadRequiredHosts,
 			"github.com",

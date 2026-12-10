@@ -105,7 +105,7 @@ func newStrictDownloadHTTPClientWithContext(ctx context.Context, timeout time.Du
 // so an update download that the user cancels stops streaming immediately
 // instead of running to completion in the background.
 func downloadFileWithHashWithExpectedSizeContext(ctx context.Context, url, filePath string, onProgress func(downloaded, total int64), expectedSize int64) (string, error) {
-	return downloadFileWithHashWithExpectedSizeContextPreferred(ctx, url, filePath, onProgress, expectedSize, DownloadSourceBero)
+	return downloadFileWithHashWithExpectedSizeContextPreferred(ctx, url, filePath, onProgress, expectedSize, DownloadSourceAliyun)
 }
 
 // downloadFileWithHashWithExpectedSizeContextPreferred is the canceled-aware
@@ -139,7 +139,7 @@ func downloadFileWithHashPreferredForAppContext(ctx context.Context, a *App, url
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	preferred := DownloadSourceBero
+	preferred := DownloadSourceAliyun
 	if a != nil {
 		preferred = a.preferredDownloadSource()
 	}

@@ -105,7 +105,7 @@ func TestProbeDownloadSourceLatenciesAutoSelectsLowestAndRespectsManualPin(t *te
 	}{
 		{
 			name:             "auto switches to fastest reachable source",
-			latencies:        map[DownloadSource]int64{DownloadSourceBero: 620, DownloadSourceGitHub: 410},
+			latencies:        map[DownloadSource]int64{DownloadSourceAliyun: 680, DownloadSourceBero: 620, DownloadSourceGitHub: 410},
 			wantFastest:      "github",
 			wantActive:       "github",
 			wantAutoSwitched: true,
@@ -113,26 +113,26 @@ func TestProbeDownloadSourceLatenciesAutoSelectsLowestAndRespectsManualPin(t *te
 		},
 		{
 			name:             "tie keeps canonical priority",
-			latencies:        map[DownloadSource]int64{DownloadSourceBero: 250, DownloadSourceGitHub: 250},
-			wantFastest:      "bero",
-			wantActive:       "bero",
+			latencies:        map[DownloadSource]int64{DownloadSourceAliyun: 250, DownloadSourceBero: 250, DownloadSourceGitHub: 250},
+			wantFastest:      "aliyun",
+			wantActive:       "aliyun",
 			wantAutoSwitched: false,
 			wantManual:       false,
 		},
 		{
 			name:             "manual choice is preserved even when another source is faster",
 			manualSave:       DownloadSourceBero,
-			latencies:        map[DownloadSource]int64{DownloadSourceBero: 920, DownloadSourceGitHub: 180},
-			wantFastest:      "github",
+			latencies:        map[DownloadSource]int64{DownloadSourceAliyun: 40, DownloadSourceBero: 920, DownloadSourceGitHub: 180},
+			wantFastest:      "aliyun",
 			wantActive:       "bero",
 			wantAutoSwitched: false,
 			wantManual:       true,
 		},
 		{
 			name:             "all unreachable keeps current default source",
-			latencies:        map[DownloadSource]int64{DownloadSourceBero: -1, DownloadSourceGitHub: -1},
+			latencies:        map[DownloadSource]int64{DownloadSourceAliyun: -1, DownloadSourceBero: -1, DownloadSourceGitHub: -1},
 			wantFastest:      "",
-			wantActive:       "bero",
+			wantActive:       "aliyun",
 			wantAutoSwitched: false,
 			wantManual:       false,
 		},
@@ -206,24 +206,24 @@ func TestProbeDownloadSourceLatenciesCachesUnlessForced(t *testing.T) {
 	}
 
 	_ = app.ProbeDownloadSourceLatencies(false)
-	if got := calls.Load(); got != 2 {
-		t.Fatalf("initial probe calls = %d, want 2", got)
+	if got := calls.Load(); got != 3 {
+		t.Fatalf("initial probe calls = %d, want 3", got)
 	}
 
 	_ = app.ProbeDownloadSourceLatencies(false)
-	if got := calls.Load(); got != 2 {
-		t.Fatalf("cached probe triggered new calls: %d, want 2", got)
+	if got := calls.Load(); got != 3 {
+		t.Fatalf("cached probe triggered new calls: %d, want 3", got)
 	}
 
 	_ = app.ProbeDownloadSourceLatencies(true)
-	if got := calls.Load(); got != 4 {
-		t.Fatalf("forced probe calls = %d, want 4", got)
+	if got := calls.Load(); got != 6 {
+		t.Fatalf("forced probe calls = %d, want 6", got)
 	}
 
 	app.invalidateDownloadSourceLatencyCache()
 	_ = app.ProbeDownloadSourceLatencies(false)
-	if got := calls.Load(); got != 6 {
-		t.Fatalf("post-invalidation probe calls = %d, want 6", got)
+	if got := calls.Load(); got != 9 {
+		t.Fatalf("post-invalidation probe calls = %d, want 9", got)
 	}
 }
 
@@ -234,6 +234,7 @@ func TestProbeDownloadSourceLatenciesPausesAutoSwitchDuringActiveDownload(t *tes
 		app.configDir = t.TempDir()
 		app.downloadSourceState.probeFunc = func(_ context.Context, _ *http.Client, target downloadSourceProbeTarget) DownloadSourceLatency {
 			latencies := map[DownloadSource]int64{
+				DownloadSourceAliyun: 850,
 				DownloadSourceBero:   900,
 				DownloadSourceGitHub: 180,
 			}
@@ -258,7 +259,7 @@ func TestProbeDownloadSourceLatenciesPausesAutoSwitchDuringActiveDownload(t *tes
 			if paused.FastestSource != "github" {
 				t.Fatalf("paused FastestSource = %q, want github", paused.FastestSource)
 			}
-			if paused.ActiveSource != "bero" || paused.AutoSwitched {
+			if paused.ActiveSource != "aliyun" || paused.AutoSwitched {
 				t.Fatalf("auto-switch should pause while download is active, got active=%q autoSwitched=%v", paused.ActiveSource, paused.AutoSwitched)
 			}
 

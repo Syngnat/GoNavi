@@ -96,8 +96,18 @@ func updateManifestRemoteURLs(channel updateChannel) []string {
 
 func updateManifestRemoteURLsForSource(channel updateChannel, preferred DownloadSource) []string {
 	urls := updateManifestRemoteURLs(channel)
-	if normalizeDownloadSource(string(preferred)) == DownloadSourceGitHub {
+	switch normalizeDownloadSource(string(preferred)) {
+	case DownloadSourceGitHub:
 		urls[0], urls[1] = urls[1], urls[0]
+	case DownloadSourceBero:
+		candidates, err := staticDispatcherDownloadCandidates(urls[0])
+		if err == nil {
+			for _, candidate := range candidates {
+				if downloadSourceForURL(candidate) == DownloadSourceBero {
+					return append([]string{candidate}, urls...)
+				}
+			}
+		}
 	}
 	return urls
 }
@@ -108,9 +118,9 @@ func updateMirrorManifestURLs(channel updateChannel) []string {
 	if err != nil {
 		return []string{dispatcherURL}
 	}
-	mirrors := make([]string, 0, 1)
+	mirrors := make([]string, 0, 2)
 	for _, candidate := range candidates {
-		if downloadSourceForURL(candidate) == DownloadSourceBero {
+		if source := downloadSourceForURL(candidate); source == DownloadSourceAliyun || source == DownloadSourceBero {
 			mirrors = append(mirrors, candidate)
 		}
 	}
@@ -454,7 +464,7 @@ func validateRemoteUpdateManifest(channel updateChannel, manifest *updateRelease
 }
 
 func fetchReleaseForChannelPreferringStatic(channel updateChannel, forceNetwork bool) (*githubRelease, error) {
-	return fetchReleaseForChannelWithSource(channel, forceNetwork, DownloadSourceBero)
+	return fetchReleaseForChannelWithSource(channel, forceNetwork, DownloadSourceAliyun)
 }
 
 // GitHub 来源先查静态清单，再查 API，最后尝试镜像；其他来源先查所选镜像。
@@ -555,7 +565,7 @@ func markUpdateNetworkCheck(channel updateChannel) {
 }
 
 func fetchLatestUpdateInfo(channel updateChannel) (UpdateInfo, error) {
-	return fetchLatestUpdateInfoWithOptions(channel, true, DownloadSourceBero)
+	return fetchLatestUpdateInfoWithOptions(channel, true, DownloadSourceAliyun)
 }
 
 func fetchLatestUpdateInfoWithOptions(channel updateChannel, forceNetwork bool, preferred DownloadSource) (UpdateInfo, error) {

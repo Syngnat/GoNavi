@@ -26,12 +26,32 @@ class DownloadMirrorConfigTest(unittest.TestCase):
         self.assertFalse((ROOT / "deploy/download-mirror/onie-download.conf").exists())
         self.assertFalse((ROOT / "deploy/download-mirror/cst-download.conf").exists())
 
-    def test_installer_accepts_only_static_nginx_origin(self) -> None:
+    def test_aliyun_uses_public_ip_tls_8443_and_acme_80_without_claiming_443(self) -> None:
+        config = (ROOT / "deploy/download-mirror/aliyun-ip-download.conf").read_text(encoding="utf-8")
+
+        self.assertIn("server_name 47.112.134.33;", config)
+        self.assertIn("listen 80 default_server;", config)
+        self.assertIn("/.well-known/acme-challenge/", config)
+        self.assertIn("return 308 https://47.112.134.33:8443$request_uri;", config)
+        self.assertIn("listen 8443 ssl http2 default_server;", config)
+        self.assertIn("listen [::]:8443 ssl http2 default_server;", config)
+        self.assertNotIn("listen 443", config)
+        self.assertNotIn("listen [::]:443", config)
+        self.assertNotIn("listen 2053", config)
+        self.assertIn("ssl_certificate /etc/letsencrypt/live/47.112.134.33/fullchain.pem;", config)
+        self.assertIn("ssl_certificate_key /etc/letsencrypt/live/47.112.134.33/privkey.pem;", config)
+        self.assertIn("root /srv/gonavi-downloads", config)
+
+    def test_installer_accepts_only_static_nginx_origins(self) -> None:
         installer = (ROOT / "deploy/download-mirror/install-edge.sh").read_text(encoding="utf-8")
 
-        self.assertIn("bero:nginx", installer)
+        self.assertIn("aliyun:nginx|bero:nginx", installer)
+        self.assertIn("Aliyun must use the Nginx static-site configuration", installer)
         self.assertIn("Bero must use the Nginx static-site configuration", installer)
         self.assertIn("Nginx config must declare server_name", installer)
+        self.assertIn("Nginx config for Aliyun must listen on 8443 with TLS", installer)
+        self.assertIn("Nginx config for Aliyun must expose ACME HTTP-01 challenge path", installer)
+        self.assertIn("Nginx config for Aliyun must not claim ports 443 or 2053", installer)
         self.assertIn("Nginx config must listen on 8443 with TLS", installer)
         self.assertIn("Nginx config must not claim ports 80, 443, or 2053", installer)
         self.assertIn("nginx -t", installer)
@@ -45,12 +65,18 @@ class DownloadMirrorConfigTest(unittest.TestCase):
         self.assertIn("/usr/local/libexec/gonavi-edge-transaction", installer)
         self.assertIn("NOPASSWD: GONAVI_EDGE_CONTROL", installer)
 
-    def test_publication_uses_bero_with_no_cloudflare_control_plane(self) -> None:
+    def test_publication_uses_aliyun_and_bero_with_no_cloudflare_control_plane(self) -> None:
         action = (ROOT / ".github/actions/publish-vps-mirror/action.yml").read_text(encoding="utf-8")
         publication = (ROOT / "tools/publish-edge-release.sh").read_text(encoding="utf-8")
         stable_workflow = (ROOT / ".github/workflows/publish-release.yml").read_text(encoding="utf-8")
         dev_workflow = (ROOT / ".github/workflows/dev-build.yml").read_text(encoding="utf-8")
 
+        self.assertIn("aliyun-ssh-host", action)
+        self.assertIn("aliyun-max-bytes", action)
+        self.assertIn("EDGE_ALIYUN_HOST", action)
+        self.assertIn("https://47.112.134.33:8443", action)
+        self.assertIn("CDN_ALIYUN_SSH_HOST", stable_workflow)
+        self.assertIn("CDN_ALIYUN_SSH_HOST", dev_workflow)
         self.assertIn("bero-ssh-host", action)
         self.assertIn("bero-max-bytes", action)
         self.assertIn("EDGE_BERO_HOST", action)
@@ -59,7 +85,10 @@ class DownloadMirrorConfigTest(unittest.TestCase):
         self.assertIn("CDN_BERO_BASE_URL", stable_workflow)
         self.assertIn("CDN_BERO_BASE_URL", dev_workflow)
         self.assertIn("publish_prepared_edges", publication)
+        self.assertIn("stage_node aliyun", publication)
         self.assertIn("stage_node bero", publication)
+        self.assertIn("aliyun SSH target must be 47.112.134.33:31987", publication)
+        self.assertIn("https://47.112.134.33:8443", publication)
         self.assertIn("Bero origin SSH host must be 94.103.173.47", publication)
         self.assertIn("Bero origin SSH port must be 37167", publication)
         self.assertIn("https://origin-download.syngnat.top:8443", publication)
@@ -90,7 +119,8 @@ class DownloadMirrorConfigTest(unittest.TestCase):
         self.assertIn('PUB_SSH_CONTROL_PERSIST_SECONDS="${PUB_SSH_CONTROL_PERSIST_SECONDS:-300}"', publication)
         self.assertIn("ssh_control_path()", publication)
         self.assertIn("ControlMaster=auto", publication)
-        self.assertIn('stop_ssh_control_master bero', publication)
+        self.assertIn("stop_ssh_control_master aliyun", publication)
+        self.assertIn("stop_ssh_control_master bero", publication)
         self.assertNotIn("PUB_KV_REQUEST_TIMEOUT_SECONDS", publication)
         self.assertNotIn("CLOUDFLARE_KV_API_TOKEN", stable_workflow)
         self.assertNotIn("CLOUDFLARE_KV_API_TOKEN", dev_workflow)

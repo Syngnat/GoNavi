@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { handleRequest, orderedNodeIds, selectLegacyRedirectCandidate } from "../src/core";
 
 const DISPATCHER_URL = "https://download-dispatch.syngnat.top";
+const ALIYUN_BASE_URL = "https://47.112.134.33:8443";
 const BERO_BASE_URL = "https://origin-download.syngnat.top:8443";
 
 type Candidate = { source: string; url: string };
@@ -29,15 +30,16 @@ function healthPayload(nodeId: string, appTag = "dev-current", generation = "dev
 }
 
 function createHealthFetch(options: {
+  aliyun?: unknown | Response;
   bero?: unknown | Response;
-  throwFor?: "bero";
+  throwFor?: "aliyun" | "bero" | "both";
 } = {}) {
   const calls: Array<{ url: string; init: RequestInit | undefined }> = [];
   const fetchImpl: typeof fetch = async (input, init) => {
     const requestUrl = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     calls.push({ url: requestUrl, init });
-    const node = "bero";
-    if (options.throwFor === node) throw new Error(`${node} unavailable`);
+    const node = requestUrl.startsWith(ALIYUN_BASE_URL) ? "aliyun" : "bero";
+    if (options.throwFor === "both" || options.throwFor === node) throw new Error(`${node} unavailable`);
     const value = options[node] ?? healthPayload(node);
     if (value instanceof Response) return value;
     return Response.json(value);
@@ -63,40 +65,43 @@ async function readResolve(path: string, options: { requireCurrent?: boolean; fe
 }
 
 describe("download dispatcher", () => {
-  it("keeps the static Bero order independent of runtime state", () => {
-    expect(orderedNodeIds()).toEqual(["bero"]);
+  it("keeps the static Aliyun then Bero order independent of runtime state", () => {
+    expect(orderedNodeIds()).toEqual(["aliyun", "bero"]);
   });
 
-  it("returns exact Bero and GitHub candidates for stable app assets", async () => {
+  it("returns exact Aliyun, Bero, and GitHub candidates for stable app assets", async () => {
     const path = "/gonavi/releases/download/v1.2.3/GoNavi.zip";
     const { response, body } = await readResolve(path);
     expect(response.status).toBe(200);
     expect(body).toEqual({
-      url: `${BERO_BASE_URL}${path}`,
-      source: "bero",
+      url: `${ALIYUN_BASE_URL}${path}`,
+      source: "aliyun",
       generation: "",
       candidates: [
+        { source: "aliyun", url: `${ALIYUN_BASE_URL}${path}` },
         { source: "bero", url: `${BERO_BASE_URL}${path}` },
         { source: "github", url: "https://github.com/Syngnat/GoNavi/releases/download/v1.2.3/GoNavi.zip" },
       ],
     });
-    expect(response.headers.get("Location")).toBe(`${BERO_BASE_URL}${path}`);
-    expect(response.headers.get("X-GoNavi-Download-Source")).toBe("bero");
+    expect(response.headers.get("Location")).toBe(`${ALIYUN_BASE_URL}${path}`);
+    expect(response.headers.get("X-GoNavi-Download-Source")).toBe("aliyun");
     expect(response.headers.get("Cache-Control")).toBe("no-store");
   });
 
-  it("uses Bero for legacy redirects and keeps GitHub as fallback", async () => {
+  it("uses Aliyun for legacy redirects and keeps Bero and GitHub as fallbacks", async () => {
     const path = "/drivers/releases/download/driver-v1/mysql.zip";
     const response = await handleRequest(resolveRequest(path), {} as Env);
     expect(response.status).toBe(302);
-    expect(response.headers.get("Location")).toBe(`${BERO_BASE_URL}${path}`);
-    expect(response.headers.get("X-GoNavi-Download-Source")).toBe("bero");
+    expect(response.headers.get("Location")).toBe(`${ALIYUN_BASE_URL}${path}`);
+    expect(response.headers.get("X-GoNavi-Download-Source")).toBe("aliyun");
     const candidates = [
+      { source: "aliyun", url: `${ALIYUN_BASE_URL}${path}` },
       { source: "bero", url: `${BERO_BASE_URL}${path}` },
       { source: "github", url: "https://github.com/fallback" },
     ];
     expect(selectLegacyRedirectCandidate(candidates)).toBe(candidates[0]);
     expect(selectLegacyRedirectCandidate(candidates.slice(1))).toBe(candidates[1]);
+    expect(selectLegacyRedirectCandidate(candidates.slice(2))).toBe(candidates[2]);
   });
 
   it("keeps HEAD responses bodyless while preserving resolver metadata", async () => {
@@ -104,8 +109,8 @@ describe("download dispatcher", () => {
     const response = await handleRequest(resolveRequest(path, { method: "HEAD" }), {} as Env);
     expect(response.status).toBe(302);
     expect(response.body).toBeNull();
-    expect(response.headers.get("Location")).toBe(`${BERO_BASE_URL}${path}`);
-    expect(response.headers.get("X-GoNavi-Download-Source")).toBe("bero");
+    expect(response.headers.get("Location")).toBe(`${ALIYUN_BASE_URL}${path}`);
+    expect(response.headers.get("X-GoNavi-Download-Source")).toBe("aliyun");
   });
 
   it("does not emit JSON payloads for HEAD resolver requests", async () => {
@@ -113,7 +118,7 @@ describe("download dispatcher", () => {
     const response = await handleRequest(resolveRequest(path, { method: "HEAD", format: "json" }), {} as Env);
     expect(response.status).toBe(200);
     expect(response.body).toBeNull();
-    expect(response.headers.get("Location")).toBe(`${BERO_BASE_URL}${path}`);
+    expect(response.headers.get("Location")).toBe(`${ALIYUN_BASE_URL}${path}`);
     expect(response.headers.get("Content-Type")).toContain("application/json");
   });
 
@@ -126,22 +131,25 @@ describe("download dispatcher", () => {
     ["dev app manifest", "/gonavi/dev/releases/latest/latest-dev.json"],
     ["stable driver index", "/drivers/releases/latest/GoNavi-DriverAgents-Index.json"],
     ["dev driver index", "/drivers/dev/releases/latest/GoNavi-DriverAgents-Index.json"],
-  ])("keeps bero, github for %s", async (_label, path) => {
+  ])("keeps aliyun, bero, github for %s", async (_label, path) => {
     const { body } = await readResolve(path);
-    expect(body.candidates.map((candidate) => candidate.source)).toEqual(["bero", "github"]);
-    expect(body.candidates[0].url).toBe(`${BERO_BASE_URL}${path}`);
+    expect(body.candidates.map((candidate) => candidate.source)).toEqual(["aliyun", "bero", "github"]);
+    expect(body.candidates[0].url).toBe(`${ALIYUN_BASE_URL}${path}`);
+    expect(body.candidates[1].url).toBe(`${BERO_BASE_URL}${path}`);
   });
 
-  it("uses the current dev app tag when Bero origin is healthy", async () => {
+  it("uses the current dev app tag when origins agree", async () => {
     const path = "/gonavi/dev/releases/download/dev-current/GoNavi.zip";
     const { fetchImpl, calls } = createHealthFetch();
     const { response, body } = await readResolve(path, { requireCurrent: true, fetchImpl });
     expect(response.status).toBe(200);
     expect(body.candidates).toEqual([
+      { source: "aliyun", url: `${ALIYUN_BASE_URL}${path}` },
       { source: "bero", url: `${BERO_BASE_URL}${path}` },
       { source: "github", url: "https://github.com/Syngnat/GoNavi/releases/download/dev-latest/GoNavi.zip" },
     ]);
     expect(calls.map((call) => call.url)).toEqual([
+      `${ALIYUN_BASE_URL}/healthz`,
       `${BERO_BASE_URL}/healthz`,
     ]);
     for (const call of calls) {
@@ -149,6 +157,14 @@ describe("download dispatcher", () => {
       expect(new Headers(call.init?.headers).get("Accept")).toBe("application/json");
       expect(new Headers(call.init?.headers).get("Cache-Control")).toBe("no-cache, no-store");
     }
+  });
+
+  it("continues when one origin health check is unavailable while the other is healthy", async () => {
+    const path = "/gonavi/dev/releases/download/dev-current/GoNavi.zip";
+    const { fetchImpl } = createHealthFetch({ throwFor: "aliyun" });
+    const { response, body } = await readResolve(path, { requireCurrent: true, fetchImpl });
+    expect(response.status).toBe(200);
+    expect(body.candidates.map((candidate) => candidate.source)).toEqual(["aliyun", "bero", "github"]);
   });
 
   it("applies require-current to legacy redirects as well as JSON responses", async () => {
@@ -160,7 +176,7 @@ describe("download dispatcher", () => {
       fetchImpl,
     );
     expect(response.status).toBe(302);
-    expect(response.headers.get("Location")).toBe(`${BERO_BASE_URL}${path}`);
+    expect(response.headers.get("Location")).toBe(`${ALIYUN_BASE_URL}${path}`);
   });
 
   it("rejects a stale immutable dev app asset with the current tag", async () => {
@@ -181,9 +197,34 @@ describe("download dispatcher", () => {
     expect(response.headers.get("Location")).toBeNull();
   });
 
-  it("fails closed when Bero origin is unavailable or throws", async () => {
+  it("fails closed when origins disagree on dev tag or generation", async () => {
     const path = "/gonavi/dev/releases/download/dev-current/GoNavi.zip";
-    const thrown = createHealthFetch({ throwFor: "bero" });
+    const tagMismatch = createHealthFetch({
+      aliyun: healthPayload("aliyun", "dev-current", "dev-generation"),
+      bero: healthPayload("bero", "dev-other", "dev-generation"),
+    });
+    const tagResponse = await handleRequest(
+      resolveRequest(path, { requireCurrent: true }),
+      {} as Env,
+      tagMismatch.fetchImpl,
+    );
+    expect(tagResponse.status).toBe(503);
+
+    const genMismatch = createHealthFetch({
+      aliyun: healthPayload("aliyun", "dev-current", "dev-gen-1"),
+      bero: healthPayload("bero", "dev-current", "dev-gen-2"),
+    });
+    const genResponse = await handleRequest(
+      resolveRequest(path, { requireCurrent: true }),
+      {} as Env,
+      genMismatch.fetchImpl,
+    );
+    expect(genResponse.status).toBe(503);
+  });
+
+  it("fails closed when all origins are unavailable or throw", async () => {
+    const path = "/gonavi/dev/releases/download/dev-current/GoNavi.zip";
+    const thrown = createHealthFetch({ throwFor: "both" });
     const thrownResponse = await handleRequest(
       resolveRequest(path, { requireCurrent: true }),
       {} as Env,
@@ -196,6 +237,7 @@ describe("download dispatcher", () => {
     });
 
     const unavailable = createHealthFetch({
+      aliyun: new Response(null, { status: 503 }),
       bero: new Response(null, { status: 503 }),
     });
     const unavailableResponse = await handleRequest(
@@ -208,12 +250,14 @@ describe("download dispatcher", () => {
   });
 
   it("rejects a health payload whose channel generation differs from its envelope", async () => {
+    const invalidAliyun = healthPayload("aliyun");
+    invalidAliyun.channels.dev.generation = "channel-only-generation";
     const invalidBero = healthPayload("bero");
     invalidBero.channels.dev.generation = "channel-only-generation";
     const response = await handleRequest(
       resolveRequest("/gonavi/dev/releases/download/dev-current/GoNavi.zip", { requireCurrent: true }),
       {} as Env,
-      createHealthFetch({ bero: invalidBero }).fetchImpl,
+      createHealthFetch({ aliyun: invalidAliyun, bero: invalidBero }).fetchImpl,
     );
     expect(response.status).toBe(503);
     await expect(response.json()).resolves.toEqual({
@@ -244,7 +288,7 @@ describe("download dispatcher", () => {
     const response = await handleRequest(resolveRequest("/gonavi/releases/download/v1.2.3/GoNavi.zip", { format: "json" }), failingLegacyEnv);
     expect(response.status).toBe(200);
     const body = await response.json<ResolveBody>();
-    expect(body.candidates.map((candidate) => candidate.source)).toEqual(["bero", "github"]);
+    expect(body.candidates.map((candidate) => candidate.source)).toEqual(["aliyun", "bero", "github"]);
   });
 
   it.each([

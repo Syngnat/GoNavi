@@ -46,6 +46,12 @@ type downloadSourceProbeFunc func(context.Context, *http.Client, downloadSourceP
 func downloadSourceProbeTargets() []downloadSourceProbeTarget {
 	return []downloadSourceProbeTarget{
 		{
+			source: DownloadSourceAliyun,
+			rawURL: downloadAliyunBaseURL + "/healthz",
+			host:   "47.112.134.33",
+			port:   8443,
+		},
+		{
 			source: DownloadSourceBero,
 			rawURL: downloadBeroBaseURL + "/healthz",
 			host:   "origin-download.syngnat.top",
@@ -152,7 +158,7 @@ func selectFastestDownloadSource(items []DownloadSourceLatency) DownloadSource {
 
 	var fastest DownloadSource
 	var bestLatency int64
-	for _, candidate := range []DownloadSource{DownloadSourceBero, DownloadSourceGitHub} {
+	for _, candidate := range []DownloadSource{DownloadSourceAliyun, DownloadSourceBero, DownloadSourceGitHub} {
 		item, ok := bySource[candidate]
 		if !ok || !item.Reachable || item.LatencyMs < 0 {
 			continue
@@ -188,7 +194,7 @@ func (a *App) ProbeDownloadSourceLatencies(force bool) DownloadSourceLatencyRepo
 	if a == nil {
 		return DownloadSourceLatencyReport{
 			Items:        []DownloadSourceLatency{},
-			ActiveSource: string(DownloadSourceBero),
+			ActiveSource: string(DownloadSourceAliyun),
 		}
 	}
 	a.ensureDownloadSourceLoaded()

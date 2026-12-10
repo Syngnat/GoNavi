@@ -698,6 +698,11 @@ jobs:
           driver-dir: ${{ runner.temp }}/driver-release
           driver-version-index: ${{ runner.temp }}/driver-version-index.json
           driver-latest-index: ${{ runner.temp }}/driver-latest-index.json
+          aliyun-ssh-host: ${{ secrets.CDN_ALIYUN_SSH_HOST }}
+          aliyun-ssh-port: ${{ secrets.CDN_ALIYUN_SSH_PORT }}
+          aliyun-ssh-user: ${{ secrets.CDN_ALIYUN_SSH_USER }}
+          aliyun-ssh-private-key: ${{ secrets.CDN_ALIYUN_SSH_PRIVATE_KEY }}
+          aliyun-ssh-known-hosts: ${{ secrets.CDN_ALIYUN_SSH_KNOWN_HOSTS }}
           bero-ssh-host: ${{ secrets.CDN_BERO_SSH_HOST }}
           bero-ssh-port: ${{ secrets.CDN_BERO_SSH_PORT }}
           bero-ssh-user: ${{ secrets.CDN_BERO_SSH_USER }}

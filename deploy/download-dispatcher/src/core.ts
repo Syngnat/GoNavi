@@ -1,5 +1,6 @@
-const NODE_IDS = ["bero"] as const;
+const NODE_IDS = ["aliyun", "bero"] as const;
 const CHANNELS = ["stable", "dev"] as const;
+const ALIYUN_BASE_URL = "https://47.112.134.33:8443";
 const BERO_BASE_URL = "https://origin-download.syngnat.top:8443";
 const CURRENT_HEALTH_TIMEOUT_MS = 10_000;
 const ASSET_TAG_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
@@ -98,12 +99,14 @@ export function orderedNodeIds(): NodeId[] {
 }
 
 export function selectLegacyRedirectCandidate<T extends { source: string }>(candidates: T[]): T {
-  return candidates.find((candidate) => candidate.source === "bero")
+  return candidates.find((candidate) => candidate.source === "aliyun")
+    ?? candidates.find((candidate) => candidate.source === "bero")
     ?? candidates[0];
 }
 
 function staticCandidates(coordinates: AssetCoordinates): Array<{ source: string; url: string }> {
   const baseUrls: Record<NodeId, string> = {
+    aliyun: ALIYUN_BASE_URL,
     bero: BERO_BASE_URL,
   };
   return [
@@ -150,6 +153,7 @@ function parseCurrentDevAppHealth(value: unknown): CurrentDevAppHealth | null {
 
 async function readCurrentDevAppTag(fetchImpl: typeof fetch): Promise<string | null> {
   const baseUrls: Record<NodeId, string> = {
+    aliyun: ALIYUN_BASE_URL,
     bero: BERO_BASE_URL,
   };
   const healthResults = await Promise.all(NODE_IDS.map(async (nodeId): Promise<CurrentDevAppHealth | null> => {
