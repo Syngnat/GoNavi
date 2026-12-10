@@ -10,9 +10,9 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  # 新推送排队等待正在进行的构建，而不是把它取消：一次全平台构建约 30-40 分钟，
-  # 快完成时被取消会白跑；同一 group 仍只保留一个排队项，后推的提交替换更早的等待项。
-  cancel-in-progress: false
+  # 新推送立即取消尚未完成的旧 dev 构建，避免连续提交排队等待数十分钟；
+  # 镜像发布阶段由 release job 自身的 gonavi-download-publication 锁与原子事务保护。
+  cancel-in-progress: true
 
 permissions:
   contents: write
@@ -175,6 +175,7 @@ jobs:
 
   driver_agents:
     name: Detect changed driver agents
+    needs: driver_revision_maps
     runs-on: ubuntu-latest
     outputs:
       drivers: ${{ steps.detect.outputs.drivers }}
@@ -201,6 +202,12 @@ jobs:
         with:
           go-version-file: 'go.mod'
           cache: true
+
+      - name: Download canonical driver revision maps
+        uses: actions/download-artifact@v7
+        with:
+          pattern: dev-canonical-driver-revision-map-*
+          path: ${{ runner.temp }}/canonical-revision-maps
 
       - name: Resolve published driver release source
         id: published_source
@@ -343,16 +350,25 @@ jobs:
 
             if [[ "$non_driver_fast_path" != "true" ]]; then
               REVISION_DRIVERS=""
+              MANIFEST_FILE="$RUNNER_TEMP/published-driver-manifest.json"
               for BATCH in "darwin/amd64 darwin/arm64 linux/amd64" "linux/arm64 windows/amd64 windows/arm64"; do
                 declare -A BATCH_PIDS=()
                 declare -A BATCH_OUTS=()
                 for PLATFORM in $BATCH; do
                   PLATFORM_KEY="$(platform_output_key "$PLATFORM")"
+                  PLATFORM_ARTIFACT_KEY="${PLATFORM//\//-}"
+                  HEAD_REV_FILE="$RUNNER_TEMP/canonical-revision-maps/dev-canonical-driver-revision-map-${PLATFORM_ARTIFACT_KEY}/driver_agent_revisions_gen.go"
                   OUT_FILE="$RUNNER_TEMP/rev-diff-${PLATFORM_KEY}.out"
                   rm -f "$OUT_FILE"
                   DIFF_ARGS=(bash ./tools/diff-driver-agent-revisions.sh --base "$BASE_REF" --head "$GITHUB_SHA" --platform "$PLATFORM")
                   if [[ -n "$DRIVERS" ]]; then
                     DIFF_ARGS+=(--drivers "$DRIVERS")
+                  fi
+                  if [[ -s "$MANIFEST_FILE" ]]; then
+                    DIFF_ARGS+=(--base-manifest "$MANIFEST_FILE")
+                  fi
+                  if [[ -s "$HEAD_REV_FILE" ]]; then
+                    DIFF_ARGS+=(--head-revisions "$HEAD_REV_FILE")
                   fi
                   "${DIFF_ARGS[@]}" >"$OUT_FILE" &
                   BATCH_PIDS["$PLATFORM"]=$!
@@ -1109,15 +1125,18 @@ jobs:
             return 1
           }
 
-          for DRIVER in "${DRIVERS[@]}"; do
+          build_single_driver() {
+            local DRIVER="$1"
+            local BUILD_DRIVER DRIVER_CGO DRIVER_VARIANT TAG BUILD_TAGS OUTPUT_STEM OUTPUT OUTPUT_PATH DUCKDB_LIB_DIR
+            local -a DRIVER_VARIANTS=()
             BUILD_DRIVER="$(build_driver_name "$DRIVER")"
             if [ "$DRIVER" = "duckdb" ] && [ "$GOOS" = "windows" ] && [ "$GOARCH" != "amd64" ]; then
               echo "⚠️ 跳过 DuckDB driver（当前平台 ${GOOS}/${GOARCH} 不受支持，仅支持 windows/amd64）"
-              continue
+              return 0
             fi
             if ! registry_driver_platform_supported "$DRIVER" "$TARGET_PLATFORM"; then
               echo "⚠️ 跳过 ${DRIVER} driver（描述表未声明 ${TARGET_PLATFORM} 平台）"
-              continue
+              return 0
             fi
             DRIVER_CGO="$(registry_driver_cgo "$DRIVER" 2>/dev/null || echo 0)"
             DRIVER_VARIANTS=("")
@@ -1152,6 +1171,7 @@ jobs:
               echo "🔧 构建 ${OUTPUT_PATH} (tags=${BUILD_TAGS})"
               if [ "$DRIVER" = "duckdb" ]; then
                 if [ -n "$DUCKDB_LIB_DIR" ]; then
+                  local DUCKDB_LIB_DIR_GCC DUCKDB_LIB_DIR_PATH DUCKDB_WINDOWS_CGO_LDFLAGS
                   DUCKDB_LIB_DIR_GCC="$(cygpath -m "$DUCKDB_LIB_DIR")"
                   DUCKDB_LIB_DIR_PATH="$(cygpath -u "$DUCKDB_LIB_DIR")"
                   # cgo 会把每个 CGO_LDFLAGS 片段转成 //go:cgo_ldflag，-L 参数不能再额外包引号。
@@ -1196,7 +1216,7 @@ jobs:
               ("Windows/duckdb.dll", os.environ["DUCKDB_DLL_PATH"]),
           ]
 
-          with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+          with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=3) as zf:
               for arcname, src in entries:
                   if not os.path.isfile(src):
                       raise FileNotFoundError(src)
@@ -1205,6 +1225,55 @@ jobs:
                 echo "📦 已生成 DuckDB Windows 专属驱动包: ${DUCKDB_ZIP_PATH}"
               fi
             done
+          }
+
+          # 并行编译纯 Go 驱动代理与 UPX 压缩以吃满多核，duckdb（含 cgo / 外部动态库）独立顺序执行避免资源争抢。
+          MAX_DRIVER_BUILD_JOBS=3
+          declare -a SERIAL_DRIVERS=()
+          declare -a PARALLEL_DRIVERS=()
+          for DRIVER in "${DRIVERS[@]}"; do
+            if [ "$DRIVER" = "duckdb" ]; then
+              SERIAL_DRIVERS+=("$DRIVER")
+            else
+              PARALLEL_DRIVERS+=("$DRIVER")
+            fi
+          done
+
+          declare -a DRIVER_PIDS=()
+          declare -a DRIVER_PID_NAMES=()
+          DRIVER_BUILD_FAILED=0
+          wait_oldest_driver_build() {
+            local pid="${DRIVER_PIDS[0]}"
+            local name="${DRIVER_PID_NAMES[0]}"
+            if ! wait "$pid"; then
+              echo "❌ 驱动构建失败：${name} (${TARGET_PLATFORM})" >&2
+              DRIVER_BUILD_FAILED=1
+            fi
+            if [ "${#DRIVER_PIDS[@]}" -le 1 ]; then
+              DRIVER_PIDS=()
+              DRIVER_PID_NAMES=()
+            else
+              DRIVER_PIDS=("${DRIVER_PIDS[@]:1}")
+              DRIVER_PID_NAMES=("${DRIVER_PID_NAMES[@]:1}")
+            fi
+          }
+
+          for DRIVER in "${PARALLEL_DRIVERS[@]}"; do
+            while [ "${#DRIVER_PIDS[@]}" -ge "$MAX_DRIVER_BUILD_JOBS" ]; do
+              wait_oldest_driver_build
+            done
+            build_single_driver "$DRIVER" &
+            DRIVER_PIDS+=("$!")
+            DRIVER_PID_NAMES+=("$DRIVER")
+          done
+          while [ "${#DRIVER_PIDS[@]}" -gt 0 ]; do
+            wait_oldest_driver_build
+          done
+          if [ "$DRIVER_BUILD_FAILED" -ne 0 ]; then
+            exit 1
+          fi
+          for DRIVER in "${SERIAL_DRIVERS[@]}"; do
+            build_single_driver "$DRIVER"
           done
 
           bash ./tools/verify-driver-agent-revisions.sh \

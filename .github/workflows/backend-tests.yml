@@ -21,8 +21,8 @@ on:
 concurrency:
   # Nightly full runs must not queue PR checks behind a 60-minute suite.
   group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
-  # 新推送排队等待正在进行的测试，而不是取消它；同一 group 只保留一个等待项。
-  cancel-in-progress: false
+  # main / release/** 与夜间全量任务不取消以保障发版门禁；dev 与 PR 连续推送立即取消过期运行。
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/heads/release/') && github.event_name != 'schedule' }}
 
 permissions:
   contents: read
@@ -36,9 +36,9 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v5
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
-          node-version: '20'
+          node-version: '24'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - name: Install locked dependencies
@@ -81,9 +81,9 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v5
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
-          node-version: '20'
+          node-version: '24'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - name: Install locked dependencies
