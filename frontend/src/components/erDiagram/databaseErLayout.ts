@@ -115,11 +115,24 @@ const layoutSingleComponent = (
   direction: DatabaseErLayoutDirection,
   expandedNodeIds: ReadonlySet<string>,
 ): { nodes: PositionedDatabaseErNode[]; width: number; height: number } => {
+  const hasSelfEdge = componentEdges.some((edge) => edge.source === edge.target);
+  const directedPairs = new Set(
+    componentEdges
+      .filter((edge) => edge.source !== edge.target)
+      .map((edge) => `${edge.source}|${edge.target}`),
+  );
+  const hasMutualPair = componentEdges.some(
+    (edge) => edge.source !== edge.target && directedPairs.has(`${edge.target}|${edge.source}`),
+  );
+  const needsLoopHeadroom = hasSelfEdge || hasMutualPair;
+
   const dagreGraph = new dagre.graphlib.Graph();
   dagreGraph.setGraph({
     rankdir: direction,
-    nodesep: direction === 'LR' ? 48 : 52,
-    ranksep: direction === 'LR' ? 104 : 84,
+    nodesep: direction === 'LR'
+      ? (needsLoopHeadroom ? 78 : 52)
+      : (needsLoopHeadroom ? 132 : 56),
+    ranksep: direction === 'LR' ? 136 : 88,
     marginx: 0,
     marginy: 0,
   });
@@ -160,8 +173,10 @@ const layoutSingleComponent = (
     return { id: node.id, x, y, width: DATABASE_ER_NODE_WIDTH, height };
   });
 
+  const extraTop = direction === 'LR' && needsLoopHeadroom ? 44 : 0;
+  const extraRight = direction === 'TB' && needsLoopHeadroom ? 104 : 0;
   const offsetX = Number.isFinite(minX) ? -minX : 0;
-  const offsetY = Number.isFinite(minY) ? -minY : 0;
+  const offsetY = (Number.isFinite(minY) ? -minY : 0) + extraTop;
   const normalized = rawPositioned.map((item) => ({
     ...item,
     x: Math.round(item.x + offsetX),
@@ -170,7 +185,7 @@ const layoutSingleComponent = (
 
   return {
     nodes: normalized,
-    width: Math.max(DATABASE_ER_NODE_WIDTH, Math.round(maxX + offsetX)),
+    width: Math.max(DATABASE_ER_NODE_WIDTH, Math.round(maxX + offsetX + extraRight)),
     height: Math.max(DATABASE_ER_NODE_BASE_HEIGHT, Math.round(maxY + offsetY)),
   };
 };
@@ -228,6 +243,8 @@ export const computeDatabaseErLayout = (
       maxCanvasWidth = Math.max(maxCanvasWidth, placed.x + placed.width + CANVAS_PADDING);
       maxCanvasHeight = Math.max(maxCanvasHeight, placed.y + placed.height + CANVAS_PADDING);
     });
+    maxCanvasWidth = Math.max(maxCanvasWidth, Math.round(cursorX + comp.width + CANVAS_PADDING));
+    maxCanvasHeight = Math.max(maxCanvasHeight, Math.round(cursorY + comp.height + CANVAS_PADDING));
     cursorX += comp.width + COMPONENT_GAP_X;
     currentRowHeight = Math.max(currentRowHeight, comp.height);
   });

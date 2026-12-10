@@ -174,4 +174,35 @@ describe('erDiagramExporters', () => {
     // Source starts at x=500 (left edge of right card) rather than x=800 (right edge).
     expect(svg).toContain('M 490 ');
   });
+
+  it('exports self-referencing edges above the card in LR mode without clipping the viewport', () => {
+    const selfTables: DatabaseErTableSnapshot[] = [
+      {
+        tableName: 'iam_org_node',
+        comment: '',
+        columns: [
+          { name: 'id', type: 'bigint', nullable: 'NO', key: 'PRI', extra: '', comment: '' },
+          { name: 'parent_id', type: 'bigint', nullable: 'YES', key: '', extra: '', comment: '' },
+        ],
+        foreignKeys: [],
+        uniqueKeyGroups: [],
+      },
+    ];
+    const selfGraph = buildDatabaseErGraph({
+      tables: selfTables,
+      selectedTableKeys: new Set(['iam_org_node']),
+      includeInferredRelations: true,
+      hideIsolatedTables: false,
+    });
+    const svg = serializeErDiagramToSvg({
+      nodes: [{ node: selfGraph.nodes[0], x: 32, y: 32, width: 300, height: 150, expanded: false }],
+      edges: selfGraph.edges,
+      direction: 'LR',
+      palette: LIGHT_SVG_PALETTE,
+    });
+    expect(svg).toContain('er-arrow-self');
+    expect(svg).toContain('parent_id -&gt; id');
+    // 顶部自环路径坐标均应为正值（不会落到 viewBox 负坐标区被裁切）
+    expect(svg).not.toMatch(/M \d+ -|L \d+ -/);
+  });
 });

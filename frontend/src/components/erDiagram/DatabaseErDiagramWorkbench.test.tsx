@@ -56,12 +56,27 @@ vi.mock('../../store', () => ({
 }));
 
 vi.mock('reactflow', () => {
-  const ReactFlow = ({ nodes = [], edges = [], nodeTypes = {}, children }: any) => (
-    <div data-testid="mock-reactflow" data-node-count={nodes.length} data-edge-count={edges.length}>
+  const ReactFlow = ({ nodes = [], edges = [], nodeTypes = {}, edgeTypes = {}, children }: any) => (
+    <div
+      data-testid="mock-reactflow"
+      data-node-count={nodes.length}
+      data-edge-count={edges.length}
+      data-edge-types={Object.keys(edgeTypes).join(',')}
+    >
       {nodes.map((node: any) => {
         const NodeComp = nodeTypes[node.type];
         return NodeComp ? <NodeComp key={node.id} data={node.data} /> : null;
       })}
+      {edges.map((edge: any) => (
+        <div
+          key={edge.id}
+          data-mock-edge={edge.id}
+          data-edge-type={edge.type}
+          data-edge-source={edge.source}
+          data-edge-target={edge.target}
+          data-edge-label={edge.label}
+        />
+      ))}
       {children}
     </div>
   );
@@ -70,12 +85,18 @@ vi.mock('reactflow', () => {
     default: ReactFlow,
     Background: () => null,
     BackgroundVariant: { Dots: 'dots' },
+    BaseEdge: ({ path }: { path: string }) => <path d={path} />,
     Controls: () => null,
     Handle: () => null,
     MarkerType: { ArrowClosed: 'arrowclosed' },
     MiniMap: () => <div data-testid="mock-minimap" />,
     Position: { Left: 'left', Right: 'right', Top: 'top', Bottom: 'bottom' },
     ReactFlowProvider: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
+    getSmoothStepPath: ({ sourceX, sourceY, targetX, targetY }: any) => [
+      `M ${sourceX} ${sourceY} L ${targetX} ${targetY}`,
+      (sourceX + targetX) / 2,
+      (sourceY + targetY) / 2,
+    ],
     useNodesState: (initial: any[]) => {
       const [nodes, setNodes] = React.useState(initial);
       return [nodes, setNodes, vi.fn()];
@@ -87,6 +108,9 @@ vi.mock('reactflow', () => {
     useReactFlow: () => ({
       fitView: mocks.fitView,
       setCenter: mocks.setCenter,
+    }),
+    useStore: (selector: (state: any) => unknown) => selector({
+      nodeInternals: new Map(),
     }),
   };
 });
@@ -225,5 +249,69 @@ describe('DatabaseErDiagramWorkbench', () => {
 
     expect(renderer!.root.findAllByProps({ 'data-db-er-large-db-banner': 'true' })).toHaveLength(0);
     expect(renderer!.root.findByProps({ 'data-testid': 'mock-reactflow' }).props['data-node-count']).toBe(65);
+  });
+
+  it('uses custom dbErEdge type for inferred parent_id self-relations instead of default smoothstep', async () => {
+    mocks.dbGetDatabaseErSnapshot.mockResolvedValue({
+      success: true,
+      data: {
+        database: 'iam',
+        tables: [
+          {
+            tableName: 'iam_org_node',
+            comment: '',
+            columns: [
+              { name: 'id', type: 'bigint', nullable: 'NO', key: 'PRI', extra: '', comment: '' },
+              { name: 'parent_id', type: 'bigint', nullable: 'YES', key: '', extra: '', comment: '' },
+            ],
+            foreignKeys: [],
+          },
+          {
+            tableName: 'iam_permission',
+            comment: '',
+            columns: [
+              { name: 'id', type: 'bigint', nullable: 'NO', key: 'PRI', extra: '', comment: '' },
+              { name: 'parent_id', type: 'bigint', nullable: 'YES', key: '', extra: '', comment: '' },
+            ],
+            foreignKeys: [],
+          },
+        ],
+        totalTableCount: 2,
+      },
+    });
+
+    let renderer: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = TestRenderer.create(
+        <DatabaseErDiagramWorkbench
+          tab={{
+            id: 'er-diagram:conn-1:iam:',
+            title: 'iam ER',
+            type: 'er-diagram',
+            connectionId: 'conn-1',
+            dbName: 'iam',
+          }}
+        />,
+      );
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    const inferredSwitch = renderer!.root.findByProps({ 'data-db-er-toggle': 'inferred' });
+    await act(async () => {
+      inferredSwitch.props.onChange(true);
+    });
+
+    const flow = renderer!.root.findByProps({ 'data-testid': 'mock-reactflow' });
+    expect(flow.props['data-edge-types']).toContain('dbErEdge');
+    expect(flow.props['data-edge-count']).toBe(2);
+
+    const renderedEdges = renderer!.root.findAll((node) => typeof node.props?.['data-mock-edge'] === 'string');
+    expect(renderedEdges).toHaveLength(2);
+    renderedEdges.forEach((edgeEl) => {
+      expect(edgeEl.props['data-edge-type']).toBe('dbErEdge');
+      expect(edgeEl.props['data-edge-source']).toBe(edgeEl.props['data-edge-target']);
+      expect(edgeEl.props['data-edge-label']).toBe('parent_id -> id');
+    });
   });
 });

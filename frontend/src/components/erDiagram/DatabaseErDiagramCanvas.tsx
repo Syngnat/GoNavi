@@ -48,6 +48,10 @@ import {
   getDatabaseErVisibleColumns,
   type DatabaseErLayoutDirection,
 } from './databaseErLayout';
+import {
+  databaseErEdgeTypes,
+  type DatabaseErFlowEdgeData,
+} from './DatabaseErDiagramEdge';
 import type { SvgExportNodeInput } from './erDiagramExporters';
 
 export interface DatabaseErCanvasHandle {
@@ -221,7 +225,8 @@ const buildFlowEdge = (
   edge: DatabaseErEdge,
   highlighted: boolean,
   dimmed: boolean,
-): Edge => {
+  data: DatabaseErFlowEdgeData,
+): Edge<DatabaseErFlowEdgeData> => {
   const color = edge.direction === 'self'
     ? EDGE_COLOR.self
     : edge.relationSource === 'inferred'
@@ -233,7 +238,8 @@ const buildFlowEdge = (
     source: edge.source,
     target: edge.target,
     label: edge.label,
-    type: 'smoothstep',
+    type: 'dbErEdge',
+    data,
     animated: edge.direction === 'self' || (highlighted && isInferred),
     markerEnd: {
       type: MarkerType.ArrowClosed,
@@ -374,14 +380,35 @@ const DatabaseErDiagramCanvasInner = forwardRef<DatabaseErCanvasHandle, Database
   ]);
 
   useEffect(() => {
+    const nodeHeightById = new Map<string, number>();
+    graph.nodes.forEach((node) => {
+      nodeHeightById.set(node.id, estimateDatabaseErNodeHeight(node, expandedNodeIds.has(node.id)));
+    });
+    const pairCounts = new Map<string, number>();
+    graph.edges.forEach((edge) => {
+      const pairKey = `${edge.source}|${edge.target}`;
+      pairCounts.set(pairKey, (pairCounts.get(pairKey) || 0) + 1);
+    });
+    const pairSeen = new Map<string, number>();
+
     setEdges(graph.edges.map((edge) => {
+      const pairKey = `${edge.source}|${edge.target}`;
+      const parallelIndex = pairSeen.get(pairKey) || 0;
+      pairSeen.set(pairKey, parallelIndex + 1);
       const highlighted = Boolean(
         selectedNodeId && (edge.source === selectedNodeId || edge.target === selectedNodeId),
       );
       const dimmed = Boolean(selectedNodeId && !highlighted);
-      return buildFlowEdge(edge, highlighted, dimmed);
+      return buildFlowEdge(edge, highlighted, dimmed, {
+        parallelIndex,
+        parallelCount: pairCounts.get(pairKey) || 1,
+        sourceEstimatedWidth: DATABASE_ER_NODE_WIDTH,
+        sourceEstimatedHeight: nodeHeightById.get(edge.source),
+        targetEstimatedWidth: DATABASE_ER_NODE_WIDTH,
+        targetEstimatedHeight: nodeHeightById.get(edge.target),
+      });
     }));
-  }, [graph.edges, selectedNodeId, setEdges]);
+  }, [expandedNodeIds, graph.edges, graph.nodes, selectedNodeId, setEdges]);
 
   useEffect(() => {
     if (graph.nodes.length === 0) {
@@ -436,6 +463,7 @@ const DatabaseErDiagramCanvasInner = forwardRef<DatabaseErCanvasHandle, Database
         nodes={nodes}
         edges={edges}
         nodeTypes={databaseErNodeTypes}
+        edgeTypes={databaseErEdgeTypes}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onNodeClick={handleNodeClick}

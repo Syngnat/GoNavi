@@ -263,10 +263,23 @@ const computeOrthogonalEdgePath = (
   direction: DatabaseErLayoutDirection,
 ): { path: string; labelX: number; labelY: number } => {
   if (source.node.id === target.node.id) {
+    if (direction === 'LR') {
+      const centerX = Math.round(source.x + (source.width / 2));
+      const spanHalf = Math.round(Math.min(54, Math.max(28, source.width * 0.18)));
+      const startX = centerX + spanHalf;
+      const endX = centerX - spanHalf;
+      const anchorY = source.y;
+      const topY = source.y - 34;
+      return {
+        path: `M ${startX} ${anchorY} L ${startX} ${topY} L ${endX} ${topY} L ${endX} ${anchorY}`,
+        labelX: centerX,
+        labelY: topY,
+      };
+    }
     const startX = source.x + source.width;
     const startY = source.y + 36;
     const loopX = startX + 38;
-    const endY = source.y + 72;
+    const endY = source.y + 84;
     return {
       path: `M ${startX} ${startY} L ${loopX} ${startY} L ${loopX} ${endY} L ${startX} ${endY}`,
       labelX: loopX + 6,
@@ -330,11 +343,18 @@ export const serializeErDiagramToSvg = (params: {
   let maxX = Number.NEGATIVE_INFINITY;
   let maxY = Number.NEGATIVE_INFINITY;
 
+  const selfEdgeNodeIds = new Set(
+    edges.filter((edge) => edge.source === edge.target).map((edge) => edge.source),
+  );
+
   nodes.forEach((item) => {
+    const hasSelf = selfEdgeNodeIds.has(item.node.id);
+    const nodeWidth = item.width || DATABASE_ER_NODE_WIDTH;
+    const nodeHeight = item.height || DATABASE_ER_NODE_BASE_HEIGHT;
     minX = Math.min(minX, item.x);
-    minY = Math.min(minY, item.y);
-    maxX = Math.max(maxX, item.x + (item.width || DATABASE_ER_NODE_WIDTH));
-    maxY = Math.max(maxY, item.y + (item.height || DATABASE_ER_NODE_BASE_HEIGHT));
+    minY = Math.min(minY, item.y - (hasSelf && direction === 'LR' ? 52 : 0));
+    maxX = Math.max(maxX, item.x + nodeWidth + (hasSelf && direction === 'TB' ? 120 : 0));
+    maxY = Math.max(maxY, item.y + nodeHeight);
   });
 
   const shiftX = PADDING - minX;
@@ -356,6 +376,7 @@ export const serializeErDiagramToSvg = (params: {
   });
 
   const edgeParts: string[] = [];
+  const edgeLabelParts: string[] = [];
   edges.forEach((edge) => {
     const source = positionedById.get(edge.source);
     const target = positionedById.get(edge.target);
@@ -382,7 +403,7 @@ export const serializeErDiagramToSvg = (params: {
       const labelWidth = Math.max(48, (labelText.length * 6.4) + 14);
       const labelX = Math.round(routed.labelX - (labelWidth / 2));
       const labelY = Math.round(routed.labelY - 11);
-      edgeParts.push(
+      edgeLabelParts.push(
         `<rect x="${labelX}" y="${labelY}" width="${Math.round(labelWidth)}" height="18" rx="4" fill="${palette.labelBg}" stroke="${palette.labelBorder}" stroke-width="0.8" />`,
         `<text x="${Math.round(routed.labelX)}" y="${Math.round(routed.labelY + 1)}" text-anchor="middle" fill="${palette.textSecondary}" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">${escapeXml(labelText)}</text>`,
       );
@@ -468,6 +489,7 @@ export const serializeErDiagramToSvg = (params: {
     titleMarkup,
     ...edgeParts,
     ...nodeParts,
+    ...edgeLabelParts,
     `</svg>`,
   ].join('');
 };
