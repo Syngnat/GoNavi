@@ -2895,7 +2895,7 @@
   "ai_settings.provider_preset.gonavi_ai.waiting_browser": "正在等待浏览器中的授权。设备码 {{code}}，请核对与浏览器页面中显示的一致。",
   "ai_settings.provider_preset.grok.desc": "本机 Grok CLI / Grok 订阅登录",
   "ai_settings.provider_preset.grok.label": "Grok 订阅",
-  "ai_settings.provider_preset.minimax.desc": "M3 / M2.7 系列（Anthropic 兼容）",
+  "ai_settings.provider_preset.minimax.desc": "M4 / M3 / M2.7 系列（Anthropic 兼容）",
   "ai_settings.provider_preset.minimax.label": "MiniMax",
   "ai_settings.provider_preset.moonshot.desc": "Kimi K3 / OpenAI 兼容",
   "ai_settings.provider_preset.moonshot.label": "Kimi",

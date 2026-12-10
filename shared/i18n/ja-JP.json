@@ -2895,7 +2895,7 @@
   "ai_settings.provider_preset.gonavi_ai.waiting_browser": "ブラウザーでの承認を待っています。デバイスコード {{code}}：ページに同じコードが表示されていることを確認してください。",
   "ai_settings.provider_preset.grok.desc": "Local Grok CLI / Grok subscription login",
   "ai_settings.provider_preset.grok.label": "Grok Subscription",
-  "ai_settings.provider_preset.minimax.desc": "M3 / M2.7 系列（Anthropic互換）",
+  "ai_settings.provider_preset.minimax.desc": "M4 / M3 / M2.7 系列（Anthropic互換）",
   "ai_settings.provider_preset.minimax.label": "MiniMax",
   "ai_settings.provider_preset.moonshot.desc": "Kimi K3 / OpenAI 互換",
   "ai_settings.provider_preset.moonshot.label": "Kimi",
