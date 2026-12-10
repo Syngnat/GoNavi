@@ -184,6 +184,7 @@ body .gonavi-about-download-source {
 
 body .gonavi-about-setting {
   display: grid;
+  grid-template-columns: var(--gn-about-label-width, 140px) minmax(0, 1fr);
   grid-template-columns: subgrid;
   row-gap: 2px;
 }
@@ -191,6 +192,7 @@ body .gonavi-about-setting {
 body .gonavi-about-field,
 body .gonavi-about-fact {
   display: grid;
+  grid-template-columns: var(--gn-about-label-width, 140px) minmax(0, 1fr);
   grid-template-columns: subgrid;
   grid-column: 1 / -1;
   align-items: center;
@@ -234,6 +236,7 @@ body .gonavi-about-field-hint {
 
 body .gonavi-about-facts {
   display: grid;
+  grid-template-columns: var(--gn-about-label-width, 140px) minmax(0, 1fr);
   grid-template-columns: subgrid;
   row-gap: 4px;
   padding-top: 8px;

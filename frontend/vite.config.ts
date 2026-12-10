@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { searchForWorkspaceRoot } from 'vite'
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
+import postcssColorMixFallback from './scripts/postcss-color-mix-fallback.mjs'
 
 const dependencyPatchHash = createHash('sha256')
 const dependencyPatchesUrl = new URL('./patches/', import.meta.url)
@@ -44,6 +45,11 @@ const aiCodeHighlightDeps = [
 // https://vitejs.dev/config/
 export default defineConfig({
   plugins: [react()],
+  css: {
+    postcss: {
+      plugins: [postcssColorMixFallback()],
+    },
+  },
   test: {
     setupFiles: ['./src/test/setupI18nCatalogs.ts'],
   },
@@ -101,6 +107,9 @@ export default defineConfig({
     },
   },
   build: {
+    // WebView2 109 is the final runtime supporting Windows 7 SP1.
+    target: 'chrome109',
+    cssTarget: 'chrome109',
     outDir: 'dist', // Standard Wails output directory
     emptyOutDir: true,
     rollupOptions: {

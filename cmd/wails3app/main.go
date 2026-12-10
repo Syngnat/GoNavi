@@ -178,6 +178,15 @@ func main() {
 		}
 		return
 	}
+	webviewBrowserPath := ""
+	if runtime.GOOS == "windows" {
+		if executablePath, err := os.Executable(); err == nil {
+			webviewBrowserPath = appdata.ResolveWindowsWebviewBrowserPath(executablePath)
+		}
+		if !preflightWindowsWebView2(webviewBrowserPath) {
+			return
+		}
+	}
 	// The process identity must be fixed before Wails creates its HWND, or
 	// Explorer groups the window under the executable's default identity.
 	if err := appcore.InitializeWindowsApplicationIdentity(); err != nil {
@@ -271,6 +280,8 @@ func main() {
 			// Keep the same WebView2 profile as the v2 build so localStorage
 			// (theme, proxy, background image) survives the upgrade/rollback.
 			WebviewUserDataPath: appdata.ResolveWindowsWebviewUserDataPath(),
+			// Use bundled/external WebView2 109 Fixed Version when present (Windows 7 offline/portable).
+			WebviewBrowserPath: webviewBrowserPath,
 		},
 		ShouldQuit: func() bool {
 			// Cmd+Q and the menu quit path must honour the same pending-edit
@@ -382,7 +393,9 @@ func main() {
 		BackgroundColour: backgroundColour,
 		Mac:              macWindow,
 		URL:              resolveV3StartURL(runtime.GOOS),
-		EnableFileDrop:   true,
+		// Wails v3 native file-drop coordinate scaling calls Win10+ GetDpiForWindow
+		// without a Proc.Find guard; disable native drop on Windows 7 to avoid a panic.
+		EnableFileDrop: !appdata.IsWindows7OrOlder(),
 	}
 	if os.Getenv("GONAVI_V3_DEBUG") == "1" {
 		windowOptions.OpenInspectorOnStartup = true

@@ -9,6 +9,7 @@ import {
   type CustomThemeDefinition,
 } from '../../utils/customTheme';
 import { resolveAvailableCustomTheme } from '../../utils/customThemePresets';
+import { downgradeRuntimeColorMixCss } from '../../utils/cssColorMixCompat';
 
 export type CustomThemeAntTokenSnapshot = {
   themeId: string;
@@ -81,7 +82,7 @@ export const syncCustomThemeStyle = (
   style.setAttribute('data-gonavi-custom-theme', theme.id);
   // textContent is intentional: imported CSS must never pass through HTML.
   // Inject --gn-monaco-bg for hand-written themes that only set --gn-bg-panel.
-  style.textContent = ensureCustomThemeMonacoSurfaceVars(theme.css);
+  style.textContent = downgradeRuntimeColorMixCss(ensureCustomThemeMonacoSurfaceVars(theme.css));
   if (!style.isConnected) documentRef.head.appendChild(style);
   documentRef.body.setAttribute('data-custom-theme', 'active');
   documentRef.body.setAttribute('data-custom-theme-id', theme.id);

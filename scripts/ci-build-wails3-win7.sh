@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Builds the Windows 7 SP1 x64 Wails v3 desktop binary using a Win7-patched
+# Go toolchain (such as go-win7). Official Go >= 1.21 dropped Windows 7 support
+# and binaries built with stock Go 1.21+ fail to launch on Windows 7.
+#
+# Usage:
+#   GONAVI_WIN7_GO_BIN=/path/to/go-win7/bin/go \
+#     scripts/ci-build-wails3-win7.sh <version> [build_name]
+set -euo pipefail
+
+VERSION="${1:?version is required}"
+BUILD_NAME="${2:-GoNavi-Win7}"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+WIN7_GO="${GONAVI_WIN7_GO_BIN:-}"
+if [ -z "$WIN7_GO" ]; then
+  if command -v go-win7 >/dev/null 2>&1; then
+    WIN7_GO="$(command -v go-win7)"
+  fi
+fi
+
+if [ -z "$WIN7_GO" ]; then
+  if [ "${GONAVI_WIN7_ALLOW_STOCK_GO:-0}" = "1" ]; then
+    WIN7_GO="go"
+    echo "⚠️  GONAVI_WIN7_ALLOW_STOCK_GO=1: using stock Go for smoke build (output will NOT launch on Windows 7)" >&2
+  else
+    cat >&2 <<'EOF'
+Error: GONAVI_WIN7_GO_BIN is not set and `go-win7` was not found in PATH.
+
+Go 1.21+ officially dropped Windows 7 support (runtime calls Win8+ APIs such as
+ProcessPrng / WaitOnAddress on startup). To build a binary that runs on Windows 7
+SP1 x64, point GONAVI_WIN7_GO_BIN to a Win7-patched Go toolchain, for example:
+  GONAVI_WIN7_GO_BIN=/path/to/go-win7/bin/go scripts/ci-build-wails3-win7.sh 1.2.6
+
+For non-Win7 compile-only smoke checks, set GONAVI_WIN7_ALLOW_STOCK_GO=1.
+EOF
+    exit 1
+  fi
+fi
+
+if [ ! -x "$WIN7_GO" ] && ! command -v "$WIN7_GO" >/dev/null 2>&1; then
+  echo "Error: Win7 Go binary is not executable: $WIN7_GO" >&2
+  exit 1
+fi
+
+echo "==> building GoNavi Windows 7 variant version=${VERSION} go=${WIN7_GO}"
+GO_BIN="$WIN7_GO" \
+GONAVI_BUILD_VARIANT="win7" \
+CGO_ENABLED="0" \
+  bash scripts/ci-build-wails3-release.sh "windows/amd64" "$BUILD_NAME" "$VERSION"

@@ -5,6 +5,7 @@ import { defineConfig } from 'vite';
 // the independent plugin window process, never the primary workbench thread.
 export default defineConfig({
   build: {
+    target: 'chrome109',
     outDir: 'dist/plugin-window',
     emptyOutDir: false,
     lib: {

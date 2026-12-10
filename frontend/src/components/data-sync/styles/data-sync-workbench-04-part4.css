@@ -22,6 +22,7 @@
 
 .gn-data-sync-mapping-row__route {
   display: grid;
+  grid-template-columns: var(--gn-ds-mapping-columns, 30px minmax(0, 1fr) 24px minmax(0, 1fr));
   grid-template-columns: subgrid;
   grid-column: 1 / -1;
   align-items: start;

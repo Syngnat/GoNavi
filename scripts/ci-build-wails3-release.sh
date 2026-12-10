@@ -30,7 +30,11 @@ else
   TAGSET="wails3${PROD_TAGS}"
 fi
 
+GO_BIN="${GO_BIN:-go}"
 LDFLAGS="-s -w -X GoNavi-Wails/internal/app.AppVersion=${VERSION}"
+if [ -n "${GONAVI_BUILD_VARIANT:-}" ]; then
+  LDFLAGS="$LDFLAGS -X GoNavi-Wails/internal/app.AppBuildVariant=${GONAVI_BUILD_VARIANT}"
+fi
 case "$VERSION" in
   # Dev-channel builds must not take over the stable app's single-instance id
   # or the gonavi:// handler.
@@ -86,7 +90,7 @@ JS
     SYSO="cmd/wails3app/wails_windows_${GOARCH}.syso"
     "${WAILS3_CMD[@]}" generate syso -arch "$GOARCH" -icon build/windows/icon.ico \
       -manifest build/windows/wails.exe.manifest -info "$INFO_TMP" -out "$SYSO"
-    GOOS="$GOOS" GOARCH="$GOARCH" go build -tags "$TAGSET" -trimpath -buildvcs=false \
+    GOOS="$GOOS" GOARCH="$GOARCH" "$GO_BIN" build -tags "$TAGSET" -trimpath -buildvcs=false \
       -ldflags "$LDFLAGS -H windowsgui" -o "build/bin/${BUILD_NAME}.exe" ./cmd/wails3app
     rm -f "$SYSO" "$INFO_TMP"
     ;;
