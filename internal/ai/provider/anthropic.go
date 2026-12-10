@@ -98,6 +98,7 @@ type AnthropicProvider struct {
 	config  ai.ProviderConfig
 	baseURL string
 	client  *http.Client
+	history *miniMaxHistory // only populated on a request-local provider copy
 }
 
 // resolveMaxTokens resolves the output budget. Anthropic's Messages API makes
@@ -393,6 +394,7 @@ type anthropicStreamEvent struct {
 		Type        string `json:"type,omitempty"`
 		Text        string `json:"text,omitempty"`
 		Thinking    string `json:"thinking,omitempty"`
+		Signature   string `json:"signature,omitempty"`
 		PartialJSON string `json:"partial_json,omitempty"`
 		StopReason  string `json:"stop_reason,omitempty"`
 	} `json:"delta,omitempty"`
@@ -448,6 +450,7 @@ func (p *AnthropicProvider) Chat(ctx context.Context, req ai.ChatRequest) (*ai.C
 	systemMsg, messages := extractSystemMessage(req.Messages)
 	messages = applyImageFallbackPrompt(messages, req.ImageFallbackPrompt)
 	anthropicMsgs := buildAnthropicMessagesWithOptions(messages, p.shouldReplayThinkingBlocks())
+	p.history.apply(messages, anthropicMsgs)
 
 	temperature := req.Temperature
 	if temperature <= 0 {
@@ -482,7 +485,7 @@ func (p *AnthropicProvider) Chat(ctx context.Context, req ai.ChatRequest) (*ai.C
 	defer respBody.Close()
 
 	var result anthropicResponse
-	if err := json.NewDecoder(respBody).Decode(&result); err != nil {
+	if err := p.history.decode(respBody, &result); err != nil {
 		return nil, fmt.Errorf("parse Anthropic response failed: %w", err)
 	}
 	if result.Error != nil && result.Error.Message != "" {
@@ -536,6 +539,7 @@ func (p *AnthropicProvider) ChatStream(ctx context.Context, req ai.ChatRequest, 
 	systemMsg, messages := extractSystemMessage(req.Messages)
 	messages = applyImageFallbackPrompt(messages, req.ImageFallbackPrompt)
 	anthropicMsgs := buildAnthropicMessagesWithOptions(messages, p.shouldReplayThinkingBlocks())
+	p.history.apply(messages, anthropicMsgs)
 
 	temperature := req.Temperature
 	if temperature <= 0 {
@@ -611,6 +615,7 @@ func (p *AnthropicProvider) ChatStream(ctx context.Context, req ai.ChatRequest, 
 			continue
 		}
 
+		p.history.observe(event, data)
 		switch event.Type {
 		case "message_start":
 			if event.Message != nil {
