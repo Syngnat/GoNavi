@@ -211,14 +211,14 @@ function App() {
   });
 
   const {
-    handleBrowserConnectionImportFileChange, handleImportConnections,
-    handleExportConnectionsRef, handleImportConnectionsRef, handleConfirmConnectionPackageDialog,
+    handleBrowserConnectionImportFileChange, handleExportConnectionsRef,
+    handleImportConnectionsRef, handleConfirmConnectionPackageDialog, connectionImportModalProps,
   } = useAppConnectionImportExport({
     t, connectionSidebarLayoutCoordinatorRef, connectionImportTargetTagId,
+    setConnectionImportTargetTagId, connectionImportGroupOptions, connectionImportNotice,
     setConnectionDisplaySortMode, refreshConnectionsAfterImport, moveConnectionsToTag,
     setConnectionImportNotice, setConnectionPackageDialog, setPendingConnectionImportPayload,
-    isWebRuntime, browserConnectionImportInputRef, connections,
-    connectionPackageDialog, pendingConnectionImportPayload,
+    isWebRuntime, browserConnectionImportInputRef, connections, connectionPackageDialog, pendingConnectionImportPayload,
   });
 
   const {
@@ -587,7 +587,7 @@ function App() {
             handleOpenSecurityUpdateSettings={handleOpenSecurityUpdateSettings}
             settingsChildModalZIndex={settingsChildModalZIndex}
             securityUpdateProgressStage={securityUpdateProgressStage}
-            connectionPackageDialog={connectionPackageDialog}
+            connectionPackageDialog={connectionPackageDialog} connectionImportModalProps={connectionImportModalProps}
             connections={connections}
             setConnectionPackageDialog={setConnectionPackageDialog}
             closeConnectionPackageDialog={closeConnectionPackageDialog}

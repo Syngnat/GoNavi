@@ -148,3 +148,41 @@ export const downloadBrowserTextFile = (
   }
   return true;
 };
+
+// Trigger a local browser download from a base64 payload (used for .xlsx export in web mode).
+export const downloadBrowserBase64File = (
+  base64Content: string,
+  filename: string,
+  contentType: string,
+  environment: BrowserFileDownloadEnvironment = {},
+): boolean => {
+  const documentRef = environment.document ?? (typeof document === 'undefined' ? undefined : document);
+  const urlRef = environment.url ?? (typeof URL === 'undefined' ? undefined : URL);
+  if (!base64Content || !documentRef?.body || !urlRef?.createObjectURL || !urlRef.revokeObjectURL) {
+    return false;
+  }
+
+  let binary: string;
+  try {
+    binary = atob(base64Content.trim());
+  } catch {
+    return false;
+  }
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+
+  const url = urlRef.createObjectURL(new Blob([bytes], { type: contentType }));
+  const anchor = documentRef.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  documentRef.body.appendChild(anchor);
+  try {
+    anchor.click();
+  } finally {
+    documentRef.body.removeChild(anchor);
+    urlRef.revokeObjectURL(url);
+  }
+  return true;
+};

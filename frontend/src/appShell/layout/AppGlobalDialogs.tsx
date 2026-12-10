@@ -13,6 +13,7 @@ import Modal from '../../components/common/ResizableDraggableModal';
 import SecurityUpdateIntroModal from '../../components/SecurityUpdateIntroModal';
 import SecurityUpdateProgressModal from '../../components/SecurityUpdateProgressModal';
 import ConnectionPackagePasswordModal from '../../components/ConnectionPackagePasswordModal';
+import ConnectionImportModal from '../../components/ConnectionImportModal';
 import ConnectionHealthModal from '../../components/ConnectionHealthModal';
 import UpdateReleaseNotesModal from '../../components/UpdateReleaseNotesModal';
 import BuiltinAIAnnouncementModal from '../../components/BuiltinAIAnnouncementModal';
@@ -54,6 +55,7 @@ export interface AppGlobalDialogsProps {
   settingsChildModalZIndex: AppShellStateApi['settingsChildModalZIndex'];
   securityUpdateProgressStage: AppShellStateApi['securityUpdateProgressStage'];
   connectionPackageDialog: AppShellStateApi['connectionPackageDialog'];
+  connectionImportModalProps: AppConnectionImportExportApi['connectionImportModalProps'];
   connections: AppSecurityUpdateApi['connections'];
   setConnectionPackageDialog: AppShellStateApi['setConnectionPackageDialog'];
   closeConnectionPackageDialog: AppQuitAndUpdateApi['closeConnectionPackageDialog'];
@@ -95,7 +97,7 @@ export const AppGlobalDialogs = ({
   utilityModalShellStyle, renderDataDirectorySettings, isSecurityUpdateIntroOpen,
   isSecurityUpdateProgressOpen, darkMode, overlayTheme, effectiveOpacity, handleStartSecurityUpdate,
   handlePostponeSecurityUpdate, handleOpenSecurityUpdateSettings, settingsChildModalZIndex,
-  securityUpdateProgressStage, connectionPackageDialog, connections,
+  securityUpdateProgressStage, connectionPackageDialog, connectionImportModalProps, connections,
   setConnectionPackageDialog, closeConnectionPackageDialog,
   handleConfirmConnectionPackageDialog, connectionHealthDialogOpen, connectionHealthTargetIds,
   setConnectionHealthDialogOpen, setConnectionHealthTargetIds,
@@ -174,12 +176,14 @@ export const AppGlobalDialogs = ({
       onDismiss={builtinAIAnnouncement.dismiss}
       onOpenPanel={builtinAIAnnouncement.openPanel}
     />
+    <ConnectionImportModal {...connectionImportModalProps} />
     <ConnectionPackagePasswordModal
       open={connectionPackageDialog.open}
       title={connectionPackageDialog.mode === 'export'
           ? t('app.connection_package.dialog.export_title')
           : t('app.connection_package.dialog.import_password_title')}
       mode={connectionPackageDialog.mode}
+      exportFormat={connectionPackageDialog.exportFormat ?? 'package'}
       includeSecrets={connectionPackageDialog.includeSecrets}
       useFilePassword={connectionPackageDialog.useFilePassword}
       password={connectionPackageDialog.password}
@@ -191,6 +195,15 @@ export const AppGlobalDialogs = ({
           setConnectionPackageDialog((current) => ({
               ...current,
               selectedConnectionIds: ids,
+              error: '',
+          }));
+      }}
+      onExportFormatChange={(format) => {
+          setConnectionPackageDialog((current) => ({
+              ...current,
+              exportFormat: format,
+              useFilePassword: format === 'excel' ? false : current.useFilePassword,
+              password: format === 'excel' ? '' : current.password,
               error: '',
           }));
       }}

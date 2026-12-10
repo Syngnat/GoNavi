@@ -425,6 +425,7 @@ export const createBrowserMockAppMethods = ({
         ExportSQLFile: async (_defaultName: string, _content: string) => ({ success: false, message: t('app.browser_mock.export_sql_unsupported') }),
         InstallUpdateAndRestart: async (_closeAllWindowsInstancesConfirmed: boolean) => ({ success: false }),
         ImportConfigFile: async () => ({ success: false, message: '已取消' }),
+        ImportConfigFileWithSource: async (_source?: string) => ({ success: false, message: '已取消' }),
         ImportConnectionsPayload: async (raw: string, _password?: string) => {
             try {
                 const parsed = JSON.parse(raw);
@@ -452,6 +453,8 @@ export const createBrowserMockAppMethods = ({
             filePassword?: string;
             redisDbAliases?: Record<string, Record<string, string>>;
         }) => ({ success: false, message: t('app.browser_mock.export_connection_package_unsupported') }),
+        ExportConnectionsExcel: async () => ({ success: false, message: t('app.browser_mock.export_connection_package_unsupported') }),
+        ExportConnectionsExcelPayload: async () => ({ success: false, message: t('app.browser_mock.export_connection_package_unsupported') }),
         ExportData: async () => ({ success: false }),
         GetGlobalProxyConfig: async () => ({ success: true, data: cloneBrowserMockValue(mockGlobalProxyRef.current) }),
         GetDownloadSourceConfig: async () => ({ source: mockDownloadSourceRef.current, manual: false }),

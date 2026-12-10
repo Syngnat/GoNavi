@@ -1,5 +1,6 @@
 import { SavedConnection } from '../types';
 import type { ExcelGroupAssignment } from '../utils/connectionExcelGroups';
+import type { ConnectionExportFormat } from '../utils/connectionExport';
 import { type RedisDbAliasMap, sanitizeRedisDbAliases } from '../utils/redisDbAlias';
 
 type ConnectionPackageImportPayload = {
@@ -96,18 +97,20 @@ type ConnectionPackageDialogMode = 'import' | 'export';
 export type ConnectionPackageDialogState = {
   open: boolean;
   mode: ConnectionPackageDialogMode;
+  exportFormat: ConnectionExportFormat;
   includeSecrets: boolean;
   useFilePassword: boolean;
   password: string;
   error: string;
   confirmLoading: boolean;
-  /** Export only: selected connection ids to include in the package. */
+  // Export only: selected connection ids to include in the package.
   selectedConnectionIds: string[];
 };
 
 export const createClosedConnectionPackageDialogState = (): ConnectionPackageDialogState => ({
   open: false,
   mode: 'export',
+  exportFormat: 'package',
   includeSecrets: true,
   useFilePassword: false,
   password: '',
