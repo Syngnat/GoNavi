@@ -185,8 +185,8 @@ stage_node() (
   [[ "${port}" =~ ^[0-9]+$ ]] || { echo "${node} has an invalid SSH port" >&2; exit 1; }
   [[ "${max_bytes}" =~ ^[0-9]+$ && "${reserve_free_bytes}" =~ ^[0-9]+$ ]] || { echo "${node} has an invalid disk budget" >&2; exit 1; }
   [[ "${root}" == /srv/* && "${base_url}" =~ ^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$ ]] || { echo "${node} root or HTTPS URL is invalid" >&2; exit 1; }
-  if [[ "${node}" == aliyun && ( "${host}" != "47.112.134.33" || "${port}" != "31987" ) ]]; then
-    echo "aliyun SSH target must be 47.112.134.33:31987" >&2
+  if [[ "${node}" == aliyun && "${host}" != "47.112.134.33" ]]; then
+    echo "aliyun SSH host must be 47.112.134.33" >&2
     exit 1
   fi
   if [[ "${node}" == aliyun ]]; then

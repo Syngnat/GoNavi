@@ -78,9 +78,8 @@ visudo -cf "${sudoers_tmp}"
 install -m 0440 -o root -g root "${sudoers_tmp}" /etc/sudoers.d/gonavi-cdn-edge
 rm -f -- "${sudoers_tmp}"
 
-# Both static origins use Nginx on non-443 TLS port :8443 because sing-box owns
-# :443 on Bero and haproxy owns :443 on Aliyun. Aliyun also binds :80 solely for
-# Let's Encrypt HTTP-01 IP SAN certificate renewal and 308 redirects.
+# Both static origins use Nginx on non-443 TLS port :8443 without claiming :443.
+# Aliyun also binds :80 solely for Let's Encrypt HTTP-01 IP SAN certificate renewal and 308 redirects.
 command -v nginx >/dev/null || { echo "nginx is not installed" >&2; exit 2; }
 grep -Eq '^[[:space:]]*server_name[[:space:]]+' "${server_source}" || { echo "Nginx config must declare server_name" >&2; exit 2; }
 grep -Fq "root ${public_root}" "${server_source}" || { echo "Nginx config must serve the mirror root" >&2; exit 2; }

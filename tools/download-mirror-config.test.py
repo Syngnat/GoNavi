@@ -87,7 +87,7 @@ class DownloadMirrorConfigTest(unittest.TestCase):
         self.assertIn("publish_prepared_edges", publication)
         self.assertIn("stage_node aliyun", publication)
         self.assertIn("stage_node bero", publication)
-        self.assertIn("aliyun SSH target must be 47.112.134.33:31987", publication)
+        self.assertIn("aliyun SSH host must be 47.112.134.33", publication)
         self.assertIn("https://47.112.134.33:8443", publication)
         self.assertIn("Bero origin SSH host must be 94.103.173.47", publication)
         self.assertIn("Bero origin SSH port must be 37167", publication)

@@ -4,7 +4,7 @@
 
 ```mermaid
 flowchart LR
-    CI["GitHub Actions"] --> ALIYUN["阿里云深圳直连节点\n47.112.134.33:31987 SSH\nhttps://47.112.134.33:8443"]
+    CI["GitHub Actions"] --> ALIYUN["阿里云深圳直连节点\nhttps://47.112.134.33:8443"]
     CI --> BERO["Bero 源站\n94.103.173.47:37167 SSH\norigin-download.syngnat.top:8443"]
     Client["GoNavi 客户端"] --> Worker["download-dispatch.syngnat.top\nCloudflare Worker"]
     Worker --> ALIYUN
@@ -13,7 +13,7 @@ flowchart LR
 ```
 
 - `download-dispatch.syngnat.top` 是 Cloudflare Worker Custom Domain，只返回候选 JSON 或 `302`，不代理大文件。
-- 阿里云深圳（`aliyun`）是国内首选直连镜像源（200 Mbps 峰值带宽、不限流量），不绑定域名（免备案），公网地址固定为 `https://47.112.134.33:8443`（`:443` 由 `haproxy` 占用；`:80` 仅用于 Let's Encrypt HTTP-01 IP SAN 证书续期与 308 跳转 HTTPS）。
+- 阿里云深圳（`aliyun`）是国内首选直连镜像源（200 Mbps 峰值带宽、不限流量），不绑定域名（免备案），公网地址固定为 `https://47.112.134.33:8443`（不占用 `:443`；`:80` 仅用于 Let's Encrypt HTTP-01 IP SAN 证书续期与 308 跳转 HTTPS）。
 - Bero（`bero`）是海外备用源站，公网地址固定为 `https://origin-download.syngnat.top:8443`，经 Cloudflare 代理回源到 `94.103.173.47:8443`（`:443` 由 `sing-box` 占用）。
 - GitHub Releases 是最后灾备源。
 
@@ -25,7 +25,7 @@ flowchart LR
 
 1. 阿里云节点不绑定域名、无需 ICP 备案，直接使用 Let's Encrypt `shortlived` profile（6 天有效期）为公网 IP `47.112.134.33` 签发公开可信 IP SAN 证书（Certbot 5.4+ webroot 模式），由 `snap.certbot.renew.timer` 自动续期并触发 `--deploy-hook "systemctl reload nginx"`。
 2. 禁止自签名证书、禁止关闭 TLS 校验、禁止通过明文 HTTP 分发安装包或驱动。
-3. 安全组需放行 TCP `80`（仅 ACME 验证与 308 跳转）和 `8443`（HTTPS 下载）；禁止 Nginx 占用 `:443`（`haproxy` 占用）。
+3. 安全组需放行 TCP `80`（仅 ACME 验证与 308 跳转）和 `8443`（HTTPS 下载）；Nginx 禁止占用 `:443`。
 
 ### Bero（Cloudflare Proxied）
 
@@ -63,7 +63,7 @@ Worker 对合法资产路径返回：
 
 ## 节点安装
 
-阿里云深圳使用 Nginx `:8443` 静态站点（`:443` 由 `haproxy` 占用）与 `:80` ACME 验证。先通过 Certbot 申请 IP SAN 证书，再执行：
+阿里云深圳使用 Nginx `:8443` 静态站点（不占用 `:443`）与 `:80` ACME 验证。先通过 Certbot 申请 IP SAN 证书，再执行：
 
 ```bash
 sudo deploy/download-mirror/install-edge.sh \
@@ -92,14 +92,14 @@ sudo deploy/download-mirror/install-edge.sh \
 
 发布 action 使用以下 secrets：
 
-- Aliyun：`CDN_ALIYUN_SSH_HOST`（`47.112.134.33`）、`CDN_ALIYUN_SSH_PORT`（`31987`）、`CDN_ALIYUN_SSH_USER`（`gonavi-cdn`）、`CDN_ALIYUN_SSH_PRIVATE_KEY`、`CDN_ALIYUN_SSH_KNOWN_HOSTS`。
+- Aliyun：`CDN_ALIYUN_SSH_HOST`（`47.112.134.33`）、`CDN_ALIYUN_SSH_PORT`、`CDN_ALIYUN_SSH_USER`（`gonavi-cdn`）、`CDN_ALIYUN_SSH_PRIVATE_KEY`、`CDN_ALIYUN_SSH_KNOWN_HOSTS`。
 - Bero：`CDN_BERO_SSH_HOST`（`94.103.173.47`）、`CDN_BERO_SSH_PORT`（`37167`）、`CDN_BERO_SSH_USER`、`CDN_BERO_SSH_PRIVATE_KEY`、`CDN_BERO_SSH_KNOWN_HOSTS`。
 
 repository variable `CDN_BERO_BASE_URL` 必须固定为 `https://origin-download.syngnat.top:8443`。Worker 部署只需要 `CLOUDFLARE_WORKERS_API_TOKEN` 和 `CLOUDFLARE_ACCOUNT_ID`，发布 action 不需要 Cloudflare API 凭据。
 
 ## 上线验收
 
-1. 在阿里云深圳确认 Let's Encrypt IP SAN 证书、`certbot renew --dry-run`、Nginx 配置（`:80` / `:8443`，不碰 `:443` `haproxy`）和受限 `gonavi-cdn` 用户正常。
+1. 在阿里云深圳确认 Let's Encrypt IP SAN 证书、`certbot renew --dry-run`、Nginx 配置（`:80` / `:8443`，不占用 `:443`）和受限 `gonavi-cdn` 用户正常。
 2. 从公网以严格 TLS 请求 `https://47.112.134.33:8443/healthz` 与 `https://origin-download.syngnat.top:8443/healthz`。
 3. 用 HEAD 和 `Range: bytes=0-1023` 验证公网 endpoint 的真实 `206`，确认没有挑战页或错误缓存。
 4. 运行 `Deploy Download Dispatcher`，确认 `npm run check` 通过。

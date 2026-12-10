@@ -12,7 +12,7 @@ inputs:
   driver-version-index: { required: false, default: '', description: Versioned driver index }
   driver-latest-index: { required: false, default: '', description: Mutable driver index }
   aliyun-ssh-host: { required: true, description: Aliyun SSH host; must be 47.112.134.33 }
-  aliyun-ssh-port: { required: true, description: Aliyun SSH port; must be 31987 }
+  aliyun-ssh-port: { required: true, description: Aliyun SSH port from repository secrets }
   aliyun-ssh-user: { required: true, description: Restricted gonavi-cdn user }
   aliyun-ssh-private-key: { required: true, description: Aliyun deployment key }
   aliyun-ssh-known-hosts: { required: true, description: Pinned Aliyun host key }
