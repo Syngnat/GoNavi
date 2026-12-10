@@ -228,6 +228,7 @@ export const mockModule8 = () => {
     LinkOutlined: Icon,
     AimOutlined: Icon,
     TableOutlined: Icon,
+    ApartmentOutlined: Icon,
     CheckSquareOutlined: Icon,
     SortAscendingOutlined: Icon,
     SortDescendingOutlined: Icon,

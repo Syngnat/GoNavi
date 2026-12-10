@@ -107,6 +107,7 @@ export const useSidebarConnectionProfiles = ({
   applyRef.current = applySwitchedConnectionProfile;
 
   useEffect(() => {
+    if (typeof window === 'undefined') return;
     const handleProfileSwitched = (event: Event) => {
       const detail = (event as CustomEvent<ConnectionProfileSwitchedEventDetail>).detail;
       if (!detail?.connection?.id) return;
