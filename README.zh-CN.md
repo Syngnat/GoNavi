@@ -36,7 +36,7 @@
   &nbsp;·&nbsp;
   <a href="https://gonavi.org"><b>🌐 官网</b></a>
   ·
-  <a href="https://github.com/Syngnat/GoNavi/releases"><b>⬇ 下载</b></a>
+  <a href="https://github.com/Syngnat/GoNavi/releases/latest"><b>⬇ 下载</b></a>
   ·
   <a href="#-快速开始"><b>⚡ 快速开始</b></a>
   ·
@@ -382,8 +382,7 @@ sudo pacman -S --needed base-devel gtk3 webkit2gtk-4.1
 
 ### 只想直接用？
 
-前往 **[Releases](https://github.com/Syngnat/GoNavi/releases)** 下载  
-（macOS AMD64/ARM64 · Windows AMD64 · Linux WebKitGTK 4.0/4.1）。
+前往 **[Releases](https://github.com/Syngnat/GoNavi/releases/latest)** 下载（macOS AMD64/ARM64 · Windows AMD64 · Linux WebKitGTK 4.0/4.1）。
 
 ### 独立 CLI
 

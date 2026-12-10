@@ -88,6 +88,8 @@ jobs:
           python3 tools/windows-release-artifacts.test.py
           python3 tools/macos-file-associations.test.py
           python3 tools/generate-release-notes.test.py
+          python3 tools/render-release-downloads.test.py
+          python3 tools/windows-win7-release.test.py
           python3 tools/upload-github-release-assets.test.py
           python3 tools/prune-ghcr-dev-snapshots.test.py
 
@@ -1586,11 +1588,37 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  build_win7:
+    name: Build windows/amd64 Win7
+    needs:
+      - frontend
+      - driver_revision_maps
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 60
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Generate Dev Version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "version=dev-${GITHUB_SHA:0:7}" >> "$GITHUB_OUTPUT"
+
+      - name: Build Windows 7 portable
+        uses: ./.github/actions/build-windows-win7
+        with:
+          version: ${{ steps.version.outputs.version }}
+          artifact-name: dev-build-artifacts-win7
+          revision-map-artifact: dev-canonical-driver-revision-map-windows-amd64
+
   # 汇总所有产物并发布为 Pre-release
   release:
     name: Publish Dev Pre-release
     needs:
       - build
+      - build_win7
       - cli
       - driver_agents
       - release_contracts
@@ -2016,18 +2044,38 @@ jobs:
           EOF
           fi
 
+          DOWNLOADS_FILE="$RUNNER_TEMP/dev-downloads.md"
+          python3 tools/render-release-downloads.py \
+            --assets-dir release-assets \
+            --assets-dir cli-assets \
+            --channel dev \
+            --version "$DEV_VERSION" \
+            --tag dev-latest \
+            --repository-url "${{ github.server_url }}/${{ github.repository }}" \
+            --output "$DOWNLOADS_FILE"
+
+          # 应用内弹窗只放 changelog（不含下载表格，避免更新弹窗堆满安装包链接）
           {
             cat "$HEADER_FILE"
             echo "## 更新日志（相对上一测试版）"
             echo
             cat "$NOTES_CORE"
+          } > "$CHANGELOG_FILE"
+
+          # GitHub Release 页面在更新日志前插入“按系统选包”表格
+          {
+            cat "$HEADER_FILE"
+            cat "$DOWNLOADS_FILE"
+            echo "---"
+            echo
+            echo "## 更新日志（相对上一测试版）"
+            echo
+            cat "$NOTES_CORE"
           } > "$BODY_FILE"
 
-          # 应用内弹窗使用完整 body（含 dev 警告头）
-          cp "$BODY_FILE" "$CHANGELOG_FILE"
           echo "changelog_file=$CHANGELOG_FILE" >> "$GITHUB_OUTPUT"
           echo "body_file=$BODY_FILE" >> "$GITHUB_OUTPUT"
-          echo "📄 dev changelog ready ($(wc -c < "$BODY_FILE") bytes)"
+          echo "📄 dev changelog ready (changelog=$(wc -c < "$CHANGELOG_FILE") bytes, body=$(wc -c < "$BODY_FILE") bytes)"
 
       # 静态更新清单：dev 通道读
       # https://github.com/Syngnat/GoNavi/releases/download/dev-latest/latest-dev.json

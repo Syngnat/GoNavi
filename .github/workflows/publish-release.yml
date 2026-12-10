@@ -284,6 +284,8 @@ jobs:
             const optionalAssets = [
               `GoNavi-${version}-Linux-Amd64.AppImage`,
               `GoNavi-${version}-Linux-Amd64-WebKit41.AppImage`,
+              `GoNavi-${version}-Windows-Amd64-Win7-Portable.zip`,
+              `GoNavi-${version}-Windows-Amd64-Win7-Offline.zip`,
             ];
             const assetsByName = new Map(release.assets.map((asset) => [asset.name, asset]));
             const allowedAssetNames = new Set([...requiredAssets, ...optionalAssets]);

@@ -16,8 +16,10 @@ GoNavi 主线版本面向 Windows 10/11、macOS 与 Linux，采用 Go 1.26 + Wai
 
 | 产物文件名 | 说明 | 适用场景 |
 |---|---|---|
-| `GoNavi-<ver>-Windows-Amd64-Win7-Portable.zip` | **轻量便携包**（不含 WebView2 109，仅含 `GoNavi.exe` 与文档，约 20MB） | 机器已安装 WebView2 109，或已手动放置 `WebView2Fixed/` 目录；同时也是 Win7 专包在线自动更新的目标产物（原地更新仅替换 `GoNavi.exe`，保留用户同目录下的 `WebView2Fixed/`） |
+| `GoNavi-<ver>-Windows-Amd64-Win7-Portable.zip` | **轻量便携包**（不含 WebView2 109，仅含 `GoNavi.exe` 与文档，约 35–40MB） | 机器已安装 WebView2 109，或已手动放置 `WebView2Fixed/` 目录；同时也是 Win7 专包在线自动更新的目标产物（原地更新仅替换 `GoNavi.exe`，保留用户同目录下的 `WebView2Fixed/`） |
 | `GoNavi-<ver>-Windows-Amd64-Win7-Offline.zip` | **全离线整合包**（已将 WebView2 109.0.1518.78 x64 Fixed Version 内置于 `WebView2Fixed/` 目录） | 纯内网、无外网或不想安装系统运行库的 Win7 机器，解压即双击运行 |
+
+> CI 的 Dev Build 与正式版会自动构建并上传 **轻量便携包**；全离线整合包体积较大，仍按第 4 节在本地/专用机器打包。
 
 ### WebView2 109 运行时自动探测优先级
 
@@ -80,11 +82,15 @@ pwsh -File tools/package-windows-win7.ps1 `
 
 如仅打包轻量便携包，省略 `-WebView2FixedDir` 参数即可。
 
+### CI 构建
+
+Dev Build 与正式版的 `build_win7` job 会自动产出轻量包（`GoNavi-<ver>-Windows-Amd64-Win7-Portable.zip`），使用固定版本 [`thongtech/go-legacy-win7`](https://github.com/thongtech/go-legacy-win7) `v1.27.5-1`（Windows amd64），并在下载后校验 SHA-256；实现见 `.github/actions/build-windows-win7/action.yml`。升级工具链时必须同时更新 URL、SHA-256，并重新跑第 5 节的真机验收。
+
 ---
 
-## 5. 真机验收清单（发布 Win7 专包前必做）
+## 5. 真机验收清单（首次启用或兼容层/工具链变更后必做）
 
-在真实 Windows 7 SP1 x64 环境（虚拟机或实机）执行以下验证：
+CI 只构建轻量包，不能替代真机验证。首次启用 Win7 产物、升级兼容层或更换工具链后，请在真实 Windows 7 SP1 x64 环境（虚拟机或实机）执行以下验证；日常仅改业务代码时可复用最近一次真机结论：
 
 - [ ] **无 WebView2 环境**：双击轻量包 `GoNavi.exe`，确认弹出友好中文/英文引导框，无崩溃/无白屏。
 - [ ] **全离线整合包**：断网环境下解压 `GoNavi-*-Win7-Offline.zip` 并双击 `GoNavi.exe`，确认无需安装任何运行库直接进入主工作台。

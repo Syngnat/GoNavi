@@ -317,9 +317,27 @@ class GenerateReleaseNotesTests(unittest.TestCase):
             self.assertIn(expected, changelog_step)
         create_release_step = release.split("- name: Create Release", 1)[1]
         self.assertIn(
-            "body_path: ${{ steps.changelog.outputs.changelog_file }}",
+            "body_path: ${{ steps.release_body.outputs.body_file }}",
             create_release_step,
         )
+        body_step = release.split("- name: Render release download table", 1)[1].split(
+            "- name: Create Release", 1
+        )[0]
+        for expected in (
+            "python3 tools/render-release-downloads.py",
+            "--assets-dir release-assets",
+            "--assets-dir cli-assets",
+            "--channel stable",
+            '--tag "$RELEASE_TAG"',
+            'echo "body_file=$BODY_FILE" >> "$GITHUB_OUTPUT"',
+        ):
+            self.assertIn(expected, body_step)
+        for expected in (
+            "python3 tools/render-release-downloads.py",
+            "--channel dev",
+            "--tag dev-latest",
+        ):
+            self.assertIn(expected, dev_build)
         for workflow in (release, dev_build):
             self.assertIn("python3 tools/generate-release-notes.test.py", workflow)
 

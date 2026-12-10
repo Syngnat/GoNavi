@@ -183,6 +183,8 @@ jobs:
           python3 tools/windows-release-artifacts.test.py
           python3 tools/macos-file-associations.test.py
           python3 tools/generate-release-notes.test.py
+          python3 tools/render-release-downloads.test.py
+          python3 tools/windows-win7-release.test.py
           if [[ -f tools/upload-github-release-assets.test.py ]]; then
             python3 tools/upload-github-release-assets.test.py
           fi
@@ -1657,13 +1659,45 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  build_win7:
+    name: Build windows/amd64 Win7
+    if: ${{ !inputs.drivers_only }}
+    needs:
+      - validate_release_tag
+      - frontend
+      - driver_revision_maps
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 60
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.validate_release_tag.outputs.tag }}
+
+      - name: Resolve version
+        id: version
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ needs.validate_release_tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          echo "version=${RELEASE_TAG#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Build Windows 7 portable
+        uses: ./.github/actions/build-windows-win7
+        with:
+          version: ${{ steps.version.outputs.version }}
+          artifact-name: build-artifacts-win7
+          revision-map-artifact: canonical-driver-revision-map-windows-amd64
+
   # Phase 2: Collect all artifacts and Publish Release (Single Job)
   release:
     name: Publish Release
-    if: ${{ always() && needs.validate_release_tag.result == 'success' && needs.driver_agents.result == 'success' && needs.build.result == 'success' && (inputs.drivers_only || needs.cli.result == 'success') }}
+    if: ${{ always() && needs.validate_release_tag.result == 'success' && needs.driver_agents.result == 'success' && needs.build.result == 'success' && (inputs.drivers_only || (needs.build_win7.result == 'success' && needs.cli.result == 'success')) }}
     needs:
       - validate_release_tag
       - build
+      - build_win7
       - cli
       - driver_agents
     runs-on: ubuntu-latest
@@ -2246,6 +2280,35 @@ jobs:
               changelog.write(" -->\n")
           PY
 
+      - name: Render release download table
+        if: ${{ !inputs.drivers_only }}
+        id: release_body
+        env:
+          CHANGELOG_FILE: ${{ steps.changelog.outputs.changelog_file }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="${RELEASE_TAG#v}"
+          BODY_FILE="$RUNNER_TEMP/release-body.md"
+          DOWNLOADS_FILE="$RUNNER_TEMP/release-downloads.md"
+          python3 tools/render-release-downloads.py \
+            --assets-dir release-assets \
+            --assets-dir cli-assets \
+            --channel stable \
+            --version "$VERSION" \
+            --tag "$RELEASE_TAG" \
+            --repository-url "${{ github.server_url }}/${{ github.repository }}" \
+            --output "$DOWNLOADS_FILE"
+          {
+            cat "$DOWNLOADS_FILE"
+            echo
+            echo "---"
+            echo
+            cat "$CHANGELOG_FILE"
+          } > "$BODY_FILE"
+          echo "body_file=$BODY_FILE" >> "$GITHUB_OUTPUT"
+          echo "📄 release body ready ($(wc -c < "$BODY_FILE") bytes)"
+
       - name: Create Release
         if: ${{ !inputs.drivers_only }}
         uses: softprops/action-gh-release@v3
@@ -2258,7 +2321,7 @@ jobs:
             cli-assets/*
           draft: true
           make_latest: true
-          body_path: ${{ steps.changelog.outputs.changelog_file }}
+          body_path: ${{ steps.release_body.outputs.body_file }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 

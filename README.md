@@ -37,7 +37,7 @@
   &nbsp;·&nbsp;
   <a href="https://gonavi.org"><b>🌐 Website</b></a>
   ·
-  <a href="https://github.com/Syngnat/GoNavi/releases"><b>⬇ Download</b></a>
+  <a href="https://github.com/Syngnat/GoNavi/releases/latest"><b>⬇ Download</b></a>
   ·
   <a href="#-quick-start"><b>⚡ Quick Start</b></a>
   ·
@@ -389,8 +389,7 @@ The build detects whether WebKitGTK 4.1 or 4.0 is installed. The frontend build 
 
 ### Prefer a binary?
 
-Grab the latest build from **[Releases](https://github.com/Syngnat/GoNavi/releases)**  
-(macOS AMD64/ARM64 · Windows AMD64 · Linux WebKitGTK 4.0/4.1).
+Grab the latest stable build from **[Releases](https://github.com/Syngnat/GoNavi/releases/latest)** (macOS AMD64/ARM64 · Windows AMD64 · Linux WebKitGTK 4.0/4.1).
 
 ### Standalone CLI
 

@@ -14,6 +14,11 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 WIN7_GO="${GONAVI_WIN7_GO_BIN:-}"
+if [ -n "$WIN7_GO" ] && command -v cygpath >/dev/null 2>&1; then
+  # CI passes a native Windows path (C:\...\go.exe) from PowerShell; Git Bash
+  # needs the POSIX form before `-x` / `command -v` can see it.
+  WIN7_GO="$(cygpath -u "$WIN7_GO")"
+fi
 if [ -z "$WIN7_GO" ]; then
   if command -v go-win7 >/dev/null 2>&1; then
     WIN7_GO="$(command -v go-win7)"

@@ -57,6 +57,10 @@ GUI_ASSET_PATTERNS = (
         r"(?:Amd64|Arm64)-(?:Installer\.msi|Portable\.(?:exe|zip))$"
     ),
     re.compile(
+        r"^GoNavi-[A-Za-z0-9][A-Za-z0-9._-]*-Windows-Amd64-"
+        r"Win7-(?:Portable|Offline)\.zip$"
+    ),
+    re.compile(
         r"^GoNavi-[A-Za-z0-9][A-Za-z0-9._-]*-Linux-"
         r"(?:Amd64(?:-WebKit41)?\.(?:tar\.gz|AppImage)|Arm64\.tar\.gz)$"
     ),
