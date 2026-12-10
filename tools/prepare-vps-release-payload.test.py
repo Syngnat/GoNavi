@@ -635,15 +635,15 @@ retry_with_backoff 3 0 "fake upload" fake_upload
             self.skipTest("Bash is required for edge publication")
 
         cases = [
-            ("all-ready", "true", True, "aliyun=true bero=true", ["stage:bero", "stage:aliyun", "activate:bero", "activate:aliyun"]),
-            ("aliyun-driver-mismatch", "false", True, "aliyun=true bero=true", ["stage:bero", "stage:aliyun", "activate:bero", "activate:aliyun"]),
-            ("bero-driver-mismatch", "false", True, "aliyun=true bero=true", ["stage:bero", "stage:aliyun", "activate:bero", "activate:aliyun"]),
-            ("bero-stage-fails", "true", False, "", ["stage:bero", "stage:aliyun"]),
-            ("bero-activation-fails", "true", False, "", ["stage:bero", "stage:aliyun", "activate:bero"]),
-            ("bero-driver-mismatch", "true", False, "", ["stage:bero", "stage:aliyun", "activate:bero"]),
-            ("aliyun-stage-fails", "true", False, "aliyun=false bero=true", ["stage:bero", "stage:aliyun", "activate:bero"]),
-            ("aliyun-activation-fails", "true", False, "aliyun=false bero=true", ["stage:bero", "stage:aliyun", "activate:bero", "activate:aliyun"]),
-            ("aliyun-driver-mismatch", "true", False, "aliyun=false bero=true", ["stage:bero", "stage:aliyun", "activate:bero", "activate:aliyun"]),
+            ("all-ready", "true", True, "aliyun=true bero=true", ["stage:bero", "activate:bero", "stage:aliyun", "activate:aliyun"]),
+            ("aliyun-driver-mismatch", "false", True, "aliyun=true bero=true", ["stage:bero", "activate:bero", "stage:aliyun", "activate:aliyun"]),
+            ("bero-driver-mismatch", "false", True, "aliyun=true bero=true", ["stage:bero", "activate:bero", "stage:aliyun", "activate:aliyun"]),
+            ("bero-stage-fails", "true", False, "", ["stage:bero"]),
+            ("bero-activation-fails", "true", False, "", ["stage:bero", "activate:bero"]),
+            ("bero-driver-mismatch", "true", False, "", ["stage:bero", "activate:bero"]),
+            ("aliyun-stage-fails", "true", False, "aliyun=false bero=true", ["stage:bero", "activate:bero", "stage:aliyun"]),
+            ("aliyun-activation-fails", "true", False, "aliyun=false bero=true", ["stage:bero", "activate:bero", "stage:aliyun", "activate:aliyun"]),
+            ("aliyun-driver-mismatch", "true", False, "aliyun=false bero=true", ["stage:bero", "activate:bero", "stage:aliyun", "activate:aliyun"]),
         ]
         for scenario, driver_enabled, success, summary, expected_events in cases:
             with self.subTest(scenario=scenario, driver_enabled=driver_enabled), tempfile.TemporaryDirectory() as temporary_directory:
@@ -688,8 +688,7 @@ publish_prepared_edges
                 )
                 events = (root / "events").read_text(encoding="utf-8").splitlines()
                 self.assertEqual(result.returncode == 0, success, result.stderr)
-                self.assertEqual(sorted(events[:2]), sorted(expected_events[:2]))
-                self.assertEqual(events[2:], expected_events[2:])
+                self.assertEqual(events, expected_events)
                 self.assertNotIn("continued-after-error", events)
                 if summary:
                     self.assertIn(summary, result.stdout)

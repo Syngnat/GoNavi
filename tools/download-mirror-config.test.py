@@ -63,6 +63,7 @@ class DownloadMirrorConfigTest(unittest.TestCase):
         self.assertNotIn("cst", installer.lower())
         self.assertNotIn("onie", installer.lower())
         self.assertIn("/usr/local/libexec/gonavi-edge-transaction", installer)
+        self.assertIn("/usr/local/libexec/gonavi-edge-pull", installer)
         self.assertIn("NOPASSWD: GONAVI_EDGE_CONTROL", installer)
 
     def test_publication_uses_aliyun_and_bero_with_no_cloudflare_control_plane(self) -> None:
@@ -127,6 +128,7 @@ class DownloadMirrorConfigTest(unittest.TestCase):
         self.assertNotIn("ROUTING_STATE_KV_ID", stable_workflow)
         self.assertNotIn("ROUTING_STATE_KV_ID", dev_workflow)
         self.assertIn('echo "[${node}] uploading payload"', publication)
+        self.assertIn("/usr/local/libexec/gonavi-edge-pull", publication)
         self.assertIn('echo "[${node}] verifying immutable Range"', publication)
 
     def test_dispatcher_deploy_has_no_kv_binding_or_cron(self) -> None:

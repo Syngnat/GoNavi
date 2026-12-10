@@ -19,11 +19,13 @@ deploy_user="gonavi-cdn"
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 transaction_source="${script_dir}/../../tools/edge-release-transaction.py"
 retention_source="${script_dir}/../../tools/edge-release-retention.py"
+pull_source="${script_dir}/../../tools/edge-pull-from-origin.py"
 transaction_target="/usr/local/libexec/gonavi-edge-transaction"
 retention_target="/usr/local/libexec/gonavi-edge-retention"
+pull_target="/usr/local/libexec/gonavi-edge-pull"
 
 [[ "${public_root}" == /srv/* && -f "${server_source}" ]] || { echo "invalid root or server config" >&2; exit 2; }
-[[ -f "${transaction_source}" && -f "${retention_source}" ]] || { echo "run installer from a complete GoNavi checkout" >&2; exit 2; }
+[[ -f "${transaction_source}" && -f "${retention_source}" && -f "${pull_source}" ]] || { echo "run installer from a complete GoNavi checkout" >&2; exit 2; }
 case "${node_id}:${server_kind}" in
   aliyun:nginx|bero:nginx) ;;
   aliyun:*) echo "Aliyun must use the Nginx static-site configuration" >&2; exit 2 ;;
@@ -67,6 +69,7 @@ chmod 0644 "${marker_path}" "${health_path}"
 install -d -m 0755 /usr/local/libexec
 install -m 0755 -o root -g root "${transaction_source}" "${transaction_target}"
 install -m 0755 -o root -g root "${retention_source}" "${retention_target}"
+install -m 0755 -o root -g root "${pull_source}" "${pull_target}"
 command -v visudo >/dev/null || { echo "visudo is required" >&2; exit 2; }
 sudoers_tmp="$(mktemp)"
 cat > "${sudoers_tmp}" <<EOF

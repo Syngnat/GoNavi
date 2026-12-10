@@ -47,6 +47,11 @@ PUB_RSYNC_IO_TIMEOUT_SECONDS="${PUB_RSYNC_IO_TIMEOUT_SECONDS:-120}"
 PUB_RSYNC_COMMAND_TIMEOUT_SECONDS="${PUB_RSYNC_COMMAND_TIMEOUT_SECONDS:-900}"
 PUB_RSYNC_MAX_ATTEMPTS="${PUB_RSYNC_MAX_ATTEMPTS:-3}"
 PUB_RSYNC_RETRY_DELAY_SECONDS="${PUB_RSYNC_RETRY_DELAY_SECONDS:-15}"
+PUB_PULL_COMMAND_TIMEOUT_SECONDS="${PUB_PULL_COMMAND_TIMEOUT_SECONDS:-1800}"
+PUB_PULL_MAX_ATTEMPTS="${PUB_PULL_MAX_ATTEMPTS:-2}"
+PUB_PULL_RETRY_DELAY_SECONDS="${PUB_PULL_RETRY_DELAY_SECONDS:-15}"
+PUB_PULL_FILE_WORKERS="${PUB_PULL_FILE_WORKERS:-4}"
+PUB_PULL_RANGE_WORKERS="${PUB_PULL_RANGE_WORKERS:-8}"
 PUB_HTTP_CONNECT_TIMEOUT_SECONDS="${PUB_HTTP_CONNECT_TIMEOUT_SECONDS:-10}"
 PUB_HTTP_REQUEST_TIMEOUT_SECONDS="${PUB_HTTP_REQUEST_TIMEOUT_SECONDS:-60}"
 PUB_THROUGHPUT_REQUEST_TIMEOUT_SECONDS="${PUB_THROUGHPUT_REQUEST_TIMEOUT_SECONDS:-120}"
@@ -58,6 +63,8 @@ for name in \
   PUB_SSH_TRANSACTION_COMMAND_TIMEOUT_SECONDS PUB_SSH_RETENTION_COMMAND_TIMEOUT_SECONDS \
   PUB_RSYNC_IO_TIMEOUT_SECONDS PUB_RSYNC_COMMAND_TIMEOUT_SECONDS \
   PUB_RSYNC_MAX_ATTEMPTS PUB_RSYNC_RETRY_DELAY_SECONDS \
+  PUB_PULL_COMMAND_TIMEOUT_SECONDS PUB_PULL_MAX_ATTEMPTS \
+  PUB_PULL_RETRY_DELAY_SECONDS PUB_PULL_FILE_WORKERS PUB_PULL_RANGE_WORKERS \
   PUB_HTTP_CONNECT_TIMEOUT_SECONDS PUB_HTTP_REQUEST_TIMEOUT_SECONDS \
   PUB_THROUGHPUT_REQUEST_TIMEOUT_SECONDS; do
   [[ "${!name}" =~ ^[1-9][0-9]*$ ]] || { echo "Invalid positive integer: ${name}" >&2; exit 1; }
@@ -169,7 +176,7 @@ node_value() {
 
 stage_node() (
   set -euo pipefail
-  local node="$1" host port user private_key known_hosts root base_url max_bytes reserve_free_bytes ssh_dir remote remote_stage control_path
+  local node="$1" host port user private_key known_hosts root base_url max_bytes reserve_free_bytes ssh_dir remote remote_stage control_path sync_mode pull_source_url pull_command
   host="$(node_value "${node}" HOST)"
   port="$(node_value "${node}" PORT)"
   user="$(node_value "${node}" USER)"
@@ -290,13 +297,47 @@ stage_node() (
   (( available_kib * 1024 >= payload_bytes + reserve_free_bytes )) || { echo "${node} has insufficient free space" >&2; exit 1; }
   echo "[${node}] creating staging directory"
   run_ssh "${PUB_SSH_QUICK_COMMAND_TIMEOUT_SECONDS}" "mkdir -p '${remote_stage}'"
-  echo "[${node}] uploading payload"
-  retry_with_backoff "${PUB_RSYNC_MAX_ATTEMPTS}" "${PUB_RSYNC_RETRY_DELAY_SECONDS}" \
-    "[${node}] payload upload" \
-    run_timed "${PUB_RSYNC_COMMAND_TIMEOUT_SECONDS}" \
-      rsync -rlt --delete --partial --timeout="${PUB_RSYNC_IO_TIMEOUT_SECONDS}" --chmod=Du=rwx,Dgo=rx,Fu=rw,Fgo=r \
-      -e "ssh -i ${ssh_dir}/id_ed25519 -p ${port} -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=${ssh_dir}/known_hosts -o ConnectTimeout=${PUB_SSH_CONNECT_TIMEOUT_SECONDS} -o ServerAliveInterval=${PUB_SSH_SERVER_ALIVE_INTERVAL_SECONDS} -o ServerAliveCountMax=${PUB_SSH_SERVER_ALIVE_COUNT_MAX} -o ControlMaster=no -o ControlPath=none" \
-      "${stage_dir}/" "${remote}:${remote_stage}/"
+  sync_mode="$(node_value "${node}" SYNC_MODE)"
+  if [[ -z "${sync_mode}" ]]; then
+    if [[ "${node}" == aliyun ]]; then
+      sync_mode="pull"
+    else
+      sync_mode="push"
+    fi
+  fi
+  if [[ "${sync_mode}" == "pull" ]]; then
+    pull_source_url="$(node_value "${node}" PULL_SOURCE_URL)"
+    if [[ -z "${pull_source_url}" ]]; then
+      pull_source_url="$(node_value bero BASE_URL)"
+    fi
+    [[ "${pull_source_url}" =~ ^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$ ]] || {
+      echo "${node} pull source HTTPS URL is invalid" >&2
+      exit 1
+    }
+    echo "[${node}] uploading staging metadata"
+    retry_with_backoff "${PUB_RSYNC_MAX_ATTEMPTS}" "${PUB_RSYNC_RETRY_DELAY_SECONDS}" \
+      "[${node}] metadata upload" \
+      run_timed "${PUB_RSYNC_COMMAND_TIMEOUT_SECONDS}" \
+        rsync -rlt --delete --partial --timeout="${PUB_RSYNC_IO_TIMEOUT_SECONDS}" --chmod=Du=rwx,Dgo=rx,Fu=rw,Fgo=r \
+        --include='*/' --include='deployment.json' --include='SHA256SUMS' --include='*.json' --exclude='*' \
+        -e "ssh -i ${ssh_dir}/id_ed25519 -p ${port} -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=${ssh_dir}/known_hosts -o ConnectTimeout=${PUB_SSH_CONNECT_TIMEOUT_SECONDS} -o ServerAliveInterval=${PUB_SSH_SERVER_ALIVE_INTERVAL_SECONDS} -o ServerAliveCountMax=${PUB_SSH_SERVER_ALIVE_COUNT_MAX} -o ControlMaster=no -o ControlPath=none" \
+        "${stage_dir}/" "${remote}:${remote_stage}/"
+    echo "[${node}] pulling verified payload from ${pull_source_url}"
+    printf -v pull_command '%q --root %q --staging-dir %q --source-base-url %q --file-workers %q --range-workers %q' \
+      "/usr/local/libexec/gonavi-edge-pull" "${root}" "${remote_stage}" "${pull_source_url}" \
+      "${PUB_PULL_FILE_WORKERS}" "${PUB_PULL_RANGE_WORKERS}"
+    retry_with_backoff "${PUB_PULL_MAX_ATTEMPTS}" "${PUB_PULL_RETRY_DELAY_SECONDS}" \
+      "[${node}] origin pull" \
+      run_ssh "${PUB_PULL_COMMAND_TIMEOUT_SECONDS}" "${pull_command}"
+  else
+    echo "[${node}] uploading payload"
+    retry_with_backoff "${PUB_RSYNC_MAX_ATTEMPTS}" "${PUB_RSYNC_RETRY_DELAY_SECONDS}" \
+      "[${node}] payload upload" \
+      run_timed "${PUB_RSYNC_COMMAND_TIMEOUT_SECONDS}" \
+        rsync -rlt --delete --partial --timeout="${PUB_RSYNC_IO_TIMEOUT_SECONDS}" --chmod=Du=rwx,Dgo=rx,Fu=rw,Fgo=r \
+        -e "ssh -i ${ssh_dir}/id_ed25519 -p ${port} -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=${ssh_dir}/known_hosts -o ConnectTimeout=${PUB_SSH_CONNECT_TIMEOUT_SECONDS} -o ServerAliveInterval=${PUB_SSH_SERVER_ALIVE_INTERVAL_SECONDS} -o ServerAliveCountMax=${PUB_SSH_SERVER_ALIVE_COUNT_MAX} -o ControlMaster=no -o ControlPath=none" \
+        "${stage_dir}/" "${remote}:${remote_stage}/"
+  fi
   for command in verify promote-immutable; do
     echo "[${node}] ${command}"
     printf -v remote_command 'sudo -- %q %q' "/usr/local/libexec/gonavi-edge-transaction" "${command}"
@@ -457,15 +498,11 @@ publish_prepared_edges() {
   echo "[bero] staging generation ${PUB_GENERATION}"
   stage_node bero &
   bero_pid=$!
-  echo "[aliyun] staging generation ${PUB_GENERATION}"
-  stage_node aliyun &
-  aliyun_pid=$!
 
   if ! wait "${bero_pid}"; then
     bero_stage_ok=false
   fi
   if [[ "${bero_stage_ok}" != true || "$(cat "${status_root}/bero.status" 2>/dev/null || true)" != immutable ]]; then
-    wait "${aliyun_pid}" >/dev/null 2>&1 || true
     echo "Bero did not pass immutable verification" >&2
     return 1
   fi
@@ -473,25 +510,24 @@ publish_prepared_edges() {
   activate_node bero &
   bero_pid=$!
   if ! wait "${bero_pid}"; then
-    wait "${aliyun_pid}" >/dev/null 2>&1 || true
     return 1
   fi
   [[ "$(cat "${status_root}/bero.status" 2>/dev/null || true)" == ready ]] || {
-    wait "${aliyun_pid}" >/dev/null 2>&1 || true
     echo "Bero did not pass mutable activation" >&2
     return 1
   }
   bero_driver_tag="$(cat "${status_root}/bero.driver-tag")"
   if [[ "${PUB_DRIVER_ENABLED}" == true && "${bero_driver_tag}" != "${PUB_DRIVER_TAG}" ]]; then
-    wait "${aliyun_pid}" >/dev/null 2>&1 || true
     echo "Bero driver tag does not match the published driver tag" >&2
     return 1
   fi
 
-  # Aliyun is staged concurrently with Bero to cut upload wall time, and is
-  # activated only after the verified Bero release succeeds so an Aliyun failure
-  # never blocks Bero. It still fails the run: clients try Aliyun first, so a
-  # stale Aliyun keeps them on the previous release.
+  # Aliyun pulls verified assets from the already-activated Bero HTTPS origin
+  # with parallel ranges and local SHA-256 deduplication, avoiding slow
+  # single-stream US-to-China SSH rsync uploads.
+  echo "[aliyun] staging generation ${PUB_GENERATION}"
+  stage_node aliyun &
+  aliyun_pid=$!
   if ! wait "${aliyun_pid}"; then
     aliyun_error="staging failed"
   elif [[ "$(cat "${status_root}/aliyun.status" 2>/dev/null || true)" != immutable ]]; then

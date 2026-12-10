@@ -41,10 +41,10 @@ Cloudflare 的域名、Origin Rule 和证书必须在控制台或通过 Cloudfla
 ## 发布流程
 
 1. `tools/prepare-vps-release-payload.py` 从已校验的 release 产物生成 payload、`deployment.json` 和 `SHA256SUMS`。
-2. `tools/publish-edge-release.sh` 使用独立 SSH 凭据并发将 generation 上传并校验到 Bero 与阿里云深圳的 `/srv/gonavi-downloads/.incoming/`。
-3. 节点上的 root-owned transaction 依次执行 `verify`、`promote-immutable`、`promote-mutable` 和 `finalize`。CI 不上传可执行发布逻辑，也不直接写正式目录。
-4. CI 从公网验证各节点的 `/healthz` 和 Range。immutable 产物必须返回真实 `206`、正确 `Content-Range` 和数据长度，节点事务校验 SHA-256。
-5. 先激活并验收 Bero，再激活并验收阿里云深圳并核对 driver tag 一致。任一节点失败，本次发布均返回失败，避免客户端落到旧代际。
+2. `tools/publish-edge-release.sh` 先用独立 SSH 凭据将 generation 推送到 Bero 的 `/srv/gonavi-downloads/.incoming/`，执行 `verify`、`promote-immutable`、公网 Range 校验、`promote-mutable`、`finalize` 和 `/healthz` 验收。
+3. Bero 激活就绪后，CI 仅向阿里云深圳上传轻量元数据（`deployment.json`、`SHA256SUMS` 与可变 manifest JSON），由节点上仓库安装的 `/usr/local/libexec/gonavi-edge-pull` 在本地按 SHA-256 复用已有资产，并对缺失文件以 8 路并发 Range HTTPS 从 Bero 拉取并校验 SHA-256（避免跨国单流 SSH 上传限速超时）。
+4. 节点上的 root-owned transaction 依次执行 `verify`、`promote-immutable`、`promote-mutable` 和 `finalize`。CI 不上传可执行发布逻辑，也不直接写正式目录。
+5. CI 从公网验证各节点的 `/healthz` 和 Range，并核对阿里云与 Bero 的 driver tag 一致。任一节点失败，本次发布均返回失败，避免客户端落到旧代际。
 6. Worker 始终返回静态三源链，不需要额外发布步骤。
 
 上传使用 `rsync --partial`，默认最多尝试 3 次，每次间隔 15 秒，中断后从已传分片续传；仍失败才退出。旧 generation 文件由节点上的 retention helper 按磁盘预算清理（两节点默认上限均为 16 GB，至少保留 2 GB 空闲）。

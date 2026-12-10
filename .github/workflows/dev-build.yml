@@ -75,6 +75,7 @@ jobs:
           python3 tools/prepare-vps-release-payload.test.py
           python3 tools/edge-release-transaction.test.py
           python3 tools/edge-release-retention.test.py
+          python3 tools/edge-pull-from-origin.test.py
           python3 tools/download-mirror-config.test.py
           python3 tools/package-driver-release-assets.test.py
           python3 tools/complete-driver-release-assets.test.py
