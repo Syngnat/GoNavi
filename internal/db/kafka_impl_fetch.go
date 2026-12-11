@@ -52,8 +52,14 @@ func (r *kafkaGoRuntime) fetchMessagesDirect(ctx context.Context, request kafkaF
 		}
 		for _, partition := range partitions {
 			bounds := ranges[partition]
-			if offset, ok := seeked[partition]; ok && offset > bounds.first {
-				bounds.first = offset
+			// -1 表示该分区没有满足时间下界的消息，不能当成 offset 0，
+			// 也不能回退到 bounds.first（那会把窗口之前的数据也读出来）。
+			if offset, ok := seeked[partition]; ok {
+				if offset < 0 {
+					bounds.first = bounds.last
+				} else if offset > bounds.first {
+					bounds.first = offset
+				}
 			}
 			ranges[partition] = bounds
 		}
@@ -65,7 +71,12 @@ func (r *kafkaGoRuntime) fetchMessagesDirect(ctx context.Context, request kafkaF
 		bounds := ranges[partition]
 		start := bounds.first
 		if request.Latest {
-			start = kafkaLatestWindowStart(bounds.first, bounds.last, target)
+			// 「最新 N 条」只是估算起点，不能把时间下界丢掉：
+			// latest 时 start 可能被推回到下界之前，那样时间筛选就失效了。
+			latestStart := kafkaLatestWindowStart(bounds.first, bounds.last, target)
+			if latestStart > start {
+				start = latestStart
+			}
 		}
 		records, truncated, err := readKafkaPartition(ctx, fetcher, kafkaPartitionWindow{
 			Topic:        request.Topic,

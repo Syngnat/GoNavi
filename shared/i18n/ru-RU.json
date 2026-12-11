@@ -14718,5 +14718,6 @@
   "message_queue_workbench.action.export.failed": "Ошибка экспорта: {{detail}}",
   "message_queue_workbench.filter.time_from": "С",
   "message_queue_workbench.filter.time_to": "По",
-  "message_queue_workbench.filter.time_clear": "Сбросить фильтр времени"
+  "message_queue_workbench.filter.time_clear": "Сбросить фильтр времени",
+  "message_queue_workbench.action.export.collecting": "Загрузка содержимого сообщений {{done}}/{{total}}"
 }

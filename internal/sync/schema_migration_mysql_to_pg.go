@@ -139,11 +139,11 @@ func buildMySQLToPGLikeCreateTablePlan(targetType string, config SyncConfig, tar
 		return createSQL, nil, dedupeStrings(warnings), dedupeStrings(unsupported), nil, 0, 0, nil
 	}
 	indexes, err := sourceDB.GetIndexes(sourceSchema, sourceTable)
-	indexes = applyIndexNamePrefix(indexes, config.IndexNamePrefix)
 	if err != nil {
 		warnings = append(warnings, fmt.Sprintf("读取源表索引失败，已跳过索引迁移：%v", err))
 		return createSQL, nil, dedupeStrings(warnings), dedupeStrings(unsupported), nil, 0, 0, nil
 	}
+	indexes = applyIndexNamePrefix(indexes, config.IndexNamePrefix)
 	postSQL, unsupported, unmigrated, created, skipped := buildMySQLSourceIndexPlan(targetType, targetQueryTable,
 		stripPrimaryKeyImplicitIndexes(indexes, sourceCols))
 	return createSQL, postSQL, dedupeStrings(warnings), unsupported, unmigrated, created, skipped, nil

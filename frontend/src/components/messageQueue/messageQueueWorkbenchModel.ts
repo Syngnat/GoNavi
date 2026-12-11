@@ -9,8 +9,45 @@ import type {
 export const { Text } = Typography;
 
 export const TOPIC_COLORS = ['#34c388', '#4f8cff', '#f59e0b', '#a78bfa', '#ef6b73', '#14b8a6'];
-export const MAX_VISIBLE_MESSAGES = 1000;
+// 消息保留上限。
+//
+// 原来是固定 1000，与「最多接收消息数」上限脱节：用户把 limit 调到 5000 时，
+// 拉取确实按 5000 走，但内存里只保留最后 1000 条，界面静默丢数据。
+// 现在改成按订阅自己的 limit 保留（见 retainMessagesPerSubscription）+ 一个
+// 全局安全上限，既不丢用户要的条数，也不会被无限流拉爆内存。
+export const MAX_VISIBLE_MESSAGES = 200_000;
 export const MAX_SEEN_MESSAGE_IDENTITIES = MAX_VISIBLE_MESSAGES;
+
+/** 全局硬上限：多个订阅同时拉大 limit 时的内存兼底。 */
+const MAX_TOTAL_RETAINED_MESSAGES = 200_000;
+
+/**
+ * 按每个订阅的 limit 保留最新的消息。
+ *
+ * 不按全局一刀切：订阅 A 只要 10 条，不应该把同工作台里订阅 B 的 5000 条挤掉。
+ * 同一条消息只属于一个订阅（subscriptionId），所以按组取尾部即可。
+ */
+export const retainMessagesPerSubscription = (
+  messages: WorkbenchMessage[],
+  limitBySubscription: Map<string, number>,
+): WorkbenchMessage[] => {
+  if (messages.length === 0) return messages;
+  const counts = new Map<string, number>();
+  const keep = new Array<boolean>(messages.length).fill(false);
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const key = messages[index].subscriptionId || '';
+    const limit = limitBySubscription.get(key);
+    const used = counts.get(key) ?? 0;
+    if (limit === undefined || limit <= 0 || used < limit) {
+      keep[index] = true;
+      counts.set(key, used + 1);
+    }
+  }
+  const retained = messages.filter((_, index) => keep[index]);
+  return retained.length > MAX_TOTAL_RETAINED_MESSAGES
+    ? retained.slice(-MAX_TOTAL_RETAINED_MESSAGES)
+    : retained;
+};
 const STREAM_LOOP_GAP_MS = 180;
 // 单行卡片高度 36 + 列表 gap 6；虚拟滚动按固定行高计算，改卡片布局必须同步改这里。
 export const MESSAGE_ROW_HEIGHT = 42;

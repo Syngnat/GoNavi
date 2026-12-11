@@ -14718,5 +14718,6 @@
   "message_queue_workbench.action.export.failed": "Export fehlgeschlagen: {{detail}}",
   "message_queue_workbench.filter.time_from": "Von",
   "message_queue_workbench.filter.time_to": "Bis",
-  "message_queue_workbench.filter.time_clear": "Zeitfilter löschen"
+  "message_queue_workbench.filter.time_clear": "Zeitfilter löschen",
+  "message_queue_workbench.action.export.collecting": "Nachrichteninhalt wird geladen {{done}}/{{total}}"
 }

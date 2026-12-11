@@ -14718,5 +14718,6 @@
   "message_queue_workbench.action.export.failed": "匯出失敗：{{detail}}",
   "message_queue_workbench.filter.time_from": "起始時間",
   "message_queue_workbench.filter.time_to": "結束時間",
-  "message_queue_workbench.filter.time_clear": "清除時間篩選"
+  "message_queue_workbench.filter.time_clear": "清除時間篩選",
+  "message_queue_workbench.action.export.collecting": "正在補全訊息內容 {{done}}/{{total}}"
 }

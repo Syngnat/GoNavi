@@ -73,9 +73,14 @@ const MessageQueueWorkbench: React.FC<MessageQueueWorkbenchProps> = ({ tab }) =>
 
   // 列表只取元数据（时间 / partition / offset / key / 大小），payload 在选中消息时
   // 按 partition+offset 单独拉取；去重、加载态与缓存都在 hook 里。
-  const { details: messageDetails, loadingIds: loadingDetailIds, loadDetail: loadMessageDetail } = useMessageDetailLoader({
+  const {
+    details: messageDetails, loadingIds: loadingDetailIds,
+    loadDetail: loadMessageDetail, loadDetailsForExport,
+  } = useMessageDetailLoader({
     connection, sourceType: profile?.type, executionDbName, messages, selectedMessage, t,
   });
+  // 导出进行中：避免重复点击并发跑两轮批量拉取。
+  const [exporting, setExporting] = React.useState(false);
 
   const selectedMessageWithDetail = selectedMessage
     ? { ...selectedMessage, row: { ...selectedMessage.row, ...(messageDetails[selectedMessage.id] || {}) } }
@@ -127,22 +132,49 @@ const MessageQueueWorkbench: React.FC<MessageQueueWorkbenchProps> = ({ tab }) =>
 
   // 导出「当前筛选结果」：搜索词、方向、订阅范围、时间筛选都已经体现在
   // filteredMessages 里，所以直接导它，避免用户还要手动挑选。
-  const handleExportFiltered = React.useCallback(() => {
+  //
+  // 列表行只带 value_preview（2 KiB），直接导出会丢掉真实 payload。所以先按需
+  // 批量补全详情（并发 4，带进度提示），再写文件；单条失败不中断整次导出。
+  const handleExportFiltered = React.useCallback(async () => {
     if (filteredMessages.length === 0) {
       void message.info(t('message_queue_workbench.action.export.empty'));
       return;
     }
+    if (exporting) return;
+    setExporting(true);
+    const total = filteredMessages.length;
+    const key = 'message-queue-export';
+    // 大结果集的批量补全可能几百毫秒到几秒，给出可见进度，避免用户以为没响应。
+    message.loading({
+      key,
+      content: t('message_queue_workbench.action.export.collecting', { done: 0, total }),
+      duration: 0,
+    });
     try {
+      const fetched = await loadDetailsForExport(filteredMessages, (done, count) => {
+        message.loading({
+          key,
+          content: t('message_queue_workbench.action.export.collecting', { done, total: count }),
+          duration: 0,
+        });
+      });
+      const exportable = filteredMessages.map((item) => (
+        fetched[item.id] ? { ...item, row: { ...item.row, ...fetched[item.id] } } : item
+      ));
       const destination = activeSubscription?.destination || t('message_queue_workbench.subscription.all');
-      const content = buildMessageExportLines(filteredMessages);
+      const content = buildMessageExportLines(exportable);
       downloadMessageExport(buildMessageExportFilename(destination), content);
-      void message.success(t('message_queue_workbench.action.export.success', { count: filteredMessages.length }));
+      message.destroy(key);
+      void message.success(t('message_queue_workbench.action.export.success', { count: total }));
     } catch (error: any) {
+      message.destroy(key);
       void message.error(t('message_queue_workbench.action.export.failed', {
         detail: String(error?.message || error),
       }));
+    } finally {
+      setExporting(false);
     }
-  }, [activeSubscription?.destination, filteredMessages, t]);
+  }, [activeSubscription?.destination, exporting, filteredMessages, loadDetailsForExport, t]);
 
   return (
     <div className="gn-message-workbench" data-testid="message-queue-workbench">
@@ -198,7 +230,8 @@ const MessageQueueWorkbench: React.FC<MessageQueueWorkbenchProps> = ({ tab }) =>
             <Button
               aria-label={t('message_queue_workbench.action.export')}
               icon={<DownloadOutlined />}
-              onClick={handleExportFiltered}
+              onClick={() => { void handleExportFiltered(); }}
+              loading={exporting}
               disabled={filteredMessages.length === 0}
             >
               {t('message_queue_workbench.action.export')}

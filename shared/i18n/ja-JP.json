@@ -14718,5 +14718,6 @@
   "message_queue_workbench.action.export.failed": "エクスポートに失敗しました: {{detail}}",
   "message_queue_workbench.filter.time_from": "開始",
   "message_queue_workbench.filter.time_to": "終了",
-  "message_queue_workbench.filter.time_clear": "時間フィルタを解除"
+  "message_queue_workbench.filter.time_clear": "時間フィルタを解除",
+  "message_queue_workbench.action.export.collecting": "メッセージ本文を取得中 {{done}}/{{total}}"
 }

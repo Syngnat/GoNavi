@@ -14718,5 +14718,6 @@
   "message_queue_workbench.action.export.failed": "Export failed: {{detail}}",
   "message_queue_workbench.filter.time_from": "From",
   "message_queue_workbench.filter.time_to": "To",
-  "message_queue_workbench.filter.time_clear": "Clear time filter"
+  "message_queue_workbench.filter.time_clear": "Clear time filter",
+  "message_queue_workbench.action.export.collecting": "Collecting message payloads {{done}}/{{total}}"
 }

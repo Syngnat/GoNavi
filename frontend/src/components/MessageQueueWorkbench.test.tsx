@@ -581,7 +581,9 @@ describe('MessageQueueWorkbench MQTT stream lifecycle', () => {
   });
 
   it('accepts an MQTT identity again after it falls out of visible history', async () => {
-    const firstWindow = Array.from({ length: 1001 }, (_, streamOffset) => ({
+    // 保留量现在跟随订阅的 limit（默认 500），所以要用超过它的窗口才能让
+    // 第一条消息真正滑出可见历史，再去重集合也允许它重新进入。
+    const firstWindow = Array.from({ length: 501 }, (_, streamOffset) => ({
       stream_offset: streamOffset,
       topic: 'devices/window',
       received_at: `2026-08-26T00:00:${String(streamOffset % 60).padStart(2, '0')}Z`,
@@ -605,7 +607,9 @@ describe('MessageQueueWorkbench MQTT stream lifecycle', () => {
       await Promise.resolve();
     });
 
-    expect(renderedText(renderer)).toContain('1002 messages');
+    // 订阅草稿的 limit 是 100，所以 501 条里只保留 100 条、计数仍为 501，
+    // 首条已滑出可见历史；再次收到时必须被接受（计数 502）。
+    expect(renderedText(renderer)).toContain('501 messages');
     act(() => { renderer.unmount(); });
   });
 
