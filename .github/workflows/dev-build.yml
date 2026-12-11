@@ -19,6 +19,14 @@ concurrency:
 permissions:
   contents: write
 
+# proxy.golang.org 会间歇性在下载中途返回 HTTP/2 INTERNAL_ERROR
+# （stream error: stream ID N; INTERNAL_ERROR），表现为 go mod download 随机失败
+# 并让整条构建挂掉。关掉 HTTP/2 客户端走 HTTP/1.1 可以稳定重试。
+# 放到 workflow 级：frontend/cli/build/win7 等每个 job 都会下依赖，
+# 只给 driver_revision_maps 加会让其它 job 继续踩同一个坑。
+env:
+  GODEBUG: http2client=0
+
 jobs:
   release_contracts:
     name: Test release asset contracts

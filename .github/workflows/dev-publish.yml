@@ -24,6 +24,11 @@ permissions:
   actions: read
   contents: write
 
+# 与 dev-build.yml 同因：proxy.golang.org 会间歇性返回 HTTP/2 INTERNAL_ERROR，
+# 让 go mod download 随机失败。关掉 HTTP/2 客户端可稳定重试。
+env:
+  GODEBUG: http2client=0
+
 concurrency:
   # 与 publish-release.yml 共用：稳定版与 dev 版会写同一批镜像目标。
   group: gonavi-download-publication
