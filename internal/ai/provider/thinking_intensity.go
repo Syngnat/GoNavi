@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"net/url"
 	"strings"
 
 	"GoNavi-Wails/internal/ai"
@@ -10,6 +11,7 @@ import (
 type ThinkingProfile string
 
 const (
+	ThinkingProfileMiniMaxM4 ThinkingProfile = "minimax-m4"
 	ThinkingProfileOpenAI    ThinkingProfile = "openai"    // none/minimal/low/medium/high/xhigh
 	ThinkingProfileAnthropic ThinkingProfile = "anthropic" // off/low/medium/high/xhigh/max
 	ThinkingProfileDeepSeek  ThinkingProfile = "deepseek"  // off/low/medium/high
@@ -47,6 +49,37 @@ func NormalizeThinkingIntensity(raw string) ai.ThinkingIntensity {
 	}
 }
 
+// Only the native regional endpoints have a fixed MiniMax M4 effort contract.
+func nativeMiniMaxM4Endpoint(model, format, baseURL string) bool {
+	if !strings.EqualFold(strings.TrimSpace(model), "MiniMax-M4") {
+		return false
+	}
+	u, err := url.Parse(strings.TrimSpace(baseURL))
+	if err != nil || u.Scheme != "https" || u.User != nil || (u.Port() != "" && u.Port() != "443") || u.RawQuery != "" || u.Fragment != "" {
+		return false
+	}
+	switch strings.ToLower(u.Hostname()) {
+	case "api.minimax.io", "api.minimaxi.com":
+	default:
+		return false
+	}
+	p := strings.TrimRight(u.EscapedPath(), "/")
+	switch format {
+	case "anthropic":
+		return p == "/anthropic" || p == "/anthropic/v1" || p == "/anthropic/v1/messages"
+	case "openai":
+		return p == "/v1" || p == "/v1/chat/completions"
+	}
+	return false
+}
+
+func (p *OpenAIProvider) requestReasoningEffort(intensity ai.ThinkingIntensity) string {
+	if nativeMiniMaxM4Endpoint(p.config.Model, "openai", p.baseURL) {
+		return string(intensity)
+	}
+	return openAIReasoningEffort(intensity)
+}
+
 // ResolveThinkingProfile 根据供应商类型、API 格式、端点与模型选择档位体系。
 func ResolveThinkingProfile(providerType, apiFormat, baseURL, model string) ThinkingProfile {
 	ptype := strings.ToLower(strings.TrimSpace(providerType))
@@ -54,6 +87,13 @@ func ResolveThinkingProfile(providerType, apiFormat, baseURL, model string) Thin
 	base := strings.ToLower(strings.TrimSpace(baseURL))
 	modelName := strings.ToLower(strings.TrimSpace(model))
 
+	wireFormat := format
+	if wireFormat == "" {
+		wireFormat = ptype
+	}
+	if nativeMiniMaxM4Endpoint(model, wireFormat, baseURL) {
+		return ThinkingProfileMiniMaxM4
+	}
 	if isDeepSeekHost(baseURL) || strings.Contains(base, "deepseek") || strings.Contains(modelName, "deepseek") {
 		return ThinkingProfileDeepSeek
 	}
@@ -72,6 +112,8 @@ func ResolveThinkingProfile(providerType, apiFormat, baseURL, model string) Thin
 // ThinkingIntensityOptions 返回某 profile 支持的档位（UI / 校验用）。
 func ThinkingIntensityOptions(profile ThinkingProfile) []string {
 	switch profile {
+	case ThinkingProfileMiniMaxM4:
+		return []string{"low", "medium", "high", "xhigh", "max"}
 	case ThinkingProfileOpenAI:
 		return []string{"none", "minimal", "low", "medium", "high", "xhigh"}
 	case ThinkingProfileAnthropic:
@@ -108,6 +150,10 @@ func clampThinkingIntensityToProfile(raw string, profile ThinkingProfile) ai.Thi
 		if opt == normalized {
 			return ai.ThinkingIntensity(normalized)
 		}
+	}
+	if profile == ThinkingProfileMiniMaxM4 {
+		// Stale off/none/minimal values cannot be sent to an always-thinking model.
+		return ""
 	}
 	// 跨体系兜底：尽量落到最接近的可用档位
 	switch normalized {
