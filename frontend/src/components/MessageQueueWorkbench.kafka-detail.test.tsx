@@ -23,7 +23,7 @@ vi.mock('../i18n/provider', () => ({ useI18n: () => ({ t: (key: string) => key }
 vi.mock('@ant-design/icons', async () => {
   const ReactModule = await import('react');
   const icon = (name: string) => () => ReactModule.createElement('i', { 'data-icon': name });
-  return Object.fromEntries(['ClearOutlined', 'CodeOutlined', 'DeleteOutlined', 'InboxOutlined', 'LineChartOutlined',
+  return Object.fromEntries(['ClearOutlined', 'CodeOutlined', 'DeleteOutlined', 'DownloadOutlined', 'InboxOutlined', 'LineChartOutlined',
     'PauseCircleOutlined', 'PlayCircleOutlined', 'PlusOutlined', 'ReloadOutlined', 'SendOutlined', 'CopyOutlined']
     .map((name) => [name, icon(name)]));
 });
@@ -34,7 +34,12 @@ vi.mock('antd', async () => {
     (props: any) => ReactModule.createElement('input', props),
     { Search: (props: any) => ReactModule.createElement('input', props) },
   );
+  const DatePicker = Object.assign(
+    (props: any) => ReactModule.createElement('div', { 'data-antd': 'date-picker', ...props }),
+    { RangePicker: (props: any) => ReactModule.createElement('div', { 'data-antd': 'range-picker', ...props }) },
+  );
   return {
+    DatePicker,
     Badge: passthrough('span'), Empty: passthrough('div'), Segmented: passthrough('div'), Space: passthrough('div'),
     Tag: passthrough('span'), Typography: { Text: passthrough('span') }, Input,
     Skeleton: () => ReactModule.createElement('div', { 'data-testid': 'skeleton' }),

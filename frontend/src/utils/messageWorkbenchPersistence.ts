@@ -12,8 +12,9 @@ const MAX_DESTINATION_LENGTH = 65_535;
 const MAX_SHORT_VALUE_LENGTH = 65_535;
 const MAX_BODY_LENGTH = 256 * 1024;
 const MAX_STRUCTURED_VALUE_LENGTH = 128 * 1024;
-const DEFAULT_CONSUME_LIMIT = 100;
-const MAX_CONSUME_LIMIT = 1000;
+const DEFAULT_CONSUME_LIMIT = 500;
+// 与 messageConsume.ts 的 MAX_LIMIT 保持一致。
+const MAX_CONSUME_LIMIT = 100000;
 
 export type MessageWorkbenchStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 

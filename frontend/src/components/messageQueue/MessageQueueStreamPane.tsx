@@ -1,4 +1,5 @@
-import { Segmented, Input, Tooltip, Button, Skeleton, message, Tag } from 'antd';
+import { Segmented, Input, Tooltip, Button, Skeleton, message, Tag, DatePicker } from 'antd';
+import dayjs, { type Dayjs } from 'dayjs';
 import React from 'react';
 import { CopyOutlined } from '@ant-design/icons';
 import {
@@ -32,12 +33,16 @@ export interface MessageQueueStreamPaneProps {
   selectMessage: MessageQueueWorkbenchViewApi['selectMessage'];
   onLoadDetail: (item: { id: string; destination: string; row: Record<string, any> }) => void;
   loadingDetailIds: ReadonlySet<string>;
+  /** 本地时间筛选（毫秒），null 表示不限；只过滤已拉取的消息。 */
+  filterTimeFrom?: number | null;
+  filterTimeTo?: number | null;
+  setFilterTimeRange?: (from: number | null, to: number | null) => void;
 }
 
 export const MessageQueueStreamPane = ({
   directionFilter, setDirectionFilter, t, searchText, setSearchText, listRef, setListViewport,
   filteredMessages, messages, windowedMessages, subscriptions, selectedMessage, selectMessage,
-  onLoadDetail, loadingDetailIds,
+  onLoadDetail, loadingDetailIds, filterTimeFrom, filterTimeTo, setFilterTimeRange,
 }: MessageQueueStreamPaneProps) => (
   <main className="gn-message-stream">
     <div className="gn-message-stream-toolbar">
@@ -58,6 +63,25 @@ export const MessageQueueStreamPane = ({
         onChange={(event) => setSearchText(event.target.value)}
         placeholder={t('message_queue_workbench.filter.search_placeholder')}
       />
+      {setFilterTimeRange && (
+        <DatePicker.RangePicker
+          size="small"
+          showTime
+          allowEmpty={[true, true]}
+          value={[
+            filterTimeFrom ? dayjs(filterTimeFrom) : null,
+            filterTimeTo ? dayjs(filterTimeTo) : null,
+          ] as [Dayjs | null, Dayjs | null]}
+          onChange={(range) => setFilterTimeRange(
+            range?.[0] ? range[0].valueOf() : null,
+            range?.[1] ? range[1].valueOf() : null,
+          )}
+          placeholder={[
+            t('message_queue_workbench.filter.time_from'),
+            t('message_queue_workbench.filter.time_to'),
+          ]}
+        />
+      )}
     </div>
 
     <div className="gn-message-stream-body">

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, Descriptions, Form, Input, InputNumber, Select, Space, Tag, message } from 'antd';
+import { Alert, Checkbox, DatePicker, Descriptions, Form, Input, InputNumber, Select, Space, Tag, message } from 'antd';
+import dayjs, { type Dayjs } from 'dayjs';
 
 import type { SavedConnection } from '../types';
 import { useI18n } from '../i18n/provider';
@@ -11,6 +12,7 @@ import {
   type MessageConsumeDraft,
 } from '../utils/messageConsume';
 import Modal from './common/ResizableDraggableModal';
+import { MAX_CONSUME_LIMIT } from '../utils/messageConsume';
 
 export type MessageConsumeModalSubmit = {
   draft: MessageConsumeDraft;
@@ -56,7 +58,16 @@ const MessageConsumeModal: React.FC<MessageConsumeModalProps> = ({
     if (!connection || !profile) return;
     let draft: MessageConsumeDraft;
     try {
-      draft = await form.validateFields();
+      // 时间范围在表单里是 Dayjs（antd 约定），提交前换成后端认的毫秒。
+      const values = await form.validateFields();
+      const rawRange = (values as Record<string, unknown>).timeRange as [Dayjs | null, Dayjs | null] | undefined;
+      const range = rawRange;
+      draft = {
+        ...values,
+        timeFrom: range?.[0] ? range[0].valueOf() : undefined,
+        timeTo: range?.[1] ? range[1].valueOf() : undefined,
+      };
+      delete (draft as Record<string, unknown>).timeRange;
     } catch {
       return;
     }
@@ -195,13 +206,36 @@ const MessageConsumeModal: React.FC<MessageConsumeModalProps> = ({
               rules={[{
                 type: 'number',
                 min: 1,
-                max: 1000,
-                message: t('message_consume.error.limit_invalid', { max: 1000 }),
+                max: MAX_CONSUME_LIMIT,
+                message: t('message_consume.error.limit_invalid', { max: MAX_CONSUME_LIMIT }),
               }]}
             >
-              <InputNumber min={1} max={1000} precision={0} style={{ width: '100%' }} />
+              <InputNumber min={1} max={MAX_CONSUME_LIMIT} precision={0} style={{ width: '100%' }} />
             </Form.Item>
           </div>
+
+          {profile?.showTimeRange && (
+            <>
+              <Form.Item
+                name="timeRange"
+                label={t('message_consume.field.time_range.label')}
+                extra={t('message_consume.field.time_range.hint')}
+              >
+                <DatePicker.RangePicker
+                  showTime
+                  allowEmpty={[true, true]}
+                  style={{ width: '100%' }}
+                  placeholder={[
+                    t('message_consume.field.time_range.from'),
+                    t('message_consume.field.time_range.to'),
+                  ]}
+                />
+              </Form.Item>
+              <Form.Item name="includeValue" valuePropName="checked">
+                <Checkbox>{t('message_consume.field.include_value.label')}</Checkbox>
+              </Form.Item>
+            </>
+          )}
         </Form>
 
         {detailItems.length > 0 && (

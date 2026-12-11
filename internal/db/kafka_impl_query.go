@@ -60,6 +60,8 @@ func (k *KafkaDB) queryMessages(ctx context.Context, parsed kafkaParsedSQL) ([]m
 		Limit:        parsed.Limit,
 		Offset:       parsed.Offset,
 		Latest:       parsed.Latest,
+		TimeFrom:     parsed.TimeFrom,
+		TimeTo:       parsed.TimeTo,
 		IncludeValue: kafkaProjectionNeedsValue(parsed.Columns),
 	}
 	if parsed.Action == "consume" {

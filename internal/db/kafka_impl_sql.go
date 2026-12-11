@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	kafka "github.com/segmentio/kafka-go"
 )
@@ -24,6 +25,11 @@ type kafkaParsedSQL struct {
 	GroupID string
 	Count   bool
 	Latest  bool
+	// TimeFrom/TimeTo 来自 WHERE timestamp >= / <=，单位毫秒，0 表示未限制。
+	// Kafka 没有「按时间过滤」的 fetch：只能先用 ListOffsets 把时间换成 offset
+	// 再在窗口内读取，否则只能从头扫。
+	TimeFrom int64
+	TimeTo   int64
 	// Columns 是 SELECT 的列投影；为空表示全列。列表预览只取元数据列，
 	// payload 由详情查询按 partition+offset 单独拉取。
 	Columns []string
@@ -40,6 +46,10 @@ var (
 	kafkaSQLSelectColumnsRE  = regexp.MustCompile(`(?is)^\s*SELECT\s+(.+?)\s+FROM\s+`)
 	kafkaSQLWherePartitionRE = regexp.MustCompile(`(?i)\bWHERE\b[^;]*?\bpartition\s*=\s*(\d+)`)
 	kafkaSQLWhereOffsetRE    = regexp.MustCompile(`(?i)\bWHERE\b[^;]*?\boffset\s*=\s*(\d+)`)
+	// WHERE timestamp >= '2026-12-11 10:00:00' AND timestamp <= '...'：
+	// 值可以是带引号的时间文本，也可以是 epoch 秒/毫秒数字。
+	kafkaSQLWhereTimeFromRE = regexp.MustCompile(`(?i)\bWHERE\b[^;]*?\btimestamp\s*>=?\s*('[^']*'|\d+)`)
+	kafkaSQLWhereTimeToRE   = regexp.MustCompile(`(?i)\bWHERE\b[^;]*?\btimestamp\s*<=?\s*('[^']*'|\d+)`)
 	// LATEST / EARLIEST 写在 topic 之后，覆盖连接上配置的起始位置（与 Pulsar 方言一致）。
 	kafkaSQLStartRE      = regexp.MustCompile(`(?i)\b(LATEST|EARLIEST)\b`)
 	kafkaShowTopicsRE    = regexp.MustCompile(`(?i)^\s*SHOW\s+TOPICS(?:\s+LIMIT\s+(\d+))?\s*$`)
@@ -117,6 +127,16 @@ func parseKafkaSQL(sqlText string, defaultLatest bool) (kafkaParsedSQL, bool) {
 			parsed.MsgOffset = &messageOffset
 		}
 	}
+	if fromMatch := kafkaSQLWhereTimeFromRE.FindStringSubmatch(tail); len(fromMatch) > 1 {
+		if fromMillis, ok := parseKafkaSQLTimestamp(fromMatch[1]); ok {
+			parsed.TimeFrom = fromMillis
+		}
+	}
+	if toMatch := kafkaSQLWhereTimeToRE.FindStringSubmatch(tail); len(toMatch) > 1 {
+		if toMillis, ok := parseKafkaSQLTimestamp(toMatch[1]); ok {
+			parsed.TimeTo = toMillis
+		}
+	}
 	return parsed, true
 }
 
@@ -128,6 +148,47 @@ func kafkaSubmatches(text string, loc []int) []string {
 		}
 	}
 	return matches
+}
+
+// parseKafkaSQLTimestamp 把 WHERE timestamp 右侧的字面量统一换成毫秒。
+//
+// 支持两种写法：带引号的时间文本（按本地时区解析，与列表展示的时间一致）和
+// epoch 数字（秒或毫秒，按量级自动区分）。解析失败时返回 false，调用方会忽略
+// 该谓词而不是把它当成 0（0 会被误读成「从 1970 开始」）。
+func parseKafkaSQLTimestamp(raw string) (int64, bool) {
+	text := strings.TrimSpace(raw)
+	if text == "" {
+		return 0, false
+	}
+	if strings.HasPrefix(text, "'") {
+		text = strings.TrimSpace(strings.Trim(text, "'"))
+		if text == "" {
+			return 0, false
+		}
+	}
+	if numeric, err := strconv.ParseInt(text, 10, 64); err == nil {
+		// 10 位数是秒，13 位数是毫秒。小于 1e11 一律当秒。
+		if numeric < 100_000_000_000 {
+			return numeric * 1000, true
+		}
+		return numeric, true
+	}
+	for _, layout := range kafkaSQLTimestampLayouts {
+		if parsed, err := time.ParseInLocation(layout, text, time.Local); err == nil {
+			return parsed.UnixMilli(), true
+		}
+	}
+	return 0, false
+}
+
+// 与列表展示共用的时间格式优先；额外带上 RFC3339 与仅日期。
+var kafkaSQLTimestampLayouts = []string{
+	"2006-01-02 15:04:05",
+	"2006-01-02 15:04:05.000",
+	"2006-01-02T15:04:05",
+	"2006-01-02T15:04:05Z07:00",
+	time.RFC3339Nano,
+	"2006-01-02",
 }
 
 func kafkaStartLatest(tail string, defaultLatest bool) bool {

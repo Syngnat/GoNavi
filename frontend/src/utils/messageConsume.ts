@@ -21,6 +21,19 @@ export type MessageConsumeDraft = {
   qos?: number;
   /** Legacy Kafka drafts may still carry a group; previews ignore it and never join a group. */
   consumerGroup?: string;
+  /**
+   * 时间筛选（Kafka 等按时间定位的源）。`from`/`to` 是毫秒时间戳。
+   * Kafka 没有服务端时间过滤：后端先用 ListOffsets 把时间换成每个分区的
+   * 起始 offset，再往后读到上界为止，所以这是真实的服务端筛选而不是
+   * 只过滤本地已拉取的窗口。
+   */
+  timeFrom?: number;
+  timeTo?: number;
+  /**
+   * 同时拉取完整 payload。默认只取元数据（时间/partition/offset/key/大小/2 KiB
+   * 预览），因为一条消息可能是十几 MB，列表帧会被撑爆；勾上后按同样条件取 value。
+   */
+  includeValue?: boolean;
 };
 
 export type MessageConsumeEffectiveSettings = {
@@ -50,6 +63,8 @@ export type MessageConsumeProfile = {
   showCleanSession: boolean;
   showTagExpression: boolean;
   showStartOffset: boolean;
+  /** 仅 Kafka：支持按消息时间筛选（服务端用 ListOffsets 换成 offset）。 */
+  showTimeRange: boolean;
   showVhost: boolean;
   /** RabbitMQ Management API previews use ack_requeue_true. */
   requeueAfterRead: boolean;
@@ -69,8 +84,10 @@ export type MessageConsumeTranslate = (key: string, params?: I18nParams) => stri
 // value_preview 是后端截断的 2 KiB 前缀，只用于列表搜索。
 export const KAFKA_MESSAGE_METADATA_COLUMNS = 'timestamp, partition, offset, key, value_size, value_preview';
 
-const DEFAULT_LIMIT = 100;
-const MAX_LIMIT = 1000;
+const DEFAULT_LIMIT = 500;
+// 上限从 1000 放到 100000：真实排查经常需要跨过一个抖动窗口。驱动侧有字节预算和
+// 服务端分批读取兜底，不会因为条数大就一次拉爆内存。
+export const MAX_CONSUME_LIMIT = 100000;
 const DEFAULT_MQTT_FETCH_WAIT_MS = 4000;
 const MAX_MQTT_FETCH_WAIT_MS = 30000;
 const MQTT_MAX_UTF8_BYTES = 65535;
@@ -216,6 +233,7 @@ export const resolveMessageConsumeProfile = (
       showCleanSession: true,
       showTagExpression: false,
       showStartOffset: false,
+      showTimeRange: false,
       showVhost: false,
       requeueAfterRead: false,
       effectiveSettings: {
@@ -249,6 +267,7 @@ export const resolveMessageConsumeProfile = (
       showCleanSession: false,
       showTagExpression: false,
       showStartOffset: true,
+      showTimeRange: type === 'kafka',
       showVhost: false,
       requeueAfterRead: false,
       effectiveSettings: {
@@ -289,6 +308,7 @@ export const resolveMessageConsumeProfile = (
       showCleanSession: false,
       showTagExpression: true,
       showStartOffset: true,
+      showTimeRange: false,
       showVhost: false,
       requeueAfterRead: false,
       effectiveSettings: {
@@ -324,6 +344,7 @@ export const resolveMessageConsumeProfile = (
     showCleanSession: false,
     showTagExpression: false,
     showStartOffset: false,
+    showTimeRange: false,
     showVhost: true,
     requeueAfterRead: true,
     effectiveSettings: {
@@ -459,8 +480,8 @@ const assertLimit = (
   translate: MessageConsumeTranslate,
 ): number => {
   const limit = rawLimit === undefined ? DEFAULT_LIMIT : Number(rawLimit);
-  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) {
-    throwTranslated(translate, 'message_consume.error.limit_invalid', { max: MAX_LIMIT });
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_CONSUME_LIMIT) {
+    throwTranslated(translate, 'message_consume.error.limit_invalid', { max: MAX_CONSUME_LIMIT });
   }
   return limit;
 };
@@ -477,6 +498,31 @@ const resolveMQTTDraftQoS = (
     throwTranslated(translate, 'message_consume.error.qos_invalid');
   }
   return value as 0 | 1 | 2;
+};
+
+/**
+ * 组装 Kafka 的时间窗口谓词。
+ *
+ * 后端只接受 WHERE timestamp 的范围（用 ListOffsets 换成 offset）；把时间写成
+ * 'YYYY-MM-DD HH:mm:ss' 而不是 epoch，既方便人看命令，后端两种都支持。
+ */
+export const buildKafkaTimeWhere = (draft: MessageConsumeDraft | undefined): string => {
+  const from = Number(draft?.timeFrom);
+  const to = Number(draft?.timeTo);
+  const hasFrom = Number.isFinite(from) && from > 0;
+  const hasTo = Number.isFinite(to) && to > 0;
+  if (!hasFrom && !hasTo) return '';
+  const conditions: string[] = [];
+  if (hasFrom) conditions.push(`timestamp >= '${formatKafkaTimeLiteral(from)}'`);
+  if (hasTo) conditions.push(`timestamp <= '${formatKafkaTimeLiteral(to)}'`);
+  return ` WHERE ${conditions.join(' AND ')}`;
+};
+
+const formatKafkaTimeLiteral = (millis: number): string => {
+  const date = new Date(millis);
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+    + ` ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 };
 
 export const buildMessageConsumeCommand = (
@@ -506,7 +552,10 @@ export const buildMessageConsumeCommand = (
       // 放进列表帧会让驱动代理单帧超限、预览流中断；完整内容在点击消息时按需拉取。
       // 起始位置写进命令：后端未配置时默认从最早读，与界面展示的「最新位置」不一致。
       const start = profile.effectiveSettings.startOffset === 'latest' ? 'LATEST' : 'EARLIEST';
-      commandText = `SELECT ${KAFKA_MESSAGE_METADATA_COLUMNS} FROM "${destination}" ${start} LIMIT ${limit};`;
+      // 勾选「同时取 value」时才把 value 加进投影，否则仍走元数据轻量路径。
+      const columns = draft?.includeValue ? `timestamp, partition, offset, key, value, value_size` : KAFKA_MESSAGE_METADATA_COLUMNS;
+      const where = buildKafkaTimeWhere(draft);
+      commandText = `SELECT ${columns} FROM "${destination}" ${start}${where} LIMIT ${limit};`;
       break;
     }
     case 'rocketmq':

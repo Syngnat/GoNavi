@@ -8927,7 +8927,7 @@
   "message_consume.field.destination.queue": "Queue",
   "message_consume.field.destination.topic": "Topic",
   "message_consume.field.destination.topic_filter": "Topic Filter",
-  "message_consume.field.limit.label": "Maximum messages",
+  "message_consume.field.limit.label": "Max messages",
   "message_consume.presentation.kafka.alert": "Fetches a bounded Kafka preview. The current implementation does not commit consumer offsets.",
   "message_consume.presentation.kafka.destination_placeholder": "For example: orders.events",
   "message_consume.presentation.mqtt.alert": "Creates a live MQTT Topic Filter subscription. Incoming messages appear in the workbench until paused.",
@@ -14706,5 +14706,17 @@
   "data_sync.option.index_name_prefix": "Index name prefix (for target-side name collisions)",
   "data_sync.option.index_name_prefix.placeholder": "e.g. LS_IDX_ or {{table}}_",
   "data_sync.option.index_name_prefix.help": "Oracle-like and PostgreSQL index names are unique per schema, so syncing several tables whose source indexes share a name collides on the target. A prefix fixes it in one pass instead of renaming table by table; leave empty to keep the source names.",
-  "db.backend.error.table_in_recyclebin": "Table {{table}} is in the Dameng recycle bin and cannot be dropped. Run PURGE TABLE \"{{table}}\" or PURGE RECYCLEBIN first."
+  "db.backend.error.table_in_recyclebin": "Table {{table}} is in the Dameng recycle bin and cannot be dropped. Run PURGE TABLE \"{{table}}\" or PURGE RECYCLEBIN first.",
+  "message_consume.field.time_range.label": "Message time range",
+  "message_consume.field.time_range.hint": "Filters by message timestamp on the broker (seek to offset, then read); leave empty for no limit.",
+  "message_consume.field.time_range.from": "From",
+  "message_consume.field.time_range.to": "To",
+  "message_consume.field.include_value.label": "Also fetch full message content (value)",
+  "message_queue_workbench.action.export": "Export filtered messages",
+  "message_queue_workbench.action.export.empty": "No messages match the current filter",
+  "message_queue_workbench.action.export.success": "Exported {{count}} messages",
+  "message_queue_workbench.action.export.failed": "Export failed: {{detail}}",
+  "message_queue_workbench.filter.time_from": "From",
+  "message_queue_workbench.filter.time_to": "To",
+  "message_queue_workbench.filter.time_clear": "Clear time filter"
 }

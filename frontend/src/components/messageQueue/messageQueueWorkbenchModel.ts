@@ -149,6 +149,26 @@ export const messageMatchesSearch = (
   return prettyPayload(rowPayload(message.row)).toLowerCase().includes(query);
 };
 
+// 时间筛选：按消息自身的 timestamp 过滤已加载的消息。
+//
+// 与消费弹窗里的「消息时间范围」互补：弹窗里的范围进查询命令，由后端先定位
+// offset 再读（真正减少拉取量）；这里的范围只过滤已经拿到的消息（不重查、
+// 立即生效），用于在拉回来的窗口内进一步收窄。
+export const messageWithinTimeRange = (
+  message: { row: Record<string, any> },
+  fromMillis: number | null | undefined,
+  toMillis: number | null | undefined,
+): boolean => {
+  const hasFrom = Number.isFinite(Number(fromMillis)) && Number(fromMillis) > 0;
+  const hasTo = Number.isFinite(Number(toMillis)) && Number(toMillis) > 0;
+  if (!hasFrom && !hasTo) return true;
+  const timestamp = parseRowTimestamp(message.row);
+  if (timestamp === null) return false;
+  if (hasFrom && timestamp < Number(fromMillis)) return false;
+  if (hasTo && timestamp > Number(toMillis)) return false;
+  return true;
+};
+
 export const rowDestination = (row: Record<string, any>, fallback: string): string => String(
   row.topic || row.queue || row.routing_key || fallback || '',
 ).trim();

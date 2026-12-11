@@ -63,6 +63,9 @@ type kafkaPartitionWindow struct {
 	Budget       int64
 	FetchBytes   int64
 	IncludeValue bool
+	// TimeTo 是消息时间上界（毫秒，0 表示不限）。broker 无法按时间过滤，读到
+	// 超出上界的消息就停，避免把整个时间窗口之后的消息都传回来。
+	TimeTo int64
 }
 
 // kafkaLatestWindowStart 计算「最新 N 条」的起始 offset：不早于分区最早 offset。
@@ -85,6 +88,20 @@ type kafkaPartitionRead struct {
 	stalled   int
 	// largeRecords 一旦置位就保持：跳到尾部会清空已读记录，但消息体积不会因此变小。
 	largeRecords bool
+	// reachedTimeLimit 表示读到了时间上界之后的记录，应该停止而不是继续往后读。
+	reachedTimeLimit bool
+}
+
+// kafkaRecordAfterTimeLimit 判断记录是否已超出 WHERE timestamp <= 的上界。
+func kafkaRecordAfterTimeLimit(window kafkaPartitionWindow, record *kafka.Record) bool {
+	if window.TimeTo <= 0 || record == nil {
+		return false
+	}
+	if record.Time.IsZero() {
+		// broker 没给时间戳时无法判定，不因此丢弃消息。
+		return false
+	}
+	return record.Time.UnixMilli() > window.TimeTo
 }
 
 // readKafkaPartition 读取一个分区窗口。
@@ -107,6 +124,9 @@ func readKafkaPartition(ctx context.Context, fetcher kafkaPartitionFetcher, wind
 
 func (r *kafkaPartitionRead) run(ctx context.Context) error {
 	for r.next < r.window.End && len(r.records) < r.window.Target {
+		if r.reachedTimeLimit {
+			return nil
+		}
 		if !r.window.Latest && r.budgetExhausted() {
 			return nil
 		}
@@ -165,6 +185,12 @@ func (r *kafkaPartitionRead) consume(batch kafkaPartitionBatch) (bool, error) {
 			continue
 		}
 		if record.Offset >= r.window.End {
+			break
+		}
+		// 时间上界：越界的记录不入结果，并标记停止。分区内 offset 单调递增，
+		// 时间也基本单调，第一条越界记录之后基本不必再读。
+		if kafkaRecordAfterTimeLimit(r.window, record) {
+			r.reachedTimeLimit = true
 			break
 		}
 		message, err := kafkaRecordToMessage(r.window.Topic, r.window.Partition, batch.HighWatermark, record, r.window.IncludeValue)

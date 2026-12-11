@@ -8927,7 +8927,7 @@
   "message_consume.field.destination.queue": "佇列",
   "message_consume.field.destination.topic": "主題",
   "message_consume.field.destination.topic_filter": "主題篩選器",
-  "message_consume.field.limit.label": "最多接收訊息数",
+  "message_consume.field.limit.label": "最多接收訊息數",
   "message_consume.presentation.kafka.alert": "擷取一批 Kafka 訊息用於預覽；目前實作不會提交消費者位移量。",
   "message_consume.presentation.kafka.destination_placeholder": "例如：orders.events",
   "message_consume.presentation.mqtt.alert": "建立持續的 MQTT 主題篩選器訂閱；暫停前收到的訊息會即時顯示在工作台中。",
@@ -14706,5 +14706,17 @@
   "data_sync.option.index_name_prefix": "索引名稱前綴（目標端索引重名時使用）",
   "data_sync.option.index_name_prefix.placeholder": "例如 LS_IDX_ 或 {{table}}_",
   "data_sync.option.index_name_prefix.help": "Oracle 系與 PostgreSQL 的索引名稱在 schema 內全域唯一，批次同步多張表時來源庫同名索引會撞名。填前綴可一次解決，不必逐表改名；留空則沿用來源索引名稱。",
-  "db.backend.error.table_in_recyclebin": "表 {{table}} 在達夢回收站中，無法刪除。請執行 PURGE TABLE \"{{table}}\" 或 PURGE RECYCLEBIN 後再試。"
+  "db.backend.error.table_in_recyclebin": "表 {{table}} 在達夢回收站中，無法刪除。請執行 PURGE TABLE \"{{table}}\" 或 PURGE RECYCLEBIN 後再試。",
+  "message_consume.field.time_range.label": "訊息時間範圍",
+  "message_consume.field.time_range.hint": "依訊息時間篩選（伺服器先定位 offset 再讀取）；留空表示不限制。",
+  "message_consume.field.time_range.from": "起始時間",
+  "message_consume.field.time_range.to": "結束時間",
+  "message_consume.field.include_value.label": "同時拉取完整訊息內容（value）",
+  "message_queue_workbench.action.export": "匯出篩選結果",
+  "message_queue_workbench.action.export.empty": "目前篩選沒有訊息可匯出",
+  "message_queue_workbench.action.export.success": "已匯出 {{count}} 則訊息",
+  "message_queue_workbench.action.export.failed": "匯出失敗：{{detail}}",
+  "message_queue_workbench.filter.time_from": "起始時間",
+  "message_queue_workbench.filter.time_to": "結束時間",
+  "message_queue_workbench.filter.time_clear": "清除時間篩選"
 }

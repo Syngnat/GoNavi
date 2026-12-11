@@ -8927,7 +8927,7 @@
   "message_consume.field.destination.queue": "Warteschlange",
   "message_consume.field.destination.topic": "Topic",
   "message_consume.field.destination.topic_filter": "Topic-Filter",
-  "message_consume.field.limit.label": "Maximale Nachrichten",
+  "message_consume.field.limit.label": "Maximale Nachrichtenanzahl",
   "message_consume.presentation.kafka.alert": "Ruft eine begrenzte Kafka-Vorschau ab. Consumer Offsets werden derzeit nicht bestätigt.",
   "message_consume.presentation.kafka.destination_placeholder": "Beispiel: orders.events",
   "message_consume.presentation.mqtt.alert": "Erstellt ein aktives MQTT Topic-Filter-Abonnement. Eingehende Nachrichten erscheinen bis zur Pause im Arbeitsbereich.",
@@ -14706,5 +14706,17 @@
   "data_sync.option.index_name_prefix": "Indexnamen-Präfix (bei Namenskollisionen im Ziel)",
   "data_sync.option.index_name_prefix.placeholder": "z. B. LS_IDX_ oder {{table}}_",
   "data_sync.option.index_name_prefix.help": "Indexnamen sind bei Oracle-ähnlichen Systemen und PostgreSQL schemaweit eindeutig. Beim Synchronisieren mehrerer Tabellen kollidieren gleichnamige Quellindizes im Ziel. Ein Präfix löst das in einem Schritt, statt jede Tabelle umzubenennen; leer lassen behält die Quellnamen.",
-  "db.backend.error.table_in_recyclebin": "Tabelle {{table}} liegt im Dameng-Papierkorb und kann nicht gelöscht werden. Führen Sie zuerst PURGE TABLE \"{{table}}\" oder PURGE RECYCLEBIN aus."
+  "db.backend.error.table_in_recyclebin": "Tabelle {{table}} liegt im Dameng-Papierkorb und kann nicht gelöscht werden. Führen Sie zuerst PURGE TABLE \"{{table}}\" oder PURGE RECYCLEBIN aus.",
+  "message_consume.field.time_range.label": "Zeitbereich der Nachrichten",
+  "message_consume.field.time_range.hint": "Filtert nach Nachrichten-Zeitstempel im Broker (Offset suchen, dann lesen); leer lassen für keine Begrenzung.",
+  "message_consume.field.time_range.from": "Von",
+  "message_consume.field.time_range.to": "Bis",
+  "message_consume.field.include_value.label": "Vollständigen Nachrichteninhalt (value) mitladen",
+  "message_queue_workbench.action.export": "Gefilterte Nachrichten exportieren",
+  "message_queue_workbench.action.export.empty": "Keine Nachrichten entsprechen dem aktuellen Filter",
+  "message_queue_workbench.action.export.success": "{{count}} Nachrichten exportiert",
+  "message_queue_workbench.action.export.failed": "Export fehlgeschlagen: {{detail}}",
+  "message_queue_workbench.filter.time_from": "Von",
+  "message_queue_workbench.filter.time_to": "Bis",
+  "message_queue_workbench.filter.time_clear": "Zeitfilter löschen"
 }

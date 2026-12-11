@@ -56,6 +56,7 @@ vi.mock('@ant-design/icons', async () => {
     ClearOutlined: icon('clear'),
     CodeOutlined: icon('code'),
     DeleteOutlined: icon('delete'),
+    DownloadOutlined: icon('download'),
     InboxOutlined: icon('inbox'),
     LineChartOutlined: icon('line-chart'),
     PauseCircleOutlined: icon('pause'),
@@ -76,8 +77,13 @@ vi.mock('antd', async () => {
     (props: any) => ReactModule.createElement('input', props),
     { Search: (props: any) => ReactModule.createElement('input', props) },
   );
+  const DatePicker = Object.assign(
+    (props: any) => ReactModule.createElement('div', { 'data-antd': 'date-picker', ...props }),
+    { RangePicker: (props: any) => ReactModule.createElement('div', { 'data-antd': 'range-picker', ...props }) },
+  );
   return {
     Badge: passthrough('span'),
+    DatePicker,
     Button: ({ children, icon, ...props }: any) => ReactModule.createElement(
       'button',
       props,

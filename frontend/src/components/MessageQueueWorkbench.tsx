@@ -4,6 +4,7 @@ import {
   ClearOutlined,
   CodeOutlined,
   InboxOutlined,
+  DownloadOutlined,
   LineChartOutlined,
   PlusOutlined,
   SendOutlined,
@@ -23,6 +24,11 @@ import {
   buildAdvancedMessageQuery,
 } from './messageQueue/messageQueueWorkbenchModel';
 import { useMessageDetailLoader } from './messageQueue/hooks/useMessageDetailLoader';
+import {
+  buildMessageExportFilename,
+  buildMessageExportLines,
+  downloadMessageExport,
+} from './messageQueue/messageQueueExport';
 import { useMessageQueueWorkbenchState } from './messageQueue/hooks/useMessageQueueWorkbenchState';
 import { useMessageQueueWorkbenchView } from './messageQueue/hooks/useMessageQueueWorkbenchView';
 import { MessageQueueSubscriptionList } from './messageQueue/MessageQueueSubscriptionList';
@@ -34,6 +40,13 @@ export interface MessageQueueWorkbenchProps { tab: TabData; isActive: boolean }
 
 const MessageQueueWorkbench: React.FC<MessageQueueWorkbenchProps> = ({ tab }) => {
   const [timelineOpen, setTimelineOpen] = React.useState(false);
+  // 本地时间筛选只作用于已拉取的消息；服务端时间筛选在消费弹窗里（进查询命令）。
+  const [filterTimeFrom, setFilterTimeFrom] = React.useState<number | null>(null);
+  const [filterTimeTo, setFilterTimeTo] = React.useState<number | null>(null);
+  const handleFilterTimeRange = React.useCallback((from: number | null, to: number | null) => {
+    setFilterTimeFrom(from);
+    setFilterTimeTo(to);
+  }, []);
   const {
     t, connection, subscriptions, setSubscriptions, messages, setMessages, selectedSubscriptionId,
     setSelectedSubscriptionId, directionFilter, setDirectionFilter, searchText, setSearchText,
@@ -55,6 +68,7 @@ const MessageQueueWorkbench: React.FC<MessageQueueWorkbenchProps> = ({ tab }) =>
     setSelectedSubscriptionId, unsubscribeMQTT, tab, requestKeyRef, setRequestedDestination,
     setPublishDefaults, setPublishModalOpen, t, setConsumeModalOpen, subscriptions,
     selectedSubscriptionId, publishDefaults, profile, searchText, messages, directionFilter,
+    filterTimeFrom, filterTimeTo,
   });
 
   // 列表只取元数据（时间 / partition / offset / key / 大小），payload 在选中消息时
@@ -111,6 +125,25 @@ const MessageQueueWorkbench: React.FC<MessageQueueWorkbenchProps> = ({ tab }) =>
     }
   };
 
+  // 导出「当前筛选结果」：搜索词、方向、订阅范围、时间筛选都已经体现在
+  // filteredMessages 里，所以直接导它，避免用户还要手动挑选。
+  const handleExportFiltered = React.useCallback(() => {
+    if (filteredMessages.length === 0) {
+      void message.info(t('message_queue_workbench.action.export.empty'));
+      return;
+    }
+    try {
+      const destination = activeSubscription?.destination || t('message_queue_workbench.subscription.all');
+      const content = buildMessageExportLines(filteredMessages);
+      downloadMessageExport(buildMessageExportFilename(destination), content);
+      void message.success(t('message_queue_workbench.action.export.success', { count: filteredMessages.length }));
+    } catch (error: any) {
+      void message.error(t('message_queue_workbench.action.export.failed', {
+        detail: String(error?.message || error),
+      }));
+    }
+  }, [activeSubscription?.destination, filteredMessages, t]);
+
   return (
     <div className="gn-message-workbench" data-testid="message-queue-workbench">
       <header className="gn-message-workbench-header">
@@ -161,6 +194,16 @@ const MessageQueueWorkbench: React.FC<MessageQueueWorkbenchProps> = ({ tab }) =>
           >
             {t('message_queue_workbench.action.publish')}
           </Button>
+          <Tooltip title={t('message_queue_workbench.action.export')}>
+            <Button
+              aria-label={t('message_queue_workbench.action.export')}
+              icon={<DownloadOutlined />}
+              onClick={handleExportFiltered}
+              disabled={filteredMessages.length === 0}
+            >
+              {t('message_queue_workbench.action.export')}
+            </Button>
+          </Tooltip>
           <Tooltip title={t('message_queue_workbench.action.clear_messages')}>
             <Button
               aria-label={t('message_queue_workbench.action.clear_messages')}
@@ -191,6 +234,8 @@ const MessageQueueWorkbench: React.FC<MessageQueueWorkbenchProps> = ({ tab }) =>
           messages={messages} windowedMessages={windowedMessages} subscriptions={subscriptions}
           selectedMessage={selectedMessageWithDetail} selectMessage={selectMessage}
           onLoadDetail={loadMessageDetail} loadingDetailIds={loadingDetailIds}
+          filterTimeFrom={filterTimeFrom} filterTimeTo={filterTimeTo}
+          setFilterTimeRange={handleFilterTimeRange}
         />
       </div>
 

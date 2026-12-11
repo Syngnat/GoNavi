@@ -14706,5 +14706,17 @@
   "data_sync.option.index_name_prefix": "インデックス名プレフィックス（ターゲット側の重複回避）",
   "data_sync.option.index_name_prefix.placeholder": "例: LS_IDX_ または {{table}}_",
   "data_sync.option.index_name_prefix.help": "Oracle 系と PostgreSQL のインデックス名はスキーマ内で一意です。複数テーブルを同期すると、ソース側で同名のインデックスがターゲットで衝突します。プレフィックスを付ければ一括で解決でき、テーブルごとに改名する必要はありません。空欄ならソース名をそのまま使います。",
-  "db.backend.error.table_in_recyclebin": "テーブル {{table}} は Dameng のリサイクルビン内にあるため削除できません。先に PURGE TABLE \"{{table}}\" または PURGE RECYCLEBIN を実行してください。"
+  "db.backend.error.table_in_recyclebin": "テーブル {{table}} は Dameng のリサイクルビン内にあるため削除できません。先に PURGE TABLE \"{{table}}\" または PURGE RECYCLEBIN を実行してください。",
+  "message_consume.field.time_range.label": "メッセージ時間範囲",
+  "message_consume.field.time_range.hint": "メッセージのタイムスタンプで絞り込みます（ブローカー側で offset を特定してから読み取り）。空欄は無制限。",
+  "message_consume.field.time_range.from": "開始",
+  "message_consume.field.time_range.to": "終了",
+  "message_consume.field.include_value.label": "メッセージ本文（value）も取得する",
+  "message_queue_workbench.action.export": "絞り込み結果をエクスポート",
+  "message_queue_workbench.action.export.empty": "現在の絞り込みに一致するメッセージがありません",
+  "message_queue_workbench.action.export.success": "{{count}} 件をエクスポートしました",
+  "message_queue_workbench.action.export.failed": "エクスポートに失敗しました: {{detail}}",
+  "message_queue_workbench.filter.time_from": "開始",
+  "message_queue_workbench.filter.time_to": "終了",
+  "message_queue_workbench.filter.time_clear": "時間フィルタを解除"
 }

@@ -14706,5 +14706,17 @@
   "data_sync.option.index_name_prefix": "索引名前缀（目标端索引重名时使用）",
   "data_sync.option.index_name_prefix.placeholder": "例如 LS_IDX_ 或 {{table}}_",
   "data_sync.option.index_name_prefix.help": "Oracle 系与 PostgreSQL 的索引名在 schema 内全局唯一，批量同步多张表时源库同名索引会撞名。填前缀可一次解决，不必逐表改名；留空则沿用源索引名。",
-  "db.backend.error.table_in_recyclebin": "表 {{table}} 在达梦回收站中，无法删除。请执行 PURGE TABLE \"{{table}}\" 或 PURGE RECYCLEBIN 后再试。"
+  "db.backend.error.table_in_recyclebin": "表 {{table}} 在达梦回收站中，无法删除。请执行 PURGE TABLE \"{{table}}\" 或 PURGE RECYCLEBIN 后再试。",
+  "message_consume.field.time_range.label": "消息时间范围",
+  "message_consume.field.time_range.hint": "按消息时间筛选（服务端先定位 offset 再读取）；留空表示不限制。",
+  "message_consume.field.time_range.from": "起始时间",
+  "message_consume.field.time_range.to": "结束时间",
+  "message_consume.field.include_value.label": "同时拉取完整消息内容（value）",
+  "message_queue_workbench.action.export": "导出筛选结果",
+  "message_queue_workbench.action.export.empty": "当前筛选没有消息可导出",
+  "message_queue_workbench.action.export.success": "已导出 {{count}} 条消息",
+  "message_queue_workbench.action.export.failed": "导出失败：{{detail}}",
+  "message_queue_workbench.filter.time_from": "起始时间",
+  "message_queue_workbench.filter.time_to": "结束时间",
+  "message_queue_workbench.filter.time_clear": "清除时间筛选"
 }

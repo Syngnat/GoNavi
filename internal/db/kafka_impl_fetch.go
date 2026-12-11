@@ -43,6 +43,21 @@ func (r *kafkaGoRuntime) fetchMessagesDirect(ctx context.Context, request kafkaF
 		return kafkaFetchResult{}, err
 	}
 	target := request.Limit + request.Offset
+	if request.TimeFrom > 0 {
+		// WHERE timestamp >= X：先按时间把每个分区的起始 offset 找出来，
+		// 否则只能从 earliest 开始扫，时间窗口靠后的消息根本读不到。
+		seeked, seekErr := r.listOffsets(ctx, request.Topic, partitions, request.TimeFrom)
+		if seekErr != nil {
+			return kafkaFetchResult{}, seekErr
+		}
+		for _, partition := range partitions {
+			bounds := ranges[partition]
+			if offset, ok := seeked[partition]; ok && offset > bounds.first {
+				bounds.first = offset
+			}
+			ranges[partition] = bounds
+		}
+	}
 	partitionBudget := kafkaPartitionBudget(request.ByteBudget, len(partitions))
 	fetcher := kafkaClientFetcher{client: r.client}
 	var result kafkaFetchResult
@@ -60,6 +75,7 @@ func (r *kafkaGoRuntime) fetchMessagesDirect(ctx context.Context, request kafkaF
 			Target:       target,
 			Latest:       request.Latest,
 			Budget:       partitionBudget,
+			TimeTo:       request.TimeTo,
 			IncludeValue: request.IncludeValue,
 		})
 		if err != nil {
@@ -199,10 +215,15 @@ func (r *kafkaGoRuntime) listOffsets(ctx context.Context, topic string, partitio
 		if partition.Error != nil {
 			return nil, fmt.Errorf("读取 Kafka %s[%d] offset 失败：%w", topic, partition.Partition, partition.Error)
 		}
-		if timestamp == kafka.FirstOffset {
+		switch timestamp {
+		case kafka.FirstOffset:
 			offsets[partition.Partition] = partition.FirstOffset
-		} else {
+		case kafka.LastOffset:
 			offsets[partition.Partition] = partition.LastOffset
+		default:
+			// 按时间定位：kafka-go 把结果放在 Offsets[offset] = 该 offset 的时间，
+			// 要自己取满足条件的最小 offset；没有则 -1。
+			offsets[partition.Partition] = kafkaOffsetAtOrAfter(partition)
 		}
 	}
 	for _, partition := range partitions {
@@ -211,6 +232,27 @@ func (r *kafkaGoRuntime) listOffsets(ctx context.Context, topic string, partitio
 		}
 	}
 	return offsets, nil
+}
+
+// kafkaOffsetAtOrAfter 从 ListOffsets 的时间查询结果里取最小的 offset。
+//
+// kafka-go 把「按时间查询」的结果放在 PartitionOffsets.Offsets[offset] = 该 offset
+// 的时间，没有单独的 offset 字段，所以必须自己取最小键。空 map 表示该分区没有
+// 满足条件的消息，返回 -1，调用方会把它当成「这个分区无可读内容」跳过。
+func kafkaOffsetAtOrAfter(partition kafka.PartitionOffsets) int64 {
+	if len(partition.Offsets) == 0 {
+		return -1
+	}
+	best := int64(-1)
+	for offset := range partition.Offsets {
+		if offset < 0 {
+			continue
+		}
+		if best < 0 || offset < best {
+			best = offset
+		}
+	}
+	return best
 }
 
 // partitionOffsets 读取单个分区的最早与最新 offset（DescribeTopic / 消费组诊断使用）。

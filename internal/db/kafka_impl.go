@@ -82,6 +82,11 @@ type kafkaFetchRequest struct {
 	IncludeValue bool
 	// ByteBudget 限制本次读取累计的消息体积（key + value）；<= 0 表示不限。
 	ByteBudget int64
+	// TimeFrom/TimeTo 是按消息时间筛选的窗口（毫秒，0 表示不限）。
+	// Kafka 无法按时间过滤 fetch，驱动先用 ListOffsets 把它换成每个分区的
+	// 起始 offset，再从那个 offset 往后读。
+	TimeFrom int64
+	TimeTo   int64
 }
 
 // kafkaFetchResult 是一次预览读取的结果。Truncated 表示因字节预算提前停止，

@@ -14706,5 +14706,17 @@
   "data_sync.option.index_name_prefix": "Префикс имён индексов (при совпадении имён на приёмнике)",
   "data_sync.option.index_name_prefix.placeholder": "например LS_IDX_ или {{table}}_",
   "data_sync.option.index_name_prefix.help": "В Oracle-подобных СУБД и PostgreSQL имена индексов уникальны в пределах схемы, поэтому при синхронизации нескольких таблиц одноимённые исходные индексы конфликтуют. Префикс решает это за один раз, без переименования каждой таблицы; пустое значение сохраняет исходные имена.",
-  "db.backend.error.table_in_recyclebin": "Таблица {{table}} находится в корзине Dameng и не может быть удалена. Сначала выполните PURGE TABLE \"{{table}}\" или PURGE RECYCLEBIN."
+  "db.backend.error.table_in_recyclebin": "Таблица {{table}} находится в корзине Dameng и не может быть удалена. Сначала выполните PURGE TABLE \"{{table}}\" или PURGE RECYCLEBIN.",
+  "message_consume.field.time_range.label": "Временной диапазон сообщений",
+  "message_consume.field.time_range.hint": "Фильтр по времени сообщения на брокере (сначала поиск offset, затем чтение); пусто — без ограничений.",
+  "message_consume.field.time_range.from": "С",
+  "message_consume.field.time_range.to": "По",
+  "message_consume.field.include_value.label": "Также загружать полное содержимое (value)",
+  "message_queue_workbench.action.export": "Экспортировать отфильтрованные сообщения",
+  "message_queue_workbench.action.export.empty": "Нет сообщений, соответствующих фильтру",
+  "message_queue_workbench.action.export.success": "Экспортировано сообщений: {{count}}",
+  "message_queue_workbench.action.export.failed": "Ошибка экспорта: {{detail}}",
+  "message_queue_workbench.filter.time_from": "С",
+  "message_queue_workbench.filter.time_to": "По",
+  "message_queue_workbench.filter.time_clear": "Сбросить фильтр времени"
 }

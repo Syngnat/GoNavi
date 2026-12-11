@@ -190,7 +190,7 @@ describe('createDefaultMessageConsumeDraft', () => {
       'devices/device-001/telemetry',
     )).toEqual({
       destination: 'devices/device-001/telemetry',
-      limit: 100,
+      limit: 500,
       qos: 0,
     });
 
@@ -199,7 +199,7 @@ describe('createDefaultMessageConsumeDraft', () => {
       connectionParams: 'topics=devices%2F%2B%2Ftelemetry,%24SYS%2F%23&qos=2',
     })).toEqual({
       destination: 'devices/+/telemetry',
-      limit: 100,
+      limit: 500,
       qos: 2,
     });
   });
@@ -211,7 +211,7 @@ describe('createDefaultMessageConsumeDraft', () => {
       connectionParams: 'groupId=analytics',
     })).toEqual({
       destination: 'orders.events',
-      limit: 100,
+      limit: 500,
     });
   });
 
@@ -222,7 +222,7 @@ describe('createDefaultMessageConsumeDraft', () => {
       connectionParams: 'groupId=preview',
     })).toEqual({
       destination: 'orders.events',
-      limit: 100,
+      limit: 500,
     });
   });
 
@@ -233,7 +233,7 @@ describe('createDefaultMessageConsumeDraft', () => {
       connectionParams: 'defaultQueue=orders.queue',
     })).toEqual({
       destination: 'orders.queue',
-      limit: 100,
+      limit: 500,
     });
   });
 });
@@ -274,10 +274,10 @@ describe('buildMessageConsumeCommand', () => {
   it('builds RocketMQ as a bounded consume preview', () => {
     expect(buildMessageConsumeCommand(
       { type: 'rocketmq' },
-      { destination: 'orders.events', limit: 100 },
+      { destination: 'orders.events', limit: 500 },
       t,
     )).toEqual({
-      commandText: 'CONSUME FROM "orders.events" LIMIT 100;',
+      commandText: 'CONSUME FROM "orders.events" LIMIT 500;',
       destinationLabel: 'orders.events',
       mode: 'pull-preview',
     });
@@ -337,7 +337,8 @@ describe('buildMessageConsumeCommand', () => {
       t,
     ).commandText).not.toContain('analytics');
 
-    for (const limit of [0, 1001, 1.5, Number.NaN]) {
+    // 上限已从 1000 放到 100000：仍应拒绝 0、超上限与非整数。
+    for (const limit of [0, 100001, 1.5, Number.NaN]) {
       expect(() => buildMessageConsumeCommand(
         { type: 'mqtt' },
         { destination: 'devices/telemetry', limit, qos: 0 },
