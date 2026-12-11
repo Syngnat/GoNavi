@@ -14,7 +14,8 @@ func TestProbeDownloadSourceLatencyRealHTTPServer(t *testing.T) {
 		if r.Method != http.MethodHead {
 			t.Errorf("unexpected method %s, want HEAD", r.Method)
 		}
-		time.Sleep(15 * time.Millisecond)
+		// The reported latency must not include this delay: only the TCP round trip counts.
+		time.Sleep(150 * time.Millisecond)
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer okServer.Close()
@@ -55,8 +56,8 @@ func TestProbeDownloadSourceLatencyRealHTTPServer(t *testing.T) {
 		host:   "origin-download.syngnat.top",
 		port:   8443,
 	})
-	if !okResult.Reachable || okResult.LatencyMs < 15 || okResult.Error != "" {
-		t.Fatalf("expected reachable 200 server with >=15ms latency, got %#v", okResult)
+	if !okResult.Reachable || okResult.LatencyMs < 0 || okResult.LatencyMs >= 100 || okResult.Error != "" {
+		t.Fatalf("expected reachable 200 server with TCP-only latency below the 150ms response delay, got %#v", okResult)
 	}
 
 	redirectResult := probeDownloadSourceLatency(ctx, client, downloadSourceProbeTarget{

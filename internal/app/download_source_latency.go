@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/http/httptrace"
 	"strings"
 	"sync"
 	"time"
@@ -15,6 +16,9 @@ const (
 )
 
 // DownloadSourceLatency describes an end-to-end probe latency measurement for one download source.
+// LatencyMs is the TCP connect round trip (SYN -> SYN-ACK), i.e. the same one-way-path signal a
+// ping reports. The TLS handshake and HTTP response are deliberately excluded: showing them made
+// healthy links look slow (a fresh HTTPS request costs roughly three round trips).
 type DownloadSourceLatency struct {
 	Source    string `json:"source"`
 	Host      string `json:"host"`
@@ -123,6 +127,19 @@ func probeDownloadSourceLatency(
 	req.Header.Set("Cache-Control", "no-cache, no-store")
 	req.Header.Set("User-Agent", "GoNavi-MirrorProbe")
 
+	// Report the TCP handshake only. Keep-alives are disabled on the probe client, so every
+	// request dials; ConnectStart/ConnectDone therefore bracket exactly one SYN round trip.
+	var connectStart, connectDone time.Time
+	trace := &httptrace.ClientTrace{
+		ConnectStart: func(_, _ string) { connectStart = time.Now() },
+		ConnectDone: func(_, _ string, err error) {
+			if err == nil && !connectStart.IsZero() {
+				connectDone = time.Now()
+			}
+		},
+	}
+	req = req.WithContext(httptrace.WithClientTrace(req.Context(), trace))
+
 	start := time.Now()
 	resp, err := client.Do(req)
 	elapsed := time.Since(start)
@@ -141,8 +158,14 @@ func probeDownloadSourceLatency(
 		return result
 	}
 
-	latencyMs := elapsed.Milliseconds()
-	if elapsed > 0 && latencyMs <= 0 {
+	// Fall back to the full request time only when the transport reused a connection and no
+	// connect event fired; that path still proves the source is usable, just without a RTT.
+	measured := elapsed
+	if !connectStart.IsZero() && !connectDone.IsZero() {
+		measured = connectDone.Sub(connectStart)
+	}
+	latencyMs := measured.Milliseconds()
+	if measured > 0 && latencyMs <= 0 {
 		latencyMs = 1
 	}
 	result.LatencyMs = latencyMs
