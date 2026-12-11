@@ -3,8 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -197,10 +195,8 @@ func reviewWithModelOptions(ctx context.Context, client *http.Client, baseURL, a
 	if err != nil {
 		return "", nil, err
 	}
-	// 只暴露可核对的信息：端点、模型、是否带 metadata、密钥指纹（SHA-256 前 8 位）。
-	// 401 时凭这一行就能区分「密钥不是这一把」与「网关不认这套参数」。
-	keyDigest := sha256.Sum256([]byte(apiKey))
-	fmt.Fprintf(os.Stderr, "model request: %s model=%s metadata=%v key=%s\n", endpoint+endpointPath, model, payload["metadata"], hex.EncodeToString(keyDigest[:4]))
+	// 只暴露可核对的信息：端点、模型与是否带 metadata；不输出密钥本身。
+	fmt.Fprintf(os.Stderr, "model request: %s model=%s metadata=%v\n", endpoint+endpointPath, model, payload["metadata"])
 	req.Header.Set("Authorization", "Bearer "+apiKey)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "GoNavi-PR-Review")
