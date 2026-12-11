@@ -209,7 +209,9 @@ func reviewWithModelOptions(ctx context.Context, client *http.Client, baseURL, a
 		return "", nil, err
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return "", nil, fmt.Errorf("模型接口返回 HTTP %d", resp.StatusCode)
+		// Surface the provider's own message: a bare status code cannot tell an expired key
+		// from a missing gateway parameter, and this job's failures are only visible here.
+		return "", nil, fmt.Errorf("模型接口返回 HTTP %d：%s", resp.StatusCode, clipText(string(raw), 240))
 	}
 	if protocol == "responses" {
 		return parseResponsesReview(raw, files)
