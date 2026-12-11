@@ -868,6 +868,22 @@ jobs:
             mingw-w64-ucrt-x86_64-gcc
             mingw-w64-ucrt-x86_64-binutils
 
+      # hosted runner 冷启动时 setup-msys2 偶发失败（首次启动要生成 pacman 密钥环，
+      # update: true 拉包超时或 pacman 锁冲突都会让它 exit 1）。它上面挂了
+      # continue-on-error，失败会一路传到「找不到 UCRT64 编译器」才报错，
+      # 报错点离真因很远。这里补一次显式重试，并留下明确的诊断。
+      - name: Retry MSYS2 Toolchain When First Attempt Failed (Windows AMD64)
+        id: msys2_duckdb_retry
+        if: ${{ matrix.platform == 'windows/amd64' && steps.msys2_duckdb.outcome != 'success' }}
+        continue-on-error: true
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-binutils
+
       - name: Configure DuckDB CGO Toolchain (Windows AMD64)
         if: ${{ matrix.platform == 'windows/amd64' }}
         shell: pwsh
@@ -887,7 +903,10 @@ jobs:
           }
 
           $msys2Outcome = "${{ steps.msys2_duckdb.outcome }}"
+          $msys2RetryOutcome = "${{ steps.msys2_duckdb_retry.outcome }}"
           $msys2Location = "${{ steps.msys2_duckdb.outputs['msys2-location'] }}"
+          $retryLocation = "${{ steps.msys2_duckdb_retry.outputs['msys2-location'] }}"
+          if ([string]::IsNullOrWhiteSpace($msys2Location)) { $msys2Location = $retryLocation }
           $candidateBins = @()
           if (-not [string]::IsNullOrWhiteSpace($msys2Location)) {
             $candidateBins += Join-Path $msys2Location 'ucrt64\bin'
@@ -910,6 +929,9 @@ jobs:
 
           if (-not $mingwBin) {
             Write-Error "❌ 未找到可用的 DuckDB UCRT64 编译器。已检查：$($candidateBins -join ', ')"
+            Write-Error "❌ MSYS2 安装结果=$msys2Outcome，重试结果=$msys2RetryOutcome；两次 setup-msys2 都没装出 gcc。"
+            Write-Error "   这通常是 hosted runner 冷启动/pacman 拉包失败，重跑该 job 即可；"
+            Write-Error "   若持续失败，检查 https://github.com/msys2/setup-msys2 的 update/install 参数或 runner 镜像。"
             exit 1
           }
 
