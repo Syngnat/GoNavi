@@ -14719,5 +14719,10 @@
   "message_queue_workbench.filter.time_from": "開始",
   "message_queue_workbench.filter.time_to": "終了",
   "message_queue_workbench.filter.time_clear": "時間フィルタを解除",
-  "message_queue_workbench.action.export.collecting": "メッセージ本文を取得中 {{done}}/{{total}}"
+  "message_queue_workbench.action.export.collecting": "メッセージ本文を取得中 {{done}}/{{total}}",
+  "message_queue_workbench.action.export.format_jsonl": "JSONL で書き出す（1行1件、jq/grep 向け）",
+  "message_queue_workbench.action.export.format_csv": "CSV で書き出す（Excel 向け）",
+  "message_queue_workbench.action.export.confirm_title": "{{count}} 件を書き出します",
+  "message_queue_workbench.action.export.confirm_content": "{{count}} 件それぞれの本文を取得するため、件数が多いと時間がかかります。その間は再クリックしないでください。",
+  "message_queue_workbench.filter.time_local_hint": "この時間フィルターは取得済みのメッセージだけを絞り込みます。時間で読み直すには「消費」ダイアログで時間範囲を指定してください。"
 }

@@ -50,19 +50,17 @@ func (r *kafkaGoRuntime) fetchMessagesDirect(ctx context.Context, request kafkaF
 		if seekErr != nil {
 			return kafkaFetchResult{}, seekErr
 		}
-		for _, partition := range partitions {
-			bounds := ranges[partition]
-			// -1 表示该分区没有满足时间下界的消息，不能当成 offset 0，
-			// 也不能回退到 bounds.first（那会把窗口之前的数据也读出来）。
-			if offset, ok := seeked[partition]; ok {
-				if offset < 0 {
-					bounds.first = bounds.last
-				} else if offset > bounds.first {
-					bounds.first = offset
-				}
-			}
-			ranges[partition] = bounds
+		applyKafkaTimeLowerBound(ranges, partitions, seeked)
+	}
+	if request.TimeTo > 0 {
+		// 上界同样交给 broker：ListOffsets(TimeTo+1) 返回第一条「时间已越过窗口」
+		// 的 offset，把它当分区终点，就不用把窗口之后的整段消息传回来再丢弃。
+		// 读到越界记录仍会提前停（见 kafkaRecordAfterTimeLimit），这里是省流量的优化。
+		seeked, seekErr := r.listOffsets(ctx, request.Topic, partitions, request.TimeTo+1)
+		if seekErr != nil {
+			return kafkaFetchResult{}, seekErr
 		}
+		applyKafkaTimeUpperBound(ranges, partitions, seeked)
 	}
 	partitionBudget := kafkaPartitionBudget(request.ByteBudget, len(partitions))
 	fetcher := kafkaClientFetcher{client: r.client}
@@ -243,6 +241,44 @@ func (r *kafkaGoRuntime) listOffsets(ctx context.Context, topic string, partitio
 		}
 	}
 	return offsets, nil
+}
+
+// applyKafkaTimeLowerBound 用「时间下界对应的 offset」推高每个分区的起点。
+//
+// -1 表示该分区没有满足时间下界的消息，不能当成 offset 0，也不能回退到
+// bounds.first（那会把窗口之前的数据也读出来），所以直接把窗口置空。
+func applyKafkaTimeLowerBound(ranges map[int]kafkaOffsetBounds, partitions []int, seeked map[int]int64) {
+	for _, partition := range partitions {
+		bounds := ranges[partition]
+		offset, ok := seeked[partition]
+		if !ok {
+			continue
+		}
+		if offset < 0 {
+			bounds.first = bounds.last
+		} else if offset > bounds.first {
+			bounds.first = offset
+		}
+		ranges[partition] = bounds
+	}
+}
+
+// applyKafkaTimeUpperBound 用「时间上界对应的 offset」压低每个分区的终点。
+//
+// -1 表示该分区没有任何消息越过上界，也就是全部都在窗口内：保持原终点，
+// 交给逐条判定兜底（分区内时间戳可能乱序）。
+func applyKafkaTimeUpperBound(ranges map[int]kafkaOffsetBounds, partitions []int, seeked map[int]int64) {
+	for _, partition := range partitions {
+		bounds := ranges[partition]
+		offset, ok := seeked[partition]
+		if !ok || offset < 0 || offset >= bounds.last {
+			continue
+		}
+		if offset > bounds.first {
+			bounds.last = offset
+		}
+		ranges[partition] = bounds
+	}
 }
 
 // kafkaOffsetAtOrAfter 从 ListOffsets 的时间查询结果里取最小的 offset。

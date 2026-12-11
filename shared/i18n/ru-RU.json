@@ -14719,5 +14719,10 @@
   "message_queue_workbench.filter.time_from": "С",
   "message_queue_workbench.filter.time_to": "По",
   "message_queue_workbench.filter.time_clear": "Сбросить фильтр времени",
-  "message_queue_workbench.action.export.collecting": "Загрузка содержимого сообщений {{done}}/{{total}}"
+  "message_queue_workbench.action.export.collecting": "Загрузка содержимого сообщений {{done}}/{{total}}",
+  "message_queue_workbench.action.export.format_jsonl": "Экспорт в JSONL (по строке на сообщение, для jq/grep)",
+  "message_queue_workbench.action.export.format_csv": "Экспорт в CSV (для Excel)",
+  "message_queue_workbench.action.export.confirm_title": "Экспортировать {{count}} сообщений",
+  "message_queue_workbench.action.export.confirm_content": "Содержимое всех {{count}} сообщений загружается по одному, при большом объёме это долго. Не нажимайте экспорт повторно.",
+  "message_queue_workbench.filter.time_local_hint": "Этот фильтр по времени сужает только уже загруженные сообщения. Чтобы перечитать по времени, задайте диапазон в диалоге «Чтение»."
 }

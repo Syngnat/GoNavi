@@ -64,23 +64,25 @@ export const MessageQueueStreamPane = ({
         placeholder={t('message_queue_workbench.filter.search_placeholder')}
       />
       {setFilterTimeRange && (
-        <DatePicker.RangePicker
-          size="small"
-          showTime
-          allowEmpty={[true, true]}
-          value={[
-            filterTimeFrom ? dayjs(filterTimeFrom) : null,
-            filterTimeTo ? dayjs(filterTimeTo) : null,
-          ] as [Dayjs | null, Dayjs | null]}
-          onChange={(range) => setFilterTimeRange(
-            range?.[0] ? range[0].valueOf() : null,
-            range?.[1] ? range[1].valueOf() : null,
-          )}
-          placeholder={[
-            t('message_queue_workbench.filter.time_from'),
-            t('message_queue_workbench.filter.time_to'),
-          ]}
-        />
+        <Tooltip title={t('message_queue_workbench.filter.time_local_hint')}>
+          <DatePicker.RangePicker
+            size="small"
+            showTime
+            allowEmpty={[true, true]}
+            value={[
+              filterTimeFrom ? dayjs(filterTimeFrom) : null,
+              filterTimeTo ? dayjs(filterTimeTo) : null,
+            ] as [Dayjs | null, Dayjs | null]}
+            onChange={(range) => setFilterTimeRange(
+              range?.[0] ? range[0].valueOf() : null,
+              range?.[1] ? range[1].valueOf() : null,
+            )}
+            placeholder={[
+              t('message_queue_workbench.filter.time_from'),
+              t('message_queue_workbench.filter.time_to'),
+            ]}
+          />
+        </Tooltip>
       )}
     </div>
 

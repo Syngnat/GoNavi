@@ -14719,5 +14719,10 @@
   "message_queue_workbench.filter.time_from": "起始时间",
   "message_queue_workbench.filter.time_to": "结束时间",
   "message_queue_workbench.filter.time_clear": "清除时间筛选",
-  "message_queue_workbench.action.export.collecting": "正在补全消息内容 {{done}}/{{total}}"
+  "message_queue_workbench.action.export.collecting": "正在补全消息内容 {{done}}/{{total}}",
+  "message_queue_workbench.action.export.format_jsonl": "导出为 JSONL（每行一条，适合 jq/grep）",
+  "message_queue_workbench.action.export.format_csv": "导出为 CSV（适合 Excel）",
+  "message_queue_workbench.action.export.confirm_title": "将导出 {{count}} 条消息",
+  "message_queue_workbench.action.export.confirm_content": "需要逐条回查这 {{count}} 条消息的完整内容，数据量大时会比较慢，期间请勿重复点击导出。",
+  "message_queue_workbench.filter.time_local_hint": "本时间筛选只过滤已拉取的消息；要按时间重新读取，请在「消费」弹窗里设置消息时间范围"
 }

@@ -14719,5 +14719,10 @@
   "message_queue_workbench.filter.time_from": "From",
   "message_queue_workbench.filter.time_to": "To",
   "message_queue_workbench.filter.time_clear": "Clear time filter",
-  "message_queue_workbench.action.export.collecting": "Collecting message payloads {{done}}/{{total}}"
+  "message_queue_workbench.action.export.collecting": "Collecting message payloads {{done}}/{{total}}",
+  "message_queue_workbench.action.export.format_jsonl": "Export as JSONL (one per line, jq/grep friendly)",
+  "message_queue_workbench.action.export.format_csv": "Export as CSV (Excel friendly)",
+  "message_queue_workbench.action.export.confirm_title": "Export {{count}} messages",
+  "message_queue_workbench.action.export.confirm_content": "Each of the {{count}} messages is fetched individually, so large exports take a while. Do not click export again meanwhile.",
+  "message_queue_workbench.filter.time_local_hint": "This filter only narrows the messages already fetched. To re-read by time, set the time range in the Consume dialog."
 }

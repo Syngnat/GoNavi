@@ -14719,5 +14719,10 @@
   "message_queue_workbench.filter.time_from": "Von",
   "message_queue_workbench.filter.time_to": "Bis",
   "message_queue_workbench.filter.time_clear": "Zeitfilter löschen",
-  "message_queue_workbench.action.export.collecting": "Nachrichteninhalt wird geladen {{done}}/{{total}}"
+  "message_queue_workbench.action.export.collecting": "Nachrichteninhalt wird geladen {{done}}/{{total}}",
+  "message_queue_workbench.action.export.format_jsonl": "Als JSONL exportieren (eine Zeile pro Nachricht, jq/grep-freundlich)",
+  "message_queue_workbench.action.export.format_csv": "Als CSV exportieren (Excel-freundlich)",
+  "message_queue_workbench.action.export.confirm_title": "{{count}} Nachrichten exportieren",
+  "message_queue_workbench.action.export.confirm_content": "Für alle {{count}} Nachrichten wird der Inhalt einzeln nachgeladen. Bei großen Mengen dauert das lange; bitte nicht erneut klicken.",
+  "message_queue_workbench.filter.time_local_hint": "Dieser Zeitfilter grenzt nur bereits geladene Nachrichten ein. Um nach Zeit neu zu lesen, den Zeitraum im Konsum-Dialog setzen."
 }

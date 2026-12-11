@@ -14719,5 +14719,10 @@
   "message_queue_workbench.filter.time_from": "起始時間",
   "message_queue_workbench.filter.time_to": "結束時間",
   "message_queue_workbench.filter.time_clear": "清除時間篩選",
-  "message_queue_workbench.action.export.collecting": "正在補全訊息內容 {{done}}/{{total}}"
+  "message_queue_workbench.action.export.collecting": "正在補全訊息內容 {{done}}/{{total}}",
+  "message_queue_workbench.action.export.format_jsonl": "匯出為 JSONL（每行一筆，適合 jq/grep）",
+  "message_queue_workbench.action.export.format_csv": "匯出為 CSV（適合 Excel）",
+  "message_queue_workbench.action.export.confirm_title": "將匯出 {{count}} 筆訊息",
+  "message_queue_workbench.action.export.confirm_content": "需要逐筆回查這 {{count}} 筆訊息的完整內容，資料量大時會比較慢，期間請勿重複點擊匯出。",
+  "message_queue_workbench.filter.time_local_hint": "此時間篩選只過濾已拉取的訊息；若要依時間重新讀取，請在「消費」彈窗設定訊息時間範圍"
 }

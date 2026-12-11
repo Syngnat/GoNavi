@@ -12,7 +12,7 @@ import {
   MAX_SEEN_MESSAGE_IDENTITIES,
   toWorkbenchMessage,
   rowDestination,
-  MAX_VISIBLE_MESSAGES,
+  MAX_TOTAL_RETAINED_MESSAGES,
   retainMessagesPerSubscription,
   withMQTTStreamOffset,
   normalizeRows,
@@ -160,7 +160,7 @@ export const useMessageQueueWorkbenchState = ({ tab }: UseMessageQueueWorkbenchS
       // 去重窗口跟随该订阅自己的保留量：固定上限会让「身份已滑出可见历史」
       // 的判断与真实保留条数脱节（limit 调到 5000 时 1000 个身份就提前失效，
       // 同一消息会被当成新消息重复插入）。
-      const retention = Math.max(1, Number(subscription.draft?.limit) || MAX_VISIBLE_MESSAGES);
+      const retention = Math.max(1, Number(subscription.draft?.limit) || MAX_TOTAL_RETAINED_MESSAGES);
       const identityWindow = Math.min(MAX_SEEN_MESSAGE_IDENTITIES, Math.max(retention, 1024));
       while (seen.size > identityWindow) {
         const oldestIdentity = seen.values().next().value;
@@ -183,7 +183,7 @@ export const useMessageQueueWorkbenchState = ({ tab }: UseMessageQueueWorkbenchS
     setMessages((current) => {
       const limits = new Map<string, number>();
       for (const item of subscriptionsRef.current) {
-        limits.set(item.id, Math.max(1, Number(item.draft?.limit) || MAX_VISIBLE_MESSAGES));
+        limits.set(item.id, Math.max(1, Number(item.draft?.limit) || MAX_TOTAL_RETAINED_MESSAGES));
       }
       return retainMessagesPerSubscription([...current, ...additions], limits);
     });

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   MAX_SEEN_MESSAGE_IDENTITIES,
-  MAX_VISIBLE_MESSAGES,
+  MAX_TOTAL_RETAINED_MESSAGES,
   retainMessagesPerSubscription,
   type WorkbenchMessage,
 } from './messageQueueWorkbenchModel';
@@ -43,8 +43,23 @@ describe('retainMessagesPerSubscription', () => {
     expect(retainMessagesPerSubscription(messages, new Map())).toHaveLength(2);
   });
 
+  it('returns the same array when nothing needs trimming', () => {
+    // 持续订阅每轮 append 都走这里：未超配额时应零分配直接返回，
+    // 否则大列表每轮都要重建一次数组。
+    const messages = [message('a1', 'a'), message('a2', 'a')];
+    expect(retainMessagesPerSubscription(messages, new Map([['a', 10]]))).toBe(messages);
+  });
+
+  it('keeps global arrival order instead of grouping by subscription', () => {
+    const messages = [
+      message('a1', 'a'), message('b1', 'b'), message('a2', 'a'), message('b2', 'b'),
+    ];
+    const retained = retainMessagesPerSubscription(messages, new Map([['a', 5], ['b', 5]]));
+    expect(retained.map((item) => item.id)).toEqual(['a1', 'b1', 'a2', 'b2']);
+  });
+
   it('keeps a retention ceiling well above the old fixed 1000', () => {
-    expect(MAX_VISIBLE_MESSAGES).toBeGreaterThan(1000);
-    expect(MAX_SEEN_MESSAGE_IDENTITIES).toBe(MAX_VISIBLE_MESSAGES);
+    expect(MAX_TOTAL_RETAINED_MESSAGES).toBeGreaterThan(1000);
+    expect(MAX_SEEN_MESSAGE_IDENTITIES).toBe(MAX_TOTAL_RETAINED_MESSAGES);
   });
 });

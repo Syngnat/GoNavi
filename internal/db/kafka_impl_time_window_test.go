@@ -96,3 +96,60 @@ func TestKafkaLatestWindowStartRespectsSeekFloor(t *testing.T) {
 		t.Fatalf("latest window start %d dropped below the time-seek floor %d", got, floor)
 	}
 }
+
+func TestApplyKafkaTimeLowerBound(t *testing.T) {
+	tests := []struct {
+		name   string
+		seeked map[int]int64
+		want   kafkaOffsetBounds
+	}{
+		{name: "seek forward", seeked: map[int]int64{0: 120}, want: kafkaOffsetBounds{first: 120, last: 500}},
+		{name: "seek behind first keeps first", seeked: map[int]int64{0: 3}, want: kafkaOffsetBounds{first: 10, last: 500}},
+		{name: "no match empties the window", seeked: map[int]int64{0: -1}, want: kafkaOffsetBounds{first: 500, last: 500}},
+		{name: "partition absent is untouched", seeked: map[int]int64{}, want: kafkaOffsetBounds{first: 10, last: 500}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ranges := map[int]kafkaOffsetBounds{0: {first: 10, last: 500}}
+			applyKafkaTimeLowerBound(ranges, []int{0}, tt.seeked)
+			if got := ranges[0]; got != tt.want {
+				t.Fatalf("bounds = %#v, want %#v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestApplyKafkaTimeUpperBound(t *testing.T) {
+	tests := []struct {
+		name   string
+		seeked map[int]int64
+		want   kafkaOffsetBounds
+	}{
+		// 上界对应 offset 180：180 之后的消息全都越界，终点压到 180。
+		{name: "seek cut tail", seeked: map[int]int64{0: 180}, want: kafkaOffsetBounds{first: 10, last: 180}},
+		{name: "no record past bound keeps end", seeked: map[int]int64{0: -1}, want: kafkaOffsetBounds{first: 10, last: 500}},
+		{name: "offset at end keeps end", seeked: map[int]int64{0: 500}, want: kafkaOffsetBounds{first: 10, last: 500}},
+		// 整个分区都在窗口之后：不能把 last 压到 first 之前（负窗口），
+		// 保持原样，由逐条判定与空结果收尾。
+		{name: "bound before first", seeked: map[int]int64{0: 5}, want: kafkaOffsetBounds{first: 10, last: 500}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ranges := map[int]kafkaOffsetBounds{0: {first: 10, last: 500}}
+			applyKafkaTimeUpperBound(ranges, []int{0}, tt.seeked)
+			if got := ranges[0]; got != tt.want {
+				t.Fatalf("bounds = %#v, want %#v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestApplyKafkaTimeUpperBoundNeverInvertsWindow(t *testing.T) {
+	// 下界 seek 已经把窗口推到 first == last（该分区无匹配消息），
+	// 上界 seek 不能把它翻成 last < first 的负窗口。
+	ranges := map[int]kafkaOffsetBounds{0: {first: 300, last: 300}}
+	applyKafkaTimeUpperBound(ranges, []int{0}, map[int]int64{0: 200})
+	if got := ranges[0]; got.first != 300 || got.last != 300 {
+		t.Fatalf("an empty window must stay empty, got %#v", got)
+	}
+}

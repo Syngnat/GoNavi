@@ -41,6 +41,7 @@ vi.mock('antd', async () => {
   return {
     DatePicker,
     Badge: passthrough('span'), Empty: passthrough('div'), Segmented: passthrough('div'), Space: passthrough('div'),
+    Dropdown: ({ children }: any) => ReactModule.createElement(ReactModule.Fragment, null, children),
     Tag: passthrough('span'), Typography: { Text: passthrough('span') }, Input,
     Skeleton: () => ReactModule.createElement('div', { 'data-testid': 'skeleton' }),
     Button: ({ children, icon, ...props }: any) => ReactModule.createElement(

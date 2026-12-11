@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  buildMessageExportContent,
+  buildMessageExportCsv,
   buildMessageExportFilename,
   buildMessageExportLines,
 } from './messageQueueExport';
@@ -58,5 +60,36 @@ describe('messageQueueExport', () => {
   it('falls back to a generic name for blank destinations', () => {
     expect(buildMessageExportFilename('   ', new Date('2026-01-02T03:04:05')))
       .toBe('messages-20260102-030405.jsonl');
+  });
+
+  it('writes CSV with a BOM, header, and one row per message', () => {
+    const csv = buildMessageExportCsv([buildMessage()]);
+    const lines = csv.split('\n');
+
+    // BOM 让 Excel 正确识别 UTF-8，否则中文/emoji 会乱码。
+    expect(lines[0]).toBe('\uFEFFtimestamp,direction,destination,metadata,payload');
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toContain('received');
+    expect(lines[1]).toContain('orders.events');
+  });
+
+  it('quotes CSV cells that contain separators, quotes or newlines', () => {
+    const csv = buildMessageExportCsv([
+      buildMessage({ row: { topic: 'a,b', payload: 'line1\nline2 "quoted"' } }),
+    ]);
+    const row = csv.split('\n')[0] === '' ? '' : csv.slice(csv.indexOf('\n') + 1);
+
+    // 含逗号的主题必须整体加引号，否则列会错位。
+    expect(row).toContain('"a,b"');
+    // 内嵌双引号要成对转义，换行要留在引号内（Excel 的多行单元格）。
+    expect(row).toContain('""quoted""');
+  });
+
+  it('picks the extension and content from the requested format', () => {
+    const csv = buildMessageExportContent([buildMessage()], 'csv');
+    expect(csv.startsWith('\uFEFF')).toBe(true);
+    expect(buildMessageExportFilename('orders', new Date('2026-12-11T10:30:05'), 'csv'))
+      .toBe('orders-20261211-103005.csv');
+    expect(buildMessageExportContent([buildMessage()], 'jsonl').split('\n')).toHaveLength(1);
   });
 });

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Badge, Button, Empty, Modal, Space, Tooltip, message } from 'antd';
+import { Badge, Button, Dropdown, Empty, Modal, Space, Tooltip, message } from 'antd';
 import {
   ClearOutlined,
   CodeOutlined,
@@ -19,15 +19,17 @@ import MessagePublishModal from './MessagePublishModal';
 import '../styles/message-queue-workbench.css';
 import {
   toWorkbenchMessage,
-  MAX_VISIBLE_MESSAGES,
+  MAX_TOTAL_RETAINED_MESSAGES,
   normalizeRows,
   buildAdvancedMessageQuery,
 } from './messageQueue/messageQueueWorkbenchModel';
 import { useMessageDetailLoader } from './messageQueue/hooks/useMessageDetailLoader';
 import {
+  buildMessageExportContent,
   buildMessageExportFilename,
-  buildMessageExportLines,
   downloadMessageExport,
+  MESSAGE_EXPORT_CONFIRM_THRESHOLD,
+  type MessageExportFormat,
 } from './messageQueue/messageQueueExport';
 import { useMessageQueueWorkbenchState } from './messageQueue/hooks/useMessageQueueWorkbenchState';
 import { useMessageQueueWorkbenchView } from './messageQueue/hooks/useMessageQueueWorkbenchView';
@@ -135,7 +137,7 @@ const MessageQueueWorkbench: React.FC<MessageQueueWorkbenchProps> = ({ tab }) =>
   //
   // 列表行只带 value_preview（2 KiB），直接导出会丢掉真实 payload。所以先按需
   // 批量补全详情（并发 4，带进度提示），再写文件；单条失败不中断整次导出。
-  const handleExportFiltered = React.useCallback(async () => {
+  const runExport = React.useCallback(async (format: MessageExportFormat) => {
     if (filteredMessages.length === 0) {
       void message.info(t('message_queue_workbench.action.export.empty'));
       return;
@@ -162,8 +164,8 @@ const MessageQueueWorkbench: React.FC<MessageQueueWorkbenchProps> = ({ tab }) =>
         fetched[item.id] ? { ...item, row: { ...item.row, ...fetched[item.id] } } : item
       ));
       const destination = activeSubscription?.destination || t('message_queue_workbench.subscription.all');
-      const content = buildMessageExportLines(exportable);
-      downloadMessageExport(buildMessageExportFilename(destination), content);
+      const content = buildMessageExportContent(exportable, format);
+      downloadMessageExport(buildMessageExportFilename(destination, new Date(), format), content, format);
       message.destroy(key);
       void message.success(t('message_queue_workbench.action.export.success', { count: total }));
     } catch (error: any) {
@@ -175,6 +177,22 @@ const MessageQueueWorkbench: React.FC<MessageQueueWorkbenchProps> = ({ tab }) =>
       setExporting(false);
     }
   }, [activeSubscription?.destination, exporting, filteredMessages, loadDetailsForExport, t]);
+
+  // 大结果集要先告诉用户将要逐条回查 payload：几万条会跑好几分钟，
+  // 没有这一步用户会以为界面卡死，反复点导出。
+  const handleExport = React.useCallback((format: MessageExportFormat) => {
+    if (filteredMessages.length <= MESSAGE_EXPORT_CONFIRM_THRESHOLD) {
+      void runExport(format);
+      return;
+    }
+    Modal.confirm({
+      title: t('message_queue_workbench.action.export.confirm_title', { count: filteredMessages.length }),
+      content: t('message_queue_workbench.action.export.confirm_content', { count: filteredMessages.length }),
+      okText: t('common.ok'),
+      cancelText: t('common.cancel'),
+      onOk: () => { void runExport(format); },
+    });
+  }, [filteredMessages.length, runExport, t]);
 
   return (
     <div className="gn-message-workbench" data-testid="message-queue-workbench">
@@ -227,15 +245,25 @@ const MessageQueueWorkbench: React.FC<MessageQueueWorkbenchProps> = ({ tab }) =>
             {t('message_queue_workbench.action.publish')}
           </Button>
           <Tooltip title={t('message_queue_workbench.action.export')}>
-            <Button
-              aria-label={t('message_queue_workbench.action.export')}
-              icon={<DownloadOutlined />}
-              onClick={() => { void handleExportFiltered(); }}
-              loading={exporting}
+            <Dropdown
               disabled={filteredMessages.length === 0}
+              menu={{
+                items: [
+                  { key: 'jsonl', label: t('message_queue_workbench.action.export.format_jsonl') },
+                  { key: 'csv', label: t('message_queue_workbench.action.export.format_csv') },
+                ],
+                onClick: ({ key }) => handleExport(key === 'csv' ? 'csv' : 'jsonl'),
+              }}
             >
-              {t('message_queue_workbench.action.export')}
-            </Button>
+              <Button
+                aria-label={t('message_queue_workbench.action.export')}
+                icon={<DownloadOutlined />}
+                loading={exporting}
+                disabled={filteredMessages.length === 0}
+              >
+                {t('message_queue_workbench.action.export')}
+              </Button>
+            </Dropdown>
           </Tooltip>
           <Tooltip title={t('message_queue_workbench.action.clear_messages')}>
             <Button
@@ -355,7 +383,7 @@ const MessageQueueWorkbench: React.FC<MessageQueueWorkbenchProps> = ({ tab }) =>
             destination: result.destination,
             receivedAt: Date.now(),
             row,
-          })].slice(-MAX_VISIBLE_MESSAGES));
+          })].slice(-MAX_TOTAL_RETAINED_MESSAGES));
           void message.success(t('message_queue_workbench.message.publish_success', {
             destination: result.destination,
           }));

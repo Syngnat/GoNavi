@@ -332,6 +332,9 @@ func (d *DamengDB) GetCreateStatement(dbName, tableName string) (string, error) 
 	if err != nil {
 		return "", err
 	}
+	if err := rejectDamengRecycleBinObject(schema, table); err != nil {
+		return "", err
+	}
 	data, _, err := d.Query(buildDamengGetDDLQuery(schema, table))
 	if err != nil {
 		return "", err
@@ -368,6 +371,9 @@ func (d *DamengDB) GetColumns(dbName, tableName string) ([]connection.ColumnDefi
 	if err != nil {
 		return nil, err
 	}
+	if err := rejectDamengRecycleBinObject(resolvedSchemaName, resolvedTableName); err != nil {
+		return nil, err
+	}
 	data, _, err := d.Query(buildDamengColumnsQuery(resolvedSchemaName, resolvedTableName))
 	if err != nil {
 		return nil, err
@@ -400,6 +406,9 @@ func (d *DamengDB) GetIndexes(dbName, tableName string) ([]connection.IndexDefin
 	if err != nil {
 		return nil, err
 	}
+	if err := rejectDamengRecycleBinObject(schema, table); err != nil {
+		return nil, err
+	}
 	data, _, err := d.Query(buildDamengIndexesQuery(schema, table))
 	if err != nil {
 		return nil, err
@@ -411,6 +420,9 @@ func (d *DamengDB) GetForeignKeys(dbName, tableName string) ([]connection.Foreig
 	// Reusing Oracle style query as DM is highly compatible
 	schema, table, err := resolveDamengMetadataTable(d.Query, dbName, tableName)
 	if err != nil {
+		return nil, err
+	}
+	if err := rejectDamengRecycleBinObject(schema, table); err != nil {
 		return nil, err
 	}
 	data, _, err := d.Query(buildDamengForeignKeysQuery(schema, table))
@@ -435,6 +447,9 @@ func (d *DamengDB) GetForeignKeys(dbName, tableName string) ([]connection.Foreig
 func (d *DamengDB) GetTriggers(dbName, tableName string) ([]connection.TriggerDefinition, error) {
 	schema, table, err := resolveDamengMetadataTable(d.Query, dbName, tableName)
 	if err != nil {
+		return nil, err
+	}
+	if err := rejectDamengRecycleBinObject(schema, table); err != nil {
 		return nil, err
 	}
 	query := fmt.Sprintf(`SELECT trigger_name, trigger_type, triggering_event 
@@ -480,6 +495,9 @@ func (d *DamengDB) ApplyChangesContext(ctx context.Context, tableName string, ch
 	}
 
 	schema, table := SplitSQLQualifiedNameForDialect(tableName, "dameng")
+	if err := rejectDamengRecycleBinObject(schema, table); err != nil {
+		return err
+	}
 
 	qualifiedTable := ""
 	if schema != "" {

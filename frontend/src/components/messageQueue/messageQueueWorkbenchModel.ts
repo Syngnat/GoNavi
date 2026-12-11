@@ -9,40 +9,67 @@ import type {
 export const { Text } = Typography;
 
 export const TOPIC_COLORS = ['#34c388', '#4f8cff', '#f59e0b', '#a78bfa', '#ef6b73', '#14b8a6'];
-// 消息保留上限。
+// 全局保留硬上限。
 //
 // 原来是固定 1000，与「最多接收消息数」上限脱节：用户把 limit 调到 5000 时，
 // 拉取确实按 5000 走，但内存里只保留最后 1000 条，界面静默丢数据。
-// 现在改成按订阅自己的 limit 保留（见 retainMessagesPerSubscription）+ 一个
-// 全局安全上限，既不丢用户要的条数，也不会被无限流拉爆内存。
-export const MAX_VISIBLE_MESSAGES = 200_000;
-export const MAX_SEEN_MESSAGE_IDENTITIES = MAX_VISIBLE_MESSAGES;
-
-/** 全局硬上限：多个订阅同时拉大 limit 时的内存兼底。 */
-const MAX_TOTAL_RETAINED_MESSAGES = 200_000;
+// 现在改成按订阅自己的 limit 保留（见 retainMessagesPerSubscription）
+// + 这个全局安全上限，既不丢用户要的条数，也不会被无限流拉爆内存。
+//
+// 名字里刻意不带 visible：它不是「界面能看多少条」，而是「总共留多少条」。
+export const MAX_TOTAL_RETAINED_MESSAGES = 200_000;
+// 去重身份（partition+offset）窗口与保留量同阶：身份窗口小于保留量时，
+// 已经留在列表里的消息可能被当成新消息重复插入。
+export const MAX_SEEN_MESSAGE_IDENTITIES = MAX_TOTAL_RETAINED_MESSAGES;
 
 /**
  * 按每个订阅的 limit 保留最新的消息。
  *
  * 不按全局一刀切：订阅 A 只要 10 条，不应该把同工作台里订阅 B 的 5000 条挤掉。
- * 同一条消息只属于一个订阅（subscriptionId），所以按组取尾部即可。
+ * 同一条消息只属于一个订阅（subscriptionId），所以只需知道每个订阅的尾部位置。
+ *
+ * 实现上保持全局到达顺序（流式列表必须按时间排列，不能按订阅分桶后重排）：
+ * 先从尾巴向前数每个订阅的配额，超出配额的旧消息被标记裁掉。
+ * 先用「总配额」做快速跳过：消息总量未超配额时根本不需要扫描，
+ * 这是持续订阅里每一轮追加的最高频路径。
  */
 export const retainMessagesPerSubscription = (
   messages: WorkbenchMessage[],
   limitBySubscription: Map<string, number>,
 ): WorkbenchMessage[] => {
   if (messages.length === 0) return messages;
+  let totalLimit = 0;
+  let hasUnlimited = false;
+  limitBySubscription.forEach((limit) => {
+    if (limit > 0) totalLimit += limit;
+    else hasUnlimited = true;
+  });
+  // 没有无限额订阅、总量在配额内、也没顶到全局硬上限：无需裁剪，直接返回原数组（零分配）。
+  if (!hasUnlimited && messages.length <= totalLimit && messages.length <= MAX_TOTAL_RETAINED_MESSAGES) {
+    return messages;
+  }
+
   const counts = new Map<string, number>();
   const keep = new Array<boolean>(messages.length).fill(false);
+  let retainedCount = 0;
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const key = messages[index].subscriptionId || '';
     const limit = limitBySubscription.get(key);
     const used = counts.get(key) ?? 0;
     if (limit === undefined || limit <= 0 || used < limit) {
       keep[index] = true;
+      retainedCount += 1;
       counts.set(key, used + 1);
     }
   }
+  // 每条都在各自配额内，但总量仍可能顶到全局硬上限。
+  if (retainedCount === messages.length && messages.length <= MAX_TOTAL_RETAINED_MESSAGES) {
+    return messages;
+  }
+  if (retainedCount === messages.length) {
+    return messages.slice(-MAX_TOTAL_RETAINED_MESSAGES);
+  }
+
   const retained = messages.filter((_, index) => keep[index]);
   return retained.length > MAX_TOTAL_RETAINED_MESSAGES
     ? retained.slice(-MAX_TOTAL_RETAINED_MESSAGES)
