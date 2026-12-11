@@ -573,7 +573,7 @@ jobs:
           test -s "$asset"
           expected_entries="$(printf '%s\n' "${{ matrix.binary }}" LICENSE NOTICE | sort)"
           if [[ "${{ matrix.extension }}" == "zip" ]]; then
-            actual_entries="$(unzip -Z1 "$asset" | sort)"
+            actual_entries="$(python3 -c "import zipfile,sys; print(chr(10).join(sorted(zipfile.ZipFile(sys.argv[1]).namelist())))" "$asset")"
           else
             actual_entries="$(tar -tzf "$asset" | sed 's#^\./##' | sort)"
           fi
@@ -1077,14 +1077,15 @@ jobs:
             for attempt in 1 2 3 4 5; do
               echo "📥 下载 DuckDB Windows 动态库 (${attempt}/5): ${DUCKDB_WINDOWS_LIBRARY_URL}" >&2
               if curl --retry 5 --retry-delay 5 --retry-all-errors --connect-timeout 20 --max-time 300 -fsSL -H "Cache-Control: no-cache" "$DUCKDB_WINDOWS_LIBRARY_URL?nocache=${attempt}" -o "$zip_path"; then
-                # 用 python3 的 zipfile 做完整性校验：windows runner 自带的 unzip 对部分
-                # 大 zip 会误报；校验失败时打印大小与文件头，便于区分「截断」还是「错误页」。
+                # 用 python3 的 zipfile 做完整性校验：当前 windows runner 镜像没有
+                # unzip 命令（unzip: command not found），校验和解压都必须走 python3。
+                # 校验失败时打印大小与文件头，便于区分「截断」还是「错误页」。
                 if python3 -m zipfile -t "$zip_path" >/dev/null 2>&1; then
                   rm -rf "$lib_dir"
                   rm -rf "$extract_dir"
                   mkdir -p "$lib_dir"
                   mkdir -p "$extract_dir"
-                  unzip -qo "$zip_path" -d "$extract_dir"
+                  python3 -m zipfile -e "$zip_path" "$extract_dir"
                   dll_path="$(find "$extract_dir" -type f -name duckdb.dll | head -n 1 || true)"
                   if [ -z "$dll_path" ]; then
                     echo "   zip 内容列表（前 10 条）：" >&2
