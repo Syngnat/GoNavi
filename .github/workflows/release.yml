@@ -1086,6 +1086,10 @@ jobs:
                   mkdir -p "$extract_dir"
                   unzip -qo "$zip_path" -d "$extract_dir"
                   dll_path="$(find "$extract_dir" -type f -name duckdb.dll | head -n 1 || true)"
+                  if [ -z "$dll_path" ]; then
+                    echo "   zip 内容列表（前 10 条）：" >&2
+                    python3 -m zipfile -l "$zip_path" 2>/dev/null | head -n 10 >&2
+                  fi
                   if [ -n "$dll_path" ]; then
                     cp "$dll_path" "$lib_dir/duckdb.dll"
                     go run ./cmd/mingw-import-lib \
