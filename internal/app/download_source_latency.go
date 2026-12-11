@@ -2,9 +2,11 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net"
 	"net/http"
-	"net/http/httptrace"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -16,9 +18,9 @@ const (
 )
 
 // DownloadSourceLatency describes an end-to-end probe latency measurement for one download source.
-// LatencyMs is the TCP connect round trip (SYN -> SYN-ACK), i.e. the same one-way-path signal a
-// ping reports. The TLS handshake and HTTP response are deliberately excluded: showing them made
-// healthy links look slow (a fresh HTTPS request costs roughly three round trips).
+// LatencyMs is the TCP connect round trip (SYN -> SYN-ACK) to the real endpoint, i.e. the same
+// signal a ping reports. It is measured with a direct dial that ignores the global proxy: a proxy
+// terminates TCP on loopback, which would report every source as 1ms. TLS and HTTP are excluded.
 type DownloadSourceLatency struct {
 	Source    string `json:"source"`
 	Host      string `json:"host"`
@@ -99,6 +101,53 @@ func newDownloadSourceProbeClient() *http.Client {
 	}
 }
 
+// measureDirectTCPRTT returns the fastest SYN -> SYN-ACK round trip across the endpoint's
+// addresses, without the global proxy. DNS is resolved first so hostname sources are timed the
+// same way an IP source is (ping also excludes resolution).
+func measureDirectTCPRTT(ctx context.Context, host, port string, timeout time.Duration) (time.Duration, error) {
+	if host == "" || port == "" {
+		return 0, errors.New("missing endpoint")
+	}
+	addresses := []string{host}
+	if net.ParseIP(host) == nil {
+		lookupCtx, cancel := context.WithTimeout(ctx, timeout)
+		resolved, err := net.DefaultResolver.LookupHost(lookupCtx, host)
+		cancel()
+		if err != nil || len(resolved) == 0 {
+			if err == nil {
+				err = errors.New("no address")
+			}
+			return 0, err
+		}
+		addresses = resolved
+	}
+	var best time.Duration
+	var lastErr error
+	for _, address := range addresses {
+		dialCtx, cancel := context.WithTimeout(ctx, timeout)
+		dialer := net.Dialer{}
+		start := time.Now()
+		conn, err := dialer.DialContext(dialCtx, "tcp", net.JoinHostPort(address, port))
+		cancel()
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		_ = conn.Close()
+		elapsed := time.Since(start)
+		if best == 0 || elapsed < best {
+			best = elapsed
+		}
+	}
+	if best == 0 {
+		if lastErr == nil {
+			lastErr = errors.New("no address")
+		}
+		return 0, lastErr
+	}
+	return best, nil
+}
+
 func probeDownloadSourceLatency(
 	ctx context.Context,
 	client *http.Client,
@@ -127,18 +176,22 @@ func probeDownloadSourceLatency(
 	req.Header.Set("Cache-Control", "no-cache, no-store")
 	req.Header.Set("User-Agent", "GoNavi-MirrorProbe")
 
-	// Report the TCP handshake only. Keep-alives are disabled on the probe client, so every
-	// request dials; ConnectStart/ConnectDone therefore bracket exactly one SYN round trip.
-	var connectStart, connectDone time.Time
-	trace := &httptrace.ClientTrace{
-		ConnectStart: func(_, _ string) { connectStart = time.Now() },
-		ConnectDone: func(_, _ string, err error) {
-			if err == nil && !connectStart.IsZero() {
-				connectDone = time.Now()
+	// Measure the SYN round trip directly, bypassing any configured proxy: a proxy terminates
+	// TCP on loopback and would otherwise report every source as 1ms.
+	var directRTT time.Duration
+	if parsed, parseErr := url.Parse(urlText); parseErr == nil {
+		port := parsed.Port()
+		if port == "" {
+			if strings.EqualFold(parsed.Scheme, "https") {
+				port = "443"
+			} else {
+				port = "80"
 			}
-		},
+		}
+		if rtt, rttErr := measureDirectTCPRTT(ctx, parsed.Hostname(), port, 2*time.Second); rttErr == nil {
+			directRTT = rtt
+		}
 	}
-	req = req.WithContext(httptrace.WithClientTrace(req.Context(), trace))
 
 	start := time.Now()
 	resp, err := client.Do(req)
@@ -158,11 +211,11 @@ func probeDownloadSourceLatency(
 		return result
 	}
 
-	// Fall back to the full request time only when the transport reused a connection and no
-	// connect event fired; that path still proves the source is usable, just without a RTT.
+	// Fall back to the full request time when the direct dial is blocked (e.g. the source is only
+	// reachable through a proxy); that still proves the source is usable, just without a RTT.
 	measured := elapsed
-	if !connectStart.IsZero() && !connectDone.IsZero() {
-		measured = connectDone.Sub(connectStart)
+	if directRTT > 0 {
+		measured = directRTT
 	}
 	latencyMs := measured.Milliseconds()
 	if measured > 0 && latencyMs <= 0 {
