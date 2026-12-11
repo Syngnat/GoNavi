@@ -106,6 +106,15 @@ func (a *App) DropTable(config connection.ConnectionConfig, dbName string, table
 	qualifiedTable := quoteTableIdentByType(dbType, schemaName, pureTableName)
 	sql := fmt.Sprintf("DROP TABLE %s", qualifiedTable)
 
+	// 达梦回收站对象不能 DROP（Error -9806），只能 PURGE。直接下发 DROP 得到的
+	// 是一句看不懂的引擎错误，用户会以为工具坏了；这里提前给出可执行的出路。
+	if dbType == "dameng" && connection.IsDamengRecycleBinObjectName(pureTableName) {
+		return connection.QueryResult{
+			Success: false,
+			Message: a.appText("db.backend.error.table_in_recyclebin", map[string]interface{}{"table": pureTableName}),
+		}
+	}
+
 	runConfig := buildRunConfigForDDL(config, dbType, dbName)
 	dbInst, err := a.getDatabase(runConfig)
 	if err != nil {

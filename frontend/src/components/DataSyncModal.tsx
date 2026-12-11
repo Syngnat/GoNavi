@@ -45,7 +45,8 @@ const DataSyncModal: React.FC<DataSyncModalProps> = ({
       setAllTables, selectedTables, setSelectedTables, sourceDatasetMode, setSourceDatasetMode,
       sourceQuery, setSourceQuery, workflowType, setWorkflowType, syncContent, setSyncContent,
       syncMode, setSyncMode, autoAddColumns, setAutoAddColumns, targetTableStrategy,
-      setTargetTableStrategy, createIndexes, setCreateIndexes, mongoCollectionName,
+      setTargetTableStrategy, createIndexes, setCreateIndexes, indexNamePrefix, setIndexNamePrefix,
+      mongoCollectionName,
       setMongoCollectionName, showSameTables, setShowSameTables, analyzing, setAnalyzing,
       diffTables, setDiffTables, setAnalyzedFingerprint, tableOptions, setTableOptions, previewOpen,
       setPreviewOpen, previewTable, setPreviewTable, previewLoading, setPreviewLoading, previewData,
@@ -88,7 +89,7 @@ const DataSyncModal: React.FC<DataSyncModalProps> = ({
       setAnalyzedFingerprint, setTableOptions, setSyncLogs, analysisRequestSeqRef,
       currentAnalysisFingerprint, analysisAbortRef, connections, jobIdRef, autoScrollRef,
       setSyncProgress, normalizeConnConfig, targetSchema, syncMode, autoAddColumns,
-      effectiveTargetTableStrategy, createIndexes, mongoCollectionName,
+      effectiveTargetTableStrategy, createIndexes, indexNamePrefix, mongoCollectionName,
       currentAnalysisFingerprintRef, setPreviewOpen, setPreviewTable, setPreviewLoading,
       setPreviewData, previewRequestSeqRef, previewAbortRef, executionReadiness, runSyncGuardRef,
       setSyncing, setCurrentStep, setSyncResult, resolvedTaskKey, tableOptions, i18nLanguage,
@@ -153,6 +154,7 @@ const DataSyncModal: React.FC<DataSyncModalProps> = ({
               defaultMongoCollectionName={defaultMongoCollectionName}
               autoAddColumns={autoAddColumns} setAutoAddColumns={setAutoAddColumns}
               createIndexes={createIndexes} setCreateIndexes={setCreateIndexes}
+              indexNamePrefix={indexNamePrefix} setIndexNamePrefix={setIndexNamePrefix}
               capabilityStatusPresentation={capabilityStatusPresentation}
             />
           </div>

@@ -14702,5 +14702,9 @@
   "app.connection_package.dialog.export_format.excel_title": "Книга Excel (.xlsx)",
   "app.connection_package.dialog.export_format.excel_desc": "Табличный формат для совместного редактирования с путями групп",
   "app.theme.tab_display.close_window_when_no_tabs": "Закрывать главное окно, если нет открытых вкладок",
-  "app.theme.tab_display.close_window_when_no_tabs_hint": "Если включено, нажатие сочетания клавиш закрытия вкладки при отсутствии открытых вкладок закроет главное окно."
+  "app.theme.tab_display.close_window_when_no_tabs_hint": "Если включено, нажатие сочетания клавиш закрытия вкладки при отсутствии открытых вкладок закроет главное окно.",
+  "data_sync.option.index_name_prefix": "Префикс имён индексов (при совпадении имён на приёмнике)",
+  "data_sync.option.index_name_prefix.placeholder": "например LS_IDX_ или {{table}}_",
+  "data_sync.option.index_name_prefix.help": "В Oracle-подобных СУБД и PostgreSQL имена индексов уникальны в пределах схемы, поэтому при синхронизации нескольких таблиц одноимённые исходные индексы конфликтуют. Префикс решает это за один раз, без переименования каждой таблицы; пустое значение сохраняет исходные имена.",
+  "db.backend.error.table_in_recyclebin": "Таблица {{table}} находится в корзине Dameng и не может быть удалена. Сначала выполните PURGE TABLE \"{{table}}\" или PURGE RECYCLEBIN."
 }

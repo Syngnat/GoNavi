@@ -14702,5 +14702,9 @@
   "app.connection_package.dialog.export_format.excel_title": "Excel 活頁簿 (.xlsx)",
   "app.connection_package.dialog.export_format.excel_desc": "適合團隊整理與批次編輯，包含分組路徑、環境與下拉驗證",
   "app.theme.tab_display.close_window_when_no_tabs": "無開啟標籤頁時關閉主視窗",
-  "app.theme.tab_display.close_window_when_no_tabs_hint": "開啟後，當工作區沒有任何開啟的標籤頁時，按下「關閉目前標籤頁」快速鍵將關閉目前主視窗。"
+  "app.theme.tab_display.close_window_when_no_tabs_hint": "開啟後，當工作區沒有任何開啟的標籤頁時，按下「關閉目前標籤頁」快速鍵將關閉目前主視窗。",
+  "data_sync.option.index_name_prefix": "索引名稱前綴（目標端索引重名時使用）",
+  "data_sync.option.index_name_prefix.placeholder": "例如 LS_IDX_ 或 {{table}}_",
+  "data_sync.option.index_name_prefix.help": "Oracle 系與 PostgreSQL 的索引名稱在 schema 內全域唯一，批次同步多張表時來源庫同名索引會撞名。填前綴可一次解決，不必逐表改名；留空則沿用來源索引名稱。",
+  "db.backend.error.table_in_recyclebin": "表 {{table}} 在達夢回收站中，無法刪除。請執行 PURGE TABLE \"{{table}}\" 或 PURGE RECYCLEBIN 後再試。"
 }

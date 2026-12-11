@@ -14702,5 +14702,9 @@
   "app.connection_package.dialog.export_format.excel_title": "Excel Workbook (.xlsx)",
   "app.connection_package.dialog.export_format.excel_desc": "Spreadsheet format for team review and bulk editing, with group paths",
   "app.theme.tab_display.close_window_when_no_tabs": "Close main window when no tabs are open",
-  "app.theme.tab_display.close_window_when_no_tabs_hint": "When enabled, pressing the Close Active Tab shortcut while no tabs are open closes the main window."
+  "app.theme.tab_display.close_window_when_no_tabs_hint": "When enabled, pressing the Close Active Tab shortcut while no tabs are open closes the main window.",
+  "data_sync.option.index_name_prefix": "Index name prefix (for target-side name collisions)",
+  "data_sync.option.index_name_prefix.placeholder": "e.g. LS_IDX_ or {{table}}_",
+  "data_sync.option.index_name_prefix.help": "Oracle-like and PostgreSQL index names are unique per schema, so syncing several tables whose source indexes share a name collides on the target. A prefix fixes it in one pass instead of renaming table by table; leave empty to keep the source names.",
+  "db.backend.error.table_in_recyclebin": "Table {{table}} is in the Dameng recycle bin and cannot be dropped. Run PURGE TABLE \"{{table}}\" or PURGE RECYCLEBIN first."
 }

@@ -14702,5 +14702,9 @@
   "app.connection_package.dialog.export_format.excel_title": "Excel ブック (.xlsx)",
   "app.connection_package.dialog.export_format.excel_desc": "チームでの整理・一括編集向け。グループパスと環境列を含みます",
   "app.theme.tab_display.close_window_when_no_tabs": "タブがないときにメインウィンドウを閉じる",
-  "app.theme.tab_display.close_window_when_no_tabs_hint": "有効にすると、開いているタブがない状態で「現在のタブを閉じる」ショートカットを押したときにメインウィンドウを閉じます。"
+  "app.theme.tab_display.close_window_when_no_tabs_hint": "有効にすると、開いているタブがない状態で「現在のタブを閉じる」ショートカットを押したときにメインウィンドウを閉じます。",
+  "data_sync.option.index_name_prefix": "インデックス名プレフィックス（ターゲット側の重複回避）",
+  "data_sync.option.index_name_prefix.placeholder": "例: LS_IDX_ または {{table}}_",
+  "data_sync.option.index_name_prefix.help": "Oracle 系と PostgreSQL のインデックス名はスキーマ内で一意です。複数テーブルを同期すると、ソース側で同名のインデックスがターゲットで衝突します。プレフィックスを付ければ一括で解決でき、テーブルごとに改名する必要はありません。空欄ならソース名をそのまま使います。",
+  "db.backend.error.table_in_recyclebin": "テーブル {{table}} は Dameng のリサイクルビン内にあるため削除できません。先に PURGE TABLE \"{{table}}\" または PURGE RECYCLEBIN を実行してください。"
 }

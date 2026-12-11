@@ -14702,5 +14702,9 @@
   "app.connection_package.dialog.export_format.excel_title": "Excel 工作簿 (.xlsx)",
   "app.connection_package.dialog.export_format.excel_desc": "适合团队整理与批量编辑，包含分组路径、环境与下拉校验",
   "app.theme.tab_display.close_window_when_no_tabs": "无打开标签页时关闭主窗口",
-  "app.theme.tab_display.close_window_when_no_tabs_hint": "开启后，当工作区没有任何打开的标签页时，按下「关闭当前标签页」快捷键将关闭当前主窗口。"
+  "app.theme.tab_display.close_window_when_no_tabs_hint": "开启后，当工作区没有任何打开的标签页时，按下「关闭当前标签页」快捷键将关闭当前主窗口。",
+  "data_sync.option.index_name_prefix": "索引名前缀（目标端索引重名时使用）",
+  "data_sync.option.index_name_prefix.placeholder": "例如 LS_IDX_ 或 {{table}}_",
+  "data_sync.option.index_name_prefix.help": "Oracle 系与 PostgreSQL 的索引名在 schema 内全局唯一，批量同步多张表时源库同名索引会撞名。填前缀可一次解决，不必逐表改名；留空则沿用源索引名。",
+  "db.backend.error.table_in_recyclebin": "表 {{table}} 在达梦回收站中，无法删除。请执行 PURGE TABLE \"{{table}}\" 或 PURGE RECYCLEBIN 后再试。"
 }

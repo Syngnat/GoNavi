@@ -309,13 +309,20 @@ func (d *DamengDB) GetTables(dbName string) ([]string, error) {
 	for _, row := range data {
 		owner := getDamengRowString(row, "OWNER")
 		name := getDamengRowString(row, "TABLE_NAME")
-		if owner != "" && name != "" {
+		// 回收站表不允许 DDL/DML，列出来只会让用户点到必然失败的「删除」。
+		if isDamengRecycleBinObject(name) || isDamengRecycleBinSchema(owner) {
+			continue
+		}
+		owner = strings.TrimSpace(owner)
+		name = strings.TrimSpace(name)
+		if name == "" {
+			continue
+		}
+		if owner != "" {
 			tables = append(tables, fmt.Sprintf("%v.%v", owner, name))
 			continue
 		}
-		if name != "" {
-			tables = append(tables, name)
-		}
+		tables = append(tables, name)
 	}
 	return tables, nil
 }
@@ -698,8 +705,13 @@ func (d *DamengDB) GetAllColumns(dbName string) ([]connection.ColumnDefinitionWi
 
 	var cols []connection.ColumnDefinitionWithTable
 	for _, row := range data {
+		tableName := getDamengRowString(row, "TABLE_NAME")
+		// 回收站表不允许 DDL/DML，它的字段也不该出现在字段总表里。
+		if isDamengRecycleBinObject(tableName) {
+			continue
+		}
 		col := connection.ColumnDefinitionWithTable{
-			TableName: getDamengRowString(row, "TABLE_NAME"),
+			TableName: tableName,
 			Name:      getDamengRowString(row, "COLUMN_NAME"),
 			Type:      getDamengRowString(row, "DATA_TYPE"),
 			Comment:   getDamengRowString(row, "COL_COMMENT", "COMMENT", "COMMENTS"),

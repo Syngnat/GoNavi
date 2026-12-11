@@ -99,6 +99,9 @@ export const useDataSyncModalState = ({ entryMode, taskKey, open }: UseDataSyncM
       "existing_only" | "auto_create_if_missing" | "smart"
     >("existing_only");
     const [createIndexes, setCreateIndexes] = useState<boolean>(false);
+    // 目标索引名是 schema 级命名空间（达梦/Oracle/PG），批量同步多表时源库同名
+    // 索引会撞名；前缀是一次配置解决全部表的做法。
+    const [indexNamePrefix, setIndexNamePrefix] = useState<string>("");
     const [mongoCollectionName, setMongoCollectionName] = useState<string>("");
     const [showSameTables, setShowSameTables] = useState<boolean>(false);
     const [analyzing, setAnalyzing] = useState<boolean>(false);
@@ -167,6 +170,7 @@ export const useDataSyncModalState = ({ entryMode, taskKey, open }: UseDataSyncM
           autoAddColumns,
           targetTableStrategy: effectiveTargetTableStrategy,
           createIndexes,
+          indexNamePrefix,
           mongoCollectionName,
         }),
       [
@@ -183,6 +187,7 @@ export const useDataSyncModalState = ({ entryMode, taskKey, open }: UseDataSyncM
         autoAddColumns,
         effectiveTargetTableStrategy,
         createIndexes,
+        indexNamePrefix,
         mongoCollectionName,
       ],
     );
@@ -403,7 +408,7 @@ export const useDataSyncModalState = ({ entryMode, taskKey, open }: UseDataSyncM
         selectedTables, setSelectedTables, sourceDatasetMode, setSourceDatasetMode, sourceQuery,
         setSourceQuery, workflowType, setWorkflowType, syncContent, setSyncContent, syncMode,
         setSyncMode, autoAddColumns, setAutoAddColumns, targetTableStrategy, setTargetTableStrategy,
-        createIndexes, setCreateIndexes, mongoCollectionName, setMongoCollectionName,
+        createIndexes, setCreateIndexes, indexNamePrefix, setIndexNamePrefix, mongoCollectionName, setMongoCollectionName,
         showSameTables, setShowSameTables, analyzing, setAnalyzing, diffTables, setDiffTables,
         setAnalyzedFingerprint, tableOptions, setTableOptions, previewOpen, setPreviewOpen,
         previewTable, setPreviewTable, previewLoading, setPreviewLoading, previewData,

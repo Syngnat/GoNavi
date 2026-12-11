@@ -41,6 +41,7 @@ export type BuildDataSyncRequestParams = {
   autoAddColumns: boolean;
   targetTableStrategy: DataSyncTargetTableStrategy;
   createIndexes: boolean;
+  indexNamePrefix?: string;
   mongoCollectionName: string;
   jobId?: string;
   tableOptions?: Record<string, any>;
@@ -60,6 +61,7 @@ export type BuildDataSyncAnalysisFingerprintParams = {
   autoAddColumns: boolean;
   targetTableStrategy: DataSyncTargetTableStrategy;
   createIndexes: boolean;
+  indexNamePrefix?: string;
   mongoCollectionName: string;
 };
 
@@ -161,6 +163,7 @@ export const buildDataSyncRequest = ({
   autoAddColumns,
   targetTableStrategy,
   createIndexes,
+  indexNamePrefix,
   mongoCollectionName,
   jobId,
   tableOptions,
@@ -180,6 +183,10 @@ export const buildDataSyncRequest = ({
     autoAddColumns: isQueryMode ? false : autoAddColumns,
     targetTableStrategy: isQueryMode ? 'existing_only' : targetTableStrategy,
     createIndexes: isQueryMode ? false : createIndexes,
+    // 索引名前缀仅对自动建表生效；查询模式不建索引，无需透传。
+    ...(isQueryMode || !String(indexNamePrefix || '').trim()
+      ? {}
+      : { indexNamePrefix: String(indexNamePrefix).trim() }),
     mongoCollectionName: String(mongoCollectionName || '').trim(),
     ...(jobId ? { jobId } : {}),
     ...(tableOptions ? { tableOptions } : {}),

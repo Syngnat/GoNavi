@@ -114,6 +114,60 @@ describe('buildDataSyncRequest', () => {
     expect(payload.targetDatabase).toBe('target_db');
     expect(payload.mode).toBe('insert_only');
   });
+
+  it('passes the index name prefix through for table mode', () => {
+    const payload = buildDataSyncRequest({
+      sourceConfig: { type: 'mysql' },
+      targetConfig: { type: 'dameng' },
+      selectedTables: ['apply_main'],
+      sourceDatasetMode: 'table',
+      sourceQuery: '',
+      syncContent: 'both',
+      syncMode: 'insert_update',
+      autoAddColumns: true,
+      targetTableStrategy: 'auto_create_if_missing',
+      createIndexes: true,
+      indexNamePrefix: '  LS_IDX_APPLY_MAIN_  ',
+      mongoCollectionName: '',
+    });
+
+    expect(payload.createIndexes).toBe(true);
+    expect(payload.indexNamePrefix).toBe('LS_IDX_APPLY_MAIN_');
+  });
+
+  it('drops the index name prefix in query mode and when blank', () => {
+    const queryMode = buildDataSyncRequest({
+      sourceConfig: { type: 'mysql' },
+      targetConfig: { type: 'dameng' },
+      selectedTables: ['apply_main'],
+      sourceDatasetMode: 'query',
+      sourceQuery: 'SELECT 1',
+      syncContent: 'both',
+      syncMode: 'insert_update',
+      autoAddColumns: true,
+      targetTableStrategy: 'smart',
+      createIndexes: true,
+      indexNamePrefix: 'LS_IDX_',
+      mongoCollectionName: '',
+    });
+    expect(queryMode.indexNamePrefix).toBeUndefined();
+
+    const blankPrefix = buildDataSyncRequest({
+      sourceConfig: { type: 'mysql' },
+      targetConfig: { type: 'dameng' },
+      selectedTables: ['apply_main'],
+      sourceDatasetMode: 'table',
+      sourceQuery: '',
+      syncContent: 'both',
+      syncMode: 'insert_update',
+      autoAddColumns: true,
+      targetTableStrategy: 'auto_create_if_missing',
+      createIndexes: true,
+      indexNamePrefix: '   ',
+      mongoCollectionName: '',
+    });
+    expect(blankPrefix.indexNamePrefix).toBeUndefined();
+  });
 });
 
 const baseFingerprintInput = {

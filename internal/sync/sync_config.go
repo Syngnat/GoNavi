@@ -19,10 +19,14 @@ type SyncConfig struct {
 	JobID                 string                      `json:"jobId,omitempty"`
 	// CompareOnly 标记只读对比任务：目标缺表是它要报告的差异，不是失败，
 	// 分析阶段要按整表缺表返回结构化列差异，供前端生成建表语句。
-	CompareOnly          bool                    `json:"-"`
-	AutoAddColumns       bool                    `json:"autoAddColumns,omitempty"` // 自动补齐缺失字段
-	TargetTableStrategy  string                  `json:"targetTableStrategy,omitempty"`
-	CreateIndexes        bool                    `json:"createIndexes,omitempty"`
+	CompareOnly         bool   `json:"-"`
+	AutoAddColumns      bool   `json:"autoAddColumns,omitempty"` // 自动补齐缺失字段
+	TargetTableStrategy string `json:"targetTableStrategy,omitempty"`
+	CreateIndexes       bool   `json:"createIndexes,omitempty"`
+	// IndexNamePrefix 给目标端新建的索引统一加前缀。Oracle 系（达梦/Oracle）与
+	// PostgreSQL 的索引名是 schema 级命名空间，批量迁移 N 张表时源库各表同名的
+	// 索引会直接撞名，加前缀是唯一能不逐个人工处理的解。
+	IndexNamePrefix      string                  `json:"indexNamePrefix,omitempty"`
 	DropTargetBeforeSync bool                    `json:"dropTargetBeforeSync,omitempty"` // 同步前删除已存在的同名目标表并按源表重建
 	MongoCollectionName  string                  `json:"mongoCollectionName,omitempty"`
 	TableOptions         map[string]TableOptions `json:"tableOptions,omitempty"`

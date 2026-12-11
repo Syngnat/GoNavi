@@ -136,6 +136,7 @@ func buildPGLikeToMySQLCreateTablePlan(config SyncConfig, targetQueryTable strin
 		return createSQL, nil, dedupeStrings(warnings), dedupeStrings(unsupported), 0, 0, nil
 	}
 	indexes, err := sourceDB.GetIndexes(sourceSchema, sourceTable)
+	indexes = applyIndexNamePrefix(indexes, config.IndexNamePrefix)
 	if err != nil {
 		warnings = append(warnings, fmt.Sprintf("读取源表索引失败，已跳过索引迁移：%v", err))
 		return createSQL, nil, dedupeStrings(warnings), dedupeStrings(unsupported), 0, 0, nil
