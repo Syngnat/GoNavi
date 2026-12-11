@@ -29,16 +29,14 @@ type miniMaxHistory struct {
 	complete bool
 }
 
+// miniMaxHistory 只在官方两个区域的 Messages 入口上启用；端点白名单复用
+// nativeMiniMaxM4Endpoint，避免与 effort 判定各写一份字符串比较而漂移。
 func (p *AnthropicProvider) miniMaxHistory(state json.RawMessage) *miniMaxHistory {
 	endpoint, err := url.Parse(normalizeAnthropicMessagesURL(p.baseURL))
-	if err != nil || endpoint.Scheme != "https" || endpoint.User != nil || !strings.EqualFold(p.config.Model, "MiniMax-M4") {
+	if err != nil || !nativeMiniMaxM4Endpoint(p.config.Model, "anthropic", p.baseURL) {
 		return nil
 	}
 	host := strings.ToLower(endpoint.Hostname())
-	if (host != "api.minimax.io" && host != "api.minimaxi.com") || (endpoint.Port() != "" && endpoint.Port() != "443") ||
-		endpoint.EscapedPath() != "/anthropic/v1/messages" || endpoint.RawQuery != "" || endpoint.ForceQuery || endpoint.Fragment != "" {
-		return nil
-	}
 	next := miniMaxHistoryState{Endpoint: host, ProviderID: p.config.ID, Model: p.config.Model, Turns: map[string][]json.RawMessage{}}
 	var old miniMaxHistoryState
 	if json.Unmarshal(state, &old) != nil || old.Endpoint != next.Endpoint || old.ProviderID != next.ProviderID || old.Model != next.Model {
@@ -140,6 +138,12 @@ func sameMiniMaxTurn(blocks []json.RawMessage, message ai.Message) bool {
 
 func (h *miniMaxHistory) apply(source []ai.Message, messages []anthropicMessage) {
 	if h == nil {
+		return
+	}
+	// apply 用下标把 source 与 messages 对齐，依赖「每条 source 恰好产出一条消息」。
+	// 一旦未来有人在 buildAnthropicMessagesWithOptions 里加跳过/合并分支，这里会
+	// 把历史写到错误的消息上（甚至越界）。长度不一致时直接放弃回放，退回现有序列化。
+	if len(messages) != len(source) {
 		return
 	}
 	for i, msg := range source {

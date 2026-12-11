@@ -167,6 +167,78 @@ func TestMiniMaxM4ToolHistory(t *testing.T) {
 	}
 }
 
+func TestMiniMaxM4HistoryEndpointUsesSharedWhitelist(t *testing.T) {
+	cases := []struct {
+		baseURL string
+		enabled bool
+	}{
+		{"https://api.minimax.io/anthropic", true},
+		{"https://api.minimax.io/anthropic/v1", true},
+		{"https://api.minimax.io/anthropic/v1/messages", true},
+		{"https://api.minimaxi.com/anthropic", true},
+		{"https://api.minimax.io/v1/messages", false},
+		{"https://api.minimax.io/anthropic/v2", false},
+		{"https://api.minimax.io.example/anthropic", false},
+		{"https://api.minimax.io:8443/anthropic", false},
+		{"http://api.minimax.io/anthropic", false},
+	}
+	for _, tc := range cases {
+		p := &AnthropicProvider{config: ai.ProviderConfig{Model: "MiniMax-M4"}, baseURL: tc.baseURL}
+		if got := p.miniMaxHistory(nil) != nil; got != tc.enabled {
+			t.Errorf("miniMaxHistory(%q) enabled=%v, want %v", tc.baseURL, got, tc.enabled)
+		}
+	}
+	if (&AnthropicProvider{config: ai.ProviderConfig{Model: "MiniMax-M3"}, baseURL: "https://api.minimax.io/anthropic"}).miniMaxHistory(nil) != nil {
+		t.Error("MiniMax-M3 must not use the M4 history contract")
+	}
+}
+
+// apply 用下标对齐 source 与 messages；长度不一致时必须放弃回放，
+// 而不是越界 panic 或把签名块写到错误的消息上。
+func TestMiniMaxM4ApplySkipsMismatchedMessageCount(t *testing.T) {
+	blocks := []json.RawMessage{json.RawMessage(`{"type":"tool_use","id":"call-1","name":"lookup","input":{"n":1}}`)}
+	state, err := json.Marshal(miniMaxHistoryState{
+		Endpoint: "api.minimax.io",
+		Model:    "MiniMax-M4",
+		Turns:    map[string][]json.RawMessage{"call-1": blocks},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &AnthropicProvider{config: ai.ProviderConfig{Model: "MiniMax-M4"}, baseURL: "https://api.minimax.io/anthropic"}
+	h := p.miniMaxHistory(state)
+	if h == nil {
+		t.Fatal("expected MiniMax M4 history to be enabled")
+	}
+	if len(h.previous) != 1 {
+		t.Fatalf("previous turns = %d, want 1", len(h.previous))
+	}
+	source := []ai.Message{{Role: "assistant", ToolCalls: []ai.ToolCall{{
+		ID:   "call-1",
+		Type: "function",
+		Function: ai.ToolCallFunction{
+			Name:      "lookup",
+			Arguments: `{"n":1}`,
+		},
+	}}}}
+
+	// 少一条：旧实现会在 messages[0] 越界 panic。
+	h.apply(source, nil)
+	if len(h.next.Turns) != 0 {
+		t.Fatalf("mismatched apply recorded turns: %#v", h.next.Turns)
+	}
+
+	// 多一条：错位会把历史写到无关消息上。
+	messages := []anthropicMessage{{Role: "user", Content: "x"}, {Role: "assistant", Content: "y"}}
+	h.apply(source, messages)
+	if messages[0].Content != "x" || messages[1].Content != "y" {
+		t.Fatalf("mismatched apply rewrote messages: %#v", messages)
+	}
+	if len(h.next.Turns) != 0 {
+		t.Fatalf("mismatched apply recorded turns: %#v", h.next.Turns)
+	}
+}
+
 func TestMiniMaxM4IncompleteToolHistory(t *testing.T) {
 	p := &AnthropicProvider{config: ai.ProviderConfig{Model: "MiniMax-M4"}, baseURL: "https://api.minimax.io/anthropic"}
 	for _, end := range []string{"", "message_stop"} {
