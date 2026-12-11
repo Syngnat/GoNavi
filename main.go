@@ -90,6 +90,14 @@ func shouldEnableWindowsMSISingleInstance(goos string, executablePath string) bo
 }
 
 func main() {
+	// MSI brand-icon helper: must run before the update-maintenance gate, which
+	// is held for the whole install this action is part of.
+	if handled, code := app.HandleWindowsInstallerBrandIconArgs(os.Args[1:]); handled {
+		if code != 0 {
+			os.Exit(code)
+		}
+		return
+	}
 	if !configurePluginProcessArgs() {
 		return
 	}

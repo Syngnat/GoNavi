@@ -166,10 +166,15 @@
          the default icon. The "." appended to [AppDataFolder] and
          [INSTALLFOLDER] is load-bearing: both properties end with a backslash,
          and a raw "...\" inside quotes escapes the closing quote and swallows
-         remaining arguments. -->
+         remaining arguments.
+         The action runs GoNavi.exe in its installer-helper mode instead of
+         powershell.exe: the deferred action runs as SYSTEM, so a direct
+         PowerShell launch showed an elevated console window on every install
+         and online update. GoNavi.exe is a GUI-subsystem binary that starts
+         the same script with CREATE_NO_WINDOW, so no console is created. -->
     <CustomAction Id="SetApplyPersistedBrandIconCmd"
                   Property="ApplyPersistedBrandIcon"
-                  Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;[INSTALLFOLDER]apply-brand-icon.ps1&quot; -ApplicationDataFolder &quot;[AppDataFolder].&quot; -StartMenuShortcut &quot;[ProgramMenuFolder]$(var.ProductName).lnk&quot; -DesktopShortcut &quot;[DesktopFolder]$(var.ProductName).lnk&quot; -StagedIconDirectory &quot;[INSTALLFOLDER].&quot;" />
+                  Value="&quot;[INSTALLFOLDER]GoNavi.exe&quot; --installer-brand-icon --powershell &quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; --script &quot;[INSTALLFOLDER]apply-brand-icon.ps1&quot; --app-data &quot;[AppDataFolder].&quot; --start-menu &quot;[ProgramMenuFolder]$(var.ProductName).lnk&quot; --desktop &quot;[DesktopFolder]$(var.ProductName).lnk&quot; --staged-icons &quot;[INSTALLFOLDER].&quot;" />
     <CustomAction Id="ApplyPersistedBrandIcon"
                   Directory="SystemFolder"
                   Execute="deferred"
@@ -187,7 +192,7 @@
          installed script and the executable it matches against still exist. -->
     <CustomAction Id="SetUninstallBrandCleanupCmd"
                   Property="UninstallBrandCleanup"
-                  Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;[INSTALLFOLDER]apply-brand-icon.ps1&quot; -UninstallCleanup -ApplicationDataFolder &quot;[AppDataFolder].&quot; -ExpectedTarget &quot;[INSTALLFOLDER]GoNavi.exe&quot;" />
+                  Value="&quot;[INSTALLFOLDER]GoNavi.exe&quot; --installer-brand-icon --powershell &quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; --script &quot;[INSTALLFOLDER]apply-brand-icon.ps1&quot; --uninstall-cleanup --app-data &quot;[AppDataFolder].&quot; --expected-target &quot;[INSTALLFOLDER]GoNavi.exe&quot;" />
     <CustomAction Id="UninstallBrandCleanup"
                   Directory="SystemFolder"
                   Execute="deferred"

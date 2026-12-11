@@ -141,6 +141,14 @@ func newPluginWindowFactory(backend *appcore.App) appcore.PluginWindowFactory {
 }
 
 func main() {
+	// MSI brand-icon helper: must run before the update-maintenance gate, which
+	// is held for the whole install this action is part of.
+	if handled, code := appcore.HandleWindowsInstallerBrandIconArgs(os.Args[1:]); handled {
+		if code != 0 {
+			os.Exit(code)
+		}
+		return
+	}
 	if len(os.Args) > 1 && strings.EqualFold(strings.TrimSpace(os.Args[1]), "--disable-plugins") {
 		_ = os.Setenv("GONAVI_DISABLE_PLUGINS", "1")
 		os.Args = append(os.Args[:1], os.Args[2:]...)
