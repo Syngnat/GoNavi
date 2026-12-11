@@ -101,7 +101,9 @@ class CLIReleaseAssetsTest(unittest.TestCase):
             self.assertIn("CLI checksum file contents are invalid", source)
             self.assertIn("find cli-assets -type f -printf '%P\\n' | sort", source)
             self.assertIn("find cli-assets -maxdepth 1 -type f -name 'gonavi-cli_*'", source)
-            self.assertIn('actual_entries="$(unzip -Z1 "$asset" | sort)"', source)
+            # windows runner 不带 unzip，zip 内容校验统一走 python3 zipfile namelist。
+            self.assertIn('actual_entries="$(python3 -c "import zipfile,sys; print(chr(10).join(sorted(zipfile.ZipFile(sys.argv[1]).namelist())))" "$asset")"', source)
+            self.assertNotIn("unzip -Z1", source)
             self.assertIn('actual_entries="$(tar -tzf "$asset" | sed', source)
             self.assertIn('gonavi-cli_${version}_checksums.txt', source)
             self.assertIn('(cd cli-assets && sha256sum "${expected[@]}"', source)
