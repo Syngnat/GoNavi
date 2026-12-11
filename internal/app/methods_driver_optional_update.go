@@ -41,24 +41,28 @@ func optionalDriverPackageUpdateStatus(definition driverDefinition, pkg installe
 	// 已发布驱动的二进制指纹优先：它直接对应“这份驱动代码有没有更新”。
 	// 指纹一致视为已是最新，不再因为内嵌 revision 不同而误报更新；
 	// 指纹不同则给出可选更新，不必等客户端发版。索引未加载时回退到 revision 判定。
+	buildIsCurrent := false
 	if latestBuild, ok := publishedOptionalDriverAgentBuildSHA(definition.Type); ok {
 		if installedBuild, installedOK := installedOptionalDriverAgentBuildSHA(pkg); installedOK {
 			if installedBuild == latestBuild {
-				return false, false, "", expected
+				buildIsCurrent = true
+			} else {
+				return false, true, localizedDriverBackendText(nil, "driver_manager.backend.status.optional_component_update_detail", nil), expected
 			}
-			return false, true, localizedDriverBackendText(nil, "driver_manager.backend.status.optional_component_update_detail", nil), expected
 		}
 	}
-	needsUpdate, reason, expected = optionalDriverAgentRevisionStatus(definition.Type, pkg, packageMetaExists)
-	if needsUpdate && !optionalDriverLibraryVersionChanged(definition, pkg) {
-		// revision 变化但驱动库版本未变：多为共享实现文件随主程序升级变化，
-		// 降级为可选更新（不阻断、可关闭），避免全驱动误报「需更新」（issue #1326）
-		needsUpdate = false
-		optionalUpdate = true
-		reason = localizedDriverBackendText(nil, "driver_manager.backend.status.optional_component_update_detail", nil)
-	}
-	if needsUpdate {
-		return true, false, reason, expected
+	if !buildIsCurrent {
+		needsUpdate, reason, expected = optionalDriverAgentRevisionStatus(definition.Type, pkg, packageMetaExists)
+		if needsUpdate && !optionalDriverLibraryVersionChanged(definition, pkg) {
+			// revision 变化但驱动库版本未变：多为共享实现文件随主程序升级变化，
+			// 降级为可选更新（不阻断、可关闭），避免全驱动误报「需更新」（issue #1326）
+			needsUpdate = false
+			optionalUpdate = true
+			reason = localizedDriverBackendText(nil, "driver_manager.backend.status.optional_component_update_detail", nil)
+		}
+		if needsUpdate {
+			return true, false, reason, expected
+		}
 	}
 	if mongoDriverNeedsLegacyCompatibilityUpdate(definition, pkg, packageMetaExists) {
 		pinned := strings.TrimSpace(definition.PinnedVersion)

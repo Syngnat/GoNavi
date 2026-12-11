@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"GoNavi-Wails/internal/db"
 )
 
 func seedDriverReleaseCacheForTest(t *testing.T, cacheKey string, entries map[string]string) {
@@ -35,6 +37,23 @@ func seedDriverReleaseCacheForTest(t *testing.T, cacheKey string, entries map[st
 
 // 只改驱动代码时二进制 SHA 会变：索引里有新指纹就应提示可选更新，
 // 指纹一致则不能因为客户端内嵌 revision 不同而误报。
+func TestVerifyInstalledOptionalDriverAgentRevisionRejectsUnknownProtocol(t *testing.T) {
+	originalProbe := optionalDriverAgentMetadataProbe
+	t.Cleanup(func() {
+		optionalDriverAgentMetadataProbe = originalProbe
+	})
+	optionalDriverAgentMetadataProbe = func(driverType string, executablePath string) (db.OptionalDriverAgentMetadata, error) {
+		return db.OptionalDriverAgentMetadata{
+			DriverType:     driverType,
+			AgentRevision:  "src-future-agent",
+			ProtocolSchema: "json-lines-v9",
+		}, nil
+	}
+	if _, err := verifyInstalledOptionalDriverAgentRevision("sqlserver", "fake-driver-agent"); err == nil {
+		t.Fatal("expected an unknown driver-agent protocol to be rejected")
+	}
+}
+
 func TestOptionalDriverPackageUpdateUsesPublishedBuildFingerprint(t *testing.T) {
 	dir := t.TempDir()
 	executable := filepath.Join(dir, "kafka-driver-agent")

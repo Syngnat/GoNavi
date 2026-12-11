@@ -65,19 +65,28 @@ func verifyInstalledOptionalDriverAgentRevision(driverType string, executablePat
 	if !shouldVerifyOptionalDriverAgentRevision(driverType, version) {
 		return "", nil
 	}
-	expected := strings.TrimSpace(db.OptionalDriverAgentRevision(driverType))
-	actual, _, err := optionalDriverAgentRevisionCurrent(driverType, executablePath)
-	if expected == "" {
-		return actual, nil
-	}
 	displayName := resolveDriverDisplayName(driverDefinition{Type: driverType})
+	metadata, err := optionalDriverAgentMetadataProbe(driverType, executablePath)
 	if err != nil {
 		return "", newLocalizedDriverBackendError("driver_manager.backend.error.agent_metadata_unavailable", map[string]any{"name": displayName}, err)
 	}
-	// 驱动可以独立发版：安装只要求 agent 能自报元数据，不再要求与客户端内嵌的源码
-	// revision 逐字相同。构建是否最新由索引里的二进制 SHA-256 判定（见
-	// methods_driver_agent_build_identity.go），旧客户端也不会拒绝更新的驱动包。
-	return actual, nil
+	// 驱动可以独立发版：安装不再要求与客户端内嵌的源码 revision 逐字相同。
+	// 但协议必须可识别，避免装上一个协议不兼容的未来 agent；构建是否最新
+	// 由索引里的二进制 SHA-256 判定（methods_driver_agent_build_identity.go）。
+	if !supportedOptionalDriverAgentProtocolSchema(metadata.ProtocolSchema) {
+		return "", newLocalizedDriverBackendError("driver_manager.backend.error.agent_metadata_unavailable", map[string]any{"name": displayName}, fmt.Errorf("unsupported driver-agent protocol schema %q", strings.TrimSpace(metadata.ProtocolSchema)))
+	}
+	return strings.TrimSpace(metadata.AgentRevision), nil
+}
+
+// supportedOptionalDriverAgentProtocolSchema：空串是未带该字段的旧版 v1 协议；
+// 只有明确新增且未适配的协议版本才拒绝。
+func supportedOptionalDriverAgentProtocolSchema(schema string) bool {
+	switch strings.ToLower(strings.TrimSpace(schema)) {
+	case "", "json-lines-v1", db.OptionalDriverAgentProtocolSchemaV2:
+		return true
+	}
+	return false
 }
 
 func shouldVerifyOptionalDriverAgentRevision(driverType string, selectedVersion string) bool {
