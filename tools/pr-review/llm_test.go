@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -48,6 +49,83 @@ func TestCustomEndpointReadsResponsesProtocol(t *testing.T) {
 	}
 	if endpoints[0].Protocol != "responses" || endpoints[0].Model != "deepseek-v4-1-flash-1017" || endpoints[0].ReasoningEffort != "max" {
 		t.Fatalf("endpoint = %#v", endpoints[0])
+	}
+}
+
+type reviewRoundTripper func(*http.Request) (*http.Response, error)
+
+func (fn reviewRoundTripper) RoundTrip(request *http.Request) (*http.Response, error) {
+	return fn(request)
+}
+
+func TestReviewRequestBodyCarriesMistralGatewayMetadata(t *testing.T) {
+	for _, tc := range []struct {
+		baseURL string
+		want    bool
+	}{
+		{"https://api.mistral.ai/v1", true},
+		{"https://api.openai.com/v1", false},
+	} {
+		t.Run(tc.baseURL, func(t *testing.T) {
+			var payload map[string]any
+			client := &http.Client{Transport: reviewRoundTripper(func(request *http.Request) (*http.Response, error) {
+				if !strings.HasSuffix(request.URL.Path, "/responses") {
+					t.Fatalf("path = %q", request.URL.Path)
+				}
+				if err := json.NewDecoder(request.Body).Decode(&payload); err != nil {
+					t.Fatal(err)
+				}
+				return &http.Response{
+					StatusCode: 200,
+					Header:     make(http.Header),
+					Body:       io.NopCloser(strings.NewReader(`{"output":[{"type":"message","content":[{"type":"output_text","text":"{\"summary\":\"ok\",\"findings\":[]}"}]}]}`)),
+				}, nil
+			})}
+			_, _, err := reviewWithModelOptions(
+				context.Background(), client, tc.baseURL, "test-key", "deepseek-v4-1-flash-1017",
+				[]FileChange{{Filename: "a.go", Patch: "@@ -1 +1 @@\n-a\n+b\n"}},
+				modelRequestOptions{Protocol: "responses", ReasoningEffort: "max"},
+			)
+			if err != nil {
+				t.Fatal(err)
+			}
+			metadata, ok := payload["metadata"].(map[string]any)
+			if !tc.want {
+				if ok {
+					t.Fatalf("unexpected metadata for %s: %#v", tc.baseURL, metadata)
+				}
+				return
+			}
+			if !ok || metadata["call_source"] != "vibe_code" {
+				t.Fatalf("metadata = %#v", payload["metadata"])
+			}
+		})
+	}
+}
+
+func TestMistralGatewayMetadata(t *testing.T) {
+	cases := []struct {
+		baseURL string
+		want    bool
+	}{
+		{"https://api.mistral.ai/v1", true},
+		{"https://api.mistral.ai", true},
+		{"https://eu.api.mistral.ai/v1", true},
+		{"https://api.mistral.ai.example/v1", false},
+		{"https://api.mistral.ai.evil/v1", false},
+		{"https://api.openai.com/v1", false},
+		{"https://api.groq.com/openai/v1", false},
+		{"", false},
+	}
+	for _, tc := range cases {
+		metadata := mistralGatewayMetadata(tc.baseURL)
+		if got := metadata != nil; got != tc.want {
+			t.Errorf("mistralGatewayMetadata(%q) present=%v, want %v", tc.baseURL, got, tc.want)
+			continue
+		}
+		if tc.want && metadata["call_source"] != "vibe_code" {
+			t.Errorf("mistralGatewayMetadata(%q) = %#v", tc.baseURL, metadata)
+		}
 	}
 }
 

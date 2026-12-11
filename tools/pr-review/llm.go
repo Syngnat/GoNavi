@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -107,6 +108,20 @@ func reviewWithFreeModels(ctx context.Context, client *http.Client, env func(str
 	return "", nil, "", lastErr
 }
 
+// mistralGatewayMetadata marks requests routed through Mistral's gateway. That gateway rejects
+// unlabelled calls, so without it the review job presents a valid key and still gets HTTP 401.
+func mistralGatewayMetadata(baseURL string) map[string]string {
+	parsed, err := url.Parse(strings.TrimSpace(baseURL))
+	if err != nil {
+		return nil
+	}
+	host := strings.ToLower(parsed.Hostname())
+	if host != "api.mistral.ai" && !strings.HasSuffix(host, ".mistral.ai") {
+		return nil
+	}
+	return map[string]string{"call_source": "vibe_code"}
+}
+
 func normalizeProtocol(protocol string) string {
 	if strings.EqualFold(strings.TrimSpace(protocol), "responses") {
 		return "responses"
@@ -163,6 +178,9 @@ func reviewWithModelOptions(ctx context.Context, client *http.Client, baseURL, a
 		if reasoningEffort != "" {
 			payload["reasoning_effort"] = reasoningEffort
 		}
+	}
+	if metadata := mistralGatewayMetadata(baseURL); metadata != nil {
+		payload["metadata"] = metadata
 	}
 	body, err := json.Marshal(payload)
 	if err != nil {
