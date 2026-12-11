@@ -9,6 +9,36 @@ import (
 	"time"
 )
 
+func TestProbeDownloadSourceLatencyTLSServerUsesHandshakeNotResponse(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodHead {
+			t.Errorf("unexpected method %s, want HEAD", r.Method)
+		}
+		// A TLS probe must report the handshake, not this response delay.
+		time.Sleep(150 * time.Millisecond)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+
+	client := server.Client()
+	client.Timeout = 2 * time.Second
+	client.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+
+	result := probeDownloadSourceLatency(ctx, client, downloadSourceProbeTarget{
+		source: DownloadSourceBero,
+		rawURL: server.URL + "/healthz",
+		host:   "origin-download.syngnat.top",
+		port:   8443,
+	})
+	if !result.Reachable || result.LatencyMs < 0 || result.LatencyMs >= 100 || result.Error != "" {
+		t.Fatalf("expected TLS handshake latency below the 150ms response delay, got %#v", result)
+	}
+}
+
 func TestProbeDownloadSourceLatencyRealHTTPServer(t *testing.T) {
 	okServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodHead {

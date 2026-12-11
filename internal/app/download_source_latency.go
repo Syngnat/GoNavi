@@ -2,11 +2,10 @@ package app
 
 import (
 	"context"
-	"errors"
+	"crypto/tls"
 	"fmt"
-	"net"
 	"net/http"
-	"net/url"
+	"net/http/httptrace"
 	"strings"
 	"sync"
 	"time"
@@ -18,9 +17,11 @@ const (
 )
 
 // DownloadSourceLatency describes an end-to-end probe latency measurement for one download source.
-// LatencyMs is the TCP connect round trip (SYN -> SYN-ACK) to the real endpoint, i.e. the same
-// signal a ping reports. It is measured with a direct dial that ignores the global proxy: a proxy
-// terminates TCP on loopback, which would report every source as 1ms. TLS and HTTP are excluded.
+// LatencyMs is one round trip along the path the download actually takes: the TLS handshake for
+// HTTPS (a 1-RTT exchange on TLS 1.3), or the TCP connect for plain HTTP. TLS is end-to-end even
+// through an HTTP CONNECT proxy, so a proxied client reports "user -> proxy -> origin" while a
+// direct client reports the direct path; measuring the local TCP dial instead made proxied users
+// see 1ms for every source. Server response time is excluded.
 type DownloadSourceLatency struct {
 	Source    string `json:"source"`
 	Host      string `json:"host"`
@@ -101,53 +102,6 @@ func newDownloadSourceProbeClient() *http.Client {
 	}
 }
 
-// measureDirectTCPRTT returns the fastest SYN -> SYN-ACK round trip across the endpoint's
-// addresses, without the global proxy. DNS is resolved first so hostname sources are timed the
-// same way an IP source is (ping also excludes resolution).
-func measureDirectTCPRTT(ctx context.Context, host, port string, timeout time.Duration) (time.Duration, error) {
-	if host == "" || port == "" {
-		return 0, errors.New("missing endpoint")
-	}
-	addresses := []string{host}
-	if net.ParseIP(host) == nil {
-		lookupCtx, cancel := context.WithTimeout(ctx, timeout)
-		resolved, err := net.DefaultResolver.LookupHost(lookupCtx, host)
-		cancel()
-		if err != nil || len(resolved) == 0 {
-			if err == nil {
-				err = errors.New("no address")
-			}
-			return 0, err
-		}
-		addresses = resolved
-	}
-	var best time.Duration
-	var lastErr error
-	for _, address := range addresses {
-		dialCtx, cancel := context.WithTimeout(ctx, timeout)
-		dialer := net.Dialer{}
-		start := time.Now()
-		conn, err := dialer.DialContext(dialCtx, "tcp", net.JoinHostPort(address, port))
-		cancel()
-		if err != nil {
-			lastErr = err
-			continue
-		}
-		_ = conn.Close()
-		elapsed := time.Since(start)
-		if best == 0 || elapsed < best {
-			best = elapsed
-		}
-	}
-	if best == 0 {
-		if lastErr == nil {
-			lastErr = errors.New("no address")
-		}
-		return 0, lastErr
-	}
-	return best, nil
-}
-
 func probeDownloadSourceLatency(
 	ctx context.Context,
 	client *http.Client,
@@ -176,22 +130,27 @@ func probeDownloadSourceLatency(
 	req.Header.Set("Cache-Control", "no-cache, no-store")
 	req.Header.Set("User-Agent", "GoNavi-MirrorProbe")
 
-	// Measure the SYN round trip directly, bypassing any configured proxy: a proxy terminates
-	// TCP on loopback and would otherwise report every source as 1ms.
-	var directRTT time.Duration
-	if parsed, parseErr := url.Parse(urlText); parseErr == nil {
-		port := parsed.Port()
-		if port == "" {
-			if strings.EqualFold(parsed.Scheme, "https") {
-				port = "443"
-			} else {
-				port = "80"
+	// Report one round trip along the real path. Keep-alives are disabled on the probe client, so
+	// every request dials and performs a full handshake. The TLS handshake stays end-to-end even
+	// when an HTTP CONNECT proxy is in use, which keeps proxied and direct clients comparable;
+	// the local proxy TCP dial would otherwise collapse every source to 1ms.
+	var tcpRTT, tlsRTT time.Duration
+	var connectStart, tlsStart time.Time
+	trace := &httptrace.ClientTrace{
+		ConnectStart: func(_, _ string) { connectStart = time.Now() },
+		ConnectDone: func(_, _ string, err error) {
+			if err == nil && !connectStart.IsZero() {
+				tcpRTT = time.Since(connectStart)
 			}
-		}
-		if rtt, rttErr := measureDirectTCPRTT(ctx, parsed.Hostname(), port, 2*time.Second); rttErr == nil {
-			directRTT = rtt
-		}
+		},
+		TLSHandshakeStart: func() { tlsStart = time.Now() },
+		TLSHandshakeDone: func(_ tls.ConnectionState, err error) {
+			if err == nil && !tlsStart.IsZero() {
+				tlsRTT = time.Since(tlsStart)
+			}
+		},
 	}
+	req = req.WithContext(httptrace.WithClientTrace(req.Context(), trace))
 
 	start := time.Now()
 	resp, err := client.Do(req)
@@ -211,11 +170,14 @@ func probeDownloadSourceLatency(
 		return result
 	}
 
-	// Fall back to the full request time when the direct dial is blocked (e.g. the source is only
-	// reachable through a proxy); that still proves the source is usable, just without a RTT.
+	// Prefer the TLS round trip (HTTPS, proxy-aware), then the raw TCP connect (plain HTTP).
+	// Fall back to the full request only when neither event fired.
 	measured := elapsed
-	if directRTT > 0 {
-		measured = directRTT
+	switch {
+	case tlsRTT > 0:
+		measured = tlsRTT
+	case tcpRTT > 0:
+		measured = tcpRTT
 	}
 	latencyMs := measured.Milliseconds()
 	if measured > 0 && latencyMs <= 0 {
