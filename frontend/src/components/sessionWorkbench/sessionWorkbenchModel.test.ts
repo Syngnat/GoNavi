@@ -376,6 +376,13 @@ describe('sessionWorkbenchModel', () => {
         candidate: { key: '8', sessionId: '20', state: 'ACTIVE', user: 'app', queryId: 'abc123', databaseOrTenant: 'app' },
         want: true,
       },
+      {
+        // 部分引擎的 listQuery 不报 state 列：state 为空但 statement 非空
+        // （如正在跑 UPDATE）时，会话仍应算执行中，不能被「只看执行中」吞掉。
+        label: 'empty state with running UPDATE statement',
+        candidate: { key: '9', sessionId: '21', state: '', user: 'app', statement: 'UPDATE orders SET x=1' },
+        want: true,
+      },
     ];
     for (const entry of sessionCases) {
       expect(isExecutingSession(entry.candidate), entry.label).toBe(entry.want);
@@ -417,6 +424,11 @@ describe('sessionWorkbenchModel', () => {
     };
     expect(filterSessions([session, other], 'ORDERS')).toEqual([session]);
     expect(filterSessions([{ ...session, serialNumber: '99' }], '99')).toHaveLength(1);
+    // SQL 语句常带换行/多空格/Tab："UPDATE\n  orders\nSET ..." 用规范化的
+    // "update orders" 搜，原始 includes 匹配不到，必须按空白折叠后的文本匹配。
+    expect(filterSessions([{ ...session, statement: 'UPDATE\n  orders\nSET x=1' }], 'update orders')).toHaveLength(1);
+    expect(filterSessions([{ ...session, statement: 'UPDATE  orders   SET x=1' }], 'update orders set')).toHaveLength(1);
+    expect(filterSessions([{ ...session, statement: 'update orders set x=1' }], 'UPDATE ORDERS')).toHaveLength(1);
     expect(truncateSessionStatement('abcdefgh', 5)).toBe('abcd…');
     expect(formatSessionDuration(1500, translate)).toContain('session_workbench.duration.seconds');
     expect(formatSessionDuration(undefined, translate)).toContain('session_workbench.value.empty');

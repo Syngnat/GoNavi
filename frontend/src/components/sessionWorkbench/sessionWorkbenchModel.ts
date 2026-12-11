@@ -96,6 +96,9 @@ export const SESSION_ACTIONS: readonly SessionAction[] = [
 
 const text = (value: unknown): string => String(value ?? '').trim();
 
+/** Collapse runs of whitespace (newlines, tabs, multiple spaces) to one space. */
+const collapseWhitespace = (value: string): string => value.replace(/\s+/g, ' ').trim();
+
 const record = (value: unknown): Record<string, unknown> => (
   value && typeof value === 'object' ? value as Record<string, unknown> : {}
 );
@@ -277,7 +280,7 @@ export const filterSessions = (
   /** Localized state text, so the filter matches what the table shows. */
   stateLabel?: (state: string | undefined) => string,
 ): DatabaseSession[] => {
-  const query = text(filter).toLowerCase();
+  const query = collapseWhitespace(text(filter).toLowerCase());
   if (!query) return sessions;
   return sessions.filter((session) => [
     stateLabel?.(session.state),
@@ -290,7 +293,13 @@ export const filterSessions = (
     session.statement,
     session.state,
     session.user,
-  ].some((value) => text(value).toLowerCase().includes(query)));
+  ].some((value) => {
+    const raw = text(value).toLowerCase();
+    // SQL 里换行/多空格/Tab 很常见：语句是 "UPDATE\n  orders\nSET ..." 时，
+    // 用户输入规范化的 "update orders" 用原始 includes 就匹配不到。
+    // 所以同时按「空白折叠后」的文本匹配。
+    return raw.includes(query) || collapseWhitespace(raw).includes(query);
+  }));
 };
 
 export const truncateSessionStatement = (statement: string | undefined, maxLength = 180): string => {

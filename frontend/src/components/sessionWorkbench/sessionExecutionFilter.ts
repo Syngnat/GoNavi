@@ -134,6 +134,8 @@ export const hasExecutingSessionPayload = (
 export const isExecutingSession = (session: SessionExecutionCandidate): boolean => {
   if (isServerInternalSession(session)) return false;
   if (text(session.user).toLowerCase() === 'unauthenticated user') return false;
-  if (!isSessionExecuting(session.state)) return false;
+  // 空 state 不能直接排除：部分引擎的 listQuery 不报 state 列，
+  // 但 statement 非空（如正在跑 UPDATE）说明会话确实在执行。
+  if (text(session.state) !== '' && !isSessionExecuting(session.state)) return false;
   return hasExecutingSessionPayload(session);
 };
