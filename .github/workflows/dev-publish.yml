@@ -134,7 +134,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          version="dev-${GITHUB_SHA:0:7}"
+          source_sha="${{ steps.source.outputs.sha }}"
+          version="dev-${source_sha:0:7}"
           expected=(
             "gonavi-cli_${version}_darwin_amd64.tar.gz"
             "gonavi-cli_${version}_darwin_arm64.tar.gz"
@@ -241,7 +242,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          version="dev-${GITHUB_SHA:0:7}"
+          source_sha="${{ steps.source.outputs.sha }}"
+          version="dev-${source_sha:0:7}"
           expected=(
             "gonavi-cli_${version}_darwin_amd64.tar.gz"
             "gonavi-cli_${version}_darwin_arm64.tar.gz"
@@ -280,7 +282,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          version="dev-${GITHUB_SHA:0:7}"
+          source_sha="${{ steps.source.outputs.sha }}"
+          version="dev-${source_sha:0:7}"
           cli_checksum_name="gonavi-cli_${version}_checksums.txt"
           expected=(
             "gonavi-cli_${version}_darwin_amd64.tar.gz"
@@ -410,7 +413,8 @@ jobs:
       - name: Generate Dev Version
         id: version
         run: |
-          SHORT_SHA="${GITHUB_SHA:0:7}"
+          SOURCE_SHA="${{ steps.source.outputs.sha }}"
+          SHORT_SHA="${SOURCE_SHA:0:7}"
           DEV_VERSION="dev-${SHORT_SHA}"
           echo "version=${DEV_VERSION}" >> "$GITHUB_OUTPUT"
 
@@ -418,11 +422,17 @@ jobs:
         id: build_time
         shell: bash
         run: |
-          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          # workflow_run 事件没有 head_commit，构建时间取被触发那次运行的时间戳。
+          # 回退到当前时间：宁可显示略晚，也不能因为空字符串让发布整条失败。
+          python3 - "${{ github.event.workflow_run.created_at }}" <<'PY' >> "$GITHUB_OUTPUT"
+          import sys
           from datetime import datetime, timezone, timedelta
 
-          raw = "${{ github.event.head_commit.timestamp }}"
-          dt = datetime.fromisoformat(raw)
+          raw = (sys.argv[1] or "").strip().replace("Z", "+00:00")
+          try:
+              dt = datetime.fromisoformat(raw)
+          except ValueError:
+              dt = datetime.now(timezone.utc)
           china_tz = timezone(timedelta(hours=8))
           formatted = dt.astimezone(china_tz).strftime("%Y-%m-%d %H:%M:%S")
           print(f"display={formatted}")
@@ -473,7 +483,7 @@ jobs:
 
           **版本**: \`${DEV_VERSION}\`
           **分支**: \`dev\`
-          **提交**: [\`${{ github.sha }}\`](${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }})
+          **提交**: [\`${{ steps.source.outputs.sha }}\`](${{ github.server_url }}/${{ github.repository }}/commit/${{ steps.source.outputs.sha }})
           **构建时间**: ${BUILD_TIME}
 
           > ⚠️ 这是开发测试版本，仅供内部测试使用，不建议用于生产环境。
@@ -484,7 +494,7 @@ jobs:
           if [[ -n "$PREV_SHA" ]]; then
             python3 tools/generate-release-notes.py \
               --repo "${{ github.repository }}" \
-              --tag "${{ github.sha }}" \
+              --tag "${{ steps.source.outputs.sha }}" \
               --previous-tag "$PREV_SHA" \
               --max-commits 100 \
               --repository-url "${{ github.server_url }}/${{ github.repository }}" \
@@ -497,7 +507,7 @@ jobs:
           ## 📝 变更说明
 
           - 未能解析上一测试版基线，本次仅发布当前构建。
-          - 当前提交：\`${{ github.sha }}\`
+          - 当前提交：\`${{ steps.source.outputs.sha }}\`
           EOF
           fi
 
@@ -638,7 +648,7 @@ jobs:
 
             **版本**: `${{ steps.version.outputs.version }}`
             **来源仓库**: `${{ github.repository }}`
-            **提交**: [`${{ github.sha }}`](${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }})
+            **提交**: [`${{ steps.source.outputs.sha }}`](${{ github.server_url }}/${{ github.repository }}/commit/${{ steps.source.outputs.sha }})
           EOF
 
           python3 tools/upload-github-release-assets.py \
@@ -700,7 +710,7 @@ jobs:
         with:
           tag_name: dev-latest
           name: "🧪 Dev Build (${{ steps.version.outputs.version }})"
-          target_commitish: ${{ github.sha }}
+          target_commitish: ${{ steps.source.outputs.sha }}
           files: |
             release-assets/*
             cli-assets/*
