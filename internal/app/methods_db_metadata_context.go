@@ -57,9 +57,7 @@ func newMetadataSessionWithMode(owner *App, ctx context.Context, synchronous boo
 	sessionApp.headlessRuntime = owner.headlessRuntime
 	sessionApp.startedAt = owner.startedAt
 	sessionApp.configDir = owner.configDir
-	owner.i18nMu.RLock()
-	sessionApp.localizer = owner.localizer
-	owner.i18nMu.RUnlock()
+	sessionApp.localizer = owner.snapshotLocalizerForContext(ctx)
 
 	session := &metadataSession{owner: owner.pluginDataSourceOwner(), app: sessionApp, ctx: ctx, synchronous: synchronous, flightScope: nextMetadataSessionFlightScope()}
 	sessionApp.metadataSession = session

@@ -2,13 +2,13 @@ package app
 
 import (
 	"errors"
-	"fmt"
 	"strconv"
 	"strings"
 
 	"GoNavi-Wails/internal/connection"
 	"GoNavi-Wails/internal/db"
 	"GoNavi-Wails/internal/logger"
+	"GoNavi-Wails/shared/i18n"
 )
 
 func (a *App) DBGetDatabases(config connection.ConnectionConfig) connection.QueryResult {
@@ -183,10 +183,20 @@ func (a *App) redisTableList(runConfig connection.ConnectionConfig) connection.Q
 		}
 		next, err := strconv.ParseUint(rawCursor, 10, 64)
 		if err != nil {
-			return buildRedisTablesPartialResult(tables, fmt.Sprintf("invalid cursor %q: %v", rawCursor, err))
+			localizer := a.snapshotLocalizer()
+			reason := localizer.T("db.backend.warning.redis_invalid_cursor", map[string]any{
+				"cursor": strconv.Quote(rawCursor),
+				"detail": err.Error(),
+			})
+			return buildRedisTablesPartialResult(tables, reason, localizer)
 		}
 		if _, exists := seenCursors[next]; exists {
-			return buildRedisTablesPartialResult(tables, fmt.Sprintf("cursor loop detected (cursor=%d next=%d)", cursor, next))
+			localizer := a.snapshotLocalizer()
+			reason := localizer.T("db.backend.warning.redis_cursor_loop", map[string]any{
+				"cursor": cursor,
+				"next":   next,
+			})
+			return buildRedisTablesPartialResult(tables, reason, localizer)
 		}
 		seenCursors[next] = struct{}{}
 		cursor = next
@@ -305,8 +315,11 @@ func dedupeMetadataTableNames(tables []string) []string {
 	return result
 }
 
-func buildRedisTablesPartialResult(tables []string, reason string) connection.QueryResult {
-	warning := fmt.Sprintf("Redis key scan truncated after %d keys: %s", len(tables), strings.TrimSpace(reason))
+func buildRedisTablesPartialResult(tables []string, reason string, localizer *i18n.Localizer) connection.QueryResult {
+	warning := localizer.T("db.backend.warning.redis_key_scan_truncated", map[string]any{
+		"count":  len(tables),
+		"reason": strings.TrimSpace(reason),
+	})
 	resData := make([]map[string]string, 0, len(tables))
 	for _, name := range tables {
 		resData = append(resData, map[string]string{"Table": name})

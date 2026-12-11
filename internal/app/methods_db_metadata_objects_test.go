@@ -1,12 +1,15 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 
 	"GoNavi-Wails/internal/connection"
 	"GoNavi-Wails/internal/redis"
+	"GoNavi-Wails/shared/i18n"
 )
 
 func TestDBGetViewsFailsWhenAllViewMetadataQueriesFail(t *testing.T) {
@@ -245,4 +248,142 @@ func TestDBGetObjectsPreservesRedisCursorTruncation(t *testing.T) {
 	if result.ScannedCount != 1 || !strings.Contains(result.Message, "invalid cursor") {
 		t.Fatalf("expected cursor warning and count, got %#v", result)
 	}
+}
+
+func TestDBGetTablesRedisCursorWarningUsesAppLocale(t *testing.T) {
+	testCases := []struct {
+		name        string
+		scanResults []*redis.RedisScanResult
+		wantReason  string
+	}{
+		{
+			name: "invalid cursor",
+			scanResults: []*redis.RedisScanResult{{
+				Keys:   []redis.RedisKeyInfo{{Key: "orders"}},
+				Cursor: "not-a-cursor",
+			}},
+			wantReason: "无效游标",
+		},
+		{
+			name: "cursor loop",
+			scanResults: []*redis.RedisScanResult{
+				{Keys: []redis.RedisKeyInfo{{Key: "orders"}}, Cursor: "7"},
+				{Keys: []redis.RedisKeyInfo{{Key: "users"}}, Cursor: "7"},
+			},
+			wantReason: "检测到游标循环",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			originalNewRedisClientFunc := newRedisClientFunc
+			t.Cleanup(func() {
+				newRedisClientFunc = originalNewRedisClientFunc
+				CloseAllRedisClients()
+			})
+			CloseAllRedisClients()
+			newRedisClientFunc = func() redis.RedisClient {
+				return &capturingRedisClient{scanResults: tc.scanResults}
+			}
+
+			app := NewApp()
+			t.Cleanup(func() { app.SetLanguage(string(i18n.LanguageEnUS)) })
+			app.SetLanguage(string(i18n.LanguageZhCN))
+
+			result := app.DBGetTables(connection.ConnectionConfig{
+				Type: "redis",
+				Host: "redis-zh-" + tc.name + ".local",
+				Port: 6379,
+			}, "0")
+			if !result.Success || !result.Partial || !result.Truncated {
+				t.Fatalf("expected partial Redis result, got %#v", result)
+			}
+			if !strings.Contains(result.Message, "Redis Key 扫描") || !strings.Contains(result.Message, tc.wantReason) {
+				t.Fatalf("expected localized zh-CN warning containing %q, got %q", tc.wantReason, result.Message)
+			}
+			if len(result.Warnings) != 1 || result.Warnings[0] != result.Message {
+				t.Fatalf("expected warnings to match localized message %q, got %#v", result.Message, result.Warnings)
+			}
+		})
+	}
+}
+
+func TestDBGetTablesRedisCursorWarningConcurrentSetLanguageAndRequestLocale(t *testing.T) {
+	originalNewRedisClientFunc := newRedisClientFunc
+	app := NewWebApp()
+	t.Cleanup(func() {
+		app.SetLanguage(string(i18n.LanguageEnUS))
+		newRedisClientFunc = originalNewRedisClientFunc
+		CloseAllRedisClients()
+	})
+	CloseAllRedisClients()
+	newRedisClientFunc = func() redis.RedisClient {
+		return &capturingRedisClient{scanResults: []*redis.RedisScanResult{
+			{Keys: []redis.RedisKeyInfo{{Key: "orders"}}, Cursor: "7"},
+			{Keys: []redis.RedisKeyInfo{{Key: "users"}}, Cursor: "7"},
+		}}
+	}
+
+	webTableHandler := WebRPCContextHandlers(app)["DBGetTables"].(func(context.Context, connection.ConnectionConfig, string) connection.QueryResult)
+	zhCtx := i18n.WithLanguage(context.Background(), i18n.LanguageZhCN)
+
+	// 顺序场景：后同步的德语全局设置不得覆盖中文 Web 请求的告警语言。
+	app.SetLanguage("zh-CN")
+	app.SetLanguage("de-DE")
+	zhRes := webTableHandler(zhCtx, connection.ConnectionConfig{Type: "redis", Host: "locale-zh.local", Port: 6379}, "0")
+	if !strings.Contains(zhRes.Message, "Redis Key 扫描") || !strings.Contains(zhRes.Message, "检测到游标循环") {
+		t.Fatalf("request-scoped zh-CN warning overridden by global language: %q", zhRes.Message)
+	}
+
+	// 并发场景：高频 SetLanguage 下无数据竞态、无混杂语言、请求语言不被覆盖。
+	languages := []string{"zh-CN", "de-DE", "en-US", "ja-JP"}
+	var wg sync.WaitGroup
+	wg.Add(3)
+	go func() {
+		defer wg.Done()
+		for i := 0; i < 40; i++ {
+			app.SetLanguage(languages[i%len(languages)])
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		for i := 0; i < 40; i++ {
+			if i%2 == 0 {
+				res := webTableHandler(zhCtx, connection.ConnectionConfig{Type: "redis", Host: "race-web.local", Port: 6379}, "0")
+				if !strings.Contains(res.Message, "Redis Key 扫描") || !strings.Contains(res.Message, "检测到游标循环") {
+					t.Errorf("concurrent zh-CN web request got %q", res.Message)
+				}
+				continue
+			}
+			res := webTableHandler(context.Background(), connection.ConnectionConfig{Type: "redis", Host: "race-web-fallback.local", Port: 6379}, "0")
+			assertConsistentRedisLoopWarningLanguage(t, res.Message)
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		for i := 0; i < 40; i++ {
+			res := app.DBGetTables(connection.ConnectionConfig{Type: "redis", Host: "race-direct.local", Port: 6379}, "0")
+			assertConsistentRedisLoopWarningLanguage(t, res.Message)
+		}
+	}()
+	wg.Wait()
+}
+
+func assertConsistentRedisLoopWarningLanguage(t *testing.T, msg string) {
+	t.Helper()
+	pairs := [][2]string{
+		{"Redis Key 扫描", "检测到游标循环"},
+		{"Redis-Schlüsselscan", "Cursor-Schleife erkannt"},
+		{"Redis key scan truncated", "cursor loop detected"},
+		{"Redis キースキャン", "カーソルのループを検出しました"},
+	}
+	for _, pair := range pairs {
+		if strings.Contains(msg, pair[0]) {
+			if !strings.Contains(msg, pair[1]) {
+				t.Errorf("mixed language warning: %q", msg)
+			}
+			return
+		}
+	}
+	t.Errorf("unexpected truncation warning: %q", msg)
 }
