@@ -60,31 +60,42 @@ func (fn reviewRoundTripper) RoundTrip(request *http.Request) (*http.Response, e
 
 func TestReviewRequestBodyCarriesMistralGatewayMetadata(t *testing.T) {
 	for _, tc := range []struct {
-		baseURL string
-		want    bool
+		baseURL  string
+		protocol string
+		want     bool
 	}{
-		{"https://api.mistral.ai/v1", true},
-		{"https://api.openai.com/v1", false},
+		{"https://api.mistral.ai/v1", "responses", true},
+		{"https://api.mistral.ai/v1", "chat", true},
+		{"https://api.openai.com/v1", "responses", false},
+		{"https://api.openai.com/v1", "chat", false},
 	} {
-		t.Run(tc.baseURL, func(t *testing.T) {
+		t.Run(tc.baseURL+"/"+tc.protocol, func(t *testing.T) {
 			var payload map[string]any
 			client := &http.Client{Transport: reviewRoundTripper(func(request *http.Request) (*http.Response, error) {
-				if !strings.HasSuffix(request.URL.Path, "/responses") {
-					t.Fatalf("path = %q", request.URL.Path)
+				wantPath := "/chat/completions"
+				if tc.protocol == "responses" {
+					wantPath = "/responses"
+				}
+				if !strings.HasSuffix(request.URL.Path, wantPath) {
+					t.Fatalf("path = %q, want suffix %q", request.URL.Path, wantPath)
 				}
 				if err := json.NewDecoder(request.Body).Decode(&payload); err != nil {
 					t.Fatal(err)
 				}
+				responseBody := `{"output":[{"type":"message","content":[{"type":"output_text","text":"{\"summary\":\"ok\",\"findings\":[]}"}]}]}`
+				if tc.protocol != "responses" {
+					responseBody = `{"choices":[{"message":{"content":"{\"summary\":\"ok\",\"findings\":[]}"}}]}`
+				}
 				return &http.Response{
 					StatusCode: 200,
 					Header:     make(http.Header),
-					Body:       io.NopCloser(strings.NewReader(`{"output":[{"type":"message","content":[{"type":"output_text","text":"{\"summary\":\"ok\",\"findings\":[]}"}]}]}`)),
+					Body:       io.NopCloser(strings.NewReader(responseBody)),
 				}, nil
 			})}
 			_, _, err := reviewWithModelOptions(
 				context.Background(), client, tc.baseURL, "test-key", "deepseek-v4-1-flash-1017",
 				[]FileChange{{Filename: "a.go", Patch: "@@ -1 +1 @@\n-a\n+b\n"}},
-				modelRequestOptions{Protocol: "responses", ReasoningEffort: "max"},
+				modelRequestOptions{Protocol: tc.protocol, ReasoningEffort: "max"},
 			)
 			if err != nil {
 				t.Fatal(err)
