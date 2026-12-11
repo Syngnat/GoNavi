@@ -1230,6 +1230,8 @@ jobs:
           }
 
           # 并行编译纯 Go 驱动代理与 UPX 压缩以吃满多核，duckdb（含 cgo / 外部动态库）独立顺序执行避免资源争抢。
+          # set -u 下空数组展开在 bash 3.2（macOS runner 默认）仍会报 unbound variable，
+          # 统一用 ${arr[@]+${arr[@]}} 形式，避免「没有 duckdb 待构建」时整步失败。
           MAX_DRIVER_BUILD_JOBS=3
           declare -a SERIAL_DRIVERS=()
           declare -a PARALLEL_DRIVERS=()
@@ -1260,7 +1262,7 @@ jobs:
             fi
           }
 
-          for DRIVER in "${PARALLEL_DRIVERS[@]}"; do
+          for DRIVER in ${PARALLEL_DRIVERS[@]+"${PARALLEL_DRIVERS[@]}"}; do
             while [ "${#DRIVER_PIDS[@]}" -ge "$MAX_DRIVER_BUILD_JOBS" ]; do
               wait_oldest_driver_build
             done
@@ -1274,7 +1276,7 @@ jobs:
           if [ "$DRIVER_BUILD_FAILED" -ne 0 ]; then
             exit 1
           fi
-          for DRIVER in "${SERIAL_DRIVERS[@]}"; do
+          for DRIVER in ${SERIAL_DRIVERS[@]+"${SERIAL_DRIVERS[@]}"}; do
             build_single_driver "$DRIVER"
           done
 

@@ -99,8 +99,8 @@ func TestProbeDownloadSourceLatencyRealHTTPServer(t *testing.T) {
 	if !redirectResult.Reachable || redirectResult.LatencyMs < 1 || redirectResult.Error != "" {
 		t.Fatalf("expected reachable 302 server, got %#v", redirectResult)
 	}
-	if followedRedirect.Load() {
-		t.Fatal("probe unexpectedly followed 302 redirect")
+	if !followedRedirect.Load() {
+		t.Fatal("probe must follow the redirect: the download waits on the asset host, not the shortener")
 	}
 
 	errResult := probeDownloadSourceLatency(ctx, client, downloadSourceProbeTarget{

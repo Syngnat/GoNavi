@@ -10,6 +10,10 @@ export type DownloadSourceLatencyInfo = {
   source: DownloadSourceId;
   latencyMs: number;
   reachable: boolean;
+  /** 探测实际连上的主机；与标签不一致时说明中途重定向到了真正的下载域名。 */
+  probedHost?: string;
+  /** 本次探测走了代理，数值包含本机到代理的一段，不能与直连数值直接比较。 */
+  viaProxy?: boolean;
   error?: string;
 };
 
@@ -19,6 +23,8 @@ type BackendLatencyItem = {
   source?: string;
   latencyMs?: number;
   reachable?: boolean;
+  probedHost?: string;
+  viaProxy?: boolean;
   error?: string;
 };
 
@@ -74,6 +80,8 @@ const parseLatencyMap = (items: BackendLatencyItem[] | undefined): DownloadSourc
       source,
       latencyMs: Number.isFinite(rawLatency) ? Math.trunc(rawLatency) : -1,
       reachable: Boolean(item?.reachable),
+      probedHost: item?.probedHost ? String(item.probedHost) : undefined,
+      viaProxy: Boolean(item?.viaProxy),
       error: item?.error ? String(item.error) : undefined,
     };
   }

@@ -67,7 +67,7 @@ export type DownloadSourceSelectProps = {
   saving?: boolean;
   darkMode: boolean;
   onChange: (source: DownloadSourceId) => void;
-  /** 可选延迟映射；未传时由共享 TCPing hook 提供。 */
+  /** 可选延迟映射；未传时由共享探测 hook 提供。 */
   latencies?: DownloadSourceLatencyMap;
   /** 尺寸，缺省 middle。 */
   size?: 'small' | 'middle';
@@ -111,10 +111,16 @@ const DownloadSourceSelect: React.FC<DownloadSourceSelectProps> = ({
     if (info) {
       if (info.reachable && info.latencyMs > 0) {
         const tierClass = info.latencyMs <= 500 ? 'is-fast' : info.latencyMs <= 1200 ? 'is-medium' : 'is-slow';
+        // 延迟取几次握手的最小值，且可能经由重定向后的真实下载域名；挂在
+        // title 上，避免把 ms 误读成带宽或多轮握手总耗时。
+        const latencyDetail = info.viaProxy
+          ? t('app.download_source.latency.via_proxy', { host: info.probedHost || sourceId })
+          : t('app.download_source.latency.direct', { host: info.probedHost || sourceId });
         return (
           <span
             className={`gn-download-source-latency ${tierClass}${themeClass}`}
             data-download-source-latency={sourceId}
+            title={latencyDetail}
           >
             {info.latencyMs}ms
           </span>

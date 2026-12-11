@@ -56,6 +56,8 @@ describe('DownloadSourceSelect', () => {
         'utf8',
       )) as Record<string, string>;
       expect(messages['app.download_source.latency.timeout'], `${locale} timeout`).toBeTruthy();
+      expect(messages['app.download_source.latency.direct'], `${locale} direct`).toBeTruthy();
+      expect(messages['app.download_source.latency.via_proxy'], `${locale} via proxy`).toBeTruthy();
       for (const source of DOWNLOAD_SOURCE_META) {
         for (const key of [source.labelKey, source.descKey, source.guideKey, source.tagKey]) {
           expect(messages[key], `${locale} ${key}`).toBeTruthy();
