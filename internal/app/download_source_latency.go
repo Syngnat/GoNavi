@@ -25,13 +25,13 @@ const (
 )
 
 // DownloadSourceLatency describes a probe of the path a download actually takes.
-// LatencyMs is the smallest observed network time to reach the host that serves the bytes, summed
-// over the whole redirect chain (GitHub answers on github.com and then redirects to a per-region
-// asset host, so its download pays three round trips where the mirrors pay one). Every round trip
-// counted is a handshake — TLS for HTTPS, TCP for plain HTTP — so server processing time (the 302
-// itself, TTFB) is excluded. It is a reachability/latency number, not a throughput measurement.
-// ProbedHost names the final host when the URL redirected, so the number is never attributed to a
-// shortener. TLS is end-to-end even through an HTTP CONNECT proxy, so a proxied client reports
+// LatencyMs is the smallest observed handshake round trip to the host that finally serves the bytes.
+// Redirects are followed so the number describes the download host rather than the shortener in
+// front of it: GitHub answers on github.com in ~100ms and then hands the file to a per-region asset
+// host, so timing only the first hop reported a value no download ever experiences. Only handshake
+// time is counted, so server processing (the 302 itself, TTFB) and body transfer are excluded; this
+// is a reachability/latency number, not a throughput measurement. ProbedHost names that final host.
+// TLS is end-to-end even through an HTTP CONNECT proxy, so a proxied client reports
 // "user -> proxy -> origin" (ViaProxy) while a direct client reports the direct path; measuring the
 // local TCP dial instead made proxied users see 1ms for every source.
 type DownloadSourceLatency struct {
@@ -168,7 +168,7 @@ func downloadSourceProbeAttempt(
 			lastErr = err
 			break
 		}
-		sample.handshake += step.handshake
+		sample.handshake = step.handshake
 		sample.status = step.status
 		sample.finalHost = step.finalHost
 		if nextURL == "" {
