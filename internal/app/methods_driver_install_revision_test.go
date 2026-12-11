@@ -238,7 +238,7 @@ func TestDownloadDriverPackageRejectsStaleRevisionAndPreservesInstalledDriver(t 
 	assertNoDriverInstallStagingDirs(t, filepath.Dir(executablePath))
 }
 
-func TestInstallLocalDriverPackageRejectsStaleRevisionAndPreservesInstalledDriver(t *testing.T) {
+func TestInstallLocalDriverPackageAcceptsNewerDriverBuild(t *testing.T) {
 	originalProbe := optionalDriverAgentMetadataProbe
 	originalValidate := validateOptionalDriverAgentExecutableFunc
 	t.Cleanup(func() {
@@ -273,17 +273,12 @@ func TestInstallLocalDriverPackageRejectsStaleRevisionAndPreservesInstalledDrive
 	if err := writeInstalledDriverPackage(driverRoot, "sqlserver", previousMeta); err != nil {
 		t.Fatalf("write previous driver metadata: %v", err)
 	}
-	metaPath := installedDriverMetaPath(driverRoot, "sqlserver")
-	previousMetaBytes, err := os.ReadFile(metaPath)
-	if err != nil {
-		t.Fatalf("read previous driver metadata: %v", err)
-	}
-	stalePackage := filepath.Join(tmpDir, "stale-sqlserver-driver")
+	stalePackage := filepath.Join(tmpDir, "newer-sqlserver-driver")
 	if runtime.GOOS == "windows" {
 		stalePackage += ".exe"
 	}
-	if err := os.WriteFile(stalePackage, []byte("stale-local-sqlserver-driver"), 0o755); err != nil {
-		t.Fatalf("write stale local driver package: %v", err)
+	if err := os.WriteFile(stalePackage, []byte("newer-local-sqlserver-driver"), 0o755); err != nil {
+		t.Fatalf("write local driver package: %v", err)
 	}
 	validateOptionalDriverAgentExecutableFunc = func(driverType string, executablePath string) error {
 		return nil
@@ -291,28 +286,25 @@ func TestInstallLocalDriverPackageRejectsStaleRevisionAndPreservesInstalledDrive
 	optionalDriverAgentMetadataProbe = func(driverType string, executablePath string) (db.OptionalDriverAgentMetadata, error) {
 		return db.OptionalDriverAgentMetadata{
 			DriverType:    driverType,
-			AgentRevision: "src-stale-local-agent",
+			AgentRevision: "src-newer-local-agent",
 		}, nil
 	}
 
 	app := NewApp()
 	result := app.InstallLocalDriverPackage("sqlserver", stalePackage, driverRoot, "1.9.6")
-	if result.Success {
-		t.Fatal("expected stale local driver import to fail")
+	if !result.Success {
+		t.Fatalf("a driver package with a newer build must install without a client release: %s", result.Message)
 	}
 	installedBinary, err := os.ReadFile(executablePath)
 	if err != nil {
-		t.Fatalf("read installed driver after failed local import: %v", err)
+		t.Fatalf("read installed driver after local import: %v", err)
 	}
-	if string(installedBinary) != string(previousBinary) {
-		t.Fatalf("failed local import replaced the previous driver: got %q", string(installedBinary))
+	if string(installedBinary) != "newer-local-sqlserver-driver" {
+		t.Fatalf("local import did not replace the previous driver: got %q", string(installedBinary))
 	}
-	installedMetaBytes, err := os.ReadFile(metaPath)
-	if err != nil {
-		t.Fatalf("read metadata after failed local import: %v", err)
-	}
-	if string(installedMetaBytes) != string(previousMetaBytes) {
-		t.Fatalf("failed local import changed installed metadata:\n%s", string(installedMetaBytes))
+	meta, ok := readInstalledDriverPackage(driverRoot, "sqlserver")
+	if !ok || meta.AgentRevision != "src-newer-local-agent" {
+		t.Fatalf("unexpected installed metadata: %#v (exists=%v)", meta, ok)
 	}
 	assertNoDriverInstallStagingDirs(t, filepath.Dir(executablePath))
 }

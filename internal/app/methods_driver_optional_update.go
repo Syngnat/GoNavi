@@ -37,6 +37,18 @@ func optionalDriverAgentRevisionStatus(driverType string, pkg installedDriverPac
 }
 
 func optionalDriverPackageUpdateStatus(definition driverDefinition, pkg installedDriverPackage, packageMetaExists bool) (needsUpdate bool, optionalUpdate bool, reason string, expected string) {
+	expected = strings.TrimSpace(db.OptionalDriverAgentRevision(definition.Type))
+	// 已发布驱动的二进制指纹优先：它直接对应“这份驱动代码有没有更新”。
+	// 指纹一致视为已是最新，不再因为内嵌 revision 不同而误报更新；
+	// 指纹不同则给出可选更新，不必等客户端发版。索引未加载时回退到 revision 判定。
+	if latestBuild, ok := publishedOptionalDriverAgentBuildSHA(definition.Type); ok {
+		if installedBuild, installedOK := installedOptionalDriverAgentBuildSHA(pkg); installedOK {
+			if installedBuild == latestBuild {
+				return false, false, "", expected
+			}
+			return false, true, localizedDriverBackendText(nil, "driver_manager.backend.status.optional_component_update_detail", nil), expected
+		}
+	}
 	needsUpdate, reason, expected = optionalDriverAgentRevisionStatus(definition.Type, pkg, packageMetaExists)
 	if needsUpdate && !optionalDriverLibraryVersionChanged(definition, pkg) {
 		// revision 变化但驱动库版本未变：多为共享实现文件随主程序升级变化，

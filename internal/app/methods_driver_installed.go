@@ -66,7 +66,7 @@ func verifyInstalledOptionalDriverAgentRevision(driverType string, executablePat
 		return "", nil
 	}
 	expected := strings.TrimSpace(db.OptionalDriverAgentRevision(driverType))
-	actual, current, err := optionalDriverAgentRevisionCurrent(driverType, executablePath)
+	actual, _, err := optionalDriverAgentRevisionCurrent(driverType, executablePath)
 	if expected == "" {
 		return actual, nil
 	}
@@ -74,20 +74,9 @@ func verifyInstalledOptionalDriverAgentRevision(driverType string, executablePat
 	if err != nil {
 		return "", newLocalizedDriverBackendError("driver_manager.backend.error.agent_metadata_unavailable", map[string]any{"name": displayName}, err)
 	}
-	if !current {
-		actualLabel := strings.TrimSpace(actual)
-		if actualLabel == "" {
-			return "", newLocalizedDriverBackendError("driver_manager.backend.error.agent_revision_mismatch_empty_actual", map[string]any{
-				"name":     displayName,
-				"expected": expected,
-			}, nil)
-		}
-		return "", newLocalizedDriverBackendError("driver_manager.backend.error.agent_revision_mismatch", map[string]any{
-			"name":     displayName,
-			"actual":   actualLabel,
-			"expected": expected,
-		}, nil)
-	}
+	// 驱动可以独立发版：安装只要求 agent 能自报元数据，不再要求与客户端内嵌的源码
+	// revision 逐字相同。构建是否最新由索引里的二进制 SHA-256 判定（见
+	// methods_driver_agent_build_identity.go），旧客户端也不会拒绝更新的驱动包。
 	return actual, nil
 }
 
