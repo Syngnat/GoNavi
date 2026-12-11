@@ -8,26 +8,57 @@ import (
 )
 
 // watchdogBudget is the dispatch budget both tests below use and wait out. It has to outlast the
-// fixture's 75ms reply plus a loaded runner's scheduling noise, yet stay short enough that a test
-// can sleep past it and prove the watchdog really was stopped.
-const watchdogBudget = 600 * time.Millisecond
+// fixture's 75ms reply, the follow-up heartbeat probe and a loaded runner's scheduling noise,
+// yet stay short enough that a test can sleep past it and prove the watchdog really was stopped.
+const watchdogBudget = 2 * time.Second
+
+// dispatchPullThenCancelCaller starts a pull the "hold" fixture never answers on its own, waits
+// until the request is registered with the child, then cancels the caller. Waiting for dispatch
+// first matters: a caller budget that expires before the frame is written never arms the reply
+// watchdog, so the fault these tests wait for can never happen.
+func dispatchPullThenCancelCaller(t *testing.T, manager *Manager, instance *instance, status Status) error {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	callErr := make(chan error, 1)
+	go func() {
+		_, err := manager.InvokeAIProviderGeneration(ctx, status.Manifest.ID, status.Generation, "first", status.Digest, aiArguments("pull", "first"))
+		callErr <- err
+	}()
+	waitFor(t, "pull request registered with the plugin process", func() bool {
+		instance.process.mu.Lock()
+		defer instance.process.mu.Unlock()
+		return len(instance.process.pending) > 0
+	})
+	// callBounded arms the reply watchdog right after writing the frame; a short yield is enough
+	// for that goroutine to reach the arm call before the caller cancels.
+	time.Sleep(20 * time.Millisecond)
+	cancel()
+	select {
+	case err := <-callErr:
+		return err
+	case <-time.After(2 * time.Second):
+		t.Fatal("cancelled caller did not return")
+		return nil
+	}
+}
 
 func TestAIWatchdogSurvivesCallerDeadlineAndHealthyPong(t *testing.T) {
 	manager, status := runningAIProvider(t, "hold")
-	// The watchdog budget has to dominate the caller deadline by a wide margin: the ping below is
-	// a real stdin/stdout round trip through a child process, and a loaded runner can spend tens
-	// of milliseconds scheduling it. A 60ms budget left only a 40ms window between the 20ms
-	// caller deadline and the watchdog, so the ping occasionally lost the race and was answered
-	// with the watchdog error (plugin ai runtime invocation deadline exceeded) even though the
-	// caller-cancel semantics under test were correct.
+	// The watchdog budget has to dominate the cancel and the heartbeat probe: the ping below is a
+	// real stdin/stdout round trip through a child process, and a loaded runner can spend tens of
+	// milliseconds scheduling it. A budget close to the probe would let the watchdog fire while
+	// the ping is still in flight, which the transport reports as a watchdog failure rather than
+	// as an unresponsive fixture.
 	manager.opts.InvocationTimeout = watchdogBudget
 	manager.mu.Lock()
 	instance := manager.instances[status.Manifest.ID]
 	manager.mu.Unlock()
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
-	defer cancel()
-	if _, err := manager.InvokeAIProviderGeneration(ctx, status.Manifest.ID, status.Generation, "first", status.Digest, aiArguments("pull", "first")); !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("caller deadline: %v", err)
+	// Do not race a short caller deadline against dispatch: on a loaded runner the deadline can
+	// expire before the request is written, so no watchdog is ever armed and the fault below can
+	// never happen. Dispatch first, then let the caller give up.
+	if err := dispatchPullThenCancelCaller(t, manager, instance, status); !errors.Is(err, context.Canceled) {
+		t.Fatalf("caller cancel: %v", err)
 	}
 	if manager.List()[0].State != StateRunning {
 		t.Fatal("caller timeout quarantined before own pending watchdog")
@@ -65,10 +96,11 @@ func TestAILateReplyStopsPendingWatchdogWithoutFault(t *testing.T) {
 	manager.mu.Lock()
 	instance := manager.instances[status.Manifest.ID]
 	manager.mu.Unlock()
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
-	defer cancel()
-	if _, err := manager.InvokeAIProviderGeneration(ctx, status.Manifest.ID, status.Generation, "first", status.Digest, aiArguments("pull", "first")); !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("caller deadline: %v", err)
+	// Do not race a short caller budget against dispatch: on a loaded runner it can expire before
+	// the request is written and the late reply would never be requested at all. Dispatch first,
+	// cancel after the request is on the wire, then let the fixture's 75ms reply arrive late.
+	if err := dispatchPullThenCancelCaller(t, manager, instance, status); !errors.Is(err, context.Canceled) {
+		t.Fatalf("caller cancel: %v", err)
 	}
 	waitFor(t, "late75ms reply settled", func() bool {
 		instance.aiTraffic.mu.Lock()
