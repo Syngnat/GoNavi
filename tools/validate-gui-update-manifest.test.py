@@ -16,6 +16,8 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "tools" / "validate-gui-update-manifest.py"
 PUBLISH_WORKFLOW = ROOT / ".github" / "workflows" / "publish-release.yml"
 DEV_WORKFLOW = ROOT / ".github" / "workflows" / "dev-build.yml"
+# dev 渠道的发布阶段已拆到 dev-publish.yml：构建可被新提交取消，发布单独跑。
+DEV_PUBLISH_WORKFLOW = ROOT / ".github" / "workflows" / "dev-publish.yml"
 MIRROR_ACTION = ROOT / ".github" / "actions" / "publish-vps-mirror" / "action.yml"
 MIRROR_BASES = {
     "stable": "https://47.112.134.33:8443/gonavi/releases/download",
@@ -254,7 +256,7 @@ class ValidateGUIUpdateManifestTest(unittest.TestCase):
 
     def test_release_and_mirror_paths_run_the_validator(self) -> None:
         publish = PUBLISH_WORKFLOW.read_text(encoding="utf-8")
-        dev = DEV_WORKFLOW.read_text(encoding="utf-8")
+        dev = DEV_WORKFLOW.read_text(encoding="utf-8") + "\n" + DEV_PUBLISH_WORKFLOW.read_text(encoding="utf-8")
         mirror = MIRROR_ACTION.read_text(encoding="utf-8")
 
         self.assertIn("tools/validate-gui-update-manifest.py", publish)

@@ -297,7 +297,11 @@ class GenerateReleaseNotesTests(unittest.TestCase):
 
     def test_release_workflow_uses_tested_generator_and_pull_request_metadata(self) -> None:
         release = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
-        dev_build = (ROOT / ".github" / "workflows" / "dev-build.yml").read_text(encoding="utf-8")
+        # dev 渠道的发布阶段已拆到 dev-publish.yml。
+        dev_build = "\n".join(
+            (ROOT / path).read_text(encoding="utf-8")
+            for path in (".github/workflows/dev-build.yml", ".github/workflows/dev-publish.yml")
+        )
 
         self.assertIn("pull-requests: read", release)
         self.assertIn("python3 tools/generate-release-notes.py", release)

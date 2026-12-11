@@ -67,6 +67,7 @@ while IFS= read -r file; do
     # 检测与构建链路：直接决定「哪些驱动需要重建」或驱动二进制内容，
     # 改动后必须按新逻辑重新评估，保守强制全量重建。
     .github/workflows/dev-build.yml|\
+    .github/workflows/dev-publish.yml|\
     .github/workflows/release.yml|\
     build-driver-agents.sh|\
     tools/compress-driver-artifact.sh|\

@@ -70,7 +70,12 @@ class DownloadMirrorConfigTest(unittest.TestCase):
         action = (ROOT / ".github/actions/publish-vps-mirror/action.yml").read_text(encoding="utf-8")
         publication = (ROOT / "tools/publish-edge-release.sh").read_text(encoding="utf-8")
         stable_workflow = (ROOT / ".github/workflows/publish-release.yml").read_text(encoding="utf-8")
-        dev_workflow = (ROOT / ".github/workflows/dev-build.yml").read_text(encoding="utf-8")
+        # dev 渠道的发布阶段已拆到 dev-publish.yml（构建可被取消，发布不可）。
+        # 镜像发布配置现在写在那里，dev 渠道的断言要看两个文件的合并结果。
+        dev_workflow = "\n".join(
+            (ROOT / path).read_text(encoding="utf-8")
+            for path in (".github/workflows/dev-build.yml", ".github/workflows/dev-publish.yml")
+        )
 
         self.assertIn("aliyun-ssh-host", action)
         self.assertIn("aliyun-max-bytes", action)

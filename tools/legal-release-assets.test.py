@@ -9,6 +9,8 @@ ROOT = Path(__file__).resolve().parent.parent
 WORKFLOWS = (
     ROOT / ".github" / "workflows" / "release.yml",
     ROOT / ".github" / "workflows" / "dev-build.yml",
+    # dev 渠道的发布阶段已拆到 dev-publish.yml（构建可被取消，发布单独跑）。
+    ROOT / ".github" / "workflows" / "dev-publish.yml",
 )
 DOCKERFILES = (
     ROOT / "Dockerfile.mcp-server",
@@ -42,9 +44,20 @@ class LegalReleaseAssetsTest(unittest.TestCase):
         self.assertEqual(frontend["license"], "Apache-2.0")
 
     def test_release_workflows_bundle_legal_documents(self) -> None:
+        # dev 渠道的「打包产物 → 附 LICENSE/NOTICE」横跨构建与发布两个 workflow：
+        # 构建阶段产出平台包（含 macOS/AppImage 内嵌法务文件），发布阶段把
+        # LICENSE/NOTICE 并进 release-assets。按 dev 渠道合并视图断言。
+        dev_channel = "\n".join(
+            (ROOT / path).read_text(encoding="utf-8")
+            for path in (".github/workflows/dev-build.yml", ".github/workflows/dev-publish.yml")
+        )
         for workflow in WORKFLOWS:
             with self.subTest(workflow=workflow.name):
-                source = workflow.read_text(encoding="utf-8")
+                source = (
+                    dev_channel
+                    if workflow.name in ("dev-build.yml", "dev-publish.yml")
+                    else workflow.read_text(encoding="utf-8")
+                )
 
                 self.assertIn('cp ../../LICENSE "$APP_NAME/Contents/Resources/LICENSE"', source)
                 self.assertIn('cp ../../NOTICE "$APP_NAME/Contents/Resources/NOTICE"', source)

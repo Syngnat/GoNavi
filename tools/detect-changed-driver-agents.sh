@@ -537,7 +537,7 @@ for file in "${!changed_file_set[@]}"; do
       has_revision_file_change=true
       only_workflow_changes=false
       ;;
-    .github/workflows/dev-build.yml|.github/workflows/release.yml)
+    .github/workflows/dev-build.yml|.github/workflows/dev-publish.yml|.github/workflows/release.yml)
       ;;
     *)
       only_workflow_changes=false
@@ -575,7 +575,7 @@ for file in "${!changed_file_set[@]}"; do
       all_drivers_csv
       exit 0
       ;;
-    .github/workflows/dev-build.yml|.github/workflows/release.yml)
+    .github/workflows/dev-build.yml|.github/workflows/dev-publish.yml|.github/workflows/release.yml)
       if [[ "$has_revision_file_change" == "true" ]]; then
         continue
       fi

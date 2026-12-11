@@ -17,6 +17,8 @@ from pathlib import Path
 SCRIPT = Path(__file__).with_name("prepare-vps-release-payload.py")
 PUBLISH_SCRIPT = SCRIPT.parents[1] / "tools/publish-edge-release.sh"
 DEV_WORKFLOW = SCRIPT.parents[1] / ".github/workflows/dev-build.yml"
+# dev 渠道的发布阶段已拆到 dev-publish.yml。
+DEV_PUBLISH_WORKFLOW = SCRIPT.parents[1] / ".github/workflows/dev-publish.yml"
 PUBLISH_RELEASE_WORKFLOW = SCRIPT.parents[1] / ".github/workflows/publish-release.yml"
 
 
@@ -696,7 +698,8 @@ publish_prepared_edges
                     self.assertNotIn("Published generation", result.stdout)
 
     def test_workflows_pass_explicit_driver_mode(self) -> None:
-        dev_source = DEV_WORKFLOW.read_text(encoding="utf-8")
+        dev_source = (DEV_WORKFLOW.read_text(encoding="utf-8")
+                      + "\n" + DEV_PUBLISH_WORKFLOW.read_text(encoding="utf-8"))
         stable_source = PUBLISH_RELEASE_WORKFLOW.read_text(encoding="utf-8")
 
         self.assertIn(

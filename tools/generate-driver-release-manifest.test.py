@@ -80,9 +80,15 @@ class GenerateDriverReleaseManifestTest(unittest.TestCase):
         )
         manifest_command = "python3 ../tools/generate-driver-release-manifest.py"
 
-        for workflow_name in ("dev-build.yml", "release.yml"):
+        # dev 渠道的发布阶段已拆到 dev-publish.yml：dev-build.yml 只剩构建 job，
+        # 不再包含 "  release:" 分节。这里直接按「发布 workflow 文件」逐个校验。
+        for workflow_name in ("dev-publish.yml", "release.yml"):
             workflow = (ROOT / ".github" / "workflows" / workflow_name).read_text(encoding="utf-8")
-            release_job = workflow.split("\n  release:\n", 1)[1]
+            if workflow_name == "dev-publish.yml":
+                # 整个文件就是一个发布 job，没有顶层 "  release:" 分节。
+                release_job = workflow
+            else:
+                release_job = workflow.split("\n  release:\n", 1)[1]
             self.assertIn(setup_go_step, release_job)
             self.assertLess(release_job.index(setup_go_step), release_job.index(manifest_command))
 

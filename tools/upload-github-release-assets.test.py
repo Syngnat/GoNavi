@@ -491,7 +491,11 @@ class UploadGitHubReleaseAssetsTests(unittest.TestCase):
         self.assertNotIn('gh release create "$RELEASE_TAG" "${DRIVER_RELEASE_ASSETS[@]}"', workflow)
 
     def test_dev_build_workflow_uses_throttled_uploader_and_safe_reset_order(self) -> None:
-        workflow = (ROOT / ".github" / "workflows" / "dev-build.yml").read_text(encoding="utf-8")
+        # dev 渠道的发布阶段已拆到 dev-publish.yml。
+        workflow = "\n".join(
+            (ROOT / path).read_text(encoding="utf-8")
+            for path in (".github/workflows/dev-build.yml", ".github/workflows/dev-publish.yml")
+        )
         self.assertIn("python3 tools/upload-github-release-assets.test.py", workflow)
         self.assertIn("python3 tools/upload-github-release-assets.py", workflow)
         self.assertIn("--prerelease", workflow)
