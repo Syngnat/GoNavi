@@ -1,3 +1,8 @@
+import {
+  MIN_MAIN_WINDOW_HEIGHT,
+  MIN_MAIN_WINDOW_WIDTH,
+} from './windowMinSize';
+
 export type WindowRestoreBounds = {
   width: number;
   height: number;
@@ -16,8 +21,11 @@ type VisibleViewport = {
 
 const MIN_VISIBLE_WIDTH = 160;
 const MIN_VISIBLE_HEIGHT = 120;
-const MIN_RESTORED_WIDTH = 400;
-const MIN_RESTORED_HEIGHT = 300;
+// 恢复尺寸的下限必须是外壳的真实下限（900x600），不能是 400x300：
+// Wails v3 的 SetSize 收到小于最小值的尺寸时会把窗口最小尺寸永久改小，
+// 之后窗口就能被缩到布局无法渲染的宽度。
+const MIN_RESTORED_WIDTH = MIN_MAIN_WINDOW_WIDTH;
+const MIN_RESTORED_HEIGHT = MIN_MAIN_WINDOW_HEIGHT;
 
 const resolveVisibleDimension = (
   rawDimension: number,

@@ -1,3 +1,5 @@
+import { MIN_MAIN_WINDOW_HEIGHT, MIN_MAIN_WINDOW_WIDTH } from './windowMinSize';
+
 export type StartupVisibleViewport = {
   availWidth: number;
   availHeight: number;
@@ -12,9 +14,9 @@ export type StartupWindowBounds = {
   y: number;
 };
 
-/** Align with main.go MinWidth / MinHeight so first paint never falls below shell minimums. */
-const MIN_STARTUP_WIDTH = 900;
-const MIN_STARTUP_HEIGHT = 600;
+/** Align with the Go window minimums (internal/desktop) so first paint never falls below shell minimums. */
+const MIN_STARTUP_WIDTH = MIN_MAIN_WINDOW_WIDTH;
+const MIN_STARTUP_HEIGHT = MIN_MAIN_WINDOW_HEIGHT;
 
 export type StartupWindowRestoreMode = 'normal' | 'maximised';
 export type PersistedMainWindowState = 'normal' | 'maximized' | 'fullscreen';

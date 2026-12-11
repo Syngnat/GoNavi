@@ -1,4 +1,5 @@
 import { sanitizeFavoriteSettings } from '../utils/favoriteSettings';
+import { MIN_MAIN_WINDOW_HEIGHT, MIN_MAIN_WINDOW_WIDTH } from '../utils/windowMinSize';
 import { SavedConnection, GlobalProxyConfig } from "../types";
 import {
   ShortcutOptions,
@@ -727,7 +728,7 @@ export const sanitizeWindowBounds = (
   const x = Number(raw.x);
   const y = Number(raw.y);
   const dpi = Number(raw.dpi);
-  if (![width, height, x, y].every(Number.isFinite) || width < 400 || height < 300) return null;
+  if (![width, height, x, y].every(Number.isFinite) || width < MIN_MAIN_WINDOW_WIDTH || height < MIN_MAIN_WINDOW_HEIGHT) return null;
   return {
     width: Math.trunc(width),
     height: Math.trunc(height),

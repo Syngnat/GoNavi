@@ -9,6 +9,7 @@ import {
 } from "../utils/sidebarTreeOrder";
 import { updatePinnedConnectionTypeKeys, sanitizeWindowState } from "./storeSettingsSanitizers";
 import { sanitizeSidebarWidth } from "../utils/sidebarLayout";
+import { MIN_MAIN_WINDOW_HEIGHT, MIN_MAIN_WINDOW_WIDTH } from "../utils/windowMinSize";
 import { sanitizeAIPanelWidth } from "../utils/aiPanelLayout";
 import type { AppState } from "./storeStateTypes";
 import type { StoreGet, StoreSet } from "./storeSliceTypes";
@@ -223,8 +224,8 @@ export const createTableMemorySlice = (set: StoreSet, _get: StoreGet): TableMemo
   setWindowBounds: (bounds) => {
     const dpi = bounds.dpi;
     const nextBounds = {
-      width: Math.max(400, Math.trunc(bounds.width)),
-      height: Math.max(300, Math.trunc(bounds.height)),
+      width: Math.max(MIN_MAIN_WINDOW_WIDTH, Math.trunc(bounds.width)),
+      height: Math.max(MIN_MAIN_WINDOW_HEIGHT, Math.trunc(bounds.height)),
       x: Math.trunc(bounds.x),
       y: Math.trunc(bounds.y),
       ...(typeof dpi === "number" && Number.isFinite(dpi) && dpi > 0

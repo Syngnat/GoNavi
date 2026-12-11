@@ -12,6 +12,7 @@ import {
   WindowIsMinimised,
 } from '../../../wailsjs/runtime';
 import { isWindowsPlatform } from '../../utils/appearance';
+import { MIN_MAIN_WINDOW_HEIGHT, MIN_MAIN_WINDOW_WIDTH } from '../../utils/windowMinSize';
 import {
   loadMainWindowDisplayLayout,
   resolveMaximisedWindowRestoreBounds,
@@ -94,7 +95,7 @@ export const useAppWindowEffects = ({ emitWindowDiagnostic, captureMainWindowSta
               const h = Math.trunc(Number(size.h || 0));
               const x = Math.trunc(Number(pos.x || 0));
               const y = Math.trunc(Number(pos.y || 0));
-               if (w < 400 || h < 300) return;
+               if (w < MIN_MAIN_WINDOW_WIDTH || h < MIN_MAIN_WINDOW_HEIGHT) return;
 
                // macOS 的 WindowGetPosition 是当前屏局部坐标，必须换算成全局坐标
                // 才能记住窗口在哪块显示器上；换算失败时按原值保存，行为不回退。
