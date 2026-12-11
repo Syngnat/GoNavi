@@ -135,6 +135,20 @@ export const normalizeRows = (data: unknown): Record<string, any>[] => {
   return [];
 };
 
+// 搜索匹配消息目的地、列表携带的 payload 前缀，以及已加载的完整 payload。
+// Kafka 列表只带 value_preview（后端截断的 2 KiB），所以不能只检查 payload 字段。
+export const messageMatchesSearch = (
+  message: { destination: string; row: Record<string, any> },
+  rawQuery: string,
+): boolean => {
+  const query = rawQuery.trim().toLowerCase();
+  if (!query) return true;
+  if (message.destination.toLowerCase().includes(query)) return true;
+  const preview = message.row?.value_preview;
+  if (preview !== undefined && String(preview).toLowerCase().includes(query)) return true;
+  return prettyPayload(rowPayload(message.row)).toLowerCase().includes(query);
+};
+
 export const rowDestination = (row: Record<string, any>, fallback: string): string => String(
   row.topic || row.queue || row.routing_key || fallback || '',
 ).trim();

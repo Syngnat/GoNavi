@@ -71,7 +71,7 @@ const collectText = (node: any): string => {
   return collectText(node.children);
 };
 
-const LIST_SQL = 'SELECT timestamp, partition, offset, key, value_size FROM "big" LATEST LIMIT 100;';
+const LIST_SQL = 'SELECT timestamp, partition, offset, key, value_size, value_preview FROM "big" LATEST LIMIT 100;';
 const detailOffset = (sql: string): number | null => {
   const match = /offset = (\d+) /.exec(sql);
   return match ? Number(match[1]) : null;

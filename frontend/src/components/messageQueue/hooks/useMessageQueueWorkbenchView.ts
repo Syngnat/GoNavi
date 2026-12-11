@@ -2,8 +2,7 @@ import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { message } from 'antd';
 import {
   type WorkbenchSubscription,
-  prettyPayload,
-  rowPayload,
+  messageMatchesSearch,
   type WorkbenchMessage,
   MESSAGE_ROW_HEIGHT,
   MESSAGE_ROW_OVERSCAN,
@@ -97,12 +96,9 @@ export const useMessageQueueWorkbenchView = ({
     })
   ), [directionFilter, messages, selectedSubscriptionId]);
   const filteredMessages = useMemo(() => {
-    const query = searchText.trim().toLowerCase();
+    const query = searchText.trim();
     if (!query) return scopedMessages;
-    return scopedMessages.filter((item) => (
-      item.destination.toLowerCase().includes(query)
-      || prettyPayload(rowPayload(item.row)).toLowerCase().includes(query)
-    ));
+    return scopedMessages.filter((item) => messageMatchesSearch(item, query));
   }, [scopedMessages, searchText]);
   const [selectedMessageId, setSelectedMessageId] = useState<string | null>(null);
   const followLatestRef = useRef(true);

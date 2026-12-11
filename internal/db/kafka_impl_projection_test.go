@@ -59,6 +59,29 @@ func TestKafkaMessageRowsProjectedDropsPayload(t *testing.T) {
 	}
 }
 
+// 列表只带截断后的 value_preview：前端按消息内容搜索不再依赖完整 payload。
+func TestKafkaMessageRowsProjectedIncludesValuePreview(t *testing.T) {
+	records := []kafkaMessageRecord{{
+		Message: kafka.Message{Topic: "orders", Partition: 1, Offset: 9, Value: []byte(`{"batteryVol":"3.58"}`)},
+		Value:   map[string]interface{}{"batteryVol": "3.58", "padding": strings.Repeat("x", kafkaValuePreviewMaxRunes+64)},
+	}}
+	rows := kafkaMessageRowsProjected(records, []string{"offset", kafkaValuePreviewColumn})
+	if len(rows) != 1 {
+		t.Fatalf("rows = %d", len(rows))
+	}
+	row := rows[0]
+	if _, ok := row["value"]; ok {
+		t.Fatal("投影模式不应返回完整 value")
+	}
+	preview, ok := row[kafkaValuePreviewColumn].(string)
+	if !ok || !strings.Contains(preview, "batteryVol") {
+		t.Fatalf("preview = %#v", row[kafkaValuePreviewColumn])
+	}
+	if len([]rune(preview)) > kafkaValuePreviewMaxRunes {
+		t.Fatalf("preview length = %d, want <= %d", len([]rune(preview)), kafkaValuePreviewMaxRunes)
+	}
+}
+
 // 大 payload 不再展开成 value.xxx 列：展开会让同一份内容在行里出现两次。
 func TestKafkaMessageRowsSkipsFlatteningOversizedPayload(t *testing.T) {
 	big := strings.Repeat("x", kafkaFlattenMaxPayloadBytes+1)

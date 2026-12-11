@@ -3,6 +3,7 @@
 package db
 
 import (
+	"encoding/json"
 	"strings"
 	"time"
 )
@@ -10,6 +11,13 @@ import (
 // kafkaFlattenMaxPayloadBytes 限制 SELECT * 时「把 JSON payload 展开成 value.xxx 列」的消息体积。
 // 展开会让同一份内容在行里出现两次（value 与 value.data）。显式请求的 value.xxx 列不受此限制。
 const kafkaFlattenMaxPayloadBytes = 64 << 10
+
+const (
+	// kafkaValuePreviewColumn 是列表用于搜索的 payload 前缀列：只回传前 2 KiB，
+	// 既不把十几 MB 的消息塞进列表帧，也能让前端按消息内容过滤。
+	kafkaValuePreviewColumn   = "value_preview"
+	kafkaValuePreviewMaxRunes = 2048
+)
 
 func kafkaMessageRows(records []kafkaMessageRecord) []map[string]interface{} {
 	return kafkaMessageRowsProjected(records, nil)
@@ -23,6 +31,9 @@ func kafkaMessageRowsProjected(records []kafkaMessageRecord, columns []string) [
 	rows := make([]map[string]interface{}, 0, len(records))
 	for _, record := range records {
 		row := kafkaMessageBaseRow(record)
+		if kafkaColumnSelected(columns, kafkaValuePreviewColumn) {
+			row[kafkaValuePreviewColumn] = kafkaValuePreview(record.Value, kafkaValuePreviewMaxRunes)
+		}
 		if len(columns) == 0 {
 			row["value"] = record.Value
 			kafkaFlattenDefault(record, row)
@@ -78,9 +89,32 @@ func kafkaFlattenRequested(record kafkaMessageRecord, columns []string, row map[
 	}
 }
 
-// kafkaProjectionNeedsValue 判断投影是否需要 payload：全列、value 或 value.xxx。
+// kafkaProjectionNeedsValue 判断投影是否需要 payload：全列、value、value.xxx 或搜索预览。
 func kafkaProjectionNeedsValue(columns []string) bool {
-	return len(columns) == 0 || kafkaColumnSelected(columns, "value") || kafkaColumnsHavePrefix(columns, "value.")
+	return len(columns) == 0 ||
+		kafkaColumnSelected(columns, "value") ||
+		kafkaColumnSelected(columns, kafkaValuePreviewColumn) ||
+		kafkaColumnsHavePrefix(columns, "value.")
+}
+
+// kafkaValuePreview 把解码后的 payload 转成用于搜索的文本前缀；非字符串值用 JSON 表示。
+func kafkaValuePreview(value interface{}, limit int) string {
+	if value == nil {
+		return ""
+	}
+	text, ok := value.(string)
+	if !ok {
+		encoded, err := json.Marshal(value)
+		if err != nil {
+			return ""
+		}
+		text = string(encoded)
+	}
+	runes := []rune(text)
+	if len(runes) > limit {
+		return string(runes[:limit])
+	}
+	return text
 }
 
 func kafkaColumnSelected(columns []string, name string) bool {

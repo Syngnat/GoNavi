@@ -66,7 +66,8 @@ export type MessageConsumeTranslate = (key: string, params?: I18nParams) => stri
 
 // 列表预览只请求元数据列：payload 可能有十几 MB，放进列表帧会让驱动代理的单帧超限，
 // 整条预览流会因此中断。完整内容由详情查询按 partition + offset 拉取。
-export const KAFKA_MESSAGE_METADATA_COLUMNS = 'timestamp, partition, offset, key, value_size';
+// value_preview 是后端截断的 2 KiB 前缀，只用于列表搜索。
+export const KAFKA_MESSAGE_METADATA_COLUMNS = 'timestamp, partition, offset, key, value_size, value_preview';
 
 const DEFAULT_LIMIT = 100;
 const MAX_LIMIT = 1000;

@@ -260,7 +260,7 @@ describe('buildMessageConsumeCommand', () => {
       { destination: 'orders.events', consumerGroup: 'analytics', limit: 50 },
       t,
     )).toEqual({
-      commandText: 'SELECT timestamp, partition, offset, key, value_size FROM "orders.events" LATEST LIMIT 50;',
+      commandText: 'SELECT timestamp, partition, offset, key, value_size, value_preview FROM "orders.events" LATEST LIMIT 50;',
       destinationLabel: 'orders.events',
       mode: 'pull-preview',
     });
@@ -268,7 +268,7 @@ describe('buildMessageConsumeCommand', () => {
       { type: 'kafka', connectionParams: 'startOffset=earliest' },
       { destination: 'orders.events', limit: 50 },
       t,
-    ).commandText).toBe('SELECT timestamp, partition, offset, key, value_size FROM "orders.events" EARLIEST LIMIT 50;');
+    ).commandText).toBe('SELECT timestamp, partition, offset, key, value_size, value_preview FROM "orders.events" EARLIEST LIMIT 50;');
   });
 
   it('builds RocketMQ as a bounded consume preview', () => {
