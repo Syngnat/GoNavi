@@ -32,8 +32,14 @@ def read_dev_channel_workflows() -> str:
     return read_workflow("dev-build.yml") + "\n" + read_workflow(DEV_PUBLISH_WORKFLOW)
 
 
+# dev 渠道里已经搬到发布 workflow 的步骤，断言时按 dev-publish.yml 取源码。
+WORKFLOW_STEPS_DEV_KEY = DEV_PUBLISH_WORKFLOW
+
+
 def workflow_source(name: str) -> str:
-    if name == "dev-build.yml":
+    # 构建侧步骤仍在 dev-build.yml，发布侧步骤在 dev-publish.yml；
+    # 两者都可能是「dev 渠道」断言的来源，统一返回合并视图最稳妥。
+    if name in ("dev-build.yml", DEV_PUBLISH_WORKFLOW):
         return read_dev_channel_workflows()
     return read_workflow(name)
 
@@ -282,10 +288,12 @@ class CLIReleaseAssetsTest(unittest.TestCase):
                 {"RELEASE_TAG": "v1.2.3"},
             ),
             (
-                "dev-build.yml",
+                WORKFLOW_STEPS_DEV_KEY,
                 "Generate dev CLI checksums",
                 "dev-a1b2c3d",
-                {"GITHUB_SHA": "a1b2c3d4567890"},
+                # dev 渠道的发布阶段在 dev-publish.yml，版本号取自发布 workflow
+                # 通过 env 注入的 SOURCE_SHA（workflow_run.head_sha），不再读 GITHUB_SHA。
+                {"SOURCE_SHA": "a1b2c3d4567890"},
             ),
         )
         for workflow_name, checksum_step, version, extra_env in cases:

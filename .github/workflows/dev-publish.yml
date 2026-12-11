@@ -132,10 +132,11 @@ jobs:
 
       - name: Validate dev CLI artifact staging
         shell: bash
+        env:
+          SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
-          source_sha="${{ steps.source.outputs.sha }}"
-          version="dev-${source_sha:0:7}"
+          version="dev-${SOURCE_SHA:0:7}"
           expected=(
             "gonavi-cli_${version}_darwin_amd64.tar.gz"
             "gonavi-cli_${version}_darwin_arm64.tar.gz"
@@ -240,10 +241,11 @@ jobs:
 
       - name: Generate dev CLI checksums
         shell: bash
+        env:
+          SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
-          source_sha="${{ steps.source.outputs.sha }}"
-          version="dev-${source_sha:0:7}"
+          version="dev-${SOURCE_SHA:0:7}"
           expected=(
             "gonavi-cli_${version}_darwin_amd64.tar.gz"
             "gonavi-cli_${version}_darwin_arm64.tar.gz"
@@ -280,10 +282,11 @@ jobs:
 
       - name: Verify dev CLI release assets
         shell: bash
+        env:
+          SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
-          source_sha="${{ steps.source.outputs.sha }}"
-          version="dev-${source_sha:0:7}"
+          version="dev-${SOURCE_SHA:0:7}"
           cli_checksum_name="gonavi-cli_${version}_checksums.txt"
           expected=(
             "gonavi-cli_${version}_darwin_amd64.tar.gz"
@@ -412,8 +415,9 @@ jobs:
 
       - name: Generate Dev Version
         id: version
+        env:
+          SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
-          SOURCE_SHA="${{ steps.source.outputs.sha }}"
           SHORT_SHA="${SOURCE_SHA:0:7}"
           DEV_VERSION="dev-${SHORT_SHA}"
           echo "version=${DEV_VERSION}" >> "$GITHUB_OUTPUT"
