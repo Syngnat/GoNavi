@@ -448,6 +448,10 @@ func shouldRefreshCachedConnection(err error) bool {
 		"unexpected eof",
 		"read: eof",
 		"i/o: eof",
+		// gokb 等驱动的 simple query 协议解析错乱时会报这两类错：连接上还有
+		// 未读完的回包，继续复用该连接会把残留包当成新错误，必须重建连接。
+		"unexpected message",
+		"unknown response",
 	}
 	for _, pattern := range patterns {
 		if strings.Contains(normalized, pattern) {

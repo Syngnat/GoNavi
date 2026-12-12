@@ -2,6 +2,7 @@ import {
   dispatchSidebarTableMutationRefresh,
   dispatchTableTabsDropped,
 } from '../../../utils/sidebarDatabaseRefresh';
+import { dispatchTableTabsCleared } from '../../../utils/sidebarDatabaseRefresh';
 import { resolveSqlDialect } from '../../../utils/sqlDialect';
 import React, { useCallback, useMemo } from 'react';
 import { message, Input } from 'antd';
@@ -182,6 +183,12 @@ export const useTableOverviewTableActions = ({
                   if (res.success) {
                       dispatchSidebarTableMutationRefresh({ connectionId: connection!.id, dbName: tab.dbName, schemaName },
                         [tableName], resolveSqlDialect(config.type, config.driver, config), 'clear');
+                      dispatchTableTabsCleared({
+                        connectionId: connection!.id,
+                        dbName: tab.dbName,
+                        schemaName,
+                        tableNames: [tableName],
+                      });
                       await loadData();
                       message.success(t('table_overview.message.table_data_action_success', { action: actionLabel }));
                   } else {

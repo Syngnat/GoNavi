@@ -1,6 +1,7 @@
 import {
     dispatchSidebarDatabaseListRefresh,
     dispatchSidebarDatabaseRefresh,
+    dispatchTableTabsCleared,
     dispatchTableTabsDropped,
     type SidebarDatabaseRefreshRequest,
 } from '../../utils/sidebarDatabaseRefresh';
@@ -204,6 +205,14 @@ export const dispatchSidebarSqlDataRefresh = (
                 dbName,
                 schemaName: resolvedSchemaName,
                 tableNames: droppedTables,
+            });
+        }
+        if (clearedTables.length) {
+            dispatchTableTabsCleared({
+                connectionId: request.connectionId,
+                dbName,
+                schemaName: resolvedSchemaName,
+                tableNames: clearedTables,
             });
         }
     }

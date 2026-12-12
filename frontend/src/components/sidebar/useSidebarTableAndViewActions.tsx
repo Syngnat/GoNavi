@@ -8,6 +8,7 @@ import { t } from '../../i18n';
 import { message } from 'antd';
 import { buildRpcConnectionConfig } from '../../utils/connectionRpcConfig';
 import { resolveNodeSchemaName } from './sidebarObjectActionHelpers';
+import { dispatchTableTabsCleared } from '../../utils/sidebarDatabaseRefresh';
 import {
   getMetadataDialect,
   splitQualifiedName,
@@ -88,6 +89,12 @@ export const useSidebarTableAndViewActions = ({
           affectedRows: res.data?.count || 0,
         });
         void loadTables(getDatabaseNodeRef(conn, conn.dbName), { ensureFresh: true, clearedTables: [sidebarMutationTableTarget(conn, tableName)], schemaName: resolveNodeSchemaName(node) });
+        dispatchTableTabsCleared({
+          connectionId: conn.id,
+          dbName: conn.dbName,
+          schemaName: resolveNodeSchemaName(node),
+          tableNames: [tableName],
+        });
         message.success(t('sidebar.message.table_data_action_success', { action: progressLabel }));
         return;
       }

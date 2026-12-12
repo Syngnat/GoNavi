@@ -22,6 +22,9 @@ func TestShouldRefreshCachedConnectionCoversDriverAgentRuntimeFailures(t *testin
 		{"代理路径为空不重连", errors.New("人大金仓 驱动代理路径为空"), false},
 		{"架构不兼容不重连", errors.New("启动 人大金仓 驱动代理失败：bad cpu type（检测到驱动代理与当前系统架构不兼容，请在驱动管理中重新安装启用）"), false},
 		{"纯 SQL 业务错误不重连", errors.New(`kb: relation "lab_customers" does not exist`), false},
+		{"gokb 协议错乱-未知响应需要重建", errors.New(`kb: unknown response for simple query: "N"`), true},
+		{"gokb 协议错乱-意外消息需要重建", errors.New(`kb: unexpected message after execute: "C"`), true},
+		{"普通业务文本含 message 不误判", errors.New(`column "message" is required`), false},
 		{"nil 不刷新", nil, false},
 	}
 	for _, testCase := range cases {

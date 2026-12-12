@@ -4,6 +4,7 @@ import { isMysqlFamilyDialect, isOracleLikeDialect, quoteSqlIdentifierPart, reso
 export const SIDEBAR_DATABASE_REFRESH_EVENT = 'gonavi:sidebar-database-refresh';
 export const SIDEBAR_DATABASE_LIST_REFRESH_EVENT = 'gonavi:sidebar-database-list-refresh';
 export const TABLE_TABS_DROPPED_EVENT = 'gonavi:table-tabs-dropped';
+export const TABLE_TABS_CLEARED_EVENT = 'gonavi:table-tabs-cleared';
 
 export type SidebarDatabaseRefreshRequest = {
   connectionId: string;
@@ -32,6 +33,8 @@ export type TableTabsDroppedRequest = {
   schemaName?: string;
   tableNames: string[];
 };
+
+export type TableTabsClearedRequest = TableTabsDroppedRequest;
 
 export const normalizeSidebarDatabaseRefreshRequest = (
   value: Partial<SidebarDatabaseRefreshRequest> | null | undefined,
@@ -92,6 +95,20 @@ export const dispatchTableTabsDropped = (
   if (!detail || typeof window === 'undefined') return false;
   window.dispatchEvent(new CustomEvent<TableTabsDroppedRequest>(
     TABLE_TABS_DROPPED_EVENT,
+    { detail },
+  ));
+  return true;
+};
+
+// 清空/截断成功后广播：已打开的表数据页签监听该事件并自动重新查询，
+// 否则清理完表后表格里仍是旧数据，用户只能手动刷新。
+export const dispatchTableTabsCleared = (
+  request: Partial<TableTabsClearedRequest>,
+): boolean => {
+  const detail = normalizeTableTabsDroppedRequest(request);
+  if (!detail || typeof window === 'undefined') return false;
+  window.dispatchEvent(new CustomEvent<TableTabsClearedRequest>(
+    TABLE_TABS_CLEARED_EVENT,
     { detail },
   ));
   return true;
