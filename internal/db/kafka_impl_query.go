@@ -38,6 +38,11 @@ func (k *KafkaDB) queryMessages(ctx context.Context, parsed kafkaParsedSQL) ([]m
 		return nil, nil, nil, fmt.Errorf("Kafka topic 不能为空")
 	}
 	if parsed.Count {
+		// COUNT(*) 只按 high-water mark - 最早 offset 估算，无法套用时间窗口。
+		// 带时间筛选时直接报错，避免返回一个与列表范围不一致的全量数字。
+		if parsed.TimeFrom > 0 || parsed.TimeTo > 0 {
+			return nil, nil, nil, fmt.Errorf("Kafka COUNT(*) 不支持时间筛选：请去掉 timestamp 条件，或按列表结果统计")
+		}
 		rows, columns, err := k.countMessages(ctx, topic, parsed.Partition)
 		return rows, columns, nil, err
 	}
@@ -56,20 +61,24 @@ func (k *KafkaDB) queryMessages(ctx context.Context, parsed kafkaParsedSQL) ([]m
 		return rows, collectColumns(rows), nil, nil
 	}
 	request := kafkaFetchRequest{
-		Topic:        topic,
-		Limit:        parsed.Limit,
-		Offset:       parsed.Offset,
-		Latest:       parsed.Latest,
-		TimeFrom:     parsed.TimeFrom,
-		TimeTo:       parsed.TimeTo,
-		IncludeValue: kafkaProjectionNeedsValue(parsed.Columns),
+		Topic:             topic,
+		Limit:             parsed.Limit,
+		Offset:            parsed.Offset,
+		Latest:            parsed.Latest,
+		TimeFrom:          parsed.TimeFrom,
+		TimeFromExclusive: parsed.TimeFromExclusive,
+		TimeTo:            parsed.TimeTo,
+		TimeToExclusive:   parsed.TimeToExclusive,
+		IncludeValue:      kafkaProjectionNeedsValue(parsed.Columns),
+		FullValue:         kafkaProjectionNeedsDecodedValue(parsed.Columns),
+		DecodeValue:       kafkaProjectionNeedsDecodedValue(parsed.Columns),
 	}
 	if parsed.Action == "consume" {
 		request.GroupID = firstNonEmpty(strings.TrimSpace(parsed.GroupID), k.defaultGroup)
 	} else {
 		request.Partition = parsed.Partition
 	}
-	request.ByteBudget = k.fetchByteBudget(request.IncludeValue)
+	request.ByteBudget = k.fetchByteBudget(request.FullValue)
 	result, err := k.runtime.FetchMessages(ctx, request)
 	if err != nil {
 		return nil, nil, nil, err
@@ -82,12 +91,15 @@ func (k *KafkaDB) queryMessages(ctx context.Context, parsed kafkaParsedSQL) ([]m
 	return rows, collectColumns(rows), messages, nil
 }
 
-func (k *KafkaDB) fetchByteBudget(includeValue bool) int64 {
+// fetchByteBudget 按「结果里是否需要完整 payload」选预算：
+// 只取预览列（value_preview）时仍走预览预算（默认 64 MiB，可由 previewMaxMB 调整），
+// 只有真正把 value/value.xxx 放进结果时才压到代理单帧能承受的 16 MiB。
+func (k *KafkaDB) fetchByteBudget(fullValue bool) int64 {
 	budget := k.previewBudget
 	if budget <= 0 {
 		budget = kafkaDefaultPreviewByteBudget
 	}
-	if includeValue && budget > kafkaPayloadByteBudget {
+	if fullValue && budget > kafkaPayloadByteBudget {
 		return kafkaPayloadByteBudget
 	}
 	return budget

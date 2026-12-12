@@ -3,6 +3,7 @@
 package db
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -95,5 +96,44 @@ func TestKafkaOffsetAtOrAfter(t *testing.T) {
 				t.Fatalf("kafkaOffsetAtOrAfter() = %d, want %d", got, test.wantValue)
 			}
 		})
+	}
+}
+
+// 严格比较（> / <）必须与闭区间（>= / <=）区分：边界语义不同。
+func TestParseKafkaSQLTimeRangeStrictOperators(t *testing.T) {
+	strict, ok := parseKafkaSQL(`SELECT * FROM "orders" WHERE timestamp > '2026-12-11 10:00:00' AND timestamp < '2026-12-11 11:00:00'`, false)
+	if !ok {
+		t.Fatal("expected the query to parse")
+	}
+	if !strict.TimeFromExclusive || !strict.TimeToExclusive {
+		t.Fatalf("strict operators were not recorded: %#v", strict)
+	}
+	if strict.TimeFrom == 0 || strict.TimeTo == 0 {
+		t.Fatalf("strict bounds were dropped: %#v", strict)
+	}
+
+	inclusive, ok := parseKafkaSQL(`SELECT * FROM "orders" WHERE timestamp >= '2026-12-11 10:00:00' AND timestamp <= '2026-12-11 11:00:00'`, false)
+	if !ok {
+		t.Fatal("expected the query to parse")
+	}
+	if inclusive.TimeFromExclusive || inclusive.TimeToExclusive {
+		t.Fatalf("inclusive operators were misread as strict: %#v", inclusive)
+	}
+}
+
+// COUNT(*) 无法套用时间窗口：必须报错而不是返回全量数字。
+func TestKafkaCountRejectsTimeFilter(t *testing.T) {
+	runtime := &fakeKafkaRuntime{}
+	client := &KafkaDB{runtime: runtime}
+	_, _, err := client.Query(`SELECT COUNT(*) FROM "orders" WHERE timestamp >= '2026-12-11 10:00:00'`)
+	if err == nil {
+		t.Fatal("expected COUNT(*) with a time filter to fail")
+	}
+	if !strings.Contains(err.Error(), "COUNT(*)") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	// 不带时间筛选时 COUNT(*) 仍然可用。
+	if _, _, err := client.Query(`SELECT COUNT(*) FROM "orders"`); err != nil {
+		t.Fatalf("plain COUNT(*) should still work: %v", err)
 	}
 }

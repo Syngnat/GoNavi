@@ -153,3 +153,52 @@ func TestApplyKafkaTimeUpperBoundNeverInvertsWindow(t *testing.T) {
 		t.Fatalf("an empty window must stay empty, got %#v", got)
 	}
 }
+
+// 下界要逐条兜底：ListOffsets 只保证起点近似，分区内时间戳可能乱序，
+// 早于下界的记录必须被丢弃（而不是停止，否则会漏掉后面的窗口内消息）。
+func TestReadKafkaPartitionSkipsRecordsBeforeLowerBound(t *testing.T) {
+	base := time.Date(2026, 12, 11, 10, 0, 0, 0, time.UTC)
+	records := []kafka.Record{
+		{Offset: 0, Time: base.Add(-2 * time.Minute)},
+		{Offset: 1, Time: base.Add(1 * time.Minute)},
+		{Offset: 2, Time: base.Add(-1 * time.Minute)},
+		{Offset: 3, Time: base.Add(2 * time.Minute)},
+	}
+	window := kafkaPartitionWindow{
+		Topic: "orders", Partition: 0, Start: 0, End: 4, Target: 10,
+		TimeFrom: base.UnixMilli(),
+	}
+	got, _, err := readKafkaPartition(context.Background(), &fakeKafkaFetcher{records: records}, window)
+	if err != nil {
+		t.Fatalf("readKafkaPartition: %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("expected 2 in-window records, got %d", len(got))
+	}
+	for _, record := range got {
+		if record.Message.Offset != 1 && record.Message.Offset != 3 {
+			t.Fatalf("unexpected record offset %d", record.Message.Offset)
+		}
+	}
+}
+
+// 严格上界 < 要排除与上界同毫秒的记录。
+func TestReadKafkaPartitionExclusiveUpperBound(t *testing.T) {
+	base := time.Date(2026, 12, 11, 10, 0, 0, 0, time.UTC)
+	records := []kafka.Record{
+		{Offset: 0, Time: base},
+		{Offset: 1, Time: base.Add(time.Minute)},
+		{Offset: 2, Time: base.Add(2 * time.Minute)},
+	}
+	window := kafkaPartitionWindow{
+		Topic: "orders", Partition: 0, Start: 0, End: 3, Target: 10,
+		TimeTo: base.Add(time.Minute).UnixMilli(), TimeToExclusive: true,
+	}
+	got, _, err := readKafkaPartition(context.Background(), &fakeKafkaFetcher{records: records}, window)
+	if err != nil {
+		t.Fatalf("readKafkaPartition: %v", err)
+	}
+	if len(got) != 1 || got[0].Message.Offset != 0 {
+		t.Fatalf("expected only offset 0 below the strict upper bound, got %#v", got)
+	}
+}

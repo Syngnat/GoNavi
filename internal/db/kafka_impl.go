@@ -80,6 +80,12 @@ type kafkaFetchRequest struct {
 	Partition *int
 	// IncludeValue 为 false 时只保留 value 的字节数，不拷贝也不解码 payload。
 	IncludeValue bool
+	// FullValue 表示结果里需要完整 payload（value 列或 value.xxx 投影）。
+	// 仅用于预览列（value_preview）时只需要读字节，不按 payload 预算压缩。
+	FullValue bool
+	// DecodeValue 表示需要把 payload 解成结构化值；仅预览时保持原始字节，
+	// 避免为 2 KiB 前缀把每条大消息都解码成 map。
+	DecodeValue bool
 	// ByteBudget 限制本次读取累计的消息体积（key + value）；<= 0 表示不限。
 	ByteBudget int64
 	// TimeFrom/TimeTo 是按消息时间筛选的窗口（毫秒，0 表示不限）。
@@ -87,6 +93,9 @@ type kafkaFetchRequest struct {
 	// 起始 offset，再从那个 offset 往后读。
 	TimeFrom int64
 	TimeTo   int64
+	// TimeFromExclusive/TimeToExclusive 对应严格比较（> / <）。
+	TimeFromExclusive bool
+	TimeToExclusive   bool
 }
 
 // kafkaFetchResult 是一次预览读取的结果。Truncated 表示因字节预算提前停止，
@@ -116,6 +125,9 @@ type kafkaMessageRecord struct {
 	// Value 是解码后的 payload；只在需要 value 列时才填充。
 	Value   interface{}
 	Headers map[string]interface{}
+	// Preview 是 value 的文本前缀（列表搜索用），由原始字节直接截取，
+	// 不依赖完整 JSON 解码。
+	Preview string
 	// ValueSize 是 payload 原始字节数。元数据读取不拷贝 payload，Message.Value 为空，
 	// 只能靠它报告 value_size。
 	ValueSize int

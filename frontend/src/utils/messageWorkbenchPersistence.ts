@@ -145,6 +145,13 @@ const sanitizeConsumeDraft = (value: unknown): MessageConsumeDraft | null => {
     true,
   );
   if (consumerGroup) draft.consumerGroup = consumerGroup;
+  // 时间窗与「同时取 value」必须一起持久化：恢复时命令由 draft 重建，
+  // 丢掉这两个字段会让订阅悄悄从「10:00–11:00」退化成无条件的 LATEST LIMIT N。
+  const timeFrom = Number(value.timeFrom);
+  if (Number.isFinite(timeFrom) && timeFrom > 0) draft.timeFrom = Math.trunc(timeFrom);
+  const timeTo = Number(value.timeTo);
+  if (Number.isFinite(timeTo) && timeTo > 0) draft.timeTo = Math.trunc(timeTo);
+  if (typeof value.includeValue === 'boolean') draft.includeValue = value.includeValue;
   return draft;
 };
 

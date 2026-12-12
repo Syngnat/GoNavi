@@ -100,3 +100,31 @@ func TestKafkaMessageRowsSkipsFlatteningOversizedPayload(t *testing.T) {
 		t.Fatal("全列模式仍应返回 value")
 	}
 }
+
+// 预览前缀优先用原始字节：只取预览列时不需要把 payload 解码成结构体。
+func TestKafkaMessageRowsProjectedUsesRawPreview(t *testing.T) {
+	raw := `{"batteryVol":"3.58","padding":"` + strings.Repeat("x", kafkaValuePreviewMaxRunes+64) + `"}`
+	records := []kafkaMessageRecord{{
+		Message: kafka.Message{Topic: "orders", Partition: 0, Offset: 3, Value: []byte(raw)},
+		Preview: kafkaRawValuePreview([]byte(raw), kafkaValuePreviewMaxRunes),
+	}}
+	rows := kafkaMessageRowsProjected(records, []string{"offset", kafkaValuePreviewColumn})
+	if len(rows) != 1 {
+		t.Fatalf("rows = %d", len(rows))
+	}
+	preview, ok := rows[0][kafkaValuePreviewColumn].(string)
+	if !ok || !strings.Contains(preview, "batteryVol") {
+		t.Fatalf("preview = %#v", rows[0][kafkaValuePreviewColumn])
+	}
+	if len([]rune(preview)) > kafkaValuePreviewMaxRunes {
+		t.Fatalf("preview length = %d, want <= %d", len([]rune(preview)), kafkaValuePreviewMaxRunes)
+	}
+}
+
+// 二进制 payload 不走 UTF-8 截断，回退到按字节展示，避免乱码。
+func TestKafkaRawValuePreviewFallsBackForBinary(t *testing.T) {
+	preview := kafkaRawValuePreview([]byte{0xff, 0xfe, 0x00, 0x01}, kafkaValuePreviewMaxRunes)
+	if preview == "" {
+		t.Fatal("binary payload should still produce a displayable preview")
+	}
+}

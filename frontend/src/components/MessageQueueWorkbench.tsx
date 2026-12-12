@@ -153,7 +153,12 @@ const MessageQueueWorkbench: React.FC<MessageQueueWorkbenchProps> = ({ tab }) =>
       duration: 0,
     });
     try {
+      // 进度按 25 条节流：几千条时逐条刷新会让 antd message 每轮都重渲染。
+      let lastProgressDone = -1;
       const fetched = await loadDetailsForExport(filteredMessages, (done, count) => {
+        if (done === lastProgressDone) return;
+        if (done !== 0 && done !== count && done % 25 !== 0) return;
+        lastProgressDone = done;
         message.loading({
           key,
           content: t('message_queue_workbench.action.export.collecting', { done, total: count }),

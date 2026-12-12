@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import {
+  buildKafkaTimeWhere,
   buildMessageConsumeCommand,
   createDefaultMessageConsumeDraft,
   resolveMessageConsumeProfile,
@@ -371,5 +372,34 @@ describe('buildMessageConsumeCommand', () => {
       { destination: 'orders', limit: 10 },
       t,
     )).toThrow('message_consume.error.unsupported_type');
+  });
+});
+
+describe('buildKafkaTimeWhere', () => {
+  it('writes epoch milliseconds so the window is timezone independent', () => {
+    expect(buildKafkaTimeWhere({
+      destination: 'orders.events',
+      limit: 100,
+      timeFrom: 1_765_300_000_000,
+      timeTo: 1_765_303_600_000,
+    })).toBe(' WHERE timestamp >= 1765300000000 AND timestamp <= 1765303600000');
+  });
+
+  it('keeps a single bound and ignores empty windows', () => {
+    expect(buildKafkaTimeWhere({ destination: 't', limit: 10, timeFrom: 1_765_300_000_000 }))
+      .toBe(' WHERE timestamp >= 1765300000000');
+    expect(buildKafkaTimeWhere({ destination: 't', limit: 10, timeTo: 1_765_303_600_000 }))
+      .toBe(' WHERE timestamp <= 1765303600000');
+    expect(buildKafkaTimeWhere({ destination: 't', limit: 10 })).toBe('');
+    expect(buildKafkaTimeWhere(undefined)).toBe('');
+  });
+
+  it('builds the Kafka command with the epoch window', () => {
+    const command = buildMessageConsumeCommand({ type: 'kafka' } as any, {
+      destination: 'orders.events',
+      limit: 20,
+      timeFrom: 1_765_300_000_000,
+    });
+    expect(command.commandText).toContain('timestamp >= 1765300000000');
   });
 });

@@ -30,6 +30,10 @@ type kafkaParsedSQL struct {
 	// 再在窗口内读取，否则只能从头扫。
 	TimeFrom int64
 	TimeTo   int64
+	// TimeFromExclusive/TimeToExclusive 记录用户写的是严格比较（> / <）：
+	// 闭区间用毫秒 seek 与逐条判定都按含边界处理，严格比较则反过来。
+	TimeFromExclusive bool
+	TimeToExclusive   bool
 	// Columns 是 SELECT 的列投影；为空表示全列。列表预览只取元数据列，
 	// payload 由详情查询按 partition+offset 单独拉取。
 	Columns []string
@@ -48,8 +52,9 @@ var (
 	kafkaSQLWhereOffsetRE    = regexp.MustCompile(`(?i)\bWHERE\b[^;]*?\boffset\s*=\s*(\d+)`)
 	// WHERE timestamp >= '2026-12-11 10:00:00' AND timestamp <= '...'：
 	// 值可以是带引号的时间文本，也可以是 epoch 秒/毫秒数字。
-	kafkaSQLWhereTimeFromRE = regexp.MustCompile(`(?i)\bWHERE\b[^;]*?\btimestamp\s*>=?\s*('[^']*'|\d+)`)
-	kafkaSQLWhereTimeToRE   = regexp.MustCompile(`(?i)\bWHERE\b[^;]*?\btimestamp\s*<=?\s*('[^']*'|\d+)`)
+	// 操作符一并捕获：严格比较（> / <）与闭区间（>= / <=）的边界语义不同。
+	kafkaSQLWhereTimeFromRE = regexp.MustCompile(`(?i)\bWHERE\b[^;]*?\btimestamp\s*(>=|>)\s*('[^']*'|\d+)`)
+	kafkaSQLWhereTimeToRE   = regexp.MustCompile(`(?i)\bWHERE\b[^;]*?\btimestamp\s*(<=|<)\s*('[^']*'|\d+)`)
 	// LATEST / EARLIEST 写在 topic 之后，覆盖连接上配置的起始位置（与 Pulsar 方言一致）。
 	kafkaSQLStartRE      = regexp.MustCompile(`(?i)\b(LATEST|EARLIEST)\b`)
 	kafkaShowTopicsRE    = regexp.MustCompile(`(?i)^\s*SHOW\s+TOPICS(?:\s+LIMIT\s+(\d+))?\s*$`)
@@ -127,14 +132,16 @@ func parseKafkaSQL(sqlText string, defaultLatest bool) (kafkaParsedSQL, bool) {
 			parsed.MsgOffset = &messageOffset
 		}
 	}
-	if fromMatch := kafkaSQLWhereTimeFromRE.FindStringSubmatch(tail); len(fromMatch) > 1 {
-		if fromMillis, ok := parseKafkaSQLTimestamp(fromMatch[1]); ok {
+	if fromMatch := kafkaSQLWhereTimeFromRE.FindStringSubmatch(tail); len(fromMatch) > 2 {
+		if fromMillis, ok := parseKafkaSQLTimestamp(fromMatch[2]); ok {
 			parsed.TimeFrom = fromMillis
+			parsed.TimeFromExclusive = fromMatch[1] == ">"
 		}
 	}
-	if toMatch := kafkaSQLWhereTimeToRE.FindStringSubmatch(tail); len(toMatch) > 1 {
-		if toMillis, ok := parseKafkaSQLTimestamp(toMatch[1]); ok {
+	if toMatch := kafkaSQLWhereTimeToRE.FindStringSubmatch(tail); len(toMatch) > 2 {
+		if toMillis, ok := parseKafkaSQLTimestamp(toMatch[2]); ok {
 			parsed.TimeTo = toMillis
+			parsed.TimeToExclusive = toMatch[1] == "<"
 		}
 	}
 	return parsed, true

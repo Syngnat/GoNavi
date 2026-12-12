@@ -63,9 +63,13 @@ type kafkaPartitionWindow struct {
 	Budget       int64
 	FetchBytes   int64
 	IncludeValue bool
-	// TimeTo 是消息时间上界（毫秒，0 表示不限）。broker 无法按时间过滤，读到
-	// 超出上界的消息就停，避免把整个时间窗口之后的消息都传回来。
-	TimeTo int64
+	// TimeFrom/TimeTo 是消息时间窗口（毫秒，0 表示不限）。broker 无法按时间
+	// 过滤：下界靠 ListOffsets 定位，分区内仍逐条丢弃早于下界的记录（时间戳
+	// 可能乱序）；上界读到越界记录就停。
+	TimeFrom          int64
+	TimeFromExclusive bool
+	TimeTo            int64
+	TimeToExclusive   bool
 }
 
 // kafkaLatestWindowStart 计算「最新 N 条」的起始 offset：不早于分区最早 offset。
@@ -101,7 +105,26 @@ func kafkaRecordAfterTimeLimit(window kafkaPartitionWindow, record *kafka.Record
 		// broker 没给时间戳时无法判定，不因此丢弃消息。
 		return false
 	}
+	if window.TimeToExclusive {
+		return record.Time.UnixMilli() >= window.TimeTo
+	}
 	return record.Time.UnixMilli() > window.TimeTo
+}
+
+// kafkaRecordBeforeTimeLimit 判断记录是否早于 WHERE timestamp >= 的下界。
+// ListOffsets 只保证「第一个不小于下界」的 offset，分区内时间戳可能不单调，
+// 之后的记录仍可能早于下界，这里逐条丢弃而不是停止。
+func kafkaRecordBeforeTimeLimit(window kafkaPartitionWindow, record *kafka.Record) bool {
+	if window.TimeFrom <= 0 || record == nil {
+		return false
+	}
+	if record.Time.IsZero() {
+		return false
+	}
+	if window.TimeFromExclusive {
+		return record.Time.UnixMilli() <= window.TimeFrom
+	}
+	return record.Time.UnixMilli() < window.TimeFrom
 }
 
 // readKafkaPartition 读取一个分区窗口。
@@ -186,6 +209,12 @@ func (r *kafkaPartitionRead) consume(batch kafkaPartitionBatch) (bool, error) {
 		}
 		if record.Offset >= r.window.End {
 			break
+		}
+		// 时间下界：早于窗口的记录直接丢弃（时间戳可能乱序，不能据此停止）。
+		if kafkaRecordBeforeTimeLimit(r.window, record) {
+			r.next = record.Offset + 1
+			progressed = true
+			continue
 		}
 		// 时间上界：越界的记录不入结果，并标记停止。分区内 offset 单调递增，
 		// 时间也基本单调，第一条越界记录之后基本不必再读。
@@ -311,12 +340,18 @@ func kafkaRecordToMessage(topic string, partition int, highWatermark int64, reco
 		Headers:       headers,
 		Time:          kafkaRecordTime(record.Time),
 	}
-	return kafkaMessageRecord{
+	converted := kafkaMessageRecord{
 		Message:   message,
 		Key:       kafkaDecodePayload(key),
 		Headers:   kafkaHeadersToMap(headers),
 		ValueSize: valueSize,
-	}, nil
+	}
+	// 预览前缀直接从原始字节截取：列表搜索只要前 2 KiB，没必要为它把整条
+	// 大消息解成 map（解码的内存与 CPU 都是字节数的数倍）。
+	if includeValue {
+		converted.Preview = kafkaRawValuePreview(value, kafkaValuePreviewMaxRunes)
+	}
+	return converted, nil
 }
 
 // kafkaRecordTime 与旧的 Conn 读取保持一致：UTC，非正时间戳视为未设置。

@@ -46,17 +46,26 @@ func (r *kafkaGoRuntime) fetchMessagesDirect(ctx context.Context, request kafkaF
 	if request.TimeFrom > 0 {
 		// WHERE timestamp >= X：先按时间把每个分区的起始 offset 找出来，
 		// 否则只能从 earliest 开始扫，时间窗口靠后的消息根本读不到。
-		seeked, seekErr := r.listOffsets(ctx, request.Topic, partitions, request.TimeFrom)
+		// 严格比较 > 时 seek 到 X+1 毫秒（Kafka 时间戳精度就是毫秒）。
+		seekTime := request.TimeFrom
+		if request.TimeFromExclusive {
+			seekTime++
+		}
+		seeked, seekErr := r.listOffsets(ctx, request.Topic, partitions, seekTime)
 		if seekErr != nil {
 			return kafkaFetchResult{}, seekErr
 		}
 		applyKafkaTimeLowerBound(ranges, partitions, seeked)
 	}
 	if request.TimeTo > 0 {
-		// 上界同样交给 broker：ListOffsets(TimeTo+1) 返回第一条「时间已越过窗口」
-		// 的 offset，把它当分区终点，就不用把窗口之后的整段消息传回来再丢弃。
+		// 上界同样交给 broker：ListOffsets(第一条越过窗口的时间) 返回的 offset
+		// 当分区终点，就不用把窗口之后的整段消息传回来再丢弃。
 		// 读到越界记录仍会提前停（见 kafkaRecordAfterTimeLimit），这里是省流量的优化。
-		seeked, seekErr := r.listOffsets(ctx, request.Topic, partitions, request.TimeTo+1)
+		seekTime := request.TimeTo + 1
+		if request.TimeToExclusive {
+			seekTime = request.TimeTo
+		}
+		seeked, seekErr := r.listOffsets(ctx, request.Topic, partitions, seekTime)
 		if seekErr != nil {
 			return kafkaFetchResult{}, seekErr
 		}
@@ -77,15 +86,18 @@ func (r *kafkaGoRuntime) fetchMessagesDirect(ctx context.Context, request kafkaF
 			}
 		}
 		records, truncated, err := readKafkaPartition(ctx, fetcher, kafkaPartitionWindow{
-			Topic:        request.Topic,
-			Partition:    partition,
-			Start:        start,
-			End:          bounds.last,
-			Target:       target,
-			Latest:       request.Latest,
-			Budget:       partitionBudget,
-			TimeTo:       request.TimeTo,
-			IncludeValue: request.IncludeValue,
+			Topic:             request.Topic,
+			Partition:         partition,
+			Start:             start,
+			End:               bounds.last,
+			Target:            target,
+			Latest:            request.Latest,
+			Budget:            partitionBudget,
+			TimeFrom:          request.TimeFrom,
+			TimeFromExclusive: request.TimeFromExclusive,
+			TimeTo:            request.TimeTo,
+			TimeToExclusive:   request.TimeToExclusive,
+			IncludeValue:      request.IncludeValue,
 		})
 		if err != nil {
 			return kafkaFetchResult{}, err
@@ -100,7 +112,9 @@ func (r *kafkaGoRuntime) fetchMessagesDirect(ctx context.Context, request kafkaF
 		var trimmed bool
 		result.Records, trimmed = kafkaTrimRecordsToBudget(result.Records, request.ByteBudget)
 		result.Truncated = result.Truncated || trimmed
-		kafkaDecodeRecordValues(result.Records)
+		if request.DecodeValue {
+			kafkaDecodeRecordValues(result.Records)
+		}
 	}
 	return result, nil
 }

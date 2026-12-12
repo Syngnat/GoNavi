@@ -503,8 +503,9 @@ const resolveMQTTDraftQoS = (
 /**
  * 组装 Kafka 的时间窗口谓词。
  *
- * 后端只接受 WHERE timestamp 的范围（用 ListOffsets 换成 offset）；把时间写成
- * 'YYYY-MM-DD HH:mm:ss' 而不是 epoch，既方便人看命令，后端两种都支持。
+ * 时间一律写成 epoch 毫秒：后端在驱动代理进程里用 time.Local 解析时间文本，
+ * Web 模式/远程代理与浏览器的时区可能不同，文本会被按服务器时区解释，窗口
+ * 整体偏移。毫秒数与时区无关，后端已按量级区分秒/毫秒。
  */
 export const buildKafkaTimeWhere = (draft: MessageConsumeDraft | undefined): string => {
   const from = Number(draft?.timeFrom);
@@ -513,16 +514,9 @@ export const buildKafkaTimeWhere = (draft: MessageConsumeDraft | undefined): str
   const hasTo = Number.isFinite(to) && to > 0;
   if (!hasFrom && !hasTo) return '';
   const conditions: string[] = [];
-  if (hasFrom) conditions.push(`timestamp >= '${formatKafkaTimeLiteral(from)}'`);
-  if (hasTo) conditions.push(`timestamp <= '${formatKafkaTimeLiteral(to)}'`);
+  if (hasFrom) conditions.push(`timestamp >= ${Math.trunc(from)}`);
+  if (hasTo) conditions.push(`timestamp <= ${Math.trunc(to)}`);
   return ` WHERE ${conditions.join(' AND ')}`;
-};
-
-const formatKafkaTimeLiteral = (millis: number): string => {
-  const date = new Date(millis);
-  const pad = (value: number) => String(value).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
-    + ` ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 };
 
 export const buildMessageConsumeCommand = (
