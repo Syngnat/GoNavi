@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"strings"
 
 	"GoNavi-Wails/internal/connection"
@@ -12,6 +13,12 @@ func (a *App) savedQueryRepository() *savedQueryRepository {
 }
 
 func (a *App) GetSavedQueries() ([]connection.SavedQuery, error) {
+	return a.GetSavedQueriesContext(context.Background())
+}
+
+// GetSavedQueriesContext 供 Web RPC 走带身份的调用：受限身份看不到绑定在
+// 禁止连接上的保存查询（SQL 文本可能含敏感信息）。未绑定连接的查询不受影响。
+func (a *App) GetSavedQueriesContext(ctx context.Context) ([]connection.SavedQuery, error) {
 	savedQueriesMu.Lock()
 	defer savedQueriesMu.Unlock()
 
@@ -23,7 +30,31 @@ func (a *App) GetSavedQueries() ([]connection.SavedQuery, error) {
 	if err != nil {
 		return queries, nil
 	}
-	return resolveSavedQueryBindings(queries, currentConnections, nil), nil
+	resolved := resolveSavedQueryBindings(queries, currentConnections, nil)
+	if allowed, restricted := a.webActorAllowedConnectionIDs(ctx); restricted {
+		filtered := make([]connection.SavedQuery, 0, len(resolved))
+		for _, query := range resolved {
+			if a.savedQueryConnectionAllowed(allowed, query) {
+				filtered = append(filtered, query)
+			}
+		}
+		return filtered, nil
+	}
+	return resolved, nil
+}
+
+// savedQueryConnectionAllowed 判断保存查询绑定的连接是否在允许集合内；
+// 未绑定（空 ID）的查询始终放行。
+func (a *App) savedQueryConnectionAllowed(allowed map[string]struct{}, query connection.SavedQuery) bool {
+	id := strings.TrimSpace(query.ConnectionID)
+	if id == "" {
+		id = strings.TrimSpace(query.OriginalConnectionID)
+	}
+	if id == "" {
+		return true
+	}
+	_, ok := allowed[id]
+	return ok
 }
 
 func (a *App) GetSavedQueryGroups() ([]connection.SavedQueryGroup, error) {
@@ -143,6 +174,11 @@ func (a *App) RebindSavedQuery(id string, connectionID string) (connection.Saved
 }
 
 func (a *App) GetUnboundSavedQueries() ([]connection.SavedQuery, error) {
+	return a.GetUnboundSavedQueriesContext(context.Background())
+}
+
+// GetUnboundSavedQueriesContext 未绑定连接的查询不涉及连接 ACL，原样返回。
+func (a *App) GetUnboundSavedQueriesContext(ctx context.Context) ([]connection.SavedQuery, error) {
 	queries, err := a.GetSavedQueries()
 	if err != nil {
 		return nil, err

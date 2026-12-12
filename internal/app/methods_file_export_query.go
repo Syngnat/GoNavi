@@ -204,6 +204,18 @@ func (a *App) ExportQueryWithOptions(config connection.ConnectionConfig, dbName 
 	if !looksLikeSelectOrWith(query) {
 		return connection.QueryResult{Success: false, Message: a.appText("file.backend.error.select_with_query_required", nil)}
 	}
+	// 只读/脚本受限连接（含 Web viewer 强制保护）上禁止导出执行写语句：
+	// looksLikeSelectOrWith 只看首关键字，WITH 写 CTE、SELECT INTO、多语句
+	// 都能绕过，这里用与 DBQuery 相同的逐语句只读校验兜底。
+	if err := ensureConnectionAllowsQuery(runConfig, query); err != nil {
+		reporter.Error(0, err.Error())
+		return connection.QueryResult{Success: false, Message: err.Error()}
+	}
+	// Web 运行时导出查询同样写入 SQL 审计，避免成为审计盲区。
+	if a.webRuntime {
+		auditSQL := query
+		defer a.beginSQLAuditUserAction(runConfig, dbName, "export_query", &auditSQL, &result)()
+	}
 
 	f, atomicTarget, err := openCancelableExportTarget(webTarget, filename)
 	if err != nil {

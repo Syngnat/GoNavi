@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -44,6 +45,12 @@ func (a *App) recoverImportJobsOnStartup() error {
 }
 
 func (a *App) ListImportJobs() connection.QueryResult {
+	return a.ListImportJobsContext(context.Background())
+}
+
+// ListImportJobsContext 供 Web RPC 走带身份的调用：受限身份只能看到
+// 自己可访问连接上的导入任务。
+func (a *App) ListImportJobsContext(ctx context.Context) connection.QueryResult {
 	store, err := a.ensureImportJobStore()
 	if err != nil {
 		return connection.QueryResult{Success: false, Message: err.Error()}
@@ -53,14 +60,38 @@ func (a *App) ListImportJobs() connection.QueryResult {
 		var warning *importjob.CorruptJobFilesWarning
 		if errors.As(err, &warning) {
 			logger.Warnf("已跳过损坏的导入任务元数据文件：数量=%d", warning.Count)
-			return connection.QueryResult{Success: true, Message: warning.Error(), Data: a.markImportJobsRollbackReady(a.webImportJobViews(jobs))}
+			return connection.QueryResult{Success: true, Message: warning.Error(), Data: a.markImportJobsRollbackReady(a.webImportJobViews(a.filterImportJobsByWebActor(ctx, jobs)))}
 		}
 		return connection.QueryResult{Success: false, Message: err.Error()}
 	}
-	return connection.QueryResult{Success: true, Data: a.markImportJobsRollbackReady(a.webImportJobViews(jobs))}
+	return connection.QueryResult{Success: true, Data: a.markImportJobsRollbackReady(a.webImportJobViews(a.filterImportJobsByWebActor(ctx, jobs)))}
+}
+
+// filterImportJobsByWebActor 按 Web 身份的连接 ACL 过滤导入任务；未绑定
+// 连接的任务（ConnectionID 为空）不受影响。
+func (a *App) filterImportJobsByWebActor(ctx context.Context, jobs []importjob.Job) []importjob.Job {
+	if allowed, restricted := a.webActorAllowedConnectionIDs(ctx); restricted {
+		filtered := make([]importjob.Job, 0, len(jobs))
+		for _, job := range jobs {
+			if id := strings.TrimSpace(job.ConnectionID); id != "" {
+				if _, ok := allowed[id]; !ok {
+					continue
+				}
+			}
+			filtered = append(filtered, job)
+		}
+		return filtered
+	}
+	return jobs
 }
 
 func (a *App) GetImportJob(jobID string) connection.QueryResult {
+	return a.GetImportJobContext(context.Background(), jobID)
+}
+
+// GetImportJobContext 同样按 Web 身份的连接 ACL 过滤：无权访问连接上的
+// 任务一律按「不存在」返回。
+func (a *App) GetImportJobContext(ctx context.Context, jobID string) connection.QueryResult {
 	store, err := a.ensureImportJobStore()
 	if err != nil {
 		return connection.QueryResult{Success: false, Message: err.Error()}
@@ -68,6 +99,9 @@ func (a *App) GetImportJob(jobID string) connection.QueryResult {
 	job, err := store.Get(jobID)
 	if err != nil {
 		return connection.QueryResult{Success: false, Message: err.Error()}
+	}
+	if !a.webActorCanAccessConnection(ctx, job.ConnectionID) {
+		return connection.QueryResult{Success: false, Message: a.appText("file.backend.error.task_not_found", nil)}
 	}
 	views := a.markImportJobsRollbackReady([]importjob.Job{a.webImportJobView(job)})
 	return connection.QueryResult{Success: true, Data: views[0]}

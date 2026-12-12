@@ -35,7 +35,19 @@ type connectionHealthRunContextKey struct{}
 // raw driver error, resolved endpoint, credential, database name, or query
 // result. Exporters must still remove the saved connection identity fields.
 func (a *App) InspectSavedConnectionHealth(id string) connection.ConnectionHealthReport {
-	report, _ := a.inspectSavedConnectionHealthWithContext(context.Background(), id)
+	return a.InspectSavedConnectionHealthContext(context.Background(), id)
+}
+
+// InspectSavedConnectionHealthContext 供 Web RPC 走带身份的调用：受限身份
+// 不允许探测未授权的保存连接（探测本身会拨号目标端点）。无权访问时直接
+// 返回失败报告，不发起任何网络请求，也不泄露连接是否存在。
+func (a *App) InspectSavedConnectionHealthContext(ctx context.Context, id string) connection.ConnectionHealthReport {
+	startedAt := time.Now()
+	report := connection.ConnectionHealthReport{ConnectionID: strings.TrimSpace(id)}
+	if !a.webActorCanAccessConnection(ctx, report.ConnectionID) {
+		return finalizeConnectionHealthReport(report, startedAt, healthChecksAfterConnectionFailure())
+	}
+	report, _ = a.inspectSavedConnectionHealthWithContext(ctx, id)
 	return report
 }
 
@@ -82,10 +94,16 @@ func (a *App) inspectSavedConnectionHealthWithContext(ctx context.Context, id st
 // connections sequentially. Sequential execution avoids a connection group
 // health run opening an unbounded number of sockets at once.
 func (a *App) InspectSavedConnectionsHealth(ids []string) []connection.ConnectionHealthReport {
-	connectionIDs := normalizeConnectionHealthIDs(ids)
+	return a.InspectSavedConnectionsHealthContext(context.Background(), ids)
+}
+
+// InspectSavedConnectionsHealthContext 批量版本同样先按 Web 身份的连接 ACL
+// 过滤 ID 列表，未授权的连接不会被探测。
+func (a *App) InspectSavedConnectionsHealthContext(ctx context.Context, ids []string) []connection.ConnectionHealthReport {
+	connectionIDs := a.filterConnectionIDsByWebActor(ctx, normalizeConnectionHealthIDs(ids))
 	reports := make([]connection.ConnectionHealthReport, 0, len(connectionIDs))
 	for _, id := range connectionIDs {
-		reports = append(reports, a.InspectSavedConnectionHealth(id))
+		reports = append(reports, a.InspectSavedConnectionHealthContext(ctx, id))
 	}
 	return reports
 }
@@ -138,11 +156,26 @@ func (a *App) StartSavedConnectionsHealthRun(ids []string) connection.Connection
 // GetSavedConnectionsHealthRun 返回最新批量任务快照。零值 RunID 表示任务不
 // 存在、已过期或参数无效。
 func (a *App) GetSavedConnectionsHealthRun(runID string) connection.ConnectionHealthRun {
+	return a.GetSavedConnectionsHealthRunContext(context.Background(), runID)
+}
+
+// GetSavedConnectionsHealthRunContext 过滤运行快照里未授权连接的报告。
+func (a *App) GetSavedConnectionsHealthRunContext(ctx context.Context, runID string) connection.ConnectionHealthRun {
 	run := a.getConnectionHealthRun(runID)
 	if run == nil {
 		return connection.ConnectionHealthRun{}
 	}
-	return run.snapshot()
+	snapshot := run.snapshot()
+	if allowed, restricted := a.webActorAllowedConnectionIDs(ctx); restricted {
+		filtered := make([]connection.ConnectionHealthReport, 0, len(snapshot.Reports))
+		for _, report := range snapshot.Reports {
+			if _, ok := allowed[strings.TrimSpace(report.ConnectionID)]; ok {
+				filtered = append(filtered, report)
+			}
+		}
+		snapshot.Reports = filtered
+	}
+	return snapshot
 }
 
 // CancelSavedConnectionsHealthRun 请求取消批量任务。已经开始的隔离探测会在其

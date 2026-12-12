@@ -39,6 +39,12 @@ var requiredIssue1098WebRPCContextMethods = []string{
 	"PrepareScriptWorkbenchWrite", "ListScriptInputSheets",
 	"GetSQLAuditEvents",
 	"GetSavedConnections", "BuildSQLAuditExport",
+	// 受限 Web 身份（AllowedConnectionIDs）必须按连接 ACL 过滤的对象读取接口，
+	// 统一走带身份的 context handler，避免跨连接读取快照/保存查询/导入任务/健康报告。
+	"ListDMLSnapshots", "GetDMLSnapshot",
+	"GetSavedQueries", "GetUnboundSavedQueries",
+	"ListImportJobs", "GetImportJob",
+	"InspectSavedConnectionHealth", "InspectSavedConnectionsHealth", "GetSavedConnectionsHealthRun",
 }
 
 // RequiredIssue1098WebRPCContextMethods returns the exact App method set whose
@@ -312,6 +318,33 @@ func WebRPCContextHandlers(a *App) map[string]any {
 		},
 		"GetSavedConnections": func(ctx context.Context) ([]connection.SavedConnectionView, error) {
 			return a.GetSavedConnectionsContext(ctx)
+		},
+		"ListDMLSnapshots": func(ctx context.Context) connection.QueryResult {
+			return a.ListDMLSnapshotsContext(ctx)
+		},
+		"GetDMLSnapshot": func(ctx context.Context, id string) connection.QueryResult {
+			return a.GetDMLSnapshotContext(ctx, id)
+		},
+		"GetSavedQueries": func(ctx context.Context) ([]connection.SavedQuery, error) {
+			return a.GetSavedQueriesContext(ctx)
+		},
+		"GetUnboundSavedQueries": func(ctx context.Context) ([]connection.SavedQuery, error) {
+			return a.GetUnboundSavedQueriesContext(ctx)
+		},
+		"ListImportJobs": func(ctx context.Context) connection.QueryResult {
+			return a.ListImportJobsContext(ctx)
+		},
+		"GetImportJob": func(ctx context.Context, jobID string) connection.QueryResult {
+			return a.GetImportJobContext(ctx, jobID)
+		},
+		"InspectSavedConnectionHealth": func(ctx context.Context, id string) connection.ConnectionHealthReport {
+			return a.InspectSavedConnectionHealthContext(ctx, id)
+		},
+		"InspectSavedConnectionsHealth": func(ctx context.Context, ids []string) []connection.ConnectionHealthReport {
+			return a.InspectSavedConnectionsHealthContext(ctx, ids)
+		},
+		"GetSavedConnectionsHealthRun": func(ctx context.Context, runID string) connection.ConnectionHealthRun {
+			return a.GetSavedConnectionsHealthRunContext(ctx, runID)
 		},
 		"GetSQLAuditEvents": func(ctx context.Context, filter sqlaudit.Filter) connection.QueryResult {
 			return a.getSQLAuditEventsContext(ctx, filter)
