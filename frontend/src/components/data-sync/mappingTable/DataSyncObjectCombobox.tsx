@@ -124,6 +124,7 @@ export const DataSyncObjectCombobox: React.FC<{
           aria-selected={normalizeName(object.name) === normalizeName(value)}
           data-active={activeIndex === optionIndex ? 'true' : 'false'}
           key={`${object.kind}:${object.name}`}
+          title={object.name}
           onMouseDown={(event) => {
             event.preventDefault();
             onChange(object.name);
@@ -173,6 +174,7 @@ export const DataSyncObjectCombobox: React.FC<{
           open && activeIndex >= 0 ? `${listId}-option-${activeIndex}` : undefined
         }
         value={value}
+        title={value || undefined}
         placeholder={t(`mapping.${side}_placeholder`)}
         disabled={disabled}
         autoComplete="off"

@@ -263,7 +263,7 @@ export const DataSyncObjectPicker: React.FC<{
                   onChange={(event) => toggleSelected(object.name, event.target.checked)}
                 />
                 <span className="gn-data-sync-object-picker__object">
-                  <strong>{object.name}</strong>
+                  <strong title={object.name}>{object.name}</strong>
                   <small>{t(`mapping.object_kind.${object.kind}`)}</small>
                 </span>
                 <ObjectFacts object={object} t={t} />

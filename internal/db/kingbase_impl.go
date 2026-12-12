@@ -760,21 +760,38 @@ func (k *KingbaseDB) ApplyChanges(tableName string, changes connection.ChangeSet
 		}
 	}
 
-	if err := execParameterizedInsertBatches(parameterizedInsertConfig{
-		Table:       qualifiedTable,
-		Rows:        changes.Inserts,
-		QuoteColumn: quoteKingbaseIdent,
-		Placeholder: func(idx int) string {
-			return fmt.Sprintf("$%d", idx)
-		},
-		Exec: func(query string, args ...interface{}) (sql.Result, error) {
+	if err := execParameterizedInsertBatches(kingbaseInsertConfig(
+		qualifiedTable,
+		changes.Inserts,
+		func(query string, args ...interface{}) (sql.Result, error) {
 			return tx.Exec(query, args...)
 		},
-	}); err != nil {
+	)); err != nil {
 		return err
 	}
 
 	return tx.Commit()
+}
+
+// kingbaseInsertConfig 返回人大金仓的参数化插入配置。
+// gokb 对多条 VALUES 的 INSERT 只按第一组元组描述参数（实测：662 行 × 16 列
+// 绑定 10592 个参数，驱动报 “statement requires 16”），因此固定按单行一条
+// 语句执行；事务保持不变，批量语义由外层批次保证。
+func kingbaseInsertConfig(
+	qualifiedTable string,
+	rows []map[string]interface{},
+	exec func(string, ...interface{}) (sql.Result, error),
+) parameterizedInsertConfig {
+	return parameterizedInsertConfig{
+		Table:       qualifiedTable,
+		Rows:        rows,
+		QuoteColumn: quoteKingbaseIdent,
+		Placeholder: func(idx int) string {
+			return fmt.Sprintf("$%d", idx)
+		},
+		Exec:    exec,
+		MaxRows: 1,
+	}
 }
 
 func splitKingbaseQualifiedTable(tableName string) (schema string, table string) {
