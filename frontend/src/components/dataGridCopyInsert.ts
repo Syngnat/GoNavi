@@ -131,6 +131,32 @@ export const normalizeTemporalLiteralText = (
     : normalizeDateTimeString(value);
 };
 
+// normalizeRecordForClipboardJson 把一行数据按「复制为 JSON / 导出 JSON」的语义归一化：
+// 时间列字符串（常见形态 `2026-12-11T06:19:00+08:00`，偏移是驱动按本地时区自动带的）
+// 剥掉 `T` 分隔符和时区后缀，与 INSERT 复制的归一化保持一致；Date 对象转本地字面量。
+// 没有列类型时也归一化「长得像时间」的字符串（normalizeWhenTypeMissing=true），
+// 与 INSERT 的 toNormalizedLiteralText 行为一致。
+export const normalizeRecordForClipboardJson = (
+  record: Record<string, any>,
+  columnNames?: readonly string[],
+  columnTypesByLowerName?: Record<string, string>,
+): Record<string, any> => {
+  const names = columnNames && columnNames.length > 0 ? columnNames : Object.keys(record || {});
+  const next: Record<string, any> = {};
+  for (const name of names) {
+    const value = record?.[name];
+    if (typeof value === 'string') {
+      const columnType = columnTypesByLowerName?.[String(name).toLowerCase()];
+      next[name] = normalizeTemporalLiteralText(value, columnType, true);
+    } else if (value instanceof Date) {
+      next[name] = formatLocalDateTimeLiteral(value);
+    } else {
+      next[name] = value;
+    }
+  }
+  return next;
+};
+
 export const formatLocalDateTimeLiteral = (value: Date): string => {
   const year = value.getFullYear();
   const month = String(value.getMonth() + 1).padStart(2, '0');

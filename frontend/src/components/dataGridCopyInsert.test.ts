@@ -4,6 +4,7 @@ import {
   buildCopyDeleteSQL,
   buildCopyInsertSQL,
   buildCopyUpdateSQL,
+  normalizeRecordForClipboardJson,
   resolveUniqueKeyGroupsFromIndexes,
 } from './dataGridCopyInsert';
 
@@ -386,5 +387,68 @@ describe('buildCopyInsertSQL', () => {
     expect(result.error).toEqual({
       key: 'data_grid.copy_sql.error.no_copyable_fields',
     });
+  });
+});
+
+describe('normalizeRecordForClipboardJson', () => {
+  it('strips the driver-added +08:00 offset and T separator for naive datetime columns', () => {
+    const record = {
+      fault_time: '2026-12-11T06:19:00+08:00',
+      window_start: '2026-12-11T05:00:00+08:00',
+      status: 'failed',
+      count: 2,
+    };
+    const result = normalizeRecordForClipboardJson(record, Object.keys(record), {
+      fault_time: 'datetime',
+      window_start: 'datetime',
+      status: 'varchar',
+    });
+    expect(result).toEqual({
+      fault_time: '2026-12-11 06:19:00',
+      window_start: '2026-12-11 05:00:00',
+      status: 'failed',
+      count: 2,
+    });
+  });
+
+  it('keeps a compact offset for timezone-aware columns but still replaces the T separator', () => {
+    const result = normalizeRecordForClipboardJson(
+      { created_at: '2026-01-21T18:32:26+08:00' },
+      ['created_at'],
+      { created_at: 'timestamp with time zone' },
+    );
+    expect(result.created_at).toBe('2026-01-21 18:32:26+08:00');
+  });
+
+  it('leaves non-temporal typed columns untouched even if the text looks like a datetime', () => {
+    const result = normalizeRecordForClipboardJson(
+      { note: '2026-12-11T06:19:00+08:00' },
+      ['note'],
+      { note: 'text' },
+    );
+    expect(result.note).toBe('2026-12-11T06:19:00+08:00');
+  });
+
+  it('normalizes datetime-looking strings when the column type is missing', () => {
+    const result = normalizeRecordForClipboardJson({ fault_time: '2026-12-11T06:19:00+08:00' });
+    expect(result.fault_time).toBe('2026-12-11 06:19:00');
+  });
+
+  it('formats Date objects as local datetime literals and passes other values through', () => {
+    const date = new Date(2026, 11, 11, 6, 19, 0);
+    const result = normalizeRecordForClipboardJson({ at: date, flag: true, extra: null, tags: ['a'] });
+    expect(result.at).toBe('2026-12-11 06:19:00');
+    expect(result.flag).toBe(true);
+    expect(result.extra).toBeNull();
+    expect(result.tags).toEqual(['a']);
+  });
+
+  it('keeps fractional seconds when stripping the offset', () => {
+    const result = normalizeRecordForClipboardJson(
+      { at: '2026-12-11T06:19:00.123+08:00' },
+      ['at'],
+      { at: 'datetime' },
+    );
+    expect(result.at).toBe('2026-12-11 06:19:00.123');
   });
 });

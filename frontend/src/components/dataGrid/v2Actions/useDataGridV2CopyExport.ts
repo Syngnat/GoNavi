@@ -3,6 +3,7 @@ import { isPluginExporterNamespace } from '../../../plugins/exporter/identity';
 import { exporterError } from '../../../plugins/exporter/validation';
 import { message } from 'antd';
 import { buildTabularClipboardPayloadFromTsv } from '../../dataGridClipboardPayload';
+import { normalizeRecordForClipboardJson } from '../../dataGridCopyInsert';
 import type { DataExportFileOptions } from '../../DataExportDialog';
 import { ExportQueryWithOptions } from '../../../../wailsjs/go/app/App';
 import type { DataGridExportScope } from '../../DataGridCore';
@@ -169,9 +170,10 @@ export const useDataGridV2CopyExport = ({
 
   const handleCopyJson = useCallback((record: any) => {
       const records = getTargets(record);
-      const cleanRecords = pickDataGridOutputRows(records, displayOutputColumnNames);
+      const cleanRecords = pickDataGridOutputRows(records, displayOutputColumnNames)
+        .map((row: Record<string, any>) => normalizeRecordForClipboardJson(row, displayOutputColumnNames, columnTypeMapByLowerName));
       copyToClipboard(JSON.stringify(cleanRecords, null, 2));
-  }, [getTargets, displayOutputColumnNames, copyToClipboard]);
+  }, [getTargets, displayOutputColumnNames, columnTypeMapByLowerName, copyToClipboard]);
 
   const handleCopyCsv = useCallback((record: any) => {
       const records = getTargets(record);

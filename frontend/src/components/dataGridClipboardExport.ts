@@ -1,3 +1,5 @@
+import { normalizeRecordForClipboardJson } from './dataGridCopyInsert';
+
 type RowKeyToString = (key: any) => string;
 
 const defaultRowKeyToString: RowKeyToString = (key: unknown) => String(key);
@@ -77,7 +79,14 @@ export const buildClipboardMarkdown = (rows: Array<Record<string, unknown>>, col
   return [header, separator, ...lines].join('\n');
 };
 
-export const buildClipboardJson = (rows: Array<Record<string, unknown>>): string => {
+export const buildClipboardJson = (
+  rows: Array<Record<string, unknown>>,
+  columnNames?: readonly string[],
+  columnTypesByLowerName?: Record<string, string>,
+): string => {
   if (!Array.isArray(rows) || rows.length === 0) return '';
-  return JSON.stringify(rows, null, 2);
+  // 与 INSERT 复制一致：时间字符串剥掉驱动自动带的时区后缀（如 +08:00），
+  // 否则复制出的 JSON 里时间值带着 +08:00，下游按裸时间解析会失败。
+  const normalized = rows.map((row) => normalizeRecordForClipboardJson(row, columnNames, columnTypesByLowerName));
+  return JSON.stringify(normalized, null, 2);
 };

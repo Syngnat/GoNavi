@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { message } from 'antd';
 import type { V2ColumnHeaderContextMenuActionKey } from '../../V2TableContextMenu';
 import {
@@ -176,6 +176,16 @@ export const useDataGridV2ColumnActions = ({
         if (rows.length === 0) return [];
         return displayOutputColumnNames;
     }, [displayOutputColumnNames]);
+
+    const clipboardColumnTypeMap = useMemo(() => {
+        const next: Record<string, string> = {};
+        Object.entries(columnMetaMapByLowerName || {}).forEach(([name, meta]) => {
+            const type = String((meta as any)?.type || '').trim();
+            if (!name || !type) return;
+            next[name] = type;
+        });
+        return next;
+    }, [columnMetaMapByLowerName]);
   
     const handleCopyQueryResultCsv = useCallback(() => {
         const rows = getClipboardRows();
@@ -190,13 +200,13 @@ export const useDataGridV2ColumnActions = ({
   
     const handleCopyQueryResultJson = useCallback(() => {
         const rows = getClipboardRows();
-        const text = buildClipboardJson(rows);
+        const text = buildClipboardJson(rows, getClipboardColumnNames(rows), clipboardColumnTypeMap);
         if (!text) {
             void message.info(translateDataGrid('data_grid.message.result_set_no_copyable_content'));
             return;
         }
         copyToClipboard(text);
-    }, [copyToClipboard, getClipboardRows, translateDataGrid]);
+    }, [copyToClipboard, getClipboardRows, getClipboardColumnNames, clipboardColumnTypeMap, translateDataGrid]);
   
     const handleCopyQueryResultMarkdown = useCallback(() => {
         const rows = getClipboardRows();
