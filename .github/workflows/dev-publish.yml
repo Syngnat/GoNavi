@@ -644,6 +644,49 @@ jobs:
               }
             }
 
+      # GoNavi-DriverAgents 是纯资产仓库，default branch 只有 initial commit。
+      # GitHub 会用「被 tag 的 commit 时间」作为 release 的 created_at，而
+      # /releases 页面按 created_at 排序——不把 dev-latest tag 移到新 commit 上，
+      # dev prerelease 就永远排不到 v1.2.6 上面（和 GoNavi 主仓不一致）。
+      # 所以每次 dev 发布先往该仓库 dev 分支推一个 marker commit，再让
+      # release 的 target_commitish 指向它。
+      - name: Advance DriverAgents dev marker branch
+        if: steps.driver_assets.outputs.has_driver_assets == 'true'
+        env:
+          DRIVER_TOKEN: ${{ secrets.DRIVER_RELEASE_TOKEN }}
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+          DEV_VERSION: ${{ steps.version.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/driver-agents-marker"
+          rm -rf "$work"
+          git clone --depth 1 --branch main \
+            "https://x-access-token:${DRIVER_TOKEN}@github.com/Syngnat/GoNavi-DriverAgents.git" "$work"
+          cd "$work"
+          git config user.name "GoNavi Dev Release Bot"
+          git config user.email "gonavi-dev-release@users.noreply.github.com"
+          git checkout -B dev origin/main
+          python3 - "$SOURCE_SHA" "$DEV_VERSION" > dev-latest.json <<'PYEOF'
+          import json
+          import os
+          import sys
+
+          from datetime import datetime, timezone
+
+          source_sha, version = sys.argv[1], sys.argv[2]
+          print(json.dumps({
+              "sourceRepository": "Syngnat/GoNavi",
+              "sourceCommit": source_sha,
+              "version": version,
+              "publishedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+          }, ensure_ascii=False, indent=2))
+          PYEOF
+          git add dev-latest.json
+          git commit -m "chore: dev-latest marker ${DEV_VERSION} (${SOURCE_SHA:0:7})"
+          git push --force origin dev
+          echo "marker branch dev advanced to $(git rev-parse HEAD)"
+
       - name: Create Dev Driver Agents Pre-release
         if: steps.driver_assets.outputs.has_driver_assets == 'true'
         env:
@@ -667,7 +710,8 @@ jobs:
             --notes-file "$NOTES_FILE" \
             --assets-dir driver-release-assets \
             --prerelease \
-            --no-latest
+            --no-latest \
+            --target-commitish dev
 
       # 删除旧的 dev pre-release（保持只有最新一个）
       - name: Reset Previous Dev Release

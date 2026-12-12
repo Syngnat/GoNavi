@@ -299,17 +299,24 @@ class GitHubReleaseClient:
         body: str,
         *,
         prerelease: bool = False,
+        target_commitish: str | None = None,
     ) -> dict[str, Any]:
         url = f"{API_BASE_URL}/repos/{self.repo}/releases"
-        payload = json.dumps(
-            {
-                "tag_name": tag,
-                "name": title,
-                "body": body,
-                "draft": True,
-                "prerelease": bool(prerelease),
-            }
-        ).encode("utf-8")
+        payload_body: dict[str, Any] = {
+            "tag_name": tag,
+            "name": title,
+            "body": body,
+            "draft": True,
+            "prerelease": bool(prerelease),
+        }
+        # target_commitish 决定新建 tag 指向哪个 commit，进而决定 release 的
+        # created_at（GitHub 用被 tag 的 commit 时间作为 release 创建时间）。
+        # assets-only 仓库（如 GoNavi-DriverAgents）的默认分支可能只有 initial
+        # commit；不传这个字段时 tag 会落在旧 commit 上，/releases 页面按创建
+        # 时间排序，release 就排不到最上面。
+        if target_commitish:
+            payload_body["target_commitish"] = target_commitish
+        payload = json.dumps(payload_body).encode("utf-8")
         resp = self.request(
             "POST",
             url,
@@ -440,6 +447,7 @@ def sync_release_assets(
     replace_existing: bool = False,
     latest: bool = True,
     prerelease: bool = False,
+    target_commitish: str | None = None,
 ) -> str:
     local_assets = collect_local_assets(assets_dir)
     release = client.find_release_by_tag(tag)
@@ -452,7 +460,7 @@ def sync_release_assets(
     elif release is not None and release.get("draft", False):
         client._log(f"♻️ Resuming existing draft release {tag} (id={release['id']}, {len(local_assets)} local files).")
     else:
-        release = client.create_draft_release(tag, title, notes, prerelease=prerelease)
+        release = client.create_draft_release(tag, title, notes, prerelease=prerelease, target_commitish=target_commitish)
         client._log(f"📝 Created draft release {tag} (id={release['id']}); uploading {len(local_assets)} files.")
 
     release_id = int(release["id"])
@@ -516,6 +524,11 @@ def main() -> int:
     parser.add_argument("--replace-existing", action="store_true", help="replace assets on an already-published release")
     parser.add_argument("--prerelease", action="store_true", help="mark release as a prerelease")
     parser.add_argument("--no-latest", action="store_true", help="do not mark published release as latest")
+    parser.add_argument(
+        "--target-commitish",
+        default=None,
+        help="branch or commit SHA in the target repo that a NEW tag points at; sets release created_at so it sorts on top of /releases",
+    )
     parser.add_argument("--min-interval-seconds", type=float, default=DEFAULT_MIN_INTERVAL_SECONDS)
     parser.add_argument("--max-retries", type=int, default=DEFAULT_MAX_RETRIES)
     parser.add_argument("--token-env", default="GH_TOKEN", help="environment variable holding the GitHub token")
@@ -542,6 +555,7 @@ def main() -> int:
         replace_existing=args.replace_existing,
         latest=not args.no_latest,
         prerelease=args.prerelease,
+        target_commitish=args.target_commitish,
     )
     return 0
 
