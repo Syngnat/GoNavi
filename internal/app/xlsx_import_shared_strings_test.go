@@ -191,6 +191,37 @@ func TestXLSXSharedStringStoreEmptyStringsRespectMemoryBudget(t *testing.T) {
 	}
 }
 
+func TestXLSXSharedStringResolverGetAfterCloseAndNilStoreFailClosed(t *testing.T) {
+	store, err := newXLSXSharedStringStore()
+	if err != nil {
+		t.Fatalf("create store: %v", err)
+	}
+	payload := []byte("<sst><si><t>hello</t></si></sst>")
+	reader := io.NopCloser(bytes.NewReader(payload))
+	resolver := &xlsxSharedStringResolver{
+		reader:  reader,
+		decoder: xml.NewDecoder(reader),
+		store:   store,
+	}
+	if got, err := resolver.Get(0); err != nil || got != "hello" {
+		t.Fatalf("Get(0) = (%q, %v), want (\"hello\", nil)", got, err)
+	}
+	if err := resolver.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if _, err := resolver.Get(0); err == nil {
+		t.Fatal("expected resolver.Get after Close to fail closed")
+	}
+
+	nilStoreResolver := &xlsxSharedStringResolver{
+		reader:  io.NopCloser(bytes.NewReader(payload)),
+		decoder: xml.NewDecoder(bytes.NewReader(payload)),
+	}
+	if _, err := nilStoreResolver.Get(0); err == nil {
+		t.Fatal("expected resolver.Get with nil store to return error instead of panicking")
+	}
+}
+
 func makeSpilledBenchmarkStrings(count int) []string {
 	padding := strings.Repeat("x", 1000)
 	values := make([]string, count)

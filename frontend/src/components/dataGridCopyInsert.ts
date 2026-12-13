@@ -137,12 +137,12 @@ export const normalizeTemporalLiteralText = (
 // 没有列类型时也归一化「长得像时间」的字符串（normalizeWhenTypeMissing=true），
 // 与 INSERT 的 toNormalizedLiteralText 行为一致。
 export const normalizeRecordForClipboardJson = (
-  record: Record<string, any>,
+  record: Record<string, unknown>,
   columnNames?: readonly string[],
   columnTypesByLowerName?: Record<string, string>,
-): Record<string, any> => {
+): Record<string, unknown> => {
   const names = columnNames && columnNames.length > 0 ? columnNames : Object.keys(record || {});
-  const next: Record<string, any> = {};
+  const next: Record<string, unknown> = {};
   for (const name of names) {
     const value = record?.[name];
     if (typeof value === 'string') {

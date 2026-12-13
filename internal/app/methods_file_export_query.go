@@ -9,6 +9,7 @@ import (
 	"GoNavi-Wails/internal/connection"
 	"GoNavi-Wails/internal/db"
 	"GoNavi-Wails/internal/logger"
+	"GoNavi-Wails/internal/webidentity"
 
 	runtime "GoNavi-Wails/internal/desktop"
 )
@@ -127,10 +128,17 @@ func (a *App) ExportDataWithOptions(data []map[string]interface{}, columns []str
 // ExportQuery exports by executing the provided SELECT query on backend side.
 // This avoids frontend IPC payload limits when exporting very large/long-text columns (e.g. base64).
 func (a *App) ExportQuery(config connection.ConnectionConfig, dbName string, query string, defaultName string, format string) connection.QueryResult {
-	return a.ExportQueryWithOptions(config, dbName, query, defaultName, ExportFileOptions{Format: format})
+	return a.exportQueryWithOptionsContext(context.Background(), config, dbName, query, defaultName, ExportFileOptions{Format: format})
 }
 
-func (a *App) ExportQueryWithOptions(config connection.ConnectionConfig, dbName string, query string, defaultName string, options ExportFileOptions) (result connection.QueryResult) {
+func (a *App) ExportQueryWithOptions(config connection.ConnectionConfig, dbName string, query string, defaultName string, options ExportFileOptions) connection.QueryResult {
+	return a.exportQueryWithOptionsContext(context.Background(), config, dbName, query, defaultName, options)
+}
+
+func (a *App) exportQueryWithOptionsContext(ctx context.Context, config connection.ConnectionConfig, dbName string, query string, defaultName string, options ExportFileOptions) (result connection.QueryResult) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	if isPluginExportRequest(options) {
 		return a.pluginExportFailure("unsupported_scope")
 	}
@@ -150,36 +158,15 @@ func (a *App) ExportQueryWithOptions(config connection.ConnectionConfig, dbName 
 		return connection.QueryResult{Success: false, Message: err.Error()}
 	}
 	format := options.Format
-
-	defaultFilename := fmt.Sprintf("%s.%s", sanitizeExportFileStem(defaultName), strings.ToLower(format))
-	filename := ""
-	var err error
-	var webTarget *webDownloadTarget
-	if a.webRuntime {
-		webTarget, err = a.newWebDownloadTarget(
-			fmt.Sprintf("%s.%s", sanitizeExportFileStem(defaultName), strings.ToLower(format)),
-			webDownloadMIMEForFormat(format),
-		)
-		if err != nil {
-			return connection.QueryResult{Success: false, Message: err.Error()}
-		}
-		filename = webTarget.path
+	filename, webTarget, cancelledMsg, err := a.resolveExportQueryTarget(defaultName, format)
+	if cancelledMsg != "" {
+		return connection.QueryResult{Success: false, Message: cancelledMsg}
+	}
+	if err != nil {
+		return connection.QueryResult{Success: false, Message: err.Error()}
+	}
+	if webTarget != nil {
 		defer func() { result = webTarget.finish(result) }()
-	} else {
-		filename, err = a.showSaveFileDialog(runtime.SaveDialogOptions{
-			Title:           a.appText("file.backend.dialog.export_query_result", nil),
-			DefaultFilename: defaultFilename,
-			Filters:         exportFileDialogFilters(format),
-		})
-		if err != nil || strings.TrimSpace(filename) == "" {
-			logger.Infof("ExportQuery 已取消或未选择文件：err=%v", err)
-			return connection.QueryResult{Success: false, Message: "已取消"}
-		}
-		filename, err = a.resolveExportDialogTargetPath(filename, format)
-		if err != nil {
-			logger.Warnf("ExportQuery 目标文件无效：file=%s err=%v", filename, err)
-			return connection.QueryResult{Success: false, Message: err.Error()}
-		}
 	}
 	logger.Infof("ExportQuery 开始：type=%s db=%s format=%s file=%s sql=%q", strings.TrimSpace(config.Type), strings.TrimSpace(dbName), strings.ToLower(strings.TrimSpace(format)), filename, sqlSnippet(query))
 	reporterPath := filename
@@ -188,33 +175,45 @@ func (a *App) ExportQueryWithOptions(config connection.ConnectionConfig, dbName 
 	}
 	reporter := newExportProgressReporter(a, options, defaultName, reporterPath)
 	reporter.Start(a.appText("data_export.progress.stage.preparing_export", nil))
-	exportCtx, finishExportTask := a.beginCancelableExportTask(options.JobID)
+	exportCtx, finishExportTask := a.beginCancelableExportTaskWithParent(ctx, options.JobID)
 	defer finishExportTask()
 	defer func() {
 		result = a.classifyExportTaskResult(exportCtx, result)
 	}()
 
-	dbInst, runConfig, options, err := a.prepareQueryExportDatabase(config, dbName, options)
+	// 先解析保存快照得到权威配置（真实 Type / ReadOnly / Protection），
+	// 再在建连之前校验 SQL 与只读策略，杜绝调用方省略 ReadOnly 或伪造 Type 绕过。
+	effectiveConfig, err := a.resolveEffectiveConnectionConfigContext(exportCtx, normalizeRunConfig(config, dbName))
 	if err != nil {
 		reporter.Error(0, err.Error())
 		return connection.QueryResult{Success: false, Message: err.Error()}
 	}
-
-	query = sanitizeSQLForPgLike(resolveDDLDBType(config), query)
-	if !looksLikeSelectOrWith(query) {
-		return connection.QueryResult{Success: false, Message: a.appText("file.backend.error.select_with_query_required", nil)}
+	query = sanitizeSQLForPgLike(resolveDDLDBType(effectiveConfig), query)
+	if a.webRuntime {
+		auditSQL := query
+		defer a.beginSQLAuditUserActionWithOptions(
+			effectiveConfig,
+			dbName,
+			"export_query",
+			&auditSQL,
+			&result,
+			sqlAuditUserActionOptions{Actor: webidentity.UsernameFromContext(ctx)},
+		)()
 	}
-	// 只读/脚本受限连接（含 Web viewer 强制保护）上禁止导出执行写语句：
-	// looksLikeSelectOrWith 只看首关键字，WITH 写 CTE、SELECT INTO、多语句
-	// 都能绕过，这里用与 DBQuery 相同的逐语句只读校验兜底。
-	if err := ensureConnectionAllowsQuery(runConfig, query); err != nil {
+	if !looksLikeSelectOrWith(query) {
+		msg := a.appText("file.backend.error.select_with_query_required", nil)
+		reporter.Error(0, msg)
+		return connection.QueryResult{Success: false, Message: msg}
+	}
+	if err := ensureConnectionAllowsQuery(effectiveConfig, query); err != nil {
 		reporter.Error(0, err.Error())
 		return connection.QueryResult{Success: false, Message: err.Error()}
 	}
-	// Web 运行时导出查询同样写入 SQL 审计，避免成为审计盲区。
-	if a.webRuntime {
-		auditSQL := query
-		defer a.beginSQLAuditUserAction(runConfig, dbName, "export_query", &auditSQL, &result)()
+
+	dbInst, runConfig, options, err := a.prepareQueryExportDatabaseContext(exportCtx, effectiveConfig, dbName, options)
+	if err != nil {
+		reporter.Error(0, err.Error())
+		return connection.QueryResult{Success: false, Message: err.Error()}
 	}
 
 	f, atomicTarget, err := openCancelableExportTarget(webTarget, filename)
@@ -226,7 +225,7 @@ func (a *App) ExportQueryWithOptions(config connection.ConnectionConfig, dbName 
 
 	rowCount, columns, err := exportQueryResultToFileWithContext(exportCtx, f, dbInst, runConfig, query, options, reporter)
 	if err != nil {
-		logger.Warnf("ExportQuery 查询失败：type=%s db=%s err=%v sql=%q", strings.TrimSpace(config.Type), strings.TrimSpace(dbName), err, sqlSnippet(query))
+		logger.Warnf("ExportQuery 查询失败：type=%s db=%s err=%v sql=%q", strings.TrimSpace(runConfig.Type), strings.TrimSpace(dbName), err, sqlSnippet(query))
 		reporter.Error(rowCount, a.exportFormatErrorMessage(err, options))
 		maybeReleaseFileTransferMemory("export-query-error", rowCount, filename)
 		return connection.QueryResult{Success: false, Message: a.exportFormatErrorMessage(err, options)}
@@ -245,9 +244,39 @@ func (a *App) ExportQueryWithOptions(config connection.ConnectionConfig, dbName 
 	return connection.QueryResult{Success: true, Message: a.appText("file.backend.message.export_completed", nil)}
 }
 
+func (a *App) resolveExportQueryTarget(defaultName, format string) (string, *webDownloadTarget, string, error) {
+	defaultFilename := fmt.Sprintf("%s.%s", sanitizeExportFileStem(defaultName), strings.ToLower(format))
+	if a.webRuntime {
+		webTarget, err := a.newWebDownloadTarget(defaultFilename, webDownloadMIMEForFormat(format))
+		if err != nil {
+			return "", nil, "", err
+		}
+		return webTarget.path, webTarget, "", nil
+	}
+	filename, err := a.showSaveFileDialog(runtime.SaveDialogOptions{
+		Title:           a.appText("file.backend.dialog.export_query_result", nil),
+		DefaultFilename: defaultFilename,
+		Filters:         exportFileDialogFilters(format),
+	})
+	if err != nil || strings.TrimSpace(filename) == "" {
+		logger.Infof("ExportQuery 已取消或未选择文件：err=%v", err)
+		return "", nil, "已取消", nil
+	}
+	resolved, err := a.resolveExportDialogTargetPath(filename, format)
+	if err != nil {
+		logger.Warnf("ExportQuery 目标文件无效：file=%s err=%v", filename, err)
+		return "", nil, "", err
+	}
+	return resolved, nil, "", nil
+}
+
 func (a *App) prepareQueryExportDatabase(config connection.ConnectionConfig, dbName string, options ExportFileOptions) (db.Database, connection.ConnectionConfig, ExportFileOptions, error) {
+	return a.prepareQueryExportDatabaseContext(context.Background(), config, dbName, options)
+}
+
+func (a *App) prepareQueryExportDatabaseContext(ctx context.Context, config connection.ConnectionConfig, dbName string, options ExportFileOptions) (db.Database, connection.ConnectionConfig, ExportFileOptions, error) {
 	runConfig := normalizeRunConfig(config, dbName)
-	dbInst, err := a.getDatabase(runConfig)
+	dbInst, err := a.getDatabaseWithContext(ctx, runConfig, false)
 	if err != nil {
 		return nil, runConfig, options, err
 	}

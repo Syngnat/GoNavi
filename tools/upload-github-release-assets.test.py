@@ -531,9 +531,13 @@ class UploadGitHubReleaseAssetsTests(unittest.TestCase):
 
     def test_dev_publish_pins_driver_tag_to_marker_branch(self) -> None:
         workflow = (ROOT / ".github" / "workflows" / "dev-publish.yml").read_text(encoding="utf-8")
+        marker_script = (ROOT / "tools" / "advance-driver-agents-marker.sh").read_text(encoding="utf-8")
         # 先推 marker 分支，再让 dev-latest tag 指向它
         self.assertIn("- name: Advance DriverAgents dev marker branch", workflow)
-        self.assertIn("git push --force origin dev", workflow)
+        self.assertIn("bash tools/advance-driver-agents-marker.sh", workflow)
+        self.assertIn("http.extraheader=", marker_script)
+        self.assertNotIn("x-access-token:${DRIVER_TOKEN}@", marker_script)
+        self.assertIn("push --force origin dev", marker_script)
         self.assertIn("--target-commitish dev", workflow)
         marker_idx = workflow.index("- name: Advance DriverAgents dev marker branch")
         create_idx = workflow.index("- name: Create Dev Driver Agents Pre-release")

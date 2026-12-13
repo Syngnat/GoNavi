@@ -129,9 +129,10 @@ func TestApplyKafkaTimeUpperBound(t *testing.T) {
 		{name: "seek cut tail", seeked: map[int]int64{0: 180}, want: kafkaOffsetBounds{first: 10, last: 180}},
 		{name: "no record past bound keeps end", seeked: map[int]int64{0: -1}, want: kafkaOffsetBounds{first: 10, last: 500}},
 		{name: "offset at end keeps end", seeked: map[int]int64{0: 500}, want: kafkaOffsetBounds{first: 10, last: 500}},
-		// 整个分区都在窗口之后：不能把 last 压到 first 之前（负窗口），
-		// 保持原样，由逐条判定与空结果收尾。
-		{name: "bound before first", seeked: map[int]int64{0: 5}, want: kafkaOffsetBounds{first: 10, last: 500}},
+		// 整个分区都在窗口之后（offset <= first）：收窄为空窗口 [first, first)，
+		// 既不会形成负窗口，也避免继续发起无用 fetch 或让 latest 模式跳到尾部。
+		{name: "bound at first collapses empty", seeked: map[int]int64{0: 10}, want: kafkaOffsetBounds{first: 10, last: 10}},
+		{name: "bound before first collapses empty", seeked: map[int]int64{0: 5}, want: kafkaOffsetBounds{first: 10, last: 10}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -200,5 +201,17 @@ func TestReadKafkaPartitionExclusiveUpperBound(t *testing.T) {
 	}
 	if len(got) != 1 || got[0].Message.Offset != 0 {
 		t.Fatalf("expected only offset 0 below the strict upper bound, got %#v", got)
+	}
+}
+
+func TestKafkaConsumerGroupRejectsTimeWindow(t *testing.T) {
+	rt := &kafkaGoRuntime{brokers: []string{"127.0.0.1:9092"}}
+	_, err := rt.fetchMessagesWithGroup(context.Background(), kafkaFetchRequest{
+		Topic:    "orders",
+		GroupID:  "cg-1",
+		TimeFrom: 1_765_300_000_000,
+	})
+	if err == nil {
+		t.Fatal("expected consumer group fetch with TimeFrom to fail instead of silently ignoring time window")
 	}
 }

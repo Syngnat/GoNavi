@@ -44,7 +44,9 @@ var requiredIssue1098WebRPCContextMethods = []string{
 	"ListDMLSnapshots", "GetDMLSnapshot",
 	"GetSavedQueries", "GetUnboundSavedQueries",
 	"ListImportJobs", "GetImportJob",
-	"InspectSavedConnectionHealth", "InspectSavedConnectionsHealth", "GetSavedConnectionsHealthRun",
+	"InspectSavedConnectionHealth", "InspectSavedConnectionsHealth",
+	"StartSavedConnectionsHealthRun", "GetSavedConnectionsHealthRun", "CancelSavedConnectionsHealthRun",
+	"ExportQuery", "ExportQueryWithOptions",
 }
 
 // RequiredIssue1098WebRPCContextMethods returns the exact App method set whose
@@ -343,8 +345,20 @@ func WebRPCContextHandlers(a *App) map[string]any {
 		"InspectSavedConnectionsHealth": func(ctx context.Context, ids []string) []connection.ConnectionHealthReport {
 			return a.InspectSavedConnectionsHealthContext(ctx, ids)
 		},
+		"StartSavedConnectionsHealthRun": func(ctx context.Context, ids []string) connection.ConnectionHealthRun {
+			return a.StartSavedConnectionsHealthRunContext(ctx, ids)
+		},
 		"GetSavedConnectionsHealthRun": func(ctx context.Context, runID string) connection.ConnectionHealthRun {
 			return a.GetSavedConnectionsHealthRunContext(ctx, runID)
+		},
+		"CancelSavedConnectionsHealthRun": func(ctx context.Context, runID string) connection.ConnectionHealthRun {
+			return a.CancelSavedConnectionsHealthRunContext(ctx, runID)
+		},
+		"ExportQuery": func(ctx context.Context, config connection.ConnectionConfig, dbName string, query string, defaultName string, format string) connection.QueryResult {
+			return a.exportQueryWithOptionsContext(ctx, config, dbName, query, defaultName, ExportFileOptions{Format: format})
+		},
+		"ExportQueryWithOptions": func(ctx context.Context, config connection.ConnectionConfig, dbName string, query string, defaultName string, options ExportFileOptions) connection.QueryResult {
+			return a.exportQueryWithOptionsContext(ctx, config, dbName, query, defaultName, options)
 		},
 		"GetSQLAuditEvents": func(ctx context.Context, filter sqlaudit.Filter) connection.QueryResult {
 			return a.getSQLAuditEventsContext(ctx, filter)

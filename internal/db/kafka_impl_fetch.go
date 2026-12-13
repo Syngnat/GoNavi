@@ -98,6 +98,7 @@ func (r *kafkaGoRuntime) fetchMessagesDirect(ctx context.Context, request kafkaF
 			TimeTo:            request.TimeTo,
 			TimeToExclusive:   request.TimeToExclusive,
 			IncludeValue:      request.IncludeValue,
+			KeepValue:         request.FullValue,
 		})
 		if err != nil {
 			return kafkaFetchResult{}, err
@@ -107,8 +108,9 @@ func (r *kafkaGoRuntime) fetchMessagesDirect(ctx context.Context, request kafkaF
 	}
 	sortKafkaRecords(result.Records, request.Latest)
 	result.Records = kafkaPaginateRecords(result.Records, request.Offset, request.Limit)
-	if request.IncludeValue {
-		// 带 payload 的结果要装进一个驱动代理帧：按总预算再裁一次，至少保留一条。
+	if request.FullValue {
+		// 只有真正返回完整 payload 时才需要按代理帧总预算再裁一次；
+		// 仅取 value_preview 时每条只有 2 KiB 文本，不按原始 payload 体积裁剪结果行。
 		var trimmed bool
 		result.Records, trimmed = kafkaTrimRecordsToBudget(result.Records, request.ByteBudget)
 		result.Truncated = result.Truncated || trimmed
@@ -159,6 +161,7 @@ func (r *kafkaGoRuntime) readMessageAt(ctx context.Context, locator kafkaMessage
 		Target:       1,
 		FetchBytes:   kafkaDetailFetchMaxBytes,
 		IncludeValue: true,
+		KeepValue:    true,
 	})
 	if err != nil {
 		return nil, err
@@ -288,7 +291,9 @@ func applyKafkaTimeUpperBound(ranges map[int]kafkaOffsetBounds, partitions []int
 		if !ok || offset < 0 || offset >= bounds.last {
 			continue
 		}
-		if offset > bounds.first {
+		if offset <= bounds.first {
+			bounds.last = bounds.first
+		} else {
 			bounds.last = offset
 		}
 		ranges[partition] = bounds

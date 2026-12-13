@@ -123,10 +123,9 @@ func (a *App) runTableDataClear(config connection.ConnectionConfig, dbName strin
 	}
 
 	// 清空/截断可能长时间等待锁（如 TRUNCATE 的 ACCESS EXCLUSIVE），必须走带
-	// 上下文的执行链路：上下文可取消时驱动代理才会安装在途请求取消监听，
-	// 否则一次卡住的写入会永久占用串行传输闸门。QueryTimeout=0 时只有可取消
-	// 没有截止时间，长清空仍可执行，可由 CancelQuery 打断。
-	clearCtx, clearCancel := newQueryExecutionContext(runConfig)
+	// 上下文的执行链路：以 pluginRuntimeContext 为父上下文保证应用关闭时级联
+	// 取消，同时透传 QueryTimeout，让驱动代理安装取消监听避免永久占住串行通道。
+	clearCtx, clearCancel := newQueryExecutionContextWithParent(a.pluginRuntimeContext(), runConfig)
 	defer clearCancel()
 
 	if err := preflightHiveTableClear(a.pluginRuntimeContext(), dbInst, runConfig, dbName, objects, mode); err != nil {

@@ -47,6 +47,7 @@ type xlsxSharedStringStore struct {
 	maxValueBytes  int
 	maxTotalBytes  int64
 	closed         bool
+	writeErr       error
 }
 
 type xlsxSharedStringResolver struct {
@@ -104,6 +105,9 @@ func (s *xlsxSharedStringStore) Add(value string) error {
 	if s == nil || s.closed {
 		return fmt.Errorf("shared string store unavailable")
 	}
+	if s.writeErr != nil {
+		return s.writeErr
+	}
 	if s.Len() >= s.maxCount {
 		return fmt.Errorf("shared string count exceeds %d limit", s.maxCount)
 	}
@@ -131,6 +135,7 @@ func (s *xlsxSharedStringStore) Add(value string) error {
 	offset := s.diskSize
 	written, err := s.writer.WriteString(value)
 	if err != nil {
+		s.writeErr = err
 		return err
 	}
 	s.diskOffsets = append(s.diskOffsets, offset)
@@ -171,6 +176,9 @@ func (s *xlsxSharedStringStore) Get(index int) (string, error) {
 }
 
 func (s *xlsxSharedStringStore) getSpilled(index int, diskIdx int) (string, error) {
+	if s.writeErr != nil {
+		return "", s.writeErr
+	}
 	if len(s.hotSlots) > 0 {
 		slot := &s.hotSlots[index&(xlsxSharedStringHotCacheSlots-1)]
 		if slot.valid && slot.index == index {
@@ -247,6 +255,9 @@ func (r *xlsxSharedStringResolver) Get(index int) (string, error) {
 	if r == nil {
 		return "", nil
 	}
+	if r.store == nil || r.store.closed {
+		return "", fmt.Errorf("shared string store unavailable")
+	}
 	if index < 0 {
 		return "", fmt.Errorf("shared string index out of range: %d", index)
 	}
@@ -301,6 +312,7 @@ func (r *xlsxSharedStringResolver) Close() error {
 	if r == nil {
 		return nil
 	}
+	r.exhausted = true
 	var firstErr error
 	if r.reader != nil {
 		firstErr = r.reader.Close()

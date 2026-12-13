@@ -35,7 +35,8 @@ func (a *App) webActorAllowedConnectionIDs(ctx context.Context) (map[string]stru
 }
 
 // webActorCanAccessConnection 报告受限 Web 身份能否访问某个连接 ID。
-// 未受限时恒为 true；connectionID 为空表示对象不绑定连接，放行。
+// 未受限时恒为 true；受限身份下 connectionID 为空时按 fail-closed 拒绝，
+// 避免通过未保存临时连接产生的快照或任务跨身份泄露。
 func (a *App) webActorCanAccessConnection(ctx context.Context, connectionID string) bool {
 	allowed, restricted := a.webActorAllowedConnectionIDs(ctx)
 	if !restricted {
@@ -43,7 +44,7 @@ func (a *App) webActorCanAccessConnection(ctx context.Context, connectionID stri
 	}
 	id := strings.TrimSpace(connectionID)
 	if id == "" {
-		return true
+		return false
 	}
 	_, ok := allowed[id]
 	return ok

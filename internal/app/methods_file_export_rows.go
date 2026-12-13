@@ -81,6 +81,18 @@ func streamQueryDataForExportWithContext(ctx context.Context, dbInst db.Database
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
+	// 只读/脚本受限连接（含 Web viewer）上优先走数据库级只读事务，
+	// 作为静态 SQL 检查之外的纵深防御，阻止带写副作用的存储函数执行。
+	if isConnectionScriptExecutionRestricted(config) {
+		if readOnlyExecer, ok := dbInst.(db.ReadOnlyQueryContexter); ok {
+			data, columns, err := readOnlyExecer.QueryReadOnlyContext(ctx, query)
+			if err != nil {
+				return err
+			}
+			return feedBufferedExportRows(ctx, consumer, data, columns)
+		}
+	}
+
 	if streamer, ok := dbInst.(db.StreamQueryExecer); ok {
 		return streamer.StreamQueryContext(ctx, query, consumer)
 	}
@@ -102,6 +114,10 @@ func streamQueryDataForExportWithContext(ctx context.Context, dbInst db.Database
 	if err != nil {
 		return err
 	}
+	return feedBufferedExportRows(ctx, consumer, data, columns)
+}
+
+func feedBufferedExportRows(ctx context.Context, consumer db.QueryStreamConsumer, data []map[string]interface{}, columns []string) error {
 	columns = resolveExportColumns(columns, data)
 	if err := ctx.Err(); err != nil {
 		return err

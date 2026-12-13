@@ -21,18 +21,13 @@ export type MessageConsumeDraft = {
   qos?: number;
   /** Legacy Kafka drafts may still carry a group; previews ignore it and never join a group. */
   consumerGroup?: string;
-  /**
-   * 时间筛选（Kafka 等按时间定位的源）。`from`/`to` 是毫秒时间戳。
-   * Kafka 没有服务端时间过滤：后端先用 ListOffsets 把时间换成每个分区的
-   * 起始 offset，再往后读到上界为止，所以这是真实的服务端筛选而不是
-   * 只过滤本地已拉取的窗口。
-   */
+  // 时间筛选（Kafka 等按时间定位的源）。from/to 是毫秒时间戳。
+  // Kafka 没有服务端时间过滤：后端先用 ListOffsets 把时间换成每个分区的
+  // 起始 offset，再往后读到上界为止，所以这是真实的服务端筛选而不是只过滤本地已拉取的窗口。
   timeFrom?: number;
   timeTo?: number;
-  /**
-   * 同时拉取完整 payload。默认只取元数据（时间/partition/offset/key/大小/2 KiB
-   * 预览），因为一条消息可能是十几 MB，列表帧会被撑爆；勾上后按同样条件取 value。
-   */
+  // 同时拉取完整 payload。默认只取元数据（时间/partition/offset/key/大小/2 KiB 预览），
+  // 因为一条消息可能是十几 MB，列表帧会被撑爆；勾上后按同样条件取 value。
   includeValue?: boolean;
 };
 
@@ -63,7 +58,7 @@ export type MessageConsumeProfile = {
   showCleanSession: boolean;
   showTagExpression: boolean;
   showStartOffset: boolean;
-  /** 仅 Kafka：支持按消息时间筛选（服务端用 ListOffsets 换成 offset）。 */
+  // 仅 Kafka：支持按消息时间筛选（服务端用 ListOffsets 换成 offset）。
   showTimeRange: boolean;
   showVhost: boolean;
   /** RabbitMQ Management API previews use ack_requeue_true. */
@@ -500,13 +495,10 @@ const resolveMQTTDraftQoS = (
   return value as 0 | 1 | 2;
 };
 
-/**
- * 组装 Kafka 的时间窗口谓词。
- *
- * 时间一律写成 epoch 毫秒：后端在驱动代理进程里用 time.Local 解析时间文本，
- * Web 模式/远程代理与浏览器的时区可能不同，文本会被按服务器时区解释，窗口
- * 整体偏移。毫秒数与时区无关，后端已按量级区分秒/毫秒。
- */
+// 组装 Kafka 的时间窗口谓词。
+// 时间一律写成 epoch 毫秒：后端在驱动代理进程里用 time.Local 解析时间文本，
+// Web 模式/远程代理与浏览器的时区可能不同，文本会被按服务器时区解释，窗口
+// 整体偏移。毫秒数与时区无关，后端已按量级区分秒/毫秒。
 export const buildKafkaTimeWhere = (draft: MessageConsumeDraft | undefined): string => {
   const from = Number(draft?.timeFrom);
   const to = Number(draft?.timeTo);

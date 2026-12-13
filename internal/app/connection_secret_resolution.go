@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
+	"strconv"
 	"strings"
 
 	"GoNavi-Wails/internal/connection"
@@ -40,12 +42,14 @@ func (a *App) resolveConnectionSecretsContext(ctx context.Context, config connec
 		}
 		if shouldFallbackToInlineConnectionSecrets(config, err) {
 			base := config
+			allowEndpointFields := true
 			// Web/headless 下即使回退到调用方内联密钥，也必须以保存快照为基座：
-			// 不允许把内联密钥合并进调用方随意指定的端点。
+			// 不允许把内联密钥或 URI/DSN 合并进调用方随意指定的端点。
 			if strings.TrimSpace(view.ID) != "" && (a.headlessRuntime || a.webRuntime || connectionMetadataLooksEmpty(base)) {
-				base = view.Config
+				base = preserveSafeRuntimeConfigOverrides(view.Config, config, a.webRuntime)
+				allowEndpointFields = !(a.headlessRuntime || a.webRuntime)
 			}
-			resolved := mergeInlineConnectionSecrets(base, config)
+			resolved := mergeInlineConnectionSecretsForBase(base, config, allowEndpointFields)
 			resolved = preserveOracleRuntimeSchema(resolved, config)
 			resolved.ProfileID = ""
 			if a.headlessRuntime || a.webRuntime {
@@ -59,21 +63,9 @@ func (a *App) resolveConnectionSecretsContext(ctx context.Context, config connec
 	base := config
 	if a.headlessRuntime || a.webRuntime {
 		// Headless/Web 调用方只允许通过已保存连接的 ID 引用连接：必须始终以
-		// 保存快照的配置为基座再合并密钥。否则 Web 调用方可以带上任意
-		// Host/Port/Type/SSH/Proxy，把保存连接的明文密码合并进自己的端点
-		// 后拨出去（凭据外泄 + 内网 SSRF）。
-		base = view.Config
-		if config.QueryTimeout > 0 {
-			base.QueryTimeout = config.QueryTimeout
-		}
-		if a.webRuntime {
-			// Web 访问策略（如 viewer 强制只读/保护）写在请求配置上，
-			// 换基座后必须覆盖回去，不能丢失强制策略。
-			base.ReadOnly = base.ReadOnly || config.ReadOnly
-			if hasAnyConnectionProtection(config.Protection) {
-				base.Protection = config.Protection
-			}
-		}
+		// 保存快照的配置为基座再合并密钥，同时保留安全的运行期选库、超时、
+		// 进度回调与只读策略，避免切库失效或丢失强制保护。
+		base = preserveSafeRuntimeConfigOverrides(view.Config, config, a.webRuntime)
 	} else if connectionMetadataLooksEmpty(base) {
 		base = view.Config
 	}
@@ -93,6 +85,150 @@ func preserveOracleRuntimeSchema(resolved connection.ConnectionConfig, requested
 		return resolved.WithRuntimeOracleCurrentSchema(schema)
 	}
 	return resolved
+}
+
+func mergeConnectionProtection(base, extra connection.ConnectionProtectionConfig) connection.ConnectionProtectionConfig {
+	return connection.ConnectionProtectionConfig{
+		RestrictDataEdit:        base.RestrictDataEdit || extra.RestrictDataEdit,
+		RestrictStructureEdit:   base.RestrictStructureEdit || extra.RestrictStructureEdit,
+		RestrictScriptExecution: base.RestrictScriptExecution || extra.RestrictScriptExecution,
+		RestrictDataImport:      base.RestrictDataImport || extra.RestrictDataImport,
+	}
+}
+
+// savedConnectionAllowsRuntimeDatabaseOverride 判断保存快照是否允许按请求切换逻辑库名。
+// 文件型数据库（sqlite/duckdb 等）的 Database 是宿主机路径，严禁覆盖以防越权读本地文件。
+func savedConnectionAllowsRuntimeDatabaseOverride(saved connection.ConnectionConfig) bool {
+	driverType := normalizeDriverType(saved.Type)
+	if isFileDatabaseType(driverType) {
+		return false
+	}
+	if driverType == "custom" && isFileDatabaseType(normalizeDriverType(saved.Driver)) {
+		return false
+	}
+	if isPluginDataSourceType(saved.Type) {
+		return true
+	}
+	switch driverType {
+	case "oceanbase":
+		return !isOceanBaseOracleProtocol(saved)
+	case "mysql", "mariadb", "goldendb", "diros", "starrocks", "sphinx",
+		"postgres", "kingbase", "highgo", "vastbase", "opengauss", "gaussdb",
+		"sqlserver", "iris", "cache", "mongodb", "milvus", "tdengine", "iotdb",
+		"clickhouse", "trino", "rabbitmq", "dameng", "redis":
+		return true
+	default:
+		return registryDBNameSelectsDatabase(saved.Type)
+	}
+}
+
+// preserveSafeRuntimeConfigOverrides 以保存快照为端点基座，只合并安全的运行期字段
+// （逻辑选库、超时、SSH 进度回调、只读保护），绝不接管调用方指定的网络端点与凭据。
+func preserveSafeRuntimeConfigOverrides(
+	saved connection.ConnectionConfig,
+	requested connection.ConnectionConfig,
+	webRuntime bool,
+) connection.ConnectionConfig {
+	base := saved
+	if requested.Timeout > 0 {
+		base.Timeout = requested.Timeout
+	}
+	if requested.QueryTimeout > 0 {
+		base.QueryTimeout = requested.QueryTimeout
+	}
+	base.SSH = base.SSH.WithInheritedProgressReporter(requested.SSH)
+	base = preserveOracleRuntimeSchema(base, requested)
+	if normalizeDriverType(base.Type) == "oceanbase" && isOceanBaseOracleProtocol(base) {
+		if schema := requested.RuntimeOceanBaseOracleSchema(); schema != "" {
+			base = applyOceanBaseOracleCurrentSchemaInit(base, schema)
+			base = base.WithRuntimeOceanBaseOracleSchema(schema)
+		}
+	}
+	if requested.HasRuntimeDatabaseOverride() {
+		base = base.WithRuntimeDatabaseOverride(requested.RuntimeDatabaseOverride())
+	}
+	if savedConnectionAllowsRuntimeDatabaseOverride(base) {
+		requestedDB := strings.TrimSpace(requested.Database)
+		if requestedDB != "" {
+			base.Database = requestedDB
+		}
+		if normalizeDriverType(base.Type) == "redis" {
+			if idx, err := strconv.Atoi(requestedDB); requestedDB != "" && err == nil && idx >= 0 {
+				base.RedisDB = idx
+			} else if requested.RedisDB > 0 {
+				base.RedisDB = requested.RedisDB
+			}
+		}
+	}
+	if webRuntime {
+		base.ReadOnly = base.ReadOnly || requested.ReadOnly
+		base.Protection = mergeConnectionProtection(base.Protection, requested.Protection)
+	}
+	return base
+}
+
+func (a *App) validateTestConnectionRequest(config connection.ConnectionConfig) error {
+	if err := validateTestConnectionInputWithText(config, a.appText); err != nil {
+		return err
+	}
+	if !a.webRuntime || strings.TrimSpace(config.ID) == "" || connectionMetadataLooksEmpty(config) {
+		return nil
+	}
+	repo := newSavedConnectionRepository(a.configDir, a.secretStore)
+	var (
+		saved connection.ConnectionConfig
+		err   error
+	)
+	if strings.TrimSpace(config.ProfileID) != "" {
+		view, _, loadErr := repo.loadConnectionProfileSnapshotContext(context.Background(), config.ID, config.ProfileID)
+		saved, err = view.Config, loadErr
+	} else {
+		view, findErr := repo.Find(config.ID)
+		saved, err = view.Config, findErr
+	}
+	if err != nil {
+		return nil
+	}
+	if !savedEndpointMatchesRequest(saved, config) {
+		return fmt.Errorf("saved connection endpoint cannot be overridden in web runtime; save changes before testing")
+	}
+	return nil
+}
+
+func savedEndpointMatchesRequest(saved, requested connection.ConnectionConfig) bool {
+	if reqType := strings.TrimSpace(requested.Type); reqType != "" && normalizeDriverType(reqType) != normalizeDriverType(saved.Type) {
+		return false
+	}
+	if reqHost := strings.TrimSpace(requested.Host); reqHost != "" && !strings.EqualFold(reqHost, strings.TrimSpace(saved.Host)) {
+		return false
+	}
+	if requested.Port > 0 && saved.Port > 0 && requested.Port != saved.Port {
+		return false
+	}
+	if len(requested.Hosts) > 0 && !slices.Equal(requested.Hosts, saved.Hosts) {
+		return false
+	}
+	if !savedConnectionAllowsRuntimeDatabaseOverride(saved) {
+		if reqDB := strings.TrimSpace(requested.Database); reqDB != "" && reqDB != strings.TrimSpace(saved.Database) {
+			return false
+		}
+	}
+	if requested.UseSSH && (!saved.UseSSH ||
+		(strings.TrimSpace(requested.SSH.Host) != "" && !strings.EqualFold(strings.TrimSpace(requested.SSH.Host), strings.TrimSpace(saved.SSH.Host))) ||
+		(requested.SSH.Port > 0 && saved.SSH.Port > 0 && requested.SSH.Port != saved.SSH.Port)) {
+		return false
+	}
+	if requested.UseProxy && (!saved.UseProxy ||
+		(strings.TrimSpace(requested.Proxy.Host) != "" && !strings.EqualFold(strings.TrimSpace(requested.Proxy.Host), strings.TrimSpace(saved.Proxy.Host))) ||
+		(requested.Proxy.Port > 0 && saved.Proxy.Port > 0 && requested.Proxy.Port != saved.Proxy.Port)) {
+		return false
+	}
+	if requested.UseHTTPTunnel && (!saved.UseHTTPTunnel ||
+		(strings.TrimSpace(requested.HTTPTunnel.Host) != "" && !strings.EqualFold(strings.TrimSpace(requested.HTTPTunnel.Host), strings.TrimSpace(saved.HTTPTunnel.Host))) ||
+		(requested.HTTPTunnel.Port > 0 && saved.HTTPTunnel.Port > 0 && requested.HTTPTunnel.Port != saved.HTTPTunnel.Port)) {
+		return false
+	}
+	return true
 }
 
 func shouldFallbackToInlineConnectionSecrets(config connection.ConnectionConfig, err error) bool {
@@ -128,6 +264,10 @@ func connectionConfigCarriesInlineSecrets(config connection.ConnectionConfig) bo
 }
 
 func mergeInlineConnectionSecrets(base connection.ConnectionConfig, inline connection.ConnectionConfig) connection.ConnectionConfig {
+	return mergeInlineConnectionSecretsForBase(base, inline, true)
+}
+
+func mergeInlineConnectionSecretsForBase(base connection.ConnectionConfig, inline connection.ConnectionConfig, allowEndpointFields bool) connection.ConnectionConfig {
 	merged := base
 	if strings.TrimSpace(inline.Password) != "" {
 		merged.Password = inline.Password
@@ -153,11 +293,13 @@ func mergeInlineConnectionSecrets(base connection.ConnectionConfig, inline conne
 	if strings.TrimSpace(inline.RedisSentinelPassword) != "" {
 		merged.RedisSentinelPassword = inline.RedisSentinelPassword
 	}
-	if strings.TrimSpace(inline.URI) != "" {
-		merged.URI = inline.URI
-	}
-	if strings.TrimSpace(inline.DSN) != "" {
-		merged.DSN = inline.DSN
+	if allowEndpointFields {
+		if strings.TrimSpace(inline.URI) != "" {
+			merged.URI = inline.URI
+		}
+		if strings.TrimSpace(inline.DSN) != "" {
+			merged.DSN = inline.DSN
+		}
 	}
 	if strings.TrimSpace(inline.JVM.JMX.Password) != "" {
 		merged.JVM.JMX.Password = inline.JVM.JMX.Password
@@ -174,7 +316,7 @@ func mergeInlineConnectionSecrets(base connection.ConnectionConfig, inline conne
 	publicParams, sensitiveParams := partitionConnectionParams(inline.ConnectionParams)
 	if strings.TrimSpace(sensitiveParams) != "" {
 		merged.ConnectionParams = mergeConnectionParams(merged.ConnectionParams, sensitiveParams)
-	} else if strings.TrimSpace(merged.ConnectionParams) == "" {
+	} else if allowEndpointFields && strings.TrimSpace(merged.ConnectionParams) == "" {
 		merged.ConnectionParams = publicParams
 	}
 	return merged

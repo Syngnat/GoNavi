@@ -11,6 +11,7 @@ import (
 type sqlAuditUserActionOptions struct {
 	StatementCount *int
 	SafeError      *string
+	Actor          string
 }
 
 // beginSQLAuditUserAction returns a deferred recorder for exported user-facing
@@ -66,6 +67,7 @@ func (a *App) beginSQLAuditUserActionWithOptions(
 			QueryID:        queryID,
 			SQL:            statement,
 			Source:         source,
+			Actor:          strings.TrimSpace(options.Actor),
 			CommitMode:     "auto",
 			Duration:       time.Since(startedAt),
 			StatementCount: resolvedStatementCount,

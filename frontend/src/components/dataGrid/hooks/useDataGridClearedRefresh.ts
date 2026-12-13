@@ -35,16 +35,19 @@ const equalsCI = (left: string, right: string): boolean => (
     !!left && !!right && left.localeCompare(right, undefined, { sensitivity: 'accent' }) === 0
 );
 
-// 清空/截断事件是否命中当前表格：连接必须一致；表名先按完整限定名大小写不敏感匹配，
-// 再退化到「对象名相同且事件里的限定符落在表格的 schema/db 上」，避免关错同名表。
+// 清空/截断事件是否命中当前表格：连接与库名（两侧均非空时）必须一致；
+// 表名先按完整限定名大小写不敏感匹配，再退化到「对象名相同且事件里的限定符落在表格的 schema/db 上」，
+// 避免误刷跨库同名表。
 export const clearedTableEventMatches = (
     detail: TableTabsClearedRequest,
     grid: { connectionId: unknown; dbName: unknown; schemaName?: unknown; tableName: unknown },
 ): boolean => {
     if (normalizeText(detail.connectionId) !== normalizeText(grid.connectionId)) return false;
+    const detailDb = normalizeText(detail.dbName);
+    const gridDb = normalizeText(grid.dbName);
+    if (detailDb && gridDb && !equalsCI(detailDb, gridDb)) return false;
     const gridName = parseName(grid.tableName);
     if (!gridName.full) return false;
-    const gridDb = normalizeText(grid.dbName);
     const gridSchema = normalizeText(grid.schemaName);
     for (const rawTarget of detail.tableNames || []) {
         const target = parseName(rawTarget);
@@ -57,10 +60,9 @@ export const clearedTableEventMatches = (
     return false;
 };
 
-/**
- * 侧栏/总览对某张表执行「清空表 / 截断表」成功后，已打开的表数据页签自动重新查询。
- * 只在表格视图（viewMode === 'table'）生效；查询结果视图不跟着清空刷新。
- */
+// 侧栏/总览/SQL 执行「清空表 / 截断表」成功后，已打开的表数据页签自动重新查询。
+// 只在表格视图（viewMode === 'table'）生效；若触发时本页签在后台（如表概览清空）或正在加载，
+// 先记下待刷新标记，等页签重新激活且可刷新时立刻补刷，避免切回后仍显示旧数据。
 export const useDataGridClearedRefresh = ({
     isActive,
     viewMode,
@@ -73,11 +75,12 @@ export const useDataGridClearedRefresh = ({
 }: Params) => {
     const latest = useRef({ isActive, viewMode, connectionId, dbName, schemaName, tableName, canRefresh, onRefresh });
     latest.current = { isActive, viewMode, connectionId, dbName, schemaName, tableName, canRefresh, onRefresh };
+    const pendingRefreshRef = useRef(false);
 
     useEffect(() => {
         const handleCleared = (event: Event) => {
             const current = latest.current;
-            if (!current.isActive || current.viewMode !== 'table' || !current.canRefresh) return;
+            if (current.viewMode !== 'table') return;
             const detail = (event as CustomEvent<TableTabsClearedRequest>).detail;
             if (!detail) return;
             if (!clearedTableEventMatches(detail, {
@@ -86,11 +89,22 @@ export const useDataGridClearedRefresh = ({
                 schemaName: current.schemaName,
                 tableName: current.tableName,
             })) return;
-            current.onRefresh();
+            if (current.isActive && current.canRefresh) {
+                pendingRefreshRef.current = false;
+                current.onRefresh();
+                return;
+            }
+            pendingRefreshRef.current = true;
         };
         window.addEventListener(TABLE_TABS_CLEARED_EVENT, handleCleared);
         return () => {
             window.removeEventListener(TABLE_TABS_CLEARED_EVENT, handleCleared);
         };
     }, []);
+
+    useEffect(() => {
+        if (!pendingRefreshRef.current || !isActive || viewMode !== 'table' || !canRefresh) return;
+        pendingRefreshRef.current = false;
+        latest.current.onRefresh();
+    }, [isActive, viewMode, canRefresh]);
 };

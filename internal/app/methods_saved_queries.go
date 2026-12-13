@@ -26,11 +26,10 @@ func (a *App) GetSavedQueriesContext(ctx context.Context) ([]connection.SavedQue
 	if err != nil {
 		return nil, err
 	}
-	currentConnections, err := a.savedConnectionRepository().List()
-	if err != nil {
-		return queries, nil
+	resolved := queries
+	if currentConnections, err := a.savedConnectionRepository().List(); err == nil {
+		resolved = resolveSavedQueryBindings(queries, currentConnections, nil)
 	}
-	resolved := resolveSavedQueryBindings(queries, currentConnections, nil)
 	if allowed, restricted := a.webActorAllowedConnectionIDs(ctx); restricted {
 		filtered := make([]connection.SavedQuery, 0, len(resolved))
 		for _, query := range resolved {
@@ -177,9 +176,10 @@ func (a *App) GetUnboundSavedQueries() ([]connection.SavedQuery, error) {
 	return a.GetUnboundSavedQueriesContext(context.Background())
 }
 
-// GetUnboundSavedQueriesContext 未绑定连接的查询不涉及连接 ACL，原样返回。
+// GetUnboundSavedQueriesContext 必须透传 ctx 过滤孤儿查询：孤儿查询仍携带原绑定的
+// OriginalConnectionID/ConnectionID 与完整 SQL，受限身份不可跨连接读取。
 func (a *App) GetUnboundSavedQueriesContext(ctx context.Context) ([]connection.SavedQuery, error) {
-	queries, err := a.GetSavedQueries()
+	queries, err := a.GetSavedQueriesContext(ctx)
 	if err != nil {
 		return nil, err
 	}

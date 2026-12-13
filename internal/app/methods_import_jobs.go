@@ -67,22 +67,19 @@ func (a *App) ListImportJobsContext(ctx context.Context) connection.QueryResult 
 	return connection.QueryResult{Success: true, Data: a.markImportJobsRollbackReady(a.webImportJobViews(a.filterImportJobsByWebActor(ctx, jobs)))}
 }
 
-// filterImportJobsByWebActor 按 Web 身份的连接 ACL 过滤导入任务；未绑定
-// 连接的任务（ConnectionID 为空）不受影响。
+// filterImportJobsByWebActor 按 Web 身份的连接 ACL 过滤导入任务；
+// 受限身份对未绑定连接 ID 的任务按 fail-closed 隐藏。
 func (a *App) filterImportJobsByWebActor(ctx context.Context, jobs []importjob.Job) []importjob.Job {
-	if allowed, restricted := a.webActorAllowedConnectionIDs(ctx); restricted {
-		filtered := make([]importjob.Job, 0, len(jobs))
-		for _, job := range jobs {
-			if id := strings.TrimSpace(job.ConnectionID); id != "" {
-				if _, ok := allowed[id]; !ok {
-					continue
-				}
-			}
+	if _, restricted := a.webActorAllowedConnectionIDs(ctx); !restricted {
+		return jobs
+	}
+	filtered := make([]importjob.Job, 0, len(jobs))
+	for _, job := range jobs {
+		if a.webActorCanAccessConnection(ctx, job.ConnectionID) {
 			filtered = append(filtered, job)
 		}
-		return filtered
 	}
-	return jobs
+	return filtered
 }
 
 func (a *App) GetImportJob(jobID string) connection.QueryResult {

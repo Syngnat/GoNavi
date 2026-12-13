@@ -16,6 +16,7 @@ export interface UseDataGridV2ColumnActionsInput {
   copyToClipboard: DataGridV2ActionsContext['copyToClipboard'];
   columnMetaMap: DataGridV2ActionsContext['columnMetaMap'];
   columnMetaMapByLowerName: DataGridV2ActionsContext['columnMetaMapByLowerName'];
+  columnTypeMapByLowerName?: DataGridV2ActionsContext['columnTypeMapByLowerName'];
   handleCopyColumnData: DataGridV2ActionsContext['handleCopyColumnData'];
   applyColumnSort: DataGridV2ActionsContext['applyColumnSort'];
   autoFitColumnWidth: DataGridV2ActionsContext['autoFitColumnWidth'];
@@ -54,7 +55,7 @@ export interface UseDataGridV2ColumnActionsInput {
 
 export const useDataGridV2ColumnActions = ({
   resolveContextMenuFieldName, cellContextMenu, translateDataGrid, setCellContextMenu,
-  copyToClipboard, columnMetaMap, columnMetaMapByLowerName, handleCopyColumnData, applyColumnSort,
+  copyToClipboard, columnMetaMap, columnMetaMapByLowerName, columnTypeMapByLowerName, handleCopyColumnData, applyColumnSort,
   autoFitColumnWidth, connectionId, dbName, pinnedLeftColumnScope, pinnedLeftColumnNames,
   setTablePinnedLeftColumns, displayColumnNames, toggleColumnVisibility, setQueryOptions,
   pickRowsForClipboard, mergedDisplayData, selectedRowKeys, displayOutputColumnNames,
@@ -178,14 +179,18 @@ export const useDataGridV2ColumnActions = ({
     }, [displayOutputColumnNames]);
 
     const clipboardColumnTypeMap = useMemo(() => {
+        if (columnTypeMapByLowerName) return columnTypeMapByLowerName;
         const next: Record<string, string> = {};
         Object.entries(columnMetaMapByLowerName || {}).forEach(([name, meta]) => {
-            const type = String((meta as any)?.type || '').trim();
+            const rawType = meta && typeof meta === 'object' && 'type' in meta
+                ? (meta as { type?: unknown }).type
+                : undefined;
+            const type = typeof rawType === 'string' ? rawType.trim() : '';
             if (!name || !type) return;
             next[name] = type;
         });
         return next;
-    }, [columnMetaMapByLowerName]);
+    }, [columnTypeMapByLowerName, columnMetaMapByLowerName]);
   
     const handleCopyQueryResultCsv = useCallback(() => {
         const rows = getClipboardRows();

@@ -112,7 +112,10 @@ func (a *App) InspectSavedConnectionsHealthContext(ctx context.Context, ids []st
 // 调用方通过 GetSavedConnectionsHealthRun 轮询完成报告，也可以通过
 // CancelSavedConnectionsHealthRun 请求跳过尚未执行的探测。
 func (a *App) StartSavedConnectionsHealthRun(ids []string) connection.ConnectionHealthRun {
-	connectionIDs := normalizeConnectionHealthIDs(ids)
+	return a.StartSavedConnectionsHealthRunContext(context.Background(), ids)
+}
+
+func (a *App) startSavedConnectionsHealthRun(connectionIDs []string) connection.ConnectionHealthRun {
 	ctx, cancel := context.WithCancel(context.Background())
 	run := &connectionHealthRun{
 		run: connection.ConnectionHealthRun{
@@ -159,29 +162,13 @@ func (a *App) GetSavedConnectionsHealthRun(runID string) connection.ConnectionHe
 	return a.GetSavedConnectionsHealthRunContext(context.Background(), runID)
 }
 
-// GetSavedConnectionsHealthRunContext 过滤运行快照里未授权连接的报告。
-func (a *App) GetSavedConnectionsHealthRunContext(ctx context.Context, runID string) connection.ConnectionHealthRun {
-	run := a.getConnectionHealthRun(runID)
-	if run == nil {
-		return connection.ConnectionHealthRun{}
-	}
-	snapshot := run.snapshot()
-	if allowed, restricted := a.webActorAllowedConnectionIDs(ctx); restricted {
-		filtered := make([]connection.ConnectionHealthReport, 0, len(snapshot.Reports))
-		for _, report := range snapshot.Reports {
-			if _, ok := allowed[strings.TrimSpace(report.ConnectionID)]; ok {
-				filtered = append(filtered, report)
-			}
-		}
-		snapshot.Reports = filtered
-	}
-	return snapshot
-}
-
 // CancelSavedConnectionsHealthRun 请求取消批量任务。已经开始的隔离探测会在其
 // 自身有界执行结束后返回；此后不会再启动新的连接探测。
 func (a *App) CancelSavedConnectionsHealthRun(runID string) connection.ConnectionHealthRun {
-	run := a.getConnectionHealthRun(runID)
+	return a.CancelSavedConnectionsHealthRunContext(context.Background(), runID)
+}
+
+func (a *App) cancelConnectionHealthRun(run *connectionHealthRun) connection.ConnectionHealthRun {
 	if run == nil {
 		return connection.ConnectionHealthRun{}
 	}

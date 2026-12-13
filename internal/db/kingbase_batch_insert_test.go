@@ -70,3 +70,12 @@ func TestKingbaseInsertConfigUsesSingleRowStatements(t *testing.T) {
 		}
 	}
 }
+
+func TestCustomInsertMaxRowsUsesSingleRowForKingbase(t *testing.T) {
+	if got := customInsertMaxRows(true); got != 1 {
+		t.Fatalf("customInsertMaxRows(true) = %d, want 1", got)
+	}
+	if got := customInsertMaxRows(false); got != 0 {
+		t.Fatalf("customInsertMaxRows(false) = %d, want 0", got)
+	}
+}

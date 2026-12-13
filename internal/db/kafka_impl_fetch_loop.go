@@ -63,6 +63,9 @@ type kafkaPartitionWindow struct {
 	Budget       int64
 	FetchBytes   int64
 	IncludeValue bool
+	// KeepValue 为 false 时在截取完 2 KiB 预览文本后立即释放原始 payload 字节，
+	// 避免多分区大消息预览把未分页记录的完整字节堆在内存中。
+	KeepValue bool
 	// TimeFrom/TimeTo 是消息时间窗口（毫秒，0 表示不限）。broker 无法按时间
 	// 过滤：下界靠 ListOffsets 定位，分区内仍逐条丢弃早于下界的记录（时间戳
 	// 可能乱序）；上界读到越界记录就停。
@@ -222,7 +225,7 @@ func (r *kafkaPartitionRead) consume(batch kafkaPartitionBatch) (bool, error) {
 			r.reachedTimeLimit = true
 			break
 		}
-		message, err := kafkaRecordToMessage(r.window.Topic, r.window.Partition, batch.HighWatermark, record, r.window.IncludeValue)
+		message, err := kafkaRecordToMessage(r.window.Topic, r.window.Partition, batch.HighWatermark, record, r.window.IncludeValue, r.window.KeepValue)
 		if err != nil {
 			return progressed, err
 		}
@@ -313,8 +316,8 @@ func kafkaRecordBytes(record kafkaMessageRecord) int64 {
 }
 
 // kafkaRecordToMessage 把 fetch 返回的记录转成内部记录。includeValue 为 false 时只记录
-// payload 字节数，不拷贝也不解码；key 与 headers 体积小，始终读取。
-func kafkaRecordToMessage(topic string, partition int, highWatermark int64, record *kafka.Record, includeValue bool) (kafkaMessageRecord, error) {
+// payload 字节数，不拷贝也不解码；keepValue 为 false 时仅保留 2 KiB 预览前缀后释放原始字节。
+func kafkaRecordToMessage(topic string, partition int, highWatermark int64, record *kafka.Record, includeValue bool, keepValue bool) (kafkaMessageRecord, error) {
 	key, err := kafka.ReadAll(record.Key)
 	if err != nil {
 		return kafkaMessageRecord{}, fmt.Errorf("读取 Kafka 消息 key 失败：%w", err)
@@ -327,6 +330,13 @@ func kafkaRecordToMessage(topic string, partition int, highWatermark int64, reco
 			if value, err = kafka.ReadAll(record.Value); err != nil {
 				return kafkaMessageRecord{}, fmt.Errorf("读取 Kafka 消息 value 失败：%w", err)
 			}
+		}
+	}
+	var preview string
+	if includeValue {
+		preview = kafkaRawValuePreview(value, kafkaValuePreviewMaxRunes)
+		if !keepValue {
+			value = nil
 		}
 	}
 	headers := append([]kafka.Header(nil), record.Headers...)
@@ -344,12 +354,8 @@ func kafkaRecordToMessage(topic string, partition int, highWatermark int64, reco
 		Message:   message,
 		Key:       kafkaDecodePayload(key),
 		Headers:   kafkaHeadersToMap(headers),
+		Preview:   preview,
 		ValueSize: valueSize,
-	}
-	// 预览前缀直接从原始字节截取：列表搜索只要前 2 KiB，没必要为它把整条
-	// 大消息解成 map（解码的内存与 CPU 都是字节数的数倍）。
-	if includeValue {
-		converted.Preview = kafkaRawValuePreview(value, kafkaValuePreviewMaxRunes)
 	}
 	return converted, nil
 }

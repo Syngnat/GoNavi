@@ -33,6 +33,9 @@ func normalizeRunConfig(config connection.ConnectionConfig, dbName string) conne
 	case "oceanbase":
 		if isOceanBaseOracleProtocol(config) {
 			runConfig = applyOceanBaseOracleCurrentSchemaInit(runConfig, name)
+			// 同步写入未导出运行期字段，供 Web/headless 换保存快照基座后安全重建
+			// CURRENT_SCHEMA，不信任调用方传入的 ConnectionParams。
+			runConfig = runConfig.WithRuntimeOceanBaseOracleSchema(name)
 		} else {
 			runConfig.Database = name
 		}

@@ -71,6 +71,15 @@ func (c SSHConfig) WithProgressReporter(reporter SSHProgressReporter) SSHConfig 
 	return c
 }
 
+// WithInheritedProgressReporter copies only the transient progress callback
+// from source without touching any SSH endpoint, credential, or host-key state.
+func (c SSHConfig) WithInheritedProgressReporter(source SSHConfig) SSHConfig {
+	if source.runtime == nil || source.runtime.report == nil {
+		return c
+	}
+	return c.WithProgressReporter(source.runtime.report)
+}
+
 // WithManagedHostKeyTrustStore attaches GoNavi's private host-key trust
 // store for this runtime connection. The path is deliberately transient: it
 // is never sent to the frontend or persisted with a saved data source.
@@ -324,6 +333,7 @@ type ConnectionConfig struct {
 	runtimeDBOverride        string                     // App-only selected database; never persisted or sent over RPC.
 	runtimeDBOverrideSet     bool                       // Distinguishes an explicit server-level override from no override.
 	oracleSchema             string                     // App-only selected Oracle schema; never persisted or sent over RPC.
+	oceanBaseOracleSchema    string                     // App-only selected OceanBase Oracle schema; never persisted or sent over RPC.
 	resolvedSavedSnapshot    bool                       // App-only marker for one lock-consistent metadata and secret snapshot.
 }
 
@@ -369,6 +379,18 @@ func (c ConnectionConfig) RuntimeOracleCurrentSchema() string {
 func (c ConnectionConfig) WithoutRuntimeOracleCurrentSchema() ConnectionConfig {
 	c.oracleSchema = ""
 	return c
+}
+
+// WithRuntimeOceanBaseOracleSchema carries the caller-selected OceanBase Oracle
+// schema separately from Oracle's runtime schema marker.
+func (c ConnectionConfig) WithRuntimeOceanBaseOracleSchema(schema string) ConnectionConfig {
+	c.oceanBaseOracleSchema = strings.TrimSpace(schema)
+	return c
+}
+
+// RuntimeOceanBaseOracleSchema returns the caller-selected OceanBase Oracle schema.
+func (c ConnectionConfig) RuntimeOceanBaseOracleSchema() string {
+	return c.oceanBaseOracleSchema
 }
 
 // WithResolvedSavedSnapshot marks a config whose saved metadata and secrets

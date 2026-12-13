@@ -48,18 +48,31 @@ describe('clearedTableEventMatches', () => {
       tableNames: ['md_parameter'],
     }, grid)).toBe(false);
   });
+
+  it('rejects a same-named table in another database on the same connection', () => {
+    expect(clearedTableEventMatches({
+      connectionId: 'conn-1',
+      dbName: 'db_dev',
+      tableNames: ['users'],
+    }, { connectionId: 'conn-1', dbName: 'db_prod', tableName: 'users' })).toBe(false);
+  });
 });
 
 describe('useDataGridClearedRefresh', () => {
   let renderer: ReactTestRenderer | null = null;
 
+  const Harness: React.FC<{ params: Record<string, unknown> }> = ({ params }) => {
+    useDataGridClearedRefresh(params as any);
+    return null;
+  };
+
   const renderHarness = (params: Record<string, unknown>) => {
-    const Harness = () => {
-      useDataGridClearedRefresh(params as any);
-      return null;
-    };
     act(() => {
-      renderer = create(<Harness />);
+      if (renderer) {
+        renderer.update(<Harness params={params} />);
+      } else {
+        renderer = create(<Harness params={params} />);
+      }
     });
   };
 
@@ -117,5 +130,60 @@ describe('useDataGridClearedRefresh', () => {
       }));
     });
     expect(onRefresh).not.toHaveBeenCalled();
+  });
+
+  it('defers refresh while the table tab is inactive and flushes when reactivated', () => {
+    const onRefresh = vi.fn();
+    const base = {
+      isActive: false,
+      viewMode: 'table',
+      connectionId: 'conn-1',
+      dbName: 'appdb',
+      schemaName: 'ldf_server',
+      tableName: 'ldf_server.md_parameter',
+      canRefresh: true,
+      onRefresh,
+    };
+    renderHarness(base);
+
+    act(() => {
+      window.dispatchEvent(new CustomEvent(TABLE_TABS_CLEARED_EVENT, {
+        detail: { connectionId: 'conn-1', dbName: 'appdb', tableNames: ['ldf_server.md_parameter'] },
+      }));
+    });
+    expect(onRefresh).not.toHaveBeenCalled();
+
+    renderHarness({ ...base, isActive: true });
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+
+    // 再次切换不应重复触发。
+    renderHarness({ ...base, isActive: false });
+    renderHarness({ ...base, isActive: true });
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('defers refresh while loading and flushes once canRefresh becomes true', () => {
+    const onRefresh = vi.fn();
+    const base = {
+      isActive: true,
+      viewMode: 'table',
+      connectionId: 'conn-1',
+      dbName: 'appdb',
+      schemaName: 'ldf_server',
+      tableName: 'ldf_server.md_parameter',
+      canRefresh: false,
+      onRefresh,
+    };
+    renderHarness(base);
+
+    act(() => {
+      window.dispatchEvent(new CustomEvent(TABLE_TABS_CLEARED_EVENT, {
+        detail: { connectionId: 'conn-1', dbName: 'appdb', tableNames: ['ldf_server.md_parameter'] },
+      }));
+    });
+    expect(onRefresh).not.toHaveBeenCalled();
+
+    renderHarness({ ...base, canRefresh: true });
+    expect(onRefresh).toHaveBeenCalledTimes(1);
   });
 });

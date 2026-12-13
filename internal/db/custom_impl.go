@@ -572,12 +572,21 @@ func (c *CustomDB) ApplyChanges(tableName string, changes connection.ChangeSet) 
 		Exec: func(query string, args ...interface{}) (sql.Result, error) {
 			return tx.Exec(query, args...)
 		},
+		MaxRows: customInsertMaxRows(isKingbase),
 		MaxArgs: customInsertMaxArgs(isSQLServer, isSQLite),
 	}); err != nil {
 		return err
 	}
 
 	return commitPinnedWriteTransaction(&conn, tx)
+}
+
+func customInsertMaxRows(isKingbase bool) int {
+	if isKingbase {
+		// 与内置 KingbaseDB 保持一致：gokb 对多组 VALUES 仅按首组描述参数，必须单行插入。
+		return 1
+	}
+	return 0
 }
 
 func customInsertMaxArgs(isSQLServer, isSQLite bool) int {
