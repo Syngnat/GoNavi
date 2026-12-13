@@ -5,6 +5,7 @@ package db
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	kafka "github.com/segmentio/kafka-go"
 )
@@ -14,6 +15,9 @@ import (
 // 加入 group 会触发 rebalance，只在用户显式写 GROUP 或连接配置了 groupId 时使用；
 // 工作台预览走 fetchMessagesDirect。读到的消息不提交 offset。
 func (r *kafkaGoRuntime) fetchMessagesWithGroup(ctx context.Context, request kafkaFetchRequest) (kafkaFetchResult, error) {
+	if request.TimeFrom > 0 || request.TimeTo > 0 {
+		return kafkaFetchResult{}, fmt.Errorf("Kafka 消费组模式（CONSUME GROUP）不支持按 timestamp 筛选：请改用 SELECT 查询或去掉时间条件")
+	}
 	reader := kafka.NewReader(kafka.ReaderConfig{
 		Brokers:         append([]string(nil), r.brokers...),
 		GroupID:         request.GroupID,
@@ -56,19 +60,24 @@ func (r *kafkaGoRuntime) fetchMessagesWithGroup(ctx context.Context, request kaf
 			skipped++
 			continue
 		}
+		var preview string
+		if request.IncludeValue {
+			preview = kafkaRawValuePreview(msg.Value, kafkaValuePreviewMaxRunes)
+		}
 		record := kafkaMessageRecord{
 			Message:   msg,
 			Key:       kafkaDecodePayload(msg.Key),
 			Headers:   kafkaHeadersToMap(msg.Headers),
+			Preview:   preview,
 			ValueSize: len(msg.Value),
 		}
-		if !request.IncludeValue {
+		if !request.FullValue {
 			record.Message.Value = nil
 		}
 		used += kafkaRecordBytes(record)
 		records = append(records, record)
 	}
-	if request.IncludeValue {
+	if request.FullValue && request.DecodeValue {
 		kafkaDecodeRecordValues(records)
 	}
 	return kafkaFetchResult{Records: records, Truncated: truncated}, nil

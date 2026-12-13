@@ -9,17 +9,29 @@ import (
 	"GoNavi-Wails/shared/i18n"
 )
 
+func resolveWebRequestLanguage(r *http.Request) (i18n.Language, bool) {
+	if r == nil {
+		return "", false
+	}
+	if lang, ok := i18n.NormalizeLanguage(r.URL.Query().Get("lang")); ok {
+		return lang, true
+	}
+	if cookie, err := r.Cookie(webAuthLanguageCookieName); err == nil {
+		if lang, ok := i18n.NormalizeLanguage(cookie.Value); ok {
+			return lang, true
+		}
+	}
+	for _, candidate := range parseAcceptLanguages(r.Header.Get("Accept-Language")) {
+		if lang, ok := i18n.NormalizeLanguage(candidate); ok {
+			return lang, true
+		}
+	}
+	return "", false
+}
+
 func resolveWebAuthLanguage(r *http.Request) i18n.Language {
-	if r != nil {
-		if lang, ok := i18n.NormalizeLanguage(r.URL.Query().Get("lang")); ok {
-			return lang
-		}
-		if cookie, err := r.Cookie(webAuthLanguageCookieName); err == nil {
-			if lang, ok := i18n.NormalizeLanguage(cookie.Value); ok {
-				return lang
-			}
-		}
-		return i18n.ResolveLanguage("", parseAcceptLanguages(r.Header.Get("Accept-Language")))
+	if lang, ok := resolveWebRequestLanguage(r); ok {
+		return lang
 	}
 	return i18n.LanguageEnUS
 }

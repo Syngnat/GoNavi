@@ -111,7 +111,7 @@ const {
   handleCopySelectedCellsToClipboard, getTargets, getContextMenuTargetRows, translateCopySqlError,
 } = useDataGridV2ColumnActions({
   resolveContextMenuFieldName, cellContextMenu, translateDataGrid, setCellContextMenu,
-  copyToClipboard, columnMetaMap, columnMetaMapByLowerName, handleCopyColumnData, applyColumnSort,
+  copyToClipboard, columnMetaMap, columnMetaMapByLowerName, columnTypeMapByLowerName, handleCopyColumnData, applyColumnSort,
   autoFitColumnWidth, connectionId, dbName, pinnedLeftColumnScope, pinnedLeftColumnNames,
   setTablePinnedLeftColumns, displayColumnNames, toggleColumnVisibility, setQueryOptions,
   pickRowsForClipboard, mergedDisplayData, selectedRowKeys, displayOutputColumnNames,

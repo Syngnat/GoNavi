@@ -238,6 +238,14 @@ export function DBGetColumnsWithCancel(arg1, arg2, arg3, arg4) {
   return window['go']['app']['App']['DBGetColumnsWithCancel'](arg1, arg2, arg3, arg4);
 }
 
+export function DBGetDatabaseErSnapshot(arg1, arg2, arg3, arg4) {
+  return window['go']['app']['App']['DBGetDatabaseErSnapshot'](arg1, arg2, arg3, arg4);
+}
+
+export function DBGetDatabaseErSnapshotContext(arg1, arg2, arg3, arg4, arg5) {
+  return window['go']['app']['App']['DBGetDatabaseErSnapshotContext'](arg1, arg2, arg3, arg4, arg5);
+}
+
 export function DBGetDatabaseForeignKeys(arg1, arg2) {
   return window['go']['app']['App']['DBGetDatabaseForeignKeys'](arg1, arg2);
 }
@@ -728,6 +736,10 @@ export function ExportDriverPackage(arg1, arg2) {
 
 export function ExportDriverPackageSelection(arg1, arg2, arg3) {
   return window['go']['app']['App']['ExportDriverPackageSelection'](arg1, arg2, arg3);
+}
+
+export function ExportImageFile(arg1, arg2, arg3) {
+  return window['go']['app']['App']['ExportImageFile'](arg1, arg2, arg3);
 }
 
 export function ExportImportErrorRows(arg1) {

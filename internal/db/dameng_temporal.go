@@ -3,8 +3,16 @@
 package db
 
 import (
+	"encoding/json"
+	"math"
+	"strconv"
 	"strings"
 	"time"
+)
+
+const (
+	damengMaxSafeFloat64Int = float64(1<<53 - 1)
+	damengMaxSafeFloat32Int = float64(1<<24 - 1)
 )
 
 const (
@@ -45,10 +53,97 @@ func normalizeDamengWriteValue(column string, value interface{}, columnTypes map
 		return value
 	}
 	columnType := columnTypes[strings.ToLower(strings.TrimSpace(column))]
-	if !isDamengTemporalColumnType(columnType) {
-		return value
+	if isDamengTemporalColumnType(columnType) {
+		return normalizeDamengTemporalWriteValue(value)
 	}
-	return normalizeDamengTemporalWriteValue(value)
+	if isDamengIntegerColumnType(columnType) {
+		return normalizeDamengIntegerWriteValue(value)
+	}
+	return value
+}
+
+func isDamengIntegerColumnType(columnType string) bool {
+	raw := strings.ToLower(strings.TrimSpace(columnType))
+	if raw == "" {
+		return false
+	}
+	base := raw
+	if idx := strings.IndexAny(base, "( "); idx >= 0 {
+		base = base[:idx]
+	}
+	switch base {
+	case "bigint", "int", "integer", "smallint", "tinyint", "byte", "pls_integer", "int8", "int4", "int2", "int1":
+		return true
+	default:
+		return false
+	}
+}
+
+// normalizeDamengIntegerWriteValue converts lossless integral JSON numbers
+// (float64/float32/json.Number) back to int64 so the DM Go driver binds them
+// as BIGINT instead of DOUBLE, avoiding DM8 Error -6105 type mismatches.
+func normalizeDamengIntegerWriteValue(value interface{}) interface{} {
+	switch v := value.(type) {
+	case float64:
+		if !math.IsNaN(v) && !math.IsInf(v, 0) && math.Trunc(v) == v && v >= -damengMaxSafeFloat64Int && v <= damengMaxSafeFloat64Int {
+			return int64(v)
+		}
+	case float32:
+		f := float64(v)
+		if !math.IsNaN(f) && !math.IsInf(f, 0) && math.Trunc(f) == f && f >= -damengMaxSafeFloat32Int && f <= damengMaxSafeFloat32Int {
+			return int64(f)
+		}
+	case json.Number:
+		if parsed, err := strconv.ParseInt(strings.TrimSpace(v.String()), 10, 64); err == nil {
+			return parsed
+		}
+	}
+	return value
+}
+
+// normalizeDamengRowIDValue coerces DM8 ROWID locator values to int64 when
+// lossless. DM8 returns ROWID as BIGINT, which arrives from the frontend JSON
+// boundary as float64 (or decimal text for >2^53-1); binding float64 causes the
+// DM driver to send DOUBLE and triggers Error -6105. Non-decimal Oracle-compat
+// ROWID strings are preserved unchanged.
+func normalizeDamengRowIDValue(value interface{}) interface{} {
+	switch v := value.(type) {
+	case int64:
+		return v
+	case int:
+		return int64(v)
+	case int8:
+		return int64(v)
+	case int16:
+		return int64(v)
+	case int32:
+		return int64(v)
+	case uint:
+		if uint64(v) <= math.MaxInt64 {
+			return int64(v)
+		}
+	case uint8:
+		return int64(v)
+	case uint16:
+		return int64(v)
+	case uint32:
+		return int64(v)
+	case uint64:
+		if v <= math.MaxInt64 {
+			return int64(v)
+		}
+	case float64, float32, json.Number:
+		return normalizeDamengIntegerWriteValue(v)
+	case string:
+		trimmed := strings.TrimSpace(v)
+		if trimmed == "" {
+			return value
+		}
+		if parsed, err := strconv.ParseInt(trimmed, 10, 64); err == nil {
+			return parsed
+		}
+	}
+	return value
 }
 
 func isDamengTemporalColumnType(columnType string) bool {

@@ -22,6 +22,9 @@ export interface UseImportPreviewActionsInput {
   onSuccess: ImportPreviewModalProps['onSuccess'];
   previewData: ImportPreviewStateApi['previewData'];
   mappingValidationError: ImportPreviewStateApi['mappingValidationError'];
+  starting: ImportPreviewStateApi['starting'];
+  setStarting: ImportPreviewStateApi['setStarting'];
+  startingRef: ImportPreviewStateApi['startingRef'];
   importingRef: ImportPreviewStateApi['importingRef'];
   connection: ImportPreviewStateApi['connection'];
   t: ImportPreviewStateApi['t'];
@@ -50,30 +53,46 @@ export interface UseImportPreviewActionsInput {
 }
 
 export const useImportPreviewActions = ({
-  dbName, tableName, filePath, onSuccess, previewData, mappingValidationError, importingRef,
+  dbName, tableName, filePath, onSuccess, previewData, mappingValidationError, starting,
+  setStarting, startingRef, importingRef,
   connection, t, importRequestRef, stoppingRef, activeImportJobIdRef, importStartedAtRef,
   setImporting, setStopping, setError, latestProgressRef, setProgress, setImportResult,
   importRPCAbortRef, previewConnectionConfigRef, columnMappings, parserOptions, progress, i18n,
   importResult, onClose, importing, stopping, loading, autoCreateTable,
 }: UseImportPreviewActionsInput) => {
   const handleImport = async () => {
-    if (!previewData || mappingValidationError || importingRef.current) return;
+    if (!previewData || mappingValidationError || importingRef.current || startingRef.current) return;
 
-    const approved = await confirmProductionRisk({
-      connection,
-      action: t("connection.production_risk.action.execute_sql"),
-      target: [dbName, tableName].filter(Boolean).join(" / "),
-      translate: t,
-    });
-    if (!approved || importingRef.current) return;
+    startingRef.current = true;
+    setStarting(true);
+    let approved = false;
+    try {
+      approved = await confirmProductionRisk({
+        connection,
+        action: t("connection.production_risk.action.execute_sql"),
+        target: [dbName, tableName].filter(Boolean).join(" / "),
+        translate: t,
+      });
+    } catch {
+      startingRef.current = false;
+      setStarting(false);
+      return;
+    }
+    if (!approved || importingRef.current) {
+      startingRef.current = false;
+      setStarting(false);
+      return;
+    }
 
     const importRequestId = importRequestRef.current + 1;
     const importJobId = createImportJobId();
     importRequestRef.current = importRequestId;
     importingRef.current = true;
+    startingRef.current = false;
     stoppingRef.current = false;
     activeImportJobIdRef.current = importJobId;
     importStartedAtRef.current = Date.now();
+    setStarting(false);
     setImporting(true);
     setStopping(false);
     setError(null);
@@ -337,11 +356,12 @@ export const useImportPreviewActions = ({
     </Space>
   ) : (
     <Space>
-      <Button onClick={onClose}>{t("common.cancel")}</Button>
+      <Button onClick={onClose} disabled={starting}>{t("common.cancel")}</Button>
       <Button
         type="primary"
-        onClick={handleImport}
-        disabled={!previewData || loading || Boolean(mappingValidationError)}
+        loading={starting}
+        onClick={() => void handleImport()}
+        disabled={!previewData || loading || starting || Boolean(mappingValidationError)}
       >
         {t("import_preview.action.start")}
       </Button>

@@ -1,9 +1,11 @@
 import Modal from './common/ResizableDraggableModal';
 import React, { useMemo } from 'react';
 import { Button, Checkbox, Input, Typography } from 'antd';
+import { FileExcelOutlined, SafetyCertificateOutlined } from '@ant-design/icons';
 import { useI18n } from '../i18n/provider';
 import { useStore } from '../store';
 import { buildConnectionHealthGroups } from '../utils/connectionHealth';
+import type { ConnectionExportFormat } from '../utils/connectionExport';
 import ConnectionSelectionPanel from './ConnectionSelectionPanel';
 import './ConnectionToolSettings.css';
 
@@ -20,6 +22,7 @@ export interface ConnectionPackagePasswordModalProps {
   open: boolean;
   title: string;
   mode?: ConnectionPackagePasswordModalMode;
+  exportFormat?: ConnectionExportFormat;
   includeSecrets?: boolean;
   useFilePassword?: boolean;
   password: string;
@@ -27,11 +30,12 @@ export interface ConnectionPackagePasswordModalProps {
   confirmLoading?: boolean;
   confirmText?: string;
   cancelText?: string;
-  /** Export only: available connections for selection. */
+  // Export only: available connections for selection.
   connectionOptions?: ConnectionPackageExportOption[];
-  /** Export only: selected connection ids. Empty means none selected. */
+  // Export only: selected connection ids. Empty means none selected.
   selectedConnectionIds?: string[];
   onSelectedConnectionIdsChange?: (ids: string[]) => void;
+  onExportFormatChange?: (format: ConnectionExportFormat) => void;
   onBack?: () => void;
   embedded?: boolean;
   onIncludeSecretsChange?: (value: boolean) => void;
@@ -45,6 +49,7 @@ export default function ConnectionPackagePasswordModal({
   open,
   title,
   mode = 'import',
+  exportFormat = 'package',
   includeSecrets = true,
   useFilePassword = false,
   password,
@@ -55,6 +60,7 @@ export default function ConnectionPackagePasswordModal({
   connectionOptions = [],
   selectedConnectionIds = [],
   onSelectedConnectionIdsChange,
+  onExportFormatChange,
   onBack,
   embedded = false,
   onIncludeSecretsChange,
@@ -67,17 +73,20 @@ export default function ConnectionPackagePasswordModal({
   const savedConnections = useStore((state) => state.connections);
   const connectionTags = useStore((state) => state.connectionTags);
   const isExportMode = mode === 'export';
-  const showFilePasswordInput = isExportMode ? useFilePassword : true;
+  const isExcelExport = isExportMode && exportFormat === 'excel';
+  const showFilePasswordInput = isExportMode ? (!isExcelExport && useFilePassword) : true;
   const resolvedConfirmText = confirmText ?? t('common.confirm');
   const resolvedCancelText = cancelText ?? t('common.cancel');
   const placeholder = isExportMode
     ? t('app.connection_package.dialog.file_password_placeholder')
     : t('app.connection_package.dialog.restore_password_placeholder');
-  const helperText = !includeSecrets
-    ? t('app.connection_package.dialog.help.exclude_passwords')
-    : (useFilePassword
-      ? t('app.connection_package.dialog.help.share_file_password_separately')
-      : t('app.connection_package.dialog.help.encrypted_passwords_recommend_file_password'));
+  const helperText = isExcelExport
+    ? t('app.connection_package.excel.export_hint')
+    : (!includeSecrets
+      ? t('app.connection_package.dialog.help.exclude_passwords')
+      : (useFilePassword
+        ? t('app.connection_package.dialog.help.share_file_password_separately')
+        : t('app.connection_package.dialog.help.encrypted_passwords_recommend_file_password')));
   const groups = useMemo(
     () => buildConnectionHealthGroups(connectionTags, savedConnections),
     [connectionTags, savedConnections],
@@ -134,19 +143,64 @@ export default function ConnectionPackagePasswordModal({
             />
           )}
           <div className="gn-conn-tool-options">
+            <div className="gn-conn-export-format">
+              <div className="gn-conn-export-format__label">
+                {t('app.connection_package.dialog.export_format_label')}
+              </div>
+              <div className="gn-conn-export-format__grid" role="radiogroup" aria-label={t('app.connection_package.dialog.export_format_label')}>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={!isExcelExport}
+                  data-export-format="package"
+                  className={`gn-conn-export-format__card${!isExcelExport ? ' is-selected' : ''}`}
+                  onClick={() => onExportFormatChange?.('package')}
+                >
+                  <SafetyCertificateOutlined className="gn-conn-export-format__icon" aria-hidden="true" />
+                  <div className="gn-conn-export-format__meta">
+                    <div className="gn-conn-export-format__title">
+                      {t('app.connection_package.dialog.export_format.package_title')}
+                    </div>
+                    <div className="gn-conn-export-format__desc">
+                      {t('app.connection_package.dialog.export_format.package_desc')}
+                    </div>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={isExcelExport}
+                  data-export-format="excel"
+                  className={`gn-conn-export-format__card${isExcelExport ? ' is-selected' : ''}`}
+                  onClick={() => onExportFormatChange?.('excel')}
+                >
+                  <FileExcelOutlined className="gn-conn-export-format__icon" aria-hidden="true" />
+                  <div className="gn-conn-export-format__meta">
+                    <div className="gn-conn-export-format__title">
+                      {t('app.connection_package.dialog.export_format.excel_title')}
+                    </div>
+                    <div className="gn-conn-export-format__desc">
+                      {t('app.connection_package.dialog.export_format.excel_desc')}
+                    </div>
+                  </div>
+                </button>
+              </div>
+            </div>
             <Checkbox
               checked={includeSecrets}
               onChange={(event) => onIncludeSecretsChange?.(event.target.checked)}
             >
               {t('app.connection_package.dialog.option.include_passwords')}
             </Checkbox>
-            <Checkbox
-              checked={useFilePassword}
-              disabled={!includeSecrets}
-              onChange={(event) => onUseFilePasswordChange?.(event.target.checked)}
-            >
-              {t('app.connection_package.dialog.option.use_file_password')}
-            </Checkbox>
+            {!isExcelExport ? (
+              <Checkbox
+                checked={useFilePassword}
+                disabled={!includeSecrets}
+                onChange={(event) => onUseFilePasswordChange?.(event.target.checked)}
+              >
+                {t('app.connection_package.dialog.option.use_file_password')}
+              </Checkbox>
+            ) : null}
             {showFilePasswordInput ? (
               <Input.Password
                 value={password}
@@ -155,7 +209,7 @@ export default function ConnectionPackagePasswordModal({
                 onChange={(event) => onPasswordChange(event.target.value)}
               />
             ) : null}
-            <Text type={useFilePassword ? 'warning' : 'secondary'} style={{ fontSize: 12, lineHeight: 1.5 }}>
+            <Text type={!isExcelExport && useFilePassword ? 'warning' : 'secondary'} style={{ fontSize: 12, lineHeight: 1.5 }}>
               {helperText}
             </Text>
             {error ? (

@@ -167,14 +167,14 @@ func (m *Manager) activate(inst *instance) error {
 	if inspected.Digest != r.Digest {
 		return ErrDigestMismatch
 	}
-	if err = m.updateRecord(inst.ctx, r.Manifest.ID, r.Generation, func(value *record) {
-		value.State = StateStarting
-		value.LastError = ""
-		value.ActiveGeneration = value.Generation
-	}); err != nil {
-		return err
-	}
 	if r.Manifest.Backend != nil {
+		if err = m.updateRecord(inst.ctx, r.Manifest.ID, r.Generation, func(value *record) {
+			value.State = StateStarting
+			value.LastError = ""
+			value.ActiveGeneration = value.Generation
+		}); err != nil {
+			return err
+		}
 		dataRoot := filepath.Join(m.root, "data", r.Manifest.ID)
 		if err = privateDirectory(dataRoot); err != nil {
 			return err
@@ -219,7 +219,11 @@ func (m *Manager) activate(inst *instance) error {
 		}
 		return fmt.Errorf("plugin generation %d is no longer owned by this runtime", r.Generation)
 	}
-	if err = m.updateRecord(inst.ctx, r.Manifest.ID, r.Generation, func(value *record) { value.State = StateRunning; value.LastError = "" }); err != nil {
+	if err = m.updateRecord(inst.ctx, r.Manifest.ID, r.Generation, func(value *record) {
+		value.State = StateRunning
+		value.LastError = ""
+		value.ActiveGeneration = value.Generation
+	}); err != nil {
 		m.mu.Lock()
 		inst.ready = false
 		m.mu.Unlock()
@@ -231,6 +235,7 @@ func (m *Manager) activate(inst *instance) error {
 	m.notify()
 	return m.monitor(inst)
 }
+
 // heartbeatConfirmFactor widens the probe that runs after the miss budget is spent.
 // A short stall from system load, antivirus scanning or suspend/resume must not
 // persist a quarantine on a plugin that is still alive, while a wedged process

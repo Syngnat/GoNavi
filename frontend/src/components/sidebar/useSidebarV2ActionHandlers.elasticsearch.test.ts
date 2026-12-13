@@ -1,27 +1,48 @@
-import { describe, expect, it, vi } from 'vitest';
+// @vitest-environment jsdom
+import React from 'react';
+import { act, create, type ReactTestRenderer } from 'react-test-renderer';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { buildElasticsearchConsoleTemplates } from '../../utils/elasticsearchConsole';
 import { useSidebarV2ActionHandlers } from './useSidebarV2ActionHandlers';
+
+const mountedRenderers: ReactTestRenderer[] = [];
+
+afterEach(() => {
+  while (mountedRenderers.length > 0) {
+    const renderer = mountedRenderers.pop();
+    act(() => {
+      renderer?.unmount();
+    });
+  }
+});
 
 const buildHandlers = (connections: unknown[] = []) => {
   const addTab = vi.fn();
   const setTargetConnection = vi.fn();
   const setIsCreateDbModalOpen = vi.fn();
   const noop = vi.fn();
-  const handlers = useSidebarV2ActionHandlers({
-    connections,
-    connectionTags: [],
-    pinnedSidebarTables: [],
-    pinnedSidebarDatabases: [],
-    loadingNodesRef: { current: new Set() },
-    treeDataRef: { current: [] },
-    findTreeNodeByKeyRef: { current: () => null },
-    refreshV2TableContextMenuStatsRef: { current: noop },
-    addTab,
-    setTargetConnection,
-    setIsCreateDbModalOpen,
-    buildConnectionRootQueryTabTitle: () => 'New query',
-  } as any);
+  let handlers!: ReturnType<typeof useSidebarV2ActionHandlers>;
+  const Harness = () => {
+    handlers = useSidebarV2ActionHandlers({
+      connections,
+      connectionTags: [],
+      pinnedSidebarTables: [],
+      pinnedSidebarDatabases: [],
+      loadingNodesRef: { current: new Set() },
+      treeDataRef: { current: [] },
+      findTreeNodeByKeyRef: { current: () => null },
+      refreshV2TableContextMenuStatsRef: { current: noop },
+      addTab,
+      setTargetConnection,
+      setIsCreateDbModalOpen,
+      buildConnectionRootQueryTabTitle: () => 'New query',
+    } as any);
+    return null;
+  };
+  act(() => {
+    mountedRenderers.push(create(React.createElement(Harness)));
+  });
   return { handlers, addTab, setTargetConnection, setIsCreateDbModalOpen };
 };
 

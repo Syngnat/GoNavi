@@ -27,12 +27,14 @@ describe('driverManagerTab', () => {
   });
 
   it('cycles mirrors in place instead of opening the download source settings page', () => {
+    expect(normalizeDownloadSource(' ALIYUN ')).toBe('aliyun');
     expect(normalizeDownloadSource(' BERO ')).toBe('bero');
     expect(normalizeDownloadSource('GitHub')).toBe('github');
-    expect(normalizeDownloadSource('cst')).toBe('onie');
-    expect(getNextDownloadSource('onie')).toBe('bero');
+    expect(normalizeDownloadSource('onie')).toBe('aliyun');
+    expect(normalizeDownloadSource('cst')).toBe('aliyun');
+    expect(getNextDownloadSource('aliyun')).toBe('bero');
     expect(getNextDownloadSource('bero')).toBe('github');
-    expect(getNextDownloadSource('github')).toBe('onie');
+    expect(getNextDownloadSource('github')).toBe('aliyun');
     expect(getNextDownloadSource('unknown')).toBe('bero');
   });
 

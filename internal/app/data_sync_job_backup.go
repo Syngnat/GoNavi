@@ -96,6 +96,15 @@ func (a *App) preflightBackupJob(ctx context.Context, definition syncjob.JobDefi
 	result.Capability = syncbackend.MigrationCapability{SourceType: source.Config.Type, TargetType: "sql", SupportLevel: syncbackend.MigrationSupportLevelFull, CanExecute: true}
 	// 所有映射共用同一个元数据会话：逐表新建会话会让每张表都重连一次源库。
 	if err := a.withWebMetadataSession(ctx, func(session *App) error {
+		// 显式连通并 Ping 源库：避免表列命中 metadataCache 时跳过连通性校验，
+		// 同时把连接留在本次 session 内供后续未命中缓存的 DBGetColumns 复用。
+		sourceDB, connErr := session.getMetadataDatabase(normalizeMetadataRunConfig(source.Config, source.Database))
+		if connErr != nil {
+			return connErr
+		}
+		if pingErr := pingDatabaseWithContext(ctx, sourceDB); pingErr != nil {
+			return pingErr
+		}
 		for _, mapping := range definition.Mappings {
 			if !mapping.Enabled {
 				continue

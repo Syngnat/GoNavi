@@ -14,6 +14,35 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 GITHUB_EXPRESSION = re.compile(r"\$\{\{.*?\}\}")
 
+# dev 渠道的发布阶段已从 dev-build.yml 拆到 dev-publish.yml：构建仍可被新提交取消，
+# 发布单独跑且不设 cancel-in-progress，避免「先删旧 dev-latest 再建新的」之间被掐断。
+DEV_PUBLISH_WORKFLOW = "dev-publish.yml"
+
+
+def read_workflow(name: str) -> str:
+    return (ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8")
+
+
+def read_dev_channel_workflows() -> str:
+    """dev-build.yml 与 dev-publish.yml 的合并视图。
+
+    发布步骤搬走后，仍以「dev 渠道整体」为断言对象的契约测试应看合并结果：
+    否则会误判成步骤被删除。
+    """
+    return read_workflow("dev-build.yml") + "\n" + read_workflow(DEV_PUBLISH_WORKFLOW)
+
+
+# dev 渠道里已经搬到发布 workflow 的步骤，断言时按 dev-publish.yml 取源码。
+WORKFLOW_STEPS_DEV_KEY = DEV_PUBLISH_WORKFLOW
+
+
+def workflow_source(name: str) -> str:
+    # 构建侧步骤仍在 dev-build.yml，发布侧步骤在 dev-publish.yml；
+    # 两者都可能是「dev 渠道」断言的来源，统一返回合并视图最稳妥。
+    if name in ("dev-build.yml", DEV_PUBLISH_WORKFLOW):
+        return read_dev_channel_workflows()
+    return read_workflow(name)
+
 
 def extract_workflow_run_script(source: str, step_name: str) -> str:
     """Return one literal run block without requiring a YAML dependency."""
@@ -60,7 +89,7 @@ class CLIReleaseAssetsTest(unittest.TestCase):
             'extension: zip',
         )
         for name in ("release.yml", "dev-build.yml"):
-            source = (ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8")
+            source = workflow_source(name)
             for token in expected_tokens:
                 self.assertIn(token, source, f"{token!r} missing from {name}")
             self.assertIn("github.com/rhysd/actionlint/cmd/actionlint@v1.7.12", source)
@@ -72,7 +101,9 @@ class CLIReleaseAssetsTest(unittest.TestCase):
             self.assertIn("CLI checksum file contents are invalid", source)
             self.assertIn("find cli-assets -type f -printf '%P\\n' | sort", source)
             self.assertIn("find cli-assets -maxdepth 1 -type f -name 'gonavi-cli_*'", source)
-            self.assertIn('actual_entries="$(unzip -Z1 "$asset" | sort)"', source)
+            # windows runner 不带 unzip，zip 内容校验统一走 python3 zipfile namelist。
+            self.assertIn('actual_entries="$(python3 -c "import zipfile,sys; print(chr(10).join(sorted(zipfile.ZipFile(sys.argv[1]).namelist())))" "$asset")"', source)
+            self.assertNotIn("unzip -Z1", source)
             self.assertIn('actual_entries="$(tar -tzf "$asset" | sed', source)
             self.assertIn('gonavi-cli_${version}_checksums.txt', source)
             self.assertIn('(cd cli-assets && sha256sum "${expected[@]}"', source)
@@ -126,7 +157,7 @@ class CLIReleaseAssetsTest(unittest.TestCase):
             ),
         }
         for workflow_name, step_names in workflow_steps.items():
-            source = (ROOT / ".github" / "workflows" / workflow_name).read_text(encoding="utf-8")
+            source = workflow_source(workflow_name)
             for step_name in step_names:
                 script = extract_workflow_run_script(source, step_name)
                 result = subprocess.run(
@@ -160,7 +191,7 @@ class CLIReleaseAssetsTest(unittest.TestCase):
             ),
         )
         for workflow_name, cli_step, staging_step, cli_pattern, gui_pattern in cases:
-            source = (ROOT / ".github" / "workflows" / workflow_name).read_text(encoding="utf-8")
+            source = workflow_source(workflow_name)
             cli_script = extract_workflow_run_script(source, cli_step)
             gui_script = extract_workflow_run_script(source, "Build")
             verification_script = extract_workflow_run_script(
@@ -215,7 +246,7 @@ class CLIReleaseAssetsTest(unittest.TestCase):
             self.assertIn("canonical_revision_map: linux-amd64\n            wails_tags: \"webkit2_41\"", source)
 
         for workflow_name in ("release.yml", "dev-build.yml"):
-            source = (ROOT / ".github" / "workflows" / workflow_name).read_text(encoding="utf-8")
+            source = workflow_source(workflow_name)
             self.assertIn("bash tools/verify-driver-revision-contract.test.sh", source)
 
     def test_stable_release_title_matches_immutable_tag(self) -> None:
@@ -241,7 +272,7 @@ class CLIReleaseAssetsTest(unittest.TestCase):
             ),
         }
         for workflow_name, (staging_step, manifest_step) in workflow_steps.items():
-            source = (ROOT / ".github" / "workflows" / workflow_name).read_text(encoding="utf-8")
+            source = workflow_source(workflow_name)
             staging_script = extract_workflow_run_script(source, staging_step)
             manifest_script = extract_workflow_run_script(source, manifest_step)
 
@@ -259,14 +290,16 @@ class CLIReleaseAssetsTest(unittest.TestCase):
                 {"RELEASE_TAG": "v1.2.3"},
             ),
             (
-                "dev-build.yml",
+                WORKFLOW_STEPS_DEV_KEY,
                 "Generate dev CLI checksums",
                 "dev-a1b2c3d",
-                {"GITHUB_SHA": "a1b2c3d4567890"},
+                # dev 渠道的发布阶段在 dev-publish.yml，版本号取自发布 workflow
+                # 通过 env 注入的 SOURCE_SHA（workflow_run.head_sha），不再读 GITHUB_SHA。
+                {"SOURCE_SHA": "a1b2c3d4567890"},
             ),
         )
         for workflow_name, checksum_step, version, extra_env in cases:
-            source = (ROOT / ".github" / "workflows" / workflow_name).read_text(encoding="utf-8")
+            source = workflow_source(workflow_name)
             checksum_script = extract_workflow_run_script(source, checksum_step)
             global_script = extract_workflow_run_script(source, "Generate SHA256SUMS")
             archives = (
@@ -364,7 +397,7 @@ class CLIReleaseAssetsTest(unittest.TestCase):
         )
 
     def test_dev_workflow_requires_fixed_dmg_bundle_name(self) -> None:
-        source = (ROOT / ".github" / "workflows" / "dev-build.yml").read_text(encoding="utf-8")
+        source = read_dev_channel_workflows()
         self.assertIn('APP_PATH="./GoNavi.app"', source)
         self.assertIn('PACKAGED_APP="$VERIFY_MOUNT_DIR/GoNavi.app"', source)
         self.assertIn("tools/validate-gui-update-manifest.py", source)

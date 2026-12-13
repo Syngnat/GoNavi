@@ -142,7 +142,7 @@ func (a *App) testConnection(config connection.ConnectionConfig, report connecti
 		})
 	}
 	logger.Infof("TestConnection 开始：%s", formatConnSummary(testConfig))
-	if err := validateTestConnectionInputWithText(testConfig, a.appText); err != nil {
+	if err := a.validateTestConnectionRequest(testConfig); err != nil {
 		if report != nil {
 			report("failed", "error")
 		}

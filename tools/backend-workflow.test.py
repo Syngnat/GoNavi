@@ -39,7 +39,7 @@ class BackendWorkflowTest(unittest.TestCase):
         frontend = re.search(r"(?ms)^  frontend:\n(.*?)(?=^  [\w-]+:|\Z)", workflow)
         self.assertIsNotNone(frontend, "missing clean frontend job")
         block = frontend.group(1)
-        self.assertIn("node-version: '20'", block)
+        self.assertIn("node-version: '24'", block)
         self.assertIn("working-directory: frontend", block)
         self.assertIn("run: npm ci --no-audit --no-fund", block)
         self.assertIn("run: npm run build", block)

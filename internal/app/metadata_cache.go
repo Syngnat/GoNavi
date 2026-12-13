@@ -30,6 +30,66 @@ const (
 	metadataCacheKindColumnPrefix = "cols:"
 )
 
+// metadataConnectError 区分「元数据通道建连失败」与「目录查询失败」，
+// 让 getMetadataDatabase 下沉到 metadataCacheFetch 未命中闭包后，调用方（含 singleflight 跟随者）
+// 仍能保留既有的建连错误日志与返回语义。
+type metadataConnectError struct {
+	err error
+}
+
+// Error 返回底层建连错误的消息。
+func (e *metadataConnectError) Error() string {
+	if e == nil || e.err == nil {
+		return ""
+	}
+	return e.err.Error()
+}
+
+// Unwrap 保留底层建连错误，供调用方按类型判断。
+func (e *metadataConnectError) Unwrap() error {
+	if e == nil {
+		return nil
+	}
+	return e.err
+}
+
+// prepareMetadataCacheConfig 在查 metadataCache 前解析并校验保存连接、凭据及驱动可用性，
+// 防止已删除连接、凭据变更或停用/维护中的驱动误命中旧缓存。
+// 返回的 effectiveConfig 带有 ResolvedSavedSnapshot 标记，既作为缓存键输入，
+// 也可在未命中时直接传给 getMetadataDatabase 避免二次读盘解析凭据。
+func (a *App) prepareMetadataCacheConfig(runConfig connection.ConnectionConfig) (connection.ConnectionConfig, error) {
+	if err := a.metadataSessionContextErr(); err != nil {
+		return runConfig, err
+	}
+	if isPluginDataSourceType(runConfig.Type) {
+		return runConfig, nil
+	}
+	effectiveConfig, err := a.resolveMetadataConnectionConfig(runConfig)
+	if ctxErr := a.metadataSessionContextErr(); ctxErr != nil {
+		return runConfig, ctxErr
+	}
+	if err != nil {
+		return runConfig, err
+	}
+	if isPluginDataSourceType(effectiveConfig.Type) {
+		return effectiveConfig.WithResolvedSavedSnapshot(), nil
+	}
+	if err := a.checkDatabaseConnectionState(effectiveConfig); err != nil {
+		return effectiveConfig, err
+	}
+	if err := a.checkBuiltinDriverSupport(effectiveConfig, metadataLaneSuffixForConfig(effectiveConfig)); err != nil {
+		return effectiveConfig, err
+	}
+	return effectiveConfig.WithResolvedSavedSnapshot(), nil
+}
+
+func (a *App) resolveMetadataConnectionConfig(config connection.ConnectionConfig) (connection.ConnectionConfig, error) {
+	if a != nil && a.metadataSession != nil && a.metadataSession.ctx != nil {
+		return a.resolveEffectiveConnectionConfigContext(a.metadataSession.ctx, config)
+	}
+	return a.resolveEffectiveConnectionConfig(config)
+}
+
 type metadataCacheEntry struct {
 	value     interface{}
 	fetchedAt time.Time
@@ -52,13 +112,19 @@ type metadataCacheEntry struct {
 type metadataCacheStore struct {
 	mu      sync.RWMutex
 	entries map[string]metadataCacheEntry
+	// 按连接的释放匹配键记录释放代数：只阻止该连接在释放前发起的查询回填或被新请求合并，
+	// 不影响其他连接正在进行的元数据查询写入缓存。
+	releaseRevisions map[string]uint64
 	// sf 合并同 key 的并发拉取。合并组与缓存绑在同一个 store 上，但 flight key 会带上
 	// 调用方的会话标识（见 metadataFlightScope），所以跨会话的请求不会互相合并。
 	sf singleflight.Group
 }
 
 func newMetadataCacheStore() *metadataCacheStore {
-	return &metadataCacheStore{entries: make(map[string]metadataCacheEntry)}
+	return &metadataCacheStore{
+		entries:          make(map[string]metadataCacheEntry),
+		releaseRevisions: make(map[string]uint64),
+	}
 }
 
 // metadataFlightScope 返回调用方的合并作用域。
@@ -93,17 +159,26 @@ func metadataColumnCacheKind(schemaName, tableName string) string {
 	return metadataCacheKindColumnPrefix + schemaName + "\x00" + tableName
 }
 
-// buildMetadataCacheKey 以「连接缓存键 + 库名 + 元数据种类」组成键。
-// getCacheKey 已含库名（网络库）或文件来源（文件库），天然 per-connection-per-db 隔离。
-//
-// 有意不带元数据通道后缀：缓存键归属于连接配置，元数据通道与查询通道是同一个配置的
-// 两条物理连接，共用一份结构缓存才不会出现「同一张表两条通道各存一份、失效漏清一条」。
+// buildMetadataCacheKey 共享查询与元数据通道的结构缓存。完整配置隔离缓存值，
+// 释放匹配键允许在没有物理连接时也按连接释放所有库的条目。
 func (a *App) buildMetadataCacheKey(config connection.ConnectionConfig, dbName, kind string) string {
-	key := getCacheKey(config) + "\x00" + dbName + "\x00" + kind
+	key := metadataCacheDatabasePrefix(config, dbName) + kind
 	if isPluginDataSourceType(config.Type) {
 		return pluginMetadataUncachedPrefix + key
 	}
 	return key
+}
+
+func metadataCacheDatabasePrefix(config connection.ConnectionConfig, dbName string) string {
+	return getConnectionReleaseMatchKey(config) + "\x00" + getCacheKey(config) + "\x00" + dbName + "\x00"
+}
+
+func metadataCacheReleaseMatchKey(key string) string {
+	matchKey, _, ok := strings.Cut(key, "\x00")
+	if !ok {
+		return ""
+	}
+	return matchKey
 }
 
 // buildScopedMetadataCacheKey 隔离不同模式范围，并保留按连接和库失效全部目录缓存的前缀。
@@ -166,16 +241,27 @@ func (a *App) metadataCacheGet(key string) (interface{}, bool) {
 	return entry.value, true
 }
 
-func (a *App) metadataCacheSet(key string, value interface{}) {
-	if isPluginMetadataUncachedKey(key) {
-		return
+func (store *metadataCacheStore) currentReleaseRevision(releaseMatchKey string) uint64 {
+	if releaseMatchKey == "" {
+		return 0
 	}
-	store := a.metadataStore()
-	if store == nil {
+	store.mu.RLock()
+	defer store.mu.RUnlock()
+	return store.releaseRevisions[releaseMatchKey]
+}
+
+func (store *metadataCacheStore) setIfCurrent(key, releaseMatchKey string, value interface{}, releaseRevision uint64) {
+	if isPluginMetadataUncachedKey(key) {
 		return
 	}
 	store.mu.Lock()
 	defer store.mu.Unlock()
+	if releaseMatchKey != "" && store.releaseRevisions[releaseMatchKey] != releaseRevision {
+		return
+	}
+	if store.entries == nil {
+		store.entries = make(map[string]metadataCacheEntry)
+	}
 	store.entries[key] = metadataCacheEntry{value: value, fetchedAt: time.Now()}
 }
 
@@ -200,20 +286,25 @@ func (a *App) metadataCacheDelete(key string) {
 //   - fetchFn 返回 error 时，value 仍会透传给调用方但不落缓存：Pulsar 这类驱动会
 //     「部分成功」（表列表与错误同时返回），调用方需要它渲染降级提示。
 func (a *App) metadataCacheFetch(key string, fetchFn func() (interface{}, error)) (interface{}, error) {
+	if err := a.metadataSessionContextErr(); err != nil {
+		return nil, err
+	}
 	if isPluginMetadataUncachedKey(key) {
 		return fetchFn()
 	}
 	if value, ok := a.metadataCacheGet(key); ok {
-		return value, nil
+		return value, a.metadataSessionContextErr()
 	}
 	store := a.metadataStore()
 	if store == nil {
 		return fetchFn()
 	}
+	releaseMatchKey := metadataCacheReleaseMatchKey(key)
+	releaseRevision := store.currentReleaseRevision(releaseMatchKey)
 
 	fetch := func() (interface{}, error) {
 		if value, ok := a.metadataCacheGet(key); ok {
-			return value, nil
+			return value, a.metadataSessionContextErr()
 		}
 		value, err := fetchFn()
 		if err != nil {
@@ -222,11 +313,12 @@ func (a *App) metadataCacheFetch(key string, fetchFn func() (interface{}, error)
 		if a.metadataSessionContextErr() != nil {
 			return value, nil
 		}
-		a.metadataCacheSet(key, value)
+		store.setIfCurrent(key, releaseMatchKey, value, releaseRevision)
 		return value, nil
 	}
 
-	value, err, _ := store.sf.Do(a.metadataFlightScope()+"\x00"+key, fetch)
+	flightKey := a.metadataFlightScope() + "\x00" + strconv.FormatUint(releaseRevision, 10) + "\x00" + key
+	value, err, _ := store.sf.Do(flightKey, fetch)
 	return value, err
 }
 
@@ -245,13 +337,35 @@ func (a *App) invalidateMetadata(config connection.ConnectionConfig, dbName stri
 	if store == nil {
 		return
 	}
-	runConfig := normalizeMetadataRunConfig(config, dbName)
-	prefix := getCacheKey(runConfig) + "\x00" + dbName + "\x00"
+	trimmedDBName := strings.TrimSpace(dbName)
+	runConfig := normalizeMetadataRunConfig(config, trimmedDBName)
+	prefixFor := func(cfg connection.ConnectionConfig) string {
+		if trimmedDBName == "" {
+			// 连接级查询未指定库（例如右键连接新建查询后执行 CREATE TABLE db.t），
+			// 清空该连接下所有库的元数据缓存，避免目标库 45s 内仍读到旧表清单。
+			return getConnectionReleaseMatchKey(cfg) + "\x00"
+		}
+		return metadataCacheDatabasePrefix(cfg, trimmedDBName)
+	}
+	prefixes := []string{prefixFor(runConfig)}
+	if effectiveConfig, err := a.resolveEffectiveConnectionConfig(runConfig); err == nil {
+		effectivePrefix := prefixFor(effectiveConfig)
+		if effectivePrefix != prefixes[0] {
+			prefixes = append(prefixes, effectivePrefix)
+		}
+		normalizedEffective := normalizeMetadataRunConfig(effectiveConfig, trimmedDBName)
+		normalizedPrefix := prefixFor(normalizedEffective)
+		if normalizedPrefix != prefixes[0] && normalizedPrefix != effectivePrefix {
+			prefixes = append(prefixes, normalizedPrefix)
+		}
+	}
 	store.mu.Lock()
-	dropMetadataEntriesByPrefix(store, prefix)
+	for _, prefix := range prefixes {
+		dropMetadataEntriesByPrefix(store, prefix)
+	}
 	store.mu.Unlock()
 	// 先放锁再写日志：日志要走文件 I/O，不该占着缓存写锁。
-	logger.Infof("已失效元数据缓存：库=%s 前缀=%s", strings.TrimSpace(dbName), shortenCacheKey(prefix))
+	logger.Infof("已失效元数据缓存：库=%s 前缀=%s", trimmedDBName, shortenCacheKey(prefixes[0]))
 }
 
 // invalidateMetadataAfterDDL 在结构变更成功后失效该连接该库的元数据缓存。
@@ -264,6 +378,275 @@ func (a *App) invalidateMetadataAfterDDL(result connection.QueryResult, config c
 		return
 	}
 	a.invalidateMetadata(config, dbName)
+}
+
+// invalidateMetadataAfterSQLDDL 在 SQL 编辑器执行 DDL 成功后失效当前库及语句显式引用的跨库元数据缓存。
+func (a *App) invalidateMetadataAfterSQLDDL(result connection.QueryResult, config connection.ConnectionConfig, dbName string, statements []string) {
+	if !result.Success {
+		return
+	}
+	a.invalidateMetadata(config, dbName)
+	if strings.TrimSpace(dbName) == "" {
+		return
+	}
+	dbType := resolveDDLDBType(config)
+	seen := map[string]struct{}{strings.ToLower(strings.TrimSpace(dbName)): {}}
+	for _, targetDB := range extractCrossDatabaseDDLTargets(dbType, statements) {
+		key := strings.ToLower(strings.TrimSpace(targetDB))
+		if key == "" {
+			continue
+		}
+		if _, exists := seen[key]; exists {
+			continue
+		}
+		seen[key] = struct{}{}
+		a.invalidateMetadata(config, targetDB)
+	}
+}
+
+func extractCrossDatabaseDDLTargets(dbType string, statements []string) []string {
+	if len(statements) == 0 {
+		return nil
+	}
+	targets := make([]string, 0, 2)
+	appendTarget := func(raw string) {
+		name := strings.TrimSpace(raw)
+		if name == "" {
+			return
+		}
+		targets = append(targets, name)
+		// 达梦/Oracle 未加引号的跨库限定名在系统表里是大写，同时失效大写形式。
+		if (dbType == "dameng" || dbType == "oracle") && strings.ToUpper(name) != name {
+			targets = append(targets, strings.ToUpper(name))
+		}
+	}
+	for _, stmt := range statements {
+		cleaned := strings.TrimSpace(stripLeadingSQLComments(stmt))
+		if cleaned == "" {
+			continue
+		}
+		upper := strings.ToUpper(cleaned)
+		if strings.HasPrefix(upper, "USE ") || strings.HasPrefix(upper, "USE\t") || strings.HasPrefix(upper, "USE\n") {
+			rest := strings.TrimSpace(cleaned[3:])
+			if ident, _ := readLeadingSQLIdentifierPath(rest, dbType); len(ident) > 0 {
+				appendTarget(ident[0])
+			}
+			continue
+		}
+		if !isMetadataAffectingDDL(cleaned) {
+			continue
+		}
+		if rest, ok := stripLeadingTableOrViewDDLPrefix(cleaned); ok {
+			parts, consumed := readLeadingSQLIdentifierPath(rest, dbType)
+			if len(parts) >= 2 {
+				if dbType == "sqlserver" {
+					if len(parts) >= 3 {
+						appendTarget(parts[0])
+					}
+				} else if !isPostgresSchemaDDLDBType(dbType) && dbType != "duckdb" {
+					appendTarget(parts[0])
+				}
+			}
+			// RENAME TABLE db1.t1 TO db2.t2 需要同时失效目标库 db2。
+			if strings.HasPrefix(upper, "RENAME") && consumed < len(rest) {
+				after := strings.TrimSpace(rest[consumed:])
+				if len(after) >= 3 && strings.EqualFold(after[:2], "TO") && (after[2] == ' ' || after[2] == '\t' || after[2] == '\r' || after[2] == '\n') {
+					if toParts, _ := readLeadingSQLIdentifierPath(strings.TrimSpace(after[2:]), dbType); len(toParts) >= 2 {
+						if dbType == "sqlserver" {
+							if len(toParts) >= 3 {
+								appendTarget(toParts[0])
+							}
+						} else if !isPostgresSchemaDDLDBType(dbType) && dbType != "duckdb" {
+							appendTarget(toParts[0])
+						}
+					}
+				}
+			}
+		}
+	}
+	return targets
+}
+
+func stripLeadingSQLComments(sqlText string) string {
+	text := sqlText
+	for {
+		text = strings.TrimSpace(text)
+		switch {
+		case strings.HasPrefix(text, "--"):
+			if idx := strings.IndexByte(text, '\n'); idx >= 0 {
+				text = text[idx+1:]
+				continue
+			}
+			return ""
+		case strings.HasPrefix(text, "/*"):
+			if idx := strings.Index(text[2:], "*/"); idx >= 0 {
+				text = text[idx+4:]
+				continue
+			}
+			return ""
+		default:
+			return text
+		}
+	}
+}
+
+func stripLeadingTableOrViewDDLPrefix(cleaned string) (string, bool) {
+	pos := 0
+	readWord := func() (string, int) {
+		for pos < len(cleaned) && (cleaned[pos] == ' ' || cleaned[pos] == '\t' || cleaned[pos] == '\r' || cleaned[pos] == '\n') {
+			pos++
+		}
+		start := pos
+		for pos < len(cleaned) {
+			ch := cleaned[pos]
+			if (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch == '_' {
+				pos++
+				continue
+			}
+			break
+		}
+		return strings.ToUpper(cleaned[start:pos]), pos
+	}
+	verb, _ := readWord()
+	switch verb {
+	case "CREATE":
+		for {
+			word, _ := readWord()
+			switch word {
+			case "OR", "REPLACE", "TEMPORARY", "TEMP", "GLOBAL", "LOCAL", "UNLOGGED", "EXTERNAL", "MATERIALIZED", "FORCE", "NOFORCE", "ALGORITHM":
+				continue
+			case "TABLE", "VIEW":
+				saved := pos
+				w1, _ := readWord()
+				if w1 == "IF" {
+					w2, _ := readWord()
+					w3, _ := readWord()
+					if w2 == "NOT" && w3 == "EXISTS" {
+						return strings.TrimSpace(cleaned[pos:]), true
+					}
+				}
+				return strings.TrimSpace(cleaned[saved:]), true
+			default:
+				return "", false
+			}
+		}
+	case "ALTER":
+		word, _ := readWord()
+		if word != "TABLE" && word != "VIEW" {
+			return "", false
+		}
+		saved := pos
+		w1, _ := readWord()
+		if w1 == "IF" {
+			if w2, _ := readWord(); w2 == "EXISTS" {
+				saved = pos
+				w1, _ = readWord()
+			}
+		}
+		if w1 == "ONLY" {
+			return strings.TrimSpace(cleaned[pos:]), true
+		}
+		return strings.TrimSpace(cleaned[saved:]), true
+	case "DROP":
+		word, _ := readWord()
+		if word == "TEMPORARY" || word == "MATERIALIZED" {
+			word, _ = readWord()
+		}
+		if word != "TABLE" && word != "VIEW" {
+			return "", false
+		}
+		saved := pos
+		w1, _ := readWord()
+		if w1 == "IF" {
+			if w2, _ := readWord(); w2 == "EXISTS" {
+				return strings.TrimSpace(cleaned[pos:]), true
+			}
+		}
+		return strings.TrimSpace(cleaned[saved:]), true
+	case "RENAME":
+		if word, _ := readWord(); word == "TABLE" {
+			return strings.TrimSpace(cleaned[pos:]), true
+		}
+		return "", false
+	default:
+		return "", false
+	}
+}
+
+func readLeadingSQLIdentifierPath(text string, dbType string) ([]string, int) {
+	pos := 0
+	parts := make([]string, 0, 3)
+	for {
+		for pos < len(text) && (text[pos] == ' ' || text[pos] == '\t' || text[pos] == '\r' || text[pos] == '\n') {
+			pos++
+		}
+		if pos >= len(text) {
+			break
+		}
+		ch := text[pos]
+		var part string
+		switch {
+		case ch == '`' || ch == '"':
+			quote := ch
+			pos++
+			var sb strings.Builder
+			for pos < len(text) {
+				if text[pos] == quote {
+					if pos+1 < len(text) && text[pos+1] == quote {
+						sb.WriteByte(quote)
+						pos += 2
+						continue
+					}
+					pos++
+					break
+				}
+				sb.WriteByte(text[pos])
+				pos++
+			}
+			part = sb.String()
+		case ch == '[' && dbType == "sqlserver":
+			pos++
+			var sb strings.Builder
+			for pos < len(text) {
+				if text[pos] == ']' {
+					if pos+1 < len(text) && text[pos+1] == ']' {
+						sb.WriteByte(']')
+						pos += 2
+						continue
+					}
+					pos++
+					break
+				}
+				sb.WriteByte(text[pos])
+				pos++
+			}
+			part = sb.String()
+		default:
+			start := pos
+			for pos < len(text) {
+				c := text[pos]
+				if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '$' || c == '#' || c >= 0x80 {
+					pos++
+					continue
+				}
+				break
+			}
+			part = text[start:pos]
+		}
+		if part == "" {
+			break
+		}
+		parts = append(parts, part)
+		for pos < len(text) && (text[pos] == ' ' || text[pos] == '\t') {
+			pos++
+		}
+		if pos < len(text) && text[pos] == '.' {
+			pos++
+			continue
+		}
+		break
+	}
+	return parts, pos
 }
 
 // isMetadataAffectingDDL 判断 SQL 首关键词是否属于影响元数据缓存的 DDL。
@@ -298,36 +681,20 @@ func statementsAffectMetadata(statements []string) bool {
 	return false
 }
 
-// dropMetadataCacheForConfig 清除某连接（所有库）的缓存元数据，供连接被释放/失效时
-// 级联清理：重连后同一 config 会重新建连，结构缓存不清就会让新连接继续返回旧连接
-// 读到的表结构。
-func (a *App) dropMetadataCacheForConfig(cacheKey string) {
-	if strings.TrimSpace(cacheKey) == "" {
-		return
-	}
-	store := a.peekMetadataStore()
-	if store == nil {
-		return
-	}
-	store.mu.Lock()
-	defer store.mu.Unlock()
-	dropMetadataEntriesByPrefix(store, cacheKey+"\x00")
-}
-
-// dropMetadataCacheForConfigLocked 供「调用方已持有 a.mu」的路径使用（连接释放/关闭
-// 与 dbCache 的清理处在同一临界区时不能再去抢 a.mu，sync.Mutex 不可重入）：此时读
-// a.metadataCache 字段本身已受 a.mu 保护，只需再取 store.mu。
-func (a *App) dropMetadataCacheForConfigLocked(cacheKey string) {
-	if a == nil || strings.TrimSpace(cacheKey) == "" {
-		return
-	}
+// releaseMetadataCacheLocked 与物理连接释放共用 a.mu。会话与宿主共享元数据存储，
+// 因此释放匹配的条目即使没有对应的宿主物理连接也要失效。
+func (a *App) releaseMetadataCacheLocked(releaseMatchKey string) {
 	store := a.metadataCache
-	if store == nil {
+	if store == nil || strings.TrimSpace(releaseMatchKey) == "" {
 		return
 	}
 	store.mu.Lock()
 	defer store.mu.Unlock()
-	dropMetadataEntriesByPrefix(store, cacheKey+"\x00")
+	if store.releaseRevisions == nil {
+		store.releaseRevisions = make(map[string]uint64)
+	}
+	store.releaseRevisions[releaseMatchKey]++
+	dropMetadataEntriesByPrefix(store, releaseMatchKey+"\x00")
 }
 
 // dropMetadataEntriesByPrefix 必须在调用方已持有 store.mu 时调用。

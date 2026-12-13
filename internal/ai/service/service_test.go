@@ -226,6 +226,7 @@ func TestDefaultStaticModelsForProvider_ReturnsMiniMaxAnthropicModels(t *testing
 	})
 	expected := []string{
 		"MiniMax-M3",
+		"MiniMax-M4",
 		"MiniMax-M2.7",
 		"MiniMax-M2.7-highspeed",
 	}

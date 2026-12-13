@@ -3,6 +3,7 @@ package i18n
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"encoding/json"
 	"os"
 	"testing"
@@ -177,5 +178,24 @@ func TestCatalogJSONHasNoDuplicateKeys(t *testing.T) {
 				t.Fatalf("解析 %s 中 %s 的值失败: %v", name, key, err)
 			}
 		}
+	}
+}
+
+func TestLanguageContextRoundTrip(t *testing.T) {
+	if lang, ok := LanguageFromContext(nil); ok || lang != "" {
+		t.Fatalf("LanguageFromContext(nil) = (%q, %v), want (\"\", false)", lang, ok)
+	}
+	if lang, ok := LanguageFromContext(context.Background()); ok || lang != "" {
+		t.Fatalf("LanguageFromContext(Background) = (%q, %v), want (\"\", false)", lang, ok)
+	}
+
+	ctx := WithLanguage(context.Background(), LanguageDeDE)
+	if lang, ok := LanguageFromContext(ctx); !ok || lang != LanguageDeDE {
+		t.Fatalf("LanguageFromContext(de-DE) = (%q, %v), want (%q, true)", lang, ok, LanguageDeDE)
+	}
+
+	unchanged := WithLanguage(ctx, Language("fr-FR"))
+	if lang, ok := LanguageFromContext(unchanged); !ok || lang != LanguageDeDE {
+		t.Fatalf("WithLanguage(unsupported) = (%q, %v), want preserved (%q, true)", lang, ok, LanguageDeDE)
 	}
 }

@@ -41,6 +41,15 @@ func preflightHiveTableClear(ctx context.Context, instance db.Database, config c
 
 func execTableDataClear(ctx context.Context, instance db.Database, config connection.ConnectionConfig, sql string) (int64, error) {
 	if resolveDDLDBType(config) != "hive" {
+		// 优先走带上下文的执行：驱动代理的串行传输只有在请求上下文可取消时
+		// 才会安装取消监听（见 runWithContext），否则一次卡住的写入会永久占用
+		// 传输闸门，后续所有调用都排队失败，用户只能手动重连。
+		if execer, ok := instance.(db.ExecContexter); ok {
+			return execer.ExecContext(ctx, sql)
+		}
+		if err := ctx.Err(); err != nil {
+			return 0, err
+		}
 		return instance.Exec(sql)
 	}
 	if ctx == nil {

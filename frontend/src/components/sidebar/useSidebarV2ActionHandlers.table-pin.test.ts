@@ -1,4 +1,6 @@
 /** @vitest-environment jsdom */
+import React from 'react';
+import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { describe, expect, it } from 'vitest';
 import { useStore } from '../../store';
 import { buildSidebarTablePinKey } from '../../utils/sidebarTreeOrder';
@@ -10,6 +12,7 @@ describe('useSidebarV2ActionHandlers table pin', () => {
     const previousPins = useStore.getState().pinnedSidebarTables;
     const previousSort = useStore.getState().tableSortPreference;
     useStore.setState({ pinnedSidebarTables: [], tableSortPreference: {} });
+    let renderer: ReactTestRenderer | null = null;
     try {
       const columns = { key: 'public-orders-columns', title: 'columns', type: 'folder-columns' as const };
       const orders: SidebarTreeNode = {
@@ -48,21 +51,28 @@ describe('useSidebarV2ActionHandlers table pin', () => {
       const loadTables = () => {
         throw new Error('pin must not reload tables');
       };
-      const handlers = useSidebarV2ActionHandlers({
-        connections: [],
-        connectionTags: [],
-        pinnedSidebarTables: [],
-        pinnedSidebarDatabases: [],
-        loadingNodesRef: { current: new Set() },
-        treeDataRef: { current: tree },
-        findTreeNodeByKeyRef: { current: () => null },
-        refreshV2TableContextMenuStatsRef: { current: () => undefined },
-        setSidebarTablePinned: useStore.getState().setSidebarTablePinned,
-        replaceTreeNodeChildren: (key: string, children: SidebarTreeNode[] | undefined) => {
-          replaced.push([String(key), children]);
-        },
-        loadTables,
-      } as any);
+      let handlers!: ReturnType<typeof useSidebarV2ActionHandlers>;
+      const Harness = () => {
+        handlers = useSidebarV2ActionHandlers({
+          connections: [],
+          connectionTags: [],
+          pinnedSidebarTables: [],
+          pinnedSidebarDatabases: [],
+          loadingNodesRef: { current: new Set() },
+          treeDataRef: { current: tree },
+          findTreeNodeByKeyRef: { current: () => null },
+          refreshV2TableContextMenuStatsRef: { current: () => undefined },
+          setSidebarTablePinned: useStore.getState().setSidebarTablePinned,
+          replaceTreeNodeChildren: (key: string, children: SidebarTreeNode[] | undefined) => {
+            replaced.push([String(key), children]);
+          },
+          loadTables,
+        } as any);
+        return null;
+      };
+      act(() => {
+        renderer = create(React.createElement(Harness));
+      });
 
       handlers.handleV2TableContextMenuAction(orders, 'pin-table');
 
@@ -76,6 +86,11 @@ describe('useSidebarV2ActionHandlers table pin', () => {
       expect(children[1].children).toEqual([columns]);
       expect(tree[0].children?.[0].children?.[0]).toBe(publicTables);
     } finally {
+      if (renderer) {
+        act(() => {
+          renderer?.unmount();
+        });
+      }
       useStore.setState({ pinnedSidebarTables: previousPins, tableSortPreference: previousSort });
     }
   });

@@ -206,13 +206,20 @@ func TestXLSXSharedStringStoreEnforcesTotalByteQuota(t *testing.T) {
 }
 
 func TestXLSXSharedStringStoreRejectsCountOverLimitAndCleansTempFile(t *testing.T) {
-	store, err := newXLSXSharedStringStoreWithLimits(2, maxImportCellBytes)
+	// 零内存预算强制触发临时文件溢写，确保真实校验超限后的临时文件清理。
+	store, err := newXLSXSharedStringStoreWithMemoryBudget(2, maxImportCellBytes, maxXLSXSharedStringBytes, 0)
 	if err != nil {
 		t.Fatalf("create shared-string store: %v", err)
 	}
-	tempPath := store.path
 	if err := store.Add("one"); err != nil {
 		t.Fatalf("add first shared string: %v", err)
+	}
+	tempPath := store.path
+	if tempPath == "" {
+		t.Fatal("expected spilled temporary shared-string path after first add")
+	}
+	if _, err := os.Stat(tempPath); err != nil {
+		t.Fatalf("expected temporary shared-string file to exist before close: %v", err)
 	}
 	if err := store.Add("two"); err != nil {
 		t.Fatalf("add second shared string: %v", err)

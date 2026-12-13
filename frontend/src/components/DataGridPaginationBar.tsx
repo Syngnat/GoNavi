@@ -355,6 +355,7 @@ const DataGridPaginationBar: React.FC<DataGridPaginationBarProps> = ({
   const pageSizeSelect = (
     <Select
       size="small"
+      placement="topRight"
       popupMatchSelectWidth={false}
       value={String(pagination.pageSize)}
       onChange={handlePageSizeSelect}

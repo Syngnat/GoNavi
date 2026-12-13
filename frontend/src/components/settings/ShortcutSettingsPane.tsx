@@ -1,9 +1,11 @@
 import React from 'react';
-import { Button, Input, Switch, message } from 'antd';
+import { Button, Checkbox, Input, Switch, message } from 'antd';
 import {
   SHORTCUT_ACTION_ORDER, SHORTCUT_ACTION_META, resolveShortcutBinding, splitConflictsByContext,
   getShortcutDisplayLabel,
 } from '../../utils/shortcuts';
+import { useStore } from '../../store';
+import { isWebRuntime } from '../../utils/browserFileTransfer';
 import Modal from '../common/ResizableDraggableModal';
 import type { AppCoreStateApi } from '../../appShell/hooks/useAppCoreState';
 import type { AppProxySettingsApi } from '../../appShell/hooks/useAppProxySettings';
@@ -31,7 +33,11 @@ const ShortcutSettingsPane: React.FC<ShortcutSettingsPaneProps> = ({
   t, darkMode, utilityPanelStyle, isMacRuntime, shortcutOptions, activeShortcutPlatform,
   capturingShortcutAction, setCapturingShortcutAction, shortcutConflictMap,
   resolvedMonoFontFamily, updateShortcut, resetShortcutOptions, onClose,
-}) => (
+}) => {
+  const closeWindowWhenNoTabs = useStore((state) => state.appearance.closeWindowWhenNoTabs === true);
+  const setAppearance = useStore((state) => state.setAppearance);
+  const showCloseWindowOption = !isWebRuntime();
+  return (
   <Modal
     embedded
     open
@@ -112,6 +118,19 @@ const ShortcutSettingsPane: React.FC<ShortcutSettingsPaneProps> = ({
                   )}
                 </div>
               )}
+              {action === 'closeActiveTab' && showCloseWindowOption && (
+                <div style={{ marginTop: 6 }}>
+                  <Checkbox
+                    checked={closeWindowWhenNoTabs}
+                    disabled={!binding.enabled}
+                    onChange={(event) => setAppearance({ closeWindowWhenNoTabs: event.target.checked })}
+                  >
+                    <span style={{ fontSize: 12 }}>
+                      {t('app.theme.tab_display.close_window_when_no_tabs')}
+                    </span>
+                  </Checkbox>
+                </div>
+              )}
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <Input
@@ -135,6 +154,7 @@ const ShortcutSettingsPane: React.FC<ShortcutSettingsPaneProps> = ({
       })}
     </div>
   </Modal>
-);
+  );
+};
 
 export default ShortcutSettingsPane;

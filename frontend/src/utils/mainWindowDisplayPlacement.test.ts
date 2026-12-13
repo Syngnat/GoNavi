@@ -74,7 +74,8 @@ describe('resolvePlacementDisplay', () => {
   it('compares mixed-DPI display overlap using the captured DPI and avoids erroneous shrink', () => {
     const scaledPrimary = { x: 0, y: 0, width: 1920, height: 1080, dpi: 144, primary: true };
     const standardSecondary = { x: 1920, y: 0, width: 1920, height: 1080, dpi: 96 };
-    const remembered = { x: 490, y: 0, width: 1910, height: 300, dpi: 144 };
+    // 恢复尺寸必须≥外壳下限（900x600）：低于该值 Wails 会永久下调窗口最小值。
+    const remembered = { x: 490, y: 0, width: 1910, height: 600, dpi: 144 };
     const layout = {
       displays: [scaledPrimary, standardSecondary],
       positionIsGlobal: true,

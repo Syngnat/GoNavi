@@ -7,6 +7,7 @@
 ## 真源
 
 - 连接配置与跨层 DTO：`internal/connection/types.go`、`frontend/src/typeDefs/connectionTypes.ts`
+- 前端 Store 连接配置归一化：`frontend/src/store/storeConnectionConfig.ts`
 - 表单归一化：`frontend/src/components/connectionModal/connectionModalBuildConfig.ts`
 - RPC 归一化：`frontend/src/utils/connectionRpcConfig.ts`
 - 建连与缓存：`internal/app/app_db_connect.go`、`internal/app/db_proxy.go`
@@ -36,7 +37,8 @@ SSH 隧道会按目标、用户、认证材料、known_hosts/指纹和运行时�
 - `useSSH=false` 时不得保留或发送可用的 SSH 密码或私钥口令草稿；`ssh.keyPath` 为空时也不得保留或发送可用的 `ssh.keyPassphrase` 草稿，保存时自动清空。
 - `ssh.keyPassphrase` 与 `ssh.password` 同级隔离存储在 `secretstore`（通过 `HasSSHKeyPassphrase` / `ClearSSHKeyPassphrase` 管理），不落入连接元数据、日志或明文前端状态；`sshAuthFingerprint` 纳入 `KeyPassphrase`，避免修改口令后误复用旧 SSH 客户端缓存。
 - `parseSSHPrivateKey` 先尝试无口令解析 `ssh.ParsePrivateKey`，仅在遇到 `*ssh.PassphraseMissingError` 时使用 `ssh.ParsePrivateKeyWithPassphrase` 解密；加密私钥缺失或口令错误时返回英文错误且不泄露口令原文。
-- `ssh.execFallback` 默认关闭；只有用户显式开启后才允许在 `direct-tcpip` 被策略拒绝时使用 SSH exec 通道。
+- `ssh.execFallback` 默认关闭；只有用户显式开启后才允许在 `direct-tcpip` 被策略拒绝时使用 SSH exec 通道。`storeConnectionConfig.ts`（含多 Profile 归一化）、`getNacosClientCacheKey`、`getXxlJobClientCacheKey`、`pluginTunnelLeaseKey` 与 `DialThroughSSH` 均必须保留或尊重 `execFallback`，避免测试连接生效但保存后建连退回 `false` 或复用旧转发租约；`sshExecConn` 必须实现 `CloseWrite()` 以保证 `LocalForwarder` 半关闭 EOF 正常传递。
+- `classifyConnectFailureForLog` 将 `ssh: rejected`、`ssh execution-channel`、`ssh exec` 与 `ssh: exec` 归类为 `SSH隧道`，`shouldRetryMySQLCompatibilityPlan` 对 SSH 隧道/转发/exec/握手/主机指纹错误直接返回 `false`，避免无意义重连 `multiStatements=false` 或被包装文案误判为 `MySQL参数兼容`。
 - exec 回退只支持 `tcp/tcp4` 的安全主机名或 IPv4 字面量，主机不能以 `-` 开头，目标端口必须是 1-65535。
 - exec 回退命令只执行 `nc`、`ncat` 或 `busybox nc`，不得拼接用户可控的任意 shell 片段。
 - 建连失败冷却按最终 effective config 和通道后缀缓存；SSH/代理改写后的 key 不能丢后缀。
@@ -53,10 +55,11 @@ SSH 隧道会按目标、用户、认证材料、known_hosts/指纹和运行时�
 ## 验证
 
 ```bash
-go test ./internal/ssh -run 'TestSSHExec|TestBuildSSHExec|TestSSHNetworkName|Test.*Passphrase' -count=1
-go test ./internal/app -run 'Test.*Connect|Test.*SSHKeyPassphrase' -count=1
+go test ./internal/ssh -run 'TestSSHExec|TestBuildSSHExec|TestSSHNetworkName|TestDialThroughSSH|Test.*Passphrase' -count=1
+go test ./internal/db -run 'TestShouldRetryMySQLCompatibilityPlan' -count=1
+go test ./internal/app -run 'Test.*Connect|Test.*SSHKeyPassphrase|Test.*SSHExecFallback|TestClassifyConnectFailureForLog|TestPluginTunnel' -count=1
 cd frontend
-npx vitest run src/components/connectionModal/connectionModalConfig.sshExecFallback.test.ts src/components/connectionModal/connectionModalConfig.sshKeyPassphrase.test.ts src/components/connectionModal/ConnectionModalNetworkSecuritySection.redis-ssh.test.tsx src/utils/connectionRpcConfig.test.ts
+npx vitest run src/store/storeConnectionConfig.sshExecFallback.test.ts src/components/connectionModal/connectionModalConfig.sshExecFallback.test.ts src/components/connectionModal/useConnectionModalTypeSelect.sshExecFallback.test.ts src/components/connectionModal/connectionModalConfig.sshKeyPassphrase.test.ts src/components/connectionModal/ConnectionModalNetworkSecuritySection.redis-ssh.test.tsx src/utils/connectionRpcConfig.test.ts
 npx tsc --noEmit
 ```
 

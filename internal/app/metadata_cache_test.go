@@ -21,6 +21,13 @@ func newMetadataCacheTestApp() *App {
 	}
 }
 
+func (a *App) metadataCacheSet(key string, value interface{}) {
+	store := a.metadataStore()
+	store.mu.Lock()
+	store.entries[key] = metadataCacheEntry{value: value, fetchedAt: time.Now()}
+	store.mu.Unlock()
+}
+
 func metadataTestConfig(host string) connection.ConnectionConfig {
 	return connection.ConnectionConfig{Type: "mysql", Host: host, Port: 3306, User: "u", Database: "d"}
 }
@@ -341,7 +348,7 @@ func TestMetadataCacheDropForConfigClearsEveryDatabase(t *testing.T) {
 
 	keys := []string{
 		app.buildMetadataCacheKey(runConfig, "app", metadataCacheKindTables),
-		app.buildMetadataCacheKey(runConfig, "report", metadataCacheKindAllColumns),
+		app.buildMetadataCacheKey(normalizeMetadataRunConfig(config, "report"), "report", metadataCacheKindAllColumns),
 		app.buildMetadataCacheKey(runConfig, "app", metadataColumnCacheKind("S1", "T")),
 	}
 	for _, key := range keys {
@@ -350,7 +357,7 @@ func TestMetadataCacheDropForConfigClearsEveryDatabase(t *testing.T) {
 	otherKey := app.buildMetadataCacheKey(normalizeMetadataRunConfig(otherConfig, "app"), "app", metadataCacheKindTables)
 	app.metadataCacheSet(otherKey, "other")
 
-	app.dropMetadataCacheForConfig(getCacheKey(runConfig))
+	app.releaseCachedDatabaseConnectionsForConfig(config)
 
 	for _, key := range keys {
 		if _, ok := app.metadataCacheGet(key); ok {
@@ -855,5 +862,53 @@ func TestCreateDatabaseInvalidatesMetadataCache(t *testing.T) {
 	}
 	if _, ok := app.metadataCacheGet(key); ok {
 		t.Fatal("CreateDatabase 成功后没有失效元数据缓存")
+	}
+}
+
+func TestInvalidateMetadataEmptyDBNameClearsEntireConnection(t *testing.T) {
+	app := newMetadataCacheTestApp()
+	config := metadataTestConfig("conn-wide-ddl")
+
+	appKey := app.buildMetadataCacheKey(normalizeMetadataRunConfig(config, "app"), "app", metadataCacheKindTables)
+	reportKey := app.buildMetadataCacheKey(normalizeMetadataRunConfig(config, "report"), "report", metadataCacheKindTables)
+	app.metadataCacheSet(appKey, []string{"t1"})
+	app.metadataCacheSet(reportKey, []string{"t2"})
+
+	app.invalidateMetadataAfterSQLDDL(connection.QueryResult{Success: true}, config, "", []string{"CREATE TABLE report.orders (id INT)"})
+
+	if _, ok := app.metadataCacheGet(appKey); ok {
+		t.Fatal("连接级 DDL 成功后应清空该连接下 app 的缓存")
+	}
+	if _, ok := app.metadataCacheGet(reportKey); ok {
+		t.Fatal("连接级 DDL 成功后应清空该连接下 report 的缓存")
+	}
+}
+
+func TestInvalidateMetadataAfterSQLDDLClearsCrossDatabaseTargets(t *testing.T) {
+	app := newMetadataCacheTestApp()
+	config := metadataTestConfig("cross-db-ddl")
+
+	appKey := app.buildMetadataCacheKey(normalizeMetadataRunConfig(config, "app"), "app", metadataCacheKindTables)
+	reportKey := app.buildMetadataCacheKey(normalizeMetadataRunConfig(config, "report"), "report", metadataCacheKindTables)
+	otherKey := app.buildMetadataCacheKey(normalizeMetadataRunConfig(config, "archive"), "archive", metadataCacheKindTables)
+	app.metadataCacheSet(appKey, []string{"t1"})
+	app.metadataCacheSet(reportKey, []string{"t2"})
+	app.metadataCacheSet(otherKey, []string{"t3"})
+
+	app.invalidateMetadataAfterSQLDDL(
+		connection.QueryResult{Success: true},
+		config,
+		"app",
+		[]string{"CREATE TABLE report.orders (id INT)"},
+	)
+
+	if _, ok := app.metadataCacheGet(appKey); ok {
+		t.Fatal("当前库 app 的缓存应被失效")
+	}
+	if _, ok := app.metadataCacheGet(reportKey); ok {
+		t.Fatal("跨库 DDL 目标库 report 的缓存应被失效")
+	}
+	if _, ok := app.metadataCacheGet(otherKey); !ok {
+		t.Fatal("未涉及的库 archive 的缓存不应被误清")
 	}
 }

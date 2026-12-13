@@ -12,12 +12,8 @@ import './DownloadSourceSelect.css';
 
 // 下载镜像源选择器（下拉框）。
 //
-// 此前各处「切换」按钮直接跳到循环里的下一项（onie → bero → github → onie）：
-// 用户既看不到有哪些可选项，也不知道点下去会落到哪个源上 —— 想从 ONIE
-// 换到 GitHub 得连点两次，中途还会误切到 BeroHost 并触发一次保存。
-//
-// 现在改为显式下拉选择，每个选项旁挂一个说明图标：鼠标悬停即可看到该源的
-// 定位与「什么情况下选它」，不必先切过去再判断。
+// 显式展示可用镜像源（阿里云深圳 / BeroHost / GitHub），每个选项旁挂一个说明图标：
+// 鼠标悬停即可看到该源的定位与「什么情况下选它」，不必先切过去再判断。
 
 // 单个镜像源的静态元数据：文案 key 与主题色点。
 type DownloadSourceMeta = {
@@ -32,11 +28,11 @@ type DownloadSourceMeta = {
 
 export const DOWNLOAD_SOURCE_META: readonly DownloadSourceMeta[] = [
   {
-    id: 'onie',
-    labelKey: 'app.download_source.option.onie',
-    descKey: 'app.download_source.option.onie.desc',
-    guideKey: 'app.download_source.option.onie.guide',
-    tagKey: 'app.download_source.option.onie.tag',
+    id: 'aliyun',
+    labelKey: 'app.download_source.option.aliyun',
+    descKey: 'app.download_source.option.aliyun.desc',
+    guideKey: 'app.download_source.option.aliyun.guide',
+    tagKey: 'app.download_source.option.aliyun.tag',
     darkDot: '#f59e0b',
     lightDot: '#d97706',
   },
@@ -71,7 +67,7 @@ export type DownloadSourceSelectProps = {
   saving?: boolean;
   darkMode: boolean;
   onChange: (source: DownloadSourceId) => void;
-  /** 可选延迟映射；未传时由共享 TCPing hook 提供。 */
+  /** 可选延迟映射；未传时由共享探测 hook 提供。 */
   latencies?: DownloadSourceLatencyMap;
   /** 尺寸，缺省 middle。 */
   size?: 'small' | 'middle';
@@ -115,10 +111,16 @@ const DownloadSourceSelect: React.FC<DownloadSourceSelectProps> = ({
     if (info) {
       if (info.reachable && info.latencyMs > 0) {
         const tierClass = info.latencyMs <= 500 ? 'is-fast' : info.latencyMs <= 1200 ? 'is-medium' : 'is-slow';
+        // 延迟取几次握手的最小值，且可能经由重定向后的真实下载域名；挂在
+        // title 上，避免把 ms 误读成带宽或多轮握手总耗时。
+        const latencyDetail = info.viaProxy
+          ? t('app.download_source.latency.via_proxy', { host: info.probedHost || sourceId })
+          : t('app.download_source.latency.direct', { host: info.probedHost || sourceId });
         return (
           <span
             className={`gn-download-source-latency ${tierClass}${themeClass}`}
             data-download-source-latency={sourceId}
+            title={latencyDetail}
           >
             {info.latencyMs}ms
           </span>

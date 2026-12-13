@@ -1,0 +1,202 @@
+#!/usr/bin/env python3
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "tools" / "render-release-downloads.py"
+REPO_URL = "https://github.com/Syngnat/GoNavi"
+
+
+class RenderReleaseDownloadsTest(unittest.TestCase):
+    def run_script(
+        self,
+        assets: Path,
+        *,
+        channel: str,
+        version: str,
+        tag: str,
+        extra_dirs: tuple[Path, ...] = (),
+    ) -> str:
+        output = assets.parent / "downloads.md"
+        command = [
+            sys.executable,
+            str(SCRIPT),
+        ]
+        for directory in (assets, *extra_dirs):
+            command += ["--assets-dir", str(directory)]
+        command += [
+            "--channel",
+            channel,
+            "--version",
+            version,
+            "--tag",
+            tag,
+            "--output",
+            str(output),
+        ]
+        subprocess.check_call(command, cwd=str(ROOT))
+        return output.read_text(encoding="utf-8")
+
+    def write_assets(self, directory: Path, names: list[str]) -> None:
+        directory.mkdir(parents=True, exist_ok=True)
+        for name in names:
+            (directory / name).write_bytes(b"x" * 1024)
+
+    def test_renders_full_system_table_with_direct_links(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            assets = root / "release-assets"
+            self.write_assets(
+                assets,
+                [
+                    "GoNavi-1.2.6-Windows-Amd64-Installer.msi",
+                    "GoNavi-1.2.6-Windows-Amd64-Portable.exe",
+                    "GoNavi-1.2.6-Windows-Amd64-Portable.zip",
+                    "GoNavi-1.2.6-Windows-Arm64-Installer.msi",
+                    "GoNavi-1.2.6-Windows-Arm64-Portable.exe",
+                    "GoNavi-1.2.6-Windows-Arm64-Portable.zip",
+                    "GoNavi-1.2.6-Windows-Amd64-Win7-Portable.zip",
+                    "GoNavi-1.2.6-Windows-Amd64-Win7-Offline.zip",
+                    "GoNavi-1.2.6-MacOS-Arm64.dmg",
+                    "GoNavi-1.2.6-MacOS-Amd64.dmg",
+                    "GoNavi-1.2.6-Linux-Amd64.tar.gz",
+                    "GoNavi-1.2.6-Linux-Amd64-WebKit41.tar.gz",
+                    "GoNavi-1.2.6-Linux-Amd64-WebKit41.AppImage",
+                    "GoNavi-1.2.6-Linux-Arm64.tar.gz",
+                    "SHA256SUMS",
+                ],
+            )
+            body = self.run_script(
+                assets, channel="stable", version="1.2.6", tag="v1.2.6"
+            )
+
+            self.assertIn("## 📥 下载 GoNavi 1.2.6", body)
+            self.assertIn("这是正式版（Latest）", body)
+            self.assertIn(f"{REPO_URL}/releases/tag/dev-latest", body)
+            self.assertIn("Windows 10/11", body)
+            self.assertIn("x64（Intel / AMD）", body)
+            self.assertIn("ARM64（骁龙 X 等）", body)
+            self.assertIn("Apple 芯片（M1 / M2 / M3 / M4）", body)
+            self.assertIn("Intel 芯片", body)
+            self.assertIn("Ubuntu 24.04+ / Debian 13+", body)
+            self.assertIn("Ubuntu 22.04 / Debian 12 等", body)
+            self.assertIn("Windows 7 SP1", body)
+            self.assertIn("x64（仅 Win7 专包）", body)
+            self.assertIn(
+                f"[Win7 轻量包 .zip]({REPO_URL}/releases/download/v1.2.6/GoNavi-1.2.6-Windows-Amd64-Win7-Portable.zip)",
+                body,
+            )
+            self.assertIn(
+                f"[Win7 离线整合包 .zip]({REPO_URL}/releases/download/v1.2.6/GoNavi-1.2.6-Windows-Amd64-Win7-Offline.zip)",
+                body,
+            )
+
+            msi_url = f"{REPO_URL}/releases/download/v1.2.6/GoNavi-1.2.6-Windows-Amd64-Installer.msi"
+            self.assertIn(f"[安装版 .msi]({msi_url})", body)
+            self.assertIn(
+                f"[便携版 .exe]({REPO_URL}/releases/download/v1.2.6/GoNavi-1.2.6-Windows-Amd64-Portable.exe)",
+                body,
+            )
+            self.assertIn(
+                f"[WebKitGTK 4.1 版 .tar.gz]({REPO_URL}/releases/download/v1.2.6/GoNavi-1.2.6-Linux-Amd64-WebKit41.tar.gz)",
+                body,
+            )
+            self.assertIn(
+                f"[WebKitGTK 4.1 AppImage]({REPO_URL}/releases/download/v1.2.6/GoNavi-1.2.6-Linux-Amd64-WebKit41.AppImage)",
+                body,
+            )
+            self.assertIn("1.0 KB", body)
+            self.assertIn("`sha256sum -c SHA256SUMS`", body)
+            self.assertIn(f"{REPO_URL}/releases/download/v1.2.6/SHA256SUMS", body)
+            self.assertNotIn("<details>", body)
+
+    def test_dev_channel_points_users_to_stable_release(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            assets = Path(tmp) / "release-assets"
+            self.write_assets(
+                assets, ["GoNavi-dev-5cc234f-MacOS-Arm64.dmg"]
+            )
+            body = self.run_script(
+                assets, channel="dev", version="dev-5cc234f", tag="dev-latest"
+            )
+
+            self.assertIn("Dev Build 开发测试版", body)
+            self.assertIn(f"{REPO_URL}/releases/latest", body)
+            self.assertIn(
+                f"{REPO_URL}/releases/download/dev-latest/GoNavi-dev-5cc234f-MacOS-Arm64.dmg",
+                body,
+            )
+            self.assertNotIn("Windows 10/11", body)
+            self.assertNotIn("Linux x64", body)
+
+    def test_cli_section_renders_only_when_cli_assets_exist(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            assets = root / "release-assets"
+            cli_assets = root / "cli-assets"
+            self.write_assets(assets, ["GoNavi-1.2.6-MacOS-Arm64.dmg"])
+            self.write_assets(
+                cli_assets,
+                [
+                    "gonavi-cli_1.2.6_darwin_arm64.tar.gz",
+                    "gonavi-cli_1.2.6_windows_amd64.zip",
+                ],
+            )
+            body = self.run_script(
+                assets,
+                channel="stable",
+                version="1.2.6",
+                tag="v1.2.6",
+                extra_dirs=(cli_assets,),
+            )
+
+            self.assertIn("命令行版 CLI", body)
+            self.assertIn(
+                f"[下载 .tar.gz]({REPO_URL}/releases/download/v1.2.6/gonavi-cli_1.2.6_darwin_arm64.tar.gz)",
+                body,
+            )
+            self.assertIn(
+                f"[下载 .zip]({REPO_URL}/releases/download/v1.2.6/gonavi-cli_1.2.6_windows_amd64.zip)",
+                body,
+            )
+            self.assertNotIn("gonavi-cli_1.2.6_linux_amd64.tar.gz", body)
+
+    def test_unrecognised_assets_are_ignored_without_crashing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            assets = Path(tmp) / "release-assets"
+            self.write_assets(
+                assets,
+                [
+                    "latest.json",
+                    "LICENSE",
+                    "GoNavi-1.2.6-Linux-Amd64-unknown.bin",
+                ],
+            )
+            body = self.run_script(
+                assets, channel="stable", version="1.2.6", tag="v1.2.6"
+            )
+
+            self.assertIn("未找到可识别的 GUI 安装包", body)
+            self.assertNotIn("latest.json", body)
+            self.assertNotIn("LICENSE", body)
+
+    def test_version_with_hyphen_matches_the_right_platform(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            assets = Path(tmp) / "release-assets"
+            self.write_assets(
+                assets, ["GoNavi-dev-5cc234f-Linux-Amd64-WebKit41.tar.gz"]
+            )
+            body = self.run_script(
+                assets, channel="dev", version="dev-5cc234f", tag="dev-latest"
+            )
+
+            self.assertIn("Linux x64", body)
+            self.assertIn("WebKitGTK 4.1 版 .tar.gz", body)
+            self.assertNotIn("**Windows 10/11**", body)
+
+
+if __name__ == "__main__":
+    unittest.main()

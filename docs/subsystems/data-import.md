@@ -12,11 +12,13 @@
 - 绑定层：`internal/app/methods_file_import_data.go`、`internal/app/methods_file_import_schema.go`
 - 解析与执行：`internal/app/import_pipeline_stream.go`、`internal/app/import_pipeline_batch.go`
 - XLSX：`internal/app/xlsx_import_stream.go`、`internal/app/xlsx_import_rows.go`
-- 建表推断：`internal/app/import_schema_inference.go`
+- 建表推断与自动建表：`internal/app/import_schema_inference.go`、`internal/app/import_auto_create.go`
 - 跨层契约：`ImportFileOptions`、`ImportTableSchemaInference`、
   `frontend/src/components/dataImport/importTableTypeMapping.types.ts`
 - 前端入口：`frontend/src/components/DataImportWorkbench.tsx`、
-  `frontend/src/components/dataImport/hooks/useImportTableCreateInference.ts`
+  `frontend/src/components/dataImport/hooks/useImportTableCreateInference.ts`、
+  `frontend/src/components/dataImport/importTableIndexSql.ts`、
+  `frontend/src/components/dataImport/DataImportExecutionHeader.tsx`
 
 ## 运行时路径
 
@@ -25,7 +27,8 @@ DataImportWorkbench
   -> SelectDataImportFile
   -> 按文件新建表：InferImportTableSchema
   -> inferImportTableSchema -> 读取表头/类型行/注释行 -> 采样数据行
-  -> 前端生成 CREATE TABLE SQL 并提交 AutoCreateTable
+  -> 前端生成 CREATE TABLE（含可选字段普通/唯一索引与列注释）并提交 AutoCreateTable
+  -> 点击「开始导入」立即加锁防重复提交，导入启动后切入独立执行页展示进度与结果
   -> ImportDataWithProgressOptions
   -> streamImportFileWithOptionsContext
   -> CSV / JSON / XLSX 解析器逐行调用 importBatchConsumer
@@ -41,6 +44,7 @@ DataImportWorkbench
 - 类型行和注释行只作为元数据读取，不进入数据导入。
 - 正式导入按 `defaultImportApplyBatchSize` 和字节上限分批；大文件不应整文件
   解析成 `[]map[string]interface{}` 后再写库。
+- 自动建表白名单：首句必须是目标表的 `CREATE TABLE`（禁止 `AS SELECT`），后续仅允许列/表注释语句以及指向同一目标表的 `CREATE [UNIQUE] INDEX` 语句，且会在执行任何 DDL 前统一校验目标表名。
 - 列名、逻辑类型与 `ImportFileOptions` JSON 字段是前端、Wails 绑定和 Web RPC 共用契约。
 
 ## 失败语义

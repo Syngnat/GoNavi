@@ -74,6 +74,7 @@ export const useDataImportWorkbenchState = ({ tab }: UseDataImportWorkbenchState
   const [loadingTables, setLoadingTables] = useState(false);
   const [selectingFile, setSelectingFile] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [tableExecutionView, setTableExecutionView] = useState(false);
   const [preferencesByMode, setPreferencesByMode] = useState<Record<DataImportPreferenceScope, DataImportPreferences>>(() => {
     const storage = resolvePreferenceStorage();
     return {
@@ -97,6 +98,7 @@ export const useDataImportWorkbenchState = ({ tab }: UseDataImportWorkbenchState
   const autoCreateTableNameRef = useRef('');
   const fileSelectionRequestRef = useRef(0);
   const browserFileInputRef = useRef<HTMLInputElement>(null);
+  const workbenchScrollRef = useRef<HTMLDivElement>(null);
   const tabRef = useRef(tab);
   const wasImportingRef = useRef(false);
   tabRef.current = tab;
@@ -184,6 +186,7 @@ export const useDataImportWorkbenchState = ({ tab }: UseDataImportWorkbenchState
   const invalidateFileSelection = useCallback(() => {
     fileSelectionRequestRef.current += 1;
     setSelectingFile(false);
+    setTableExecutionView(false);
     setFilePath('');
     setFileName('');
     setFileSizeMB('');
@@ -525,9 +528,9 @@ export const useDataImportWorkbenchState = ({ tab }: UseDataImportWorkbenchState
     selectedTableName, databaseOptions, tableOptions, filePath, setFilePath, fileName, setFileName,
     fileSizeMB, setFileSizeMB, autoCreateTable, loadingDatabases, loadingTables, selectingFile,
     setSelectingFile,
-    importing, setImporting, conflictKeyColumnsInput, setConflictKeyColumnsInput,
+    importing, setImporting, tableExecutionView, setTableExecutionView, conflictKeyColumnsInput, setConflictKeyColumnsInput,
     historyRefreshToken, setHistoryRefreshToken, databaseError, tableError,
-    setCapabilityRequestToken, fileSelectionRequestRef, browserFileInputRef, wasImportingRef,
+    setCapabilityRequestToken, fileSelectionRequestRef, browserFileInputRef, workbenchScrollRef, wasImportingRef,
     selectedConnection, selectedConnectionConfig, targetLocked, modeCapability,
     capabilityAllowsImport, activePreferences, continueOnError, supportedConflictPolicies,
     conflictPolicySupported, conflictKeysValid, tableImportOptionsValid, capabilityReason,

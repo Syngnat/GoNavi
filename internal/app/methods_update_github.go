@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"GoNavi-Wails/internal/appdata"
 	"GoNavi-Wails/internal/logger"
 )
 
@@ -296,8 +297,12 @@ func expectedAssetNameForExecutableAndInstallMode(goos, goarch, version, executa
 
 	switch goos {
 	case "windows":
+		winVariantSuffix := resolveWindowsReleaseArtifactSuffix(AppBuildVariant, appdata.IsWindows7OrOlder())
 		suffix := "-Portable.zip"
-		if installMode == updateInstallModeMSI {
+		if winVariantSuffix != "" {
+			// Windows 7 专包始终以轻量便携 ZIP 形式原地更新 GoNavi.exe，保留同目录已有的 WebView2Fixed 109 运行时。
+			suffix = winVariantSuffix + "-Portable.zip"
+		} else if installMode == updateInstallModeMSI {
 			suffix = "-Installer.msi"
 		} else if installMode != updateInstallModePortable {
 			return "", localizedUpdateError{
@@ -330,6 +335,13 @@ func expectedAssetNameForExecutableAndInstallMode(goos, goarch, version, executa
 		key:    "app.update.backend.error.online_update_unsupported",
 		params: map[string]any{"platform": goos + "/" + goarch},
 	}
+}
+
+func resolveWindowsReleaseArtifactSuffix(buildVariant string, runningOnWin7 bool) string {
+	if strings.EqualFold(strings.TrimSpace(buildVariant), "win7") || runningOnWin7 {
+		return "-Win7"
+	}
+	return ""
 }
 
 func resolveLinuxReleaseArtifactSuffix(executablePath string) string {

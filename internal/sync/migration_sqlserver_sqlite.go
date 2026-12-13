@@ -50,6 +50,7 @@ func buildMySQLToSQLServerCreateTablePlan(targetType string, config SyncConfig, 
 		warnings = append(warnings, fmt.Sprintf("读取源表索引失败，已跳过索引迁移：%v", err))
 		return createSQL, nil, dedupeStrings(warnings), dedupeStrings(unsupported), nil, 0, 0, nil
 	}
+	indexes = applyIndexNamePrefix(indexes, config.IndexNamePrefix)
 	postSQL, unsupported, unmigrated, created, skipped := buildMySQLSourceIndexPlan(targetType, targetQueryTable,
 		stripPrimaryKeyImplicitIndexes(indexes, sourceCols), finalColumnTypes)
 	return createSQL, postSQL, dedupeStrings(warnings), dedupeStrings(unsupported), unmigrated, created, skipped, nil
@@ -277,6 +278,7 @@ func buildMySQLToSQLiteCreateTablePlan(targetType string, config SyncConfig, tar
 		warnings = append(warnings, fmt.Sprintf("读取源表索引失败，已跳过索引迁移：%v", err))
 		return createSQL, nil, dedupeStrings(warnings), dedupeStrings(unsupported), nil, 0, 0, nil
 	}
+	indexes = applyIndexNamePrefix(indexes, config.IndexNamePrefix)
 	postSQL, unsupported, unmigrated, created, skipped := buildMySQLSourceIndexPlan(targetType, targetQueryTable,
 		stripPrimaryKeyImplicitIndexes(indexes, sourceCols), finalColumnTypes)
 	return createSQL, postSQL, dedupeStrings(warnings), dedupeStrings(unsupported), unmigrated, created, skipped, nil

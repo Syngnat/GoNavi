@@ -184,6 +184,11 @@ func (s *SyncEngine) analyze(config SyncConfig) SyncAnalyzeResult {
 		return true
 	}
 
+	// 目标端索引名是 schema 级命名空间：批量同步时跨表撞名会让第二张表起
+	// 的 CREATE INDEX 全部失败。前缀能降低概率但不能免除（拼出来可能相同），
+	// 所以只在用前缀时统计一次已用名字，并在分析阶段就告警。
+	indexNames := newIndexNameUsage()
+
 	// 只读结构对比走并发扫描：每表只有元数据往返，串行在千表规模上不可用。
 	compareSchemaScan := config.CompareOnly && !syncData
 	for i, tableName := range config.Tables {
@@ -233,6 +238,9 @@ func (s *SyncEngine) analyze(config SyncConfig) SyncAnalyzeResult {
 			summary.UnmigratedIndexes = append(summary.UnmigratedIndexes, plan.UnmigratedIndexes...)
 			summary.IndexesToCreate = plan.IndexesToCreate
 			summary.IndexesSkipped = plan.IndexesSkipped
+			if strings.TrimSpace(config.IndexNamePrefix) != "" {
+				summary.Warnings = append(summary.Warnings, indexNames.warningsFor(plan, tableName)...)
+			}
 			summary.SchemaDiffCount = len(plan.PreDataSQL) + len(plan.PostDataSQL)
 			if plan.TargetTableExists {
 				summary.MissingColumns = diffMissingColumnNames(cols, targetCols)

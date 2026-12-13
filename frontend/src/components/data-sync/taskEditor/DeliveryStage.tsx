@@ -54,13 +54,25 @@ export const DeliveryStage: React.FC<{
     capability.canExecute &&
     (identityMigrationMappings || schemaOnlyMigration);
   const canAutoAddColumns =
-    canConfigureMigrationStructure && capability.supportsAutoAddColumns === true;
+    canConfigureMigrationStructure &&
+    capability.supportsAutoAddColumns === true &&
+    !task.delivery.dropTargetBeforeSync;
   const canCreateIndexes =
     task.kind === 'migration' &&
     canConfigureMigrationStructure &&
     capability.supportsAutoCreate &&
     capability.requiresExistingTarget !== true &&
-    enabledMappings.some((mapping) => mapping.targetMode === 'create_or_reuse');
+    (Boolean(task.delivery.dropTargetBeforeSync) ||
+      enabledMappings.some((mapping) => mapping.targetMode === 'create_or_reuse'));
+  const canDropTargetBeforeSync =
+    routeCanWrite &&
+    !appendOnlyTarget &&
+    canConfigureMigrationStructure &&
+    capability.supportsAutoCreate === true &&
+    capability.requiresExistingTarget !== true &&
+    ((task.kind === 'reconcile' && task.incremental.mode === 'snapshot') ||
+      (task.kind === 'migration' && task.content !== 'data'));
+  const showDeleteRiskPanel = canPropagateDeletes || canDropTargetBeforeSync;
   const showStructureOptions = canAutoAddColumns || canCreateIndexes;
   const writeModeDescription =
     task.delivery.writeMode === 'append'
@@ -113,6 +125,17 @@ export const DeliveryStage: React.FC<{
     if (
       hasConfiguredMappings &&
       structureCapabilityResolved &&
+      !canDropTargetBeforeSync &&
+      task.delivery.dropTargetBeforeSync
+    ) {
+      patch.dropTargetBeforeSync = false;
+    }
+    if (task.delivery.dropTargetBeforeSync && task.delivery.propagateDeletes) {
+      patch.propagateDeletes = false;
+    }
+    if (
+      hasConfiguredMappings &&
+      structureCapabilityResolved &&
       !canAutoAddColumns &&
       task.delivery.autoAddColumns
     ) {
@@ -135,6 +158,7 @@ export const DeliveryStage: React.FC<{
   }, [
     canAutoAddColumns,
     canCreateIndexes,
+    canDropTargetBeforeSync,
     canPropagateDeletes,
     appendOnlyTarget,
     hasConfiguredMappings,
@@ -144,6 +168,7 @@ export const DeliveryStage: React.FC<{
     task.delivery.autoAddColumns,
     task.delivery.captureErrorPayload,
     task.delivery.createIndexes,
+    task.delivery.dropTargetBeforeSync,
     task.delivery.errorPolicy,
     task.delivery.propagateDeletes,
     task.delivery.writeMode,
@@ -271,49 +296,89 @@ export const DeliveryStage: React.FC<{
         ) : null}
       </div>
 
-      {canPropagateDeletes ? (
+      {showDeleteRiskPanel ? (
         <div
           className="gn-data-sync-delete-risk"
-          data-delete-propagation="true"
-          data-enabled={task.delivery.propagateDeletes ? 'true' : 'false'}
+          data-delete-risk-panel="true"
+          data-enabled={
+            task.delivery.propagateDeletes || task.delivery.dropTargetBeforeSync
+              ? 'true'
+              : 'false'
+          }
         >
           <div className="gn-data-sync-delete-risk__heading">
             <strong>{t('delivery.delete_policy_title')}</strong>
             <span>{t('delivery.delete_risk_badge')}</span>
           </div>
-          <label className="gn-data-sync-option-row">
-          <input
-            type="checkbox"
-            checked={task.delivery.propagateDeletes}
-            onChange={(event) =>
-              patchDelivery({
-                propagateDeletes: event.target.checked,
-                ...(event.target.checked && task.kind !== 'cdc'
-                  ? {
-                      errorPolicy: 'stop' as const,
-                      captureErrorPayload: false,
-                    }
-                  : {}),
-              })
-            }
-          />
-            <span className="gn-data-sync-option-row__copy">
-              <strong>
-                {t(
-                  task.kind === 'cdc'
-                    ? 'delivery.delete.cdc_label'
-                    : 'delivery.delete.snapshot_label',
-                )}
-              </strong>
-              <small>
-                {t(
-                  task.kind === 'cdc'
-                    ? 'delivery.delete.cdc_desc'
-                    : 'delivery.delete.snapshot_desc',
-                )}
-              </small>
-            </span>
-          </label>
+          {canDropTargetBeforeSync ? (
+            <label
+              className="gn-data-sync-option-row"
+              data-drop-target-before-sync="true"
+            >
+              <input
+                type="checkbox"
+                checked={Boolean(task.delivery.dropTargetBeforeSync)}
+                onChange={(event) => {
+                  const enabled = event.target.checked;
+                  patchDelivery({
+                    dropTargetBeforeSync: enabled,
+                    ...(enabled
+                      ? {
+                          errorPolicy: 'stop' as const,
+                          captureErrorPayload: false,
+                          propagateDeletes: false,
+                          autoAddColumns: false,
+                          ...(task.kind === 'migration' ? { createIndexes: true } : {}),
+                        }
+                      : {}),
+                  });
+                }}
+              />
+              <span className="gn-data-sync-option-row__copy">
+                <strong>{t('delivery.drop_target_before_sync_label')}</strong>
+                <small>{t('delivery.drop_target_before_sync_desc')}</small>
+              </span>
+            </label>
+          ) : null}
+          {canPropagateDeletes ? (
+            <label
+              className="gn-data-sync-option-row"
+              data-delete-propagation="true"
+            >
+              <input
+                type="checkbox"
+                checked={task.delivery.propagateDeletes}
+                disabled={Boolean(task.delivery.dropTargetBeforeSync)}
+                onChange={(event) =>
+                  patchDelivery({
+                    propagateDeletes: event.target.checked,
+                    ...(event.target.checked && task.kind !== 'cdc'
+                      ? {
+                          errorPolicy: 'stop' as const,
+                          captureErrorPayload: false,
+                        }
+                      : {}),
+                  })
+                }
+              />
+              <span className="gn-data-sync-option-row__copy">
+                <strong>
+                  {t(
+                    task.kind === 'cdc'
+                      ? 'delivery.delete.cdc_label'
+                      : 'delivery.delete.snapshot_label',
+                  )}
+                </strong>
+                <small>
+                  {t(
+                    task.kind === 'cdc'
+                      ? 'delivery.delete.cdc_desc'
+                      : 'delivery.delete.snapshot_desc',
+                  )}
+                </small>
+              </span>
+            </label>
+          ) : null}
           <p>{t('delivery.delete_risk_note')}</p>
         </div>
       ) : null}

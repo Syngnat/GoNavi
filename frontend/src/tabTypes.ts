@@ -38,6 +38,7 @@ export type WorkbenchTabType =
   | "database-def"
   | "table-overview"
   | "object-overview"
+  | "er-diagram"
   | "table-export"
   | "data-import"
   | "mock-data"

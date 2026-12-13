@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import postcssColorMixFallback from './scripts/postcss-color-mix-fallback.mjs';
 
 // The plugin UI SDK is loaded by plugin windows (and, in a later slice, plugin
 // pages) from the host origin. It deliberately has no import of the main App,
@@ -8,7 +9,14 @@ import react from '@vitejs/plugin-react';
 // through host capabilities.
 export default defineConfig({
   plugins: [react()],
+  css: {
+    postcss: {
+      plugins: [postcssColorMixFallback()],
+    },
+  },
   build: {
+    target: 'chrome109',
+    cssTarget: 'chrome109',
     outDir: 'dist/plugin-window/ui',
     emptyOutDir: false,
     cssCodeSplit: false,

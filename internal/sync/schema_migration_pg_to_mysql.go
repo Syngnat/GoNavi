@@ -140,6 +140,7 @@ func buildPGLikeToMySQLCreateTablePlan(config SyncConfig, targetQueryTable strin
 		warnings = append(warnings, fmt.Sprintf("读取源表索引失败，已跳过索引迁移：%v", err))
 		return createSQL, nil, dedupeStrings(warnings), dedupeStrings(unsupported), 0, 0, nil
 	}
+	indexes = applyIndexNamePrefix(indexes, config.IndexNamePrefix)
 	grouped := groupIndexDefinitions(indexes)
 	postSQL := make([]string, 0, len(grouped))
 	created := 0

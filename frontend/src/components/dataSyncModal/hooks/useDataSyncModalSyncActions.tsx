@@ -52,6 +52,7 @@ export interface UseDataSyncModalSyncActionsInput {
     autoAddColumns: DataSyncModalStateApi['autoAddColumns'];
     effectiveTargetTableStrategy: DataSyncModalStateApi['effectiveTargetTableStrategy'];
     createIndexes: DataSyncModalStateApi['createIndexes'];
+    indexNamePrefix: DataSyncModalStateApi['indexNamePrefix'];
     mongoCollectionName: DataSyncModalStateApi['mongoCollectionName'];
     currentAnalysisFingerprintRef: DataSyncModalStateApi['currentAnalysisFingerprintRef'];
     setPreviewOpen: DataSyncModalStateApi['setPreviewOpen'];
@@ -84,7 +85,7 @@ export const useDataSyncModalSyncActions = ({
     setAnalyzedFingerprint, setTableOptions, setSyncLogs, analysisRequestSeqRef,
     currentAnalysisFingerprint, analysisAbortRef, connections, jobIdRef, autoScrollRef,
     setSyncProgress, normalizeConnConfig, targetSchema, syncMode, autoAddColumns,
-    effectiveTargetTableStrategy, createIndexes, mongoCollectionName, currentAnalysisFingerprintRef,
+    effectiveTargetTableStrategy, createIndexes, indexNamePrefix, mongoCollectionName, currentAnalysisFingerprintRef,
     setPreviewOpen, setPreviewTable, setPreviewLoading, setPreviewData, previewRequestSeqRef,
     previewAbortRef, executionReadiness, runSyncGuardRef, setSyncing, setCurrentStep, setSyncResult,
     resolvedTaskKey, tableOptions, i18nLanguage, previewData, previewTable, diffTables,
@@ -144,6 +145,7 @@ export const useDataSyncModalSyncActions = ({
         autoAddColumns,
         targetTableStrategy: effectiveTargetTableStrategy,
         createIndexes,
+        indexNamePrefix,
         mongoCollectionName,
         jobId,
       });
@@ -358,6 +360,7 @@ export const useDataSyncModalSyncActions = ({
           autoAddColumns,
           targetTableStrategy: effectiveTargetTableStrategy,
           createIndexes,
+          indexNamePrefix,
           mongoCollectionName,
           tableOptions,
           jobId,

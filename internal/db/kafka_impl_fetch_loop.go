@@ -63,6 +63,16 @@ type kafkaPartitionWindow struct {
 	Budget       int64
 	FetchBytes   int64
 	IncludeValue bool
+	// KeepValue 为 false 时在截取完 2 KiB 预览文本后立即释放原始 payload 字节，
+	// 避免多分区大消息预览把未分页记录的完整字节堆在内存中。
+	KeepValue bool
+	// TimeFrom/TimeTo 是消息时间窗口（毫秒，0 表示不限）。broker 无法按时间
+	// 过滤：下界靠 ListOffsets 定位，分区内仍逐条丢弃早于下界的记录（时间戳
+	// 可能乱序）；上界读到越界记录就停。
+	TimeFrom          int64
+	TimeFromExclusive bool
+	TimeTo            int64
+	TimeToExclusive   bool
 }
 
 // kafkaLatestWindowStart 计算「最新 N 条」的起始 offset：不早于分区最早 offset。
@@ -85,6 +95,39 @@ type kafkaPartitionRead struct {
 	stalled   int
 	// largeRecords 一旦置位就保持：跳到尾部会清空已读记录，但消息体积不会因此变小。
 	largeRecords bool
+	// reachedTimeLimit 表示读到了时间上界之后的记录，应该停止而不是继续往后读。
+	reachedTimeLimit bool
+}
+
+// kafkaRecordAfterTimeLimit 判断记录是否已超出 WHERE timestamp <= 的上界。
+func kafkaRecordAfterTimeLimit(window kafkaPartitionWindow, record *kafka.Record) bool {
+	if window.TimeTo <= 0 || record == nil {
+		return false
+	}
+	if record.Time.IsZero() {
+		// broker 没给时间戳时无法判定，不因此丢弃消息。
+		return false
+	}
+	if window.TimeToExclusive {
+		return record.Time.UnixMilli() >= window.TimeTo
+	}
+	return record.Time.UnixMilli() > window.TimeTo
+}
+
+// kafkaRecordBeforeTimeLimit 判断记录是否早于 WHERE timestamp >= 的下界。
+// ListOffsets 只保证「第一个不小于下界」的 offset，分区内时间戳可能不单调，
+// 之后的记录仍可能早于下界，这里逐条丢弃而不是停止。
+func kafkaRecordBeforeTimeLimit(window kafkaPartitionWindow, record *kafka.Record) bool {
+	if window.TimeFrom <= 0 || record == nil {
+		return false
+	}
+	if record.Time.IsZero() {
+		return false
+	}
+	if window.TimeFromExclusive {
+		return record.Time.UnixMilli() <= window.TimeFrom
+	}
+	return record.Time.UnixMilli() < window.TimeFrom
 }
 
 // readKafkaPartition 读取一个分区窗口。
@@ -107,6 +150,9 @@ func readKafkaPartition(ctx context.Context, fetcher kafkaPartitionFetcher, wind
 
 func (r *kafkaPartitionRead) run(ctx context.Context) error {
 	for r.next < r.window.End && len(r.records) < r.window.Target {
+		if r.reachedTimeLimit {
+			return nil
+		}
 		if !r.window.Latest && r.budgetExhausted() {
 			return nil
 		}
@@ -167,7 +213,19 @@ func (r *kafkaPartitionRead) consume(batch kafkaPartitionBatch) (bool, error) {
 		if record.Offset >= r.window.End {
 			break
 		}
-		message, err := kafkaRecordToMessage(r.window.Topic, r.window.Partition, batch.HighWatermark, record, r.window.IncludeValue)
+		// 时间下界：早于窗口的记录直接丢弃（时间戳可能乱序，不能据此停止）。
+		if kafkaRecordBeforeTimeLimit(r.window, record) {
+			r.next = record.Offset + 1
+			progressed = true
+			continue
+		}
+		// 时间上界：越界的记录不入结果，并标记停止。分区内 offset 单调递增，
+		// 时间也基本单调，第一条越界记录之后基本不必再读。
+		if kafkaRecordAfterTimeLimit(r.window, record) {
+			r.reachedTimeLimit = true
+			break
+		}
+		message, err := kafkaRecordToMessage(r.window.Topic, r.window.Partition, batch.HighWatermark, record, r.window.IncludeValue, r.window.KeepValue)
 		if err != nil {
 			return progressed, err
 		}
@@ -258,8 +316,8 @@ func kafkaRecordBytes(record kafkaMessageRecord) int64 {
 }
 
 // kafkaRecordToMessage 把 fetch 返回的记录转成内部记录。includeValue 为 false 时只记录
-// payload 字节数，不拷贝也不解码；key 与 headers 体积小，始终读取。
-func kafkaRecordToMessage(topic string, partition int, highWatermark int64, record *kafka.Record, includeValue bool) (kafkaMessageRecord, error) {
+// payload 字节数，不拷贝也不解码；keepValue 为 false 时仅保留 2 KiB 预览前缀后释放原始字节。
+func kafkaRecordToMessage(topic string, partition int, highWatermark int64, record *kafka.Record, includeValue bool, keepValue bool) (kafkaMessageRecord, error) {
 	key, err := kafka.ReadAll(record.Key)
 	if err != nil {
 		return kafkaMessageRecord{}, fmt.Errorf("读取 Kafka 消息 key 失败：%w", err)
@@ -274,6 +332,13 @@ func kafkaRecordToMessage(topic string, partition int, highWatermark int64, reco
 			}
 		}
 	}
+	var preview string
+	if includeValue {
+		preview = kafkaRawValuePreview(value, kafkaValuePreviewMaxRunes)
+		if !keepValue {
+			value = nil
+		}
+	}
 	headers := append([]kafka.Header(nil), record.Headers...)
 	message := kafka.Message{
 		Topic:         topic,
@@ -285,12 +350,14 @@ func kafkaRecordToMessage(topic string, partition int, highWatermark int64, reco
 		Headers:       headers,
 		Time:          kafkaRecordTime(record.Time),
 	}
-	return kafkaMessageRecord{
+	converted := kafkaMessageRecord{
 		Message:   message,
 		Key:       kafkaDecodePayload(key),
 		Headers:   kafkaHeadersToMap(headers),
+		Preview:   preview,
 		ValueSize: valueSize,
-	}, nil
+	}
+	return converted, nil
 }
 
 // kafkaRecordTime 与旧的 Conn 读取保持一致：UTC，非正时间戳视为未设置。

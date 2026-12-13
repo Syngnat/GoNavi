@@ -9,10 +9,11 @@
  *   body.gn-low-spec      —— 低配/无显卡机器（自动检测或用户固定），是 gn-reduce-motion 的超集。
  * 两者都由 appShell/hooks/useAppLayoutEffects.ts 在 layout effect 里挂到 body 上。
  *
- * ⚠️ 关键细节：时长一律用 0.001ms 而不是 none / 0s。
+ * ⚠️ 关键细节：时长用 1ms 而不是 none / 0s / 0.001ms。
  * rc-motion（antd 动画底座）依赖 transitionend / animationend 事件推进内部状态机，
- * 把过渡设成 none 会让事件不再触发，组件可能卡在「进入中/离开中」的状态不卸载。
- * 0.001ms 既能视觉上等同瞬时完成，又保留事件语义。
+ * 设为 none / 0s 会让事件不再触发；而 0.001ms（1 微秒）在 WebKit / WKWebView 下可能被
+ * 浮点截断为 0s 导致丢 animationend 或同帧连发重排。1ms（不到 60Hz 一帧的 1/16）视觉上
+ * 仍为瞬时完成，且能稳定触发事件。
  */
 
 body.gn-reduce-motion *,
@@ -21,9 +22,9 @@ body.gn-reduce-motion *::after,
 body.gn-low-spec *,
 body.gn-low-spec *::before,
 body.gn-low-spec *::after {
-    animation-duration: 0.001ms !important;
+    animation-duration: 1ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.001ms !important;
+    transition-duration: 1ms !important;
     transition-delay: 0ms !important;
     scroll-behavior: auto !important;
 }
@@ -42,11 +43,11 @@ body.gn-low-spec *::after {
 
 /*
  * antd 浮层（下拉/气泡/提示）自带的过渡同样在软件合成下昂贵。
- * 这里沿用 0.001ms 而非 transition: none，理由同上：保住 transitionend。
+ * 这里沿用 1ms 而非 transition: none，理由同上：保住 transitionend 且避免 WebKit 亚毫秒截断。
  */
 body.gn-low-spec .ant-dropdown:not(.ant-dropdown-hidden),
 body.gn-low-spec .ant-popover:not(.ant-popover-hidden),
 body.gn-low-spec .ant-tooltip:not(.ant-tooltip-hidden) {
-    transition-duration: 0.001ms !important;
+    transition-duration: 1ms !important;
     transition-delay: 0ms !important;
 }

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   filterVisibleDatabaseNames,
   hasDatabaseVisibilityRules,
+  includeExactDatabaseVisibilityEntry,
   isDatabaseVisible,
   matchesDatabasePattern,
   moveExactDatabaseVisibilityEntry,
@@ -212,5 +213,16 @@ describe('database visibility rules', () => {
     // 区分大小写的数据源不受影响。
     const postgres = { includeDatabases: ['user'], config: { type: 'postgres' } };
     expect(removeExactDatabaseVisibilityEntry(postgres, 'USER')).toEqual(['user']);
+  });
+
+  it('adds newly created databases to active exact whitelists without enabling filtering when unrestricted', () => {
+    expect(includeExactDatabaseVisibilityEntry({}, 'new_db')).toBeUndefined();
+    expect(includeExactDatabaseVisibilityEntry({ includeDatabases: [] }, 'new_db')).toEqual([]);
+    expect(includeExactDatabaseVisibilityEntry({ includeDatabases: ['app'], config: { type: 'dameng' } }, 'biz_db'))
+      .toEqual(['app', 'biz_db']);
+    expect(includeExactDatabaseVisibilityEntry({ includeDatabases: ['APP'], config: { type: 'dameng' } }, 'app'))
+      .toEqual(['APP']);
+    expect(includeExactDatabaseVisibilityEntry({ includeDatabases: ['app'], config: { type: 'postgres' } }, 'APP'))
+      .toEqual(['app', 'APP']);
   });
 });

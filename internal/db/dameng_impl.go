@@ -283,10 +283,19 @@ func (d *DamengDB) GetDatabases() ([]string, error) {
 func (d *DamengDB) GetTables(dbName string) ([]string, error) {
 	// 始终返回 OWNER.TABLE_NAME，与 Oracle 实现对齐，避免下游 SQL 缺少 schema 前缀（refs issue #445）
 	// 列别名用双引号包裹强制大写，避免不同驱动版本返回不一致 case 导致 row map 取值失败
-	escapedDBName := escapeDamengMetadataLiteral(dbName)
+	trimmedDBName := strings.TrimSpace(dbName)
 	var query string
-	if escapedDBName != "" {
-		query = fmt.Sprintf(`SELECT owner AS "OWNER", table_name AS "TABLE_NAME" FROM all_tables WHERE owner = '%s' ORDER BY table_name`, escapedDBName)
+	if trimmedDBName != "" {
+		candidates := damengMetadataNameCandidates(trimmedDBName)
+		if len(candidates) == 1 {
+			query = fmt.Sprintf(`SELECT owner AS "OWNER", table_name AS "TABLE_NAME" FROM all_tables WHERE owner = '%s' ORDER BY table_name`, escapeDamengMetadataLiteralExact(candidates[0]))
+		} else {
+			literals := make([]string, len(candidates))
+			for idx, candidate := range candidates {
+				literals[idx] = "'" + escapeDamengMetadataLiteralExact(candidate) + "'"
+			}
+			query = fmt.Sprintf(`SELECT owner AS "OWNER", table_name AS "TABLE_NAME" FROM all_tables WHERE owner IN (%s) ORDER BY table_name`, strings.Join(literals, ", "))
+		}
 	} else {
 		query = `SELECT USER AS "OWNER", table_name AS "TABLE_NAME" FROM user_tables ORDER BY table_name`
 	}
@@ -300,13 +309,20 @@ func (d *DamengDB) GetTables(dbName string) ([]string, error) {
 	for _, row := range data {
 		owner := getDamengRowString(row, "OWNER")
 		name := getDamengRowString(row, "TABLE_NAME")
-		if owner != "" && name != "" {
+		// 回收站表不允许 DDL/DML，列出来只会让用户点到必然失败的「删除」。
+		if isDamengRecycleBinObject(name) || isDamengRecycleBinSchema(owner) {
+			continue
+		}
+		owner = strings.TrimSpace(owner)
+		name = strings.TrimSpace(name)
+		if name == "" {
+			continue
+		}
+		if owner != "" {
 			tables = append(tables, fmt.Sprintf("%v.%v", owner, name))
 			continue
 		}
-		if name != "" {
-			tables = append(tables, name)
-		}
+		tables = append(tables, name)
 	}
 	return tables, nil
 }
@@ -314,6 +330,9 @@ func (d *DamengDB) GetTables(dbName string) ([]string, error) {
 func (d *DamengDB) GetCreateStatement(dbName, tableName string) (string, error) {
 	schema, table, err := resolveDamengMetadataTable(d.Query, dbName, tableName)
 	if err != nil {
+		return "", err
+	}
+	if err := rejectDamengRecycleBinObject(schema, table); err != nil {
 		return "", err
 	}
 	data, _, err := d.Query(buildDamengGetDDLQuery(schema, table))
@@ -352,6 +371,9 @@ func (d *DamengDB) GetColumns(dbName, tableName string) ([]connection.ColumnDefi
 	if err != nil {
 		return nil, err
 	}
+	if err := rejectDamengRecycleBinObject(resolvedSchemaName, resolvedTableName); err != nil {
+		return nil, err
+	}
 	data, _, err := d.Query(buildDamengColumnsQuery(resolvedSchemaName, resolvedTableName))
 	if err != nil {
 		return nil, err
@@ -384,6 +406,9 @@ func (d *DamengDB) GetIndexes(dbName, tableName string) ([]connection.IndexDefin
 	if err != nil {
 		return nil, err
 	}
+	if err := rejectDamengRecycleBinObject(schema, table); err != nil {
+		return nil, err
+	}
 	data, _, err := d.Query(buildDamengIndexesQuery(schema, table))
 	if err != nil {
 		return nil, err
@@ -395,6 +420,9 @@ func (d *DamengDB) GetForeignKeys(dbName, tableName string) ([]connection.Foreig
 	// Reusing Oracle style query as DM is highly compatible
 	schema, table, err := resolveDamengMetadataTable(d.Query, dbName, tableName)
 	if err != nil {
+		return nil, err
+	}
+	if err := rejectDamengRecycleBinObject(schema, table); err != nil {
 		return nil, err
 	}
 	data, _, err := d.Query(buildDamengForeignKeysQuery(schema, table))
@@ -419,6 +447,9 @@ func (d *DamengDB) GetForeignKeys(dbName, tableName string) ([]connection.Foreig
 func (d *DamengDB) GetTriggers(dbName, tableName string) ([]connection.TriggerDefinition, error) {
 	schema, table, err := resolveDamengMetadataTable(d.Query, dbName, tableName)
 	if err != nil {
+		return nil, err
+	}
+	if err := rejectDamengRecycleBinObject(schema, table); err != nil {
 		return nil, err
 	}
 	query := fmt.Sprintf(`SELECT trigger_name, trigger_type, triggering_event 
@@ -464,6 +495,9 @@ func (d *DamengDB) ApplyChangesContext(ctx context.Context, tableName string, ch
 	}
 
 	schema, table := SplitSQLQualifiedNameForDialect(tableName, "dameng")
+	if err := rejectDamengRecycleBinObject(schema, table); err != nil {
+		return err
+	}
 
 	qualifiedTable := ""
 	if schema != "" {
@@ -540,16 +574,28 @@ func (d *DamengDB) applyDamengChangesTransaction(
 		identityInsertEnabled = true
 	}
 
-	// 1. Deletes
-	for _, pk := range changes.Deletes {
+	isOracleRowIDLocator := strings.EqualFold(strings.TrimSpace(changes.LocatorStrategy), "oracle-rowid")
+	buildWhere := func(keys map[string]interface{}, startIndex int) ([]string, []interface{}, int) {
 		var wheres []string
 		var args []interface{}
-		idx := 0
-		for k, v := range pk {
+		idx := startIndex
+		for _, k := range sortedKeys(keys) {
+			v := keys[k]
 			idx++
+			if isOracleRowIDLocator && strings.EqualFold(strings.TrimSpace(k), "ROWID") {
+				wheres = append(wheres, fmt.Sprintf("ROWID = :%d", idx))
+				args = append(args, normalizeDamengRowIDValue(v))
+				continue
+			}
 			wheres = append(wheres, fmt.Sprintf("%s = :%d", quoteIdent(k), idx))
 			args = append(args, normalizeDamengWriteValue(k, v, columnTypes))
 		}
+		return wheres, args, idx
+	}
+
+	// 1. Deletes
+	for _, pk := range changes.Deletes {
+		wheres, args, _ := buildWhere(pk, 0)
 		if len(wheres) == 0 {
 			continue
 		}
@@ -565,7 +611,8 @@ func (d *DamengDB) applyDamengChangesTransaction(
 		var args []interface{}
 		idx := 0
 
-		for k, v := range update.Values {
+		for _, k := range sortedKeys(update.Values) {
+			v := update.Values[k]
 			idx++
 			sets = append(sets, fmt.Sprintf("%s = :%d", quoteIdent(k), idx))
 			args = append(args, normalizeDamengWriteValue(k, v, columnTypes))
@@ -575,12 +622,8 @@ func (d *DamengDB) applyDamengChangesTransaction(
 			continue
 		}
 
-		var wheres []string
-		for k, v := range update.Keys {
-			idx++
-			wheres = append(wheres, fmt.Sprintf("%s = :%d", quoteIdent(k), idx))
-			args = append(args, normalizeDamengWriteValue(k, v, columnTypes))
-		}
+		wheres, whereArgs, _ := buildWhere(update.Keys, idx)
+		args = append(args, whereArgs...)
 
 		if len(wheres) == 0 {
 			return fmt.Errorf("更新操作需要主键条件")
@@ -680,8 +723,13 @@ func (d *DamengDB) GetAllColumns(dbName string) ([]connection.ColumnDefinitionWi
 
 	var cols []connection.ColumnDefinitionWithTable
 	for _, row := range data {
+		tableName := getDamengRowString(row, "TABLE_NAME")
+		// 回收站表不允许 DDL/DML，它的字段也不该出现在字段总表里。
+		if isDamengRecycleBinObject(tableName) {
+			continue
+		}
 		col := connection.ColumnDefinitionWithTable{
-			TableName: getDamengRowString(row, "TABLE_NAME"),
+			TableName: tableName,
 			Name:      getDamengRowString(row, "COLUMN_NAME"),
 			Type:      getDamengRowString(row, "DATA_TYPE"),
 			Comment:   getDamengRowString(row, "COL_COMMENT", "COMMENT", "COMMENTS"),

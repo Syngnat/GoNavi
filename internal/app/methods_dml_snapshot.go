@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"strconv"
 	"strings"
 	"time"
@@ -96,6 +97,12 @@ type DMLSnapshotSummary struct {
 //
 // 只读接口：不涉及连接，因此不校验数据编辑权限，也不触碰任何数据库。
 func (a *App) ListDMLSnapshots() connection.QueryResult {
+	return a.ListDMLSnapshotsContext(context.Background())
+}
+
+// ListDMLSnapshotsContext 供 Web RPC 走带身份的调用：受限身份只能看到
+// 自己被允许访问的连接产生的快照，避免跨连接读到反向语句里的行数据。
+func (a *App) ListDMLSnapshotsContext(ctx context.Context) connection.QueryResult {
 	entries, err := newDMLSnapshotStore(a.configDir).List()
 	if err != nil {
 		logger.Warnf("读取数据快照列表失败：%v", err)
@@ -107,6 +114,9 @@ func (a *App) ListDMLSnapshots() connection.QueryResult {
 
 	summaries := make([]DMLSnapshotSummary, 0, len(entries))
 	for _, entry := range entries {
+		if !a.webActorCanAccessConnection(ctx, entry.Connection) {
+			continue
+		}
 		summaries = append(summaries, DMLSnapshotSummary{
 			ID:                 entry.ID,
 			CreatedAt:          entry.CreatedAt,
@@ -136,6 +146,12 @@ type DMLSnapshotDetail struct {
 
 // GetDMLSnapshot 按 ID 取快照详情。
 func (a *App) GetDMLSnapshot(id string) connection.QueryResult {
+	return a.GetDMLSnapshotContext(context.Background(), id)
+}
+
+// GetDMLSnapshotContext 同样按 Web 身份的连接 ACL 过滤：无权访问的快照
+// 一律按「不存在」返回，避免枚举探测。
+func (a *App) GetDMLSnapshotContext(ctx context.Context, id string) connection.QueryResult {
 	targetID := strings.TrimSpace(id)
 	if targetID == "" {
 		return connection.QueryResult{
@@ -155,6 +171,9 @@ func (a *App) GetDMLSnapshot(id string) connection.QueryResult {
 	for _, entry := range entries {
 		if entry.ID != targetID {
 			continue
+		}
+		if !a.webActorCanAccessConnection(ctx, entry.Connection) {
+			break
 		}
 		return connection.QueryResult{Success: true, Data: DMLSnapshotDetail{
 			DMLSnapshotSummary: DMLSnapshotSummary{

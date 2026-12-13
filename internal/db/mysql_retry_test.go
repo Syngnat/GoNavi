@@ -21,6 +21,11 @@ func TestShouldRetryMySQLCompatibilityPlan(t *testing.T) {
 		{name: "tls", err: errors.New("tls: failed to verify certificate: x509"), want: false},
 		{name: "invalid connection", err: errors.New("invalid connection"), want: false},
 		{name: "unexpected eof", err: errors.New("unexpected EOF"), want: false},
+		{name: "ssh forwarding rejected", err: errors.New(`ssh: rejected: administratively prohibited ("open failed"); enable SSH execution-channel fallback (nc) if the server permits command execution`), want: false},
+		{name: "ssh exec tunnel closed", err: errors.New("SSH exec tunnel closed: EOF: GoNavi SSH exec fallback: nc, ncat, or busybox nc is required"), want: false},
+		{name: "ssh exec session failed", err: errors.New("open SSH exec session: ssh: rejected"), want: false},
+		{name: "ssh handshake failed", err: errors.New("ssh: handshake failed: ssh: unable to authenticate"), want: false},
+		{name: "ssh host key mismatch", err: errors.New("SSH host key verification failed"), want: false},
 		{name: "protocol compatibility", err: errors.New("handshake protocol capability unsupported"), want: true},
 		{name: "generic server error", err: errors.New("server rejected connection mode"), want: true},
 	}

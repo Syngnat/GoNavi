@@ -289,9 +289,9 @@ go run ./cmd/gonavi-mcp-server http --addr 127.0.0.1:8765 --path /mcp --schema-o
 go run ./cmd/gonavi-mcp-server remote-config --client hermans --url "https://<你的域名或隧道地址>/mcp" --token "<随机token>" --schema-only
 ```
 
-## Claude Code / Codex / OpenCode / ZCode / DeepSeek Harness / Kimi Code / Grok Build / OpenClaw / Hermans
+## Claude Code / Codex / OpenCode / Cursor / Antigravity / ZCode / DeepSeek Harness / Kimi Code / Grok Build / OpenClaw / Hermans
 
-正式安装包场景，推荐直接在 GoNavi 里使用“AI 设置 -> MCP 服务”，选择目标客户端后执行一键接入。除远程 Agent 外，GoNavi 只会在检测到目标客户端的本机 CLI 命令后，才为 Claude Code、Codex、OpenCode、ZCode、DeepSeek Harness、Kimi Code 或 Grok Build 写入当前用户的本地 MCP 配置；未检测到时会禁用写入并提示先安装或启用客户端、将命令加入 `PATH` 后刷新检测。
+正式安装包场景，推荐直接在 GoNavi 里使用“AI 设置 -> MCP 服务”，选择目标客户端后执行一键接入。除远程 Agent 外，GoNavi 只会在检测到目标客户端后，才为 Claude Code、Codex、OpenCode、Cursor、Antigravity、ZCode、DeepSeek Harness、Kimi Code 或 Grok Build 写入当前用户的本地 MCP 配置；未检测到时会禁用写入并提示先安装或启用客户端、将命令加入 `PATH` 后刷新检测。
 
 它会自动把当前安装的 `GoNavi.exe` 写入 Claude Code 的用户级 `~/.claude.json`，命令形态类似：
 
@@ -323,6 +323,8 @@ startup_timeout_sec = 60
 
 | 客户端 | 用户级配置位置 | GoNavi 写入位置 |
 |---|---|---|
+| Cursor | `$CURSOR_HOME/mcp.json`，默认 `~/.cursor/mcp.json` | `mcpServers.gonavi` |
+| Antigravity | `~/.gemini/config/mcp_config.json`（若仅存在旧版 `~/.gemini/antigravity/mcp_config.json` 则沿用该文件） | `mcpServers.gonavi` |
 | ZCode | `~/.zcode/cli/config.json` | `mcp.servers.gonavi` |
 | DeepSeek Harness | `$DSH_HOME/cordis.patch.yml`，默认 `~/.dsh/cordis.patch.yml` | `@deepseek-ai/dsh-mcp-client` 的 `gonavi-mcp` patch entry |
 | Kimi Code | `$KIMI_CODE_HOME/mcp.json`，默认 `~/.kimi-code/mcp.json` | `mcpServers.gonavi` |

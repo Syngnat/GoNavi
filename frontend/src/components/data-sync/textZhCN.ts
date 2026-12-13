@@ -309,6 +309,8 @@ export const zhCN = {
   'delivery.delete.snapshot_desc': '全量差异同步会按每张表的主键比对，并删除目标端中源端已不存在的行。',
   'delivery.delete.cdc_label': '同步源端删除事件',
   'delivery.delete.cdc_desc': '源端删除一行后，会按键删除目标端对应行。',
+  'delivery.drop_target_before_sync_label': '同步前删除同名目标表并重建',
+  'delivery.drop_target_before_sync_desc': '目标表已存在时先执行 DROP TABLE 删除，再按源表结构（含索引）重新建表并同步全部数据，使目标表与源表完全一致。',
   'delivery.delete_risk_note': '目标端删除不可撤销。开启前请确认目标不是共享表，并在运行前核对预检范围。',
   'delivery.advanced': '高级设置',
   'delivery.advanced_help': '性能、重试与结构迁移',

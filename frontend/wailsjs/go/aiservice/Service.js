@@ -122,6 +122,10 @@ export function AIGetUserPromptSettings() {
   return window['go']['aiservice']['Service']['AIGetUserPromptSettings']();
 }
 
+export function AIInstallAntigravityMCP() {
+  return window['go']['aiservice']['Service']['AIInstallAntigravityMCP']();
+}
+
 export function AIInstallClaudeCodeMCP() {
   return window['go']['aiservice']['Service']['AIInstallClaudeCodeMCP']();
 }

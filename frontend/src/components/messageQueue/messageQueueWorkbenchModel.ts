@@ -9,8 +9,72 @@ import type {
 export const { Text } = Typography;
 
 export const TOPIC_COLORS = ['#34c388', '#4f8cff', '#f59e0b', '#a78bfa', '#ef6b73', '#14b8a6'];
-export const MAX_VISIBLE_MESSAGES = 1000;
-export const MAX_SEEN_MESSAGE_IDENTITIES = MAX_VISIBLE_MESSAGES;
+// 全局保留硬上限。
+//
+// 原来是固定 1000，与「最多接收消息数」上限脱节：用户把 limit 调到 5000 时，
+// 拉取确实按 5000 走，但内存里只保留最后 1000 条，界面静默丢数据。
+// 现在改成按订阅自己的 limit 保留（见 retainMessagesPerSubscription）
+// + 这个全局安全上限，既不丢用户要的条数，也不会被无限流拉爆内存。
+//
+// 名字里刻意不带 visible：它不是「界面能看多少条」，而是「总共留多少条」。
+export const MAX_TOTAL_RETAINED_MESSAGES = 200_000;
+// 去重身份（partition+offset）窗口与保留量同阶：身份窗口小于保留量时，
+// 已经留在列表里的消息可能被当成新消息重复插入。
+export const MAX_SEEN_MESSAGE_IDENTITIES = MAX_TOTAL_RETAINED_MESSAGES;
+
+/**
+ * 按每个订阅的 limit 保留最新的消息。
+ *
+ * 不按全局一刀切：订阅 A 只要 10 条，不应该把同工作台里订阅 B 的 5000 条挤掉。
+ * 同一条消息只属于一个订阅（subscriptionId），所以只需知道每个订阅的尾部位置。
+ *
+ * 实现上保持全局到达顺序（流式列表必须按时间排列，不能按订阅分桶后重排）：
+ * 先从尾巴向前数每个订阅的配额，超出配额的旧消息被标记裁掉。
+ * 先用「总配额」做快速跳过：消息总量未超配额时根本不需要扫描，
+ * 这是持续订阅里每一轮追加的最高频路径。
+ */
+export const retainMessagesPerSubscription = (
+  messages: WorkbenchMessage[],
+  limitBySubscription: Map<string, number>,
+): WorkbenchMessage[] => {
+  if (messages.length === 0) return messages;
+  let totalLimit = 0;
+  let hasUnlimited = false;
+  limitBySubscription.forEach((limit) => {
+    if (limit > 0) totalLimit += limit;
+    else hasUnlimited = true;
+  });
+  // 没有无限额订阅、总量在配额内、也没顶到全局硬上限：无需裁剪，直接返回原数组（零分配）。
+  if (!hasUnlimited && messages.length <= totalLimit && messages.length <= MAX_TOTAL_RETAINED_MESSAGES) {
+    return messages;
+  }
+
+  const counts = new Map<string, number>();
+  const keep = new Array<boolean>(messages.length).fill(false);
+  let retainedCount = 0;
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const key = messages[index].subscriptionId || '';
+    const limit = limitBySubscription.get(key);
+    const used = counts.get(key) ?? 0;
+    if (limit === undefined || limit <= 0 || used < limit) {
+      keep[index] = true;
+      retainedCount += 1;
+      counts.set(key, used + 1);
+    }
+  }
+  // 每条都在各自配额内，但总量仍可能顶到全局硬上限。
+  if (retainedCount === messages.length && messages.length <= MAX_TOTAL_RETAINED_MESSAGES) {
+    return messages;
+  }
+  if (retainedCount === messages.length) {
+    return messages.slice(-MAX_TOTAL_RETAINED_MESSAGES);
+  }
+
+  const retained = messages.filter((_, index) => keep[index]);
+  return retained.length > MAX_TOTAL_RETAINED_MESSAGES
+    ? retained.slice(-MAX_TOTAL_RETAINED_MESSAGES)
+    : retained;
+};
 const STREAM_LOOP_GAP_MS = 180;
 // 单行卡片高度 36 + 列表 gap 6；虚拟滚动按固定行高计算，改卡片布局必须同步改这里。
 export const MESSAGE_ROW_HEIGHT = 42;
@@ -133,6 +197,40 @@ export const normalizeRows = (data: unknown): Record<string, any>[] => {
     }
   }
   return [];
+};
+
+// 搜索匹配消息目的地、列表携带的 payload 前缀，以及已加载的完整 payload。
+// Kafka 列表只带 value_preview（后端截断的 2 KiB），所以不能只检查 payload 字段。
+export const messageMatchesSearch = (
+  message: { destination: string; row: Record<string, any> },
+  rawQuery: string,
+): boolean => {
+  const query = rawQuery.trim().toLowerCase();
+  if (!query) return true;
+  if (message.destination.toLowerCase().includes(query)) return true;
+  const preview = message.row?.value_preview;
+  if (preview !== undefined && String(preview).toLowerCase().includes(query)) return true;
+  return prettyPayload(rowPayload(message.row)).toLowerCase().includes(query);
+};
+
+// 时间筛选：按消息自身的 timestamp 过滤已加载的消息。
+//
+// 与消费弹窗里的「消息时间范围」互补：弹窗里的范围进查询命令，由后端先定位
+// offset 再读（真正减少拉取量）；这里的范围只过滤已经拿到的消息（不重查、
+// 立即生效），用于在拉回来的窗口内进一步收窄。
+export const messageWithinTimeRange = (
+  message: { row: Record<string, any> },
+  fromMillis: number | null | undefined,
+  toMillis: number | null | undefined,
+): boolean => {
+  const hasFrom = Number.isFinite(Number(fromMillis)) && Number(fromMillis) > 0;
+  const hasTo = Number.isFinite(Number(toMillis)) && Number(toMillis) > 0;
+  if (!hasFrom && !hasTo) return true;
+  const timestamp = parseRowTimestamp(message.row);
+  if (timestamp === null) return false;
+  if (hasFrom && timestamp < Number(fromMillis)) return false;
+  if (hasTo && timestamp > Number(toMillis)) return false;
+  return true;
 };
 
 export const rowDestination = (row: Record<string, any>, fallback: string): string => String(

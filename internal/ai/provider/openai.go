@@ -160,7 +160,7 @@ func (p *OpenAIProvider) applyThinkingToRequest(body *openAIChatRequest) {
 		return
 	}
 	// OpenAI-compatible reasoning_effort = none|minimal|low|medium|high|xhigh.
-	if effort := openAIReasoningEffort(intensity); effort != "" {
+	if effort := p.requestReasoningEffort(intensity); effort != "" {
 		body.ReasoningEffort = effort
 	}
 }

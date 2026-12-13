@@ -1,6 +1,7 @@
 import { DATA_GRID_FILL_BODY_CSS } from './dataGridLayout';
 import type { DataGridCssVars } from './dataGridStyles';
 import { buildDataGridDensityCss } from '../utils/dataGridDensity';
+import { supportsCssColorMix } from '../utils/cssColorMixCompat';
 
 export const buildDataGridTableCss = ({
     gridId,
@@ -17,10 +18,15 @@ export const buildDataGridTableCss = ({
     // 斑马纹（Navicat 图4 节奏：2 素 + 1 灰 + 2 素 + 1 强调色，六行一循环）：
     // 灰带跟随主题前景色、彩带跟随主题强调色，亮暗主题方向自动翻转。
     // 用 background-image 半透明图层叠加，不破坏透明单元格与固定列的实心遮挡底。
-    const zebraBandColor = darkMode
-        ? 'color-mix(in srgb, var(--gn-fg-1, #ffffff) 6%, transparent)'
-        : 'color-mix(in srgb, var(--gn-fg-1, #0c1322) 4%, transparent)';
-    const zebraAccentBandColor = `color-mix(in srgb, var(--gn-accent, ${darkMode ? '#22c55e' : '#16a34a'}) 9%, transparent)`;
+    const colorMixSupported = supportsCssColorMix();
+    const zebraBandColor = colorMixSupported
+        ? (darkMode
+            ? 'color-mix(in srgb, var(--gn-fg-1, #ffffff) 6%, transparent)'
+            : 'color-mix(in srgb, var(--gn-fg-1, #0c1322) 4%, transparent)')
+        : (darkMode ? 'rgba(255, 255, 255, 0.06)' : 'rgba(12, 19, 34, 0.04)');
+    const zebraAccentBandColor = colorMixSupported
+        ? `color-mix(in srgb, var(--gn-accent, ${darkMode ? '#22c55e' : '#16a34a'}) 9%, transparent)`
+        : (darkMode ? 'rgba(34, 197, 94, 0.09)' : 'rgba(22, 163, 74, 0.09)');
     const zebraStateGuard = ':not(.row-added):not(.row-modified):not(.row-deleted):not(.ant-table-row-selected)';
     const zebraCellGuard = ':not([data-cell-selected="true"])';
     const zebraSelectors = (bandClass: string) => [

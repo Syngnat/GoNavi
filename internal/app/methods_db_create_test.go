@@ -245,24 +245,64 @@ func TestBuildCreateDatabaseQuery_MySQLCharsetAndCollation(t *testing.T) {
 			want: "CREATE DATABASE IF NOT EXISTS `reporting`",
 		},
 		{
-			name:    "invalid charset rejected",
-			dbType:  "mysql", dbName: "app", charset: "utf8mb4; DROP TABLE x",
+			name:   "invalid charset rejected",
+			dbType: "mysql", dbName: "app", charset: "utf8mb4; DROP TABLE x",
 			wantErr: true,
 		},
 		{
-			name:    "invalid collation rejected",
-			dbType:  "mysql", dbName: "app", collation: "ci` --",
+			name:   "invalid collation rejected",
+			dbType: "mysql", dbName: "app", collation: "ci` --",
 			wantErr: true,
 		},
 		{
-			name:    "sphinx unsupported",
-			dbType:  "sphinx", dbName: "app",
+			name:   "sphinx unsupported",
+			dbType: "sphinx", dbName: "app",
 			wantErr: true,
 		},
 		{
-			name:    "oracle unsupported",
-			dbType:  "oracle", dbName: "app",
+			name:   "oracle unsupported",
+			dbType: "oracle", dbName: "app",
 			wantErr: true,
+		},
+		{
+			name:   "dameng plain identifier folded to uppercase quoted schema",
+			dbType: "dameng", dbName: "app_db",
+			want: `CREATE SCHEMA "APP_DB"`,
+		},
+		{
+			name:   "dameng explicitly quoted lowercase schema preserved",
+			dbType: "dameng", dbName: `"app_db"`,
+			want: `CREATE SCHEMA "app_db"`,
+		},
+		{
+			name:   "dameng rejects charset",
+			dbType: "dameng", dbName: "app_db", charset: "utf8mb4",
+			wantErr: true,
+		},
+		{
+			name:   "iotdb auto prefixes root",
+			dbType: "iotdb", dbName: "factory",
+			want: "CREATE DATABASE root.factory",
+		},
+		{
+			name:   "iotdb keeps existing root prefix",
+			dbType: "iotdb", dbName: "root.factory.line1",
+			want: "CREATE DATABASE root.factory.line1",
+		},
+		{
+			name:   "iotdb rejects bare root",
+			dbType: "iotdb", dbName: "root",
+			wantErr: true,
+		},
+		{
+			name:   "influxdb quotes database name",
+			dbType: "influxdb", dbName: "metrics",
+			want: `CREATE DATABASE "metrics"`,
+		},
+		{
+			name:   "greptimedb uses backtick if not exists",
+			dbType: "greptimedb", dbName: "metrics",
+			want: "CREATE DATABASE IF NOT EXISTS `metrics`",
 		},
 	}
 	for _, tt := range tests {
@@ -312,10 +352,10 @@ func TestSupportsDatabaseCharsetOptions(t *testing.T) {
 
 func TestRowValueHelpers(t *testing.T) {
 	row := map[string]interface{}{
-		"Charset":          "utf8mb4",
-		"Description":      "UTF-8 Unicode",
+		"Charset":           "utf8mb4",
+		"Description":       "UTF-8 Unicode",
 		"Default collation": "utf8mb4_0900_ai_ci",
-		"Maxlen":           int64(4),
+		"Maxlen":            int64(4),
 	}
 	if got := rowStringValue(row, "Charset"); got != "utf8mb4" {
 		t.Fatalf("rowStringValue Charset = %q", got)
@@ -328,5 +368,74 @@ func TestRowValueHelpers(t *testing.T) {
 	}
 	if got := rowIntValue(row, "Missing"); got != 0 {
 		t.Fatalf("rowIntValue missing = %d", got)
+	}
+}
+
+func TestDropDatabase_ExtendedDialects(t *testing.T) {
+	installFakeOptionalDriverRuntime(t)
+	originalNewDatabaseFunc := newDatabaseFunc
+	originalResolveDialConfigWithProxyFunc := resolveDialConfigWithProxyFunc
+	t.Cleanup(func() {
+		newDatabaseFunc = originalNewDatabaseFunc
+		resolveDialConfigWithProxyFunc = originalResolveDialConfigWithProxyFunc
+	})
+
+	tests := []struct {
+		name    string
+		config  connection.ConnectionConfig
+		dbName  string
+		wantSQL string
+	}{
+		{
+			name:    "dameng drops schema cascade",
+			config:  connection.ConnectionConfig{Type: "dameng", Database: "APP_DB"},
+			dbName:  "APP_DB",
+			wantSQL: `DROP SCHEMA "APP_DB" CASCADE`,
+		},
+		{
+			name:    "sqlserver drops database with brackets",
+			config:  connection.ConnectionConfig{Type: "sqlserver", Database: "sales"},
+			dbName:  "sales",
+			wantSQL: "DROP DATABASE [sales]",
+		},
+		{
+			name:    "greptimedb drops database with backticks",
+			config:  connection.ConnectionConfig{Type: "greptimedb", Database: "metrics"},
+			dbName:  "metrics",
+			wantSQL: "DROP DATABASE `metrics`",
+		},
+		{
+			name:    "iotdb deletes database path",
+			config:  connection.ConnectionConfig{Type: "iotdb"},
+			dbName:  "root.factory",
+			wantSQL: "DELETE DATABASE root.factory",
+		},
+		{
+			name:    "influxdb drops database",
+			config:  connection.ConnectionConfig{Type: "influxdb"},
+			dbName:  "metrics",
+			wantSQL: `DROP DATABASE "metrics"`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fakeDB := &fakeCreateDatabaseDB{}
+			newDatabaseFunc = func(dbType string) (db.Database, error) {
+				return fakeDB, nil
+			}
+			resolveDialConfigWithProxyFunc = func(raw connection.ConnectionConfig) (connection.ConnectionConfig, error) {
+				return raw, nil
+			}
+
+			app := NewAppWithSecretStore(secretstore.NewUnavailableStore("test"))
+			result := app.DropDatabase(tt.config, tt.dbName)
+			if !result.Success {
+				t.Fatalf("DropDatabase failed: %s", result.Message)
+			}
+			if len(fakeDB.execQueries) != 1 || fakeDB.execQueries[0] != tt.wantSQL {
+				t.Fatalf("execQueries = %#v, want [%q]", fakeDB.execQueries, tt.wantSQL)
+			}
+		})
 	}
 }

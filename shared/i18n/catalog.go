@@ -3,6 +3,7 @@ package i18n
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"embed"
 	"encoding/json"
 	"fmt"
@@ -240,4 +241,30 @@ func toString(value any) string {
 	default:
 		return fmt.Sprint(typed)
 	}
+}
+
+type languageContextKey struct{}
+
+// WithLanguage 将当前请求的语言偏好写入 context，供多客户端共享同一服务实例时按请求隔离文案。
+func WithLanguage(ctx context.Context, language Language) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	normalized, ok := NormalizeLanguage(string(language))
+	if !ok {
+		return ctx
+	}
+	return context.WithValue(ctx, languageContextKey{}, normalized)
+}
+
+// LanguageFromContext 读取请求 context 中显式绑定的语言偏好。
+func LanguageFromContext(ctx context.Context) (Language, bool) {
+	if ctx == nil {
+		return "", false
+	}
+	lang, ok := ctx.Value(languageContextKey{}).(Language)
+	if !ok {
+		return "", false
+	}
+	return NormalizeLanguage(string(lang))
 }

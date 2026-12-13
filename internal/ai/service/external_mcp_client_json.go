@@ -11,18 +11,22 @@ import (
 )
 
 const (
-	zCodeClientCommandName    = "zcode"
-	kimiCodeClientCommandName = "kimi"
-	cursorClientCommandName   = "cursor"
-	cursorAgentCommandName    = "cursor-agent"
+	zCodeClientCommandName       = "zcode"
+	kimiCodeClientCommandName    = "kimi"
+	cursorClientCommandName      = "cursor"
+	cursorAgentCommandName       = "cursor-agent"
+	antigravityClientCommandName = "agy"
+	antigravityIDECommandName    = "antigravity"
 )
 
 var zCodeConfigPathFunc = resolveZCodeConfigPath
 var kimiCodeConfigPathFunc = resolveKimiCodeConfigPath
 var cursorConfigPathFunc = resolveCursorConfigPath
+var antigravityConfigPathFunc = resolveAntigravityConfigPath
 var zCodeClientDetectFunc = detectZCodeClient
 var zCodeHomeDirFunc = resolveZCodeHomeDir
 var cursorHomeDirFunc = resolveCursorHomeDir
+var antigravityHomeDirFunc = resolveAntigravityHomeDir
 
 type externalJSONMCPClientSpec struct {
 	Client         string
@@ -32,6 +36,7 @@ type externalJSONMCPClientSpec struct {
 	DetectFunc     func() (bool, string)
 	ServerPath     []string
 	EnabledKey     string
+	DisabledKey    string
 }
 
 type externalJSONMCPServerConfig struct {
@@ -79,6 +84,20 @@ var cursorMCPClientSpec = externalJSONMCPClientSpec{
 	EnabledKey: "enabled",
 }
 
+var antigravityMCPClientSpec = externalJSONMCPClientSpec{
+	Client:      "antigravity",
+	DisplayName: "Antigravity",
+	CLICommand:  antigravityClientCommandName,
+	ConfigPathFunc: func() (string, error) {
+		return antigravityConfigPathFunc()
+	},
+	DetectFunc: func() (bool, string) {
+		return detectAntigravityClient()
+	},
+	ServerPath:  []string{"mcpServers"},
+	DisabledKey: "disabled",
+}
+
 // AIInstallZCodeMCP writes GoNavi into ZCode's user-level MCP config.
 func (s *Service) AIInstallZCodeMCP() (ai.MCPClientInstallResult, error) {
 	return s.installExternalJSONMCPClient(zCodeMCPClientSpec)
@@ -92,6 +111,11 @@ func (s *Service) AIInstallKimiMCP() (ai.MCPClientInstallResult, error) {
 // AIInstallCursorMCP writes GoNavi into Cursor's user-level MCP config.
 func (s *Service) AIInstallCursorMCP() (ai.MCPClientInstallResult, error) {
 	return s.installExternalJSONMCPClient(cursorMCPClientSpec)
+}
+
+// AIInstallAntigravityMCP writes GoNavi into Antigravity's user-level MCP config.
+func (s *Service) AIInstallAntigravityMCP() (ai.MCPClientInstallResult, error) {
+	return s.installExternalJSONMCPClient(antigravityMCPClientSpec)
 }
 
 func resolveZCodeConfigPath() (string, error) {
@@ -116,6 +140,26 @@ func resolveCursorConfigPath() (string, error) {
 		return "", err
 	}
 	return filepath.Join(configRoot, "mcp.json"), nil
+}
+
+// resolveAntigravityConfigPath returns Antigravity's global MCP config path.
+// Antigravity App, IDE, and CLI share ~/.gemini/config/mcp_config.json; older
+// standalone IDE installs that only populated ~/.gemini/antigravity/mcp_config.json
+// fall back to that existing file so upgrades remain compatible.
+func resolveAntigravityConfigPath() (string, error) {
+	homeDir, err := resolveMCPClientUserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	primaryPath := filepath.Join(homeDir, ".gemini", "config", "mcp_config.json")
+	if info, err := os.Stat(primaryPath); err == nil && !info.IsDir() {
+		return primaryPath, nil
+	}
+	legacyPath := filepath.Join(homeDir, ".gemini", "antigravity", "mcp_config.json")
+	if info, err := os.Stat(legacyPath); err == nil && !info.IsDir() {
+		return legacyPath, nil
+	}
+	return primaryPath, nil
 }
 
 // detectZCodeClient reports whether a ZCode installation is present and returns
@@ -176,6 +220,46 @@ func resolveCursorHomeDir() string {
 		return ""
 	}
 	return filepath.Clean(homeDir)
+}
+
+// detectAntigravityClient reports whether Google Antigravity (App, IDE, or CLI)
+// is present on this machine. GUI installs maintain ~/.gemini/antigravity even
+// when neither agy nor antigravity is on PATH, so user-level installation
+// markers are checked before CLI commands and macOS app bundles.
+func detectAntigravityClient() (bool, string) {
+	if homeDir := antigravityHomeDirFunc(); homeDir != "" {
+		return true, homeDir
+	}
+	if detected, path := detectLocalCLICommand(antigravityClientCommandName); detected {
+		return true, path
+	}
+	if detected, path := detectLocalCLICommand(antigravityIDECommandName); detected {
+		return true, path
+	}
+	if appPath := localMCPClientDesktopAppPathFunc(antigravityClientCommandName); appPath != "" {
+		return true, appPath
+	}
+	return false, ""
+}
+
+func resolveAntigravityHomeDir() string {
+	homeDir, err := resolveMCPClientUserHomeDir()
+	if err != nil {
+		return ""
+	}
+	for _, candidate := range []string{
+		filepath.Join(homeDir, ".gemini", "antigravity"),
+		filepath.Join(homeDir, ".gemini", "antigravity-cli"),
+	} {
+		if info, err := os.Stat(candidate); err == nil && info.IsDir() {
+			return filepath.Clean(candidate)
+		}
+	}
+	configPath := filepath.Join(homeDir, ".gemini", "config", "mcp_config.json")
+	if info, err := os.Stat(configPath); err == nil && !info.IsDir() {
+		return filepath.Clean(filepath.Dir(configPath))
+	}
+	return ""
 }
 
 func detectExternalJSONMCPClientCommand(spec externalJSONMCPClientSpec) (bool, string) {
@@ -361,12 +445,15 @@ func upsertExternalJSONMCPServerConfig(configPath string, serverID string, comma
 	if err != nil {
 		return err
 	}
-	servers[strings.TrimSpace(serverID)] = map[string]any{
-		"command":       command,
-		"args":          append([]string(nil), args...),
-		"env":           map[string]string{},
-		spec.EnabledKey: true,
+	entry := map[string]any{
+		"command": command,
+		"args":    append([]string(nil), args...),
+		"env":     map[string]string{},
 	}
+	if key := strings.TrimSpace(spec.EnabledKey); key != "" {
+		entry[key] = true
+	}
+	servers[strings.TrimSpace(serverID)] = entry
 
 	data, err := json.MarshalIndent(root, "", "  ")
 	if err != nil {
@@ -450,12 +537,23 @@ func decodeExternalJSONMCPServerConfig(serverMap map[string]any, serverID string
 		return externalJSONMCPServerConfig{}, externalJSONMCPConfigFormatError(text, spec, pathPrefix+".args", "a string array")
 	}
 	enabled := true
-	if rawEnabled, exists := serverMap[spec.EnabledKey]; exists {
-		value, ok := rawEnabled.(bool)
-		if !ok {
-			return externalJSONMCPServerConfig{}, externalJSONMCPConfigFormatError(text, spec, pathPrefix+"."+spec.EnabledKey, "a boolean")
+	if key := strings.TrimSpace(spec.EnabledKey); key != "" {
+		if rawEnabled, exists := serverMap[key]; exists {
+			value, ok := rawEnabled.(bool)
+			if !ok {
+				return externalJSONMCPServerConfig{}, externalJSONMCPConfigFormatError(text, spec, pathPrefix+"."+key, "a boolean")
+			}
+			enabled = value
 		}
-		enabled = value
+	}
+	if key := strings.TrimSpace(spec.DisabledKey); key != "" {
+		if rawDisabled, exists := serverMap[key]; exists {
+			value, ok := rawDisabled.(bool)
+			if !ok {
+				return externalJSONMCPServerConfig{}, externalJSONMCPConfigFormatError(text, spec, pathPrefix+"."+key, "a boolean")
+			}
+			enabled = enabled && !value
+		}
 	}
 	return externalJSONMCPServerConfig{
 		Command: strings.TrimSpace(command),

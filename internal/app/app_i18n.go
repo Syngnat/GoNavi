@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"sync"
 
 	"GoNavi-Wails/internal/logger"
@@ -85,4 +86,30 @@ func (a *App) appText(key string, params map[string]any) string {
 		return key
 	}
 	return a.localizer.T(key, params)
+}
+
+// snapshotLocalizerForContext 为单次请求或元数据会话生成独立的翻译器实例：
+// 优先采用请求 context 绑定的语言偏好，否则在锁内复制当前 App 的语言值（不共享可变 Localizer 指针）。
+func (a *App) snapshotLocalizerForContext(ctx context.Context) *i18n.Localizer {
+	if lang, ok := i18n.LanguageFromContext(ctx); ok {
+		if localizer, err := i18n.NewLocalizer(lang); err == nil {
+			return localizer
+		}
+	}
+	return a.snapshotLocalizer()
+}
+
+func (a *App) snapshotLocalizer() *i18n.Localizer {
+	lang := i18n.LanguageEnUS
+	if a != nil {
+		a.i18nMu.RLock()
+		if a.localizer != nil {
+			lang = a.localizer.Language()
+		}
+		a.i18nMu.RUnlock()
+	}
+	if localizer, err := i18n.NewLocalizer(lang); err == nil {
+		return localizer
+	}
+	return newAppLocalizer()
 }

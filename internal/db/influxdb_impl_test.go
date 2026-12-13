@@ -238,9 +238,27 @@ func newInfluxTestDB(t *testing.T, mock *influxMock, versionInBody bool) *Influx
 			mock.mu.Unlock()
 			w.WriteHeader(http.StatusNoContent)
 		case "/api/v2/buckets":
-			_, _ = w.Write([]byte(`{"buckets":[{"name":"telemetry"}]}`))
+			switch r.Method {
+			case http.MethodPost:
+				mock.mu.Lock()
+				mock.writes = append(mock.writes, "POST /api/v2/buckets "+string(body))
+				mock.mu.Unlock()
+				w.WriteHeader(http.StatusCreated)
+				_, _ = w.Write([]byte(`{"id":"bkt-new","name":"created"}`))
+			default:
+				_, _ = w.Write([]byte(`{"buckets":[{"id":"bkt-1","name":"telemetry"}]}`))
+			}
+		case "/api/v2/buckets/bkt-1":
+			if r.Method == http.MethodDelete {
+				mock.mu.Lock()
+				mock.writes = append(mock.writes, "DELETE /api/v2/buckets/bkt-1")
+				mock.mu.Unlock()
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
+			w.WriteHeader(http.StatusMethodNotAllowed)
 		case "/api/v2/orgs":
-			_, _ = w.Write([]byte(`{"orgs":[{"name":"acme"}]}`))
+			_, _ = w.Write([]byte(`{"orgs":[{"id":"org-1","name":"acme"}]}`))
 		case "/api/v3/configure/database":
 			_, _ = w.Write([]byte(`[{"iox::database":"telemetry"}]`))
 		default:
@@ -325,5 +343,26 @@ func TestInfluxV3VersionFromPingBody(t *testing.T) {
 	client := newInfluxTestDB(t, &influxMock{version: "3.10.3"}, true)
 	if variant, version := client.DriverVariantInfo(); variant != "v3" || version != "3.10.3" {
 		t.Fatalf("variant = %q version = %q", variant, version)
+	}
+}
+
+func TestInfluxV2CreateAndDropDatabaseMapsToBucketsAPI(t *testing.T) {
+	mock := &influxMock{version: "v2.7.9"}
+	client := newInfluxTestDB(t, mock, false)
+
+	if _, err := client.Exec(`CREATE DATABASE "metrics_2026"`); err != nil {
+		t.Fatalf("Exec CREATE DATABASE error: %v", err)
+	}
+	if _, err := client.Exec(`DROP DATABASE "telemetry"`); err != nil {
+		t.Fatalf("Exec DROP DATABASE error: %v", err)
+	}
+	if len(mock.writes) != 2 {
+		t.Fatalf("expected 2 bucket API writes, got %v", mock.writes)
+	}
+	if !strings.Contains(mock.writes[0], `POST /api/v2/buckets`) || !strings.Contains(mock.writes[0], `"name":"metrics_2026"`) || !strings.Contains(mock.writes[0], `"orgID":"org-1"`) {
+		t.Fatalf("unexpected create bucket payload: %s", mock.writes[0])
+	}
+	if mock.writes[1] != "DELETE /api/v2/buckets/bkt-1" {
+		t.Fatalf("unexpected delete bucket call: %s", mock.writes[1])
 	}
 }

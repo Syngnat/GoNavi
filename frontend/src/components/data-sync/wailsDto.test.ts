@@ -458,6 +458,24 @@ describe('data sync Wails DTO boundary', () => {
     ]);
   });
 
+  it('round-trips dropTargetBeforeSync and forces smart targetTableStrategy on wire', () => {
+    const base = configuredTask();
+    const task = reviseDataSyncTask(base, {
+      mappings: [{ ...base.mappings[0], targetMode: 'existing_only' }],
+      delivery: {
+        ...base.delivery,
+        dropTargetBeforeSync: true,
+      },
+    });
+    const wire = encodeDataSyncJobDefinition(task);
+    expect(wire.options).toMatchObject({
+      dropTargetBeforeSync: true,
+      targetTableStrategy: 'smart',
+    });
+    const decoded = decodeDataSyncJobDefinition(wire);
+    expect(decoded.delivery.dropTargetBeforeSync).toBe(true);
+  });
+
   it('accepts only a structured blocked payload when preflight success is false', () => {
     const task = configuredTask();
     const definition = encodeDataSyncJobDefinition(task);

@@ -56,7 +56,14 @@ def write_individual_archive(
             )
         )
 
-    with zipfile.ZipFile(archive_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+    # Go and UPX-packed driver binaries gain <1.5% size from level 6 vs 3 while
+    # level 3 cuts per-archive CPU time roughly in half on 4-core CI runners.
+    with zipfile.ZipFile(
+        archive_path,
+        "w",
+        compression=zipfile.ZIP_DEFLATED,
+        compresslevel=3,
+    ) as zf:
         for source, entry_name in entries:
             zf.write(source, entry_name)
         for legal_file in legal_files:
@@ -140,13 +147,12 @@ def main():
             raise RuntimeError(f"release asset already exists: {archive_path}")
         jobs.append((archive_path, asset, arcname, legal_files))
 
-    # Per-driver archives are independent single-threaded deflate jobs: spread them
-    # over all cores and let the multi-threaded 7z bundle run alongside, so the
-    # packaging step stays as fast as the former single ZIP bundle.
+    # Finish per-driver deflate archives across all cores first, then let 7z
+    # (-mmt=on, 128 MiB dictionary) own all cores and memory without thrashing
+    # against Python worker processes.
     with ProcessPoolExecutor(max_workers=os.cpu_count() or 1) as pool:
-        futures = [pool.submit(build_individual_archive, job) for job in jobs]
-        create_bundle(out_path, drivers_dir, [arcname for _, arcname in source_assets], legal_files)
-        results = [future.result() for future in futures]
+        results = list(pool.map(build_individual_archive, jobs))
+    create_bundle(out_path, drivers_dir, [arcname for _, arcname in source_assets], legal_files)
 
     for archive_name, archive_size, archive_sha256, archive_entries in results:
         size_index[archive_name] = archive_size

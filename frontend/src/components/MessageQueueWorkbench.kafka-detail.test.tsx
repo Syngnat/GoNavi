@@ -23,7 +23,7 @@ vi.mock('../i18n/provider', () => ({ useI18n: () => ({ t: (key: string) => key }
 vi.mock('@ant-design/icons', async () => {
   const ReactModule = await import('react');
   const icon = (name: string) => () => ReactModule.createElement('i', { 'data-icon': name });
-  return Object.fromEntries(['ClearOutlined', 'CodeOutlined', 'DeleteOutlined', 'InboxOutlined', 'LineChartOutlined',
+  return Object.fromEntries(['ClearOutlined', 'CodeOutlined', 'DeleteOutlined', 'DownloadOutlined', 'InboxOutlined', 'LineChartOutlined',
     'PauseCircleOutlined', 'PlayCircleOutlined', 'PlusOutlined', 'ReloadOutlined', 'SendOutlined', 'CopyOutlined']
     .map((name) => [name, icon(name)]));
 });
@@ -34,8 +34,14 @@ vi.mock('antd', async () => {
     (props: any) => ReactModule.createElement('input', props),
     { Search: (props: any) => ReactModule.createElement('input', props) },
   );
+  const DatePicker = Object.assign(
+    (props: any) => ReactModule.createElement('div', { 'data-antd': 'date-picker', ...props }),
+    { RangePicker: (props: any) => ReactModule.createElement('div', { 'data-antd': 'range-picker', ...props }) },
+  );
   return {
+    DatePicker,
     Badge: passthrough('span'), Empty: passthrough('div'), Segmented: passthrough('div'), Space: passthrough('div'),
+    Dropdown: ({ children }: any) => ReactModule.createElement(ReactModule.Fragment, null, children),
     Tag: passthrough('span'), Typography: { Text: passthrough('span') }, Input,
     Skeleton: () => ReactModule.createElement('div', { 'data-testid': 'skeleton' }),
     Button: ({ children, icon, ...props }: any) => ReactModule.createElement(
@@ -71,7 +77,7 @@ const collectText = (node: any): string => {
   return collectText(node.children);
 };
 
-const LIST_SQL = 'SELECT timestamp, partition, offset, key, value_size FROM "big" LATEST LIMIT 100;';
+const LIST_SQL = 'SELECT timestamp, partition, offset, key, value_size, value_preview FROM "big" LATEST LIMIT 100;';
 const detailOffset = (sql: string): number | null => {
   const match = /offset = (\d+) /.exec(sql);
   return match ? Number(match[1]) : null;

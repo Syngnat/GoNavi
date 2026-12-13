@@ -179,6 +179,57 @@ func TestValidateDefinitionStillRequiresMappingsForWritableJobs(t *testing.T) {
 	}
 }
 
+func TestValidateDefinitionDropTargetBeforeSyncRules(t *testing.T) {
+	// Snapshot reconcile and schema/both migration allow DropTargetBeforeSync.
+	reconcile := validValidationTestDefinition()
+	reconcile.Kind = JobKindReconcile
+	reconcile.IncrementalMode = IncrementalSnapshot
+	reconcile.Options.DropTargetBeforeSync = true
+	if err := ValidateDefinition(reconcile); err != nil {
+		t.Fatalf("snapshot reconcile with DropTargetBeforeSync rejected: %v", err)
+	}
+
+	migration := validValidationTestDefinition()
+	migration.Kind = JobKindMigration
+	migration.Options.Content = "both"
+	migration.Options.DropTargetBeforeSync = true
+	if err := ValidateDefinition(migration); err != nil {
+		t.Fatalf("migration(both) with DropTargetBeforeSync rejected: %v", err)
+	}
+
+	// Migration data-only, watermark, CDC, query_sink, compare, and skip_row must be rejected.
+	dataOnlyMigration := migration
+	dataOnlyMigration.Options.Content = "data"
+	if err := ValidateDefinition(dataOnlyMigration); err == nil {
+		t.Fatal("expected data-only migration with DropTargetBeforeSync to be rejected")
+	}
+
+	watermark := reconcile
+	watermark.IncrementalMode = IncrementalWatermark
+	watermark.Mappings = []TableMapping{{
+		SourceTable: "orders",
+		TargetTable: "orders",
+		Watermark:   &WatermarkSpec{Column: "updated_at", TieBreakerColumns: []string{"id"}},
+		Enabled:     true,
+	}}
+	if err := ValidateDefinition(watermark); err == nil {
+		t.Fatal("expected watermark sync with DropTargetBeforeSync to be rejected")
+	}
+
+	skipRow := reconcile
+	skipRow.Options.ErrorPolicy = ErrorPolicySkipRow
+	if err := ValidateDefinition(skipRow); err == nil {
+		t.Fatal("expected skip_row with DropTargetBeforeSync to be rejected")
+	}
+
+	compare := validValidationTestDefinition()
+	compare.Kind = JobKindCompare
+	compare.Options.DropTargetBeforeSync = true
+	if err := ValidateDefinition(compare); err == nil {
+		t.Fatal("expected compare with DropTargetBeforeSync to be rejected")
+	}
+}
+
 func TestContinuousCDCJobsAreScheduledAndForbidOverlap(t *testing.T) {
 	definition := validValidationTestDefinition()
 	definition.Lifecycle = JobLifecycleEnabled

@@ -507,4 +507,79 @@ describe('DataSyncTaskEditor delivery stage', () => {
       }),
     });
   });
+
+  it('offers drop-and-recreate before sync for snapshot reconcile and clears incompatible policies when enabled', async () => {
+    const mapping = {
+      ...createDataSyncTableMapping('drop-recreate:mapping:1', 'orders', 'orders'),
+      keyColumns: ['id'],
+    };
+    const base = createDataSyncTaskDraft({ id: 'drop-recreate', kind: 'reconcile' });
+    const task = reviseDataSyncTask(base, {
+      source: endpoint('source'),
+      target: endpoint('target'),
+      mappings: [mapping],
+      delivery: {
+        ...base.delivery,
+        writeMode: 'upsert',
+        propagateDeletes: true,
+        autoAddColumns: true,
+      },
+    });
+
+    const { renderer, onPatch } = await renderDelivery(task);
+    const optionRow = renderer.root.findByProps({
+      'data-drop-target-before-sync': 'true',
+    });
+    const checkbox = optionRow.findByType('input');
+    expect(checkbox.props.checked).toBe(false);
+
+    await act(async () => {
+      checkbox.props.onChange({ target: { checked: true } });
+    });
+
+    expect(onPatch).toHaveBeenCalledWith({
+      delivery: expect.objectContaining({
+        dropTargetBeforeSync: true,
+        errorPolicy: 'stop',
+        captureErrorPayload: false,
+        propagateDeletes: false,
+        autoAddColumns: false,
+      }),
+    });
+  });
+
+  it('hides and resets drop-and-recreate when explicit field mappings are configured', async () => {
+    const mapped = {
+      ...createDataSyncTableMapping('drop-mapped:mapping:1', 'orders', 'orders'),
+      keyColumns: ['id'],
+      fields: [
+        {
+          id: 'field-1',
+          sourceField: 'id',
+          targetField: 'id',
+          sourceType: 'bigint',
+          targetType: 'bigint',
+          transform: '',
+          nullable: false,
+        },
+      ],
+    };
+    const base = createDataSyncTaskDraft({ id: 'drop-mapped', kind: 'reconcile' });
+    const task = reviseDataSyncTask(base, {
+      source: endpoint('source'),
+      target: endpoint('target'),
+      mappings: [mapped],
+      delivery: {
+        ...base.delivery,
+        dropTargetBeforeSync: true,
+      },
+    });
+    const { renderer, onPatch } = await renderDelivery(task);
+    expect(
+      renderer.root.findAllByProps({ 'data-drop-target-before-sync': 'true' }),
+    ).toHaveLength(0);
+    expect(onPatch).toHaveBeenCalledWith({
+      delivery: expect.objectContaining({ dropTargetBeforeSync: false }),
+    });
+  });
 });

@@ -176,8 +176,8 @@
     background: #94a3b8;
 }
 
-.driver-manager-mirror-chip[data-download-source='onie']::before,
-.gonavi-about-download-source[data-download-source='onie']::before {
+.driver-manager-mirror-chip[data-download-source='aliyun']::before,
+.gonavi-about-download-source[data-download-source='aliyun']::before {
     background: #f59e0b;
 }
 

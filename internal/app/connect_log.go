@@ -46,7 +46,7 @@ func classifyConnectFailureForLog(err error) connectFailureLogInfo {
 			judgment: "HTTP脚本隧道请求或响应失败",
 			advice:   "检查隧道URL、HTTP认证、ntunnel_mysql.php 和隧道服务端出口网络",
 		}
-	case containsAnyConnectFailureHint(text, "ssh 隧道", "ssh tunnel", "ssh dial", "ssh handshake", "ssh: handshake", "host key"):
+	case containsAnyConnectFailureHint(text, "ssh 隧道", "ssh tunnel", "ssh dial", "ssh handshake", "ssh: handshake", "ssh: rejected", "ssh execution-channel", "ssh exec", "ssh: exec", "host key"):
 		return connectFailureLogInfo{
 			stage:    "SSH隧道",
 			judgment: "SSH隧道建立或握手失败",

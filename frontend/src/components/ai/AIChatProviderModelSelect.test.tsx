@@ -118,6 +118,23 @@ describe('ZCode composer model menu', () => {
     expect(document.querySelector('[data-model-id]')?.getAttribute('data-model-id')).toBe('');
   });
 
+  it('lets a direct M4 user select max after an old off value', () => {
+    const minimax = provider({
+      id: 'minimax', name: 'MiniMax', type: 'openai', baseUrl: 'https://api.minimax.io/v1',
+      model: 'MiniMax-M4', models: ['MiniMax-M4'],
+    });
+    const onThinkingIntensityChange = vi.fn();
+    renderPicker({ activeProvider: minimax, providers: [minimax], thinkingIntensity: 'none', onThinkingIntensityChange });
+    click('.gn-v2-ai-provider-model-trigger');
+    const slider = document.querySelector<HTMLInputElement>('[data-testid="composer-thought-slider"]')!;
+    expect(slider.max).toBe('4');
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(slider, '4');
+      slider.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(onThinkingIntensityChange).toHaveBeenCalledWith('max');
+  });
+
   it('moves the reasoning slider with the ZCode fill, max bubbles, and hover scale', () => {
     const onThinkingIntensityChange = vi.fn();
     renderPicker({ thinkingIntensity: 'xhigh', onThinkingIntensityChange });

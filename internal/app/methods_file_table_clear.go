@@ -122,6 +122,12 @@ func (a *App) runTableDataClear(config connection.ConnectionConfig, dbName strin
 		return connection.QueryResult{Success: false, Message: err.Error()}
 	}
 
+	// 清空/截断可能长时间等待锁（如 TRUNCATE 的 ACCESS EXCLUSIVE），必须走带
+	// 上下文的执行链路：以 pluginRuntimeContext 为父上下文保证应用关闭时级联
+	// 取消，同时透传 QueryTimeout，让驱动代理安装取消监听避免永久占住串行通道。
+	clearCtx, clearCancel := newQueryExecutionContextWithParent(a.pluginRuntimeContext(), runConfig)
+	defer clearCancel()
+
 	if err := preflightHiveTableClear(a.pluginRuntimeContext(), dbInst, runConfig, dbName, objects, mode); err != nil {
 		failureKey, _ := tableDataClearMessageKeys(mode, false)
 		return connection.QueryResult{Success: false, Message: a.appText(failureKey, map[string]any{"table": strings.Join(objects, ", "), "detail": err.Error(), "count": 0}), Data: map[string]interface{}{"executedSQLs": []string{}, "count": 0}}
@@ -142,8 +148,13 @@ func (a *App) runTableDataClear(config connection.ConnectionConfig, dbName strin
 			}
 		}
 
-		if _, err := execTableDataClear(a.pluginRuntimeContext(), dbInst, runConfig, sql); err != nil {
+		if _, err := execTableDataClear(clearCtx, dbInst, runConfig, sql); err != nil {
 			logger.Warnf("%s 第 %d/%d 张表失败：%s table=%s err=%v（已成功%s %d 张）", actionLabel, i+1, len(objects), formatConnSummary(runConfig), objectName, err, progressLabel, len(executedSQLs))
+			// 传输/协议类错误说明缓存连接已不可信（如驱动代理卡死或协议错乱），
+			// 立即失效缓存，让下一次操作自动重建连接，而不是让用户手动重连。
+			if shouldRefreshCachedConnection(err) {
+				a.invalidateCachedDatabase(runConfig, err)
+			}
 			failureKey, _ := tableDataClearMessageKeys(mode, len(executedSQLs) > 0)
 			errMsg := a.appText(failureKey, map[string]any{"table": objectName, "detail": err.Error(), "count": len(executedSQLs)})
 			return connection.QueryResult{

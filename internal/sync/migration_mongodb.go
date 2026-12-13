@@ -543,6 +543,7 @@ func buildMongoToMySQLCreateTablePlan(config SyncConfig, targetQueryTable string
 		warnings = append(warnings, fmt.Sprintf("读取源集合索引失败，已跳过索引迁移：%v", err))
 		return createSQL, nil, dedupeStrings(warnings), dedupeStrings(unsupported), 0, 0, nil
 	}
+	indexes = applyIndexNamePrefix(indexes, config.IndexNamePrefix)
 	grouped := groupIndexDefinitions(indexes)
 	postSQL := make([]string, 0, len(grouped))
 	created := 0
@@ -717,6 +718,7 @@ func buildMongoToPGLikeCreateTablePlan(targetType string, config SyncConfig, tar
 		warnings = append(warnings, fmt.Sprintf("读取源集合索引失败，已跳过索引迁移：%v", err))
 		return createSQL, nil, dedupeStrings(warnings), dedupeStrings(unsupported), 0, 0, nil
 	}
+	indexes = applyIndexNamePrefix(indexes, config.IndexNamePrefix)
 	grouped := groupIndexDefinitions(indexes)
 	postSQL := make([]string, 0, len(grouped))
 	created := 0

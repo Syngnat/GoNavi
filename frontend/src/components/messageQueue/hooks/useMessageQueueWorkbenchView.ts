@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { message } from 'antd';
 import {
   type WorkbenchSubscription,
-  prettyPayload,
-  rowPayload,
+  messageMatchesSearch,
+  messageWithinTimeRange,
   type WorkbenchMessage,
   MESSAGE_ROW_HEIGHT,
   MESSAGE_ROW_OVERSCAN,
@@ -33,6 +33,9 @@ export interface UseMessageQueueWorkbenchViewInput {
   searchText: MessageQueueWorkbenchStateApi['searchText'];
   messages: MessageQueueWorkbenchStateApi['messages'];
   directionFilter: MessageQueueWorkbenchStateApi['directionFilter'];
+  /** 本地时间筛选（毫秒）；null 表示不限。 */
+  filterTimeFrom?: number | null;
+  filterTimeTo?: number | null;
 }
 
 export const useMessageQueueWorkbenchView = ({
@@ -40,6 +43,7 @@ export const useMessageQueueWorkbenchView = ({
   setSelectedSubscriptionId, unsubscribeMQTT, tab, requestKeyRef, setRequestedDestination,
   setPublishDefaults, setPublishModalOpen, t, setConsumeModalOpen, subscriptions,
   selectedSubscriptionId, publishDefaults, profile, searchText, messages, directionFilter,
+  filterTimeFrom, filterTimeTo,
 }: UseMessageQueueWorkbenchViewInput) => {
   const removeSubscription = useCallback((subscription: WorkbenchSubscription) => {
     runTokensRef.current.delete(subscription.id);
@@ -93,16 +97,14 @@ export const useMessageQueueWorkbenchView = ({
     messages.filter((item) => {
       if (selectedSubscriptionId !== 'all' && item.subscriptionId !== selectedSubscriptionId) return false;
       if (directionFilter !== 'all' && item.direction !== directionFilter) return false;
+      if (!messageWithinTimeRange(item, filterTimeFrom, filterTimeTo)) return false;
       return true;
     })
-  ), [directionFilter, messages, selectedSubscriptionId]);
+  ), [directionFilter, filterTimeFrom, filterTimeTo, messages, selectedSubscriptionId]);
   const filteredMessages = useMemo(() => {
-    const query = searchText.trim().toLowerCase();
+    const query = searchText.trim();
     if (!query) return scopedMessages;
-    return scopedMessages.filter((item) => (
-      item.destination.toLowerCase().includes(query)
-      || prettyPayload(rowPayload(item.row)).toLowerCase().includes(query)
-    ));
+    return scopedMessages.filter((item) => messageMatchesSearch(item, query));
   }, [scopedMessages, searchText]);
   const [selectedMessageId, setSelectedMessageId] = useState<string | null>(null);
   const followLatestRef = useRef(true);

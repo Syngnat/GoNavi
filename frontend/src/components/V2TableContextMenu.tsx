@@ -22,6 +22,7 @@ import {
   TableOutlined,
   ThunderboltOutlined,
   DatabaseOutlined,
+  ApartmentOutlined,
   AppstoreOutlined,
   CheckSquareOutlined,
   CloudOutlined,
@@ -64,6 +65,7 @@ export { V2MultiTableContextMenuView, type V2MultiTableContextMenuActionKey } fr
 
 export type V2TableGroupContextMenuActionKey =
   | 'new-table'
+  | 'view-er'
   | 'refresh'
   | 'sort-by-name'
   | 'sort-by-frequency';
@@ -74,6 +76,7 @@ export const V2TableGroupContextMenuView: React.FC<{
   dbName?: string;
   count?: number;
   currentSort?: SidebarTableSortPreference;
+  supportsErDiagram?: boolean;
   onAction?: (action: V2TableGroupContextMenuActionKey) => void;
 }> = ({
   title,
@@ -81,6 +84,7 @@ export const V2TableGroupContextMenuView: React.FC<{
   dbName,
   count,
   currentSort = 'name',
+  supportsErDiagram = true,
   onAction,
 }) => {
   const sortLabel = currentSort === 'manual'
@@ -111,6 +115,7 @@ export const V2TableGroupContextMenuView: React.FC<{
       <div className="gn-v2-context-menu-body">
         {renderItems([
           { action: 'new-table', icon: <TableOutlined />, title: t('sidebar.menu.create_table'), kbd: primaryShortcut('N', shortcutPlatform), featured: true },
+          ...(supportsErDiagram ? [{ action: 'view-er' as const, icon: <ApartmentOutlined />, title: t('sidebar.v2_database_menu.view_er') }] : []),
           { action: 'refresh', icon: <ReloadOutlined />, title: t('sidebar.menu.refresh'), kbd: primaryShortcut('R', shortcutPlatform), featured: true },
         ])}
 
@@ -142,6 +147,7 @@ export type V2DatabaseContextMenuActionKey =
   | 'copy-database-name'
   | 'copy-database'
   | 'view-create-database'
+  | 'view-er'
   | 'new-table'
   | 'new-schema'
   | 'new-materialized-view'
@@ -160,6 +166,7 @@ export type V2DatabaseContextMenuActionKey =
 
 export type V2SchemaContextMenuActionKey =
   | 'new-query'
+  | 'view-er'
   | 'rename-schema'
   | 'refresh-schema'
   | 'export-schema'
@@ -178,6 +185,7 @@ export const V2DatabaseContextMenuView: React.FC<{
   supportsBatchWorkbench?: boolean;
   supportsRunSqlFile?: boolean;
   supportsCreateDatabaseDdl?: boolean;
+  supportsErDiagram?: boolean;
   isPinned?: boolean;
   pluginActions?: { key: string; title: string; onSelect: () => void }[];
   onAction?: (action: V2DatabaseContextMenuActionKey) => void;
@@ -193,6 +201,7 @@ export const V2DatabaseContextMenuView: React.FC<{
   supportsBatchWorkbench = true,
   supportsRunSqlFile = true,
   supportsCreateDatabaseDdl = false,
+  supportsErDiagram = false,
   isPinned = false,
   pluginActions = [],
   onAction,
@@ -220,6 +229,7 @@ export const V2DatabaseContextMenuView: React.FC<{
           ...(supportsSchemaActions ? [{ action: 'new-schema', icon: <FolderAddOutlined />, title: t('sidebar.v2_database_menu.new_schema') }] : []),
           ...(supportsSchemaVisibility ? [{ action: 'schema-visibility', icon: <FolderOpenOutlined />, title: t('sidebar.schema_visibility.menu.manage') }] : []),
           { action: 'new-query', icon: <GnNewQueryIcon />, title: t('sidebar.menu.new_query') },
+          ...(supportsErDiagram ? [{ action: 'view-er' as const, icon: <ApartmentOutlined />, title: t('sidebar.v2_database_menu.view_er') }] : []),
           ...(supportsRunSqlFile ? [{ action: 'run-sql' as const, icon: <FileAddOutlined />, title: t('sidebar.sql_file_exec.title') }] : []),
         ])}
 
@@ -276,11 +286,13 @@ export const V2SchemaContextMenuView: React.FC<{
   dbName: string;
   schemaName: string;
   shortcutPlatform?: ShortcutPlatform;
+  supportsErDiagram?: boolean;
   onAction?: (action: V2SchemaContextMenuActionKey) => void;
 }> = ({
   dbName,
   schemaName,
   shortcutPlatform = DEFAULT_V2_CONTEXT_MENU_SHORTCUT_PLATFORM,
+  supportsErDiagram = true,
   onAction,
 }) => {
   const renderItems = (items: V2TableContextMenuItemConfig[]) => renderV2ContextMenuItems(
@@ -303,6 +315,7 @@ export const V2SchemaContextMenuView: React.FC<{
         <div className="gn-v2-context-menu-section-title">{t('sidebar.v2_table_menu.maintenance_section')}</div>
         {renderItems([
           { action: 'new-query', icon: <GnNewQueryIcon />, title: t('sidebar.menu.new_query'), featured: true },
+          ...(supportsErDiagram ? [{ action: 'view-er' as const, icon: <ApartmentOutlined />, title: t('sidebar.v2_schema_menu.view_er') }] : []),
           { action: 'rename-schema', icon: <EditOutlined />, title: t('sidebar.v2_schema_menu.edit_schema'), kbd: 'F2', featured: true },
           { action: 'refresh-schema', icon: <ReloadOutlined />, title: t('sidebar.v2_database_menu.refresh_object_tree'), kbd: primaryShortcut('R', shortcutPlatform) },
         ])}

@@ -18,6 +18,7 @@ func ensureDataSyncTargetProtection(config sync.SyncConfig) error {
 		content == "both" ||
 		config.AutoAddColumns ||
 		config.CreateIndexes ||
+		config.DropTargetBeforeSync ||
 		(strategy != "" && strategy != "existing_only")
 	touchesData := content == "" || content == "data" || content == "both"
 

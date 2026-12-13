@@ -176,19 +176,18 @@ func TestVerifyInstalledOptionalDriverAgentRevisionLocalizesMetadataUnavailable(
 	}
 }
 
-func TestVerifyInstalledOptionalDriverAgentRevisionLocalizesRevisionMismatch(t *testing.T) {
+func TestVerifyInstalledOptionalDriverAgentRevisionAcceptsIndependentlyReleasedDriver(t *testing.T) {
 	expectedRevision := strings.TrimSpace(db.OptionalDriverAgentRevision("sqlserver"))
 	if expectedRevision == "" {
 		t.Fatal("expected sqlserver to define optional driver agent revision")
 	}
 
 	cases := []struct {
-		name       string
-		revision   string
-		wantActual string
+		name     string
+		revision string
 	}{
-		{name: "raw actual revision", revision: "src-old", wantActual: "src-old"},
-		{name: "empty actual revision", revision: "", wantActual: "empty"},
+		{name: "newer build revision", revision: "src-newer-driver-build"},
+		{name: "empty actual revision", revision: ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -203,27 +202,12 @@ func TestVerifyInstalledOptionalDriverAgentRevisionLocalizesRevisionMismatch(t *
 				}, nil
 			}
 
-			_, err := verifyInstalledOptionalDriverAgentRevision("sqlserver", `C:\raw\driver-agent.exe`)
-			if err == nil {
-				t.Fatal("expected revision mismatch error")
+			actual, err := verifyInstalledOptionalDriverAgentRevision("sqlserver", `C:\raw\driver-agent.exe`)
+			if err != nil {
+				t.Fatalf("driver packages must install without a client-side revision bump: %v", err)
 			}
-
-			app := NewApp()
-			app.SetLanguage("en-US")
-			got := localizedDriverBackendErrorMessage(app, err)
-			if !strings.Contains(got, "driver-agent revision does not match") {
-				t.Fatalf("expected English revision mismatch wrapper, got %q", got)
-			}
-			if !strings.Contains(got, "installed: "+tc.wantActual) {
-				t.Fatalf("expected installed revision %q to pass through, got %q", tc.wantActual, got)
-			}
-			if !strings.Contains(got, "required: "+expectedRevision) {
-				t.Fatalf("expected required revision %q to pass through, got %q", expectedRevision, got)
-			}
-			for _, forbidden := range []string{"驱动代理", "不匹配", "已安装", "当前需要", "请安装", "空"} {
-				if strings.Contains(got, forbidden) {
-					t.Fatalf("expected no Chinese wrapper fragment %q in %q", forbidden, got)
-				}
+			if actual != tc.revision {
+				t.Fatalf("actual revision = %q, want %q", actual, tc.revision)
 			}
 		})
 	}
@@ -253,11 +237,18 @@ func TestVerifyInstalledOptionalDriverAgentRevisionUsesI18nWrappers(t *testing.T
 	}
 	for _, key := range []string{
 		"driver_manager.backend.error.agent_metadata_unavailable",
-		"driver_manager.backend.error.agent_revision_mismatch",
-		"driver_manager.backend.error.agent_revision_mismatch_empty_actual",
 	} {
 		if !strings.Contains(functionSource, key) {
 			t.Fatalf("verifyInstalledOptionalDriverAgentRevision does not reference i18n key %q", key)
+		}
+	}
+	// 驱动可独立发版：安装不再按客户端内嵌 revision 硬拒。
+	for _, retiredKey := range []string{
+		"driver_manager.backend.error.agent_revision_mismatch",
+		"driver_manager.backend.error.agent_revision_mismatch_empty_actual",
+	} {
+		if strings.Contains(functionSource, retiredKey) {
+			t.Fatalf("verifyInstalledOptionalDriverAgentRevision must not reject on client-side revision: %s", retiredKey)
 		}
 	}
 }

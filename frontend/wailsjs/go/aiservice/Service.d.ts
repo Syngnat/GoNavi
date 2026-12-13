@@ -64,6 +64,8 @@ export function AIGetSkills():Promise<Array<ai.SkillConfig>>;
 
 export function AIGetUserPromptSettings():Promise<ai.UserPromptSettings>;
 
+export function AIInstallAntigravityMCP():Promise<ai.MCPClientInstallResult>;
+
 export function AIInstallClaudeCodeMCP():Promise<ai.MCPClientInstallResult>;
 
 export function AIInstallCodexMCP():Promise<ai.MCPClientInstallResult>;

@@ -310,6 +310,8 @@ export const enUS: Record<DataSyncWorkbenchTextKey, string> = {
   'delivery.delete.snapshot_desc': 'A full reconcile compares each table by key and deletes target rows that no longer exist in the source.',
   'delivery.delete.cdc_label': 'Apply source delete events',
   'delivery.delete.cdc_desc': 'When CDC receives a delete event, it deletes the matching target row by key.',
+  'delivery.drop_target_before_sync_label': 'Drop and recreate existing target tables before sync',
+  'delivery.drop_target_before_sync_desc': 'If a target table already exists, drop it first, recreate it from the source schema (including indexes), and sync all rows so the target matches the source exactly.',
   'delivery.delete_risk_note': 'Target deletes cannot be undone. Confirm the target is not shared and review the preflight scope before running.',
   'delivery.advanced': 'Advanced settings',
   'delivery.advanced_help': 'Performance, retries, and schema migration',

@@ -9,7 +9,7 @@ interface CLIThinkingCapability {
   defaultEffort?: string;
 }
 
-export type ThinkingIntensityProfile = 'openai' | 'anthropic' | 'deepseek' | 'gemini' | 'generic' | 'unsupported';
+export type ThinkingIntensityProfile = 'minimax-m4' | 'openai' | 'anthropic' | 'deepseek' | 'gemini' | 'generic' | 'unsupported';
 
 export type ThinkingIntensityOption = {
   value: string;
@@ -33,6 +33,8 @@ const ANTHROPIC_OPTIONS: ThinkingIntensityOption[] = [
   { value: 'xhigh', labelKey: 'ai_settings.form.thinking_intensity.xhigh' },
   { value: 'max', labelKey: 'ai_settings.form.thinking_intensity.max' },
 ];
+
+const MINIMAX_M4_OPTIONS = ANTHROPIC_OPTIONS.filter(({ value }) => value !== 'off');
 
 const DEEPSEEK_OPTIONS: ThinkingIntensityOption[] = [
   { value: 'off', labelKey: 'ai_settings.form.thinking_intensity.off' },
@@ -152,6 +154,20 @@ const getHostname = (raw?: string): string => {
   }
 };
 
+const isNativeMiniMaxM4 = (model: string, format: string, baseUrl?: string): boolean => {
+  if (model !== 'minimax-m4' || !baseUrl) return false;
+  try {
+    const url = new URL(baseUrl);
+    if (url.protocol !== 'https:' || url.port || url.username || url.password || url.search || url.hash) return false;
+    if (!['api.minimax.io', 'api.minimaxi.com'].includes(url.hostname)) return false;
+    const path = url.pathname.replace(/\/+$/, '');
+    if (format === 'anthropic') return ['/anthropic', '/anthropic/v1', '/anthropic/v1/messages'].includes(path);
+    return format === 'openai' && ['/v1', '/v1/chat/completions'].includes(path);
+  } catch {
+    return false;
+  }
+};
+
 export const resolveThinkingIntensityProfile = (input: {
   type?: AIProviderType | string;
   apiFormat?: string;
@@ -165,6 +181,7 @@ export const resolveThinkingIntensityProfile = (input: {
   const model = String(input.model || '').toLowerCase();
   const host = getHostname(input.baseUrl);
 
+  if (isNativeMiniMaxM4(model.trim(), format || type, input.baseUrl)) return 'minimax-m4';
   if (host.includes('deepseek') || base.includes('deepseek') || model.includes('deepseek')) {
     return 'deepseek';
   }
@@ -185,6 +202,8 @@ export const resolveThinkingIntensityOptions = (
 ): ThinkingIntensityOption[] => {
   if (profile === 'unsupported') return [];
   switch (profile) {
+    case 'minimax-m4':
+      return MINIMAX_M4_OPTIONS;
     case 'openai':
       return OPENAI_OPTIONS;
     case 'anthropic':
@@ -224,6 +243,7 @@ export const coerceThinkingIntensityForProfile = (
   if (options.some((item) => item.value === raw)) {
     return raw;
   }
+  if (profile === 'minimax-m4') return defaultThinkingIntensityForProfile(profile);
   // 常见跨体系别名
   if (raw === 'off' || raw === 'disabled') {
     return profile === 'openai' ? 'none' : 'off';

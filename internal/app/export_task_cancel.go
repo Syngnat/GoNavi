@@ -25,11 +25,18 @@ type exportTaskRegistration struct {
 // 必须调用一次的 finish。jobID 为空时返回不可取消的 Background ctx，行为与
 // 历史版本一致。取消是协作式的：分发信号后由导出管线在行间检查并收尾。
 func (a *App) beginCancelableExportTask(jobID string) (context.Context, func()) {
+	return a.beginCancelableExportTaskWithParent(context.Background(), jobID)
+}
+
+func (a *App) beginCancelableExportTaskWithParent(parent context.Context, jobID string) (context.Context, func()) {
+	if parent == nil {
+		parent = context.Background()
+	}
 	jobID = strings.TrimSpace(jobID)
 	if a == nil || jobID == "" {
-		return context.Background(), func() {}
+		return parent, func() {}
 	}
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(parent)
 	registration := &exportTaskRegistration{cancel: cancel}
 	if !a.registerExportTask(jobID, registration) {
 		cancel()

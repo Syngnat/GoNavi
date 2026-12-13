@@ -9,6 +9,11 @@ import (
 
 var AppVersion = "0.0.0"
 var AppBuildTime = ""
+
+// AppBuildVariant identifies specialized builds injected at link time (for
+// example "win7" for the Windows 7 compatible toolchain package) so online
+// updates never overwrite a Win7 build with an incompatible Win10+ binary.
+var AppBuildVariant = ""
 var developmentVersionPathResolver = defaultDevelopmentVersionPaths
 var packageVersionPathResolver = defaultPackageVersionPaths
 

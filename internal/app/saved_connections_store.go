@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -27,20 +28,68 @@ func (r *savedConnectionRepository) dailySecrets() *dailysecret.Store {
 	return dailysecret.NewStore(r.configDir)
 }
 
-func (r *savedConnectionRepository) withWriteLock(operation func() error) (resultErr error) {
-	savedConnectionsMu.Lock()
+func lockSavedConnectionsWithContext(ctx context.Context) error {
+	if ctx == nil || ctx.Done() == nil {
+		savedConnectionsMu.Lock()
+		return nil
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if savedConnectionsMu.TryLock() {
+		return nil
+	}
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-ticker.C:
+			if savedConnectionsMu.TryLock() {
+				if err := ctx.Err(); err != nil {
+					savedConnectionsMu.Unlock()
+					return err
+				}
+				return nil
+			}
+		}
+	}
+}
+
+func (r *savedConnectionRepository) withWriteLock(operation func() error) error {
+	return r.withWriteLockContext(context.Background(), operation)
+}
+
+func (r *savedConnectionRepository) withWriteLockContext(ctx context.Context, operation func() error) (resultErr error) {
+	if err := lockSavedConnectionsWithContext(ctx); err != nil {
+		return err
+	}
 	defer savedConnectionsMu.Unlock()
 	if err := os.MkdirAll(r.configDir, 0o755); err != nil {
 		return err
 	}
-	sharedLock, err := appdata.AcquireFileLock(appdata.SharedStorageLockPath(r.configDir))
+	var (
+		sharedLock interface{ Close() error }
+		fileLock   interface{ Close() error }
+		err        error
+	)
+	if ctx != nil && ctx.Done() != nil {
+		sharedLock, err = appdata.AcquireFileLockContext(ctx, appdata.SharedStorageLockPath(r.configDir))
+	} else {
+		sharedLock, err = appdata.AcquireFileLock(appdata.SharedStorageLockPath(r.configDir))
+	}
 	if err != nil {
 		return err
 	}
 	defer func() {
 		resultErr = errors.Join(resultErr, sharedLock.Close())
 	}()
-	fileLock, err := appdata.AcquireFileLock(r.connectionsPath() + ".lock")
+	if ctx != nil && ctx.Done() != nil {
+		fileLock, err = appdata.AcquireFileLockContext(ctx, r.connectionsPath()+".lock")
+	} else {
+		fileLock, err = appdata.AcquireFileLock(r.connectionsPath() + ".lock")
+	}
 	if err != nil {
 		return err
 	}

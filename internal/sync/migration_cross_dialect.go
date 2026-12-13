@@ -853,6 +853,7 @@ func buildCrossDialectAutoCreatePlan(sourceType, targetType string, config SyncC
 		warnings = append(warnings, fmt.Sprintf("读取源表索引失败，已跳过索引迁移：%v", err))
 		return createSQL, commentSQL, dedupeStrings(warnings), dedupeStrings(unsupported), nil, 0, 0, nil
 	}
+	indexes = applyIndexNamePrefix(indexes, config.IndexNamePrefix)
 	postSQL, unsupported, unmigrated, created, skipped := buildMySQLSourceIndexPlan(targetType, targetQueryTable,
 		stripPrimaryKeyImplicitIndexes(indexes, sourceCols), plannedColumnTypes)
 	return createSQL, append(commentSQL, postSQL...), dedupeStrings(warnings), dedupeStrings(unsupported), unmigrated, created, skipped, nil

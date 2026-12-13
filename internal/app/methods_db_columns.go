@@ -34,42 +34,55 @@ func getColumnsWithMetadataFallback(
 	return columns, nil
 }
 
+// DBGetColumns 返回指定表的列定义，表名可包含模式限定符。
 func (a *App) DBGetColumns(config connection.ConnectionConfig, dbName string, tableName string) connection.QueryResult {
 	runConfig := normalizeMetadataRunConfig(config, dbName)
 	text := a.appText
 
-	// 元数据通道：列定义是逐表补全里最重的一类查询，必须与用户查询分开连接池。
-	dbInst, err := a.getMetadataDatabase(runConfig)
+	effectiveConfig, err := a.prepareMetadataCacheConfig(runConfig)
 	if err != nil {
 		logger.Error(err, "DBGetColumns 获取连接失败：%s 表=%s.%s", formatConnSummary(runConfig), dbName, tableName)
 		return connection.QueryResult{Success: false, Message: err.Error()}
 	}
 
-	schemaName, pureTableName := normalizeMetadataSchemaAndTable(config, dbName, tableName)
-	// 列定义缓存：key 里必须显式带上 schema/表名——Oracle 与 OceanBase Oracle 模式下
+	schemaName, pureTableName := normalizeMetadataSchemaAndTable(effectiveConfig, dbName, tableName)
+	// 列定义缓存：先解析并校验有效连接配置，再查缓存；未命中时才取元数据通道连接，
+	// 避免缓存命中时在独立元数据会话中白建物理连接。
+	// key 里必须显式带上 schema/表名——Oracle 与 OceanBase Oracle 模式下
 	// normalizeMetadataRunConfig 刻意让同 owner 的元数据请求共用一个连接池，runConfig
 	// 本身不含 owner，只按表名缓存会让 S1.T 与 S2.T 互相串味。
-	columnsMetaKey := a.buildMetadataCacheKey(runConfig, dbName, metadataColumnCacheKind(schemaName, pureTableName))
+	columnsMetaKey := a.buildMetadataCacheKey(effectiveConfig, dbName, metadataColumnCacheKind(schemaName, pureTableName))
 	rawColumns, err := a.metadataCacheFetch(columnsMetaKey, func() (interface{}, error) {
-		fetched, fetchErr := getColumnsWithMetadataFallback(dbInst, config, schemaName, pureTableName, text)
+		dbInst, connErr := a.getMetadataDatabase(effectiveConfig)
+		if connErr != nil {
+			return nil, &metadataConnectError{err: connErr}
+		}
+		fetched, fetchErr := getColumnsWithMetadataFallback(dbInst, effectiveConfig, schemaName, pureTableName, text)
 		if fetchErr != nil {
 			return nil, fetchErr
 		}
 		return append([]connection.ColumnDefinition(nil), fetched...), nil
 	})
+	var connErr *metadataConnectError
+	if errors.As(err, &connErr) {
+		logger.Error(connErr.err, "DBGetColumns 获取连接失败：场景=读取列定义 | 操作=获取元数据通道连接 | 结果=失败 | "+
+			"失败阶段=获取元数据连接 | 初步判断=缓存未命中后无法建立或复用源库元数据连接 | "+
+			"建议=检查连接配置、驱动可用性与目标库连通性 | %s 表=%s.%s", formatConnSummary(runConfig), dbName, tableName)
+		return connection.QueryResult{Success: false, Message: connErr.Error()}
+	}
 	var columns []connection.ColumnDefinition
 	if rawColumns != nil {
 		columns, _ = rawColumns.([]connection.ColumnDefinition)
 	}
 	if err != nil && shouldRefreshCachedConnection(err) {
-		if a.invalidateMetadataDatabase(runConfig, err) {
+		if a.invalidateMetadataDatabase(effectiveConfig, err) {
 			a.metadataCacheDelete(columnsMetaKey)
-			retryInst, retryErr := a.getMetadataDatabaseForcePing(runConfig)
+			retryInst, retryErr := a.getMetadataDatabaseForcePing(effectiveConfig)
 			if retryErr != nil {
 				logger.Error(retryErr, "DBGetColumns 重建连接失败：%s 表=%s.%s", formatConnSummary(runConfig), dbName, tableName)
 				return connection.QueryResult{Success: false, Message: retryErr.Error()}
 			}
-			columns, err = getColumnsWithMetadataFallback(retryInst, config, schemaName, pureTableName, text)
+			columns, err = getColumnsWithMetadataFallback(retryInst, effectiveConfig, schemaName, pureTableName, text)
 		}
 	}
 	if err != nil {
@@ -318,22 +331,27 @@ func quoteOracleMetadataTableRef(schemaName string, tableName string) string {
 	return tableRef
 }
 
+// DBGetAllColumns 返回指定库的列定义，并在驱动支持时按请求的模式范围筛选。
 func (a *App) DBGetAllColumns(config connection.ConnectionConfig, dbName string) connection.QueryResult {
 	scope := config.MetadataScope
 	runConfig := normalizeMetadataRunConfig(config, dbName)
 
-	// 全库列查询一次扫全部表，是元数据里最重的单次查询，走元数据通道。
-	dbInst, err := a.getMetadataDatabase(runConfig)
+	effectiveConfig, err := a.prepareMetadataCacheConfig(runConfig)
 	if err != nil {
 		return connection.QueryResult{Success: false, Message: err.Error()}
 	}
 
-	// 全库列缓存。PartialMetadataError（部分表读失败但其余表可用）必须把已取到的列
-	// 与错误一起透传：调用方要用它渲染降级结果。fetch 返回 error 时 metadataCacheFetch
-	// 只透传值、不写缓存，所以不完整结果不会被固定 45s，下次请求还有机会补齐。
-	allColumnsMetaKey := a.buildScopedMetadataCacheKey(runConfig, dbName, metadataCacheKindAllColumns, scope)
+	// 全库列缓存：先解析并校验有效连接配置，再查缓存；未命中时才取元数据通道连接。
+	// PartialMetadataError（部分表读失败但其余表可用）必须把已取到的列与错误一起透传：
+	// 调用方要用它渲染降级结果。fetch 返回 error 时 metadataCacheFetch 只透传值、不写缓存，
+	// 所以不完整结果不会被固定 45s，下次请求还有机会补齐。
+	allColumnsMetaKey := a.buildScopedMetadataCacheKey(effectiveConfig, dbName, metadataCacheKindAllColumns, scope)
 	rawCols, err := a.metadataCacheFetch(allColumnsMetaKey, func() (interface{}, error) {
-		fetched, fetchErr := db.DiscoverColumns(db.MetadataContext(dbInst), dbInst, runConfig, dbName, scope)
+		dbInst, connErr := a.getMetadataDatabase(effectiveConfig)
+		if connErr != nil {
+			return nil, connErr
+		}
+		fetched, fetchErr := db.DiscoverColumns(db.MetadataContext(dbInst), dbInst, effectiveConfig, dbName, scope)
 		if fetchErr != nil {
 			return append([]connection.ColumnDefinitionWithTable(nil), fetched...), fetchErr
 		}

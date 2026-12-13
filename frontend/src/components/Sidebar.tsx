@@ -345,9 +345,9 @@ const Sidebar: React.FC<SidebarProps> = React.memo(({
 
   const {
     supportsConnectionVisibility, openConnectionVisibilitySettings, openSchemaVisibilitySettings,
-    handleSaveConnectionVisibility, migrateVisibilityForRenamedDatabase,
-    removeVisibilityForDeletedDatabase, migrateVisibilityForRenamedSchema,
-    removeVisibilityForDeletedSchema, migratePinnedDatabaseKey,
+    handleSaveConnectionVisibility, includeVisibilityForCreatedDatabase, includeVisibilityForCreatedSchema,
+    migrateVisibilityForRenamedDatabase, removeVisibilityForDeletedDatabase,
+    migrateVisibilityForRenamedSchema, removeVisibilityForDeletedSchema, migratePinnedDatabaseKey,
   } = useSidebarVisibility({
     connections, setConnectionVisibilityTarget, connectionVisibilityTarget,
     setIsSavingConnectionVisibility, connectionReloadSignaturesRef, updateConnection, setLoadedKeys,
@@ -391,7 +391,7 @@ const Sidebar: React.FC<SidebarProps> = React.memo(({
     setRenameSavedQueryTarget, setIsRenameSavedQueryModalOpen, setMessagePublishTarget,
     buildRuntimeConfig, getConnectionNodeRef, getDatabaseNodeRef, extractObjectName, loadDatabases,
     loadTables, openDesign, onDoubleClick, runExportWithProgress, setAIPanelVisible, addAIContext,
-    migrateVisibilityForRenamedDatabase, removeVisibilityForDeletedDatabase,
+    includeVisibilityForCreatedDatabase, includeVisibilityForCreatedSchema, migrateVisibilityForRenamedDatabase, removeVisibilityForDeletedDatabase,
     migrateVisibilityForRenamedSchema, removeVisibilityForDeletedSchema, migratePinnedDatabaseKey,
     onCreateConnectionInGroup, onEditConnection, connectionTags, pinnedSidebarTables,
     pinnedSidebarDatabases, loadingNodesRef, refreshConnectionResources, invalidateConnectionLoads,

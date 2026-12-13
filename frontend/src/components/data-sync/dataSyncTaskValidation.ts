@@ -67,6 +67,7 @@ export const canUseDataSyncRowErrorIsolation = (
     task.delivery.autoAddColumns ||
     task.delivery.createIndexes ||
     task.delivery.propagateDeletes ||
+    task.delivery.dropTargetBeforeSync ||
     !ATOMIC_ROW_ISOLATION_TARGETS.has(normalizeAtomicTargetType(task.target.type))
   ) {
     return false;

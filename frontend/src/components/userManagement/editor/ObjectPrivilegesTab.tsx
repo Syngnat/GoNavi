@@ -24,6 +24,7 @@ import {
 } from './objectPrivilegeTree';
 import ManualObjectTarget from './ManualObjectTarget';
 import PrivilegeMatrix from './PrivilegeMatrix';
+import './ObjectPrivilegesTab.css';
 
 interface ObjectPrivilegesTabProps {
   profile: UMServerProfile;

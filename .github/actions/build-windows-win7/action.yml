@@ -1,0 +1,201 @@
+name: Build Windows 7 portable package
+description: Build the Windows 7 SP1 lightweight portable ZIP with a pinned go-win7 toolchain
+
+# The Win7 package needs a Go toolchain with the Windows 7 runtime patches
+# backported (upstream Go >= 1.21 no longer starts on Win7).  Pin both the
+# archive URL and its SHA-256 so a moved or tampered release cannot silently
+# change what CI executes.
+inputs:
+  version:
+    required: true
+    description: Version embedded in the executable and package name
+  artifact-name:
+    required: true
+    description: Artifact name consumed by the release job
+  revision-map-artifact:
+    required: true
+    description: Canonical driver revision map artifact name for windows-amd64
+  build-name:
+    required: false
+    default: gonavi-build-windows-amd64-win7
+    description: Executable name under build/bin
+  toolchain-url:
+    required: false
+    default: https://github.com/thongtech/go-legacy-win7/releases/download/v1.27.5-1/go-legacy-win7-1.27.5-1.windows_amd64.zip
+    description: Pinned Win7-patched Go toolchain archive
+  toolchain-sha256:
+    required: false
+    default: 41fe4b3a2cb85512b78b074b66f40cac5712bc1fa3b37c0cb4c9d371b9416db2
+    description: SHA-256 of the toolchain archive
+
+runs:
+  using: composite
+  steps:
+    - name: Setup Go
+      uses: actions/setup-go@v6
+      with:
+        go-version-file: 'go.mod'
+
+    - name: Setup Node
+      uses: actions/setup-node@v5
+      with:
+        node-version: '20'
+
+    - name: Download canonical driver revision map
+      uses: actions/download-artifact@v7
+      with:
+        name: ${{ inputs.revision-map-artifact }}
+        path: canonical-driver-revision-map
+
+    - name: Install canonical driver revision map
+      shell: bash
+      run: |
+        set -euo pipefail
+        test -s canonical-driver-revision-map/driver_agent_revisions_gen.go
+        install -m 0644 canonical-driver-revision-map/driver_agent_revisions_gen.go internal/db/driver_agent_revisions_gen.go
+
+    - name: Download frontend dist
+      id: download_frontend_dist
+      continue-on-error: true
+      uses: actions/download-artifact@v7
+      with:
+        name: frontend-dist
+        path: frontend-artifact
+
+    - name: Reset failed frontend dist download
+      if: steps.download_frontend_dist.outcome != 'success'
+      shell: bash
+      run: rm -rf frontend-artifact
+
+    - name: Retry frontend dist download
+      if: steps.download_frontend_dist.outcome != 'success'
+      uses: actions/download-artifact@v7
+      with:
+        name: frontend-dist
+        path: frontend-artifact
+
+    - name: Extract frontend dist
+      shell: bash
+      run: |
+        set -euo pipefail
+        mkdir -p frontend/dist
+        test -s frontend-artifact/frontend-dist.tar
+        tar -xf frontend-artifact/frontend-dist.tar -C frontend/dist
+        test -s frontend/dist/index.html
+        mv frontend/dist/dist.tar.br frontend/dist.tar.br
+        test -s frontend/dist.tar.br
+
+    - name: Cache Win7 Go toolchain
+      uses: actions/cache@v5
+      with:
+        path: ${{ runner.temp }}/go-win7
+        key: win7-go-${{ inputs.toolchain-sha256 }}
+
+    - name: Download patched Win7 Go toolchain
+      shell: pwsh
+      env:
+        WIN7_TOOLCHAIN_URL: ${{ inputs.toolchain-url }}
+        WIN7_TOOLCHAIN_SHA256: ${{ inputs.toolchain-sha256 }}
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $toolchainDir = Join-Path $env:RUNNER_TEMP 'go-win7'
+        $goExe = $null
+        if (Test-Path -LiteralPath $toolchainDir) {
+          $goExe = Get-ChildItem -LiteralPath $toolchainDir -Filter 'go.exe' -Recurse -File |
+            Where-Object { $_.DirectoryName -like '*\bin' } |
+            Select-Object -First 1
+        }
+        if (-not $goExe) {
+          $archive = Join-Path $env:RUNNER_TEMP 'go-win7.zip'
+          $downloaded = $false
+          for ($attempt = 1; $attempt -le 3; $attempt++) {
+            try {
+              Invoke-WebRequest -Uri $env:WIN7_TOOLCHAIN_URL -OutFile $archive -UseBasicParsing
+              $downloaded = $true
+              break
+            } catch {
+              if ($attempt -eq 3) { throw }
+              Write-Warning "Win7 Go toolchain download failed (attempt $attempt/3): $($_.Exception.Message)"
+              Start-Sleep -Seconds (2 * $attempt)
+            }
+          }
+          if (-not $downloaded) { throw 'Win7 Go toolchain download failed' }
+          $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash.ToLowerInvariant()
+          if ($actual -ne $env:WIN7_TOOLCHAIN_SHA256.ToLowerInvariant()) {
+            throw "Win7 Go toolchain SHA-256 mismatch: $actual"
+          }
+          if (Test-Path -LiteralPath $toolchainDir) {
+            Remove-Item -LiteralPath $toolchainDir -Recurse -Force
+          }
+          New-Item -ItemType Directory -Path $toolchainDir -Force | Out-Null
+          Expand-Archive -LiteralPath $archive -DestinationPath $toolchainDir -Force
+          $goExe = Get-ChildItem -LiteralPath $toolchainDir -Filter 'go.exe' -Recurse -File |
+            Where-Object { $_.DirectoryName -like '*\bin' } |
+            Select-Object -First 1
+        }
+        if (-not $goExe) {
+          throw "Win7 Go toolchain does not contain bin/go.exe under $toolchainDir"
+        }
+        "GONAVI_WIN7_GO_BIN=$($goExe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+        & $goExe.FullName version
+
+    - name: Resolve Go bin path
+      id: go_bin
+      shell: bash
+      run: echo "path=$(go env GOPATH)/bin" >> "$GITHUB_OUTPUT"
+
+    - name: Cache Wails CLI directory
+      uses: actions/cache@v5
+      with:
+        path: ${{ steps.go_bin.outputs.path }}
+        key: ${{ runner.os }}-${{ runner.arch }}-wails-v3.1.0-${{ hashFiles('scripts/install-wails3-cli.sh') }}
+
+    - name: Install Wails3 CLI
+      shell: bash
+      run: |
+        set -euo pipefail
+        go_bin="${{ steps.go_bin.outputs.path }}"
+        if command -v cygpath >/dev/null 2>&1; then
+          posix_bin="$(cygpath -u "$go_bin")"
+        else
+          posix_bin="$go_bin"
+        fi
+        mkdir -p "$posix_bin"
+        export PATH="$posix_bin:$PATH"
+        if ! command -v wails3 >/dev/null 2>&1; then
+          bash scripts/install-wails3-cli.sh
+        fi
+        echo "$go_bin" >> "$GITHUB_PATH"
+        wails3 version || true
+
+    - name: Build Windows 7 executable
+      shell: bash
+      env:
+        GONAVI_WAILS3: '1'
+      run: |
+        set -euo pipefail
+        bash scripts/ci-build-wails3-win7.sh "${{ inputs.version }}" "${{ inputs.build-name }}"
+        test -s "build/bin/${{ inputs.build-name }}.exe"
+
+    - name: Package Windows 7 portable ZIP
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        pwsh -File tools/package-windows-win7.ps1 `
+          -SourceExe "build/bin/${{ inputs.build-name }}.exe" `
+          -Version "${{ inputs.version }}" `
+          -OutputDir "win7-dist"
+        $zip = Get-ChildItem -LiteralPath 'win7-dist' -Filter 'GoNavi-*-Windows-Amd64-Win7-Portable.zip' -File |
+          Select-Object -First 1
+        if ($null -eq $zip) {
+          throw 'Win7 portable ZIP was not produced'
+        }
+        Write-Host "Created $($zip.FullName) ($($zip.Length) bytes)"
+
+    - name: Upload Windows 7 portable package
+      uses: actions/upload-artifact@v6
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: win7-dist/GoNavi-*-Windows-Amd64-Win7-Portable.zip
+        if-no-files-found: error
+        retention-days: 7

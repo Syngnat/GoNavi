@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import {
+  buildKafkaTimeWhere,
   buildMessageConsumeCommand,
   createDefaultMessageConsumeDraft,
   resolveMessageConsumeProfile,
@@ -190,7 +191,7 @@ describe('createDefaultMessageConsumeDraft', () => {
       'devices/device-001/telemetry',
     )).toEqual({
       destination: 'devices/device-001/telemetry',
-      limit: 100,
+      limit: 500,
       qos: 0,
     });
 
@@ -199,7 +200,7 @@ describe('createDefaultMessageConsumeDraft', () => {
       connectionParams: 'topics=devices%2F%2B%2Ftelemetry,%24SYS%2F%23&qos=2',
     })).toEqual({
       destination: 'devices/+/telemetry',
-      limit: 100,
+      limit: 500,
       qos: 2,
     });
   });
@@ -211,7 +212,7 @@ describe('createDefaultMessageConsumeDraft', () => {
       connectionParams: 'groupId=analytics',
     })).toEqual({
       destination: 'orders.events',
-      limit: 100,
+      limit: 500,
     });
   });
 
@@ -222,7 +223,7 @@ describe('createDefaultMessageConsumeDraft', () => {
       connectionParams: 'groupId=preview',
     })).toEqual({
       destination: 'orders.events',
-      limit: 100,
+      limit: 500,
     });
   });
 
@@ -233,7 +234,7 @@ describe('createDefaultMessageConsumeDraft', () => {
       connectionParams: 'defaultQueue=orders.queue',
     })).toEqual({
       destination: 'orders.queue',
-      limit: 100,
+      limit: 500,
     });
   });
 });
@@ -260,7 +261,7 @@ describe('buildMessageConsumeCommand', () => {
       { destination: 'orders.events', consumerGroup: 'analytics', limit: 50 },
       t,
     )).toEqual({
-      commandText: 'SELECT timestamp, partition, offset, key, value_size FROM "orders.events" LATEST LIMIT 50;',
+      commandText: 'SELECT timestamp, partition, offset, key, value_size, value_preview FROM "orders.events" LATEST LIMIT 50;',
       destinationLabel: 'orders.events',
       mode: 'pull-preview',
     });
@@ -268,16 +269,16 @@ describe('buildMessageConsumeCommand', () => {
       { type: 'kafka', connectionParams: 'startOffset=earliest' },
       { destination: 'orders.events', limit: 50 },
       t,
-    ).commandText).toBe('SELECT timestamp, partition, offset, key, value_size FROM "orders.events" EARLIEST LIMIT 50;');
+    ).commandText).toBe('SELECT timestamp, partition, offset, key, value_size, value_preview FROM "orders.events" EARLIEST LIMIT 50;');
   });
 
   it('builds RocketMQ as a bounded consume preview', () => {
     expect(buildMessageConsumeCommand(
       { type: 'rocketmq' },
-      { destination: 'orders.events', limit: 100 },
+      { destination: 'orders.events', limit: 500 },
       t,
     )).toEqual({
-      commandText: 'CONSUME FROM "orders.events" LIMIT 100;',
+      commandText: 'CONSUME FROM "orders.events" LIMIT 500;',
       destinationLabel: 'orders.events',
       mode: 'pull-preview',
     });
@@ -337,7 +338,8 @@ describe('buildMessageConsumeCommand', () => {
       t,
     ).commandText).not.toContain('analytics');
 
-    for (const limit of [0, 1001, 1.5, Number.NaN]) {
+    // 上限已从 1000 放到 100000：仍应拒绝 0、超上限与非整数。
+    for (const limit of [0, 100001, 1.5, Number.NaN]) {
       expect(() => buildMessageConsumeCommand(
         { type: 'mqtt' },
         { destination: 'devices/telemetry', limit, qos: 0 },
@@ -370,5 +372,34 @@ describe('buildMessageConsumeCommand', () => {
       { destination: 'orders', limit: 10 },
       t,
     )).toThrow('message_consume.error.unsupported_type');
+  });
+});
+
+describe('buildKafkaTimeWhere', () => {
+  it('writes epoch milliseconds so the window is timezone independent', () => {
+    expect(buildKafkaTimeWhere({
+      destination: 'orders.events',
+      limit: 100,
+      timeFrom: 1_765_300_000_000,
+      timeTo: 1_765_303_600_000,
+    })).toBe(' WHERE timestamp >= 1765300000000 AND timestamp <= 1765303600000');
+  });
+
+  it('keeps a single bound and ignores empty windows', () => {
+    expect(buildKafkaTimeWhere({ destination: 't', limit: 10, timeFrom: 1_765_300_000_000 }))
+      .toBe(' WHERE timestamp >= 1765300000000');
+    expect(buildKafkaTimeWhere({ destination: 't', limit: 10, timeTo: 1_765_303_600_000 }))
+      .toBe(' WHERE timestamp <= 1765303600000');
+    expect(buildKafkaTimeWhere({ destination: 't', limit: 10 })).toBe('');
+    expect(buildKafkaTimeWhere(undefined)).toBe('');
+  });
+
+  it('builds the Kafka command with the epoch window', () => {
+    const command = buildMessageConsumeCommand({ type: 'kafka' } as any, {
+      destination: 'orders.events',
+      limit: 20,
+      timeFrom: 1_765_300_000_000,
+    });
+    expect(command.commandText).toContain('timestamp >= 1765300000000');
   });
 });

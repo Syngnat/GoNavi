@@ -390,4 +390,66 @@ describe('DataImportWorkbench auto-create table flow', () => {
       'data-import-create-table-modal-mock': 'true',
     }).props.fileName).toBe('orders.xlsx');
   });
+
+  it('switches to the dedicated full-width execution page when table import starts and returns on back', async () => {
+    mocks.importData.mockResolvedValue({
+      success: true,
+      data: { filePath: '/tmp/users.csv' },
+    });
+    const renderer = await renderWorkbench();
+    await act(async () => {
+      renderer.root.findByProps({
+        'data-import-select-file-action': 'true',
+      }).props.onClick();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(renderer.root.findAllByProps({
+      'data-data-import-execution-page': 'true',
+    })).toHaveLength(0);
+
+    const preview = renderer.root.findByProps({ 'data-import-preview-mock': 'true' });
+    await act(async () => {
+      preview.props.onImportingChange(true);
+      await Promise.resolve();
+    });
+
+    const executionPage = renderer.root.findByProps({
+      'data-data-import-execution-page': 'true',
+    });
+    expect(executionPage.props.style.gridColumn).toBe('1 / -1');
+    expect(renderer.root.findByProps({
+      'data-data-import-target-config': 'true',
+    }).props.style.display).toBe('none');
+    expect(renderer.root.findByProps({
+      'data-import-execution-back': 'true',
+    }).props.disabled).toBe(true);
+
+    await act(async () => {
+      preview.props.onImportingChange(false);
+      await Promise.resolve();
+    });
+
+    // Stays on the dedicated execution page after completion until the user goes back.
+    expect(renderer.root.findAllByProps({
+      'data-data-import-execution-page': 'true',
+    })).toHaveLength(1);
+    const backButton = renderer.root.findByProps({
+      'data-import-execution-back': 'true',
+    });
+    expect(backButton.props.disabled).toBe(false);
+
+    await act(async () => {
+      backButton.props.onClick();
+      await Promise.resolve();
+    });
+
+    expect(renderer.root.findAllByProps({
+      'data-data-import-execution-page': 'true',
+    })).toHaveLength(0);
+    expect(renderer.root.findByProps({
+      'data-data-import-target-config': 'true',
+    }).props.style.display).toBeUndefined();
+  });
 });

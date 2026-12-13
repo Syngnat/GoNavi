@@ -50,6 +50,7 @@ class FakeGitHubReleasesServer:
             "name": f"GoNavi Driver Agents {tag}",
             "body": f"Notes for {tag}",
             "draft": draft,
+            "prerelease": False,
             "upload_url": f"https://uploads.github.com/repos/Syngnat/GoNavi-DriverAgents/releases/{release_id}/assets{{?name,label}}",
         }
         self.releases[release_id] = release
@@ -99,6 +100,9 @@ class FakeGitHubReleasesServer:
             release = self.add_release(tag=body["tag_name"], draft=bool(body.get("draft", False)))
             release["name"] = body.get("name", "")
             release["body"] = body.get("body", "")
+            release["prerelease"] = bool(body.get("prerelease", False))
+            if "target_commitish" in body:
+                release["target_commitish"] = body["target_commitish"]
             return self._json_response(201, release)
 
         if method == "GET" and path.endswith("/assets"):
@@ -126,6 +130,8 @@ class FakeGitHubReleasesServer:
             release["draft"] = bool(body.get("draft", release["draft"]))
             release["name"] = body.get("name", release["name"])
             release["body"] = body.get("body", release["body"])
+            if "prerelease" in body:
+                release["prerelease"] = bool(body["prerelease"])
             release["make_latest"] = body.get("make_latest")
             return self._json_response(200, release)
 
@@ -458,10 +464,113 @@ class UploadGitHubReleaseAssetsTests(unittest.TestCase):
         self.assertEqual(received["body"], b"streamed-binary-data")
         self.assertEqual(received["content_type"], "application/octet-stream")
 
+    def test_creates_and_publishes_prerelease_without_marking_latest(self) -> None:
+        server = FakeGitHubReleasesServer()
+        client, _ = self._make_client(server, min_interval_seconds=0.0)
+        with tempfile.TemporaryDirectory() as tmp:
+            assets_dir = Path(tmp)
+            (assets_dir / "driver-a.zip").write_bytes(b"payload-a")
+
+            outcome = MODULE.sync_release_assets(
+                client,
+                tag="dev-latest",
+                title="GoNavi Driver Agents (dev-237cd53)",
+                notes="dev notes",
+                assets_dir=assets_dir,
+                prerelease=True,
+                latest=True,
+            )
+
+        self.assertEqual(outcome, "published")
+        release = next(iter(server.releases.values()))
+        self.assertFalse(release["draft"])
+        self.assertTrue(release["prerelease"])
+        self.assertEqual(release["make_latest"], "false")
+
+    def test_target_commitish_is_forwarded_to_create_release_payload(self) -> None:
+        # assets-only 仓库的 dev-latest tag 必须指向新 commit，否则 release
+        # created_at 是旧的，/releases 页面按创建时间排序就排不到最上面。
+        server = FakeGitHubReleasesServer()
+        client, _ = self._make_client(server, min_interval_seconds=0.0)
+        with tempfile.TemporaryDirectory() as tmp:
+            assets_dir = Path(tmp)
+            (assets_dir / "driver-a.zip").write_bytes(b"payload-a")
+
+            outcome = MODULE.sync_release_assets(
+                client,
+                tag="dev-latest",
+                title="GoNavi Driver Agents (dev-237cd53)",
+                notes="dev notes",
+                assets_dir=assets_dir,
+                prerelease=True,
+                latest=True,
+                target_commitish="dev",
+            )
+
+        self.assertEqual(outcome, "published")
+        release = next(iter(server.releases.values()))
+        self.assertEqual(release.get("target_commitish"), "dev")
+
+        # 不传时不应出现该字段（保持旧行为）
+        server2 = FakeGitHubReleasesServer()
+        client2, _ = self._make_client(server2, min_interval_seconds=0.0)
+        with tempfile.TemporaryDirectory() as tmp:
+            assets_dir = Path(tmp)
+            (assets_dir / "driver-a.zip").write_bytes(b"payload-a")
+            MODULE.sync_release_assets(
+                client2,
+                tag="dev-latest",
+                title="t",
+                notes="n",
+                assets_dir=assets_dir,
+                prerelease=True,
+                latest=False,
+            )
+        release2 = next(iter(server2.releases.values()))
+        self.assertNotIn("target_commitish", release2)
+
+    def test_dev_publish_pins_driver_tag_to_marker_branch(self) -> None:
+        workflow = (ROOT / ".github" / "workflows" / "dev-publish.yml").read_text(encoding="utf-8")
+        marker_script = (ROOT / "tools" / "advance-driver-agents-marker.sh").read_text(encoding="utf-8")
+        # 先推 marker 分支，再让 dev-latest tag 指向它
+        self.assertIn("- name: Advance DriverAgents dev marker branch", workflow)
+        self.assertIn("bash tools/advance-driver-agents-marker.sh", workflow)
+        self.assertIn("http.extraheader=", marker_script)
+        self.assertNotIn("x-access-token:${DRIVER_TOKEN}@", marker_script)
+        self.assertIn("push --force origin dev", marker_script)
+        self.assertIn("--target-commitish dev", workflow)
+        marker_idx = workflow.index("- name: Advance DriverAgents dev marker branch")
+        create_idx = workflow.index("- name: Create Dev Driver Agents Pre-release")
+        self.assertLess(marker_idx, create_idx)
+
     def test_release_workflow_uses_throttled_uploader(self) -> None:
         workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
         self.assertIn("upload-github-release-assets.py", workflow)
         self.assertNotIn('gh release create "$RELEASE_TAG" "${DRIVER_RELEASE_ASSETS[@]}"', workflow)
+
+    def test_dev_build_workflow_uses_throttled_uploader_and_safe_reset_order(self) -> None:
+        # dev 渠道的发布阶段已拆到 dev-publish.yml。
+        workflow = "\n".join(
+            (ROOT / path).read_text(encoding="utf-8")
+            for path in (".github/workflows/dev-build.yml", ".github/workflows/dev-publish.yml")
+        )
+        self.assertIn("python3 tools/upload-github-release-assets.test.py", workflow)
+        self.assertIn("python3 tools/upload-github-release-assets.py", workflow)
+        self.assertIn("--prerelease", workflow)
+        self.assertIn("--no-latest", workflow)
+        self.assertNotIn('gh release create dev-latest "${DRIVER_RELEASE_ASSETS[@]}"', workflow)
+        driver_create_idx = workflow.index("- name: Create Dev Driver Agents Pre-release")
+        app_reset_idx = workflow.index("- name: Reset Previous Dev Release")
+        self.assertLess(
+            driver_create_idx,
+            app_reset_idx,
+            "Driver pre-release upload must succeed before resetting the main app dev-latest release",
+        )
+        driver_reset_section = workflow.split("- name: Reset Previous Driver Dev Release", 1)[1].split(
+            "- name: Create Dev Driver Agents Pre-release", 1
+        )[0]
+        self.assertIn("release.draft", driver_reset_section)
+        self.assertIn("context.sha", driver_reset_section)
 
     def test_publish_workflow_validates_manual_release_on_main_and_waits_for_completion(self) -> None:
         workflow = (ROOT / ".github" / "workflows" / "publish-release.yml").read_text(encoding="utf-8")

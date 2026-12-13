@@ -39,6 +39,8 @@ export interface DataSyncOptionsCardProps {
   setAutoAddColumns: DataSyncModalStateApi['setAutoAddColumns'];
   createIndexes: DataSyncModalStateApi['createIndexes'];
   setCreateIndexes: DataSyncModalStateApi['setCreateIndexes'];
+  indexNamePrefix: DataSyncModalStateApi['indexNamePrefix'];
+  setIndexNamePrefix: DataSyncModalStateApi['setIndexNamePrefix'];
   capabilityStatusPresentation: DataSyncModalSyncActionsApi['capabilityStatusPresentation'];
 }
 
@@ -50,6 +52,7 @@ export const DataSyncOptionsCard = ({
   setTargetTableStrategy, migrationCapabilityStatus, capabilityPresentation, migrationCapability,
   isRedisMongoKeyspaceMigration, sourceType, mongoCollectionName, setMongoCollectionName,
   defaultMongoCollectionName, autoAddColumns, setAutoAddColumns, createIndexes, setCreateIndexes,
+  indexNamePrefix, setIndexNamePrefix,
   capabilityStatusPresentation,
 }: DataSyncOptionsCardProps) => (
   <Card
@@ -290,6 +293,24 @@ export const DataSyncOptionsCard = ({
           >
             {tr("data_sync.option.create_indexes")}
           </Checkbox>
+        </Form.Item>
+      )}
+      {!isCompareEntry && createIndexes && (
+        <Form.Item
+          label={tr("data_sync.option.index_name_prefix")}
+          help={tr("data_sync.option.index_name_prefix.help")}
+        >
+          <Input
+            value={indexNamePrefix}
+            onChange={(e) => setIndexNamePrefix(e.target.value)}
+            placeholder={tr("data_sync.option.index_name_prefix.placeholder")}
+            allowClear
+            disabled={
+              !tableCreationAllowed ||
+              targetTableStrategy === "existing_only" ||
+              isSourceQueryMode
+            }
+          />
         </Form.Item>
       )}
       {!isSourceQueryMode && capabilityStatusPresentation && (

@@ -217,6 +217,20 @@ func ValidateDefinition(input JobDefinition) error {
 	default:
 		return fmt.Errorf("unsupported error policy %q", definition.Options.ErrorPolicy)
 	}
+	if definition.Options.DropTargetBeforeSync {
+		if definition.Kind != JobKindMigration && definition.Kind != JobKindReconcile {
+			return fmt.Errorf("dropTargetBeforeSync is not supported for %s jobs", definition.Kind)
+		}
+		if definition.IncrementalMode != IncrementalSnapshot {
+			return errors.New("dropTargetBeforeSync only supports snapshot sync")
+		}
+		if definition.Kind == JobKindMigration && !contentAllowsSchemaChanges(definition.Options.Content) {
+			return errors.New("dropTargetBeforeSync requires schema or schema+data content for migration jobs")
+		}
+		if definition.Options.ErrorPolicy != ErrorPolicyStop {
+			return errors.New("dropTargetBeforeSync requires stop error policy")
+		}
+	}
 	return validateDefinitionPolicies(definition)
 }
 

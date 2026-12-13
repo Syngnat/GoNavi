@@ -10,12 +10,22 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  # 新推送排队等待正在进行的构建，而不是把它取消：一次全平台构建约 30-40 分钟，
-  # 快完成时被取消会白跑；同一 group 仍只保留一个排队项，后推的提交替换更早的等待项。
-  cancel-in-progress: false
+  # 新推送立即取消尚未完成的旧 dev 构建，避免连续提交排队等待数十分钟。
+  # 取消只影响「构建」：发布阶段已拆到 dev-publish.yml，由它自己按
+  # gonavi-download-publication 串行化，不会被新提交掐断——否则「先删旧
+  # dev-latest 再建新的」之间一旦被取消，dev-latest 会整个消失。
+  cancel-in-progress: true
 
 permissions:
   contents: write
+
+# proxy.golang.org 会间歇性在下载中途返回 HTTP/2 INTERNAL_ERROR
+# （stream error: stream ID N; INTERNAL_ERROR），表现为 go mod download 随机失败
+# 并让整条构建挂掉。关掉 HTTP/2 客户端走 HTTP/1.1 可以稳定重试。
+# 放到 workflow 级：frontend/cli/build/win7 等每个 job 都会下依赖，
+# 只给 driver_revision_maps 加会让其它 job 继续踩同一个坑。
+env:
+  GODEBUG: http2client=0
 
 jobs:
   release_contracts:
@@ -65,6 +75,7 @@ jobs:
           actionlint -shellcheck= -pyflakes= \
             .github/workflows/release.yml \
             .github/workflows/dev-build.yml \
+            .github/workflows/dev-publish.yml \
             .github/workflows/publish-release.yml
           bash tools/detect-changed-driver-agents.test.sh
           bash tools/generate-driver-agent-revisions.test.sh
@@ -75,6 +86,7 @@ jobs:
           python3 tools/prepare-vps-release-payload.test.py
           python3 tools/edge-release-transaction.test.py
           python3 tools/edge-release-retention.test.py
+          python3 tools/edge-pull-from-origin.test.py
           python3 tools/download-mirror-config.test.py
           python3 tools/package-driver-release-assets.test.py
           python3 tools/complete-driver-release-assets.test.py
@@ -87,6 +99,9 @@ jobs:
           python3 tools/windows-release-artifacts.test.py
           python3 tools/macos-file-associations.test.py
           python3 tools/generate-release-notes.test.py
+          python3 tools/render-release-downloads.test.py
+          python3 tools/windows-win7-release.test.py
+          python3 tools/upload-github-release-assets.test.py
           python3 tools/prune-ghcr-dev-snapshots.test.py
 
   frontend:
@@ -173,6 +188,7 @@ jobs:
 
   driver_agents:
     name: Detect changed driver agents
+    needs: driver_revision_maps
     runs-on: ubuntu-latest
     outputs:
       drivers: ${{ steps.detect.outputs.drivers }}
@@ -199,6 +215,12 @@ jobs:
         with:
           go-version-file: 'go.mod'
           cache: true
+
+      - name: Download canonical driver revision maps
+        uses: actions/download-artifact@v7
+        with:
+          pattern: dev-canonical-driver-revision-map-*
+          path: ${{ runner.temp }}/canonical-revision-maps
 
       - name: Resolve published driver release source
         id: published_source
@@ -341,16 +363,25 @@ jobs:
 
             if [[ "$non_driver_fast_path" != "true" ]]; then
               REVISION_DRIVERS=""
+              MANIFEST_FILE="$RUNNER_TEMP/published-driver-manifest.json"
               for BATCH in "darwin/amd64 darwin/arm64 linux/amd64" "linux/arm64 windows/amd64 windows/arm64"; do
                 declare -A BATCH_PIDS=()
                 declare -A BATCH_OUTS=()
                 for PLATFORM in $BATCH; do
                   PLATFORM_KEY="$(platform_output_key "$PLATFORM")"
+                  PLATFORM_ARTIFACT_KEY="${PLATFORM//\//-}"
+                  HEAD_REV_FILE="$RUNNER_TEMP/canonical-revision-maps/dev-canonical-driver-revision-map-${PLATFORM_ARTIFACT_KEY}/driver_agent_revisions_gen.go"
                   OUT_FILE="$RUNNER_TEMP/rev-diff-${PLATFORM_KEY}.out"
                   rm -f "$OUT_FILE"
                   DIFF_ARGS=(bash ./tools/diff-driver-agent-revisions.sh --base "$BASE_REF" --head "$GITHUB_SHA" --platform "$PLATFORM")
                   if [[ -n "$DRIVERS" ]]; then
                     DIFF_ARGS+=(--drivers "$DRIVERS")
+                  fi
+                  if [[ -s "$MANIFEST_FILE" ]]; then
+                    DIFF_ARGS+=(--base-manifest "$MANIFEST_FILE")
+                  fi
+                  if [[ -s "$HEAD_REV_FILE" ]]; then
+                    DIFF_ARGS+=(--head-revisions "$HEAD_REV_FILE")
                   fi
                   "${DIFF_ARGS[@]}" >"$OUT_FILE" &
                   BATCH_PIDS["$PLATFORM"]=$!
@@ -416,6 +447,26 @@ jobs:
             echo "🧭 Driver build/release plumbing changed; preserve global driver rebuild set on every platform"
           fi
           echo "release_source=dev-latest" >> "$GITHUB_OUTPUT"
+          # 发布阶段已拆到 dev-publish.yml：workflow_run 触发的那次运行读不到本 job
+          # 的 outputs，所以把发布决策落成 json 随 artifact 传下去。
+          if [ -n "$DRIVERS" ]; then
+            HAS_CHANGES_JSON=true
+          else
+            HAS_CHANGES_JSON=false
+          fi
+          printf '{\n  "has_changes": %s,\n  "release_source": "dev-latest",\n  "force_global_driver_builds": %s\n}\n' \
+            "$HAS_CHANGES_JSON" "$FORCE_GLOBAL_DRIVER_BUILDS" \
+            > "$RUNNER_TEMP/dev-publish-context.json"
+          echo "🧾 dev publish context:"
+          cat "$RUNNER_TEMP/dev-publish-context.json"
+
+      - name: Upload dev publish context
+        uses: actions/upload-artifact@v6
+        with:
+          name: dev-publish-context
+          path: ${{ runner.temp }}/dev-publish-context.json
+          if-no-files-found: error
+          retention-days: 1
 
   driver_revision_maps:
     name: Generate canonical driver revision map ${{ matrix.goos }}/${{ matrix.goarch }}
@@ -550,7 +601,7 @@ jobs:
           test -s "$asset"
           expected_entries="$(printf '%s\n' "${{ matrix.binary }}" LICENSE NOTICE | sort)"
           if [[ "${{ matrix.extension }}" == "zip" ]]; then
-            actual_entries="$(unzip -Z1 "$asset" | sort)"
+            actual_entries="$(python3 -c "import zipfile,sys; print(chr(10).join(sorted(zipfile.ZipFile(sys.argv[1]).namelist())))" "$asset")"
           else
             actual_entries="$(tar -tzf "$asset" | sed 's#^\./##' | sort)"
           fi
@@ -825,6 +876,22 @@ jobs:
             mingw-w64-ucrt-x86_64-gcc
             mingw-w64-ucrt-x86_64-binutils
 
+      # hosted runner 冷启动时 setup-msys2 偶发失败（首次启动要生成 pacman 密钥环，
+      # update: true 拉包超时或 pacman 锁冲突都会让它 exit 1）。它上面挂了
+      # continue-on-error，失败会一路传到「找不到 UCRT64 编译器」才报错，
+      # 报错点离真因很远。这里补一次显式重试，并留下明确的诊断。
+      - name: Retry MSYS2 Toolchain When First Attempt Failed (Windows AMD64)
+        id: msys2_duckdb_retry
+        if: ${{ matrix.platform == 'windows/amd64' && steps.msys2_duckdb.outcome != 'success' }}
+        continue-on-error: true
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-binutils
+
       - name: Configure DuckDB CGO Toolchain (Windows AMD64)
         if: ${{ matrix.platform == 'windows/amd64' }}
         shell: pwsh
@@ -844,7 +911,10 @@ jobs:
           }
 
           $msys2Outcome = "${{ steps.msys2_duckdb.outcome }}"
+          $msys2RetryOutcome = "${{ steps.msys2_duckdb_retry.outcome }}"
           $msys2Location = "${{ steps.msys2_duckdb.outputs['msys2-location'] }}"
+          $retryLocation = "${{ steps.msys2_duckdb_retry.outputs['msys2-location'] }}"
+          if ([string]::IsNullOrWhiteSpace($msys2Location)) { $msys2Location = $retryLocation }
           $candidateBins = @()
           if (-not [string]::IsNullOrWhiteSpace($msys2Location)) {
             $candidateBins += Join-Path $msys2Location 'ucrt64\bin'
@@ -867,6 +937,9 @@ jobs:
 
           if (-not $mingwBin) {
             Write-Error "❌ 未找到可用的 DuckDB UCRT64 编译器。已检查：$($candidateBins -join ', ')"
+            Write-Error "❌ MSYS2 安装结果=$msys2Outcome，重试结果=$msys2RetryOutcome；两次 setup-msys2 都没装出 gcc。"
+            Write-Error "   这通常是 hosted runner 冷启动/pacman 拉包失败，重跑该 job 即可；"
+            Write-Error "   若持续失败，检查 https://github.com/msys2/setup-msys2 的 update/install 参数或 runner 镜像。"
             exit 1
           }
 
@@ -1070,16 +1143,23 @@ jobs:
             rm -rf "$extract_dir"
             rm -f "$zip_path"
             local attempt dll_path
-            for attempt in 1 2 3; do
-              echo "📥 下载 DuckDB Windows 动态库 (${attempt}/3): ${DUCKDB_WINDOWS_LIBRARY_URL}" >&2
-              if curl --retry 3 --retry-delay 2 --retry-all-errors --connect-timeout 20 --max-time 300 -fsSL "$DUCKDB_WINDOWS_LIBRARY_URL" -o "$zip_path"; then
-                if unzip -tq "$zip_path" >/dev/null 2>&1; then
+            for attempt in 1 2 3 4 5; do
+              echo "📥 下载 DuckDB Windows 动态库 (${attempt}/5): ${DUCKDB_WINDOWS_LIBRARY_URL}" >&2
+              if curl --retry 5 --retry-delay 5 --retry-all-errors --connect-timeout 20 --max-time 300 -fsSL -H "Cache-Control: no-cache" "$DUCKDB_WINDOWS_LIBRARY_URL?nocache=${attempt}" -o "$zip_path"; then
+                # 用 python3 的 zipfile 做完整性校验：当前 windows runner 镜像没有
+                # unzip 命令（unzip: command not found），校验和解压都必须走 python3。
+                # 校验失败时打印大小与文件头，便于区分「截断」还是「错误页」。
+                if python3 -m zipfile -t "$zip_path" >/dev/null 2>&1; then
                   rm -rf "$lib_dir"
                   rm -rf "$extract_dir"
                   mkdir -p "$lib_dir"
                   mkdir -p "$extract_dir"
-                  unzip -qo "$zip_path" -d "$extract_dir"
+                  python3 -m zipfile -e "$zip_path" "$extract_dir"
                   dll_path="$(find "$extract_dir" -type f -name duckdb.dll | head -n 1 || true)"
+                  if [ -z "$dll_path" ]; then
+                    echo "   zip 内容列表（前 10 条）：" >&2
+                    python3 -m zipfile -l "$zip_path" 2>/dev/null | head -n 10 >&2
+                  fi
                   if [ -n "$dll_path" ]; then
                     cp "$dll_path" "$lib_dir/duckdb.dll"
                     go run ./cmd/mingw-import-lib \
@@ -1093,6 +1173,7 @@ jobs:
                   echo "⚠️ DuckDB Windows 动态库压缩包缺少 duckdb.dll，准备重试" >&2
                 else
                   echo "⚠️ DuckDB Windows 动态库压缩包校验失败，准备重试" >&2
+                  python3 -c "import os,sys; p=sys.argv[1]; d=open(p,'rb').read(16); print(f'   size={os.path.getsize(p)} head={d.hex()}')" "$zip_path" >&2
                 fi
               else
                 echo "⚠️ DuckDB Windows 动态库下载失败，准备重试" >&2
@@ -1107,15 +1188,18 @@ jobs:
             return 1
           }
 
-          for DRIVER in "${DRIVERS[@]}"; do
+          build_single_driver() {
+            local DRIVER="$1"
+            local BUILD_DRIVER DRIVER_CGO DRIVER_VARIANT TAG BUILD_TAGS OUTPUT_STEM OUTPUT OUTPUT_PATH DUCKDB_LIB_DIR
+            local -a DRIVER_VARIANTS=()
             BUILD_DRIVER="$(build_driver_name "$DRIVER")"
             if [ "$DRIVER" = "duckdb" ] && [ "$GOOS" = "windows" ] && [ "$GOARCH" != "amd64" ]; then
               echo "⚠️ 跳过 DuckDB driver（当前平台 ${GOOS}/${GOARCH} 不受支持，仅支持 windows/amd64）"
-              continue
+              return 0
             fi
             if ! registry_driver_platform_supported "$DRIVER" "$TARGET_PLATFORM"; then
               echo "⚠️ 跳过 ${DRIVER} driver（描述表未声明 ${TARGET_PLATFORM} 平台）"
-              continue
+              return 0
             fi
             DRIVER_CGO="$(registry_driver_cgo "$DRIVER" 2>/dev/null || echo 0)"
             DRIVER_VARIANTS=("")
@@ -1150,6 +1234,7 @@ jobs:
               echo "🔧 构建 ${OUTPUT_PATH} (tags=${BUILD_TAGS})"
               if [ "$DRIVER" = "duckdb" ]; then
                 if [ -n "$DUCKDB_LIB_DIR" ]; then
+                  local DUCKDB_LIB_DIR_GCC DUCKDB_LIB_DIR_PATH DUCKDB_WINDOWS_CGO_LDFLAGS
                   DUCKDB_LIB_DIR_GCC="$(cygpath -m "$DUCKDB_LIB_DIR")"
                   DUCKDB_LIB_DIR_PATH="$(cygpath -u "$DUCKDB_LIB_DIR")"
                   # cgo 会把每个 CGO_LDFLAGS 片段转成 //go:cgo_ldflag，-L 参数不能再额外包引号。
@@ -1194,7 +1279,7 @@ jobs:
               ("Windows/duckdb.dll", os.environ["DUCKDB_DLL_PATH"]),
           ]
 
-          with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+          with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=3) as zf:
               for arcname, src in entries:
                   if not os.path.isfile(src):
                       raise FileNotFoundError(src)
@@ -1203,6 +1288,57 @@ jobs:
                 echo "📦 已生成 DuckDB Windows 专属驱动包: ${DUCKDB_ZIP_PATH}"
               fi
             done
+          }
+
+          # 并行编译纯 Go 驱动代理与 UPX 压缩以吃满多核，duckdb（含 cgo / 外部动态库）独立顺序执行避免资源争抢。
+          # set -u 下空数组展开在 bash 3.2（macOS runner 默认）仍会报 unbound variable，
+          # 统一用 ${arr[@]+${arr[@]}} 形式，避免「没有 duckdb 待构建」时整步失败。
+          MAX_DRIVER_BUILD_JOBS=3
+          declare -a SERIAL_DRIVERS=()
+          declare -a PARALLEL_DRIVERS=()
+          for DRIVER in "${DRIVERS[@]}"; do
+            if [ "$DRIVER" = "duckdb" ]; then
+              SERIAL_DRIVERS+=("$DRIVER")
+            else
+              PARALLEL_DRIVERS+=("$DRIVER")
+            fi
+          done
+
+          declare -a DRIVER_PIDS=()
+          declare -a DRIVER_PID_NAMES=()
+          DRIVER_BUILD_FAILED=0
+          wait_oldest_driver_build() {
+            local pid="${DRIVER_PIDS[0]}"
+            local name="${DRIVER_PID_NAMES[0]}"
+            if ! wait "$pid"; then
+              echo "❌ 驱动构建失败：${name} (${TARGET_PLATFORM})" >&2
+              DRIVER_BUILD_FAILED=1
+            fi
+            if [ "${#DRIVER_PIDS[@]}" -le 1 ]; then
+              DRIVER_PIDS=()
+              DRIVER_PID_NAMES=()
+            else
+              DRIVER_PIDS=("${DRIVER_PIDS[@]:1}")
+              DRIVER_PID_NAMES=("${DRIVER_PID_NAMES[@]:1}")
+            fi
+          }
+
+          for DRIVER in ${PARALLEL_DRIVERS[@]+"${PARALLEL_DRIVERS[@]}"}; do
+            while [ "${#DRIVER_PIDS[@]}" -ge "$MAX_DRIVER_BUILD_JOBS" ]; do
+              wait_oldest_driver_build
+            done
+            build_single_driver "$DRIVER" &
+            DRIVER_PIDS+=("$!")
+            DRIVER_PID_NAMES+=("$DRIVER")
+          done
+          while [ "${#DRIVER_PIDS[@]}" -gt 0 ]; do
+            wait_oldest_driver_build
+          done
+          if [ "$DRIVER_BUILD_FAILED" -ne 0 ]; then
+            exit 1
+          fi
+          for DRIVER in ${SERIAL_DRIVERS[@]+"${SERIAL_DRIVERS[@]}"}; do
+            build_single_driver "$DRIVER"
           done
 
           bash ./tools/verify-driver-agent-revisions.sh \
@@ -1515,716 +1651,27 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # 汇总所有产物并发布为 Pre-release
-  release:
-    name: Publish Dev Pre-release
+  build_win7:
+    name: Build windows/amd64 Win7
     needs:
-      - build
-      - cli
-      - driver_agents
-      - release_contracts
-    # Serialize only the publication stage with stable releases so both
-    # channels cannot publish shared mirror targets concurrently.
-    concurrency:
-      group: gonavi-download-publication
-      cancel-in-progress: false
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
+      - frontend
+      - driver_revision_maps
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 60
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
-        with:
-          # dev 更新日志需要 prev..HEAD 提交范围
-          fetch-depth: 0
-
-      - name: Setup Go
-        uses: actions/setup-go@v6
-        with:
-          go-version-file: 'go.mod'
-
-      - name: Download All Artifacts
-        uses: actions/download-artifact@v7
-        with:
-          path: release-assets
-          pattern: dev-build-artifacts-*
-          merge-multiple: true
-
-      - name: Download dev CLI artifacts
-        uses: actions/download-artifact@v7
-        with:
-          path: cli-assets
-          pattern: dev-cli-artifact-*
-          merge-multiple: true
-
-      - name: Download dev GUI driver revision contracts
-        uses: actions/download-artifact@v7
-        with:
-          path: driver-revision-contract
-          pattern: dev-gui-driver-revision-contract-*
-          merge-multiple: true
-
-      - name: Download dev CLI driver revision contracts
-        uses: actions/download-artifact@v7
-        with:
-          path: driver-revision-contract
-          pattern: dev-cli-driver-revision-contract-*
-          merge-multiple: true
-
-      - name: Verify GUI and CLI driver revision contracts
-        shell: bash
-        run: |
-          set -euo pipefail
-          ./tools/verify-driver-revision-contract.sh --contracts-dir driver-revision-contract
-
-      - name: Validate dev CLI artifact staging
-        shell: bash
-        run: |
-          set -euo pipefail
-          version="dev-${GITHUB_SHA:0:7}"
-          expected=(
-            "gonavi-cli_${version}_darwin_amd64.tar.gz"
-            "gonavi-cli_${version}_darwin_arm64.tar.gz"
-            "gonavi-cli_${version}_linux_amd64.tar.gz"
-            "gonavi-cli_${version}_linux_arm64.tar.gz"
-            "gonavi-cli_${version}_windows_amd64.zip"
-            "gonavi-cli_${version}_windows_arm64.zip"
-          )
-          mapfile -t actual < <(find cli-assets -type f -printf '%P\n' | sort)
-          expected_list="$(printf '%s\n' "${expected[@]}" | sort)"
-          actual_list="$(printf '%s\n' "${actual[@]}")"
-          if [[ "$actual_list" != "$expected_list" ]]; then
-            echo "CLI artifact set is invalid" >&2
-            printf 'expected:\n%s\nactual:\n%s\n' "$expected_list" "$actual_list" >&2
-            exit 1
-          fi
-          for asset in "${expected[@]}"; do
-            test -s "cli-assets/${asset}"
-          done
-
-      - name: Add legal documents
-        shell: bash
-        run: install -m 0644 LICENSE NOTICE release-assets/
-
-      - name: List Assets
-        run: ls -R release-assets cli-assets
-
-      - name: Download Previous Driver Manifest
-        if: needs.driver_agents.outputs.has_changes == 'true' && needs.driver_agents.outputs.release_source != 'all'
-        env:
-          DRIVER_RELEASE_SOURCE: ${{ needs.driver_agents.outputs.release_source }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          manifest_path="$RUNNER_TEMP/previous-driver-manifest.json"
-          manifest_url="https://github.com/Syngnat/GoNavi-DriverAgents/releases/download/${DRIVER_RELEASE_SOURCE}/GoNavi-DriverAgents-Manifest.json"
-          if curl --retry 3 --retry-delay 2 --retry-all-errors -fsSL "$manifest_url" -o "$manifest_path"; then
-            echo "🧭 已下载上一版 driver manifest 作为复用资产 provenance"
-          else
-            rm -f "$manifest_path"
-            echo "⚠️ 上一版 driver manifest 不可用；未重建资产将由 manifest 生成阶段拒绝"
-          fi
-
-      - name: Install 7-Zip
-        shell: bash
-        run: |
-          set -euo pipefail
-          # 驱动总包是 LZMA2 固实 7z（tools/driver_bundle_7z.py），打包、补齐与其测试都依赖 7z 命令行。
-          if ! command -v 7zz >/dev/null 2>&1 && ! command -v 7z >/dev/null 2>&1; then
-            sudo apt-get update -qq
-            sudo apt-get install -y -qq 7zip || sudo apt-get install -y -qq p7zip-full
-          fi
-          echo "Using 7-Zip: $(command -v 7zz || command -v 7z)"
-
-      - name: Complete Driver Agent Assets
-        if: needs.driver_agents.outputs.has_changes == 'true'
-        env:
-          DRIVER_RELEASE_TOKEN: ${{ secrets.DRIVER_RELEASE_TOKEN }}
-        run: |
-          python3 tools/complete-driver-release-assets.py \
-            --assets-dir release-assets \
-            --source "${{ needs.driver_agents.outputs.release_source }}" \
-            --require-complete
-
-      - name: Package Driver Agents Bundle
-        id: driver_assets
-        shell: bash
-        run: |
-          set -euo pipefail
-          cd release-assets
-          if [ ! -d drivers ]; then
-            echo "⚠️ 未找到 drivers 目录，跳过驱动总包打包"
-            echo "has_driver_assets=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if [ -z "$(find drivers -type f 2>/dev/null | head -n 1)" ]; then
-            echo "⚠️ drivers 目录为空，跳过驱动总包打包"
-            rm -rf drivers
-            echo "has_driver_assets=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          echo "📦 打包驱动总包：GoNavi-DriverAgents.7z"
-          python3 ../tools/package-driver-release-assets.py \
-            drivers \
-            ../driver-release-assets
-
-          MANIFEST_ARGS=(
-            --assets-dir drivers
-            --output ../driver-release-assets/GoNavi-DriverAgents-Manifest.json
-          )
-          if [ -d driver-provenance ]; then
-            MANIFEST_ARGS+=(--provenance driver-provenance)
-          fi
-          if [ -s "$RUNNER_TEMP/previous-driver-manifest.json" ]; then
-            MANIFEST_ARGS+=(--provenance "$RUNNER_TEMP/previous-driver-manifest.json")
-          fi
-          python3 ../tools/generate-driver-release-manifest.py "${MANIFEST_ARGS[@]}"
-
-          rm -rf drivers driver-provenance
-          echo "has_driver_assets=true" >> "$GITHUB_OUTPUT"
-
-      - name: Generate dev CLI checksums
-        shell: bash
-        run: |
-          set -euo pipefail
-          version="dev-${GITHUB_SHA:0:7}"
-          expected=(
-            "gonavi-cli_${version}_darwin_amd64.tar.gz"
-            "gonavi-cli_${version}_darwin_arm64.tar.gz"
-            "gonavi-cli_${version}_linux_amd64.tar.gz"
-            "gonavi-cli_${version}_linux_arm64.tar.gz"
-            "gonavi-cli_${version}_windows_amd64.zip"
-            "gonavi-cli_${version}_windows_arm64.zip"
-          )
-          (cd cli-assets && sha256sum "${expected[@]}" > "gonavi-cli_${version}_checksums.txt")
-
-      - name: Generate SHA256SUMS
-        shell: bash
-        run: |
-          set -euo pipefail
-          output="release-assets/SHA256SUMS"
-          count=0
-          declare -A seen=()
-          : > "$output"
-          while IFS= read -r file; do
-            name="$(basename "$file")"
-            if [[ -n "${seen[$name]:-}" ]]; then
-              echo "Duplicate release asset name across staging directories: ${name}" >&2
-              exit 1
-            fi
-            seen["$name"]=1
-            digest="$(sha256sum "$file" | awk '{ print $1 }')"
-            printf '%s  %s\n' "$digest" "$name" >> "$output"
-            count=$((count + 1))
-          done < <(find release-assets cli-assets -maxdepth 1 -type f \
-            ! -name SHA256SUMS ! -name latest.json ! -name latest-dev.json -print | sort)
-          if [ "$count" -eq 0 ]; then
-            echo "⚠️ 未找到可签名资产，生成空 SHA256SUMS"
-          fi
-
-      - name: Verify dev CLI release assets
-        shell: bash
-        run: |
-          set -euo pipefail
-          version="dev-${GITHUB_SHA:0:7}"
-          cli_checksum_name="gonavi-cli_${version}_checksums.txt"
-          expected=(
-            "gonavi-cli_${version}_darwin_amd64.tar.gz"
-            "gonavi-cli_${version}_darwin_arm64.tar.gz"
-            "gonavi-cli_${version}_linux_amd64.tar.gz"
-            "gonavi-cli_${version}_linux_arm64.tar.gz"
-            "gonavi-cli_${version}_windows_amd64.zip"
-            "gonavi-cli_${version}_windows_arm64.zip"
-          )
-          expected_cli_files=("${expected[@]}" "$cli_checksum_name")
-          mapfile -t actual_cli_files < <(find cli-assets -maxdepth 1 -type f -name 'gonavi-cli_*' -printf '%f\n' | sort)
-          expected_cli_list="$(printf '%s\n' "${expected_cli_files[@]}" | sort)"
-          actual_cli_list="$(printf '%s\n' "${actual_cli_files[@]}")"
-          if [[ "$actual_cli_list" != "$expected_cli_list" ]]; then
-            echo "CLI release asset set is invalid" >&2
-            printf 'expected:\n%s\nactual:\n%s\n' "$expected_cli_list" "$actual_cli_list" >&2
-            exit 1
-          fi
-          test -s "cli-assets/${cli_checksum_name}"
-          if ! awk 'NF != 2 || length($1) != 64 || $1 !~ /^[0-9a-fA-F]+$/ { exit 1 }' "cli-assets/${cli_checksum_name}"; then
-            echo "CLI checksum file contents are invalid" >&2
-            exit 1
-          fi
-          mapfile -t checksum_assets < <(awk '{ print $2 }' "cli-assets/${cli_checksum_name}" | sort)
-          checksum_asset_list="$(printf '%s\n' "${checksum_assets[@]}")"
-          expected_checksum_list="$(printf '%s\n' "${expected[@]}" | sort)"
-          if [[ "$checksum_asset_list" != "$expected_checksum_list" ]]; then
-            echo "CLI checksum file contents are invalid" >&2
-            printf 'expected:\n%s\nactual:\n%s\n' "$expected_checksum_list" "$checksum_asset_list" >&2
-            exit 1
-          fi
-          for asset in "${expected[@]}"; do
-            test -s "cli-assets/${asset}"
-            grep -Fq "  ${asset}" release-assets/SHA256SUMS
-            global_digest="$(awk -v name="$asset" '$2 == name { print $1 }' release-assets/SHA256SUMS)"
-            cli_digest="$(awk -v name="$asset" '$2 == name { print $1 }' "cli-assets/${cli_checksum_name}")"
-            actual_digest="$(sha256sum "cli-assets/${asset}" | awk '{ print $1 }')"
-            [[ -n "$global_digest" && "$global_digest" == "$cli_digest" && "$cli_digest" == "$actual_digest" ]]
-          done
-          grep -Fq "  ${cli_checksum_name}" release-assets/SHA256SUMS
-          (cd cli-assets && sha256sum --check "$cli_checksum_name")
-          while read -r expected_digest asset; do
-            if [[ -f "release-assets/${asset}" && -f "cli-assets/${asset}" ]]; then
-              echo "Duplicate release asset name across staging directories: ${asset}" >&2
-              exit 1
-            elif [[ -f "release-assets/${asset}" ]]; then
-              file="release-assets/${asset}"
-            elif [[ -f "cli-assets/${asset}" ]]; then
-              file="cli-assets/${asset}"
-            else
-              echo "Release asset listed in SHA256SUMS is missing: ${asset}" >&2
-              exit 1
-            fi
-            actual_digest="$(sha256sum "$file" | awk '{ print $1 }')"
-            [[ "$actual_digest" == "$expected_digest" ]]
-          done < release-assets/SHA256SUMS
-
-      - name: Generate Driver SHA256SUMS
-        if: steps.driver_assets.outputs.has_driver_assets == 'true'
-        shell: bash
-        run: |
-          cd driver-release-assets
-          FILES=()
-          while IFS= read -r file; do
-            if [ -n "$file" ]; then
-              FILES+=("$file")
-            fi
-          done < <(find . -maxdepth 1 -type f ! -name SHA256SUMS -exec basename {} \; | sort)
-          if [ ${#FILES[@]} -eq 0 ]; then
-            echo "❌ 未找到驱动发布资产"
-            exit 1
-          fi
-          sha256sum "${FILES[@]}" > SHA256SUMS
-
-      - name: Download canonical driver revision maps
-        if: steps.driver_assets.outputs.has_driver_assets == 'true' || needs.driver_agents.outputs.has_changes == 'false'
-        uses: actions/download-artifact@v7
-        with:
-          pattern: dev-canonical-driver-revision-map-*
-          path: canonical-driver-revision-maps
-
-      - name: Verify driver agent fingerprints (release gate)
-        if: steps.driver_assets.outputs.has_driver_assets == 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          # 根治闸门：发布 zip 内 agent 自报指纹必须等于本提交的 canonical revision map，
-          # 否则客户端会拒绝所有预编译包并回退本地源码构建。
-          # 平台策略：linux 产物经 UPX 加壳无法静态扫描——amd64 在 runner 上运行时探测，
-          # arm64 无法在 x64 runner 执行而跳过（同源构建由 amd64 探测覆盖）；windows/darwin 未加壳走静态扫描。
-          # 校验器会递归展开 zip 成员与平台子目录。
-          python3 tools/verify-driver-agent-fingerprints.py binaries \
-            --release-assets-dir driver-release-assets \
-            --dynamic-probe linux/amd64 \
-            --skip-platform linux/arm64 \
-            --revision-map "darwin/amd64=canonical-driver-revision-maps/dev-canonical-driver-revision-map-darwin-amd64/driver_agent_revisions_gen.go" \
-            --revision-map "darwin/arm64=canonical-driver-revision-maps/dev-canonical-driver-revision-map-darwin-arm64/driver_agent_revisions_gen.go" \
-            --revision-map "linux/amd64=canonical-driver-revision-maps/dev-canonical-driver-revision-map-linux-amd64/driver_agent_revisions_gen.go" \
-            --revision-map "linux/arm64=canonical-driver-revision-maps/dev-canonical-driver-revision-map-linux-arm64/driver_agent_revisions_gen.go" \
-            --revision-map "windows/amd64=canonical-driver-revision-maps/dev-canonical-driver-revision-map-windows-amd64/driver_agent_revisions_gen.go" \
-            --revision-map "windows/arm64=canonical-driver-revision-maps/dev-canonical-driver-revision-map-windows-arm64/driver_agent_revisions_gen.go"
-
-      - name: Verify published driver revisions match map (release gate)
-        if: needs.driver_agents.outputs.has_changes == 'false'
-        shell: bash
-        run: |
-          set -euo pipefail
-          # 本次构建不重发驱动资产（复用已发布产物）时，已发布的 revision 必须仍然
-          # 等于最新 canonical map；否则客户端会集体回退本地构建，直接让构建失败。
-          manifest_path="$RUNNER_TEMP/published-driver-manifest.json"
-          manifest_url="https://github.com/Syngnat/GoNavi-DriverAgents/releases/download/dev-latest/GoNavi-DriverAgents-Manifest.json"
-          if ! curl --retry 3 --retry-delay 2 --retry-all-errors -fsSL "$manifest_url" -o "$manifest_path"; then
-            echo "⚠️ 已发布 driver release 没有 manifest（旧格式），跳过指纹比对"
-            exit 0
-          fi
-          python3 tools/verify-driver-agent-fingerprints.py published \
-            --manifest "$manifest_path" \
-            --revision-map "darwin/amd64=canonical-driver-revision-maps/dev-canonical-driver-revision-map-darwin-amd64/driver_agent_revisions_gen.go" \
-            --revision-map "darwin/arm64=canonical-driver-revision-maps/dev-canonical-driver-revision-map-darwin-arm64/driver_agent_revisions_gen.go" \
-            --revision-map "linux/amd64=canonical-driver-revision-maps/dev-canonical-driver-revision-map-linux-amd64/driver_agent_revisions_gen.go" \
-            --revision-map "linux/arm64=canonical-driver-revision-maps/dev-canonical-driver-revision-map-linux-arm64/driver_agent_revisions_gen.go" \
-            --revision-map "windows/amd64=canonical-driver-revision-maps/dev-canonical-driver-revision-map-windows-amd64/driver_agent_revisions_gen.go" \
-            --revision-map "windows/arm64=canonical-driver-revision-maps/dev-canonical-driver-revision-map-windows-arm64/driver_agent_revisions_gen.go"
 
       - name: Generate Dev Version
         id: version
-        run: |
-          SHORT_SHA="${GITHUB_SHA:0:7}"
-          DEV_VERSION="dev-${SHORT_SHA}"
-          echo "version=${DEV_VERSION}" >> "$GITHUB_OUTPUT"
-
-      - name: Format Build Time
-        id: build_time
-        shell: bash
-        run: |
-          python3 - <<'PY' >> "$GITHUB_OUTPUT"
-          from datetime import datetime, timezone, timedelta
-
-          raw = "${{ github.event.head_commit.timestamp }}"
-          dt = datetime.fromisoformat(raw)
-          china_tz = timezone(timedelta(hours=8))
-          formatted = dt.astimezone(china_tz).strftime("%Y-%m-%d %H:%M:%S")
-          print(f"display={formatted}")
-          PY
-
-      # 解析上一版 dev 基线（线上 latest-dev.json 的 version → 短 SHA），用于生成相对变更日志。
-      - name: Resolve previous dev baseline
-        id: prev_dev
         shell: bash
         run: |
           set -euo pipefail
-          PREV_SHA=""
-          for url in \
-            "https://download.syngnat.top/gonavi/dev/releases/latest/latest-dev.json" \
-            "https://github.com/${{ github.repository }}/releases/download/dev-latest/latest-dev.json"
-          do
-            if curl -fsSL --max-time 20 "$url" -o "$RUNNER_TEMP/prev-latest-dev.json"; then
-              PREV_VERSION="$(jq -r '.version // empty' "$RUNNER_TEMP/prev-latest-dev.json" 2>/dev/null || true)"
-              if [[ "$PREV_VERSION" =~ ^dev-([0-9a-fA-F]{7,40})$ ]]; then
-                CANDIDATE="${BASH_REMATCH[1]}"
-                if git rev-parse --verify "${CANDIDATE}^{commit}" >/dev/null 2>&1; then
-                  PREV_SHA="$(git rev-parse "${CANDIDATE}^{commit}")"
-                  echo "resolved previous dev baseline: version=${PREV_VERSION} sha=${PREV_SHA:0:12} (from ${url})"
-                  break
-                fi
-              fi
-            fi
-          done
-          echo "sha=${PREV_SHA}" >> "$GITHUB_OUTPUT"
+          echo "version=dev-${GITHUB_SHA:0:7}" >> "$GITHUB_OUTPUT"
 
-      - name: Generate Dev Changelog
-        id: changelog
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          DEV_VERSION="${{ steps.version.outputs.version }}"
-          BUILD_TIME="${{ steps.build_time.outputs.display }}"
-          PREV_SHA="${{ steps.prev_dev.outputs.sha }}"
-          CHANGELOG_FILE="$RUNNER_TEMP/dev-changelog.md"
-          BODY_FILE="$RUNNER_TEMP/dev-release-body.md"
-          NOTES_CORE="$RUNNER_TEMP/dev-changelog-core.md"
-
-          HEADER_FILE="$RUNNER_TEMP/dev-changelog-header.md"
-          cat > "$HEADER_FILE" <<EOF
-          ## 🧪 测试版本 (Dev Build)
-
-          **版本**: \`${DEV_VERSION}\`
-          **分支**: \`dev\`
-          **提交**: [\`${{ github.sha }}\`](${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }})
-          **构建时间**: ${BUILD_TIME}
-
-          > ⚠️ 这是开发测试版本，仅供内部测试使用，不建议用于生产环境。
-          > 每次 push 到 \`dev\` 分支会自动覆盖此 release。
-
-          EOF
-
-          if [[ -n "$PREV_SHA" ]]; then
-            python3 tools/generate-release-notes.py \
-              --repo "${{ github.repository }}" \
-              --tag "${{ github.sha }}" \
-              --previous-tag "$PREV_SHA" \
-              --max-commits 100 \
-              --repository-url "${{ github.server_url }}/${{ github.repository }}" \
-              --output "$NOTES_CORE" || {
-                echo "warning: generate-release-notes failed; falling back to empty commit list" >&2
-                echo "（未能生成提交变更列表）" > "$NOTES_CORE"
-              }
-          else
-            cat > "$NOTES_CORE" <<EOF
-          ## 📝 变更说明
-
-          - 未能解析上一测试版基线，本次仅发布当前构建。
-          - 当前提交：\`${{ github.sha }}\`
-          EOF
-          fi
-
-          {
-            cat "$HEADER_FILE"
-            echo "## 更新日志（相对上一测试版）"
-            echo
-            cat "$NOTES_CORE"
-          } > "$BODY_FILE"
-
-          # 应用内弹窗使用完整 body（含 dev 警告头）
-          cp "$BODY_FILE" "$CHANGELOG_FILE"
-          echo "changelog_file=$CHANGELOG_FILE" >> "$GITHUB_OUTPUT"
-          echo "body_file=$BODY_FILE" >> "$GITHUB_OUTPUT"
-          echo "📄 dev changelog ready ($(wc -c < "$BODY_FILE") bytes)"
-
-      # 静态更新清单：dev 通道读
-      # https://github.com/Syngnat/GoNavi/releases/download/dev-latest/latest-dev.json
-      - name: Generate static update manifest (latest-dev.json)
-        shell: bash
-        run: |
-          set -euo pipefail
-          DEV_VERSION="${{ steps.version.outputs.version }}"
-          CHANGELOG_FILE="${{ steps.changelog.outputs.changelog_file }}"
-          python3 tools/generate-update-latest-manifest.py \
-            --assets-dir release-assets \
-            --version "$DEV_VERSION" \
-            --tag dev-latest \
-            --channel dev \
-            --component gui \
-            --name "Dev Build (${DEV_VERSION})" \
-            --download-dispatcher-url "https://download-dispatch.syngnat.top/v1/resolve" \
-            --download-path-prefix "/gonavi/dev/releases/download" \
-            --download-tag "$DEV_VERSION" \
-            --release-notes-file "$CHANGELOG_FILE" \
-            --output release-assets/latest-dev.json
-          test -s release-assets/latest-dev.json
-          jq -e '(.releaseNotes | type == "string" and length > 0)' release-assets/latest-dev.json >/dev/null
-          echo "📄 latest-dev.json ready:"
-          head -n 40 release-assets/latest-dev.json
-
-      # 删除旧的 dev pre-release（保持只有最新一个）
-      - name: Reset Previous Dev Release
-        uses: actions/github-script@v8
+      - name: Build Windows 7 portable
+        uses: ./.github/actions/build-windows-win7
         with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          script: |
-            const tag = 'dev-latest';
-            const ref = `tags/${tag}`;
-            const { owner, repo } = context.repo;
-            const releases = await github.paginate(github.rest.repos.listReleases, {
-              owner,
-              repo,
-              per_page: 100,
-            });
-
-            const matchedReleases = releases.filter((release) => release.tag_name === tag);
-            if (matchedReleases.length === 0) {
-              core.info(`No existing releases found for tag ${tag}`);
-            } else {
-              for (const release of matchedReleases) {
-                core.info(`Deleting release ${release.id} (${release.name || 'unnamed'}) for tag ${tag}`);
-                await github.rest.repos.deleteRelease({
-                  owner,
-                  repo,
-                  release_id: release.id,
-                });
-              }
-            }
-
-            try {
-              await github.rest.git.deleteRef({
-                owner,
-                repo,
-                ref,
-              });
-              core.info(`Deleted ref ${ref}`);
-            } catch (error) {
-              const message = String(error.response?.data?.message || error.message || '');
-              if (error.status === 404 || (error.status === 422 && message.includes('Reference does not exist'))) {
-                core.info(`No existing ref found for ${ref}`);
-              } else {
-                throw error;
-              }
-            }
-
-      - name: Reset Previous Driver Dev Release
-        if: steps.driver_assets.outputs.has_driver_assets == 'true'
-        uses: actions/github-script@v8
-        with:
-          github-token: ${{ secrets.DRIVER_RELEASE_TOKEN }}
-          script: |
-            const tag = 'dev-latest';
-            const ref = `tags/${tag}`;
-            const [owner, repo] = 'Syngnat/GoNavi-DriverAgents'.split('/');
-            const releases = await github.paginate(github.rest.repos.listReleases, {
-              owner,
-              repo,
-              per_page: 100,
-            });
-
-            const matchedReleases = releases.filter((release) => release.tag_name === tag);
-            if (matchedReleases.length === 0) {
-              core.info(`No existing driver releases found for tag ${tag}`);
-            } else {
-              for (const release of matchedReleases) {
-                core.info(`Deleting driver release ${release.id} (${release.name || 'unnamed'}) for tag ${tag}`);
-                await github.rest.repos.deleteRelease({
-                  owner,
-                  repo,
-                  release_id: release.id,
-                });
-              }
-            }
-
-            try {
-              await github.rest.git.deleteRef({
-                owner,
-                repo,
-                ref,
-              });
-              core.info(`Deleted driver ref ${ref}`);
-            } catch (error) {
-              const message = String(error.response?.data?.message || error.message || '');
-              if (error.status === 404 || (error.status === 422 && message.includes('Reference does not exist'))) {
-                core.info(`No existing driver ref found for ${ref}`);
-              } else {
-                throw error;
-              }
-            }
-
-      - name: Create Dev Driver Agents Pre-release
-        if: steps.driver_assets.outputs.has_driver_assets == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.DRIVER_RELEASE_TOKEN }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          mapfile -t DRIVER_RELEASE_ASSETS < <(find driver-release-assets -maxdepth 1 -type f | sort)
-          if [ ${#DRIVER_RELEASE_ASSETS[@]} -eq 0 ]; then
-            echo "未找到 driver release assets"
-            exit 1
-          fi
-
-          NOTES_FILE="$RUNNER_TEMP/dev-driver-release-notes.md"
-          cat > "$NOTES_FILE" <<'EOF'
-            GoNavi dev driver-agent assets.
-
-            **版本**: `${{ steps.version.outputs.version }}`
-            **来源仓库**: `${{ github.repository }}`
-            **提交**: [`${{ github.sha }}`](${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }})
-          EOF
-
-          gh release create dev-latest "${DRIVER_RELEASE_ASSETS[@]}" \
-            --repo Syngnat/GoNavi-DriverAgents \
-            --title "GoNavi Driver Agents (${{ steps.version.outputs.version }})" \
-            --notes-file "$NOTES_FILE" \
-            --prerelease \
-            --latest=false
-
-      - name: Create Dev Pre-release
-        uses: softprops/action-gh-release@v3
-        with:
-          tag_name: dev-latest
-          name: "🧪 Dev Build (${{ steps.version.outputs.version }})"
-          target_commitish: ${{ github.sha }}
-          files: |
-            release-assets/*
-            cli-assets/*
-          prerelease: true
-          draft: false
-          body_path: ${{ steps.changelog.outputs.body_file }}
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Prepare and verify dev mirror payload
-        env:
-          DEV_VERSION: ${{ steps.version.outputs.version }}
-          HAS_DRIVER_ASSETS: ${{ steps.driver_assets.outputs.has_driver_assets }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          app_dir="release-assets"
-          driver_dir="driver-release-assets"
-
-          python3 tools/validate-gui-update-manifest.py \
-            --channel dev \
-            --app-tag "${DEV_VERSION}" \
-            --app-dir "${app_dir}" \
-            --manifest "${app_dir}/latest-dev.json" \
-            --github-repository "${GITHUB_REPOSITORY}" \
-            --download-dispatcher-url "https://download-dispatch.syngnat.top/v1/resolve" \
-            --download-path-prefix "/gonavi/dev/releases/download"
-
-          driver_version_file="${RUNNER_TEMP}/driver-dev-version-index.json"
-          driver_latest_file="${RUNNER_TEMP}/driver-dev-latest-index.json"
-          if [[ "${HAS_DRIVER_ASSETS}" == "true" ]]; then
-            [[ -s "${driver_dir}/SHA256SUMS" ]] || {
-              echo "DriverAgents SHA256SUMS is missing" >&2
-              exit 1
-            }
-            (cd "${driver_dir}" && sha256sum --check SHA256SUMS)
-            driver_hashes="${RUNNER_TEMP}/driver-dev-asset-sha256.json"
-            jq \
-              --arg tag "${DEV_VERSION}" \
-              --arg mirror_tag "${DEV_VERSION}" \
-              '.tagName = $tag | del(.mirrorTagName) | del(.assets["GoNavi-DriverAgents.7z"], .assets["GoNavi-DriverAgents.zip"]) | del(.assetSha256)' \
-              "${driver_dir}/GoNavi-DriverAgents-Index.json" \
-              > "${RUNNER_TEMP}/driver-dev-version-index-base.json"
-            while IFS= read -r name; do
-              [[ "${name}" == "$(basename "${name}")" && -f "${driver_dir}/${name}" ]] || {
-                echo "Invalid or missing dev driver asset: ${name}" >&2
-                exit 1
-              }
-              printf '%s\t%s\n' "${name}" "$(sha256sum "${driver_dir}/${name}" | awk '{print $1}')"
-            done < <(jq -r '.assets | keys[]' "${RUNNER_TEMP}/driver-dev-version-index-base.json") \
-              | jq -Rn '[inputs | split("\t") | {(.[0]): .[1]}] | add // {}' > "${driver_hashes}"
-            jq --slurpfile hashes "${driver_hashes}" \
-              '.assetSha256 = $hashes[0]' \
-              "${RUNNER_TEMP}/driver-dev-version-index-base.json" > "${driver_version_file}"
-            jq --arg tag "dev-latest" --arg mirror_tag "${DEV_VERSION}" \
-              '.tagName = $tag | .mirrorTagName = $mirror_tag' \
-              "${driver_version_file}" > "${driver_latest_file}"
-            jq -e '.assets | type == "object" and length > 0' "${driver_latest_file}" >/dev/null
-          fi
-
-          while IFS=$'\t' read -r name expected_size expected_sha; do
-            [[ "${name}" == "$(basename "${name}")" ]] || {
-              echo "Invalid dev app asset name: ${name}" >&2
-              exit 1
-            }
-            file="${app_dir}/${name}"
-            [[ -f "${file}" ]] || {
-              echo "Dev app asset is missing: ${name}" >&2
-              exit 1
-            }
-            actual_size="$(stat -c '%s' "${file}")"
-            actual_sha="$(sha256sum "${file}" | awk '{print $1}')"
-            if [[ "${actual_size}" != "${expected_size}" || "${actual_sha}" != "${expected_sha,,}" ]]; then
-              echo "Dev app asset does not match latest-dev.json: ${name}" >&2
-              exit 1
-            fi
-          done < <(jq -r '.assets[] | [.name, (.size | tostring), .sha256] | @tsv' "${app_dir}/latest-dev.json")
-
-          if [[ "${HAS_DRIVER_ASSETS}" == "true" ]]; then
-            while IFS=$'\t' read -r name expected_size; do
-              [[ "${name}" == "$(basename "${name}")" ]] || {
-                echo "Invalid dev driver asset name: ${name}" >&2
-                exit 1
-              }
-              file="${driver_dir}/${name}"
-              [[ -f "${file}" ]] || {
-                echo "Dev driver asset is missing: ${name}" >&2
-                exit 1
-              }
-              actual_size="$(stat -c '%s' "${file}")"
-              if [[ "${actual_size}" != "${expected_size}" ]]; then
-                echo "Dev driver asset size does not match index: ${name}" >&2
-                exit 1
-              fi
-            done < <(jq -r '.assets | to_entries[] | [.key, (.value | tostring)] | @tsv' "${driver_latest_file}")
-          fi
-
-      - name: Publish dev release to verified static edge
-        uses: ./.github/actions/publish-vps-mirror
-        with:
-          channel: dev
-          app-tag: ${{ steps.version.outputs.version }}
-          app-dir: release-assets
-          app-manifest: release-assets/latest-dev.json
-          driver-enabled: ${{ steps.driver_assets.outputs.has_driver_assets }}
-          driver-tag: ${{ steps.version.outputs.version }}
-          driver-dir: driver-release-assets
-          driver-version-index: ${{ runner.temp }}/driver-dev-version-index.json
-          driver-latest-index: ${{ runner.temp }}/driver-dev-latest-index.json
-          onie-ssh-host: ${{ secrets.CDN_ONIE_SSH_HOST }}
-          onie-ssh-port: ${{ secrets.CDN_ONIE_SSH_PORT }}
-          onie-ssh-user: ${{ secrets.CDN_ONIE_SSH_USER }}
-          onie-ssh-private-key: ${{ secrets.CDN_ONIE_SSH_PRIVATE_KEY }}
-          onie-ssh-known-hosts: ${{ secrets.CDN_ONIE_SSH_KNOWN_HOSTS }}
-          bero-ssh-host: ${{ secrets.CDN_BERO_SSH_HOST }}
-          bero-ssh-port: ${{ secrets.CDN_BERO_SSH_PORT }}
-          bero-ssh-user: ${{ secrets.CDN_BERO_SSH_USER }}
-          bero-ssh-private-key: ${{ secrets.CDN_BERO_SSH_PRIVATE_KEY }}
-          bero-ssh-known-hosts: ${{ secrets.CDN_BERO_SSH_KNOWN_HOSTS }}
-          bero-base-url: ${{ vars.CDN_BERO_BASE_URL }}
+          version: ${{ steps.version.outputs.version }}
+          artifact-name: dev-build-artifacts-win7
+          revision-map-artifact: dev-canonical-driver-revision-map-windows-amd64

@@ -16,7 +16,7 @@ import (
 const (
 	downloadSourceConfigFileName = "download_source.json"
 
-	DownloadSourceOnie   DownloadSource = "onie"
+	DownloadSourceAliyun DownloadSource = "aliyun"
 	DownloadSourceBero   DownloadSource = "bero"
 	DownloadSourceGitHub DownloadSource = "github"
 )
@@ -43,7 +43,7 @@ type downloadSourceState struct {
 }
 
 func newDownloadSourceState() downloadSourceState {
-	return downloadSourceState{source: DownloadSourceOnie}
+	return downloadSourceState{source: DownloadSourceAliyun}
 }
 
 func normalizeDownloadSource(value string) DownloadSource {
@@ -53,7 +53,7 @@ func normalizeDownloadSource(value string) DownloadSource {
 	case DownloadSourceGitHub:
 		return DownloadSourceGitHub
 	default:
-		return DownloadSourceOnie
+		return DownloadSourceAliyun
 	}
 }
 
@@ -63,7 +63,7 @@ func downloadSourceConfigPath(configDir string) string {
 
 func (a *App) preferredDownloadSource() DownloadSource {
 	if a == nil {
-		return DownloadSourceOnie
+		return DownloadSourceAliyun
 	}
 	a.ensureDownloadSourceLoaded()
 	a.downloadSourceState.mu.RLock()
@@ -101,7 +101,7 @@ func (a *App) loadPersistedDownloadSource() {
 		a.configDir = configDir
 	}
 
-	source := DownloadSourceOnie
+	source := DownloadSourceAliyun
 	manual := false
 	data, err := os.ReadFile(downloadSourceConfigPath(configDir))
 	if err == nil {
@@ -123,7 +123,7 @@ func (a *App) loadPersistedDownloadSource() {
 // GetDownloadSourceConfig returns the persisted preferred download origin.
 func (a *App) GetDownloadSourceConfig() DownloadSourceConfig {
 	if a == nil {
-		return DownloadSourceConfig{Source: string(DownloadSourceOnie)}
+		return DownloadSourceConfig{Source: string(DownloadSourceAliyun)}
 	}
 	a.ensureDownloadSourceLoaded()
 	a.downloadSourceState.mu.RLock()
@@ -211,7 +211,7 @@ func (a *App) applyAutoSelectedDownloadSource(fastest DownloadSource) (DownloadS
 		if fastest != "" {
 			return fastest, false, false
 		}
-		return DownloadSourceOnie, false, false
+		return DownloadSourceAliyun, false, false
 	}
 	a.ensureDownloadSourceLoaded()
 	downloadInFlight := a.hasActiveDownload()
@@ -245,8 +245,8 @@ func downloadSourceForURL(rawURL string) DownloadSource {
 		return ""
 	}
 	switch {
-	case host == "download.syngnat.top", host == "download-dispatch.syngnat.top":
-		return DownloadSourceOnie
+	case host == "47.112.134.33", host == "download-dispatch.syngnat.top":
+		return DownloadSourceAliyun
 	case host == "origin-download.syngnat.top":
 		return DownloadSourceBero
 	case host == "github.com", strings.HasSuffix(host, ".github.com"),
@@ -258,12 +258,12 @@ func downloadSourceForURL(rawURL string) DownloadSource {
 }
 
 // reorderDownloadCandidates places the selected origin first, then keeps the
-// canonical fallback order ONIE -> Bero -> GitHub. Unknown explicit URLs stay
+// canonical fallback order Aliyun -> Bero -> GitHub. Unknown explicit URLs stay
 // after recognized mirrors in their original order.
 func reorderDownloadCandidates(candidates []string, preferred DownloadSource) []string {
 	preferred = normalizeDownloadSource(string(preferred))
 	order := []DownloadSource{preferred}
-	for _, source := range []DownloadSource{DownloadSourceOnie, DownloadSourceBero, DownloadSourceGitHub} {
+	for _, source := range []DownloadSource{DownloadSourceAliyun, DownloadSourceBero, DownloadSourceGitHub} {
 		if source != preferred {
 			order = append(order, source)
 		}

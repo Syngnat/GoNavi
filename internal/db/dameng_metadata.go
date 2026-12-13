@@ -32,8 +32,9 @@ func damengMetadataNameCandidates(value string) []string {
 }
 
 var damengDatabaseQueries = []string{
-	// 优先使用达梦原生系统表（SYSDBA 保留：作为默认管理员 schema，大多数用户在此创建业务表）
-	"SELECT DISTINCT OBJECT_NAME AS DATABASE_NAME FROM SYS.SYSOBJECTS WHERE TYPE$ = 'SCH' AND OBJECT_NAME NOT IN ('SYS','SYSAUDITOR','SYSSSO','CTISYS','__RECYCLE_USER__') ORDER BY OBJECT_NAME",
+	// 优先使用达梦原生系统表（SYS.SYSOBJECTS 的对象名列为 NAME 而非 OBJECT_NAME；
+	// SYSDBA 保留：作为默认管理员 schema，大多数用户在此创建业务表）
+	"SELECT DISTINCT NAME AS DATABASE_NAME FROM SYS.SYSOBJECTS WHERE TYPE$ = 'SCH' AND NAME NOT IN ('SYS','SYSAUDITOR','SYSSSO','CTISYS','__RECYCLE_USER__') ORDER BY NAME",
 	"SELECT SCHEMA_NAME AS DATABASE_NAME FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME NOT IN ('SYS','SYSAUDITOR','SYSSSO','CTISYS','INFORMATION_SCHEMA') ORDER BY SCHEMA_NAME",
 	// Oracle 兼容层
 	"SELECT SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA') AS DATABASE_NAME FROM DUAL",
@@ -105,6 +106,7 @@ func collectDamengDatabaseNames(query damengQueryFunc) ([]string, error) {
 		for _, row := range data {
 			name := getDamengRowString(row,
 				"DATABASE_NAME",
+				"NAME",
 				"USERNAME",
 				"OWNER",
 				"SCHEMA_NAME",

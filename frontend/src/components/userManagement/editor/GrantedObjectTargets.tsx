@@ -18,17 +18,22 @@ export default function GrantedObjectTargets({ granted, selectedKey, onSelect }:
   return (
     <div className="gn-user-mgmt-granted-targets">
       <div className="gn-user-mgmt-section-title">{t('user_management.privileges.granted_objects')}</div>
-      {granted.map((target) => (
-        <button
-          key={targetKey(target)}
-          type="button"
-          className={`gn-user-mgmt-target-chip${targetKey(target) === selectedKey ? ' is-selected' : ''}`}
-          onClick={() => onSelect(targetKey(target))}
-        >
-          <Tag>{userManagementScopeLabel(target.scope, t)}</Tag>
-          {describeTarget(target)}
-        </button>
-      ))}
+      {granted.map((target) => {
+        const key = targetKey(target);
+        const label = describeTarget(target);
+        return (
+          <button
+            key={key}
+            type="button"
+            className={`gn-user-mgmt-target-chip${key === selectedKey ? ' is-selected' : ''}`}
+            title={label}
+            onClick={() => onSelect(key)}
+          >
+            <Tag>{userManagementScopeLabel(target.scope, t)}</Tag>
+            <span className="gn-user-mgmt-target-chip-name">{label}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }

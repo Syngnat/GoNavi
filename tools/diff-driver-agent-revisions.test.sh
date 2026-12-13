@@ -25,7 +25,7 @@ trap cleanup EXIT
 
 tmpdir="$(mktemp -d "${TMPDIR:-/tmp}/gonavi-diff-driver-revisions.XXXXXX")"
 
-rsync -a --exclude .git ./ "$tmpdir/" >/dev/null
+rsync -a --exclude .git --exclude node_modules --exclude frontend/dist --exclude frontend/dist.zip --exclude frontend/dist.tar.br --exclude wails3app --exclude .codex-attachments ./ "$tmpdir/" >/dev/null
 
 (
   cd "$tmpdir"
@@ -56,6 +56,37 @@ rsync -a --exclude .git ./ "$tmpdir/" >/dev/null
     echo "expected --drivers mariadb to ignore unrelated duckdb revision diff, got: ${ignored_actual}" >&2
     exit 1
   fi
+
+  cat >"$tmpdir/base-manifest.json" <<'JSON'
+{
+  "assets": {
+    "duckdb-driver-agent-darwin-arm64": {
+      "driver": "duckdb",
+      "platform": "darwin/arm64",
+      "agentRevision": "src-0000000000000001"
+    },
+    "mariadb-driver-agent-darwin-arm64": {
+      "driver": "mariadb",
+      "platform": "darwin/arm64",
+      "agentRevision": "src-aaaaaaaaaaaaaaaa"
+    }
+  }
+}
+JSON
+  cat >"$tmpdir/head-revisions.go" <<'GOEOF'
+package db
+func init() {
+	optionalDriverAgentRevisions = map[string]string{
+		"duckdb": "src-0000000000000002",
+		"mariadb": "src-aaaaaaaaaaaaaaaa",
+	}
+}
+GOEOF
+  manifest_fast_actual="$(bash ./tools/diff-driver-agent-revisions.sh --base "$base" --head HEAD --platform darwin/arm64 --drivers duckdb,mariadb --base-manifest "$tmpdir/base-manifest.json" --head-revisions "$tmpdir/head-revisions.go")"
+  if [[ "$manifest_fast_actual" != "duckdb" ]]; then
+    echo "expected --base-manifest + --head-revisions fast diff to return duckdb, got: ${manifest_fast_actual:-<empty>}" >&2
+    exit 1
+  fi
 )
 
 rm -rf "$tmpdir"
@@ -63,7 +94,7 @@ tmpdir=""
 
 tmpdir_frontend="$(mktemp -d "${TMPDIR:-/tmp}/gonavi-diff-driver-revisions-frontend.XXXXXX")"
 
-rsync -a --exclude .git ./ "$tmpdir_frontend/" >/dev/null
+rsync -a --exclude .git --exclude node_modules --exclude frontend/dist --exclude frontend/dist.zip --exclude frontend/dist.tar.br --exclude wails3app --exclude .codex-attachments ./ "$tmpdir_frontend/" >/dev/null
 
 (
   cd "$tmpdir_frontend"

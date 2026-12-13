@@ -155,6 +155,128 @@ func TestForwarderCacheKeyIncludesExecFallback(t *testing.T) {
 	}
 }
 
+func TestDialThroughSSHUsesExecFallbackWhenForwardingIsProhibited(t *testing.T) {
+	target := startECHOTestTarget(t)
+	server, commands := startExecFallbackTestSSHServer(t, target)
+	t.Cleanup(CloseAllSSHClients)
+
+	_, err := DialThroughSSH(server.config(), "tcp", target)
+	if err == nil {
+		t.Fatal("expected DialThroughSSH without execFallback to fail when forwarding is prohibited")
+	}
+	if !strings.Contains(err.Error(), "enable SSH execution-channel fallback") {
+		t.Fatalf("DialThroughSSH() error = %v, want exec fallback hint", err)
+	}
+
+	config := server.config()
+	config.ExecFallback = true
+	conn, err := DialThroughSSH(config, "tcp", target)
+	if err != nil {
+		t.Fatalf("DialThroughSSH() with ExecFallback=true error = %v", err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+
+	if _, err := conn.Write([]byte("echo")); err != nil {
+		t.Fatalf("write through DialThroughSSH exec tunnel: %v", err)
+	}
+	response := make(chan resultForTest, 1)
+	go func() {
+		payload := make([]byte, 4)
+		_, readErr := io.ReadFull(conn, payload)
+		response <- resultForTest{payload: string(payload), err: readErr}
+	}()
+	select {
+	case got := <-response:
+		if got.err != nil {
+			t.Fatalf("read through DialThroughSSH exec tunnel: %v", got.err)
+		}
+		if got.payload != "echo" {
+			t.Fatalf("echo = %q, want echo", got.payload)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for DialThroughSSH exec tunnel response")
+	}
+
+	select {
+	case command := <-commands:
+		if !strings.Contains(command, "nc") {
+			t.Fatalf("fallback command = %q, want nc", command)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("DialThroughSSH did not use SSH exec fallback")
+	}
+}
+
+func TestSSHExecConnCloseWritePropagatesEOFThroughLocalForwarder(t *testing.T) {
+	target := startHalfCloseEchoTarget(t)
+	server, _ := startExecFallbackTestSSHServer(t, target)
+	t.Cleanup(CloseAllSSHClients)
+
+	host, portText, err := net.SplitHostPort(target)
+	if err != nil {
+		t.Fatalf("split target: %v", err)
+	}
+	port, err := strconv.Atoi(portText)
+	if err != nil {
+		t.Fatalf("parse target port: %v", err)
+	}
+	config := server.config()
+	config.ExecFallback = true
+	forwarder, err := NewLocalForwarder(config, host, port)
+	if err != nil {
+		t.Fatalf("NewLocalForwarder() error = %v", err)
+	}
+	t.Cleanup(func() { _ = forwarder.Close() })
+
+	rawConn, err := net.DialTimeout("tcp", forwarder.LocalAddr, time.Second)
+	if err != nil {
+		t.Fatalf("dial local forwarder: %v", err)
+	}
+	t.Cleanup(func() { _ = rawConn.Close() })
+	tcpConn, ok := rawConn.(*net.TCPConn)
+	if !ok {
+		t.Fatalf("expected *net.TCPConn, got %T", rawConn)
+	}
+	if _, err := tcpConn.Write([]byte("half-close-request")); err != nil {
+		t.Fatalf("write request: %v", err)
+	}
+	if err := tcpConn.CloseWrite(); err != nil {
+		t.Fatalf("CloseWrite(): %v", err)
+	}
+	if err := tcpConn.SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {
+		t.Fatalf("set read deadline: %v", err)
+	}
+	reply, err := io.ReadAll(tcpConn)
+	if err != nil {
+		t.Fatalf("ReadAll after CloseWrite failed (EOF did not propagate): %v", err)
+	}
+	if string(reply) != "reply:half-close-request" {
+		t.Fatalf("reply = %q, want %q", string(reply), "reply:half-close-request")
+	}
+}
+
+func startHalfCloseEchoTarget(t *testing.T) string {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen for half-close target: %v", err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+	go func() {
+		conn, acceptErr := listener.Accept()
+		if acceptErr != nil {
+			return
+		}
+		defer conn.Close()
+		req, readErr := io.ReadAll(conn)
+		if readErr != nil {
+			return
+		}
+		_, _ = conn.Write(append([]byte("reply:"), req...))
+	}()
+	return listener.Addr().String()
+}
+
 type resultForTest struct {
 	payload string
 	err     error

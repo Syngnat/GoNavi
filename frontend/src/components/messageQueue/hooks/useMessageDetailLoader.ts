@@ -116,5 +116,50 @@ export const useMessageDetailLoader = ({
     });
   }, [messages]);
 
-  return { details, loadingIds, loadDetail };
+  // 导出需要完整 payload，不能只靠选中缓存（缓存上限 20 条）。
+  // 这里按需分批拉取，并发 4：驱动代理单次查询有超时，几十条并排发会把
+  // 小带宽链路拖到超时，分小批反而整体更快也更好取消。
+  const loadDetailsForExport = useCallback(async (
+    items: MessageDetailTarget[],
+    onProgress?: (done: number, total: number) => void,
+  ): Promise<Record<string, MessageDetailRow>> => {
+    const collected: Record<string, MessageDetailRow> = {};
+    const pending = items.filter((item) => {
+      const cached = detailsRef.current[item.id];
+      if (cached) collected[item.id] = cached;
+      return !cached && !hasMessagePayload(item.row);
+    });
+    let done = 0;
+    const total = pending.length;
+    onProgress?.(done, total);
+    const CONCURRENCY = 4;
+    let cursor = 0;
+    const worker = async () => {
+      while (cursor < pending.length) {
+        const index = cursor;
+        cursor += 1;
+        const item = pending[index];
+        const command = buildMessageDetailCommand(sourceType, item.destination, item.row);
+        if (command && connection) {
+          try {
+            const result = await DBQuery(
+              buildRpcConnectionConfig(connection.config) as any,
+              executionDbName,
+              command,
+            );
+            const row = result?.success ? normalizeRows(result.data)[0] : undefined;
+            if (row) collected[item.id] = row;
+          } catch {
+            // 单条失败不应中断整次导出：缺 payload 的那条会在导出里记为 null。
+          }
+        }
+        done += 1;
+        onProgress?.(done, total);
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, pending.length) }, worker));
+    return collected;
+  }, [connection, executionDbName, sourceType]);
+
+  return { details, loadingIds, loadDetail, loadDetailsForExport };
 };

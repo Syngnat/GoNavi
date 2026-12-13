@@ -119,6 +119,7 @@ vi.mock('@ant-design/icons', () => {
   const Icon = (props: any) => <span {...props} />;
   return {
     TableOutlined: Icon,
+    ApartmentOutlined: Icon,
     SearchOutlined: Icon,
     ReloadOutlined: Icon,
     SortAscendingOutlined: Icon,

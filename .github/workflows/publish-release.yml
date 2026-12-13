@@ -284,6 +284,8 @@ jobs:
             const optionalAssets = [
               `GoNavi-${version}-Linux-Amd64.AppImage`,
               `GoNavi-${version}-Linux-Amd64-WebKit41.AppImage`,
+              `GoNavi-${version}-Windows-Amd64-Win7-Portable.zip`,
+              `GoNavi-${version}-Windows-Amd64-Win7-Offline.zip`,
             ];
             const assetsByName = new Map(release.assets.map((asset) => [asset.name, asset]));
             const allowedAssetNames = new Set([...requiredAssets, ...optionalAssets]);
@@ -698,11 +700,11 @@ jobs:
           driver-dir: ${{ runner.temp }}/driver-release
           driver-version-index: ${{ runner.temp }}/driver-version-index.json
           driver-latest-index: ${{ runner.temp }}/driver-latest-index.json
-          onie-ssh-host: ${{ secrets.CDN_ONIE_SSH_HOST }}
-          onie-ssh-port: ${{ secrets.CDN_ONIE_SSH_PORT }}
-          onie-ssh-user: ${{ secrets.CDN_ONIE_SSH_USER }}
-          onie-ssh-private-key: ${{ secrets.CDN_ONIE_SSH_PRIVATE_KEY }}
-          onie-ssh-known-hosts: ${{ secrets.CDN_ONIE_SSH_KNOWN_HOSTS }}
+          aliyun-ssh-host: ${{ secrets.CDN_ALIYUN_SSH_HOST }}
+          aliyun-ssh-port: ${{ secrets.CDN_ALIYUN_SSH_PORT }}
+          aliyun-ssh-user: ${{ secrets.CDN_ALIYUN_SSH_USER }}
+          aliyun-ssh-private-key: ${{ secrets.CDN_ALIYUN_SSH_PRIVATE_KEY }}
+          aliyun-ssh-known-hosts: ${{ secrets.CDN_ALIYUN_SSH_KNOWN_HOSTS }}
           bero-ssh-host: ${{ secrets.CDN_BERO_SSH_HOST }}
           bero-ssh-port: ${{ secrets.CDN_BERO_SSH_PORT }}
           bero-ssh-user: ${{ secrets.CDN_BERO_SSH_USER }}

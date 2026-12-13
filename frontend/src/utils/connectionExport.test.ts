@@ -101,6 +101,34 @@ describe('connectionExport', () => {
 </Connections>`)).toBe('navicat-ncx');
   });
 
+  it('detects DBeaver data-sources.json exports', () => {
+    expect(detectConnectionImportKind(JSON.stringify({
+      connections: {
+        'mysql8-1': {
+          provider: 'mysql',
+          driver: 'mysql8',
+          name: 'Prod MySQL',
+          configuration: {
+            host: '127.0.0.1',
+            port: '3306',
+          },
+        },
+      },
+    }))).toBe('dbeaver-json');
+  });
+
+  it('detects DataGrip dataSources.xml exports', () => {
+    expect(detectConnectionImportKind(`<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="DataSourceManagerImpl">
+    <data-source source="LOCAL" name="Prod PG">
+      <driver-ref>postgresql</driver-ref>
+      <jdbc-url>jdbc:postgresql://127.0.0.1:5432/app</jdbc-url>
+    </data-source>
+  </component>
+</project>`)).toBe('datagrip-xml');
+  });
+
   it('mentions Navicat NCX in unsupported import format guidance', () => {
     expect(t('app.connection_package.message.unsupported_file_format', undefined, 'zh-CN')).toContain('Navicat NCX');
   });

@@ -560,6 +560,7 @@ export const getTabDisplayKindLabel = (tab: TabData): string => {
   if (tab.type === 'table') return 'TABLE';
   if (tab.type === 'design') return 'DESIGN';
   if (tab.type === 'table-overview') return 'DB';
+  if (tab.type === 'er-diagram') return 'ER';
   if (tab.type === 'table-export') return 'EXPORT';
   if (tab.type === 'data-import') return 'IMPORT';
   if (tab.type === 'mock-data') return 'MOCK';
@@ -747,6 +748,7 @@ export const buildTabDisplayTitle = (
     tab.type !== 'table' &&
     tab.type !== 'design' &&
     tab.type !== 'table-overview' &&
+    tab.type !== 'er-diagram' &&
     tab.type !== 'table-export' &&
     tab.type !== 'data-import' &&
     tab.type !== 'mock-data' &&

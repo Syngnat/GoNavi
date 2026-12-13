@@ -142,6 +142,7 @@ type driverReleaseAssetSizeCacheEntry struct {
 	LoadedAt           time.Time
 	SizeByKey          map[string]int64
 	SHA256ByKey        map[string]string
+	EntrySHA256ByKey   map[string]string
 	PublishedAssets    map[string]bool
 	MirrorDownloadURLs map[string]string
 	Err                string
@@ -169,8 +170,17 @@ type goModuleVersionMeta struct {
 }
 
 type driverBundleAssetIndex struct {
-	TagName       string            `json:"tagName,omitempty"`
-	MirrorTagName string            `json:"mirrorTagName,omitempty"`
-	Assets        map[string]int64  `json:"assets"`
-	AssetSHA256   map[string]string `json:"assetSha256,omitempty"`
+	TagName       string                            `json:"tagName,omitempty"`
+	MirrorTagName string                            `json:"mirrorTagName,omitempty"`
+	Assets        map[string]int64                  `json:"assets"`
+	AssetSHA256   map[string]string                 `json:"assetSha256,omitempty"`
+	Entries       map[string]driverBundleAssetEntry `json:"entries,omitempty"`
+}
+
+// driverBundleAssetEntry 是索引里解包后驱动二进制的元数据；SHA256 为二进制本体。
+type driverBundleAssetEntry struct {
+	Archive string `json:"archive"`
+	Path    string `json:"path"`
+	Size    int64  `json:"size"`
+	SHA256  string `json:"sha256"`
 }

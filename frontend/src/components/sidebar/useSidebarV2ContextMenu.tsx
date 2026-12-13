@@ -31,6 +31,7 @@ import { isConnectionDataEditRestricted } from '../../utils/connectionReadOnly';
 import { resolveConnectionHostSummary } from '../../utils/tabDisplay';
 import { resolveConnectionIconType } from '../../utils/connectionVisual';
 import { supportsDatabaseDefinition } from '../../utils/databaseDefinition';
+import { canOpenDatabaseErDiagram } from '../../utils/erDiagramTab';
 import { resolveSidebarTreeMetaText } from './sidebarTreeMetaText';
 import { formatSidebarRowCount } from './sidebarHelpers';
 import { resolveMultiTableSelection } from './sidebarTableMultiSelect';
@@ -48,7 +49,12 @@ import {
   SIDEBAR_CONTEXT_MENU_FALLBACK_WIDTH,
   resolveSidebarContextMenuPosition,
 } from '../sidebarCoreUtils';
-import { isShortcutMatch, type ShortcutPlatform } from '../../utils/shortcuts';
+import type { ShortcutPlatform } from '../../utils/shortcuts';
+import {
+  handleSidebarV2ContextMenuShortcut,
+  useSidebarTableKeyboardShortcuts,
+} from './sidebarTableShortcuts';
+export { handleSidebarV2ContextMenuShortcut };
 import {
   normalizeSidebarDatabaseRefreshRequest,
   SIDEBAR_DATABASE_REFRESH_EVENT,
@@ -132,56 +138,6 @@ type SidebarV2ContextMenuOptions = {
   handleV2DatabaseContextMenuAction: (node: any, action: V2DatabaseContextMenuActionKey) => void;
   handleV2ConnectionContextMenuAction: (node: any, action: V2ConnectionContextMenuActionKey) => void;
   handleV2ConnectionGroupContextMenuAction: (group: V2RailConnectionGroup, action: V2ConnectionGroupContextMenuActionKey) => void;
-};
-
-export const handleSidebarV2ContextMenuShortcut = ({
-  event,
-  contextMenu,
-  shortcutPlatform,
-  onTableAction,
-  onMultiTableAction,
-  onClose,
-  selectedNodes,
-}: {
-  event: KeyboardEvent;
-  contextMenu: SidebarContextMenuState | null;
-  shortcutPlatform: ShortcutPlatform;
-  onTableAction: (node: any, action: V2TableContextMenuActionKey) => void;
-  onMultiTableAction?: (nodes: any[], action: V2MultiTableContextMenuActionKey) => void;
-  onClose: () => void;
-  selectedNodes?: ReadonlyArray<any>;
-}): boolean => {
-  if (event.key === 'Escape') {
-    onClose();
-    return true;
-  }
-  if (event.defaultPrevented || contextMenu?.kind !== 'v2-table' || !contextMenu.node) {
-    return false;
-  }
-
-  if (event.key === 'F2') {
-    event.preventDefault();
-    event.stopPropagation();
-    onClose();
-    const multiTableNodes = resolveMultiTableSelection(contextMenu.node, selectedNodes);
-    if (multiTableNodes && onMultiTableAction) {
-      onMultiTableAction(multiTableNodes, 'rename-table');
-    } else {
-      onTableAction(contextMenu.node, 'rename-table');
-    }
-    return true;
-  }
-
-  const copyShortcut = shortcutPlatform === 'mac' ? 'Meta+C' : 'Ctrl+C';
-  if (!isShortcutMatch(event, copyShortcut)) {
-    return false;
-  }
-
-  event.preventDefault();
-  event.stopPropagation();
-  onClose();
-  onTableAction(contextMenu.node, 'copy-table-name');
-  return true;
 };
 
 export const buildV2TableStatusSQL = ({
@@ -390,9 +346,11 @@ export const useSidebarV2ContextMenu = ({
       const supportsBatchTables = configs.length > 0 && configs.every((config) => (
           getDataSourceCapabilities(config).supportsSqlQueryExport
       ));
+      const supportsErDiagram = configs.length > 0 && configs.every((config) => canOpenDatabaseErDiagram(config));
       return (
           <V2MultiTableContextMenuView
               tableNames={nodes.map((node) => String(node?.dataRef?.tableName || node?.title || '').trim()).filter(Boolean)}
+              supportsErDiagram={supportsErDiagram}
               supportsTruncate={supportsTruncate}
               supportsClear={supportsClear}
               supportsBatchTables={supportsBatchTables}
@@ -461,6 +419,7 @@ export const useSidebarV2ContextMenu = ({
               dbName={String(groupData.dbName || '')}
               count={Array.isArray(node.children) ? node.children.length : 0}
               currentSort={currentSort}
+              supportsErDiagram={canOpenDatabaseErDiagram(groupData.config)}
               onAction={(action) => {
                   setContextMenu(null);
                   handleV2TableGroupContextMenuAction(node, action);
@@ -506,6 +465,7 @@ export const useSidebarV2ContextMenu = ({
               supportsBatchWorkbench={capabilities.supportsSqlQueryExport}
               supportsRunSqlFile={registryAllowsImport((node.dataRef as SavedConnection)?.config?.type, 'sqlFile')}
               supportsCreateDatabaseDdl={supportsDatabaseDefinition(dialect)}
+              supportsErDiagram={canOpenDatabaseErDiagram((node.dataRef as SavedConnection)?.config)}
               isPinned={isPinned}
               pluginActions={buildPluginActions(node, 'database')}
               onAction={(action) => {
@@ -524,6 +484,9 @@ export const useSidebarV2ContextMenu = ({
       switch (action) {
           case 'new-query':
               handleV2DatabaseContextMenuAction(node, 'new-query');
+              return;
+          case 'view-er':
+              handleV2DatabaseContextMenuAction(node, 'view-er');
               return;
           case 'rename-schema':
               openRenameSchemaModal(node);
@@ -553,6 +516,7 @@ export const useSidebarV2ContextMenu = ({
           dbName={String(node?.dataRef?.dbName || '')}
           schemaName={String(node?.dataRef?.schemaName || node?.title || '')}
           shortcutPlatform={activeShortcutPlatform}
+          supportsErDiagram={canOpenDatabaseErDiagram(node?.dataRef?.config)}
           onAction={(action) => {
               setContextMenu(null);
               handleV2SchemaContextMenuAction(node, action);
@@ -634,80 +598,22 @@ export const useSidebarV2ContextMenu = ({
           if ((target as Element | null)?.closest?.('[data-v2-profile-submenu="true"]')) return;
           setContextMenu(null);
       };
-      const onKeyDown = (event: KeyboardEvent) => {
-          handleSidebarV2ContextMenuShortcut({
-              event,
-              contextMenu,
-              shortcutPlatform: activeShortcutPlatform,
-              onTableAction: handleV2TableContextMenuAction,
-              onMultiTableAction: handleV2MultiTableContextMenuAction,
-              onClose: () => setContextMenu(null),
-              selectedNodes: selectedNodesRef.current,
-          });
-      };
       document.addEventListener('mousedown', onPointerDown);
-      document.addEventListener('keydown', onKeyDown, true);
       return () => {
           document.removeEventListener('mousedown', onPointerDown);
-          document.removeEventListener('keydown', onKeyDown, true);
       };
-  }, [
+  }, [contextMenu]);
+
+  const closeContextMenu = useCallback(() => setContextMenu(null), []);
+  useSidebarTableKeyboardShortcuts({
       activeShortcutPlatform,
       contextMenu,
-      handleV2MultiTableContextMenuAction,
-      handleV2TableContextMenuAction,
       selectedNodesRef,
-  ]);
-
-  useEffect(() => {
-      const onPointerDown = (event: MouseEvent) => {
-          lastSidebarPointerDownRef.current = Boolean(
-              (event.target as Element | null)?.closest?.('[data-sidebar-tree-panel="true"]'),
-          );
-      };
-      const onKeyDown = (event: KeyboardEvent) => {
-          if (event.defaultPrevented || event.key !== 'F2' || contextMenu) return;
-          const target = event.target as HTMLElement | null;
-          const activeElement = typeof document !== 'undefined'
-              ? document.activeElement as HTMLElement | null
-              : null;
-          const isSidebarTarget = Boolean(
-              lastSidebarPointerDownRef.current
-              || target?.closest?.('[data-sidebar-tree-panel="true"]')
-              || activeElement?.closest?.('[data-sidebar-tree-panel="true"]'),
-          );
-          if (!isSidebarTarget) return;
-          const isEditableTarget = Boolean(
-              target?.closest?.('input, textarea, select, [contenteditable="true"]')
-              || activeElement?.closest?.('input, textarea, select, [contenteditable="true"]'),
-          );
-          if (isEditableTarget) return;
-          const selectedNodes = (Array.isArray(selectedNodesRef.current) ? selectedNodesRef.current : [])
-              .filter(Boolean);
-          const selectedTableNodes = selectedNodes.filter((node) => (
-              (node as { type?: string })?.type === 'table'
-          )) as any[];
-          if (selectedTableNodes.length === 0 || selectedTableNodes.length !== selectedNodes.length) return;
-          event.preventDefault();
-          event.stopPropagation();
-          if (selectedTableNodes.length === 1) {
-              handleV2TableContextMenuAction(selectedTableNodes[0], 'rename-table');
-          } else {
-              handleV2MultiTableContextMenuAction(selectedTableNodes, 'rename-table');
-          }
-      };
-      document.addEventListener('mousedown', onPointerDown, true);
-      document.addEventListener('keydown', onKeyDown, true);
-      return () => {
-          document.removeEventListener('mousedown', onPointerDown, true);
-          document.removeEventListener('keydown', onKeyDown, true);
-      };
-  }, [
-      contextMenu,
-      handleV2MultiTableContextMenuAction,
-      handleV2TableContextMenuAction,
-      selectedNodesRef,
-  ]);
+      lastSidebarPointerDownRef,
+      onTableAction: handleV2TableContextMenuAction,
+      onMultiTableAction: handleV2MultiTableContextMenuAction,
+      onCloseContextMenu: closeContextMenu,
+  });
 
   useEffect(() => {
       if (!contextMenu?.kind) return;

@@ -19,6 +19,7 @@ import (
 	"GoNavi-Wails/internal/logger"
 	"GoNavi-Wails/internal/requesttrace"
 	"GoNavi-Wails/internal/webidentity"
+	"GoNavi-Wails/shared/i18n"
 )
 
 func (s *Server) Run(ctx context.Context) error {
@@ -291,8 +292,12 @@ func (s *Server) handleInvoke(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	invokeCtx := r.Context()
+	if lang, ok := resolveWebRequestLanguage(r); ok {
+		invokeCtx = i18n.WithLanguage(invokeCtx, lang)
+	}
 	invokeStarted := time.Now()
-	result, err := s.invoker.Invoke(r.Context(), request)
+	result, err := s.invoker.Invoke(invokeCtx, request)
 	s.metrics.recordInvoke(request.Method, time.Since(invokeStarted), err != nil)
 	if err != nil {
 		writeResponse(http.StatusBadRequest, invokeResponse{Error: err.Error()})

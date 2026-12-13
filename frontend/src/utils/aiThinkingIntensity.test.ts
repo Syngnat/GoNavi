@@ -9,6 +9,27 @@ import {
 } from './aiThinkingIntensity';
 
 describe('aiThinkingIntensity', () => {
+  it('offers only the five M4 effort levels on both native transports and regions', () => {
+    const levels = ['low', 'medium', 'high', 'xhigh', 'max'];
+    for (const host of ['api.minimax.io', 'api.minimaxi.com']) {
+      for (const type of ['anthropic', 'openai'] as const) {
+        const path = type === 'anthropic' ? '/anthropic' : '/v1';
+        const config = { type, model: 'MiniMax-M4', baseUrl: `https://${host}${path}` };
+        const control = resolveProviderThinkingIntensityControl(config);
+        expect(control.options.map(({ value }) => value)).toEqual(levels);
+        expect(control.defaultValue).toEqual('medium');
+        for (const other of [
+          { ...config, baseUrl: `https://${host}.example${path}` },
+          { ...config, baseUrl: `https://${host}/custom-gateway` },
+          { ...config, model: 'MiniMax-M3' },
+        ]) {
+          expect(resolveProviderThinkingIntensityControl(other).options[0].value)
+            .toBe(type === 'openai' ? 'none' : 'off');
+        }
+      }
+    }
+  });
+
   it('detects OpenAI profile for gpt providers', () => {
     expect(resolveThinkingIntensityProfile({
       type: 'openai',

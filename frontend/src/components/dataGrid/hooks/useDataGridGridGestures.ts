@@ -4,6 +4,10 @@ import {
   isGridSelectAllEventTarget,
   isSelectAllKeyCombo,
 } from '../batchActions/gridGesturesInteraction';
+import {
+  computeRowSelectionAfterClick,
+  extractOrderedRowSelectionCatalog,
+} from '../batchActions/rowSelectionRange';
 import { GONAVI_ROW_KEY, type Item } from '../../DataGridCore';
 
 // 网格手势挂载层（Navicat 式交互对齐）：
@@ -53,6 +57,8 @@ export const useDataGridGridGestures = ({
   useEffect(() => {
     selectionColumnBlankRef.current = selectionColumnBlank;
   }, [selectionColumnBlank]);
+  // 跨 useEffect 持久化行选择锚点，避免无关重挂载把连续 Shift 选区的起点重置。
+  const lastRowSelectionAnchorRef = useRef<string | null>(null);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -144,6 +150,15 @@ export const useDataGridGridGestures = ({
       return rowEl.getAttribute('data-row-key');
     };
 
+    const resolveRowNumberRowKey = (target: EventTarget | null): string | null => {
+      if (!(target instanceof HTMLElement)) return null;
+      const cell = target.closest('.data-grid-row-number-cell');
+      if (!(cell instanceof HTMLElement) || !container.contains(cell)) return null;
+      const rowEl = cell.closest('.ant-table-row');
+      if (!(rowEl instanceof HTMLElement)) return null;
+      return rowEl.getAttribute('data-row-key');
+    };
+
     const handleContainerMouseDownCapture = (event: MouseEvent) => {
       if (!rowDragJustEndedRef.current) return;
       if (resolveSelectionRowKey(event.target)) return;
@@ -151,27 +166,53 @@ export const useDataGridGridGestures = ({
     };
 
     const handleSelectionColumnMouseDown = (event: MouseEvent) => {
-      if (!selectionColumnBlankRef.current || event.button !== 0) return;
-      const target = event.target instanceof HTMLElement ? event.target : null;
+      if (event.button !== 0) return;
+      // 行号列 Shift+按下时立即阻断浏览器文本拖选，避免点击瞬间整表文字闪蓝。
+      if (event.shiftKey && resolveRowNumberRowKey(event.target)) {
+        event.preventDefault();
+        return;
+      }
       const rowKey = resolveSelectionRowKey(event.target);
       if (!rowKey) return;
-      const rows = displayDataRef.current ?? [];
-      const orderedRowKeys: string[] = [];
-      const rawKeyByStr = new Map<string, string | number>();
-      for (const row of rows) {
-        const rawKey = row?.[GONAVI_ROW_KEY];
-        if (rawKey === undefined || rawKey === null) continue;
-        const keyStr = rowKeyStr(rawKey);
-        orderedRowKeys.push(keyStr);
-        rawKeyByStr.set(keyStr, rawKey);
+      const catalog = extractOrderedRowSelectionCatalog(displayDataRef.current ?? [], rowKeyStr);
+      if (!catalog.orderedRowKeys.includes(rowKey)) return;
+
+      // 复选框模式下的 Shift+按下：阻止浏览器拖选文字，交给 click 阶段执行范围连选。
+      if (!selectionColumnBlankRef.current) {
+        if (event.shiftKey) {
+          event.preventDefault();
+        }
+        return;
       }
-      if (!orderedRowKeys.includes(rowKey)) return;
+
       // capture 阶段接管：阻断单元格选区与文本拖选。
       event.stopPropagation();
       event.preventDefault();
+
+      // 空白选择列支持「先点第 1 行 -> 按住 Shift 点击目标行」连续范围选中。
+      if (event.shiftKey) {
+        const computed = computeRowSelectionAfterClick({
+          catalog,
+          currentSelectedKeys: rowSelectionKeysRef.current,
+          lastAnchorKey: lastRowSelectionAnchorRef.current,
+          fallbackCellRowKey: selectionStartRef.current?.rowKey,
+          targetRowKey: rowKey,
+          shiftKey: true,
+          toggleKey: event.ctrlKey || event.metaKey,
+          plainMode: 'toggle',
+        });
+        if (computed) {
+          lastRowSelectionAnchorRef.current = computed.nextAnchorKey;
+          setRowSelectionKeys(computed.nextKeys);
+        }
+        rowDragJustEndedRef.current = true;
+        return;
+      }
+
+      lastRowSelectionAnchorRef.current = rowKey;
       dragAnchorRowKey = rowKey;
-      dragOrderedRowKeys = orderedRowKeys;
-      dragRawKeyByStr = rawKeyByStr;
+      dragOrderedRowKeys = catalog.orderedRowKeys;
+      dragRawKeyByStr = catalog.rawKeyByStr;
       dragLastRowKey = rowKey;
       dragPaintState = !Array.from(rowSelectionKeysRef.current)
         .some((key) => String(key) === rowKey);
@@ -200,9 +241,10 @@ export const useDataGridGridGestures = ({
       if (dragAnchorRowKey) endRowDrag();
     };
 
-    // 点击捕获：a) 吞掉拖选收尾的 click（避免覆盖刚涂选的行）；
-    // b) 点击行首选择列与行号列之外的任何区域时清空行选中（Navicat 习惯：
-    //    点别处 = 取消已选行）。行号列有自己的整行切换逻辑，保持不动。
+    // 点击捕获：
+    // a) 吞掉空白列拖选/Shift连选收尾的 click（避免覆盖刚涂选的行）；
+    // b) 行号列与复选框列支持 Shift 连续范围选行与锚点记录；
+    // c) 点击行首选择列与行号列之外的任何区域时清空行选中（Navicat 习惯）。
     const handleContainerClickCapture = (event: MouseEvent) => {
       if (rowDragJustEndedRef.current) {
         rowDragJustEndedRef.current = false;
@@ -210,6 +252,63 @@ export const useDataGridGridGestures = ({
         event.stopPropagation();
         return;
       }
+
+      const rowNumberKey = resolveRowNumberRowKey(event.target);
+      if (rowNumberKey) {
+        const hasRangeOrToggle = event.shiftKey || event.ctrlKey || event.metaKey;
+        if (hasRangeOrToggle) {
+          const catalog = extractOrderedRowSelectionCatalog(displayDataRef.current ?? [], rowKeyStr);
+          const computed = computeRowSelectionAfterClick({
+            catalog,
+            currentSelectedKeys: rowSelectionKeysRef.current,
+            lastAnchorKey: lastRowSelectionAnchorRef.current,
+            fallbackCellRowKey: selectionStartRef.current?.rowKey,
+            targetRowKey: rowNumberKey,
+            shiftKey: event.shiftKey,
+            toggleKey: event.ctrlKey || event.metaKey,
+            plainMode: 'single',
+          });
+          if (computed) {
+            event.preventDefault();
+            event.stopPropagation();
+            document.getSelection?.()?.removeAllRanges();
+            lastRowSelectionAnchorRef.current = computed.nextAnchorKey;
+            setRowSelectionKeys(computed.nextKeys);
+            return;
+          }
+        }
+        // 普通行号点击：记录锚点后交由行号列既有单选逻辑执行。
+        lastRowSelectionAnchorRef.current = rowNumberKey;
+        return;
+      }
+
+      const selectionColRowKey = resolveSelectionRowKey(event.target);
+      if (selectionColRowKey) {
+        if (!selectionColumnBlankRef.current && event.shiftKey) {
+          const catalog = extractOrderedRowSelectionCatalog(displayDataRef.current ?? [], rowKeyStr);
+          const computed = computeRowSelectionAfterClick({
+            catalog,
+            currentSelectedKeys: rowSelectionKeysRef.current,
+            lastAnchorKey: lastRowSelectionAnchorRef.current,
+            fallbackCellRowKey: selectionStartRef.current?.rowKey,
+            targetRowKey: selectionColRowKey,
+            shiftKey: true,
+            toggleKey: event.ctrlKey || event.metaKey,
+            plainMode: 'toggle',
+          });
+          if (computed) {
+            event.preventDefault();
+            event.stopPropagation();
+            document.getSelection?.()?.removeAllRanges();
+            lastRowSelectionAnchorRef.current = computed.nextAnchorKey;
+            setRowSelectionKeys(computed.nextKeys);
+            return;
+          }
+        }
+        lastRowSelectionAnchorRef.current = selectionColRowKey;
+        return;
+      }
+
       let hasSelection = false;
       for (const key of rowSelectionKeysRef.current) {
         if (String(key).length > 0) { hasSelection = true; break; }
@@ -217,8 +316,10 @@ export const useDataGridGridGestures = ({
       if (!hasSelection) return;
       const target = event.target instanceof HTMLElement ? event.target : null;
       if (!target || !container.contains(target)) return;
+      // 表头的行号列与全选复选框列不带 .ant-table-row，必须放行，避免点击表头全选时误清选区。
       if (target.closest('.data-grid-row-number-cell')) return;
       if (target.closest('.ant-table-selection-column')) return;
+      lastRowSelectionAnchorRef.current = null;
       setRowSelectionKeys([]);
     };
 

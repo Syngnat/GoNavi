@@ -113,6 +113,7 @@ func loadReleaseAssetSizesCached(cacheKey string, fetch func() (*githubRelease, 
 		LoadedAt:           time.Now(),
 		SizeByKey:          map[string]int64{},
 		SHA256ByKey:        map[string]string{},
+		EntrySHA256ByKey:   map[string]string{},
 		PublishedAssets:    map[string]bool{},
 		MirrorDownloadURLs: map[string]string{},
 	}
@@ -135,6 +136,15 @@ func loadReleaseAssetSizesCached(cacheKey string, fetch func() (*githubRelease, 
 				normalized := normalizeGitHubAssetSHA256(digest)
 				if trimmedName != "" && len(normalized) == 64 {
 					entry.SHA256ByKey[trimmedName] = normalized
+				}
+			}
+			for name, item := range index.Entries {
+				trimmedName := strings.TrimSpace(name)
+				normalized := normalizeGitHubAssetSHA256(item.SHA256)
+				if trimmedName != "" && len(normalized) == 64 {
+					// 条目 SHA 是解包后的驱动二进制本身；用它作为“驱动构建”身份，
+					// 只改驱动代码时无需等客户端发版就能发现新构建。
+					entry.EntrySHA256ByKey[trimmedName] = normalized
 				}
 			}
 		}
@@ -218,16 +228,24 @@ func expectedDriverReleaseAssetMetadata(rawURL string) (int64, string, bool) {
 }
 
 func readReleaseAssetSizesFromCache(cacheKey string) (map[string]int64, map[string]bool, bool) {
+	entry, ok := readReleaseAssetCacheEntry(cacheKey)
+	if !ok {
+		return nil, nil, false
+	}
+	return entry.SizeByKey, entry.PublishedAssets, true
+}
+
+func readReleaseAssetCacheEntry(cacheKey string) (driverReleaseAssetSizeCacheEntry, bool) {
 	key := strings.TrimSpace(cacheKey)
 	if key == "" {
-		return nil, nil, false
+		return driverReleaseAssetSizeCacheEntry{}, false
 	}
 
 	driverReleaseSizeMu.RLock()
 	cached, ok := driverReleaseSizeMap[key]
 	driverReleaseSizeMu.RUnlock()
 	if !ok {
-		return nil, nil, false
+		return driverReleaseAssetSizeCacheEntry{}, false
 	}
 
 	ttl := driverReleaseAssetSizeCacheTTL
@@ -235,12 +253,12 @@ func readReleaseAssetSizesFromCache(cacheKey string) (map[string]int64, map[stri
 		ttl = driverReleaseAssetSizeErrorCacheTTL
 	}
 	if time.Since(cached.LoadedAt) >= ttl {
-		return nil, nil, false
+		return driverReleaseAssetSizeCacheEntry{}, false
 	}
 	if strings.TrimSpace(cached.Err) != "" {
-		return nil, nil, false
+		return driverReleaseAssetSizeCacheEntry{}, false
 	}
-	return cached.SizeByKey, cached.PublishedAssets, true
+	return cached, true
 }
 
 func buildReleaseAssetSizeMap(release *githubRelease) map[string]int64 {

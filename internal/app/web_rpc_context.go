@@ -20,7 +20,7 @@ var requiredIssue1098WebRPCContextMethods = []string{
 	"DBQueryMultiInTransaction", "DBQueryMultiInTransactionWithOptions", "DBQueryMultiWithParamsInTransaction",
 	"DBCommitTransaction", "DBRollbackTransaction", "DBCommitTransactionWithTrigger", "DBRollbackTransactionWithTrigger",
 	"DBGetDatabases", "DBGetTables", "DBGetViews", "DBGetObjects", "DBGetAllColumns", "DBGetColumns", "DBGetIndexes",
-	"DBGetForeignKeys", "DBGetDatabaseForeignKeys", "DBGetTriggers", "DBShowCreateTable", "DBTableExists",
+	"DBGetForeignKeys", "DBGetDatabaseForeignKeys", "DBGetDatabaseErSnapshot", "DBGetTriggers", "DBShowCreateTable", "DBTableExists",
 	"DBListSessions", "DBListLockWaits", "DBListLongTransactions", "DBExecuteSessionAction", "DBExecuteSessionActions",
 	"MySQLGetDatabases", "MySQLGetTables", "MySQLShowCreateTable", "MongoDiscoverMembers", "DBRefreshTableStats", "DiagnoseQuery", "DiagnoseQueryWithOptions",
 	"DataSyncDatabaseList", "DataSyncObjectList", "DataSyncFieldList", "DataSyncCapabilityResolve", "DataSyncCDCProbe", "DataSyncJobPreflight",
@@ -39,6 +39,14 @@ var requiredIssue1098WebRPCContextMethods = []string{
 	"PrepareScriptWorkbenchWrite", "ListScriptInputSheets",
 	"GetSQLAuditEvents",
 	"GetSavedConnections", "BuildSQLAuditExport",
+	// 受限 Web 身份（AllowedConnectionIDs）必须按连接 ACL 过滤的对象读取接口，
+	// 统一走带身份的 context handler，避免跨连接读取快照/保存查询/导入任务/健康报告。
+	"ListDMLSnapshots", "GetDMLSnapshot",
+	"GetSavedQueries", "GetUnboundSavedQueries",
+	"ListImportJobs", "GetImportJob",
+	"InspectSavedConnectionHealth", "InspectSavedConnectionsHealth",
+	"StartSavedConnectionsHealthRun", "GetSavedConnectionsHealthRun", "CancelSavedConnectionsHealthRun",
+	"ExportQuery", "ExportQueryWithOptions",
 }
 
 // RequiredIssue1098WebRPCContextMethods returns the exact App method set whose
@@ -161,6 +169,11 @@ func WebRPCContextHandlers(a *App) map[string]any {
 		},
 		"DBGetDatabaseForeignKeys": func(ctx context.Context, config connection.ConnectionConfig, dbName string) connection.QueryResult {
 			return a.runWebMetadataWithContext(ctx, func(session *App) connection.QueryResult { return session.DBGetDatabaseForeignKeys(config, dbName) })
+		},
+		"DBGetDatabaseErSnapshot": func(ctx context.Context, config connection.ConnectionConfig, dbName, schemaName string, tableNames []string) connection.QueryResult {
+			return a.runWebMetadataWithContext(ctx, func(session *App) connection.QueryResult {
+				return session.DBGetDatabaseErSnapshot(config, dbName, schemaName, tableNames)
+			})
 		},
 		"DBGetTriggers": func(ctx context.Context, config connection.ConnectionConfig, dbName, tableName string) connection.QueryResult {
 			return a.runWebMetadataWithContext(ctx, func(session *App) connection.QueryResult { return session.DBGetTriggers(config, dbName, tableName) })
@@ -307,6 +320,45 @@ func WebRPCContextHandlers(a *App) map[string]any {
 		},
 		"GetSavedConnections": func(ctx context.Context) ([]connection.SavedConnectionView, error) {
 			return a.GetSavedConnectionsContext(ctx)
+		},
+		"ListDMLSnapshots": func(ctx context.Context) connection.QueryResult {
+			return a.ListDMLSnapshotsContext(ctx)
+		},
+		"GetDMLSnapshot": func(ctx context.Context, id string) connection.QueryResult {
+			return a.GetDMLSnapshotContext(ctx, id)
+		},
+		"GetSavedQueries": func(ctx context.Context) ([]connection.SavedQuery, error) {
+			return a.GetSavedQueriesContext(ctx)
+		},
+		"GetUnboundSavedQueries": func(ctx context.Context) ([]connection.SavedQuery, error) {
+			return a.GetUnboundSavedQueriesContext(ctx)
+		},
+		"ListImportJobs": func(ctx context.Context) connection.QueryResult {
+			return a.ListImportJobsContext(ctx)
+		},
+		"GetImportJob": func(ctx context.Context, jobID string) connection.QueryResult {
+			return a.GetImportJobContext(ctx, jobID)
+		},
+		"InspectSavedConnectionHealth": func(ctx context.Context, id string) connection.ConnectionHealthReport {
+			return a.InspectSavedConnectionHealthContext(ctx, id)
+		},
+		"InspectSavedConnectionsHealth": func(ctx context.Context, ids []string) []connection.ConnectionHealthReport {
+			return a.InspectSavedConnectionsHealthContext(ctx, ids)
+		},
+		"StartSavedConnectionsHealthRun": func(ctx context.Context, ids []string) connection.ConnectionHealthRun {
+			return a.StartSavedConnectionsHealthRunContext(ctx, ids)
+		},
+		"GetSavedConnectionsHealthRun": func(ctx context.Context, runID string) connection.ConnectionHealthRun {
+			return a.GetSavedConnectionsHealthRunContext(ctx, runID)
+		},
+		"CancelSavedConnectionsHealthRun": func(ctx context.Context, runID string) connection.ConnectionHealthRun {
+			return a.CancelSavedConnectionsHealthRunContext(ctx, runID)
+		},
+		"ExportQuery": func(ctx context.Context, config connection.ConnectionConfig, dbName string, query string, defaultName string, format string) connection.QueryResult {
+			return a.exportQueryWithOptionsContext(ctx, config, dbName, query, defaultName, ExportFileOptions{Format: format})
+		},
+		"ExportQueryWithOptions": func(ctx context.Context, config connection.ConnectionConfig, dbName string, query string, defaultName string, options ExportFileOptions) connection.QueryResult {
+			return a.exportQueryWithOptionsContext(ctx, config, dbName, query, defaultName, options)
 		},
 		"GetSQLAuditEvents": func(ctx context.Context, filter sqlaudit.Filter) connection.QueryResult {
 			return a.getSQLAuditEventsContext(ctx, filter)

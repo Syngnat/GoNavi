@@ -501,6 +501,17 @@ func (a *App) ImportConnectionsPayload(raw string, password string) (ConnectionP
 		return connectionPackageImportResultFromReport(report, collectRedisDbAliasesFromPackagePayload(payload)), nil
 	}
 
+	if isDataGripXML(trimmed) {
+		parsed, err := parseDataGripXML(trimmed)
+		if err != nil {
+			return empty, mysqlWorkbenchError("file.backend.error.datagrip_parse_failed", map[string]any{"detail": err.Error()})
+		}
+		if len(parsed.Inputs) == 0 {
+			return empty, mysqlWorkbenchError("file.backend.error.datagrip_no_connections", nil)
+		}
+		return a.finalizeExternalConnectionImport(parsed)
+	}
+
 	if isMySQLWorkbenchXML(trimmed) {
 		inputs, err := parseMySQLWorkbenchXML(trimmed)
 		if err != nil {
@@ -531,6 +542,17 @@ func (a *App) ImportConnectionsPayload(raw string, password string) (ConnectionP
 		return connectionPackageImportResultFromReport(report, nil), nil
 	}
 
+	if isDBeaverDataSourcesJSON(trimmed) {
+		parsed, err := parseDBeaverDataSourcesJSON(trimmed)
+		if err != nil {
+			return empty, mysqlWorkbenchError("file.backend.error.dbeaver_parse_failed", map[string]any{"detail": err.Error()})
+		}
+		if len(parsed.Inputs) == 0 {
+			return empty, mysqlWorkbenchError("file.backend.error.dbeaver_no_connections", nil)
+		}
+		return a.finalizeExternalConnectionImport(parsed)
+	}
+
 	var legacy []connection.LegacySavedConnection
 	if err := json.Unmarshal([]byte(trimmed), &legacy); err != nil {
 		return empty, localizeError(errConnectionPackageUnsupported)
@@ -540,6 +562,30 @@ func (a *App) ImportConnectionsPayload(raw string, password string) (ConnectionP
 		return empty, err
 	}
 	return connectionPackageImportResultFromReport(report, nil), nil
+}
+
+func (a *App) finalizeExternalConnectionImport(parsed externalConnectionParseResult) (ConnectionPackageImportResult, error) {
+	report, err := a.importSavedConnectionsSkippingDuplicates(parsed.Inputs)
+	if err != nil {
+		return ConnectionPackageImportResult{}, err
+	}
+	if len(report.Views) > 0 {
+		a.notifySavedConnectionsChanged()
+	}
+	nameToID := make(map[string]string, len(report.Views))
+	for _, view := range report.Views {
+		nameToID[view.Name] = view.ID
+	}
+	assignments := make([]ConnectionExcelGroupAssignment, 0, len(parsed.Groups))
+	for _, group := range parsed.Groups {
+		if _, ok := nameToID[group.ConnectionName]; !ok {
+			continue
+		}
+		assignments = append(assignments, group)
+	}
+	result := connectionPackageImportResultFromReport(report, nil)
+	result.ExcelGroups = assignments
+	return result, nil
 }
 
 type connectionPackageImportRollbackSnapshot struct {

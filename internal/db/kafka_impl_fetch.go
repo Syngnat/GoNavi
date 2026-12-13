@@ -43,6 +43,34 @@ func (r *kafkaGoRuntime) fetchMessagesDirect(ctx context.Context, request kafkaF
 		return kafkaFetchResult{}, err
 	}
 	target := request.Limit + request.Offset
+	if request.TimeFrom > 0 {
+		// WHERE timestamp >= X：先按时间把每个分区的起始 offset 找出来，
+		// 否则只能从 earliest 开始扫，时间窗口靠后的消息根本读不到。
+		// 严格比较 > 时 seek 到 X+1 毫秒（Kafka 时间戳精度就是毫秒）。
+		seekTime := request.TimeFrom
+		if request.TimeFromExclusive {
+			seekTime++
+		}
+		seeked, seekErr := r.listOffsets(ctx, request.Topic, partitions, seekTime)
+		if seekErr != nil {
+			return kafkaFetchResult{}, seekErr
+		}
+		applyKafkaTimeLowerBound(ranges, partitions, seeked)
+	}
+	if request.TimeTo > 0 {
+		// 上界同样交给 broker：ListOffsets(第一条越过窗口的时间) 返回的 offset
+		// 当分区终点，就不用把窗口之后的整段消息传回来再丢弃。
+		// 读到越界记录仍会提前停（见 kafkaRecordAfterTimeLimit），这里是省流量的优化。
+		seekTime := request.TimeTo + 1
+		if request.TimeToExclusive {
+			seekTime = request.TimeTo
+		}
+		seeked, seekErr := r.listOffsets(ctx, request.Topic, partitions, seekTime)
+		if seekErr != nil {
+			return kafkaFetchResult{}, seekErr
+		}
+		applyKafkaTimeUpperBound(ranges, partitions, seeked)
+	}
 	partitionBudget := kafkaPartitionBudget(request.ByteBudget, len(partitions))
 	fetcher := kafkaClientFetcher{client: r.client}
 	var result kafkaFetchResult
@@ -50,17 +78,27 @@ func (r *kafkaGoRuntime) fetchMessagesDirect(ctx context.Context, request kafkaF
 		bounds := ranges[partition]
 		start := bounds.first
 		if request.Latest {
-			start = kafkaLatestWindowStart(bounds.first, bounds.last, target)
+			// 「最新 N 条」只是估算起点，不能把时间下界丢掉：
+			// latest 时 start 可能被推回到下界之前，那样时间筛选就失效了。
+			latestStart := kafkaLatestWindowStart(bounds.first, bounds.last, target)
+			if latestStart > start {
+				start = latestStart
+			}
 		}
 		records, truncated, err := readKafkaPartition(ctx, fetcher, kafkaPartitionWindow{
-			Topic:        request.Topic,
-			Partition:    partition,
-			Start:        start,
-			End:          bounds.last,
-			Target:       target,
-			Latest:       request.Latest,
-			Budget:       partitionBudget,
-			IncludeValue: request.IncludeValue,
+			Topic:             request.Topic,
+			Partition:         partition,
+			Start:             start,
+			End:               bounds.last,
+			Target:            target,
+			Latest:            request.Latest,
+			Budget:            partitionBudget,
+			TimeFrom:          request.TimeFrom,
+			TimeFromExclusive: request.TimeFromExclusive,
+			TimeTo:            request.TimeTo,
+			TimeToExclusive:   request.TimeToExclusive,
+			IncludeValue:      request.IncludeValue,
+			KeepValue:         request.FullValue,
 		})
 		if err != nil {
 			return kafkaFetchResult{}, err
@@ -70,12 +108,15 @@ func (r *kafkaGoRuntime) fetchMessagesDirect(ctx context.Context, request kafkaF
 	}
 	sortKafkaRecords(result.Records, request.Latest)
 	result.Records = kafkaPaginateRecords(result.Records, request.Offset, request.Limit)
-	if request.IncludeValue {
-		// 带 payload 的结果要装进一个驱动代理帧：按总预算再裁一次，至少保留一条。
+	if request.FullValue {
+		// 只有真正返回完整 payload 时才需要按代理帧总预算再裁一次；
+		// 仅取 value_preview 时每条只有 2 KiB 文本，不按原始 payload 体积裁剪结果行。
 		var trimmed bool
 		result.Records, trimmed = kafkaTrimRecordsToBudget(result.Records, request.ByteBudget)
 		result.Truncated = result.Truncated || trimmed
-		kafkaDecodeRecordValues(result.Records)
+		if request.DecodeValue {
+			kafkaDecodeRecordValues(result.Records)
+		}
 	}
 	return result, nil
 }
@@ -120,6 +161,7 @@ func (r *kafkaGoRuntime) readMessageAt(ctx context.Context, locator kafkaMessage
 		Target:       1,
 		FetchBytes:   kafkaDetailFetchMaxBytes,
 		IncludeValue: true,
+		KeepValue:    true,
 	})
 	if err != nil {
 		return nil, err
@@ -199,10 +241,15 @@ func (r *kafkaGoRuntime) listOffsets(ctx context.Context, topic string, partitio
 		if partition.Error != nil {
 			return nil, fmt.Errorf("读取 Kafka %s[%d] offset 失败：%w", topic, partition.Partition, partition.Error)
 		}
-		if timestamp == kafka.FirstOffset {
+		switch timestamp {
+		case kafka.FirstOffset:
 			offsets[partition.Partition] = partition.FirstOffset
-		} else {
+		case kafka.LastOffset:
 			offsets[partition.Partition] = partition.LastOffset
+		default:
+			// 按时间定位：kafka-go 把结果放在 Offsets[offset] = 该 offset 的时间，
+			// 要自己取满足条件的最小 offset；没有则 -1。
+			offsets[partition.Partition] = kafkaOffsetAtOrAfter(partition)
 		}
 	}
 	for _, partition := range partitions {
@@ -211,6 +258,67 @@ func (r *kafkaGoRuntime) listOffsets(ctx context.Context, topic string, partitio
 		}
 	}
 	return offsets, nil
+}
+
+// applyKafkaTimeLowerBound 用「时间下界对应的 offset」推高每个分区的起点。
+//
+// -1 表示该分区没有满足时间下界的消息，不能当成 offset 0，也不能回退到
+// bounds.first（那会把窗口之前的数据也读出来），所以直接把窗口置空。
+func applyKafkaTimeLowerBound(ranges map[int]kafkaOffsetBounds, partitions []int, seeked map[int]int64) {
+	for _, partition := range partitions {
+		bounds := ranges[partition]
+		offset, ok := seeked[partition]
+		if !ok {
+			continue
+		}
+		if offset < 0 {
+			bounds.first = bounds.last
+		} else if offset > bounds.first {
+			bounds.first = offset
+		}
+		ranges[partition] = bounds
+	}
+}
+
+// applyKafkaTimeUpperBound 用「时间上界对应的 offset」压低每个分区的终点。
+//
+// -1 表示该分区没有任何消息越过上界，也就是全部都在窗口内：保持原终点，
+// 交给逐条判定兜底（分区内时间戳可能乱序）。
+func applyKafkaTimeUpperBound(ranges map[int]kafkaOffsetBounds, partitions []int, seeked map[int]int64) {
+	for _, partition := range partitions {
+		bounds := ranges[partition]
+		offset, ok := seeked[partition]
+		if !ok || offset < 0 || offset >= bounds.last {
+			continue
+		}
+		if offset <= bounds.first {
+			bounds.last = bounds.first
+		} else {
+			bounds.last = offset
+		}
+		ranges[partition] = bounds
+	}
+}
+
+// kafkaOffsetAtOrAfter 从 ListOffsets 的时间查询结果里取最小的 offset。
+//
+// kafka-go 把「按时间查询」的结果放在 PartitionOffsets.Offsets[offset] = 该 offset
+// 的时间，没有单独的 offset 字段，所以必须自己取最小键。空 map 表示该分区没有
+// 满足条件的消息，返回 -1，调用方会把它当成「这个分区无可读内容」跳过。
+func kafkaOffsetAtOrAfter(partition kafka.PartitionOffsets) int64 {
+	if len(partition.Offsets) == 0 {
+		return -1
+	}
+	best := int64(-1)
+	for offset := range partition.Offsets {
+		if offset < 0 {
+			continue
+		}
+		if best < 0 || offset < best {
+			best = offset
+		}
+	}
+	return best
 }
 
 // partitionOffsets 读取单个分区的最早与最新 offset（DescribeTopic / 消费组诊断使用）。

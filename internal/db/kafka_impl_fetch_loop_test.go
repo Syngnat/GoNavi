@@ -299,7 +299,7 @@ func TestKafkaRecordToMessageSkipsPayloadForMetadata(t *testing.T) {
 			Headers: []kafka.Header{{Key: "x-env", Value: []byte("dev")}},
 		}
 	}
-	metadata, err := kafkaRecordToMessage("orders", 2, 9, newRecord(), false)
+	metadata, err := kafkaRecordToMessage("orders", 2, 9, newRecord(), false, false)
 	if err != nil {
 		t.Fatalf("metadata: %v", err)
 	}
@@ -316,7 +316,16 @@ func TestKafkaRecordToMessageSkipsPayloadForMetadata(t *testing.T) {
 		t.Fatalf("time = %v, want UTC", metadata.Message.Time)
 	}
 
-	full, err := kafkaRecordToMessage("orders", 2, 9, newRecord(), true)
+	previewOnly, err := kafkaRecordToMessage("orders", 2, 9, newRecord(), true, false)
+	if err != nil {
+		t.Fatalf("previewOnly: %v", err)
+	}
+	if previewOnly.Message.Value != nil || previewOnly.Preview != `{"big":"payload"}` || previewOnly.ValueSize != len(`{"big":"payload"}`) {
+		t.Fatalf("preview-only read must release raw bytes after building preview: value=%q preview=%q size=%d",
+			previewOnly.Message.Value, previewOnly.Preview, previewOnly.ValueSize)
+	}
+
+	full, err := kafkaRecordToMessage("orders", 2, 9, newRecord(), true, true)
 	if err != nil {
 		t.Fatalf("full: %v", err)
 	}
@@ -326,7 +335,7 @@ func TestKafkaRecordToMessageSkipsPayloadForMetadata(t *testing.T) {
 
 	noTime := newRecord()
 	noTime.Time = time.UnixMilli(0)
-	zero, err := kafkaRecordToMessage("orders", 0, 1, noTime, false)
+	zero, err := kafkaRecordToMessage("orders", 0, 1, noTime, false, false)
 	if err != nil || !zero.Message.Time.IsZero() {
 		t.Fatalf("non-positive timestamp should be unset, got %v (%v)", zero.Message.Time, err)
 	}

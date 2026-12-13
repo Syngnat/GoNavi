@@ -43,6 +43,7 @@ func (a *App) CreateDatabase(config connection.ConnectionConfig, dbName string, 
 			return connection.QueryResult{Success: false, Message: a.appText("db.backend.error.database_option_invalid", map[string]any{"detail": err.Error()})}
 		}
 	}
+	auditSQL = query
 
 	_, err = dbInst.Exec(query)
 	if err != nil {
@@ -51,6 +52,9 @@ func (a *App) CreateDatabase(config connection.ConnectionConfig, dbName string, 
 
 	// 新建库后该库的元数据缓存条目（若存在同名的旧条目）必须失效。
 	a.invalidateMetadata(config, dbName)
+	if dbType == "dameng" && strings.ToUpper(dbName) != dbName {
+		a.invalidateMetadata(config, strings.ToUpper(dbName))
+	}
 	return connection.QueryResult{Success: true, Message: a.appText("db.backend.message.database_created", nil)}
 }
 
@@ -59,10 +63,64 @@ var (
 	errCreateDatabaseUserSchemaUnsupported = errors.New("user schema create database unsupported")
 )
 
+// quoteDamengCreateSchemaIdent 为达梦 CREATE SCHEMA 构造模式标识符。
+// 达梦未加引号的常规标识符默认大写折叠；若用户输入普通 ASCII 名称则折成大写并加双引号，
+// 既避免与保留字冲突，也确保后续未加引号的 schema.table 查询与元数据查询一致。
+// 若用户输入含特殊字符或显式带双引号的名称，则保留其原样大小写。
+func quoteDamengCreateSchemaIdent(dbName string) string {
+	trimmed := strings.TrimSpace(dbName)
+	if len(trimmed) >= 2 && trimmed[0] == '"' && trimmed[len(trimmed)-1] == '"' {
+		inner := strings.ReplaceAll(trimmed[1:len(trimmed)-1], `""`, `"`)
+		return `"` + strings.ReplaceAll(inner, `"`, `""`) + `"`
+	}
+	if isSimpleOracleIdentifier(trimmed) {
+		return `"` + strings.ToUpper(trimmed) + `"`
+	}
+	return `"` + strings.ReplaceAll(trimmed, `"`, `""`) + `"`
+}
+
+// formatIoTDBDatabasePath 规范化 Apache IoTDB 的数据库路径（必须以 root. 开头）。
+func formatIoTDBDatabasePath(dbName string) (string, error) {
+	trimmed := strings.Trim(strings.TrimSpace(dbName), ".")
+	if trimmed == "" {
+		return "", fmt.Errorf("invalid iotdb database path")
+	}
+	rawParts := strings.Split(trimmed, ".")
+	parts := make([]string, 0, len(rawParts)+1)
+	for _, rawPart := range rawParts {
+		part := strings.TrimSpace(rawPart)
+		if part == "" {
+			return "", fmt.Errorf("invalid iotdb database path: %q", dbName)
+		}
+		if len(part) >= 2 && part[0] == '`' && part[len(part)-1] == '`' {
+			part = strings.ReplaceAll(part[1:len(part)-1], "``", "`")
+		}
+		parts = append(parts, part)
+	}
+	if strings.EqualFold(parts[0], "root") {
+		if len(parts) < 2 {
+			return "", fmt.Errorf("iotdb database path must include a name under root: %q", dbName)
+		}
+		parts[0] = "root"
+	} else {
+		parts = append([]string{"root"}, parts...)
+	}
+	formatted := make([]string, 0, len(parts))
+	formatted = append(formatted, "root")
+	for _, seg := range parts[1:] {
+		if isSafeDatabaseOption(seg) {
+			formatted = append(formatted, seg)
+		} else {
+			formatted = append(formatted, "`"+strings.ReplaceAll(seg, "`", "``")+"`")
+		}
+	}
+	return strings.Join(formatted, "."), nil
+}
+
 // buildCreateDatabaseQuery 构造创建数据库 SQL。
 //
 // MySQL 系方言（mysql/mariadb/diros/oceanbase，以及被归一化为 mysql 的
-// goldendb/greatdb 等）支持可选的字符集与排序规则；charset/collation 为空
+// goldendb/greatdb/tidb/gbase8a 等）支持可选的字符集与排序规则；charset/collation 为空
 // 时使用服务器默认值。两者只允许字母、数字与下划线，防止注入。
 func buildCreateDatabaseQuery(dbType string, dbName string, charset string, collation string) (string, error) {
 	charset = strings.TrimSpace(charset)
@@ -73,6 +131,31 @@ func buildCreateDatabaseQuery(dbType string, dbName string, charset string, coll
 		return fmt.Sprintf(`CREATE DATABASE "%s"`, escaped), nil
 	case "sqlserver":
 		return fmt.Sprintf("CREATE DATABASE %s", quoteIdentByType(dbType, dbName)), nil
+	case "dameng":
+		if charset != "" || collation != "" {
+			return "", fmt.Errorf("dameng does not support database charset or collation options")
+		}
+		return fmt.Sprintf("CREATE SCHEMA %s", quoteDamengCreateSchemaIdent(dbName)), nil
+	case "iotdb":
+		if charset != "" || collation != "" {
+			return "", fmt.Errorf("iotdb does not support database charset or collation options")
+		}
+		path, err := formatIoTDBDatabasePath(dbName)
+		if err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("CREATE DATABASE %s", path), nil
+	case "influxdb":
+		if charset != "" || collation != "" {
+			return "", fmt.Errorf("influxdb does not support database charset or collation options")
+		}
+		escaped := strings.ReplaceAll(dbName, `"`, `""`)
+		return fmt.Sprintf(`CREATE DATABASE "%s"`, escaped), nil
+	case "greptimedb":
+		if charset != "" || collation != "" {
+			return "", fmt.Errorf("greptimedb does not support database charset or collation options")
+		}
+		return fmt.Sprintf("CREATE DATABASE IF NOT EXISTS %s", quoteIdentByType(dbType, dbName)), nil
 	case "hive":
 		if charset != "" || collation != "" {
 			return "", fmt.Errorf("hive does not support database charset or collation options")
@@ -82,7 +165,7 @@ func buildCreateDatabaseQuery(dbType string, dbName string, charset string, coll
 		return fmt.Sprintf("CREATE DATABASE IF NOT EXISTS %s", quoteIdentByType(dbType, dbName)), nil
 	case "sphinx":
 		return "", errCreateDatabaseSphinxUnsupported
-	case "oracle", "dameng":
+	case "oracle":
 		return "", errCreateDatabaseUserSchemaUnsupported
 	default:
 		escaped := strings.ReplaceAll(dbName, "`", "``")
@@ -285,19 +368,41 @@ func (a *App) DropDatabase(config connection.ConnectionConfig, dbName string) (r
 		sql       string
 	)
 	switch dbType {
-	case "mysql", "mariadb", "oceanbase", "diros", "starrocks", "tdengine", "clickhouse", "hive":
+	case "mysql", "mariadb", "oceanbase", "diros", "starrocks", "tdengine", "clickhouse", "hive", "greptimedb":
 		runConfig = config
 		runConfig.Database = ""
 		if dbType == "clickhouse" && strings.EqualFold(strings.TrimSpace(config.Type), "custom") {
 			runConfig = runConfig.WithRuntimeDatabaseOverride("")
 		}
 		sql = fmt.Sprintf("DROP DATABASE %s", quoteIdentByType(dbType, dbName))
+	case "sqlserver":
+		runConfig = config
+		runConfig.Database = ""
+		sql = fmt.Sprintf("DROP DATABASE %s", quoteIdentByType(dbType, dbName))
+	case "dameng":
+		runConfig = config
+		runConfig.Database = ""
+		sql = fmt.Sprintf("DROP SCHEMA %s CASCADE", quoteIdentByType(dbType, dbName))
+	case "iotdb":
+		runConfig = config
+		runConfig.Database = ""
+		path, pathErr := formatIoTDBDatabasePath(dbName)
+		if pathErr != nil {
+			return connection.QueryResult{Success: false, Message: a.appText("db.backend.error.database_option_invalid", map[string]any{"detail": pathErr.Error()})}
+		}
+		sql = fmt.Sprintf("DELETE DATABASE %s", path)
+	case "influxdb":
+		runConfig = config
+		runConfig.Database = ""
+		escaped := strings.ReplaceAll(dbName, `"`, `""`)
+		sql = fmt.Sprintf(`DROP DATABASE "%s"`, escaped)
 	case "postgres", "kingbase", "highgo", "vastbase", "opengauss", "gaussdb":
 		runConfig = resolvePGLikeDatabaseDDLRunConfig(config, dbType, dbName)
 		sql = fmt.Sprintf("DROP DATABASE %s", quoteIdentByType(dbType, dbName))
 	default:
 		return connection.QueryResult{Success: false, Message: a.appText("db.backend.error.database_drop_unsupported", map[string]any{"dbType": dbType})}
 	}
+	auditSQL = sql
 
 	dbInst, err := a.getDatabase(runConfig)
 	if err != nil {

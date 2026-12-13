@@ -68,6 +68,7 @@ export const DEFAULT_APPEARANCE: AppearanceSettings = {
   },
   sidebarSingleDatabaseExpansion: false,
   workbenchSidebarAutoCollapse: false,
+  closeWindowWhenNoTabs: false,
   favoriteSettings: [...DEFAULT_FAVORITE_SETTINGS],
   sidebarHiddenObjectGroups: [],
   customUIFontFamily: null,

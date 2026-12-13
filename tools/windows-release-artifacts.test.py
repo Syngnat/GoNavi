@@ -19,6 +19,8 @@ AMD64_COMPONENT_GUID = "0BCEE70B-9CF2-449C-9ADE-190188493234"
 ARM64_COMPONENT_GUID = "7F4C7757-329F-42B0-B312-D4B8AD50415E"
 AMD64_DESKTOP_SHORTCUT_COMPONENT_GUID = "114030DD-DB5F-460A-9CAC-997680E9F938"
 ARM64_DESKTOP_SHORTCUT_COMPONENT_GUID = "3CF7DCD2-2658-432D-8677-AB6BB34A9659"
+# GoNavi.exe helper mode used by the MSI brand-icon custom actions.
+HELPERS_MODE_ARG = "--installer-brand-icon"
 
 
 class WindowsReleaseArtifactsTest(unittest.TestCase):
@@ -262,29 +264,67 @@ class WindowsReleaseArtifactsTest(unittest.TestCase):
         assert apply_script is not None
         self.assertEqual(apply_script.attrib["Source"], "$(var.ApplyBrandIconScript)")
         self.assertEqual(apply_script.attrib["Name"], "apply-brand-icon.ps1")
+        remove_staged_icons = package.find(".//wix:RemoveFile[@Id='RemoveStagedBrandIcons']", ns)
+        self.assertIsNotNone(remove_staged_icons)
+        assert remove_staged_icons is not None
+        self.assertEqual(remove_staged_icons.attrib["Name"], "gonavi-staged-brand-*.ico")
+        self.assertEqual(remove_staged_icons.attrib["On"], "uninstall")
 
-        # Install-time brand icon restore: the deferred SYSTEM action rewrites
-        # the freshly created default-icon shortcuts to the user's persisted
-        # brand icon before the first launch (the in-app restore only runs
-        # once GoNavi starts). Failures must be ignored, and the action must
-        # never run on uninstall.
+        # Security boundary: machine-level public shortcuts must remain
+        # admin-only writable; the installer must never grant BUILTIN\Users
+        # Modify permissions on them.
+        installer_source = INSTALLER.read_text(encoding="utf-8")
+        for forbidden in (
+            "GrantUsersModifyStartMenuShortcut",
+            "GrantUsersModifyDesktopShortcut",
+            "SetGrantUsersModifyStartMenuShortcutCmd",
+            "SetGrantUsersModifyDesktopShortcutCmd",
+            "S-1-5-32-545",
+            "icacls.exe",
+        ):
+            self.assertNotIn(forbidden, installer_source)
+
+        # Install-time brand icon restore: the deferred SYSTEM action validates
+        # the icon inside the launching user's profile, stages a copy into the
+        # admin-protected INSTALLFOLDER, and rewrites the freshly created
+        # shortcuts before the first launch. Failures must be ignored, and the
+        # action must never run on uninstall.
+        #
+        # The action must run GoNavi.exe in its installer-helper mode rather than
+        # launching powershell.exe directly: msiexec runs this deferred action as
+        # SYSTEM, so a direct PowerShell launch showed an elevated console window
+        # on every install and online update. The GUI-subsystem helper starts the
+        # same script with CREATE_NO_WINDOW.
         set_apply_cmd = package.find("wix:CustomAction[@Id='SetApplyPersistedBrandIconCmd']", ns)
         self.assertIsNotNone(set_apply_cmd)
         assert set_apply_cmd is not None
         self.assertEqual(set_apply_cmd.attrib["Property"], "ApplyPersistedBrandIcon")
         command_value = set_apply_cmd.attrib["Value"]
         for token in (
-            "powershell.exe",
-            "[INSTALLFOLDER]apply-brand-icon.ps1",
-            '-ApplicationDataFolder "[AppDataFolder]." >> -ApplicationDataFolder "[AppDataFolder]"'.split(" >> ")[0],
-            '-StartMenuShortcut "[ProgramMenuFolder]$(var.ProductName).lnk"',
-            '-DesktopShortcut "[DesktopFolder]$(var.ProductName).lnk"',
+            '"[INSTALLFOLDER]GoNavi.exe"',
+            HELPERS_MODE_ARG,
+            "--script \"[INSTALLFOLDER]apply-brand-icon.ps1\"",
+            '--app-data "[AppDataFolder]."',
+            '--start-menu "[ProgramMenuFolder]$(var.ProductName).lnk"',
+            '--desktop "[DesktopFolder]$(var.ProductName).lnk"',
+            '--staged-icons "[INSTALLFOLDER]."',
         ):
             self.assertIn(token, command_value)
-        # [AppDataFolder] ends with a backslash; quoted raw it escapes the
-        # closing quote and swallows every remaining argument (observed: the
-        # whole action silently did nothing). The trailing "." is load-bearing.
+        # The command must not be a bare PowerShell invocation; the interpreter
+        # is only allowed as the helper's --powershell argument.
+        self.assertFalse(
+            command_value.lstrip().lower().startswith("\"[system64folder]windowspowershell"),
+            "brand icon action must not launch powershell.exe directly (console window)",
+        )
+        self.assertLess(
+            command_value.index("[INSTALLFOLDER]GoNavi.exe"),
+            command_value.lower().index("powershell.exe"),
+        )
+        # [AppDataFolder] and [INSTALLFOLDER] end with a backslash; quoted raw
+        # they escape the closing quote and swallow every remaining argument.
+        # The trailing "." is load-bearing.
         self.assertNotIn('[AppDataFolder]"', command_value)
+        self.assertNotIn('[INSTALLFOLDER]"', command_value)
         apply_action = package.find("wix:CustomAction[@Id='ApplyPersistedBrandIcon']", ns)
         self.assertIsNotNone(apply_action)
         assert apply_action is not None
@@ -317,20 +357,25 @@ class WindowsReleaseArtifactsTest(unittest.TestCase):
         self.assertEqual(set_cleanup_cmd.attrib["Property"], "UninstallBrandCleanup")
         cleanup_value = set_cleanup_cmd.attrib["Value"]
         for token in (
-            "powershell.exe",
-            "[INSTALLFOLDER]apply-brand-icon.ps1",
-            "-UninstallCleanup",
-            '-ApplicationDataFolder "[AppDataFolder]."',
-            '-ExpectedTarget "[INSTALLFOLDER]GoNavi.exe"',
+            '"[INSTALLFOLDER]GoNavi.exe"',
+            HELPERS_MODE_ARG,
+            "--script \"[INSTALLFOLDER]apply-brand-icon.ps1\"",
+            "--uninstall-cleanup",
+            '--app-data "[AppDataFolder]."',
+            '--expected-target "[INSTALLFOLDER]GoNavi.exe"',
         ):
             self.assertIn(token, cleanup_value)
+        self.assertFalse(
+            cleanup_value.lstrip().lower().startswith("\"[system64folder]windowspowershell"),
+            "brand icon cleanup must not launch powershell.exe directly (console window)",
+        )
         self.assertNotIn('[AppDataFolder]"', cleanup_value)
         cleanup_action = package.find("wix:CustomAction[@Id='UninstallBrandCleanup']", ns)
         self.assertIsNotNone(cleanup_action)
         assert cleanup_action is not None
         self.assertEqual(cleanup_action.attrib["Directory"], "SystemFolder")
         self.assertEqual(cleanup_action.attrib["Execute"], "deferred")
-        self.assertEqual(cleanup_action.attrib["Impersonate"], "no")
+        self.assertEqual(cleanup_action.attrib["Impersonate"], "yes")
         self.assertEqual(cleanup_action.attrib["Return"], "ignore")
         self.assertEqual(cleanup_action.attrib["ExeCommand"], "[UninstallBrandCleanup]")
         set_cleanup_entry = sequence.find("wix:Custom[@Action='SetUninstallBrandCleanupCmd']", ns)

@@ -113,14 +113,18 @@ for workflow in .github/workflows/release.yml .github/workflows/dev-build.yml; d
   grep -Fq 'revision_contract_args+=(--variant "${{ matrix.driver_revision_variant }}")' "$workflow"
   grep -Fq './tools/write-driver-revision-contract.sh "${revision_contract_args[@]}"' "$workflow"
   grep -Fq 'driver_revision_variant: "webkit41"' "$workflow"
-  grep -Fq 'tools/verify-driver-revision-contract.sh --contracts-dir driver-revision-contract' "$workflow"
   if grep -Fq "if: \${{ matrix.wails_tags == '' }}" "$workflow"; then
     echo "WebKit41 GUI revision contract must not be excluded: $workflow" >&2
     exit 1
   fi
 done
 
-grep -Fq 'name: gui-driver-revision-contract-${{ matrix.build_name }}' .github/workflows/release.yml
-grep -Fq 'name: dev-gui-driver-revision-contract-${{ matrix.build_name }}' .github/workflows/dev-build.yml
+# dev 渠道的发布阶段已拆到 dev-publish.yml（构建可被新提交取消，发布单独跑）。
+# revision contract 的产物名仍在构建侧，校验步骤在发布侧。
+grep -Fq 'tools/verify-driver-revision-contract.sh --contracts-dir driver-revision-contract' .github/workflows/release.yml
+grep -Fq 'Verify GUI and CLI driver revision contracts' .github/workflows/dev-publish.yml
+grep -Fq 'tools/verify-driver-revision-contract.sh --contracts-dir driver-revision-contract' .github/workflows/dev-publish.yml
+grep -Fq 'dev-gui-driver-revision-contract-' .github/workflows/dev-publish.yml
+grep -Fq 'dev-cli-driver-revision-contract-' .github/workflows/dev-publish.yml
 
 echo "driver revision contract test passed"

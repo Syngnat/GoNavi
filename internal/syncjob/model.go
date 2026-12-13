@@ -109,14 +109,15 @@ type ExecutionOptions struct {
 	// AutoAddColumns 使用指针以区分"历史任务未写入该字段（nil）"与
 	// "用户显式关闭（&false）"。旧版 omitempty 把 false 抹成缺失，
 	// 导致结构型迁移任务的补列开关在存储层永远是关的（issue #1014）。
-	AutoAddColumns      *bool       `json:"autoAddColumns,omitempty"`
-	CreateIndexes       bool        `json:"createIndexes,omitempty"`
-	PropagateDeletes    bool        `json:"propagateDeletes,omitempty"`
-	BatchSize           int         `json:"batchSize,omitempty"`
-	ErrorPolicy         ErrorPolicy `json:"errorPolicy,omitempty"`
-	MaxRetries          int         `json:"maxRetries,omitempty"`
-	RetryBackoffMillis  int         `json:"retryBackoffMillis,omitempty"`
-	CaptureErrorPayload bool        `json:"captureErrorPayload,omitempty"`
+	AutoAddColumns       *bool       `json:"autoAddColumns,omitempty"`
+	CreateIndexes        bool        `json:"createIndexes,omitempty"`
+	PropagateDeletes     bool        `json:"propagateDeletes,omitempty"`
+	DropTargetBeforeSync bool        `json:"dropTargetBeforeSync,omitempty"`
+	BatchSize            int         `json:"batchSize,omitempty"`
+	ErrorPolicy          ErrorPolicy `json:"errorPolicy,omitempty"`
+	MaxRetries           int         `json:"maxRetries,omitempty"`
+	RetryBackoffMillis   int         `json:"retryBackoffMillis,omitempty"`
+	CaptureErrorPayload  bool        `json:"captureErrorPayload,omitempty"`
 }
 
 func contentAllowsSchemaChanges(content string) bool {

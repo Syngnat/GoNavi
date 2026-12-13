@@ -208,12 +208,51 @@ describe('messageWorkbenchPersistence', () => {
       id: 'duplicate',
       draft: {
         destination: 'topic/filter',
-        limit: 100,
+        limit: 500,
         consumerGroup: 'group-a',
       },
       active: true,
     }]);
     expect(storage.getItem(MESSAGE_WORKBENCH_STORAGE_KEY)).not.toContain('not-a-');
+  });
+
+  it('round-trips the Kafka time window and includeValue flag', () => {
+    const storage = new MemoryStorage();
+    saveMessageSubscriptions('connection-a', 'workspace-a', [{
+      id: 'subscription-window',
+      draft: {
+        destination: 'orders.events',
+        limit: 500,
+        timeFrom: 1_765_300_000_000,
+        timeTo: 1_765_303_600_000,
+        includeValue: true,
+      },
+      active: true,
+    }], storage);
+
+    expect(loadMessageSubscriptions('connection-a', 'workspace-a', storage)).toEqual([{
+      id: 'subscription-window',
+      draft: {
+        destination: 'orders.events',
+        limit: 500,
+        timeFrom: 1_765_300_000_000,
+        timeTo: 1_765_303_600_000,
+        includeValue: true,
+      },
+      active: true,
+    }]);
+
+    // 非法时间值不应持久化出垃圾字段。
+    saveMessageSubscriptions('connection-a', 'workspace-a', [{
+      id: 'subscription-invalid',
+      draft: { destination: 'orders.events', limit: 10, timeFrom: -5, timeTo: Number.NaN },
+      active: true,
+    }], storage);
+    expect(loadMessageSubscriptions('connection-a', 'workspace-a', storage)).toEqual([{
+      id: 'subscription-invalid',
+      draft: { destination: 'orders.events', limit: 10 },
+      active: true,
+    }]);
   });
 
   it('preserves subscriptions while saving a publish draft and vice versa', () => {

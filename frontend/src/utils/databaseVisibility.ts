@@ -210,6 +210,24 @@ export const removeExactDatabaseVisibilityEntry = (
   );
 };
 
+// 新建数据库后，若连接配置了精确白名单（includeDatabases 非空），把新库自动纳入白名单，
+// 避免刚创建的库被显示范围静默过滤，导致刷新后仍然不可见。
+export const includeExactDatabaseVisibilityEntry = (
+  source: DatabaseVisibilitySource,
+  database: unknown,
+): string[] | undefined => {
+  const target = String(database || '').trim();
+  if (!target || !Array.isArray(source.includeDatabases) || source.includeDatabases.length === 0) {
+    return source.includeDatabases ? [...source.includeDatabases] : undefined;
+  }
+  const caseSensitive = resolveDatabaseCaseSensitive(source);
+  const targetIdentity = databaseNameIdentity(target, caseSensitive);
+  const exists = source.includeDatabases.some(
+    (name) => databaseNameIdentity(String(name ?? '').trim(), caseSensitive) === targetIdentity,
+  );
+  return exists ? [...source.includeDatabases] : [...source.includeDatabases, target];
+};
+
 // 删除数据库后重算 includeDatabases 白名单。
 //
 // includeDatabases 为空表示"不过滤、全部可见"，所以白名单被删空时必须落回空数组。

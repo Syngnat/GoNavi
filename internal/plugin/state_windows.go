@@ -2,20 +2,39 @@ package plugin
 
 import (
 	"errors"
-	"golang.org/x/sys/windows"
 	"os"
 	"time"
+
+	"golang.org/x/sys/windows"
 )
 
+func isTransientStateFileError(err error) bool {
+	return errors.Is(err, windows.ERROR_ACCESS_DENIED) ||
+		errors.Is(err, windows.ERROR_SHARING_VIOLATION) ||
+		errors.Is(err, windows.ERROR_DELETE_PENDING)
+}
+
 // Atomic replacement requires readers to opt into delete sharing on Windows.
+// Concurrent atomic replacement or antivirus/indexer scans can transiently reject
+// opens, so retry within a bounded budget before failing closed.
 func openStateFile(path string) (*os.File, error) {
 	name, err := windows.UTF16PtrFromString(path)
 	if err != nil {
 		return nil, err
 	}
-	handle, err := windows.CreateFile(name, windows.GENERIC_READ, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE, nil, windows.OPEN_EXISTING, windows.FILE_FLAG_OPEN_REPARSE_POINT, 0)
-	if err != nil {
-		return nil, &os.PathError{Op: "open", Path: path, Err: err}
+	deadline := time.Now().Add(time.Second)
+	var handle windows.Handle
+	for {
+		handle, err = windows.CreateFile(name, windows.GENERIC_READ, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE, nil, windows.OPEN_EXISTING, windows.FILE_FLAG_OPEN_REPARSE_POINT, 0)
+		if err == nil {
+			break
+		}
+		if !isTransientStateFileError(err) || time.Now().After(deadline) {
+			return nil, &os.PathError{Op: "open", Path: path, Err: err}
+		}
+		timer := time.NewTimer(10 * time.Millisecond)
+		<-timer.C
+		timer.Stop()
 	}
 	var info windows.ByHandleFileInformation
 	if err = windows.GetFileInformationByHandle(handle, &info); err != nil {
@@ -67,7 +86,7 @@ func replaceStateFile(source, destination string) error {
 		if err == nil {
 			return nil
 		}
-		if (!errors.Is(err, windows.ERROR_ACCESS_DENIED) && !errors.Is(err, windows.ERROR_SHARING_VIOLATION)) || time.Now().After(deadline) {
+		if !isTransientStateFileError(err) || time.Now().After(deadline) {
 			return err
 		}
 		timer := time.NewTimer(10 * time.Millisecond)

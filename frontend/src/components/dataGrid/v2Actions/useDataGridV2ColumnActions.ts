@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { message } from 'antd';
 import type { V2ColumnHeaderContextMenuActionKey } from '../../V2TableContextMenu';
 import {
@@ -16,6 +16,7 @@ export interface UseDataGridV2ColumnActionsInput {
   copyToClipboard: DataGridV2ActionsContext['copyToClipboard'];
   columnMetaMap: DataGridV2ActionsContext['columnMetaMap'];
   columnMetaMapByLowerName: DataGridV2ActionsContext['columnMetaMapByLowerName'];
+  columnTypeMapByLowerName?: DataGridV2ActionsContext['columnTypeMapByLowerName'];
   handleCopyColumnData: DataGridV2ActionsContext['handleCopyColumnData'];
   applyColumnSort: DataGridV2ActionsContext['applyColumnSort'];
   autoFitColumnWidth: DataGridV2ActionsContext['autoFitColumnWidth'];
@@ -54,7 +55,7 @@ export interface UseDataGridV2ColumnActionsInput {
 
 export const useDataGridV2ColumnActions = ({
   resolveContextMenuFieldName, cellContextMenu, translateDataGrid, setCellContextMenu,
-  copyToClipboard, columnMetaMap, columnMetaMapByLowerName, handleCopyColumnData, applyColumnSort,
+  copyToClipboard, columnMetaMap, columnMetaMapByLowerName, columnTypeMapByLowerName, handleCopyColumnData, applyColumnSort,
   autoFitColumnWidth, connectionId, dbName, pinnedLeftColumnScope, pinnedLeftColumnNames,
   setTablePinnedLeftColumns, displayColumnNames, toggleColumnVisibility, setQueryOptions,
   pickRowsForClipboard, mergedDisplayData, selectedRowKeys, displayOutputColumnNames,
@@ -176,6 +177,20 @@ export const useDataGridV2ColumnActions = ({
         if (rows.length === 0) return [];
         return displayOutputColumnNames;
     }, [displayOutputColumnNames]);
+
+    const clipboardColumnTypeMap = useMemo(() => {
+        if (columnTypeMapByLowerName) return columnTypeMapByLowerName;
+        const next: Record<string, string> = {};
+        Object.entries(columnMetaMapByLowerName || {}).forEach(([name, meta]) => {
+            const rawType = meta && typeof meta === 'object' && 'type' in meta
+                ? (meta as { type?: unknown }).type
+                : undefined;
+            const type = typeof rawType === 'string' ? rawType.trim() : '';
+            if (!name || !type) return;
+            next[name] = type;
+        });
+        return next;
+    }, [columnTypeMapByLowerName, columnMetaMapByLowerName]);
   
     const handleCopyQueryResultCsv = useCallback(() => {
         const rows = getClipboardRows();
@@ -190,13 +205,13 @@ export const useDataGridV2ColumnActions = ({
   
     const handleCopyQueryResultJson = useCallback(() => {
         const rows = getClipboardRows();
-        const text = buildClipboardJson(rows);
+        const text = buildClipboardJson(rows, getClipboardColumnNames(rows), clipboardColumnTypeMap);
         if (!text) {
             void message.info(translateDataGrid('data_grid.message.result_set_no_copyable_content'));
             return;
         }
         copyToClipboard(text);
-    }, [copyToClipboard, getClipboardRows, translateDataGrid]);
+    }, [copyToClipboard, getClipboardRows, getClipboardColumnNames, clipboardColumnTypeMap, translateDataGrid]);
   
     const handleCopyQueryResultMarkdown = useCallback(() => {
         const rows = getClipboardRows();

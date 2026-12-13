@@ -248,6 +248,44 @@ class GenerateUpdateLatestManifestTest(unittest.TestCase):
                 f"https://github.com/Syngnat/GoNavi/releases/download/dev-latest/{asset_name}",
             )
 
+    def test_gui_manifest_includes_windows7_portable_and_offline(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            assets = Path(tmp)
+            names = (
+                "GoNavi-1.2.3-Windows-Amd64-Portable.zip",
+                "GoNavi-1.2.3-Windows-Amd64-Win7-Portable.zip",
+                "GoNavi-1.2.3-Windows-Amd64-Win7-Offline.zip",
+            )
+            for name in names:
+                (assets / name).write_bytes(name.encode("ascii"))
+            (assets / "SHA256SUMS").write_text(
+                "".join(f"{'a' * 64}  {name}\n" for name in names),
+                encoding="utf-8",
+            )
+            out = assets / "latest.json"
+            subprocess.check_call(
+                [
+                    sys.executable,
+                    str(SCRIPT),
+                    "--assets-dir",
+                    str(assets),
+                    "--version",
+                    "1.2.3",
+                    "--tag",
+                    "v1.2.3",
+                    "--channel",
+                    "latest",
+                    "--output",
+                    str(out),
+                ],
+                cwd=str(ROOT),
+            )
+            data = json.loads(out.read_text(encoding="utf-8"))
+            self.assertEqual(
+                {asset["name"] for asset in data["assets"]},
+                set(names),
+            )
+
     def test_embeds_release_notes_from_file(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             assets = Path(tmp)

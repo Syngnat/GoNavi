@@ -33,6 +33,7 @@ const COMES_BACK_AFTER_RESTART: Record<WorkbenchTabType, boolean> = {
   design: true,
   'table-overview': true,
   'object-overview': true,
+  'er-diagram': true,
   'user-management': true,
   'data-sync': true,
   'sql-audit': true,

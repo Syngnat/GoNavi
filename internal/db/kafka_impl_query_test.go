@@ -74,14 +74,25 @@ func TestKafkaQueryBuildsPreviewRequest(t *testing.T) {
 			want: kafkaFetchRequest{Topic: "orders", Limit: 100, Latest: true, ByteBudget: kafkaDefaultPreviewByteBudget},
 		},
 		{
+			name: "metadata list with value_preview keeps the preview budget",
+			sql:  `SELECT timestamp, partition, offset, key, value_size, value_preview FROM "orders" LATEST LIMIT 100;`,
+			want: kafkaFetchRequest{Topic: "orders", Limit: 100, Latest: true, IncludeValue: true, ByteBudget: kafkaDefaultPreviewByteBudget},
+		},
+		{
+			name:   "value_preview honours the configured preview budget",
+			sql:    `SELECT offset, value_preview FROM "orders" LIMIT 3`,
+			budget: 128 << 20,
+			want:   kafkaFetchRequest{Topic: "orders", Limit: 3, IncludeValue: true, ByteBudget: 128 << 20},
+		},
+		{
 			name: "SELECT * with partition filter needs payload",
 			sql:  `SELECT * FROM "orders" WHERE partition = 2 LIMIT 10`,
-			want: kafkaFetchRequest{Topic: "orders", Limit: 10, Partition: &partition, IncludeValue: true, ByteBudget: kafkaPayloadByteBudget},
+			want: kafkaFetchRequest{Topic: "orders", Limit: 10, Partition: &partition, IncludeValue: true, FullValue: true, DecodeValue: true, ByteBudget: kafkaPayloadByteBudget},
 		},
 		{
 			name: "value path projection needs payload",
 			sql:  `SELECT offset, value.id FROM "orders" LIMIT 3`,
-			want: kafkaFetchRequest{Topic: "orders", Limit: 3, IncludeValue: true, ByteBudget: kafkaPayloadByteBudget},
+			want: kafkaFetchRequest{Topic: "orders", Limit: 3, IncludeValue: true, FullValue: true, DecodeValue: true, ByteBudget: kafkaPayloadByteBudget},
 		},
 		{
 			name:   "configured preview budget applies to metadata",
@@ -93,12 +104,12 @@ func TestKafkaQueryBuildsPreviewRequest(t *testing.T) {
 			name:   "payload budget stays capped by the agent frame",
 			sql:    `SELECT * FROM "orders" LIMIT 3`,
 			budget: 128 << 20,
-			want:   kafkaFetchRequest{Topic: "orders", Limit: 3, IncludeValue: true, ByteBudget: kafkaPayloadByteBudget},
+			want:   kafkaFetchRequest{Topic: "orders", Limit: 3, IncludeValue: true, FullValue: true, DecodeValue: true, ByteBudget: kafkaPayloadByteBudget},
 		},
 		{
 			name: "CONSUME uses the connection group",
 			sql:  `CONSUME FROM "orders" LIMIT 3`,
-			want: kafkaFetchRequest{Topic: "orders", Limit: 3, GroupID: "analytics", IncludeValue: true, ByteBudget: kafkaPayloadByteBudget},
+			want: kafkaFetchRequest{Topic: "orders", Limit: 3, GroupID: "analytics", IncludeValue: true, FullValue: true, DecodeValue: true, ByteBudget: kafkaPayloadByteBudget},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

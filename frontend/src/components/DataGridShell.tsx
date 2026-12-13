@@ -3,6 +3,7 @@ import ImportPreviewModal from './ImportPreviewModal';
 import DataGridSecondaryActions from './DataGridSecondaryActions';
 import { useDataGridShellRenderers } from './dataGrid/shell/useDataGridShellRenderers';
 import { useDataGridRefreshShortcut } from './dataGrid/hooks/useDataGridRefreshShortcut';
+import { useDataGridClearedRefresh } from './dataGrid/hooks/useDataGridClearedRefresh';
 import { DataGridShellToolbar } from './dataGrid/shell/DataGridShellToolbar';
 import { DataGridShellBody } from './dataGrid/shell/DataGridShellBody';
 import { DataGridShellRowEditorModal } from './dataGrid/shell/DataGridShellRowEditorModal';
@@ -393,6 +394,17 @@ useDataGridRefreshShortcut({
   rootRef,
   shortcutOptions: shortcutOptions || {},
   activeShortcutPlatform,
+  canRefresh: !loading,
+  onRefresh: handleRefreshGrid,
+});
+// 侧栏/总览清空或截断本表后，已打开的表数据页签自动刷新，不再显示旧数据。
+useDataGridClearedRefresh({
+  isActive: !!props.isActive,
+  viewMode,
+  connectionId,
+  dbName,
+  schemaName,
+  tableName,
   canRefresh: !loading,
   onRefresh: handleRefreshGrid,
 });

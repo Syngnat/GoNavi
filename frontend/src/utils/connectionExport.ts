@@ -1,24 +1,35 @@
 import type { ConnectionConfig, SavedConnection } from '../types';
 import { t } from '../i18n';
 
-export type ConnectionImportKind = 'app-managed-package' | 'encrypted-package' | 'legacy-json' | 'mysql-workbench-xml' | 'navicat-ncx' | 'invalid';
+export type ConnectionImportSource = 'all' | 'gonavi' | 'navicat' | 'dbeaver' | 'datagrip' | 'workbench' | 'excel';
+export type ConnectionExportFormat = 'package' | 'excel';
+export type ConnectionImportKind =
+  | 'app-managed-package'
+  | 'encrypted-package'
+  | 'legacy-json'
+  | 'mysql-workbench-xml'
+  | 'navicat-ncx'
+  | 'dbeaver-json'
+  | 'datagrip-xml'
+  | 'invalid';
 export type ConnectionPackageDialogSnapshot = {
   open: boolean;
   mode: 'export' | 'import';
+  exportFormat?: ConnectionExportFormat;
   includeSecrets: boolean;
   useFilePassword: boolean;
   password: string;
   error: string;
   confirmLoading: boolean;
-  /** 导出时必选；导入弹窗可为空数组。始终为 string[]，避免 setState 类型不兼容。 */
+  // 导出时必选；导入弹窗可为空数组。始终为 string[]，避免 setState 类型不兼容。
   selectedConnectionIds: string[];
 };
-export type ConnectionPackageDialogUpdater = (
-  current: ConnectionPackageDialogSnapshot,
-) => ConnectionPackageDialogSnapshot;
+export type ConnectionPackageDialogUpdater<T extends ConnectionPackageDialogSnapshot = ConnectionPackageDialogSnapshot> = (
+  current: T,
+) => T;
 
-export type ConnectionPackageExportResult =
-  | { kind: 'canceled'; nextDialog: ConnectionPackageDialogUpdater }
+export type ConnectionPackageExportResult<T extends ConnectionPackageDialogSnapshot = ConnectionPackageDialogSnapshot> =
+  | { kind: 'canceled'; nextDialog: ConnectionPackageDialogUpdater<T> }
   | { kind: 'succeeded' }
   | { kind: 'failed'; error: string };
 
@@ -116,13 +127,39 @@ const isMySQLWorkbenchXML = (raw: string): boolean => (
   raw.includes('<data') && raw.includes('grt_format') && raw.includes('db.mgmt.Connection')
 );
 
+const isDataGripXML = (raw: string): boolean => (
+  raw.includes('<data-source')
+  && (raw.includes('<jdbc-url>') || raw.includes('DataSourceManagerImpl'))
+);
+
 const isNavicatNCX = (raw: string): boolean => (
   raw.includes('<Connection')
   && raw.includes('ConnType=')
   && raw.includes('ConnectionName=')
 );
 
+const isDBeaverDataSourcesObject = (value: unknown): boolean => {
+  if (!isJsonObject(value) || !isJsonObject(value.connections)) {
+    return false;
+  }
+  const entries = Object.values(value.connections);
+  if (entries.length === 0) {
+    return false;
+  }
+  return entries.some((entry) => (
+    isJsonObject(entry)
+    && (
+      typeof entry.provider === 'string'
+      || typeof entry.driver === 'string'
+      || (isJsonObject(entry.configuration) && (typeof entry.configuration.url === 'string' || typeof entry.configuration.host === 'string'))
+    )
+  ));
+};
+
 export const detectConnectionImportKind = (raw: unknown): ConnectionImportKind => {
+  if (typeof raw === 'string' && isDataGripXML(raw)) {
+    return 'datagrip-xml';
+  }
   if (typeof raw === 'string' && isMySQLWorkbenchXML(raw)) {
     return 'mysql-workbench-xml';
   }
@@ -142,6 +179,10 @@ export const detectConnectionImportKind = (raw: unknown): ConnectionImportKind =
 
   if (isConnectionPackageV2Envelope(parsed)) {
     return 'invalid';
+  }
+
+  if (isDBeaverDataSourcesObject(parsed)) {
+    return 'dbeaver-json';
   }
 
   if (Array.isArray(parsed) && parsed.every((item) => isLegacyConnectionItem(item))) {
@@ -214,10 +255,10 @@ const formatConnectionPackageExportFailure = (detail?: string): string => {
   return `${t('app.connection_package.message.export_failed')}: ${normalizedDetail}`;
 };
 
-export const resolveConnectionPackageExportResult = (
-  _currentDialog: ConnectionPackageDialogSnapshot,
+export const resolveConnectionPackageExportResult = <T extends ConnectionPackageDialogSnapshot>(
+  _currentDialog: T,
   result: unknown,
-): ConnectionPackageExportResult => {
+): ConnectionPackageExportResult<T> => {
   if (isConnectionPackageExportCanceled(result)) {
     return {
       kind: 'canceled',

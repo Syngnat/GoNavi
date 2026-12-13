@@ -4,6 +4,7 @@ import type { TabData } from '../../../types';
 import type { TableOverviewStateApi } from './useTableOverviewState';
 import { useTableOverviewSelection } from './useTableOverviewSelection';
 import { useTableOverviewClipboard } from './useTableOverviewClipboard';
+import { useTableOverviewShortcuts } from './useTableOverviewShortcuts';
 
 type UseTableOverviewInteractionInput = {
   tab: TabData;
@@ -18,6 +19,16 @@ export const useTableOverviewInteraction = ({ tab, state }: UseTableOverviewInte
     schemaName: state.overviewSchemaName || state.schemaName,
     activeShortcutPlatform: state.activeShortcutPlatform, loadData: state.loadData,
     blocked: state.loading || Boolean(state.v2ContextMenu),
+  });
+  useTableOverviewShortcuts({
+    rootRef: contentRef,
+    tabId: tab.id,
+    selectedNames: selection.selectedNames,
+    activeShortcutPlatform: state.activeShortcutPlatform,
+    loading: state.loading,
+    contextMenuTableName: state.v2ContextMenuTable?.name,
+    onCloseContextMenu: () => state.setV2ContextMenu(null),
+    onOpenDesign: state.openDesign,
   });
 
   return { contentRef, selection, openTableByDefaultAction: state.openTableByDefaultAction };

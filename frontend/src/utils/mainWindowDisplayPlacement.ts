@@ -12,6 +12,8 @@ export type WindowDisplayWorkArea = {
   current?: boolean;
 };
 
+import { MIN_MAIN_WINDOW_HEIGHT, MIN_MAIN_WINDOW_WIDTH, clampToMainWindowMinSize } from './windowMinSize';
+
 export type MainWindowDisplayLayout = {
   displays: WindowDisplayWorkArea[];
   positionIsGlobal: boolean;
@@ -200,7 +202,7 @@ export const resolveMaximisedWindowRestoreBounds = (
   layout: MainWindowDisplayLayout | null,
 ): WindowRestoreBounds | null => {
   const display = layout && resolveCurrentWindowDisplay(layout);
-  if (!bounds || !display || bounds.width < 400 || bounds.height < 300
+  if (!bounds || !display || bounds.width < MIN_MAIN_WINDOW_WIDTH || bounds.height < MIN_MAIN_WINDOW_HEIGHT
     || resolvePlacementDisplay(bounds, layout) === display) return null;
   const repositioned = {
     ...bounds,
@@ -307,7 +309,12 @@ export const applyRuntimeWindowPlacement = (
   setPosition: (x: number, y: number) => void,
 ): void => {
   const move = () => setPosition(placement.position.x, placement.position.y);
-  const resize = () => setSize(placement.bounds.width, placement.bounds.height);
+  const resize = () => {
+    // 绝不下发小于外壳下限的尺寸：Wails v3 的 SetSize 会把窗口 MinWidth/MinHeight
+    // 永久改成收到的小值，之后系统允许窗口缩到布局无法渲染的宽度。
+    const guarded = clampToMainWindowMinSize(placement.bounds.width, placement.bounds.height);
+    setSize(guarded.width, guarded.height);
+  };
   if (isWindows) {
     move();
     resize();

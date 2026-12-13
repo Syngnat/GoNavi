@@ -20,6 +20,9 @@
 .gn-data-sync-schedule-table__row {
   display: grid;
   grid-column: 1 / -1;
+  grid-template-columns:
+    minmax(170px, 1.2fr) minmax(90px, 0.65fr) minmax(130px, 0.9fr)
+    minmax(150px, 1fr) minmax(250px, 1.7fr) minmax(190px, 1fr);
   grid-template-columns: subgrid;
   align-items: center;
   padding: 8px 4px;

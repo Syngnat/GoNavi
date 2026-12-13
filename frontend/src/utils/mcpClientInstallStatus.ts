@@ -8,6 +8,7 @@ export type MCPClientKey =
   | 'codex'
   | 'opencode'
   | 'cursor'
+  | 'antigravity'
   | 'zcode'
   | 'deepseek-harness'
   | 'kimi'
@@ -20,6 +21,7 @@ const AUTO_MCP_CLIENTS = new Set<MCPClientKey>([
   'codex',
   'opencode',
   'cursor',
+  'antigravity',
   'zcode',
   'deepseek-harness',
   'kimi',
@@ -213,6 +215,16 @@ export const EMPTY_MCP_CLIENT_STATUSES: AIMCPClientInstallStatus[] = [
     message: 'No Cursor user-level GoNavi MCP configuration was detected',
   },
   {
+    client: 'antigravity',
+    displayName: 'Antigravity',
+    installMode: 'auto',
+    installed: false,
+    matchesCurrent: false,
+    clientDetected: false,
+    clientCommand: 'agy',
+    message: 'No Antigravity user-level GoNavi MCP configuration was detected',
+  },
+  {
     client: 'zcode',
     displayName: 'ZCode',
     installMode: 'auto',
@@ -279,6 +291,7 @@ const MCP_CLIENT_ORDER: MCPClientKey[] = [
   'codex',
   'opencode',
   'cursor',
+  'antigravity',
   'zcode',
   'deepseek-harness',
   'kimi',
@@ -300,6 +313,7 @@ export const isMCPClientKey = (client: string): client is MCPClientKey =>
   client === 'codex' ||
   client === 'opencode' ||
   client === 'cursor' ||
+  client === 'antigravity' ||
   client === 'zcode' ||
   client === 'deepseek-harness' ||
   client === 'kimi' ||
@@ -470,7 +484,7 @@ export const buildRemoteMCPClientGuide = (
     `- ${translateMCPClientCopy(
       translate,
       'ai_settings.mcp_server.remote_quick_start.guide.boundary.local_stdio',
-      'The built-in local GoNavi MCP entry is stdio, suitable for clients such as Claude Code / Codex / OpenCode / Cursor / ZCode / DeepSeek Harness / Kimi Code / Grok Build running on the same machine as GoNavi.',
+      'The built-in local GoNavi MCP entry is stdio, suitable for clients such as Claude Code / Codex / OpenCode / Cursor / Antigravity / ZCode / DeepSeek Harness / Kimi Code / Grok Build running on the same machine as GoNavi.',
     )}`,
     `- ${translateMCPClientCopy(
       translate,

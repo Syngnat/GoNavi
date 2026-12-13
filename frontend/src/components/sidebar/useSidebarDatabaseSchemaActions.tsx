@@ -57,6 +57,8 @@ export interface UseSidebarDatabaseSchemaActionsInput {
   renameDbTarget: UseSidebarObjectActionsArgs['renameDbTarget'];
   renameDbForm: UseSidebarObjectActionsArgs['renameDbForm'];
   buildRuntimeConfig: UseSidebarObjectActionsArgs['buildRuntimeConfig'];
+  includeVisibilityForCreatedDatabase?: UseSidebarObjectActionsArgs['includeVisibilityForCreatedDatabase'];
+  includeVisibilityForCreatedSchema?: UseSidebarObjectActionsArgs['includeVisibilityForCreatedSchema'];
   migrateVisibilityForRenamedDatabase: UseSidebarObjectActionsArgs['migrateVisibilityForRenamedDatabase'];
   migratePinnedDatabaseKey: UseSidebarObjectActionsArgs['migratePinnedDatabaseKey'];
   setIsRenameDbModalOpen: UseSidebarObjectActionsArgs['setIsRenameDbModalOpen'];
@@ -78,7 +80,8 @@ export const useSidebarDatabaseSchemaActions = ({
   createSchemaTarget, loadTables, setRenameSchemaTarget, renameSchemaForm,
   setIsRenameSchemaModalOpen, renameSchemaTarget, migrateVisibilityForRenamedSchema,
   setExpandedKeys, setLoadedKeys, getDatabaseNodeRef, removeVisibilityForDeletedSchema,
-  renameDbTarget, renameDbForm, buildRuntimeConfig, migrateVisibilityForRenamedDatabase,
+  renameDbTarget, renameDbForm, buildRuntimeConfig, includeVisibilityForCreatedDatabase,
+  includeVisibilityForCreatedSchema, migrateVisibilityForRenamedDatabase,
   migratePinnedDatabaseKey, setIsRenameDbModalOpen, setRenameDbTarget,
   removeVisibilityForDeletedDatabase, closeTabsByDatabase, getConnectionNodeRef, renameTableTarget,
   renameTableForm, extractObjectName, setIsRenameTableModalOpen, setRenameTableTarget,
@@ -87,26 +90,41 @@ export const useSidebarDatabaseSchemaActions = ({
     try {
       const values = await createDbForm.validateFields();
       const conn = targetConnection.dataRef;
+      const createdDbName = String(values.name || '').trim();
       const config = {
         ...conn.config,
         port: Number(conn.config.port),
         password: conn.config.password || '',
-        database: (conn.config.type === 'oracle' || conn.config.type === 'dameng') ? (conn.config.database || '') : '',
+        database: conn.config.type === 'oracle' ? (conn.config.database || '') : '',
         useSSH: conn.config.useSSH || false,
         ssh: conn.config.ssh || { host: '', port: 22, user: '', password: '', keyPath: '' },
       };
-      if (!await confirmSidebarMutation(conn, values.name)) return;
+      if (!await confirmSidebarMutation(conn, createdDbName)) return;
 
       const res = await CreateDatabase(
         buildRpcConnectionConfig(config) as any,
-        values.name,
+        createdDbName,
         String(values.charset || ''),
         String(values.collation || ''),
       );
       if (res.success) {
+        const visibleConnection = includeVisibilityForCreatedDatabase
+          ? await includeVisibilityForCreatedDatabase(conn as SavedConnection, createdDbName)
+          : (conn as SavedConnection);
         setIsCreateDbModalOpen(false);
         createDbForm.resetFields();
-        await loadDatabases(targetConnection, { ensureFresh: true });
+        const connectionKey = String(visibleConnection.id || targetConnection.key || '');
+        // 直接使用包含最新可见性规则的 visibleConnection，避免 getConnectionNodeRef 读取未重渲染的旧 connections 闭包。
+        const connectionNode = {
+          ...targetConnection,
+          key: connectionKey,
+          dataRef: visibleConnection,
+        };
+        await loadDatabases(connectionNode, { ensureFresh: true });
+        if (connectionKey) {
+          setLoadedKeys(prev => prev.includes(connectionKey) ? prev : [...prev, connectionKey]);
+          setExpandedKeys(prev => prev.includes(connectionKey) ? prev : [...prev, connectionKey]);
+        }
         message.success(t('sidebar.message.database_created'));
       } else {
         message.error(t('sidebar.message.operation_create_failed', { error: res.message }));
@@ -181,10 +199,21 @@ export const useSidebarDatabaseSchemaActions = ({
 
       const res = await CreateSchema(buildRpcConnectionConfig(conn.config, { database: dbName }) as any, dbName, values.name);
       if (res.success) {
+        const visibleConnection = includeVisibilityForCreatedSchema
+          ? await includeVisibilityForCreatedSchema(conn as SavedConnection, dbName, String(values.name || '').trim())
+          : (conn as SavedConnection);
         setIsCreateSchemaModalOpen(false);
         setCreateSchemaTarget(null);
         createSchemaForm.resetFields();
-        await loadTables(node, { ensureFresh: true });
+        // 直接使用最新的 visibleConnection，避免闭包里的旧 connections 覆盖刚写入的模式可见性规则。
+        const dbKey = `${visibleConnection.id}-${dbName}`;
+        const dbNode = {
+          title: dbName,
+          key: dbKey,
+          dataRef: { ...visibleConnection, dbName },
+        };
+        await loadTables(dbNode, { ensureFresh: true });
+        setExpandedKeys(prev => prev.includes(dbKey) ? prev : [...prev, dbKey]);
         message.success(t('sidebar.message.schema_created'));
       } else {
         message.error(t('sidebar.message.operation_create_failed', { error: res.message }));

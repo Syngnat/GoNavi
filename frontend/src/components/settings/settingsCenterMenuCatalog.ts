@@ -1,4 +1,5 @@
 import { PREFERENCE_PAGES, preferenceTitleKey, preferenceDescriptionKey, type PreferencePage } from './preferences/preferencePages';
+import type { ConnectionImportSource } from '../../utils/connectionExport';
 // How to open a settings-center destination through `onOpenSettingsNavigation`.
 // `'workflow'` is not a settings-center group any more, but stays a valid target
 // because title-bar 数据同步/数据对比 entries navigate with it and the handler
@@ -8,6 +9,7 @@ export type SettingsCenterNavigationTarget = {
   pane?: string;
   /** Child page inside a pane: a theme section or an AI settings section. */
   section?: string;
+  importSource?: ConnectionImportSource;
   action?:
     | 'import-connections'
     | 'export-connections'

@@ -36,6 +36,7 @@ import {
   resolveDockedActiveTabId,
   dispatchCloseActiveResultTab,
 } from '../../utils/closeTabShortcut';
+import { isWebRuntime } from '../../utils/browserFileTransfer';
 import { TABLE_TABS_DROPPED_EVENT } from '../../utils/sidebarDatabaseRefresh';
 import { closeTabsForDroppedTableEvent } from '../tableTabsDropped';
 import type { AppCoreStateApi } from './useAppCoreState';
@@ -44,6 +45,7 @@ import type { AppSettingsNavigationApi } from './useAppSettingsNavigation';
 import type { AppProxySettingsApi } from './useAppProxySettings';
 import type { AppUpdateAndDiagnosticsApi } from './useAppUpdateAndDiagnostics';
 import type { AppWorkbenchActionsApi } from './useAppWorkbenchActions';
+import type { AppQuitAndUpdateApi } from './useAppQuitAndUpdate';
 
 export interface UseAppLayoutEffectsInput {
   darkMode: AppCoreStateApi['darkMode'];
@@ -81,6 +83,7 @@ export interface UseAppLayoutEffectsInput {
   themeMode: AppCoreStateApi['themeMode'];
   handleTitleBarWindowToggle: AppWorkbenchActionsApi['handleTitleBarWindowToggle'];
   handleManualResetWindowZoom: AppWorkbenchActionsApi['handleManualResetWindowZoom'];
+  handleApplicationQuitRequest?: AppQuitAndUpdateApi['handleApplicationQuitRequest'];
   setCapturingShortcutAction: AppProxySettingsApi['setCapturingShortcutAction'];
   t: AppCoreStateApi['t'];
   updateShortcut: AppCoreStateApi['updateShortcut'];
@@ -96,8 +99,8 @@ export const useAppLayoutEffects = ({
   useNativeMacWindowControls, closeShortcutScopeRef, capturingShortcutAction, shortcutOptions,
   activeShortcutPlatform, handleFocusSidebarSearch, switchActiveTabByOffset, handleCreateConnection,
   handleToggleOrFocusAIPanel, handleToggleLogPanel, selectPresetTheme, themeMode,
-  handleTitleBarWindowToggle, handleManualResetWindowZoom, setCapturingShortcutAction, t,
-  updateShortcut,
+  handleTitleBarWindowToggle, handleManualResetWindowZoom, handleApplicationQuitRequest,
+  setCapturingShortcutAction, t, updateShortcut,
 }: UseAppLayoutEffectsInput) => {
   useFontGalleryFaces();
   // 界面布局主题（classic / navicat）：单字段订阅，供首帧 body 属性使用。
@@ -286,15 +289,25 @@ export const useAppLayoutEffects = ({
           }
           if (closeDecision.kind === 'close') {
               event.stopImmediatePropagation();
+              const currentState = useStore.getState();
+              const targetTabId = resolveDockedActiveTabId(
+                  currentState.tabs,
+                  currentState.activeTabId,
+                  currentState.detachedWorkbenchWindows,
+              );
+              if (!targetTabId) {
+                  if (
+                      closeShortcutScopeRef.current !== 'blocked'
+                      && !isWebRuntime()
+                      && currentState.appearance.closeWindowWhenNoTabs === true
+                  ) {
+                      void handleApplicationQuitRequest?.();
+                  }
+                  return;
+              }
               if (closeShortcutScopeRef.current === 'workspace') {
                   dispatchCloseActiveWorkspaceTab();
               } else if (closeShortcutScopeRef.current === 'result') {
-                  const currentState = useStore.getState();
-                  const targetTabId = resolveDockedActiveTabId(
-                      currentState.tabs,
-                      currentState.activeTabId,
-                      currentState.detachedWorkbenchWindows,
-                  );
                   const outcome = dispatchCloseActiveResultTab(targetTabId);
                   if (outcome === 'hidden') {
                       closeShortcutScopeRef.current = 'blocked';
@@ -386,7 +399,7 @@ export const useAppLayoutEffects = ({
       return () => {
           window.removeEventListener('keydown', handleGlobalShortcut, true);
       };
-  }, [activeShortcutPlatform, capturingShortcutAction, handleCreateConnection, handleFocusSidebarSearch, handleManualResetWindowZoom, handleNewQuery, handleOpenSettingsCenterPane, handleTitleBarWindowToggle, handleToggleLogPanel, handleToggleOrFocusAIPanel, isMacRuntime, selectPresetTheme, shortcutOptions, switchActiveTabByOffset, themeMode, useNativeMacWindowControls]);
+  }, [activeShortcutPlatform, capturingShortcutAction, handleApplicationQuitRequest, handleCreateConnection, handleFocusSidebarSearch, handleManualResetWindowZoom, handleNewQuery, handleOpenSettingsCenterPane, handleTitleBarWindowToggle, handleToggleLogPanel, handleToggleOrFocusAIPanel, isMacRuntime, selectPresetTheme, shortcutOptions, switchActiveTabByOffset, themeMode, useNativeMacWindowControls]);
 
   useEffect(() => {
       if (!capturingShortcutAction) {
@@ -430,6 +443,7 @@ export const useAppLayoutEffects = ({
               capturingShortcutAction,
               normalizedCombo,
               activeShortcutPlatform,
+              { includeBrowserReserved: isWebRuntime() },
           );
           if (reservedConflicts.length > 0) {
               const { hasMonaco, hasOther, monacoLabels, otherLabels, otherContexts } = splitConflictsByContext(reservedConflicts);

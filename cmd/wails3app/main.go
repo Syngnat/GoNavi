@@ -141,6 +141,14 @@ func newPluginWindowFactory(backend *appcore.App) appcore.PluginWindowFactory {
 }
 
 func main() {
+	// MSI brand-icon helper: must run before the update-maintenance gate, which
+	// is held for the whole install this action is part of.
+	if handled, code := appcore.HandleWindowsInstallerBrandIconArgs(os.Args[1:]); handled {
+		if code != 0 {
+			os.Exit(code)
+		}
+		return
+	}
 	if len(os.Args) > 1 && strings.EqualFold(strings.TrimSpace(os.Args[1]), "--disable-plugins") {
 		_ = os.Setenv("GONAVI_DISABLE_PLUGINS", "1")
 		os.Args = append(os.Args[:1], os.Args[2:]...)
@@ -177,6 +185,15 @@ func main() {
 			os.Exit(code)
 		}
 		return
+	}
+	webviewBrowserPath := ""
+	if runtime.GOOS == "windows" {
+		if executablePath, err := os.Executable(); err == nil {
+			webviewBrowserPath = appdata.ResolveWindowsWebviewBrowserPath(executablePath)
+		}
+		if !preflightWindowsWebView2(webviewBrowserPath) {
+			return
+		}
 	}
 	// The process identity must be fixed before Wails creates its HWND, or
 	// Explorer groups the window under the executable's default identity.
@@ -271,6 +288,8 @@ func main() {
 			// Keep the same WebView2 profile as the v2 build so localStorage
 			// (theme, proxy, background image) survives the upgrade/rollback.
 			WebviewUserDataPath: appdata.ResolveWindowsWebviewUserDataPath(),
+			// Use bundled/external WebView2 109 Fixed Version when present (Windows 7 offline/portable).
+			WebviewBrowserPath: webviewBrowserPath,
 		},
 		ShouldQuit: func() bool {
 			// Cmd+Q and the menu quit path must honour the same pending-edit
@@ -374,15 +393,17 @@ func main() {
 		Title:            "GoNavi",
 		Width:            1440,
 		Height:           900,
-		MinWidth:         900,
-		MinHeight:        600,
+		MinWidth:         desktop.MainWindowMinWidth,
+		MinHeight:        desktop.MainWindowMinHeight,
 		Hidden:           hideUntilFrontendReady,
 		Frameless:        frameless,
 		BackgroundType:   backgroundType,
 		BackgroundColour: backgroundColour,
 		Mac:              macWindow,
 		URL:              resolveV3StartURL(runtime.GOOS),
-		EnableFileDrop:   true,
+		// Wails v3 native file-drop coordinate scaling calls Win10+ GetDpiForWindow
+		// without a Proc.Find guard; disable native drop on Windows 7 to avoid a panic.
+		EnableFileDrop: !appdata.IsWindows7OrOlder(),
 	}
 	if os.Getenv("GONAVI_V3_DEBUG") == "1" {
 		windowOptions.OpenInspectorOnStartup = true

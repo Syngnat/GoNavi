@@ -84,6 +84,15 @@ export type UseSidebarObjectActionsArgs = {
   runExportWithProgress: RunExportWithProgress;
   setAIPanelVisible: (visible: boolean) => void;
   addAIContext: (connectionId: string, context: { dbName: string; tableName: string; ddl: string }) => void;
+  includeVisibilityForCreatedDatabase?: (
+    connection: SavedConnection,
+    dbName: string,
+  ) => Promise<SavedConnection>;
+  includeVisibilityForCreatedSchema?: (
+    connection: SavedConnection,
+    dbName: string,
+    schemaName: string,
+  ) => Promise<SavedConnection>;
   migrateVisibilityForRenamedDatabase: (
     connection: SavedConnection,
     oldDbName: string,
@@ -172,6 +181,8 @@ export const useSidebarObjectActions = ({
   runExportWithProgress,
   setAIPanelVisible,
   addAIContext,
+  includeVisibilityForCreatedDatabase,
+  includeVisibilityForCreatedSchema,
   migrateVisibilityForRenamedDatabase,
   removeVisibilityForDeletedDatabase,
   migrateVisibilityForRenamedSchema,
@@ -198,7 +209,8 @@ export const useSidebarObjectActions = ({
     createSchemaTarget, loadTables, setRenameSchemaTarget, renameSchemaForm,
     setIsRenameSchemaModalOpen, renameSchemaTarget, migrateVisibilityForRenamedSchema,
     setExpandedKeys, setLoadedKeys, getDatabaseNodeRef, removeVisibilityForDeletedSchema,
-    renameDbTarget, renameDbForm, buildRuntimeConfig, migrateVisibilityForRenamedDatabase,
+    renameDbTarget, renameDbForm, buildRuntimeConfig, includeVisibilityForCreatedDatabase,
+    includeVisibilityForCreatedSchema, migrateVisibilityForRenamedDatabase,
     migratePinnedDatabaseKey, setIsRenameDbModalOpen, setRenameDbTarget,
     removeVisibilityForDeletedDatabase, closeTabsByDatabase, getConnectionNodeRef,
     renameTableTarget, renameTableForm, extractObjectName, setIsRenameTableModalOpen,

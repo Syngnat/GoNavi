@@ -13,6 +13,7 @@ import { isConnectionDataEditRestricted } from '../../utils/connectionReadOnly';
 import { buildElasticsearchConsoleTemplates } from '../../utils/elasticsearchConsole';
 import { buildUserManagementWorkbenchTab } from '../../utils/userManagementTab';
 import { buildMockDataWorkbenchTab } from '../../utils/mockDataTab';
+import { buildDatabaseErDiagramTab } from '../../utils/erDiagramTab';
 import {
   buildTableSelectQuery,
   isElasticsearchDbType,
@@ -397,6 +398,9 @@ export const useSidebarV2ActionHandlers = ({
       case 'new-table':
         openNewTableDesign(node);
         return;
+      case 'view-er':
+        openDatabaseErDiagram(node);
+        return;
       case 'refresh':
         handleTableGroupRefreshAction(node);
         return;
@@ -466,6 +470,26 @@ export const useSidebarV2ActionHandlers = ({
     if (tab) addTab(tab);
   };
 
+  const openDatabaseErDiagram = (node: any) => {
+    const nodeConnectionId = resolveSidebarNodeConnectionId(
+      node,
+      connections.map((candidate) => candidate.id),
+    );
+    const connection = connections.find((candidate) => candidate.id === nodeConnectionId);
+    const connectionId = connection?.id || String(node?.dataRef?.id || '').trim();
+    if (!connectionId) {
+      message.error(t('query_editor.message.connection_not_found'));
+      return;
+    }
+    const dbName = String(node?.dataRef?.dbName || (node?.type === 'database' ? node?.title : '') || '').trim();
+    const schemaName = String(node?.dataRef?.schemaName || (node?.type === 'schema' ? node?.title : '') || '').trim();
+    addTab(buildDatabaseErDiagramTab({
+      connectionId,
+      dbName,
+      schemaName: schemaName || undefined,
+    }));
+  };
+
   const handleV2DatabaseContextMenuAction = (node: any, action: V2DatabaseContextMenuActionKey) => {
     switch (action) {
       case 'pin-database':
@@ -480,6 +504,9 @@ export const useSidebarV2ActionHandlers = ({
         return;
       case 'view-create-database':
         openDatabaseDefinition(node);
+        return;
+      case 'view-er':
+        openDatabaseErDiagram(node);
         return;
       case 'new-table':
         openNewTableDesign(node);

@@ -243,7 +243,50 @@ export const useSidebarToolbarModel = ({
           key: 'import-connections',
           label: t('app.tools.entry.import.title'),
           icon: <UploadOutlined aria-hidden="true" />,
-          onClick: () => onOpenSettingsNavigation?.({ group: 'config', action: 'import-connections' }),
+          menu: [
+            {
+              key: 'import-connections-dialog',
+              label: t('app.connection_package.import.menu.open_dialog'),
+              icon: <UploadOutlined aria-hidden="true" />,
+              onClick: () => onOpenSettingsNavigation?.({ group: 'config', action: 'import-connections' }),
+            },
+            {
+              key: 'import-connections-gonavi',
+              label: t('app.connection_package.import.menu.gonavi'),
+              icon: <SafetyCertificateOutlined aria-hidden="true" />,
+              onClick: () => onOpenSettingsNavigation?.({ group: 'config', action: 'import-connections', importSource: 'gonavi' }),
+            },
+            {
+              key: 'import-connections-navicat',
+              label: t('app.connection_package.import.menu.navicat'),
+              icon: <DatabaseOutlined aria-hidden="true" />,
+              onClick: () => onOpenSettingsNavigation?.({ group: 'config', action: 'import-connections', importSource: 'navicat' }),
+            },
+            {
+              key: 'import-connections-dbeaver',
+              label: t('app.connection_package.import.menu.dbeaver'),
+              icon: <DatabaseOutlined aria-hidden="true" />,
+              onClick: () => onOpenSettingsNavigation?.({ group: 'config', action: 'import-connections', importSource: 'dbeaver' }),
+            },
+            {
+              key: 'import-connections-datagrip',
+              label: t('app.connection_package.import.menu.datagrip'),
+              icon: <DatabaseOutlined aria-hidden="true" />,
+              onClick: () => onOpenSettingsNavigation?.({ group: 'config', action: 'import-connections', importSource: 'datagrip' }),
+            },
+            {
+              key: 'import-connections-workbench',
+              label: t('app.connection_package.import.menu.workbench'),
+              icon: <DatabaseOutlined aria-hidden="true" />,
+              onClick: () => onOpenSettingsNavigation?.({ group: 'config', action: 'import-connections', importSource: 'workbench' }),
+            },
+            {
+              key: 'import-connections-excel',
+              label: t('app.connection_package.import.menu.excel'),
+              icon: <TableOutlined aria-hidden="true" />,
+              onClick: () => onOpenSettingsNavigation?.({ group: 'config', action: 'import-connections', importSource: 'excel' }),
+            },
+          ],
         },
         {
           key: 'export-connections',

@@ -31,6 +31,7 @@ const openCodeStatus = {
 
 const additionalAutoMCPClients = [
   ['cursor', 'Cursor', 'AIInstallCursorMCP'],
+  ['antigravity', 'Antigravity', 'AIInstallAntigravityMCP'],
   ['zcode', 'ZCode', 'AIInstallZCodeMCP'],
   ['deepseek-harness', 'DeepSeek Harness', 'AIInstallDeepSeekHarnessMCP'],
   ['kimi', 'Kimi Code', 'AIInstallKimiMCP'],
@@ -47,6 +48,16 @@ const additionalAutoMCPClientStatuses = [
     clientDetected: true,
     clientCommand: 'cursor',
     message: 'No Cursor user-level GoNavi MCP configuration was detected',
+  },
+  {
+    client: 'antigravity',
+    displayName: 'Antigravity',
+    installMode: 'auto' as const,
+    installed: false,
+    matchesCurrent: false,
+    clientDetected: true,
+    clientCommand: 'agy',
+    message: 'No Antigravity user-level GoNavi MCP configuration was detected',
   },
   {
     client: 'zcode',
@@ -210,6 +221,7 @@ describe('useAIMCPClientInstaller', () => {
       AIInstallCodexMCP: vi.fn(async () => ({})),
       AIInstallOpenCodeMCP: vi.fn(async () => ({})),
       AIInstallCursorMCP: vi.fn(async () => ({ success: true })),
+      AIInstallAntigravityMCP: vi.fn(async () => ({ success: true })),
       AIInstallZCodeMCP: vi.fn(async () => ({ success: true })),
       AIInstallDeepSeekHarnessMCP: vi.fn(async () => ({ success: true })),
       AIInstallKimiMCP: vi.fn(async () => ({ success: true })),
@@ -235,7 +247,7 @@ describe('useAIMCPClientInstaller', () => {
     expect(service.AIInstallClaudeCodeMCP).not.toHaveBeenCalled();
     expect(service.AIInstallCodexMCP).not.toHaveBeenCalled();
     expect(service.AIInstallOpenCodeMCP).not.toHaveBeenCalled();
-    expect(onConfigChanged).toHaveBeenCalledTimes(5);
+    expect(onConfigChanged).toHaveBeenCalledTimes(6);
   });
 
   it('does not write a local MCP config until the selected client is detected', async () => {

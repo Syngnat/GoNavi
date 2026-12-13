@@ -299,6 +299,7 @@
     --gn-ds-mapping-columns: 30px minmax(0, 1fr);
   }
   .gn-data-sync-mapping-row__route {
+    grid-template-columns: var(--gn-ds-mapping-columns, 30px minmax(0, 1fr));
     grid-template-columns: subgrid;
   }
   .gn-data-sync-mapping-row__endpoint:nth-of-type(2) {

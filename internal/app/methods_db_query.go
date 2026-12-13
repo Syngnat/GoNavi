@@ -86,7 +86,7 @@ func (a *App) dbQueryWithCancel(
 	// 真实结构，清了只会让侧栏白刷一次。
 	if isMetadataAffectingDDL(query) {
 		defer func() {
-			a.invalidateMetadataAfterDDL(result, config, dbName)
+			a.invalidateMetadataAfterSQLDDL(result, config, dbName, []string{query})
 		}()
 	}
 	trackSQLAudit := auditOptions.auditAll || (auditOptions.auditWrites && containsSQLAuditWrite(resolveDDLDBType(runConfig), query))

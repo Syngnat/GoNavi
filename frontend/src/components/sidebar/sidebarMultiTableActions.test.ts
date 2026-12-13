@@ -154,4 +154,67 @@ describe('sidebar multi-table danger actions', () => {
       }),
     );
   });
+
+  it('truncate zeroes sidebar row counts and notifies open table tabs for succeeded groups only', async () => {
+    const dispatchEvent = vi.fn();
+    vi.stubGlobal('window', { dispatchEvent });
+    const otherDbNodes = ['archive'].map((tableName) => ({
+      key: `conn-1-archive-${tableName}`,
+      type: 'table',
+      title: tableName,
+      dataRef: {
+        id: 'conn-1',
+        dbName: 'archive',
+        schemaName: '',
+        tableName,
+        config: { type: 'mysql' },
+      },
+    }));
+    mocks.truncateTables.mockImplementation(async (_config: any, dbName: string) => (
+      dbName === 'archive' ? { success: false, message: 'lock timeout' } : { success: true }
+    ));
+    const deps = buildDeps();
+    const operation = runSidebarMultiTableTruncate(deps, [...nodes, ...otherDbNodes]);
+
+    await vi.waitFor(() => expect(mocks.confirmModal).toHaveBeenCalledTimes(1));
+    await mocks.confirmModal.mock.calls[0][0].onOk();
+    await operation;
+
+    expect(deps.loadTables).toHaveBeenCalledWith(
+      null,
+      expect.objectContaining({
+        clearedTables: ['orders', 'customers', 'events'],
+      }),
+    );
+    const clearedEvent = dispatchEvent.mock.calls
+      .map(([event]) => event as CustomEvent)
+      .find((event) => event.type === 'gonavi:table-tabs-cleared');
+    expect(clearedEvent?.detail).toEqual({
+      connectionId: 'conn-1',
+      dbName: 'shop',
+      tableNames: ['orders', 'customers', 'events'],
+    });
+  });
+
+  it('clear zeroes sidebar row counts and notifies open table tabs', async () => {
+    const dispatchEvent = vi.fn();
+    vi.stubGlobal('window', { dispatchEvent });
+    const deps = buildDeps();
+    const operation = runSidebarMultiTableClear(deps, nodes);
+
+    await vi.waitFor(() => expect(mocks.confirmModal).toHaveBeenCalledTimes(1));
+    await mocks.confirmModal.mock.calls[0][0].onOk();
+    await operation;
+
+    expect(deps.loadTables).toHaveBeenCalledWith(
+      null,
+      expect.objectContaining({
+        clearedTables: ['orders', 'customers', 'events'],
+      }),
+    );
+    const clearedEvent = dispatchEvent.mock.calls
+      .map(([event]) => event as CustomEvent)
+      .find((event) => event.type === 'gonavi:table-tabs-cleared');
+    expect(clearedEvent?.detail?.tableNames).toEqual(['orders', 'customers', 'events']);
+  });
 });

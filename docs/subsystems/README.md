@@ -13,6 +13,7 @@
 | Query Editor | `frontend/src/components/queryEditor/`、`QueryEditor.tsx` | `docs/subsystems/query-editor.md` |
 | DataGrid | `frontend/src/components/DataGrid*.tsx`、`frontend/src/components/dataGrid/` | `docs/subsystems/data-grid.md` |
 | 表概览 | `frontend/src/components/TableOverview.tsx`、`frontend/src/components/tableOverview/` | `docs/subsystems/table-overview.md` |
+| 整库 / 多表 ER 图 | `internal/app/methods_db_er.go`、`frontend/src/components/erDiagram/` | [er-diagram.md](./er-diagram.md) |
 | 数据导入 | `internal/app/import_*`、`frontend/src/components/dataImport/` | `docs/subsystems/data-import.md` |
 | 数据导出 | `internal/app/methods_file_export_*`、`frontend/src/components/tableExport/` | `docs/subsystems/data-export.md` |
 | Zustand 状态与持久化 | `frontend/src/store.ts`、`store/` | 待补 |

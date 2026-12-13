@@ -9,12 +9,43 @@ import (
 	"time"
 )
 
+func TestProbeDownloadSourceLatencyTLSServerUsesHandshakeNotResponse(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodHead {
+			t.Errorf("unexpected method %s, want HEAD", r.Method)
+		}
+		// A TLS probe must report the handshake, not this response delay.
+		time.Sleep(150 * time.Millisecond)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+
+	client := server.Client()
+	client.Timeout = 2 * time.Second
+	client.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+
+	result := probeDownloadSourceLatency(ctx, client, downloadSourceProbeTarget{
+		source: DownloadSourceBero,
+		rawURL: server.URL + "/healthz",
+		host:   "origin-download.syngnat.top",
+		port:   8443,
+	})
+	if !result.Reachable || result.LatencyMs < 0 || result.LatencyMs >= 100 || result.Error != "" {
+		t.Fatalf("expected TLS handshake latency below the 150ms response delay, got %#v", result)
+	}
+}
+
 func TestProbeDownloadSourceLatencyRealHTTPServer(t *testing.T) {
 	okServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodHead {
 			t.Errorf("unexpected method %s, want HEAD", r.Method)
 		}
-		time.Sleep(15 * time.Millisecond)
+		// The reported latency must not include this delay: only the TCP round trip counts.
+		time.Sleep(150 * time.Millisecond)
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer okServer.Close()
@@ -50,13 +81,13 @@ func TestProbeDownloadSourceLatencyRealHTTPServer(t *testing.T) {
 	defer cancel()
 
 	okResult := probeDownloadSourceLatency(ctx, client, downloadSourceProbeTarget{
-		source: DownloadSourceOnie,
+		source: DownloadSourceBero,
 		rawURL: okServer.URL + "/healthz",
-		host:   "download.syngnat.top",
-		port:   443,
+		host:   "origin-download.syngnat.top",
+		port:   8443,
 	})
-	if !okResult.Reachable || okResult.LatencyMs < 15 || okResult.Error != "" {
-		t.Fatalf("expected reachable 200 server with >=15ms latency, got %#v", okResult)
+	if !okResult.Reachable || okResult.LatencyMs < 0 || okResult.LatencyMs >= 100 || okResult.Error != "" {
+		t.Fatalf("expected reachable 200 server with TCP-only latency below the 150ms response delay, got %#v", okResult)
 	}
 
 	redirectResult := probeDownloadSourceLatency(ctx, client, downloadSourceProbeTarget{
@@ -68,8 +99,8 @@ func TestProbeDownloadSourceLatencyRealHTTPServer(t *testing.T) {
 	if !redirectResult.Reachable || redirectResult.LatencyMs < 1 || redirectResult.Error != "" {
 		t.Fatalf("expected reachable 302 server, got %#v", redirectResult)
 	}
-	if followedRedirect.Load() {
-		t.Fatal("probe unexpectedly followed 302 redirect")
+	if !followedRedirect.Load() {
+		t.Fatal("probe must follow the redirect: the download waits on the asset host, not the shortener")
 	}
 
 	errResult := probeDownloadSourceLatency(ctx, client, downloadSourceProbeTarget{
@@ -105,7 +136,7 @@ func TestProbeDownloadSourceLatenciesAutoSelectsLowestAndRespectsManualPin(t *te
 	}{
 		{
 			name:             "auto switches to fastest reachable source",
-			latencies:        map[DownloadSource]int64{DownloadSourceOnie: 820, DownloadSourceBero: 620, DownloadSourceGitHub: 410},
+			latencies:        map[DownloadSource]int64{DownloadSourceAliyun: 680, DownloadSourceBero: 620, DownloadSourceGitHub: 410},
 			wantFastest:      "github",
 			wantActive:       "github",
 			wantAutoSwitched: true,
@@ -113,26 +144,26 @@ func TestProbeDownloadSourceLatenciesAutoSelectsLowestAndRespectsManualPin(t *te
 		},
 		{
 			name:             "tie keeps canonical priority",
-			latencies:        map[DownloadSource]int64{DownloadSourceOnie: 250, DownloadSourceBero: 250, DownloadSourceGitHub: 250},
-			wantFastest:      "onie",
-			wantActive:       "onie",
+			latencies:        map[DownloadSource]int64{DownloadSourceAliyun: 250, DownloadSourceBero: 250, DownloadSourceGitHub: 250},
+			wantFastest:      "aliyun",
+			wantActive:       "aliyun",
 			wantAutoSwitched: false,
 			wantManual:       false,
 		},
 		{
 			name:             "manual choice is preserved even when another source is faster",
 			manualSave:       DownloadSourceBero,
-			latencies:        map[DownloadSource]int64{DownloadSourceOnie: 180, DownloadSourceBero: 920, DownloadSourceGitHub: 450},
-			wantFastest:      "onie",
+			latencies:        map[DownloadSource]int64{DownloadSourceAliyun: 40, DownloadSourceBero: 920, DownloadSourceGitHub: 180},
+			wantFastest:      "aliyun",
 			wantActive:       "bero",
 			wantAutoSwitched: false,
 			wantManual:       true,
 		},
 		{
 			name:             "all unreachable keeps current default source",
-			latencies:        map[DownloadSource]int64{DownloadSourceOnie: -1, DownloadSourceBero: -1, DownloadSourceGitHub: -1},
+			latencies:        map[DownloadSource]int64{DownloadSourceAliyun: -1, DownloadSourceBero: -1, DownloadSourceGitHub: -1},
 			wantFastest:      "",
-			wantActive:       "onie",
+			wantActive:       "aliyun",
 			wantAutoSwitched: false,
 			wantManual:       false,
 		},
@@ -234,9 +265,9 @@ func TestProbeDownloadSourceLatenciesPausesAutoSwitchDuringActiveDownload(t *tes
 		app.configDir = t.TempDir()
 		app.downloadSourceState.probeFunc = func(_ context.Context, _ *http.Client, target downloadSourceProbeTarget) DownloadSourceLatency {
 			latencies := map[DownloadSource]int64{
-				DownloadSourceOnie:   900,
-				DownloadSourceBero:   180,
-				DownloadSourceGitHub: 450,
+				DownloadSourceAliyun: 850,
+				DownloadSourceBero:   900,
+				DownloadSourceGitHub: 180,
 			}
 			return DownloadSourceLatency{
 				Source:    string(target.source),
@@ -256,20 +287,20 @@ func TestProbeDownloadSourceLatenciesPausesAutoSwitchDuringActiveDownload(t *tes
 			startActive(app)
 
 			paused := app.ProbeDownloadSourceLatencies(false)
-			if paused.FastestSource != "bero" {
-				t.Fatalf("paused FastestSource = %q, want bero", paused.FastestSource)
+			if paused.FastestSource != "github" {
+				t.Fatalf("paused FastestSource = %q, want github", paused.FastestSource)
 			}
-			if paused.ActiveSource != "onie" || paused.AutoSwitched {
+			if paused.ActiveSource != "aliyun" || paused.AutoSwitched {
 				t.Fatalf("auto-switch should pause while download is active, got active=%q autoSwitched=%v", paused.ActiveSource, paused.AutoSwitched)
 			}
 
 			finishActive(app)
 
 			resumed := app.ProbeDownloadSourceLatencies(false)
-			if resumed.FastestSource != "bero" {
-				t.Fatalf("resumed FastestSource = %q, want bero", resumed.FastestSource)
+			if resumed.FastestSource != "github" {
+				t.Fatalf("resumed FastestSource = %q, want github", resumed.FastestSource)
 			}
-			if resumed.ActiveSource != "bero" || !resumed.AutoSwitched {
+			if resumed.ActiveSource != "github" || !resumed.AutoSwitched {
 				t.Fatalf("auto-switch should resume after download finishes, got active=%q autoSwitched=%v", resumed.ActiveSource, resumed.AutoSwitched)
 			}
 		})

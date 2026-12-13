@@ -178,11 +178,11 @@ export const encodeDataSyncJobDefinition = (
       : task.delivery.writeMode === 'overwrite'
         ? 'full_overwrite'
         : 'insert_update';
-  const targetTableStrategy = task.mappings.some(
-    (mapping) => mapping.targetMode === 'create_or_reuse',
-  )
-    ? 'smart'
-    : 'existing_only';
+  const targetTableStrategy =
+    task.delivery.dropTargetBeforeSync ||
+    task.mappings.some((mapping) => mapping.targetMode === 'create_or_reuse')
+      ? 'smart'
+      : 'existing_only';
   return {
     version: DATA_SYNC_TASK_SCHEMA_VERSION,
     id: isLocalDataSyncTaskId(task.id) ? '' : task.id,
@@ -225,6 +225,7 @@ export const encodeDataSyncJobDefinition = (
       autoAddColumns: task.delivery.autoAddColumns,
       createIndexes: task.delivery.createIndexes,
       propagateDeletes: task.delivery.propagateDeletes,
+      ...(task.delivery.dropTargetBeforeSync ? { dropTargetBeforeSync: true } : {}),
       batchSize: task.delivery.batchSize,
       errorPolicy: task.delivery.errorPolicy === 'stop' ? 'stop' : 'skip_row',
       maxRetries: task.delivery.retryLimit,

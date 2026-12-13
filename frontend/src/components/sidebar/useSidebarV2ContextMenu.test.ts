@@ -135,6 +135,59 @@ describe('V2 sidebar context-menu shortcuts', () => {
     expect(onTableAction).not.toHaveBeenCalled();
     expect(onMultiTableAction).toHaveBeenCalledWith(selectedNodes, 'rename-table');
   });
+
+  it.each([
+    ['windows', { ctrlKey: true }],
+    ['mac', { metaKey: true }],
+  ] as const)('routes the design-table shortcut on %s when table context menu is open', (platform, modifiers) => {
+    const node = { key: `table-design-${platform}`, title: 'users' };
+    const event = createKeyEvent({
+      key: 'd',
+      code: 'KeyD',
+      keyCode: 68,
+      which: 68,
+      ...modifiers,
+    });
+    const onTableAction = vi.fn();
+    const onClose = vi.fn();
+
+    expect(handleSidebarV2ContextMenuShortcut({
+      event,
+      contextMenu: createTableMenu(node),
+      shortcutPlatform: platform,
+      onTableAction,
+      onClose,
+    })).toBe(true);
+
+    expect(event.preventDefault).toHaveBeenCalledTimes(1);
+    expect(event.stopPropagation).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onTableAction).toHaveBeenCalledWith(node, 'design-table');
+  });
+
+  it('ignores Ctrl+Shift+D in the table context menu so theme shortcut is unaffected', () => {
+    const event = createKeyEvent({
+      key: 'D',
+      code: 'KeyD',
+      ctrlKey: true,
+      shiftKey: true,
+      keyCode: 68,
+      which: 68,
+    });
+    const onTableAction = vi.fn();
+    const onClose = vi.fn();
+
+    expect(handleSidebarV2ContextMenuShortcut({
+      event,
+      contextMenu: createTableMenu({ key: 'table-a', title: 'users' }),
+      shortcutPlatform: 'windows',
+      onTableAction,
+      onClose,
+    })).toBe(false);
+
+    expect(onTableAction).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
 });
 
 describe('V2 table status SQL', () => {

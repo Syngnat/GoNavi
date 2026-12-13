@@ -23,7 +23,7 @@ export interface CreateBrowserMockAppMethodsInput {
     buildMockUpdateInfo: () => { hasUpdate: boolean; channel: "latest" | "dev"; currentVersion: string; latestVersion: string; releaseName: string; releasePublishedAt: string; releaseNotesUrl: string; releaseNotes: string; };
     mockUpdateChannelRef: { current: "latest" | "dev"; };
     mockGlobalProxyRef: { current: any; };
-    mockDownloadSourceRef: { current: "onie" | "bero" | "github"; };
+    mockDownloadSourceRef: { current: "aliyun" | "bero" | "github"; };
     saveMockGlobalProxy: (input: any) => any;
 }
 
@@ -206,6 +206,19 @@ export const createBrowserMockAppMethods = ({
         },
         DBGetAllColumns: async () => ({ success: true, data: cloneBrowserMockValue(mockQueryColumns) }),
         DBGetDatabaseForeignKeys: async () => ({ success: true, data: {} }),
+        DBGetDatabaseErSnapshot: async (_config: any, dbName: string, schemaName = '') => ({
+            success: true,
+            data: {
+                database: dbName,
+                schema: schemaName,
+                tables: [],
+                totalTableCount: 0,
+            },
+        }),
+        ExportImageFile: async (defaultName: string) => ({
+            success: true,
+            data: { fileName: `${defaultName || 'er-diagram'}.png` },
+        }),
         DBGetColumns: async (_config: any, _dbName: string, tableName: string) => ({
             success: true,
             data: cloneBrowserMockValue(
@@ -412,6 +425,7 @@ export const createBrowserMockAppMethods = ({
         ExportSQLFile: async (_defaultName: string, _content: string) => ({ success: false, message: t('app.browser_mock.export_sql_unsupported') }),
         InstallUpdateAndRestart: async (_closeAllWindowsInstancesConfirmed: boolean) => ({ success: false }),
         ImportConfigFile: async () => ({ success: false, message: '已取消' }),
+        ImportConfigFileWithSource: async (_source?: string) => ({ success: false, message: '已取消' }),
         ImportConnectionsPayload: async (raw: string, _password?: string) => {
             try {
                 const parsed = JSON.parse(raw);
@@ -439,21 +453,23 @@ export const createBrowserMockAppMethods = ({
             filePassword?: string;
             redisDbAliases?: Record<string, Record<string, string>>;
         }) => ({ success: false, message: t('app.browser_mock.export_connection_package_unsupported') }),
+        ExportConnectionsExcel: async () => ({ success: false, message: t('app.browser_mock.export_connection_package_unsupported') }),
+        ExportConnectionsExcelPayload: async () => ({ success: false, message: t('app.browser_mock.export_connection_package_unsupported') }),
         ExportData: async () => ({ success: false }),
         GetGlobalProxyConfig: async () => ({ success: true, data: cloneBrowserMockValue(mockGlobalProxyRef.current) }),
         GetDownloadSourceConfig: async () => ({ source: mockDownloadSourceRef.current, manual: false }),
         SaveDownloadSourceConfig: async (source: string) => {
             const normalized = String(source || '').trim().toLowerCase();
-            mockDownloadSourceRef.current = normalized === 'bero' || normalized === 'github' ? normalized : 'onie';
+            mockDownloadSourceRef.current = normalized === 'bero' || normalized === 'github' ? normalized : 'aliyun';
             return { source: mockDownloadSourceRef.current, manual: true };
         },
         ProbeDownloadSourceLatencies: async () => ({
             items: [
-                { source: 'onie', host: 'download.syngnat.top', port: 443, latencyMs: 42, reachable: true },
+                { source: 'aliyun', host: '47.112.134.33', port: 8443, latencyMs: 28, reachable: true },
                 { source: 'bero', host: 'origin-download.syngnat.top', port: 8443, latencyMs: 168, reachable: true },
                 { source: 'github', host: 'github.com', port: 443, latencyMs: 95, reachable: true },
             ],
-            fastestSource: 'onie',
+            fastestSource: 'aliyun',
             activeSource: mockDownloadSourceRef.current,
             autoSwitched: false,
             manual: false,

@@ -272,6 +272,7 @@ func WindowSetTitle(_ context.Context, title string) {
 
 func WindowSetSize(_ context.Context, width int, height int) {
 	if _, window, err := current(); err == nil && window != nil {
+		width, height = clampMainWindowSize(width, height)
 		window.SetSize(width, height)
 	}
 }
@@ -352,14 +353,15 @@ func ResetWebViewZoom(factor float64) error {
 }
 
 // RefreshWebViewBounds nudges WebView2 to resync its controller bounds without
-// toggling the window. v3 already tracks DPI and WM_SIZE; this is a no-op nudge
-// for the startup-maximise race.
+// toggling the window. v3 already tracks DPI and WM_SIZE, so nothing needs to be
+// done: the previous implementation wrote Bounds() back through SetBounds(), and
+// PhysicalToDipRect/DipToPhysicalRect resolves the nearest screen on both sides,
+// which is not an identity across mixed-DPI monitors. Every focus, resize, restore
+// and 10s poll then shrank the window by a few percent.
 func RefreshWebViewBounds() error {
-	_, window, err := current()
-	if err != nil || window == nil {
+	if _, window, err := current(); err != nil || window == nil {
 		return errors.New("desktop window is not bound")
 	}
-	window.SetBounds(window.Bounds())
 	return nil
 }
 

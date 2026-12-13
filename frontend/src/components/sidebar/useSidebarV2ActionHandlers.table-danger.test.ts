@@ -1,20 +1,41 @@
-import { describe, expect, it, vi } from 'vitest';
+// @vitest-environment jsdom
+import React from 'react';
+import { act, create, type ReactTestRenderer } from 'react-test-renderer';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { useSidebarV2ActionHandlers } from './useSidebarV2ActionHandlers';
 
+const mountedRenderers: ReactTestRenderer[] = [];
+
+afterEach(() => {
+  while (mountedRenderers.length > 0) {
+    const renderer = mountedRenderers.pop();
+    act(() => {
+      renderer?.unmount();
+    });
+  }
+});
+
 const buildHandlers = () => {
   const dangerAction = vi.fn();
-  const handlers = useSidebarV2ActionHandlers({
-    connections: [],
-    connectionTags: [],
-    pinnedSidebarTables: [],
-    pinnedSidebarDatabases: [],
-    loadingNodesRef: { current: new Set() },
-    treeDataRef: { current: [] },
-    findTreeNodeByKeyRef: { current: () => null },
-    refreshV2TableContextMenuStatsRef: { current: vi.fn() },
-    handleTableDataDangerAction: dangerAction,
-  } as any);
+  let handlers!: ReturnType<typeof useSidebarV2ActionHandlers>;
+  const Harness = () => {
+    handlers = useSidebarV2ActionHandlers({
+      connections: [],
+      connectionTags: [],
+      pinnedSidebarTables: [],
+      pinnedSidebarDatabases: [],
+      loadingNodesRef: { current: new Set() },
+      treeDataRef: { current: [] },
+      findTreeNodeByKeyRef: { current: () => null },
+      refreshV2TableContextMenuStatsRef: { current: vi.fn() },
+      handleTableDataDangerAction: dangerAction,
+    } as any);
+    return null;
+  };
+  act(() => {
+    mountedRenderers.push(create(React.createElement(Harness)));
+  });
   return { handlers, dangerAction };
 };
 

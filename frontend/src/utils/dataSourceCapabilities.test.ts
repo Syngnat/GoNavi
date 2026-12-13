@@ -351,15 +351,15 @@ describe('dataSourceCapabilities', () => {
     });
   });
 
-  it('treats Apache IoTDB as a queryable timeseries datasource with IoTDB-specific writes', () => {
+  it('treats Apache IoTDB as a queryable timeseries datasource with database-level DDL support', () => {
     expect(getDataSourceCapabilities({ type: 'iotdb' })).toMatchObject({
       type: 'iotdb',
       supportsQueryEditor: true,
       supportsSqlQueryExport: false,
       supportsCopyInsert: false,
-      supportsCreateDatabase: false,
+      supportsCreateDatabase: true,
       supportsRenameDatabase: false,
-      supportsDropDatabase: false,
+      supportsDropDatabase: true,
       forceReadOnlyQueryResult: true,
     });
     expect(getDataSourceCapabilities({ type: 'custom', driver: 'apache-iotdb' })).toMatchObject({
@@ -591,12 +591,24 @@ describe('dataSourceCapabilities', () => {
     });
   });
 
-  it('hides database-level DDL actions for Dameng and Oracle-like datasources', () => {
+  it('enables create/drop schema for Dameng while keeping database-level DDL hidden for Oracle-like user-schema datasources', () => {
     expect(getDataSourceCapabilities({ type: 'dameng' })).toMatchObject({
       type: 'dameng',
-      supportsCreateDatabase: false,
+      supportsCreateDatabase: true,
       supportsRenameDatabase: false,
-      supportsDropDatabase: false,
+      supportsDropDatabase: true,
+    });
+    expect(getDataSourceCapabilities({ type: 'influxdb' })).toMatchObject({
+      type: 'influxdb',
+      supportsCreateDatabase: true,
+      supportsRenameDatabase: false,
+      supportsDropDatabase: true,
+    });
+    expect(getDataSourceCapabilities({ type: 'sqlserver' })).toMatchObject({
+      type: 'sqlserver',
+      supportsCreateDatabase: true,
+      supportsRenameDatabase: false,
+      supportsDropDatabase: true,
     });
     expect(getDataSourceCapabilities({ type: 'oracle' })).toMatchObject({
       type: 'oracle',

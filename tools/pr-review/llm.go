@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
+	"os"
 	"strings"
 	"time"
 )
@@ -107,6 +109,20 @@ func reviewWithFreeModels(ctx context.Context, client *http.Client, env func(str
 	return "", nil, "", lastErr
 }
 
+// mistralGatewayMetadata marks requests routed through Mistral's gateway. That gateway rejects
+// unlabelled calls, so without it the review job presents a valid key and still gets HTTP 401.
+func mistralGatewayMetadata(baseURL string) map[string]string {
+	parsed, err := url.Parse(strings.TrimSpace(baseURL))
+	if err != nil {
+		return nil
+	}
+	host := strings.ToLower(parsed.Hostname())
+	if host != "api.mistral.ai" && !strings.HasSuffix(host, ".mistral.ai") {
+		return nil
+	}
+	return map[string]string{"call_source": "vibe_code"}
+}
+
 func normalizeProtocol(protocol string) string {
 	if strings.EqualFold(strings.TrimSpace(protocol), "responses") {
 		return "responses"
@@ -164,6 +180,9 @@ func reviewWithModelOptions(ctx context.Context, client *http.Client, baseURL, a
 			payload["reasoning_effort"] = reasoningEffort
 		}
 	}
+	if metadata := mistralGatewayMetadata(baseURL); metadata != nil {
+		payload["metadata"] = metadata
+	}
 	body, err := json.Marshal(payload)
 	if err != nil {
 		return "", nil, err
@@ -176,6 +195,8 @@ func reviewWithModelOptions(ctx context.Context, client *http.Client, baseURL, a
 	if err != nil {
 		return "", nil, err
 	}
+	// 只暴露可核对的信息：端点、模型与是否带 metadata；不输出密钥本身。
+	fmt.Fprintf(os.Stderr, "model request: %s model=%s metadata=%v\n", endpoint+endpointPath, model, payload["metadata"])
 	req.Header.Set("Authorization", "Bearer "+apiKey)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "GoNavi-PR-Review")
@@ -191,7 +212,9 @@ func reviewWithModelOptions(ctx context.Context, client *http.Client, baseURL, a
 		return "", nil, err
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return "", nil, fmt.Errorf("模型接口返回 HTTP %d", resp.StatusCode)
+		// Surface the provider's own message: a bare status code cannot tell an expired key
+		// from a missing gateway parameter, and this job's failures are only visible here.
+		return "", nil, fmt.Errorf("模型接口返回 HTTP %d：%s", resp.StatusCode, clipText(string(raw), 240))
 	}
 	if protocol == "responses" {
 		return parseResponsesReview(raw, files)

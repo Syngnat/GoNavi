@@ -80,4 +80,99 @@ describe('SQL write sidebar refresh targets', () => {
         }));
     });
 
+    it('dispatches database list refresh when SQL creates or drops databases or Dameng/Oracle schemas', () => {
+        dispatchSidebarSqlDataRefresh(
+            { connectionId: 'conn-dm', dbName: 'SYSDBA' },
+            ['CREATE SCHEMA app_biz'],
+            'dameng',
+        );
+        expect(dispatchEvent).toHaveBeenCalledTimes(1);
+        expect(dispatchEvent).toHaveBeenCalledWith(expect.objectContaining({
+            type: 'gonavi:sidebar-database-list-refresh',
+            detail: { connectionId: 'conn-dm', reason: 'sql-database-ddl' },
+        }));
+
+        dispatchEvent.mockClear();
+        dispatchSidebarSqlDataRefresh(
+            { connectionId: 'conn-mysql', dbName: 'main' },
+            ['CREATE DATABASE analytics'],
+            'mysql',
+        );
+        expect(dispatchEvent).toHaveBeenCalledWith(expect.objectContaining({
+            type: 'gonavi:sidebar-database-list-refresh',
+            detail: { connectionId: 'conn-mysql', reason: 'sql-database-ddl' },
+        }));
+
+        dispatchEvent.mockClear();
+        dispatchSidebarSqlDataRefresh(
+            { connectionId: 'conn-iotdb', dbName: '' },
+            ['DELETE DATABASE root.factory'],
+            'iotdb',
+        );
+        expect(dispatchEvent).toHaveBeenCalledWith(expect.objectContaining({
+            type: 'gonavi:sidebar-database-list-refresh',
+            detail: { connectionId: 'conn-iotdb', reason: 'sql-database-ddl' },
+        }));
+    });
+
+    it('refreshes target database on cross-database CREATE TABLE and USE statements', () => {
+        dispatchSidebarSqlDataRefresh(
+            { connectionId: 'conn-dm', dbName: 'SYSDBA' },
+            ['CREATE TABLE app_biz.orders (id INT)'],
+            'dameng',
+        );
+        expect(dispatchEvent.mock.calls.map(([event]) => event.detail)).toContainEqual(
+            expect.objectContaining({
+                connectionId: 'conn-dm',
+                dbName: 'APP_BIZ',
+                schemaChanged: true,
+            }),
+        );
+
+        dispatchEvent.mockClear();
+        dispatchSidebarSqlDataRefresh(
+            { connectionId: 'conn-mysql', dbName: 'main' },
+            ['USE reporting', 'CREATE TABLE metrics (id INT)'],
+            'mysql',
+        );
+        expect(dispatchEvent.mock.calls.map(([event]) => event.detail)).toContainEqual(
+            expect.objectContaining({
+                connectionId: 'conn-mysql',
+                dbName: 'reporting',
+                schemaChanged: true,
+            }),
+        );
+    });
+
+    it('marks PostgreSQL CREATE SCHEMA with schemaListChanged and detects schemaName for CREATE TABLE', () => {
+        dispatchSidebarSqlDataRefresh(
+            { connectionId: 'conn-pg', dbName: 'main' },
+            ['CREATE SCHEMA analytics'],
+            'postgres',
+        );
+        expect(dispatchEvent).toHaveBeenCalledWith(expect.objectContaining({
+            detail: expect.objectContaining({
+                connectionId: 'conn-pg',
+                dbName: 'main',
+                schemaChanged: true,
+                schemaListChanged: true,
+            }),
+        }));
+
+        dispatchEvent.mockClear();
+        dispatchSidebarSqlDataRefresh(
+            { connectionId: 'conn-pg', dbName: 'main' },
+            ['CREATE TABLE reporting.orders (id INT)'],
+            'postgres',
+        );
+        expect(dispatchEvent).toHaveBeenCalledWith(expect.objectContaining({
+            detail: expect.objectContaining({
+                connectionId: 'conn-pg',
+                dbName: 'main',
+                schemaName: 'reporting',
+                schemaChanged: true,
+            }),
+        }));
+    });
+
 });

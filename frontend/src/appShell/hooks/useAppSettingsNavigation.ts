@@ -250,6 +250,10 @@ export const useAppSettingsNavigation = ({
   /** Title-bar / explorer entries → settings-center navigation or a standalone workbench tab. */
   const handleTitleBarSettingsNavigation = useCallback((spec: SettingsCenterNavigationTarget) => withAISettingsLeaveGuard(aiSettingsLeaveGuardRef.current, () => {
       if (spec.action === 'import-connections') {
+          if (spec.importSource) {
+              void handleImportConnectionsRef.current(spec.importSource);
+              return;
+          }
           void handleImportConnectionsRef.current();
           return;
       }

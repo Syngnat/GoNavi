@@ -157,7 +157,11 @@ func diffColumnStructures(sourceCols, targetCols []connection.ColumnDefinition, 
 		}
 		sourceTypeText := normalizeComparableColumnType(sourceType, sourceCol.Type)
 		targetTypeText := normalizeComparableColumnType(targetType, targetCol.Type)
-		if !strings.EqualFold(sourceTypeText, targetTypeText) {
+		// 同一驱动家族的兼容模式会给出两套拼写（金仓 MySQL 兼容版 varchar /
+		// datetime / longtext vs PG 内核 character varying / timestamp / text），
+		// 按目标引擎判断是否无损等价；同引擎 MySQL → MySQL 保留容量缩水告警。
+		if !strings.EqualFold(sourceTypeText, targetTypeText) &&
+			!crossDialectColumnTypeEquivalentForEngines(sourceTypeText, targetTypeText, sourceType, targetType) {
 			// 同族容量缩小单独成一种差异：它不会让建表失败，但存量数据超长
 			// 会被截断，风险等级与「类型不同」不同，不能混在一起。
 			kind := ColumnDiffType

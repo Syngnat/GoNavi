@@ -122,12 +122,12 @@ func TestKeepOptionalDriverDownloadURLOrderExpandsDispatcherAndDeduplicatesGitHu
 		githubURL + "#" + assetName,
 	})
 	want := []string{
-		"https://download.syngnat.top/drivers/dev/releases/download/dev-5b7ef3c/" + assetName,
+		"https://47.112.134.33:8443/drivers/dev/releases/download/dev-5b7ef3c/" + assetName,
 		"https://origin-download.syngnat.top:8443/drivers/dev/releases/download/dev-5b7ef3c/" + assetName,
 		githubURL,
 	}
 	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("expected canonical ONIE -> Bero -> GitHub candidates, got %v", got)
+		t.Fatalf("expected canonical Aliyun -> Bero -> GitHub candidates, got %v", got)
 	}
 	expanded, err := expandOptionalDriverDownloadCandidates([]string{
 		dispatcherURL,
@@ -208,7 +208,7 @@ func TestDownloadDriverPackageFallsBackToGitHubAndPersistsActualSource(t *testin
 		t.Fatalf("resolve expected driver fallback candidates: %v", err)
 	}
 	if len(expectedURLs) != 3 {
-		t.Fatalf("expected ONIE, Bero, and GitHub candidates, got %v", expectedURLs)
+		t.Fatalf("expected Aliyun, Bero, and GitHub candidates, got %v", expectedURLs)
 	}
 
 	type downloadAttempt struct {
@@ -242,7 +242,9 @@ func TestDownloadDriverPackageFallsBackToGitHubAndPersistsActualSource(t *testin
 	}
 
 	driverRoot := filepath.Join(t.TempDir(), "drivers")
-	result := NewApp().DownloadDriverPackage("sqlserver", selectedVersion, dispatcherURL, driverRoot)
+	app := NewApp()
+	app.configDir = t.TempDir()
+	result := app.DownloadDriverPackage("sqlserver", selectedVersion, dispatcherURL, driverRoot)
 	if !result.Success {
 		t.Fatalf("expected GitHub fallback install to succeed, got %q", result.Message)
 	}
@@ -394,7 +396,7 @@ func TestResolveOptionalDriverAgentDownloadURLsAddsDevMirrorCandidatesWhenGitHub
 		t.Fatalf("expand expected mirror candidates: %v", err)
 	}
 	if len(expanded) != len(expectedExpanded) {
-		t.Fatalf("expected ONIE/Bero/GitHub candidates with duplicate GitHub removed, got %#v", expanded)
+		t.Fatalf("expected Bero/GitHub candidates with duplicate GitHub removed, got %#v", expanded)
 	}
 	for index, expected := range expectedExpanded {
 		if expanded[index].URL != expected {

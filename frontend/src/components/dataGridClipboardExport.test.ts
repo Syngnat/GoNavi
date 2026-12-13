@@ -53,3 +53,31 @@ describe('dataGridClipboardExport', () => {
     expect(buildClipboardJson(rows)).toBe('[\n  {\n    "name": "alpha",\n    "id": 1\n  }\n]');
   });
 });
+
+describe('buildClipboardJson temporal normalization', () => {
+  it('strips the driver-added timezone suffix from datetime columns, matching copy-as-insert', () => {
+    const rows = [
+      { fault_time: '2026-12-11T06:19:00+08:00', window_start: '2026-12-11T05:00:00+08:00', status: 'failed' },
+    ];
+    const json = buildClipboardJson(rows, ['fault_time', 'window_start', 'status'], {
+      fault_time: 'datetime',
+      window_start: 'datetime',
+      status: 'varchar',
+    });
+    expect(JSON.parse(json)).toEqual([
+      { fault_time: '2026-12-11 06:19:00', window_start: '2026-12-11 05:00:00', status: 'failed' },
+    ]);
+  });
+
+  it('keeps timezone offsets for timezone-aware columns', () => {
+    const rows = [{ created_at: '2026-01-21T18:32:26+08:00' }];
+    const json = buildClipboardJson(rows, ['created_at'], { created_at: 'timestamptz' });
+    expect(JSON.parse(json)).toEqual([{ created_at: '2026-01-21 18:32:26+08:00' }]);
+  });
+
+  it('normalizes datetime-looking strings even without column types', () => {
+    const rows = [{ fault_time: '2026-12-11T06:19:00+08:00' }];
+    const json = buildClipboardJson(rows);
+    expect(JSON.parse(json)).toEqual([{ fault_time: '2026-12-11 06:19:00' }]);
+  });
+});

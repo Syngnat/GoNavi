@@ -109,28 +109,43 @@ func TestWindowsInstallerBrandIconScriptAppliesShortcutIconSafely(t *testing.T) 
 	}
 }
 
-// ACL 收敛契约：整文件替换机器层快捷方式会让新文件继承目录 ACL，静默丢掉
-// GrantUsersModify 自定义动作授予的每文件 Users-Modify 权限；运行时修复脚
-// 本对标准用户只读的机器层快捷方式按硬失败处理（下一次应用内切换直接报
-// 错）。安装侧的重写必须在仍以 SYSTEM 运行时自行补回授权。
-func TestWindowsInstallerBrandIconScriptRestoresUsersModifyGrant(t *testing.T) {
+// 安全边界契约：机器层公共快捷方式不得授予 BUILTIN\Users 修改权限（防止跨用户
+// 篡改 TargetPath/Arguments 劫持执行），且安装期 SYSTEM 上下文必须校验 dataRoot
+// 边界、拒绝 ReparsePoint/非合法 ICO、并将图标暂存至管理员目录，且禁止在安装期向
+// 用户可写目录写入日志文件。
+func TestWindowsInstallerBrandIconScriptEnforcesPrivilegeBoundaries(t *testing.T) {
 	script := readWindowsInstallerBrandIconScript(t)
-	for _, token := range []string{
-		`function Restore-GoNaviShortcutUserModifyGrant`,
-		// Same well-known SID form (BUILTIN\Users) as the GrantUsersModify
-		// custom actions in installer.wxs, quoted so PowerShell passes it
-		// through literally.
-		`'*S-1-5-32-545:M'`,
-		`Restore-GoNaviShortcutUserModifyGrant -ShortcutPath $shortcutPath`,
+	for _, forbidden := range []string{
+		`S-1-5-32-545`,
+		`icacls.exe`,
+		`Restore-GoNaviShortcutUserModifyGrant`,
 	} {
-		if !strings.Contains(script, token) {
-			t.Fatalf("installer brand icon script missing %q:\n%s", token, script)
+		if strings.Contains(script, forbidden) {
+			t.Fatalf("installer brand icon script must not grant Users modify ACLs, found %q:\n%s", forbidden, script)
 		}
 	}
-	grantCall := strings.Index(script, `Restore-GoNaviShortcutUserModifyGrant -ShortcutPath $shortcutPath`)
-	relaunchCall := strings.Index(script, `Set-GoNaviShortcutRelaunchProperties -ShortcutPath $shortcutPath -TargetPath $targetPath`)
-	if grantCall < 0 || relaunchCall < 0 || grantCall > relaunchCall {
-		t.Fatalf("ACL grant must be restored before the relaunch-property restore, whose failure path skips the iteration:\n%s", script)
+	for _, required := range []string{
+		`function Test-GoNaviLocalDrivePath`,
+		`function Test-GoNaviPathWithinRoot`,
+		`function Test-GoNaviPathHasReparsePoint`,
+		`function Test-GoNaviValidIcoBytes`,
+		`function Copy-GoNaviStagedBrandIcon`,
+		`Test-GoNaviPathWithinRoot -CandidatePath $configuredRoot -RootPath $userProfile`,
+		`[IO.FileAttributes]::ReparsePoint`,
+	} {
+		if !strings.Contains(script, required) {
+			t.Fatalf("installer brand icon script missing security guard %q:\n%s", required, script)
+		}
+	}
+	// The install (SYSTEM) flow after Invoke-GoNaviShellAssocRefresh must never
+	// assign $script:ApplyBrandIconLogFile inside a user-writable directory.
+	installIdx := strings.LastIndex(script, "Invoke-GoNaviShellAssocRefresh")
+	if installIdx < 0 {
+		t.Fatalf("could not locate install flow marker:\n%s", script)
+	}
+	installFlow := script[installIdx:]
+	if strings.Contains(installFlow, `$script:ApplyBrandIconLogFile =`) {
+		t.Fatalf("install SYSTEM flow must not configure a log file in user-writable directories:\n%s", installFlow)
 	}
 }
 

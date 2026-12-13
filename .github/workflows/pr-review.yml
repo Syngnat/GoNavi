@@ -14,6 +14,8 @@
 # PR_REVIEW_API_BASE、PR_REVIEW_MODEL、PR_REVIEW_API_PROTOCOL
 # （chat 或 responses；Mistral/OpenAI Responses 用 responses）。
 # 可选 PR_REVIEW_REASONING_EFFORT（如 DeepSeek V4.1 Flash 1017 用 max）。
+# 指向 *.mistral.ai 的端点会自动在请求体加 metadata.call_source=vibe_code；
+# Mistral 网关缺少该标记会直接拒绝，表现为 HTTP 401。
 name: PR Review
 
 on:

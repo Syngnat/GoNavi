@@ -28,6 +28,7 @@ import {
   resolveDefaultStartupWindowBounds,
 } from '../../utils/windowStartupLayout';
 import { isWindowsPlatform } from '../../utils/appearance';
+import { MIN_MAIN_WINDOW_HEIGHT, MIN_MAIN_WINDOW_WIDTH } from '../../utils/windowMinSize';
 import { readCurrentVisibleViewport } from '../appEnvironment';
 import { markStartupWindowGeometrySettled } from '../../utils/mainWindowStartup';
 import { resolveWailsWindowSetPosition } from '../../utils/wailsWindowViewport';
@@ -556,7 +557,7 @@ export const useAppStartupEffects = ({
           markStartupWindowRestorePending(startupRestoreGraceMs);
           const viewport = readCurrentVisibleViewport();
           try {
-              if (!bounds || bounds.width < 400 || bounds.height < 300) {
+              if (!bounds || bounds.width < MIN_MAIN_WINDOW_WIDTH || bounds.height < MIN_MAIN_WINDOW_HEIGHT) {
                   if (isWindowsPlatform()) {
                       const nextBounds = resolveDefaultStartupWindowBounds(viewport);
                       await restoreNormalWindowBounds(nextBounds, layout);

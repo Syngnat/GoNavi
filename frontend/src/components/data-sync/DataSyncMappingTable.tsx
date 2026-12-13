@@ -421,7 +421,7 @@ export const DataSyncMappingTable: React.FC<{
                       toggleCatalogObject(object.name, event.target.checked)
                     }
                   />
-                  <span className="gn-data-sync-mapping-catalog__name">{object.name}</span>
+                  <span className="gn-data-sync-mapping-catalog__name" title={object.name}>{object.name}</span>
                   <small>{t(`mapping.object_kind.${object.kind}`)}</small>
                 </label>
               );

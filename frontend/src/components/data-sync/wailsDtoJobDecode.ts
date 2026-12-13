@@ -329,6 +329,10 @@ export const decodeDataSyncJobDefinition = (
         options.propagateDeletes,
         'job.options.propagateDeletes',
       ),
+      dropTargetBeforeSync: optionalBoolean(
+        options.dropTargetBeforeSync,
+        'job.options.dropTargetBeforeSync',
+      ),
       autoAddColumns: optionalBoolean(
         options.autoAddColumns,
         'job.options.autoAddColumns',

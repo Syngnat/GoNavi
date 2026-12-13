@@ -55,7 +55,7 @@ func generateChangePreview(
 		var conds []string
 		for _, k := range sortedKeys(pk) {
 			v := pk[k]
-			conds = append(conds, fmt.Sprintf("%s = %s", quoteIdent(k), format(v)))
+			conds = append(conds, fmt.Sprintf("%s = %s", quoteReverseLocatorColumn(k, changes.LocatorStrategy, quoteIdent), format(v)))
 		}
 		if len(conds) > 0 {
 			deletes = append(deletes, fmt.Sprintf("DELETE FROM %s WHERE %s;", quoteTable(tableName), strings.Join(conds, " AND ")))
@@ -75,7 +75,7 @@ func generateChangePreview(
 		var conds []string
 		for _, k := range sortedKeys(row.Keys) {
 			v := row.Keys[k]
-			conds = append(conds, fmt.Sprintf("%s = %s", quoteIdent(k), format(v)))
+			conds = append(conds, fmt.Sprintf("%s = %s", quoteReverseLocatorColumn(k, changes.LocatorStrategy, quoteIdent), format(v)))
 		}
 		if len(conds) == 0 {
 			continue

@@ -17,6 +17,8 @@ from pathlib import Path
 SCRIPT = Path(__file__).with_name("prepare-vps-release-payload.py")
 PUBLISH_SCRIPT = SCRIPT.parents[1] / "tools/publish-edge-release.sh"
 DEV_WORKFLOW = SCRIPT.parents[1] / ".github/workflows/dev-build.yml"
+# dev 渠道的发布阶段已拆到 dev-publish.yml。
+DEV_PUBLISH_WORKFLOW = SCRIPT.parents[1] / ".github/workflows/dev-publish.yml"
 PUBLISH_RELEASE_WORKFLOW = SCRIPT.parents[1] / ".github/workflows/publish-release.yml"
 
 
@@ -621,11 +623,11 @@ retry_with_backoff 3 0 "fake upload" fake_upload
             source,
         )
         self.assertIn(
-            'elif [[ "${PUB_DRIVER_ENABLED}" == true && "$(cat "${status_root}/onie.driver-tag")" != "${bero_driver_tag}" ]]; then',
+            'elif [[ "${PUB_DRIVER_ENABLED}" == true && "$(cat "${status_root}/aliyun.driver-tag")" != "${bero_driver_tag}" ]]; then',
             source,
         )
 
-    def test_publication_requires_bero_and_fails_after_an_onie_failure(self) -> None:
+    def test_publication_requires_bero_and_aliyun_verification_and_activation(self) -> None:
         source = PUBLISH_SCRIPT.read_text(encoding="utf-8")
         start = source.index("publish_prepared_edges() {")
         end = source.index("\npublish_prepared_edges\n", start)
@@ -634,17 +636,16 @@ retry_with_backoff 3 0 "fake upload" fake_upload
         if not bash:
             self.skipTest("Bash is required for edge publication")
 
-        # An ONIE failure leaves the verified Bero release in place and is reported, but the run
-        # fails: clients try ONIE first, so a stale ONIE keeps them on the previous release.
         cases = [
-            ("all-ready", "true", True, "onie=true bero=true", ["stage:bero", "activate:bero", "stage:onie", "activate:onie"]),
-            ("onie-stage-fails", "true", False, "onie=false bero=true", ["stage:bero", "activate:bero", "stage:onie"]),
-            ("onie-activation-fails", "true", False, "onie=false bero=true", ["stage:bero", "activate:bero", "stage:onie", "activate:onie"]),
-            ("onie-driver-mismatch", "true", False, "onie=false bero=true", ["stage:bero", "activate:bero", "stage:onie", "activate:onie"]),
-            ("onie-driver-mismatch", "false", True, "onie=true bero=true", ["stage:bero", "activate:bero", "stage:onie", "activate:onie"]),
+            ("all-ready", "true", True, "aliyun=true bero=true", ["stage:bero", "activate:bero", "stage:aliyun", "activate:aliyun"]),
+            ("aliyun-driver-mismatch", "false", True, "aliyun=true bero=true", ["stage:bero", "activate:bero", "stage:aliyun", "activate:aliyun"]),
+            ("bero-driver-mismatch", "false", True, "aliyun=true bero=true", ["stage:bero", "activate:bero", "stage:aliyun", "activate:aliyun"]),
             ("bero-stage-fails", "true", False, "", ["stage:bero"]),
             ("bero-activation-fails", "true", False, "", ["stage:bero", "activate:bero"]),
             ("bero-driver-mismatch", "true", False, "", ["stage:bero", "activate:bero"]),
+            ("aliyun-stage-fails", "true", False, "aliyun=false bero=true", ["stage:bero", "activate:bero", "stage:aliyun"]),
+            ("aliyun-activation-fails", "true", False, "aliyun=false bero=true", ["stage:bero", "activate:bero", "stage:aliyun", "activate:aliyun"]),
+            ("aliyun-driver-mismatch", "true", False, "aliyun=false bero=true", ["stage:bero", "activate:bero", "stage:aliyun", "activate:aliyun"]),
         ]
         for scenario, driver_enabled, success, summary, expected_events in cases:
             with self.subTest(scenario=scenario, driver_enabled=driver_enabled), tempfile.TemporaryDirectory() as temporary_directory:
@@ -689,28 +690,16 @@ publish_prepared_edges
                 )
                 events = (root / "events").read_text(encoding="utf-8").splitlines()
                 self.assertEqual(result.returncode == 0, success, result.stderr)
-                self.assertIn("stage:bero", events)
-                self.assertIn("stage:onie", events)
-                expected_activates = [event for event in expected_events if event.startswith("activate:")]
-                actual_activates = [event for event in events if event.startswith("activate:")]
-                self.assertEqual(actual_activates, expected_activates)
-                if "activate:bero" in events:
-                    self.assertLess(events.index("stage:bero"), events.index("activate:bero"))
-                if "activate:onie" in events:
-                    self.assertLess(events.index("stage:onie"), events.index("activate:onie"))
+                self.assertEqual(events, expected_events)
                 self.assertNotIn("continued-after-error", events)
                 if summary:
                     self.assertIn(summary, result.stdout)
                 else:
                     self.assertNotIn("Published generation", result.stdout)
-                if "onie=false" in summary:
-                    self.assertIn("::error::ONIE publication", result.stderr)
-                    self.assertIn("Bero release dev-test is ready", result.stderr)
-                if "onie=true" in summary:
-                    self.assertNotIn("ONIE publication", result.stderr)
 
     def test_workflows_pass_explicit_driver_mode(self) -> None:
-        dev_source = DEV_WORKFLOW.read_text(encoding="utf-8")
+        dev_source = (DEV_WORKFLOW.read_text(encoding="utf-8")
+                      + "\n" + DEV_PUBLISH_WORKFLOW.read_text(encoding="utf-8"))
         stable_source = PUBLISH_RELEASE_WORKFLOW.read_text(encoding="utf-8")
 
         self.assertIn(

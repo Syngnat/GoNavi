@@ -34,6 +34,7 @@ export type {
   ImportTableSchemaInference,
   ImportAutoCreateTableDraft,
   ImportTableCreatePayload,
+  ImportTableColumnIndexKind,
   ImportTableColumnDraft,
   ImportTableTypeFamily,
 } from './importTableTypeMapping.types';
@@ -108,6 +109,29 @@ export const supportsImportTableColumnComment = (
   return family === 'mysql' || family === 'postgres' || family === 'oracle' || family === 'sqlserver';
 };
 
+export const supportsImportTableIndex = (
+  dbType: string,
+  driver = '',
+  options?: SqlDialectOptions,
+): boolean => {
+  const dialect = resolveSqlDialect(dbType, driver, options);
+  if (dialect === 'starrocks' || dialect === 'diros' || dialect === 'doris') {
+    return false;
+  }
+  const family = resolveImportTableTypeFamily(dbType, driver, options);
+  return (
+    family === 'mysql'
+    || family === 'postgres'
+    || family === 'oracle'
+    || family === 'sqlserver'
+    || family === 'sqlite'
+    || family === 'duckdb'
+    || family === 'firebird'
+    || family === 'gbase8s'
+    || family === 'standard'
+  );
+};
+
 export const buildImportTableTypeOptions = (
   dbType: string,
   driver = '',
@@ -149,6 +173,7 @@ export const prepareImportTableColumns = (
       || mapImportLogicalTypeToSqlType(column, dbType, driver, options),
     nullable: column.nullable !== false,
     primaryKey: false,
+    indexKind: '' as const,
     comment: String(column.comment || ''),
     maxLength: column.maxLength,
     precision: column.precision,
