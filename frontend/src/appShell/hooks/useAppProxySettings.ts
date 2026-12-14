@@ -29,6 +29,7 @@ import {
   resolveOverlayAIPanelWidth,
 } from '../../utils/aiPanelLayout';
 import { toSaveGlobalProxyInput } from '../../utils/globalProxyDraft';
+import { invalidateDownloadSourceLatencies } from '../../hooks/useDownloadSourceLatencies';
 import type { AppShellStateApi } from './useAppShellState';
 import type { AppCoreStateApi } from './useAppCoreState';
 import type { AppUpdateAndDiagnosticsApi } from './useAppUpdateAndDiagnostics';
@@ -348,6 +349,7 @@ export const useAppProxySettings = ({
       setProxyApplying(true);
       try {
           const saved = await backendApp.SaveGlobalProxy(saveInput);
+          invalidateDownloadSourceLatencies();
           const nextDraft = createGlobalProxyComparableDraft(saved || saveInput);
           replaceGlobalProxy(nextDraft);
           setProxyDraft(nextDraft);
