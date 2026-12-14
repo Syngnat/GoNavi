@@ -3,10 +3,12 @@ package app
 import (
 	"bytes"
 	"compress/gzip"
+	"encoding/base64"
 	"encoding/json"
 	"time"
 
 	"GoNavi-Wails/internal/connection"
+	"GoNavi-Wails/internal/requesttrace"
 )
 
 const (
@@ -62,45 +64,76 @@ func compactQueryResult(result connection.QueryResult) connection.QueryResult {
 	return result
 }
 
-func encodeCompactQueryResult(result connection.QueryResult) CompactQueryResult {
+// 返回载荷及 data 的 JSON 字节数，供请求诊断复用。编码失败时长度为 0。
+func encodeCompactQueryResult(result connection.QueryResult) (CompactQueryResult, int) {
+	profileJSON := shouldProfileQueryResult(result)
 	result = compactQueryResult(result)
-	resultSets, ok := result.Data.([]compactResultSetData)
-	if !ok {
-		return CompactQueryResult{QueryResult: result}
+	result.EncodeMs = 0
+	startedAt := time.Now()
+	encoded, err := json.Marshal(result.Data)
+	if err != nil {
+		return CompactQueryResult{QueryResult: result}, 0
 	}
-
-	// 链路分解（E）：压缩通道下真正过桥的载荷与 profileQueryResultEncode 量到的
-	// 「未压缩结构」不是一回事 —— 后者是行键展开后的全量 JSON，前者是大致 1/3 体积的
-	// gzip 字节加 base64。差一个数量级，前端拿未压缩值去减总耗时会让「其余」一段变成负数。
-	// 所以在成功压缩的返回点用真实成本覆盖一次；走下面几个兜底分支时数据未压缩，
-	// 保留 profileQueryResultEncode 的测量值即可。
-	compactionStartedAt := time.Now()
-
-	encoded, err := json.Marshal(resultSets)
-	if err != nil || len(encoded) < compactQueryResultCompressionThreshold {
-		return CompactQueryResult{QueryResult: result}
+	// 不采用 gzip 时只记录 JSON 耗时，保持关闭埋点和超大结果跳过测量的语义。
+	if profileJSON {
+		result.EncodeMs = time.Since(startedAt).Microseconds()
+	}
+	if _, ok := result.Data.([]compactResultSetData); !ok || len(encoded) < compactQueryResultCompressionThreshold {
+		return CompactQueryResult{QueryResult: result}, len(encoded)
 	}
 
 	var compressed bytes.Buffer
 	writer, err := gzip.NewWriterLevel(&compressed, gzip.BestSpeed)
 	if err != nil {
-		return CompactQueryResult{QueryResult: result}
+		return CompactQueryResult{QueryResult: result}, len(encoded)
 	}
 	if _, err = writer.Write(encoded); err != nil {
 		_ = writer.Close()
-		return CompactQueryResult{QueryResult: result}
+		return CompactQueryResult{QueryResult: result}, len(encoded)
 	}
 	if err = writer.Close(); err != nil || compressed.Len()*4 >= len(encoded)*3 {
-		return CompactQueryResult{QueryResult: result}
+		return CompactQueryResult{QueryResult: result}, len(encoded)
 	}
 
 	result.Data = nil
-	result.EncodeMs = time.Since(compactionStartedAt).Microseconds()
+	if ipcProfileEnabled {
+		result.EncodeMs = time.Since(startedAt).Microseconds()
+	}
 	return CompactQueryResult{
 		QueryResult:  result,
 		DataEncoding: compactQueryResultEncoding,
 		EncodedData:  compressed.Bytes(),
+	}, len(encoded)
+}
+
+// 只测量响应头和占位值。保留 MeasureJSON 的换行、上限与精确度语义，
+// 不为统计大小再次遍历所有行或将完整的 gzip 数据转为 base64。
+func compactResponseSize(result CompactQueryResult, dataBytes int) (int64, bool) {
+	if dataBytes == 0 {
+		return 0, false
 	}
+	const limit = requesttrace.MaxMeasuredResponseBytes
+	var extra int64
+	if len(result.EncodedData) > 0 {
+		if int64(len(result.EncodedData)) > limit {
+			return limit, false
+		}
+		// encodedData 带 omitempty，保留一个字节让编码器写出字段名和引号。
+		extra = int64(base64.StdEncoding.EncodedLen(len(result.EncodedData)) - base64.StdEncoding.EncodedLen(1))
+		result.EncodedData = result.EncodedData[:1]
+	} else {
+		// 用最短的 JSON 值占位，避免统计值恰好在上限时因占位符过长误报截断。
+		result.Data = 0
+		extra = int64(dataBytes - 1)
+	}
+	size, exact := requesttrace.MeasureJSON(result, limit)
+	if !exact {
+		return size, false
+	}
+	if size+extra > limit {
+		return limit, false
+	}
+	return size + extra, true
 }
 
 // DBQueryMultiCompact executes a query-editor batch and removes repeated row
@@ -111,7 +144,7 @@ func (a *App) DBQueryMultiCompact(
 	query string,
 	queryID string,
 ) CompactQueryResult {
-	return encodeCompactQueryResult(a.DBQueryMulti(config, dbName, query, queryID))
+	return a.runDBQueryMulti(config, dbName, query, queryID, a.multiQueryOptions(queryID), multiQueryCompact)
 }
 
 // DBQueryMultiWithOptionsCompact 是 DBQueryMultiWithOptions 的压缩传输变体。
@@ -127,7 +160,8 @@ func (a *App) DBQueryMultiWithOptionsCompact(
 	queryID string,
 	options QueryResultBudgetOptions,
 ) CompactQueryResult {
-	return encodeCompactQueryResult(a.DBQueryMultiWithOptions(config, dbName, query, queryID, options))
+	opts := a.editorMultiQueryOptions(queryID, options)
+	return a.runDBQueryMulti(config, dbName, query, queryID, opts, multiQueryCompact)
 }
 
 // QueryResultQueryID exposes the embedded query ID to transports that only see

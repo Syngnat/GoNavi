@@ -56,7 +56,7 @@ func TestEncodeCompactQueryResultCompressesLargeData(t *testing.T) {
 			"name": strings.Repeat("repeated-value-", 40),
 		}
 	}
-	result := encodeCompactQueryResult(connection.QueryResult{
+	result, _ := encodeCompactQueryResult(connection.QueryResult{
 		Success:    true,
 		DurationMs: 123,
 		QueryID:    "query-1",
@@ -102,7 +102,7 @@ func TestEncodeCompactQueryResultCompressesLargeData(t *testing.T) {
 }
 
 func TestCompactQueryResultExposesQueryID(t *testing.T) {
-	compact := encodeCompactQueryResult(connection.QueryResult{
+	compact, _ := encodeCompactQueryResult(connection.QueryResult{
 		Success: true,
 		QueryID: "query-compact-1",
 	})

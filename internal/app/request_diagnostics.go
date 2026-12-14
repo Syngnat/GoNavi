@@ -100,14 +100,23 @@ func (a *App) recordQueryRequestTraceOutcome(handle *requesttrace.Handle, result
 	if handle == nil {
 		return
 	}
-	responseBytes, exact := requesttrace.MeasureJSON(result, requesttrace.MaxMeasuredResponseBytes)
-	completion := requesttrace.Completion{
-		Status:             requestTraceStatus(result),
-		ErrorKind:          requestTraceErrorKind(result),
-		ErrorMessage:       result.Message,
-		ResponseBytes:      responseBytes,
-		ResponseBytesExact: exact,
-		Pagination:         requestTracePagination(result),
+	completion := buildQueryTraceCompletion(result)
+	completion.ResponseBytes, completion.ResponseBytesExact = requesttrace.MeasureJSON(result, requesttrace.MaxMeasuredResponseBytes)
+	recordQueryTraceCompletion(handle, completion, complete)
+}
+
+func buildQueryTraceCompletion(result connection.QueryResult) requesttrace.Completion {
+	return requesttrace.Completion{
+		Status:       requestTraceStatus(result),
+		ErrorKind:    requestTraceErrorKind(result),
+		ErrorMessage: result.Message,
+		Pagination:   requestTracePagination(result),
+	}
+}
+
+func recordQueryTraceCompletion(handle *requesttrace.Handle, completion requesttrace.Completion, complete bool) {
+	if handle == nil {
+		return
 	}
 	if complete {
 		handle.Complete(completion)

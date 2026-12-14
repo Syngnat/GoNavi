@@ -7,36 +7,21 @@ import (
 	"GoNavi-Wails/internal/connection"
 	"GoNavi-Wails/internal/db"
 	"GoNavi-Wails/internal/logger"
+	"GoNavi-Wails/internal/requesttrace"
 	"GoNavi-Wails/internal/sqlaudit"
 	"GoNavi-Wails/internal/webidentity"
 )
 
-func (a *App) dbQueryMulti(
-	config connection.ConnectionConfig,
+func (a *App) executeDBQueryMulti(
+	config, runConfig connection.ConnectionConfig,
 	dbName string,
 	query string,
 	queryID string,
 	auditOptions dbQueryMultiAuditOptions,
+	format multiQueryFormat,
 ) (result connection.QueryResult) {
-	runConfig := normalizeRunConfig(config, dbName)
-	if queryID == "" {
-		queryID = requestTraceIDFromContext(auditOptions.executionContext)
-	}
-	if queryID == "" {
-		queryID = generateQueryID()
-	}
-	traceContext, requestTrace, ownsRequestTrace := a.beginQueryRequestTrace(
-		auditOptions.executionContext,
-		runConfig,
-		queryID,
-		auditOptions.source,
-		"database.query_multi",
-	)
-	auditOptions.executionContext = traceContext
-	defer func() {
-		a.recordQueryRequestTraceOutcome(requestTrace, result, ownsRequestTrace)
-		maybeReleaseQueryResultMemory(result)
-	}()
+	traceContext := auditOptions.executionContext
+	requestTrace := requesttrace.FromContext(traceContext)
 	requestTrace.AddEvent("query.accepted", nil)
 
 	resolvedDBType := resolveDDLDBType(runConfig)
@@ -61,7 +46,7 @@ func (a *App) dbQueryMulti(
 	queryExecuted := false
 	// 取连接的等待耗时（毫秒）：冷建连与重建连接都累加进来，供前端从主查询耗时里分离。
 	var connWaitMs int64
-	defer func() { attachQueryTimings(&result, queryExecutionDuration, connWaitMs) }()
+	defer func() { format.attachTimings(&result, queryExecutionDuration, connWaitMs) }()
 	defer func() {
 		if !result.Success {
 			return
