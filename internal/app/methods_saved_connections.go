@@ -182,5 +182,9 @@ func (a *App) SaveGlobalProxy(input connection.SaveGlobalProxyInput) (connection
 }
 
 func (a *App) ImportLegacyGlobalProxy(input connection.LegacyGlobalProxyInput) (connection.GlobalProxyView, error) {
-	return a.saveGlobalProxy(connection.SaveGlobalProxyInput(input))
+	view, err := a.saveGlobalProxy(connection.SaveGlobalProxyInput(input))
+	if err == nil {
+		a.invalidateDownloadSourceLatencyCache()
+	}
+	return view, err
 }

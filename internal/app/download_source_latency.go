@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"GoNavi-Wails/internal/logger"
 )
 
 const (
@@ -95,16 +97,25 @@ func downloadSourceProbeTargets() []downloadSourceProbeTarget {
 
 func newDownloadSourceProbeClient() *http.Client {
 	var transport *http.Transport
-	if strict := buildStrictHTTPTransportWithGlobalProxy(); strict != nil {
-		if typed, ok := strict.(*http.Transport); ok && typed != nil {
-			transport = typed.Clone()
-		}
+	if base, ok := http.DefaultTransport.(*http.Transport); ok && base != nil {
+		transport = base.Clone()
+	} else {
+		transport = &http.Transport{}
 	}
-	if transport == nil {
-		if base, ok := http.DefaultTransport.(*http.Transport); ok && base != nil {
-			transport = base.Clone()
+	// Mirror latency probing follows GoNavi's own in-app global proxy switch:
+	// when the in-app proxy is off, force a direct transport (Proxy = nil) so
+	// OS/environment proxies (such as FlClash) do not hijack domestic mirror RTTs.
+	transport.Proxy = nil
+	snapshot := currentGlobalProxyConfig()
+	if snapshot.Enabled {
+		proxyURL, err := buildProxyURLFromConfig(snapshot.Proxy)
+		if err != nil {
+			logger.Warnf(
+				"镜像源测延迟回退直连：场景=镜像源延迟探测 | 操作=解析应用全局代理配置 | 结果=回退直连 | 失败阶段=构建代理URL | 初步判断=应用内全局代理配置无效 | 建议=检查设置中的应用全局代理地址与端口 | 错误=%v",
+				err,
+			)
 		} else {
-			transport = &http.Transport{}
+			transport.Proxy = http.ProxyURL(proxyURL)
 		}
 	}
 	// Force a fresh connection per probe so cached keep-alive sockets or local
@@ -420,6 +431,7 @@ func (a *App) ProbeDownloadSourceLatencies(force bool) DownloadSourceLatencyRepo
 		}
 	}
 	a.ensureDownloadSourceLoaded()
+	a.ensurePersistedGlobalProxyRuntime()
 
 	a.downloadSourceState.latencyMu.Lock()
 	defer a.downloadSourceState.latencyMu.Unlock()
