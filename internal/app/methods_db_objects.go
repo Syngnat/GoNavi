@@ -272,7 +272,7 @@ func listRoutineObjects(dbInst db.Database, config connection.ConnectionConfig, 
 }
 
 func databaseObjectFromRow(dbName string, objectType string, rawType string, row map[string]interface{}) connection.DatabaseObject {
-	schema := rowStringCI(row, "schema_name", "schemaname", "owner", "table_schema", "event_schema", "sequence_owner", "db", "database")
+	schema := rowStringCI(row, "schema_name", "schemaname", "owner", "table_schema", "database_name", "event_schema", "sequence_owner", "db", "database")
 	name := rowStringCI(row, objectNameKeysForType(objectType)...)
 	if name == "" {
 		name = mysqlShowObjectName(row)
@@ -324,7 +324,7 @@ func shouldSplitDatabaseObjectName(objectType string) bool {
 func objectNameKeysForType(objectType string) []string {
 	switch strings.ToLower(strings.TrimSpace(objectType)) {
 	case "view", "materialized_view":
-		return []string{"object_name", "view_name", "viewname", "table_name", "name"}
+		return []string{"object_name", "view_name", "viewname", "table_name", "name", "materialized_view_name", "mv_name"}
 	case "trigger":
 		return []string{"trigger_name", "triggername", "trigger", "object_name", "name"}
 	case "function", "procedure":
@@ -618,13 +618,20 @@ func buildMaterializedViewMetadataQueries(dbType string, dbName string) []object
 	if dbType != "starrocks" {
 		return nil
 	}
+	// StarRocks 3.x reports TABLE_TYPE='VIEW' for materialized views in
+	// information_schema.tables, so information_schema.materialized_views and
+	// SHOW MATERIALIZED VIEWS must come first.
 	specs := []objectMetadataQuerySpec{
-		{sql: fmt.Sprintf("SELECT TABLE_SCHEMA AS schema_name, TABLE_NAME AS object_name FROM information_schema.tables WHERE %s AND UPPER(TABLE_TYPE) LIKE '%%MATERIALIZED%%' ORDER BY TABLE_NAME", mysqlMetadataSchemaPredicate("TABLE_SCHEMA", dbName)), inferredType: "MATERIALIZED VIEW"},
+		{sql: fmt.Sprintf("SELECT TABLE_SCHEMA AS schema_name, TABLE_NAME AS object_name FROM information_schema.materialized_views WHERE %s ORDER BY TABLE_NAME", mysqlMetadataSchemaPredicate("TABLE_SCHEMA", dbName)), inferredType: "MATERIALIZED VIEW"},
 	}
 	if strings.TrimSpace(dbName) != "" {
 		specs = append(specs, objectMetadataQuerySpec{sql: fmt.Sprintf("SHOW MATERIALIZED VIEWS FROM %s", quoteIdentByType("mysql", dbName)), inferredType: "MATERIALIZED VIEW"})
 	}
-	return append(specs, objectMetadataQuerySpec{sql: "SHOW MATERIALIZED VIEWS", inferredType: "MATERIALIZED VIEW"})
+	specs = append(specs, objectMetadataQuerySpec{sql: "SHOW MATERIALIZED VIEWS", inferredType: "MATERIALIZED VIEW"})
+	return append(specs, objectMetadataQuerySpec{
+		sql:          fmt.Sprintf("SELECT TABLE_SCHEMA AS schema_name, TABLE_NAME AS object_name FROM information_schema.tables WHERE %s AND UPPER(TABLE_TYPE) LIKE '%%MATERIALIZED%%' ORDER BY TABLE_NAME", mysqlMetadataSchemaPredicate("TABLE_SCHEMA", dbName)),
+		inferredType: "MATERIALIZED VIEW",
+	})
 }
 
 func buildMessageExchangeMetadataQueries(dbType string) []objectMetadataQuerySpec {

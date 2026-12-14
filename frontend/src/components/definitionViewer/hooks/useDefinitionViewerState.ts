@@ -125,8 +125,13 @@ export const useDefinitionViewerState = ({ tab }: UseDefinitionViewerStateInput)
                   const mvRef = schema
                       ? `\`${schema.replace(/`/g, '``')}\`.\`${name.replace(/`/g, '``')}\``
                       : `\`${name.replace(/`/g, '``')}\``;
+                  const safeMvSchema = escapeSQLLiteral(schema || dbName);
+                  const schemaPredicate = safeMvSchema
+                      ? `TABLE_SCHEMA = '${safeMvSchema}'`
+                      : 'TABLE_SCHEMA = DATABASE()';
                   return [
                       `SHOW CREATE MATERIALIZED VIEW ${mvRef}`,
+                      `SELECT MATERIALIZED_VIEW_DEFINITION AS view_definition FROM information_schema.materialized_views WHERE ${schemaPredicate} AND TABLE_NAME = '${safeName}' LIMIT 1`,
                       `SHOW CREATE TABLE ${mvRef}`,
                   ];
               }
@@ -391,9 +396,12 @@ export const useDefinitionViewerState = ({ tab }: UseDefinitionViewerStateInput)
           case 'mysql':
           case 'starrocks': {
               const keys = Object.keys(row);
-              const textDefinition = row.view_definition || row.VIEW_DEFINITION;
+              const textDefinition = row.view_definition || row.VIEW_DEFINITION || row.materialized_view_definition || row.MATERIALIZED_VIEW_DEFINITION;
               if (textDefinition) return normalizeMySQLViewDDL(textDefinition);
-              const sqlKey = keys.find(k => k.toLowerCase().includes('create view') || k.toLowerCase() === 'create view');
+              const sqlKey = keys.find(k => {
+                  const lower = k.toLowerCase();
+                  return lower.includes('create materialized view') || lower.includes('create view') || lower === 'create view';
+              });
               if (sqlKey) return normalizeMySQLViewDDL(row[sqlKey]);
               const tableSqlKey = keys.find(k => k.toLowerCase().includes('create table'));
               if (tableSqlKey) return normalizeMySQLViewDDL(row[tableSqlKey]);
