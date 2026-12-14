@@ -286,10 +286,10 @@ describe('DataSyncStudio redesign', () => {
     const listRunEvents = vi.fn(async (runId: string) => {
       pollCount += 1;
       return pollCount === 1
-        ? [{ runId, sequence: 1, type: 'started', message: 'Started', createdAt: '' }]
+        ? [{ runId, sequence: 1, type: 'started' as const, message: 'Started', createdAt: '' }]
         : [
-            { runId, sequence: 1, type: 'started', message: 'Started', createdAt: '' },
-            { runId, sequence: 2, type: 'batch_committed', message: 'Committed 500 rows', createdAt: '' },
+            { runId, sequence: 1, type: 'started' as const, message: 'Started', createdAt: '' },
+            { runId, sequence: 2, type: 'progress' as const, message: 'Committed 500 rows', createdAt: '' },
           ];
     });
     const gateway = { ...baseGateway, listRunEvents };
