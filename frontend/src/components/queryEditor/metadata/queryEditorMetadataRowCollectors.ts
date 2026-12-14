@@ -194,7 +194,7 @@ export const collectQueryEditorMaterializedViewMetadata = ({
 }: CollectQueryEditorMaterializedViewMetadataInput) => {
     materializedViewResults.forEach((queryResult) => {
         queryResult.rows.forEach((row) => {
-            const schemaName = String(getCaseInsensitiveValue(row, ['schema_name', 'table_schema', 'db', 'database']) || '').trim();
+            const schemaName = String(getCaseInsensitiveValue(row, ['schema_name', 'table_schema', 'database_name', 'db', 'database']) || '').trim();
             const rawViewName = String(getCaseInsensitiveValue(row, ['object_name', 'view_name', 'table_name', 'name', 'materialized_view_name', 'mv_name']) || '').trim() || getFirstRowValue(row);
             const normalizedViewName = normalizeSidebarViewName(metadataDialect, dbName, schemaName, rawViewName);
             if (!normalizedViewName) return;

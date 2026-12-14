@@ -338,14 +338,20 @@ export const buildCompletionMaterializedViewsMetadataQuerySpecs = (dialect: stri
     }
     const safeDbName = escapeMetadataSqlLiteral(dbName);
     const dbIdent = String(dbName || '').replace(/`/g, '``').trim();
+    const schemaPredicate = safeDbName
+        ? `TABLE_SCHEMA = '${safeDbName}'`
+        : 'TABLE_SCHEMA = DATABASE()';
     return normalizeMetadataQuerySpecs([
+        {
+            sql: `SELECT TABLE_SCHEMA AS schema_name, TABLE_NAME AS object_name FROM information_schema.materialized_views WHERE ${schemaPredicate} ORDER BY TABLE_NAME`,
+        },
+        { sql: dbIdent ? `SHOW MATERIALIZED VIEWS FROM \`${dbIdent}\`` : '' },
+        { sql: 'SHOW MATERIALIZED VIEWS' },
         {
             sql: safeDbName
                 ? `SELECT TABLE_SCHEMA AS schema_name, TABLE_NAME AS object_name FROM information_schema.tables WHERE TABLE_SCHEMA = '${safeDbName}' AND UPPER(TABLE_TYPE) LIKE '%MATERIALIZED%' ORDER BY TABLE_NAME`
                 : '',
         },
-        { sql: dbIdent ? `SHOW MATERIALIZED VIEWS FROM \`${dbIdent}\`` : '' },
-        { sql: 'SHOW MATERIALIZED VIEWS' },
     ]);
 };
 
