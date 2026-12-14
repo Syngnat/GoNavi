@@ -531,11 +531,15 @@ func buildDataSyncJobEngineConfig(definition syncjob.JobDefinition, runID string
 		return config, nil
 	}
 	if definition.Kind == syncjob.JobKindReconcile {
-		// 缺失的目标表（或开启同步前删表重建的表）由写前步骤建好，数据阶段只写已有表。
-		config.TargetTableStrategy = "existing_only"
-		config.CreateIndexes = false
-		if definition.Options.DropTargetBeforeSync {
-			config.AutoAddColumns = false
+		if strings.EqualFold(strings.TrimSpace(definition.Options.Content), "schema") {
+			config.Content = "schema"
+		} else {
+			// 缺失的目标表（或开启同步前删表重建的表）由写前步骤建好，数据阶段只写已有表。
+			config.TargetTableStrategy = "existing_only"
+			config.CreateIndexes = false
+			if definition.Options.DropTargetBeforeSync {
+				config.AutoAddColumns = false
+			}
 		}
 	} else if definition.Kind == syncjob.JobKindMigration && definition.Options.DropTargetBeforeSync {
 		// 同步前删表后，目标表必须按源表结构重建，避免旧映射上的 existing_only 阻止建表。
@@ -653,7 +657,7 @@ func dataSyncJobStructureSyncEnabled(definition syncjob.JobDefinition) bool {
 	case syncjob.JobKindMigration:
 		return dataSyncJobMigrationAllowsSchemaChanges(definition)
 	case syncjob.JobKindReconcile:
-		return definition.AutoAddColumnsEnabled()
+		return definition.AutoAddColumnsEnabled() || dataSyncJobMigrationAllowsSchemaChanges(definition)
 	default:
 		return false
 	}

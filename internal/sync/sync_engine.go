@@ -638,9 +638,10 @@ func (s *SyncEngine) runSync(config SyncConfig) SyncResult {
 						s.appendLog(config.JobID, &result, "warn", fmt.Sprintf("  -> 目标表缺少字段 %d 个（未开启自动补齐），将自动忽略：%s", len(missing), strings.Join(missing, ", ")))
 					}
 				}
-				// 补列完成后只过滤一次，保留成功新增普通列的源值。
+				// 补列完成后只过滤一次，保留成功新增普通列的源值，并归一到目标列大小写。
 				changeSet.Inserts = filterInsertRows(changeSet.Inserts, writableColSet)
 				changeSet.Updates = filterUpdateRows(changeSet.Updates, writableColSet)
+				changeSet = remapChangeSetToTargetColumnNames(changeSet, targetColsResolved)
 			}
 			if tableFailure != "" {
 				return

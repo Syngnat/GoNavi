@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { isWebRPCAbortError } from '../../../../utils/webRpc';
 import {
   type DataSyncTaskDefinition,
@@ -8,8 +9,9 @@ import {
   isDataSyncPreflightCurrent,
   type DataSyncRunRecord,
 } from '../../model';
-import { extractCompareResult } from '../dataSyncWorkbenchShellModel';
+import { ACTIVE_RUN_STATUSES, extractCompareResult } from '../dataSyncWorkbenchShellModel';
 import { useDataSyncScheduleControl } from '../../useDataSyncScheduleControl';
+import type { DataSyncStudioGuardState } from '../../studio/DataSyncStudioApprovalModal';
 import type { DataSyncWorkbenchStateApi } from './useDataSyncWorkbenchState';
 import type { DataSyncWorkbenchTaskPersistenceApi } from './useDataSyncWorkbenchTaskPersistence';
 
@@ -38,6 +40,7 @@ export interface UseDataSyncWorkbenchRunActionsInput {
   scheduleControlRef: DataSyncWorkbenchStateApi['scheduleControlRef'];
   reloadFirstRunPage: DataSyncWorkbenchStateApi['reloadFirstRunPage'];
   setActiveView: DataSyncWorkbenchStateApi['setActiveView'];
+  setStudioSubView: DataSyncWorkbenchStateApi['setStudioSubView'];
   selectedRunRequestEpochRef: DataSyncWorkbenchStateApi['selectedRunRequestEpochRef'];
   runEventsRequestEpochRef: DataSyncWorkbenchStateApi['runEventsRequestEpochRef'];
   setSelectedRunId: DataSyncWorkbenchStateApi['setSelectedRunId'];
@@ -73,12 +76,14 @@ export const useDataSyncWorkbenchRunActions = ({
   preflightAbortRef, gatewayRef, setPreflights, setApprovals, setApprovalChallenges,
   selectedTaskIdRef, setActiveStage, setOperationBusy, deletedTaskIdsRef, setTasks, tasks, tasksRef,
   clearTaskDirty, clearTaskEvidence, setSelectedTaskId, scheduleControlRef, reloadFirstRunPage,
-  setActiveView, selectedRunRequestEpochRef, runEventsRequestEpochRef, setSelectedRunId,
+  setActiveView, setStudioSubView, selectedRunRequestEpochRef, runEventsRequestEpochRef, setSelectedRunId,
   setRunEvents, setErrorRows, setCheckpoint, setCompareResult, preflighting, operationBusy,
   selectedPreflight, capability, dirtyTaskIds, selectedApproval, t, dirtyTaskIdsRef, saveTask, runs,
   setRuns, markTaskDirty, approvals, setCapability, beginningApproval, setBeginningApproval,
   setApprovalError, approving, setApproving, pendingPublicationTaskId, setPendingPublicationTaskId,
 }: UseDataSyncWorkbenchRunActionsInput) => {
+  const [studioGuard, setStudioGuard] = useState<DataSyncStudioGuardState | null>(null);
+
   const runPreflight = async () => {
     if (
       !selectedTask ||
@@ -170,6 +175,7 @@ export const useDataSyncWorkbenchRunActions = ({
   const launchStartedTask = async (
     taskToStart: DataSyncTaskDefinition,
     preflight: DataSyncPreflightSnapshot,
+    options?: { stayInExecutionView?: boolean },
   ) => {
     const startedTaskId = taskToStart.id;
     const startedEditEpoch = taskToStart.editEpoch;
@@ -203,7 +209,12 @@ export const useDataSyncWorkbenchRunActions = ({
         clearTaskEvidence(refreshedTask.id);
       }
       const page = await reloadFirstRunPage();
-      setActiveView('runs');
+      if (options?.stayInExecutionView) {
+        setActiveView('tasks');
+        setStudioSubView('execution');
+      } else {
+        setActiveView('runs');
+      }
       const firstRunId = page?.runs[0]?.id;
       if (firstRunId) {
         const requestEpoch = ++selectedRunRequestEpochRef.current;
@@ -380,7 +391,21 @@ export const useDataSyncWorkbenchRunActions = ({
   const openTaskPreflightStage = (taskId: string) => {
     setSelectedTaskId(taskId);
     setActiveView('tasks');
+    setStudioSubView('config');
     setActiveStage('preflight');
+    // Surface blockers or production approval directly in the Studio guard modal
+    // when a schedule action routes back into the task editor.
+    setPreflights((current) => {
+      const snapshot = current[taskId];
+      if (snapshot) {
+        if (snapshot.status === 'blocked') {
+          setStudioGuard({ kind: 'blockers', issues: snapshot.issues, snapshot });
+        } else if (snapshot.approvalRequired && !snapshot.approvalSatisfied) {
+          setStudioGuard({ kind: 'approval', issues: snapshot.issues, snapshot });
+        }
+      }
+      return current;
+    });
   };
 
   const openRunFromSchedule = async (runId: string, taskId: string) => {
@@ -488,9 +513,145 @@ export const useDataSyncWorkbenchRunActions = ({
       setApproving(false);
     }
   };
+  // One-click direct sync: validates silently, auto-saves draft/dirty edits,
+  // surfaces inline guard only on real blockers or production approval, and launches
+  // into the in-tab Execution View without forcing a preflight ceremony.
+  const runDirectSync = async (overrideApproval?: typeof selectedApproval) => {
+    if (
+      !selectedTask ||
+      preflightingRef.current ||
+      savingRef.current ||
+      deletingTaskRef.current ||
+      operationBusy === 'start' ||
+      runs.some((run) => run.taskId === selectedTask.id && ACTIVE_RUN_STATUSES.has(run.status))
+    ) {
+      return;
+    }
+    if (selectedTask.kind === 'compare') {
+      await runCompare();
+      return;
+    }
+    const localBlockers = validateDataSyncTask(selectedTask).filter(
+      (issue) => issue.severity === 'blocker',
+    );
+    if (localBlockers.length > 0) {
+      setStudioGuard({ kind: 'blockers', issues: localBlockers });
+      return;
+    }
+
+    const sourceTask = selectedTask;
+    const candidate =
+      sourceTask.lifecycle === 'draft'
+        ? reviseDataSyncTask(sourceTask, { lifecycle: 'ready' })
+        : sourceTask;
+
+    preflightingRef.current = true;
+    setPreflighting(true);
+    setOperationError('');
+    setApprovalError('');
+    preflightAbortRef.current?.abort();
+    const controller = new AbortController();
+    preflightAbortRef.current = controller;
+
+    try {
+      const snapshot = await gatewayRef.current!.preflightTask(candidate, {
+        signal: controller.signal,
+      });
+      const latestTask = tasksRef.current.find((task) => task.id === sourceTask.id);
+      if (!latestTask || latestTask.editEpoch !== sourceTask.editEpoch) {
+        setOperationError(t('workbench.definition_changed_retry'));
+        return;
+      }
+      setPreflights((current) => ({ ...current, [sourceTask.id]: snapshot }));
+
+      if (snapshot.status === 'blocked') {
+        setStudioGuard({ kind: 'blockers', issues: snapshot.issues, snapshot });
+        return;
+      }
+
+      const effectiveApproval = overrideApproval ?? selectedApproval;
+      const approvalValid = Boolean(
+        effectiveApproval &&
+          effectiveApproval.definitionHash === snapshot.definitionHash &&
+          Date.parse(effectiveApproval.expiresAt) > Date.now(),
+      );
+      if (
+        snapshot.approvalRequired === true &&
+        !snapshot.approvalSatisfied &&
+        !approvalValid
+      ) {
+        try {
+          const challenge = await gatewayRef.current!.beginApproval(candidate, snapshot);
+          setApprovalChallenges((current) => ({ ...current, [sourceTask.id]: challenge }));
+        } catch {
+          // Challenge details are optional; approval modal still lets user confirm.
+        }
+        setStudioGuard({ kind: 'approval', issues: snapshot.issues, snapshot });
+        return;
+      }
+
+      setStudioGuard(null);
+      let taskToStart = sourceTask;
+      if (
+        sourceTask.lifecycle === 'draft' ||
+        dirtyTaskIdsRef.current.has(sourceTask.id)
+      ) {
+        const saved = await saveTask(candidate, sourceTask.editEpoch, true);
+        if (!saved) return;
+        taskToStart = saved;
+      }
+
+      const startPreflight =
+        taskToStart.id === sourceTask.id &&
+        isDataSyncPreflightCurrent(taskToStart, snapshot)
+          ? snapshot
+          : await gatewayRef.current!.preflightTask(taskToStart, {
+              signal: controller.signal,
+            });
+      if (startPreflight.status === 'blocked') {
+        setPreflights((current) => ({ ...current, [taskToStart.id]: startPreflight }));
+        setStudioGuard({
+          kind: 'blockers',
+          issues: startPreflight.issues,
+          snapshot: startPreflight,
+        });
+        return;
+      }
+
+      await launchStartedTask(taskToStart, startPreflight, { stayInExecutionView: true });
+    } catch (error) {
+      if (isWebRPCAbortError(error)) return;
+      setOperationError(error instanceof Error ? error.message : String(error));
+    } finally {
+      if (preflightAbortRef.current === controller) preflightAbortRef.current = null;
+      preflightingRef.current = false;
+      setPreflighting(false);
+    }
+  };
+
+  const approveAndRunDirectSync = async () => {
+    if (!selectedTask || !studioGuard?.snapshot || approving) return;
+    const candidate =
+      selectedTask.lifecycle === 'draft'
+        ? reviseDataSyncTask(selectedTask, { lifecycle: 'ready' })
+        : selectedTask;
+    setApproving(true);
+    setApprovalError('');
+    try {
+      const grant = await gatewayRef.current!.approveTask(candidate, studioGuard.snapshot);
+      setApprovals((current) => ({ ...current, [selectedTask.id]: grant }));
+      setStudioGuard(null);
+      await runDirectSync(grant);
+    } catch (error) {
+      setApprovalError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setApproving(false);
+    }
+  };
+
   return {
     runPreflight, deleteTask, startTask, runCompare, selectRun, scheduleControl, beginApproval,
-    approveTask,
+    approveTask, runDirectSync, approveAndRunDirectSync, studioGuard, setStudioGuard,
   };
 };
 

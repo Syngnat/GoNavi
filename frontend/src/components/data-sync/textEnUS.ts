@@ -1,12 +1,14 @@
 import { eventErrorTexts } from './textEventErrors';
 import { backupTexts } from './textBackup';
 import { dataSyncScheduleTextsEnUS, dataSyncRunEventTextsEnUS } from './textSchedules';
+import { dataSyncStudioTextsEnUS } from './textStudio';
 import { dataSyncValidationTextsEnUS } from './textValidation';
 import type { DataSyncWorkbenchTextKey } from './textZhCN';
 
 export const enUS: Record<DataSyncWorkbenchTextKey, string> = {
   ...backupTexts('en-US'),
   ...eventErrorTexts('en-US'),
+  ...dataSyncStudioTextsEnUS,
   'workbench.title': 'Data migration and sync',
   'workbench.title_short': 'Data sync',
   'workbench.title_compare': 'Data compare',
@@ -561,14 +563,14 @@ export const enUS: Record<DataSyncWorkbenchTextKey, string> = {
   'compare.migration.title': 'Migration script (target dialect; review before running)',
   'compare.migration.copy_all': 'Copy all statements',
   'compare.migration.empty': 'No repairable statements in the current filter.',
-  'checkpoint.title': 'Sync progress',
-  'checkpoint.empty': 'The selected run has no saved sync progress.',
+  'checkpoint.title': 'Incremental checkpoint',
+  'checkpoint.empty': 'No incremental checkpoint is saved for this run.',
   'checkpoint.kind': 'Kind',
   'checkpoint.phase': 'Phase',
   'checkpoint.updated_at': 'Updated',
-  'checkpoint.cursor': 'Position',
-  'checkpoint.reset': 'Reset sync progress',
-  'checkpoint.reset_confirm_title': 'Reset sync progress',
+  'checkpoint.cursor': 'Cursor position',
+  'checkpoint.reset': 'Reset checkpoint',
+  'checkpoint.reset_confirm_title': 'Reset checkpoint',
   'checkpoint.reset_warning': 'Reset removes the resume position. Continuous incremental sync can then start only from new changes after the reset.',
   'common.yes': 'Yes',
   'common.no': 'No',

@@ -94,9 +94,16 @@ func buildCreateIndexSQL(targetType, targetQueryTable string, idx groupedIndex, 
 	if idx.Unique {
 		prefix = "CREATE UNIQUE INDEX"
 	}
+	indexIdent := quoteIdentByType(targetType, idx.Name)
+	normalizedTarget := normalizeMigrationDBType(targetType)
+	if (normalizedTarget == "dameng" || normalizedTarget == "oracle") && !strings.Contains(strings.TrimSpace(idx.Name), ".") {
+		if targetSchema, _ := splitSyncTableQualifier(targetQueryTable); targetSchema != "" {
+			indexIdent = quoteIdentByType(targetType, targetSchema) + "." + indexIdent
+		}
+	}
 	return fmt.Sprintf("%s %s ON %s (%s)",
 		prefix,
-		quoteIdentByType(targetType, idx.Name),
+		indexIdent,
 		quoteQualifiedIdentByType(targetType, targetQueryTable),
 		strings.Join(buildQuotedIndexColumns(targetType, idx.Columns, preservePrefix), ", "),
 	)

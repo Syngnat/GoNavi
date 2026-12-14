@@ -214,7 +214,7 @@ func applyQuerySourceColumnFilter(changeSet connection.ChangeSet, targetCols []c
 	targetColSet := buildWritableTargetColumnSet(targetCols)
 	changeSet.Inserts = filterInsertRows(changeSet.Inserts, targetColSet)
 	changeSet.Updates = filterUpdateRows(changeSet.Updates, targetColSet)
-	return changeSet
+	return remapChangeSetToTargetColumnNames(changeSet, targetCols)
 }
 
 // sourceQuerySelectionKeyColumns returns the key exposed to row selection for

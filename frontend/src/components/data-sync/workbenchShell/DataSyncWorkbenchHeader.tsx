@@ -1,119 +1,188 @@
-import type { DataSyncWorkbenchStateApi } from './hooks/useDataSyncWorkbenchState';
-import type { DataSyncWorkbenchDiffActionsApi } from './hooks/useDataSyncWorkbenchDiffActions';
-import type { DataSyncWorkbenchRunActionsApi } from './hooks/useDataSyncWorkbenchRunActions';
+import React from 'react';
+
+import type { DataSyncTaskDefinition } from '../model';
+import { DataSyncTaskSwitcher } from '../studio/DataSyncTaskSwitcher';
 import type { DataSyncWorkbenchShellProps } from '../DataSyncWorkbenchShell';
+import type { DataSyncWorkbenchRunActionsApi } from './hooks/useDataSyncWorkbenchRunActions';
+import type { DataSyncWorkbenchStateApi } from './hooks/useDataSyncWorkbenchState';
 
 export interface DataSyncWorkbenchHeaderProps {
   t: DataSyncWorkbenchStateApi['t'];
-  workbenchChrome: DataSyncWorkbenchDiffActionsApi['workbenchChrome'];
   viewKeys: DataSyncWorkbenchStateApi['viewKeys'];
   activeView: DataSyncWorkbenchStateApi['activeView'];
   setActiveView: DataSyncWorkbenchStateApi['setActiveView'];
-  setTaskRailOpen: DataSyncWorkbenchStateApi['setTaskRailOpen'];
   scheduleControl: DataSyncWorkbenchRunActionsApi['scheduleControl'];
-  taskRailToggleRef: DataSyncWorkbenchStateApi['taskRailToggleRef'];
   taskListId: DataSyncWorkbenchStateApi['taskListId'];
-  taskRailOpen: DataSyncWorkbenchStateApi['taskRailOpen'];
-  compactTaskRail: DataSyncWorkbenchStateApi['compactTaskRail'];
+  tasks: DataSyncTaskDefinition[];
+  selectedTask: DataSyncTaskDefinition | null;
+  search: string;
+  onSearchChange: (value: string) => void;
+  onSelectTask: (taskId: string) => void;
+  onRenameTask?: (name: string) => void;
+  onDeleteTask?: () => void;
+  deleteDisabled?: boolean;
+  dirtyTaskIds: ReadonlySet<string>;
+  showKindSelector: boolean;
   setShowKindSelector: DataSyncWorkbenchStateApi['setShowKindSelector'];
+  studioSubView: 'config' | 'execution';
+  onOpenSqlPreview: () => void;
+  onRunPrimaryAction: () => void;
+  onSaveTask: () => void;
+  saving: boolean;
+  starting: boolean;
+  running?: boolean;
   onClose: DataSyncWorkbenchShellProps['onClose'];
 }
 
-export const DataSyncWorkbenchHeader = ({
-  t, workbenchChrome, viewKeys, activeView, setActiveView, setTaskRailOpen, scheduleControl,
-  taskRailToggleRef, taskListId, taskRailOpen, compactTaskRail, setShowKindSelector, onClose,
-}: DataSyncWorkbenchHeaderProps) => (
-  <header className="gn-data-sync-workbench__header">
-    <div className="gn-data-sync-workbench__identity">
-      <strong>
-        <span className="gn-data-sync-workbench__title-full">
-          {t(workbenchChrome.title)}
-        </span>
-        <span className="gn-data-sync-workbench__title-short">
-          {t(workbenchChrome.titleShort)}
-        </span>
-      </strong>
-      <span className="gn-data-sync-workbench__subtitle">
-        {t(workbenchChrome.subtitle)}
-      </span>
-    </div>
-    <nav className="gn-data-sync-global-nav" aria-label={t('workbench.view_navigation')}>
-      {viewKeys.map((view) => (
-        <button
-          key={view}
-          type="button"
-          data-active={activeView === view ? 'true' : 'false'}
-          aria-current={activeView === view ? 'page' : undefined}
-          onClick={() => {
-            setActiveView(view);
-            setTaskRailOpen(false);
-            // Schedule rows live in the schedule control, not in this
-            // component's state: entering the view must pull a fresh
-            // snapshot so the list can never render a stale or empty set.
-            if (view === 'schedules') void scheduleControl.refresh();
+// Single-row unified command bar: task switcher + nav tabs + status + Preview SQL + ONE primary Sync/Compare button.
+export const DataSyncWorkbenchHeader: React.FC<DataSyncWorkbenchHeaderProps> = ({
+  t,
+  viewKeys,
+  activeView,
+  setActiveView,
+  scheduleControl,
+  taskListId,
+  tasks,
+  selectedTask,
+  search,
+  onSearchChange,
+  onSelectTask,
+  onRenameTask,
+  onDeleteTask,
+  deleteDisabled,
+  dirtyTaskIds,
+  showKindSelector,
+  setShowKindSelector,
+  studioSubView,
+  onOpenSqlPreview,
+  onRunPrimaryAction,
+  onSaveTask,
+  saving,
+  starting,
+  running = false,
+  onClose,
+}) => {
+  const showTaskActions =
+    activeView === 'tasks' && Boolean(selectedTask) && !showKindSelector;
+  const isDirty = selectedTask ? dirtyTaskIds.has(selectedTask.id) : false;
+  const isCompare = selectedTask?.kind === 'compare';
+  const isBackup = selectedTask?.kind === 'backup';
+
+  return (
+    <header className="gn-ds-command-bar" data-studio-command-bar="true">
+      <div className="gn-ds-command-bar__left">
+        <DataSyncTaskSwitcher
+          id={taskListId}
+          activeView={activeView}
+          tasks={tasks}
+          selectedTask={selectedTask}
+          search={search}
+          dirtyTaskIds={dirtyTaskIds}
+          t={t}
+          onSearchChange={onSearchChange}
+          onSelectTask={onSelectTask}
+          onRenameTask={onRenameTask}
+          onDeleteTask={onDeleteTask}
+          deleteDisabled={deleteDisabled}
+          onNewTask={() => {
+            setActiveView('tasks');
+            setShowKindSelector(true);
           }}
-        >
-          {t(`nav.${view}`)}
-        </button>
-      ))}
-    </nav>
-    <div className="gn-data-sync-workbench__header-actions">
-      {activeView === 'tasks' ? (
-        <button
-          ref={taskRailToggleRef}
-          type="button"
-          className="gn-data-sync-button gn-data-sync-header-action gn-data-sync-task-rail-toggle"
-          aria-controls={taskListId}
-          aria-expanded={taskRailOpen}
-          aria-label={t('workbench.task_list_toggle')}
-          title={t('workbench.task_list_toggle')}
-          onClick={() => setTaskRailOpen((open) => !open)}
-        >
-          <span
-            className="gn-data-sync-header-action__icon"
-            aria-hidden="true"
-          >
-            ☷
-          </span>
-          <span className="gn-data-sync-header-action__label">
-            {t('workbench.task_list_toggle')}
-          </span>
-        </button>
-      ) : null}
-      {activeView !== 'tasks' || compactTaskRail ? (
+        />
         <button
           type="button"
-          className="gn-data-sync-button gn-data-sync-header-action"
+          className="gn-ds-btn gn-ds-btn--ghost gn-ds-btn--sm"
           aria-label={t('workbench.new_task')}
           title={t('workbench.new_task')}
           onClick={() => {
             setActiveView('tasks');
             setShowKindSelector(true);
-            setTaskRailOpen(false);
           }}
         >
-          <span
-            className="gn-data-sync-header-action__icon"
-            aria-hidden="true"
+          + {t('studio.action.new')}
+        </button>
+      </div>
+
+      <nav className="gn-ds-command-bar__nav" aria-label={t('workbench.view_navigation')}>
+        {viewKeys.map((view) => (
+          <button
+            key={view}
+            type="button"
+            className="gn-ds-command-bar__tab"
+            data-active={activeView === view ? 'true' : 'false'}
+            aria-current={activeView === view ? 'page' : undefined}
+            onClick={() => {
+              setActiveView(view);
+              if (view === 'schedules') void scheduleControl.refresh();
+            }}
           >
-            ＋
-          </span>
-          <span className="gn-data-sync-header-action__label">
-            {t('workbench.new_task')}
-          </span>
-        </button>
-      ) : null}
-      {onClose ? (
-        <button
-          type="button"
-          className="gn-data-sync-icon-button"
-          aria-label={t('workbench.close')}
-          title={t('workbench.close')}
-          onClick={onClose}
-        >
-          ×
-        </button>
-      ) : null}
-    </div>
-  </header>
-);
+            {t(`nav.${view}`)}
+          </button>
+        ))}
+      </nav>
+
+      <div className="gn-ds-command-bar__right">
+        {showTaskActions ? (
+          <>
+            {isDirty ? (
+              <button
+                type="button"
+                className="gn-ds-btn gn-ds-btn--ghost gn-ds-btn--sm"
+                data-dirty="true"
+                disabled={saving}
+                onClick={onSaveTask}
+              >
+                {saving ? t('workbench.saving') : t('studio.action.save_now')}
+              </button>
+            ) : (
+              <span className="gn-ds-saved-pill" data-dirty="false">
+                {t('workbench.saved')}
+              </span>
+            )}
+
+            {!isCompare && !isBackup ? (
+              <button
+                type="button"
+                className="gn-ds-btn gn-ds-btn--ghost gn-ds-btn--sm"
+                data-studio-preview-sql="true"
+                data-active={studioSubView === 'execution' ? 'true' : 'false'}
+                onClick={onOpenSqlPreview}
+              >
+                {t('studio.action.preview_sql')}
+              </button>
+            ) : null}
+
+            <button
+              type="button"
+              className="gn-ds-btn gn-ds-btn--primary gn-ds-btn--sm"
+              data-studio-primary-run="true"
+              data-running={running ? 'true' : 'false'}
+              disabled={starting || saving || running}
+              onClick={onRunPrimaryAction}
+            >
+              {running
+                ? t('studio.action.running')
+                : starting
+                  ? t('studio.action.syncing')
+                  : isCompare
+                    ? t('studio.action.compare_now')
+                    : t('studio.action.sync_now')}
+            </button>
+          </>
+        ) : null}
+
+        {onClose ? (
+          <button
+            type="button"
+            className="gn-ds-icon-btn"
+            aria-label={t('workbench.close')}
+            title={t('workbench.close')}
+            onClick={onClose}
+          >
+            ×
+          </button>
+        ) : null}
+      </div>
+    </header>
+  );
+};

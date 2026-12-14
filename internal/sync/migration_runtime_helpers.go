@@ -56,6 +56,9 @@ func hasNativeAddColumnPath(source, target string) bool {
 	if isPGLikeSameFamilyDDLType(source) && isPGLikeSameFamilyDDLType(target) {
 		return true
 	}
+	if source == "dameng" && target == "dameng" {
+		return true
+	}
 	return source == "clickhouse" && target == "clickhouse"
 }
 
@@ -64,6 +67,10 @@ func buildAddColumnSQLForPair(sourceType string, targetType string, targetQueryT
 	target := normalizeMigrationDBType(targetType)
 	if isHiveMigrationPair(source, target) {
 		return buildHiveAddColumnSQL(source, target, targetQueryTable, sourceCol)
+	}
+	if isDamengToDamengPair(source, target) {
+		sqlText, nativeWarnings := buildDamengToDamengAddColumnSQL(targetQueryTable, sourceCol)
+		return sqlText, nativeWarnings, nil
 	}
 	// 原生路径直接用源方言类型；其余组合先把列归一为 MySQL 中间表示，并把
 	// 分派用的 source 一起改成 mysql，否则 oracle->dameng 会落到 default 报错，

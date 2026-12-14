@@ -469,6 +469,18 @@ func normalizeTableExistsLookup(config connection.ConnectionConfig, dbName, tabl
 		}
 	}
 
+	if dbType == "dameng" || dbType == "oracle" {
+		// Dameng and Oracle GetTables always return OWNER.TABLE_NAME.
+		// Qualify bare table names with the resolved schema so exact catalog
+		// lookup matches existing tables reliably.
+		if schema, table := normalizeMetadataSchemaAndTable(config, dbName, tableName); strings.TrimSpace(table) != "" {
+			if strings.TrimSpace(schema) != "" {
+				return schema, schema + "." + table
+			}
+			return dbName, table
+		}
+	}
+
 	if dbType == "sqlserver" {
 		// SQL Server metadata returns dotted table names as
 		// `[schema].[order.items]`. Match that canonical form when the query

@@ -254,7 +254,7 @@ func normalizeSchemaAndTableWithDefaultSchema(dbType string, dbName string, defa
 	}
 
 	switch normalizeMigrationDBType(dbType) {
-	case "postgres", "kingbase", "highgo", "vastbase", "opengauss", "gaussdb", "iris", "hive":
+	case "postgres", "kingbase", "highgo", "vastbase", "opengauss", "gaussdb", "iris", "hive", "dameng", "oracle":
 		return rawDefaultSchema, rawTable
 	default:
 		return normalizeSchemaAndTable(dbType, dbName, tableName)
