@@ -28,7 +28,7 @@ vi.mock('antd', async () => {
     'div',
     omit(props, ['current', 'pageSize', 'total', 'showSizeChanger', 'showTitle', 'size', 'itemRender', 'onChange']),
   );
-  const Select = ({ popupRender, open, ...props }: Props) => ReactModule.createElement(
+  const Select = ({ popupRender, open, labelRender: _labelRender, ...props }: Props) => ReactModule.createElement(
     'div',
     omit(props, ['size', 'placement', 'popupMatchSelectWidth', 'options', 'onChange', 'onOpenChange']),
     ReactModule.createElement(
@@ -171,6 +171,8 @@ describe('DataGridPaginationBar custom page size values', () => {
     const updatedSelect = renderer.root.findAllByType(Select)[0];
     expect(updatedSelect.props.value).toBe('1500');
     expect(updatedSelect.props.options.map((option: { value: string }) => option.value)).toEqual(['100', '200']);
+    expect(updatedSelect.props.labelRender({ value: '1500' })).toContain('1500');
+    expect(updatedSelect.props.labelRender({ value: '1500' })).not.toBe('1500');
     await act(async () => {
       updatedSelect.props.onOpenChange(true);
     });
@@ -535,6 +537,17 @@ describe('DataGridPaginationBar boundary navigation', () => {
     expect(action).toEqual(expect.any(Function));
     action?.();
     expect(onPageChange).toHaveBeenCalledWith(10, 10);
+  });
+
+  it('enables custom page-size input for standard paginated DataGrid tables as well as SQL results', async () => {
+    const fs = await import('node:fs');
+    const url = await import('node:url');
+    const dataGridSource = fs.readFileSync(
+      url.fileURLToPath(new globalThis.URL('./DataGrid.tsx', import.meta.url)),
+      'utf8',
+    );
+    expect(dataGridSource).toContain('allowCustomPageSize: Boolean(pagination && onPageChange)');
+    expect(dataGridSource).not.toContain('allowCustomPageSize: Boolean(pagination && queryMaxRows !== undefined)');
   });
 
 });

@@ -49,6 +49,18 @@ export const buildObjectOverviewTab = (kind: ObjectOverviewKind, context: Object
   } as TabData;
 };
 
+export const SAVED_QUERIES_OVERVIEW_TAB_ID = 'object-overview-saved-queries';
+
+export const buildSavedQueriesOverviewTab = (context?: Partial<ObjectOverviewContext>): TabData => ({
+  id: SAVED_QUERIES_OVERVIEW_TAB_ID,
+  title: t('object_overview.title.saved_queries'),
+  type: 'object-overview',
+  overviewKind: 'saved-queries',
+  connectionId: isNonEmpty(context?.connectionId) ? context.connectionId : '',
+  ...(isNonEmpty(context?.dbName) ? { dbName: context.dbName } : {}),
+  ...(isNonEmpty(context?.schemaName) ? { schemaName: context.schemaName } : {}),
+} as TabData);
+
 export const openObjectOverview = (
   addTab: (tab: TabData) => void,
   kind: ObjectOverviewKind,
@@ -56,4 +68,11 @@ export const openObjectOverview = (
 ): void => {
   if (!isNonEmpty(context.connectionId) || !isNonEmpty(context.dbName)) return;
   addTab(buildObjectOverviewTab(kind, context));
+};
+
+export const openSavedQueriesOverview = (
+  addTab: (tab: TabData) => void,
+  context?: Partial<ObjectOverviewContext>,
+): void => {
+  addTab(buildSavedQueriesOverviewTab(context));
 };

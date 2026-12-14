@@ -111,7 +111,7 @@ const CHOICE_FIELDS = {
   jobKind: DATABASE_JOB_KINDS,
   objectType: ['table', 'view', 'materialized-view'],
   viewKind: ['view', 'materialized'],
-  overviewKind: ['views', 'routines', 'events'],
+  overviewKind: ['views', 'routines', 'events', 'saved-queries'],
   dataSyncEntryMode: ['sync', 'compare', 'schemaCompare', 'dataCompare'],
   sqlAuditView: ['audit', 'query-history'],
   messageQueueObjectKind: ['topic-filter', 'topic', 'queue', 'exchange'],
