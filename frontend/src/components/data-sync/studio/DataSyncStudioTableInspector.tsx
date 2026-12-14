@@ -16,6 +16,10 @@ import type { DataSyncWorkbenchTranslate } from '../text';
 import { useDataSyncFields, type DataSyncMetadataResult } from '../useDataSyncMetadata';
 import { DataSyncMonacoSqlViewer } from './DataSyncMonacoSqlViewer';
 import {
+  DataSyncStudioFieldGrid,
+  type StudioEffectiveFieldRow,
+} from './DataSyncStudioFieldGrid';
+import {
   buildStudioTableDdlPreview,
   effectiveEndpointNamespace,
   formatEngineBadge,
@@ -24,8 +28,6 @@ import {
 } from './studioDialectHelpers';
 
 type InspectorTab = 'fields' | 'ddl' | 'policy';
-
-const TRANSFORMS = ['', 'trim', 'lower', 'upper', 'string', 'int64', 'bool', 'date', 'timestamp', 'json'] as const;
 
 export interface DataSyncStudioTableInspectorProps {
   task: DataSyncTaskDefinition;
@@ -53,6 +55,7 @@ export const DataSyncStudioTableInspector: React.FC<DataSyncStudioTableInspector
   onCopySql,
 }) => {
   const [activeTab, setActiveTab] = useState<InspectorTab>('fields');
+  const [clearedAutoKeyMappingId, setClearedAutoKeyMappingId] = useState<string>('');
   const sourceFields = useDataSyncFields(gateway, task.source, mapping?.sourceObject || '');
   const targetFields = useDataSyncFields(gateway, task.target, mapping?.targetObject || '');
 
@@ -105,19 +108,7 @@ export const DataSyncStudioTableInspector: React.FC<DataSyncStudioTableInspector
   }
 
   // Build effective display rows: either explicit custom field mappings or implicit pass-through from source metadata.
-  const effectiveFieldRows: Array<{
-    key: string;
-    sourceName: string;
-    sourceType: string;
-    targetName: string;
-    targetType: string;
-    transform: string;
-    enabled: boolean;
-    isKey: boolean;
-    statusTone: 'success' | 'accent' | 'warning' | 'neutral';
-    statusLabel: string;
-    explicit?: DataSyncFieldMapping;
-  }> = (() => {
+  const effectiveFieldRows: StudioEffectiveFieldRow[] = (() => {
     const keySet = new Set(mapping.keyColumns.map(normalizeName));
     const explicitBySource = new Map(
       mapping.fields.map((field) => [normalizeName(field.sourceField), field]),
@@ -140,7 +131,9 @@ export const DataSyncStudioTableInspector: React.FC<DataSyncStudioTableInspector
       const targetMeta = findFieldMeta(targetFields.items, explicit?.targetField || srcField.name);
       const targetName = explicit?.targetField || targetMeta?.name || srcField.name;
       const targetType = explicit?.targetType || targetMeta?.type || srcField.type;
-      const isKey = keySet.has(normalizeName(srcField.name)) || (mapping.keyColumns.length === 0 && srcField.key);
+      const useDetectedKeys =
+        mapping.keyColumns.length === 0 && clearedAutoKeyMappingId !== mapping.id;
+      const isKey = keySet.has(normalizeName(srcField.name)) || (useDetectedKeys && srcField.key);
       const isCaseAligned =
         Boolean(targetMeta) &&
         targetMeta!.name !== srcField.name &&
@@ -174,7 +167,6 @@ export const DataSyncStudioTableInspector: React.FC<DataSyncStudioTableInspector
         isKey,
         statusTone,
         statusLabel,
-        explicit,
       };
     });
   })();
@@ -238,11 +230,21 @@ export const DataSyncStudioTableInspector: React.FC<DataSyncStudioTableInspector
 
   const toggleKeyColumn = (columnName: string) => {
     const normalized = normalizeName(columnName);
-    const current = mapping.keyColumns;
+    const useDetectedKeys =
+      mapping.keyColumns.length === 0 && clearedAutoKeyMappingId !== mapping.id;
+    // When keyColumns is empty (and not explicitly cleared), seed from detected source PK metadata
+    // so clicking an already-highlighted PK column toggles it OFF instead of re-adding it.
+    const current =
+      mapping.keyColumns.length > 0
+        ? mapping.keyColumns
+        : useDetectedKeys
+          ? sourceFields.items.filter((field) => field.key).map((field) => field.name)
+          : [];
     const exists = current.some((col) => normalizeName(col) === normalized);
     const nextKeys = exists
       ? current.filter((col) => normalizeName(col) !== normalized)
       : [...current, columnName];
+    setClearedAutoKeyMappingId(nextKeys.length === 0 ? mapping.id : '');
     onChangeMapping({ ...mapping, keyColumns: nextKeys });
   };
 
@@ -344,86 +346,13 @@ export const DataSyncStudioTableInspector: React.FC<DataSyncStudioTableInspector
           ) : effectiveFieldRows.length === 0 ? (
             <div className="gn-ds-pane-empty">{t('field_mapping.empty_desc')}</div>
           ) : (
-            <div className="gn-ds-field-grid-wrap">
-              <table className="gn-ds-field-table">
-                <thead>
-                  <tr>
-                    <th className="gn-ds-col-check" />
-                    <th>{t('studio.inspector.col_source')}</th>
-                    <th>{t('studio.inspector.col_status')}</th>
-                    <th>{t('studio.inspector.col_target')}</th>
-                    <th className="gn-ds-col-pk">{t('studio.inspector.col_pk')}</th>
-                    <th>{t('studio.inspector.col_transform')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {effectiveFieldRows.map((row) => (
-                    <tr key={row.key} data-field-disabled={row.enabled ? 'false' : 'true'}>
-                      <td className="gn-ds-col-check">
-                        <input
-                          type="checkbox"
-                          checked={row.enabled}
-                          aria-label={row.sourceName}
-                          onChange={(event) => toggleFieldIncluded(row.sourceName, event.target.checked)}
-                        />
-                      </td>
-                      <td>
-                        <div className="gn-ds-field-cell">
-                          <strong className="gn-ds-mono">{row.sourceName}</strong>
-                          <small className="gn-ds-mono">{row.sourceType || '—'}</small>
-                        </div>
-                      </td>
-                      <td>
-                        <span className={`gn-ds-badge gn-ds-badge--${row.statusTone}`}>
-                          {row.statusLabel}
-                        </span>
-                      </td>
-                      <td>
-                        <div className="gn-ds-field-target-edit">
-                          <input
-                            type="text"
-                            className="gn-ds-input gn-ds-mono"
-                            disabled={!row.enabled}
-                            value={row.targetName}
-                            onChange={(event) =>
-                              updateFieldProp(row.sourceName, { targetField: event.target.value })
-                            }
-                          />
-                          <small className="gn-ds-mono">{row.targetType || '—'}</small>
-                        </div>
-                      </td>
-                      <td className="gn-ds-col-pk">
-                        <button
-                          type="button"
-                          className="gn-ds-pk-btn"
-                          data-active={row.isKey ? 'true' : 'false'}
-                          aria-pressed={row.isKey}
-                          onClick={() => toggleKeyColumn(row.sourceName)}
-                        >
-                          PK
-                        </button>
-                      </td>
-                      <td>
-                        <select
-                          className="gn-ds-select gn-ds-mono"
-                          disabled={!row.enabled}
-                          value={row.transform}
-                          onChange={(event) =>
-                            updateFieldProp(row.sourceName, { transform: event.target.value })
-                          }
-                        >
-                          {TRANSFORMS.map((tr) => (
-                            <option key={tr || 'none'} value={tr}>
-                              {tr || t('field_mapping.transform_identity')}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <DataSyncStudioFieldGrid
+              rows={effectiveFieldRows}
+              t={t}
+              onToggleFieldIncluded={toggleFieldIncluded}
+              onUpdateFieldProp={updateFieldProp}
+              onToggleKeyColumn={toggleKeyColumn}
+            />
           )
         ) : activeTab === 'ddl' ? (
           <DataSyncMonacoSqlViewer

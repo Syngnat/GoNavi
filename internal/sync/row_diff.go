@@ -7,6 +7,13 @@ import (
 	"strings"
 )
 
+func normalizeComparableRowValue(value interface{}) interface{} {
+	if bytes, ok := value.([]byte); ok {
+		return string(bytes)
+	}
+	return value
+}
+
 func lookupRowColumnValue(row map[string]interface{}, column string) (interface{}, bool) {
 	if value, ok := row[column]; ok {
 		return value, true
@@ -49,7 +56,7 @@ func diffRowsByKeyColumns(keyColumns []string, sourceRows, targetRows []map[stri
 			changes := make(map[string]interface{})
 			for column, value := range sourceRow {
 				targetVal, _ := lookupRowColumnValue(targetRow, column)
-				if fmt.Sprintf("%v", value) != fmt.Sprintf("%v", targetVal) {
+				if fmt.Sprintf("%v", normalizeComparableRowValue(value)) != fmt.Sprintf("%v", normalizeComparableRowValue(targetVal)) {
 					changes[column] = value
 				}
 			}
@@ -95,9 +102,7 @@ func syncRowKey(row map[string]interface{}, keyColumns []string) (string, bool) 
 		if !ok || value == nil {
 			return "", false
 		}
-		if bytes, ok := value.([]byte); ok {
-			value = string(bytes)
-		}
+		value = normalizeComparableRowValue(value)
 		values = append(values, value)
 	}
 	encoded, err := json.Marshal(values)

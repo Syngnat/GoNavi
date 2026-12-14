@@ -54,12 +54,17 @@ func buildDamengToDamengCreateTablePlan(
 	sourceDB db.Database,
 	sourceSchema, sourceTable string,
 ) (string, []string, []string, []string, []UnmigratedIndex, int, int, error) {
+	if len(sourceCols) == 0 {
+		return "", nil, nil, nil, nil, 0, 0, fmt.Errorf("源表 %s 无可用字段，无法生成达梦建表语句", sourceTable)
+	}
 	columnDefs := make([]string, 0, len(sourceCols)+1)
 	pkCols := make([]string, 0, 2)
 	finalColumnTypes := make(map[string]string, len(sourceCols))
 	warnings := make([]string, 0)
 
 	for _, col := range sourceCols {
+		col, keyWarnings := applyKeyColumnTypeSafety("dameng", col)
+		warnings = append(warnings, keyWarnings...)
 		def := buildDamengNativeColumnDefinition(col, true)
 		finalColumnTypes[strings.ToLower(strings.TrimSpace(col.Name))] = def
 		columnDefs = append(columnDefs, fmt.Sprintf("%s %s", quoteIdentByType("dameng", col.Name), def))

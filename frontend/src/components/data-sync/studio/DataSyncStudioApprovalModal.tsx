@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 
 import Modal from '../../common/ResizableDraggableModal';
 import type {
@@ -37,6 +37,27 @@ export const DataSyncStudioApprovalModal: React.FC<DataSyncStudioApprovalModalPr
   onClose,
   onApproveAndRun,
 }) => {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const notBeforeMs = challenge?.notBefore ? Date.parse(challenge.notBefore) : NaN;
+  const remainingSeconds =
+    guard?.kind === 'approval' && Number.isFinite(notBeforeMs)
+      ? Math.max(0, Math.ceil((notBeforeMs - nowMs) / 1_000))
+      : 0;
+
+  useEffect(() => {
+    if (guard?.kind !== 'approval' || !Number.isFinite(notBeforeMs)) return undefined;
+    setNowMs(Date.now());
+    if (notBeforeMs <= Date.now()) return undefined;
+    const timer = globalThis.setInterval(() => {
+      const current = Date.now();
+      setNowMs(current);
+      if (current >= notBeforeMs) {
+        globalThis.clearInterval(timer);
+      }
+    }, 250);
+    return () => globalThis.clearInterval(timer);
+  }, [guard?.kind, notBeforeMs]);
+
   if (!guard) return null;
   const isApproval = guard.kind === 'approval';
 
@@ -85,10 +106,15 @@ export const DataSyncStudioApprovalModal: React.FC<DataSyncStudioApprovalModalPr
             <button
               type="button"
               className="gn-ds-btn gn-ds-btn--primary"
-              disabled={approving}
+              data-studio-approve-confirm="true"
+              disabled={approving || remainingSeconds > 0}
               onClick={onApproveAndRun}
             >
-              {approving ? t('studio.action.syncing') : t('studio.guard.approve_and_run')}
+              {approving
+                ? t('studio.action.syncing')
+                : remainingSeconds > 0
+                  ? t('studio.guard.wait_seconds', { seconds: remainingSeconds })
+                  : t('studio.guard.approve_and_run')}
             </button>
           ) : null}
         </div>

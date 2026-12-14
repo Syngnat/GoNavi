@@ -89,33 +89,51 @@ export const DataSyncStudioExecutionView: React.FC<DataSyncStudioExecutionViewPr
     if (activeRun) setActiveTab('logs');
   }, [activeRun?.id]);
 
-  // Lazily fetch column metadata for up to 20 enabled tables so SQL preview renders accurate native DDL.
+  // Lazily fetch column metadata ONLY when the SQL preview tab is open,
+  // with bounded concurrency (4) and AbortController cancellation so starting a sync
+  // never fires an unbounded metadata storm against source/target databases.
   useEffect(() => {
-    let cancelled = false;
+    if (activeTab !== 'sql') return undefined;
     const previewMappings = enabledMappings.slice(0, 20);
     if (previewMappings.length === 0) return undefined;
-    void Promise.all(
-      previewMappings.map(async (mapping) => {
-        const [source, target] = await Promise.all([
-          gateway.listFields(task.source, mapping.sourceObject).catch(() => [] as DataSyncFieldMetadata[]),
-          mapping.targetObject
-            ? gateway.listFields(task.target, mapping.targetObject).catch(() => [] as DataSyncFieldMetadata[])
-            : Promise.resolve([] as DataSyncFieldMetadata[]),
-        ]);
-        return [mapping.id, { source, target }] as const;
-      }),
-    ).then((entries) => {
-      if (cancelled) return;
+    const controller = new AbortController();
+    let cancelled = false;
+
+    const loadFields = async () => {
       const next: Record<string, { source: DataSyncFieldMetadata[]; target: DataSyncFieldMetadata[] }> = {};
-      entries.forEach(([id, meta]) => {
-        next[id] = meta;
+      let cursor = 0;
+      const workerCount = Math.min(4, previewMappings.length);
+      const workers = Array.from({ length: workerCount }, async () => {
+        while (cursor < previewMappings.length && !cancelled && !controller.signal.aborted) {
+          const mapping = previewMappings[cursor]!;
+          cursor += 1;
+          const [source, target] = await Promise.all([
+            gateway
+              .listFields(task.source, mapping.sourceObject, { signal: controller.signal })
+              .catch(() => [] as DataSyncFieldMetadata[]),
+            mapping.targetObject
+              ? gateway
+                  .listFields(task.target, mapping.targetObject, { signal: controller.signal })
+                  .catch(() => [] as DataSyncFieldMetadata[])
+              : Promise.resolve([] as DataSyncFieldMetadata[]),
+          ]);
+          if (!cancelled && !controller.signal.aborted) {
+            next[mapping.id] = { source, target };
+          }
+        }
       });
-      setFieldsCache(next);
-    });
+      await Promise.all(workers);
+      if (!cancelled && !controller.signal.aborted) {
+        setFieldsCache(next);
+      }
+    };
+    void loadFields();
+
     return () => {
       cancelled = true;
+      controller.abort();
     };
-  }, [enabledMappings, gateway, task.source, task.target]);
+  }, [activeTab, enabledMappings, gateway, task.source, task.target]);
 
   const targetNamespace = effectiveEndpointNamespace(task.target);
   const ddlByMappingId = useMemo(() => {
@@ -187,6 +205,35 @@ export const DataSyncStudioExecutionView: React.FC<DataSyncStudioExecutionViewPr
     const exists = targetObjectSet.has(normalizeName(mapping.targetObject));
     return !exists || Boolean(task.delivery.autoAddColumns);
   }).length;
+
+  const selectedMapping =
+    selectedMappingId === '__all__'
+      ? null
+      : enabledMappings.find((mapping) => mapping.id === selectedMappingId) || null;
+  const visibleRunEvents = useMemo(() => {
+    if (!activeRun) return [];
+    const scoped = runEvents.filter((event) => event.runId === activeRun.id);
+    if (!selectedMapping) return scoped;
+    const srcNeedle = normalizeName(selectedMapping.sourceObject);
+    const tgtNeedle = normalizeName(selectedMapping.targetObject);
+    return scoped.filter((event) => {
+      const payloadObj =
+        event.payload && typeof event.payload === 'object'
+          ? (event.payload as Record<string, unknown>)
+          : null;
+      const payloadTable = normalizeName(
+        String(payloadObj?.table || payloadObj?.sourceObject || payloadObj?.targetObject || ''),
+      );
+      if (payloadTable) {
+        return payloadTable === srcNeedle || payloadTable === tgtNeedle;
+      }
+      const messageLower = String(event.message || '').toLowerCase();
+      return Boolean(
+        (srcNeedle && messageLower.includes(srcNeedle)) ||
+          (tgtNeedle && messageLower.includes(tgtNeedle)),
+      );
+    });
+  }, [activeRun, runEvents, selectedMapping]);
 
   const srcSummary = `${task.source.connectionName || task.source.connectionId || '?'} (${formatEngineBadge(task.source.type) || 'SQL'})`;
   const tgtSummary = `${task.target.connectionName || task.target.connectionId || '?'} (${formatEngineBadge(task.target.type) || 'SQL'})`;
@@ -302,6 +349,17 @@ export const DataSyncStudioExecutionView: React.FC<DataSyncStudioExecutionViewPr
             </button>
             {enabledMappings.map((mapping) => {
               const targetExists = targetObjectSet.has(normalizeName(mapping.targetObject));
+              const runSucceeded = activeRun?.status === 'succeeded';
+              const rowBadgeTone = runSucceeded
+                ? 'success'
+                : targetExists
+                  ? 'success'
+                  : 'accent';
+              const rowBadgeLabel = runSucceeded
+                ? t('studio.exec.done_badge')
+                : targetExists
+                  ? t('studio.objects.badge_existing')
+                  : t('studio.objects.badge_create');
               return (
                 <button
                   key={mapping.id}
@@ -311,8 +369,8 @@ export const DataSyncStudioExecutionView: React.FC<DataSyncStudioExecutionViewPr
                   onClick={() => setSelectedMappingId(mapping.id)}
                 >
                   <span className="gn-ds-mono">{mapping.sourceObject} → {mapping.targetObject}</span>
-                  <span className={`gn-ds-badge gn-ds-badge--${targetExists ? 'success' : 'accent'}`}>
-                    {targetExists ? t('studio.objects.badge_existing') : t('studio.objects.badge_create')}
+                  <span className={`gn-ds-badge gn-ds-badge--${rowBadgeTone}`}>
+                    {rowBadgeLabel}
                   </span>
                 </button>
               );
@@ -365,8 +423,8 @@ export const DataSyncStudioExecutionView: React.FC<DataSyncStudioExecutionViewPr
             ) : (
               <div className="gn-ds-exec-logs">
                 <RunEventTimeline
-                  key={activeRun.id}
-                  events={runEvents.filter((event) => event.runId === activeRun.id)}
+                  key={`${activeRun.id}:${selectedMappingId}`}
+                  events={visibleRunEvents}
                   t={t}
                   history={runHistoryProps}
                 />

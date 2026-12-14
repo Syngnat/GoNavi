@@ -59,7 +59,7 @@ func (s *SyncEngine) tryApplyDiffInPages(config SyncConfig, res *SyncResult, tab
 		return true, pagedDiffCounts{}, fmt.Errorf("目标驱动不支持应用数据变更 (ApplyChanges)")
 	}
 
-	targetColSet, err := s.prepareDirectImportTargetColumnSet(config, res, targetDB, plan, sourceType, targetType, sourceCols, targetCols)
+	targetColSet, resolvedTargetCols, err := s.prepareDirectImportTargetColumns(config, res, targetDB, plan, sourceType, targetType, sourceCols, targetCols)
 	if err != nil {
 		return true, pagedDiffCounts{}, err
 	}
@@ -74,8 +74,8 @@ func (s *SyncEngine) tryApplyDiffInPages(config SyncConfig, res *SyncResult, tab
 	applied := pagedDiffCounts{}
 	// Inserts are source rows and stay keyed by the source column name; updates and deletes are
 	// applied to the target and carry the target-side name, so each filter reads its own side.
-	targetPKCol := pagedTargetName(pagedColumnNames(targetCols), pkCol)
-	handled, _, err := scanTableDiffInPagesContextWithBatchSize(s.context(), sourceDB, targetDB, sourceType, targetType, plan, sourceCols, targetCols, pkCol, targetColSet, opts.Delete, pageSize, func(page pagedDiffPage) error {
+	targetPKCol := pagedTargetName(pagedColumnNames(resolvedTargetCols), pkCol)
+	handled, _, err := scanTableDiffInPagesContextWithBatchSize(s.context(), sourceDB, targetDB, sourceType, targetType, plan, sourceCols, resolvedTargetCols, pkCol, targetColSet, opts.Delete, pageSize, func(page pagedDiffPage) error {
 		changeSet := connection.ChangeSet{
 			Inserts: filterRowsByPKSelection(pkCol, page.Inserts, opts.Insert, opts.SelectedInsertPKs),
 			Updates: filterPagedUpdatesByPKSelection(targetPKCol, page.Updates, opts.Update, opts.SelectedUpdatePKs),
@@ -83,7 +83,7 @@ func (s *SyncEngine) tryApplyDiffInPages(config SyncConfig, res *SyncResult, tab
 		}
 		changeSet.Inserts = filterInsertRows(changeSet.Inserts, targetColSet)
 		changeSet.Updates = filterUpdateRows(changeSet.Updates, targetColSet)
-		changeSet = remapChangeSetToTargetColumnNames(changeSet, targetCols)
+		changeSet = remapChangeSetToTargetColumnNames(changeSet, resolvedTargetCols)
 		if len(changeSet.Inserts) == 0 && len(changeSet.Updates) == 0 && len(changeSet.Deletes) == 0 {
 			return nil
 		}

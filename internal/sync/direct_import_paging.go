@@ -68,13 +68,13 @@ func (s *SyncEngine) tryApplyDirectImportInPages(config SyncConfig, res *SyncRes
 		return true, 0, fmt.Errorf("分页读取源表失败: %w", err)
 	}
 
-	targetColSet, err := s.prepareDirectImportTargetColumnSet(config, res, targetDB, plan, sourceType, targetType, sourceCols, targetCols)
+	targetColSet, resolvedTargetCols, err := s.prepareDirectImportTargetColumns(config, res, targetDB, plan, sourceType, targetType, sourceCols, targetCols)
 	if err != nil {
 		return true, 0, err
 	}
 
 	if targetType == "hive" {
-		if err := validateHiveInsertRows(targetCols, firstRows); err != nil {
+		if err := validateHiveInsertRows(resolvedTargetCols, firstRows); err != nil {
 			return true, 0, err
 		}
 	}
@@ -97,7 +97,7 @@ func (s *SyncEngine) tryApplyDirectImportInPages(config SyncConfig, res *SyncRes
 		return true, inserted, err
 	}
 
-	inserted, err := s.applyDirectImportPage(config, res, tableName, applyTableName, applier, targetColSet, pkCol, opts, firstRows, pageSize, 0, targetCols...)
+	inserted, err := s.applyDirectImportPage(config, res, tableName, applyTableName, applier, targetColSet, pkCol, opts, firstRows, pageSize, 0, resolvedTargetCols...)
 	if err != nil {
 		return failAfterClear(inserted, err)
 	}
@@ -115,7 +115,7 @@ func (s *SyncEngine) tryApplyDirectImportInPages(config SyncConfig, res *SyncRes
 		if len(rows) == 0 {
 			return true, inserted, nil
 		}
-		applied, err := s.applyDirectImportPage(config, res, tableName, applyTableName, applier, targetColSet, pkCol, opts, rows, pageSize, offset, targetCols...)
+		applied, err := s.applyDirectImportPage(config, res, tableName, applyTableName, applier, targetColSet, pkCol, opts, rows, pageSize, offset, resolvedTargetCols...)
 		inserted += applied
 		if err != nil {
 			return failAfterClear(inserted, err)
@@ -131,37 +131,50 @@ func (s *SyncEngine) tryApplyDirectImportInPages(config SyncConfig, res *SyncRes
 // 缺列检测基于存在性全集，返回值已剔除生成列：生成列由数据库算值，
 // 出现在写入列清单会报 MySQL 3105 之类的错。
 func (s *SyncEngine) prepareDirectImportTargetColumnSet(config SyncConfig, res *SyncResult, targetDB db.Database, plan SchemaMigrationPlan, sourceType, targetType string, sourceCols, targetCols []connection.ColumnDefinition) (map[string]struct{}, error) {
+	writableSet, _, err := s.prepareDirectImportTargetColumns(config, res, targetDB, plan, sourceType, targetType, sourceCols, targetCols)
+	return writableSet, err
+}
+
+func (s *SyncEngine) prepareDirectImportTargetColumns(config SyncConfig, res *SyncResult, targetDB db.Database, plan SchemaMigrationPlan, sourceType, targetType string, sourceCols, targetCols []connection.ColumnDefinition) (map[string]struct{}, []connection.ColumnDefinition, error) {
 	targetColsResolved := targetCols
 	if len(targetColsResolved) == 0 {
 		cols, err := targetDB.GetColumns(plan.TargetSchema, plan.TargetTable)
 		if err != nil {
-			return nil, fmt.Errorf("获取目标表字段失败: %w", err)
+			return nil, nil, fmt.Errorf("获取目标表字段失败: %w", err)
 		}
 		targetColsResolved = cols
 	}
 	if len(targetColsResolved) == 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
 
 	existingSet := buildTargetColumnSet(targetColsResolved)
 	writableSet := buildWritableTargetColumnSet(targetColsResolved)
 	missing := missingSourceColumns(sourceCols, existingSet)
 	if len(missing) > 0 {
-		return s.resolveDirectImportMissingColumns(config, res, targetDB, plan, sourceType, targetType, sourceCols, writableSet, missing)
+		updatedSet, addedCols, err := s.resolveDirectImportMissingColumns(config, res, targetDB, plan, sourceType, targetType, sourceCols, writableSet, missing)
+		if err != nil {
+			return nil, nil, err
+		}
+		if len(addedCols) > 0 {
+			targetColsResolved = append(append([]connection.ColumnDefinition(nil), targetColsResolved...), addedCols...)
+		}
+		return updatedSet, targetColsResolved, nil
 	}
-	return writableSet, nil
+	return writableSet, targetColsResolved, nil
 }
 
 // resolveDirectImportMissingColumns 按 AutoAddColumns 配置处理源有目标无的列：
 // 允许时逐列 ALTER 补齐并把成功新增的普通列并入可写集合，否则记 warn 交给调用方忽略。
 // missing 必须由存在性全集计算，不能把已有生成列误当作缺列。
-func (s *SyncEngine) resolveDirectImportMissingColumns(config SyncConfig, res *SyncResult, targetDB db.Database, plan SchemaMigrationPlan, sourceType, targetType string, sourceCols []connection.ColumnDefinition, writableSet map[string]struct{}, missing []string) (map[string]struct{}, error) {
+func (s *SyncEngine) resolveDirectImportMissingColumns(config SyncConfig, res *SyncResult, targetDB db.Database, plan SchemaMigrationPlan, sourceType, targetType string, sourceCols []connection.ColumnDefinition, writableSet map[string]struct{}, missing []string) (map[string]struct{}, []connection.ColumnDefinition, error) {
 	if config.AutoAddColumns && supportsAutoAddColumnsForPair(sourceType, targetType) {
 		if !syncContentAllowsSchemaChanges(config.Content) {
-			return nil, fmt.Errorf("目标表缺少字段，仅同步数据模式不允许自动补齐：%s", strings.Join(missing, ", "))
+			return nil, nil, fmt.Errorf("目标表缺少字段，仅同步数据模式不允许自动补齐：%s", strings.Join(missing, ", "))
 		}
 		s.appendLog(config.JobID, res, "warn", fmt.Sprintf("  -> 目标表缺少字段 %d 个，开始自动补齐: %s", len(missing), strings.Join(missing, ", ")))
 		added := 0
+		addedCols := make([]connection.ColumnDefinition, 0, len(missing))
 		sourceColsByLower := make(map[string]connection.ColumnDefinition, len(sourceCols))
 		for _, col := range sourceCols {
 			key := strings.ToLower(strings.TrimSpace(col.Name))
@@ -172,12 +185,12 @@ func (s *SyncEngine) resolveDirectImportMissingColumns(config SyncConfig, res *S
 		for _, colName := range missing {
 			srcCol, ok := sourceColsByLower[strings.ToLower(strings.TrimSpace(colName))]
 			if !ok {
-				return nil, fmt.Errorf("自动补字段失败：未找到源字段定义 %s", colName)
+				return nil, nil, fmt.Errorf("自动补字段失败：未找到源字段定义 %s", colName)
 			}
 			alterSQL, alterWarnings, err := buildAddColumnSQLForPair(sourceType, targetType, plan.TargetQueryTable, srcCol, plan.characterLengthTarget)
 			if err != nil {
 				s.appendLog(config.JobID, res, "error", fmt.Sprintf("  -> 自动补字段失败：字段=%s 错误=%v", colName, err))
-				return nil, fmt.Errorf("自动补字段失败：字段=%s: %w", colName, err)
+				return nil, nil, fmt.Errorf("自动补字段失败：字段=%s: %w", colName, err)
 			}
 			for _, warning := range alterWarnings {
 				s.appendLog(config.JobID, res, "warn", "  -> "+warning)
@@ -187,17 +200,18 @@ func (s *SyncEngine) resolveDirectImportMissingColumns(config SyncConfig, res *S
 			}
 			if _, err := execSyncDatabaseContext(s.context(), targetDB, alterSQL); err != nil {
 				s.appendLog(config.JobID, res, "error", fmt.Sprintf("  -> 自动补字段失败：字段=%s 错误=%v", colName, err))
-				return nil, fmt.Errorf("自动补字段失败：字段=%s: %w", colName, err)
+				return nil, nil, fmt.Errorf("自动补字段失败：字段=%s: %w", colName, err)
 			}
 			added++
+			addedCols = append(addedCols, srcCol)
 			writableSet[strings.ToLower(strings.TrimSpace(colName))] = struct{}{}
 		}
 		s.appendLog(config.JobID, res, "info", fmt.Sprintf("  -> 自动补字段完成：成功=%d 失败=%d", added, len(missing)-added))
-		return writableSet, nil
+		return writableSet, addedCols, nil
 	}
 
 	s.appendLog(config.JobID, res, "warn", fmt.Sprintf("  -> 目标表缺少字段 %d 个（未开启自动补齐），将自动忽略：%s", len(missing), strings.Join(missing, ", ")))
-	return writableSet, nil
+	return writableSet, nil, nil
 }
 
 func missingSourceColumns(sourceCols []connection.ColumnDefinition, targetColSet map[string]struct{}) []string {

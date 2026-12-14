@@ -58,6 +58,7 @@ export const DataSyncStudioObjectList: React.FC<DataSyncStudioObjectListProps> =
   const [filter, setFilter] = useState<ObjectFilter>('all');
   const canCreate = taskKindCanCreateTarget(taskKind);
 
+  const targetReady = targetObjects.status === 'ready';
   const targetNameSet = useMemo(
     () => new Set(targetObjects.items.map((item) => normalizeName(item.name))),
     [targetObjects.items],
@@ -253,18 +254,22 @@ export const DataSyncStudioObjectList: React.FC<DataSyncStudioObjectListProps> =
             const isSelected = Boolean(row.mapping && row.mapping.id === selectedMappingId);
             const badgeTone = !row.checked
               ? 'neutral'
-              : row.targetExists
-                ? 'success'
-                : row.mapping?.targetMode === 'create_or_reuse'
-                  ? 'accent'
-                  : 'warning';
+              : !targetReady
+                ? 'neutral'
+                : row.targetExists
+                  ? 'success'
+                  : row.mapping?.targetMode === 'create_or_reuse'
+                    ? 'accent'
+                    : 'warning';
             const badgeText = !row.checked
               ? t('studio.objects.badge_disabled')
-              : row.targetExists
-                ? t('studio.objects.badge_existing')
-                : row.mapping?.targetMode === 'create_or_reuse'
-                  ? t('studio.objects.badge_create')
-                  : t('studio.objects.badge_missing');
+              : !targetReady
+                ? t('studio.objects.badge_checking')
+                : row.targetExists
+                  ? t('studio.objects.badge_existing')
+                  : row.mapping?.targetMode === 'create_or_reuse'
+                    ? t('studio.objects.badge_create')
+                    : t('studio.objects.badge_missing');
             const pkLabel =
               row.mapping && row.mapping.keyColumns.length > 0
                 ? t('studio.objects.pk_prefix', { keys: row.mapping.keyColumns.join(', ') })
@@ -273,19 +278,28 @@ export const DataSyncStudioObjectList: React.FC<DataSyncStudioObjectListProps> =
               row.mapping && row.mapping.fields.length > 0
                 ? t('studio.objects.cols_count', { count: row.mapping.fields.length })
                 : t('studio.objects.cols_auto');
+            const selectRow = () => {
+              if (row.mapping) {
+                onSelectMapping(row.mapping.id);
+              } else {
+                onToggleSourceObject(row.sourceName, true);
+              }
+            };
 
             return (
               <div
                 key={row.key}
+                role="button"
+                tabIndex={0}
                 className="gn-ds-object-card"
                 data-selected={isSelected ? 'true' : 'false'}
                 data-checked={row.checked ? 'true' : 'false'}
                 data-mapping-id={row.mapping?.id || ''}
-                onClick={() => {
-                  if (row.mapping) {
-                    onSelectMapping(row.mapping.id);
-                  } else {
-                    onToggleSourceObject(row.sourceName, true);
+                onClick={selectRow}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    selectRow();
                   }
                 }}
               >

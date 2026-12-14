@@ -68,6 +68,7 @@ export const dataSyncStudioTextsZhCN = {
   'studio.objects.bulk_auto_create': '批量自动建表',
   'studio.objects.bulk_existing_only': '批量仅已有表',
   'studio.objects.badge_create': '待新建',
+  'studio.objects.badge_checking': '检测中…',
   'studio.objects.badge_existing': '已有目标表',
   'studio.objects.badge_missing': '目标缺表',
   'studio.objects.badge_disabled': '已停用',
@@ -140,6 +141,7 @@ export const dataSyncStudioTextsZhCN = {
   'studio.guard.approval_title': '生产写入安全确认',
   'studio.guard.approval_desc': '本次同步涉及高风险目标端或生产库写入，请确认后继续执行。',
   'studio.guard.approve_and_run': '确认并立即同步',
+  'studio.guard.wait_seconds': '请等待 {seconds} 秒后确认',
 } as const;
 
 export const dataSyncStudioTextsEnUS: Record<keyof typeof dataSyncStudioTextsZhCN, string> = {
@@ -210,6 +212,7 @@ export const dataSyncStudioTextsEnUS: Record<keyof typeof dataSyncStudioTextsZhC
   'studio.objects.bulk_auto_create': 'Set all auto-create',
   'studio.objects.bulk_existing_only': 'Set all existing-only',
   'studio.objects.badge_create': 'To create',
+  'studio.objects.badge_checking': 'Checking…',
   'studio.objects.badge_existing': 'Existing',
   'studio.objects.badge_missing': 'Missing target',
   'studio.objects.badge_disabled': 'Disabled',
@@ -282,4 +285,5 @@ export const dataSyncStudioTextsEnUS: Record<keyof typeof dataSyncStudioTextsZhC
   'studio.guard.approval_title': 'Production write confirmation',
   'studio.guard.approval_desc': 'This sync writes to a protected or production target. Confirm to proceed immediately.',
   'studio.guard.approve_and_run': 'Approve & sync now',
+  'studio.guard.wait_seconds': 'Wait {seconds}s to confirm',
 };
