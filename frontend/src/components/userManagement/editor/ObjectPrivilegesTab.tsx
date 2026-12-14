@@ -1,15 +1,13 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Tag, Tree } from 'antd';
-import type { DataNode, EventDataNode } from 'antd/es/tree';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Spin, Tag, Tree } from 'antd';
+import type { DataNode } from 'antd/es/tree';
 import { useI18n } from '../../../i18n/provider';
-import { GnColumnsIcon, GnDatabaseIcon, GnFunctionIcon, GnSequenceIcon, GnTableIcon, GnViewIcon } from '../../icons/gnIcons';
+import { GnColumnsIcon, GnDatabaseIcon, GnFunctionIcon, GnSearchIcon, GnSequenceIcon, GnTableIcon, GnViewIcon } from '../../icons/gnIcons';
 import { userManagementScopeLabel } from '../userManagementFieldLabels';
 import { GnChevronIcon, GnSchemaIcon } from '../userManagementIcons';
 import UserManagementEmpty from '../UserManagementEmpty';
 import type { PrincipalDraft } from '../userManagementDraft';
 import type { UMGrant, UMServerProfile } from '../userManagementTypes';
-import BatchObjectGrantEntry from './BatchObjectGrantEntry';
-import GrantedObjectTargets from './GrantedObjectTargets';
 import {
   catalogObjectsFor,
   catalogObjectTarget,
@@ -22,7 +20,15 @@ import {
   targetKey,
   type CatalogObject,
 } from './objectPrivilegeTree';
-import ManualObjectTarget from './ManualObjectTarget';
+import {
+  ancestorKeysForTarget,
+  buildUnifiedObjectTree,
+  filterUnifiedObjectTree,
+  type CatalogTreeLeaf,
+  type ObjectPrivilegeFilterMode,
+  type UnifiedObjectNode,
+} from './objectPrivilegeUnifiedTree';
+import ObjectTargetToolbar from './ObjectTargetToolbar';
 import PrivilegeMatrix from './PrivilegeMatrix';
 import './ObjectPrivilegesTab.css';
 
@@ -39,7 +45,8 @@ interface ObjectPrivilegesTabProps {
   onGrantsChange: (grants: UMGrant[]) => void;
 }
 
-const scopeIcon = (scope: string) => {
+const nodeIcon = (scope: string, kind?: 'view' | 'sequence' | 'routine') => {
+  if (kind === 'view') return <GnViewIcon />;
   switch (scope) {
     case 'database': return <GnDatabaseIcon />;
     case 'schema': return <GnSchemaIcon />;
@@ -50,34 +57,42 @@ const scopeIcon = (scope: string) => {
   }
 };
 
-const node = (target: UMGrant, title: string, isLeaf: boolean, icon?: ReactNode): DataNode => (
-  { key: targetKey(target), title, isLeaf, icon: icon ?? scopeIcon(target.scope) }
-);
-
-/** 对象级权限：左侧对象树与已授权对象，右侧所选对象的权限矩阵。 */
+// 对象级权限：左侧统一对象树（合并已授权与未授权对象，顶部吸顶搜索与快捷操作），右侧权限矩阵。
 export default function ObjectPrivilegesTab(props: ObjectPrivilegesTabProps) {
   const { profile, draft, inherited, writable, database, databases, loadTables, loadColumns, loadObjects, onGrantsChange } = props;
   const { t } = useI18n();
   const layout = resolveObjectTreeLayout(String(profile.family));
   const columnsEnabled = profile.objectScopes.includes('column');
-  const [treeData, setTreeData] = useState<DataNode[]>([]);
   const [selectedKey, setSelectedKey] = useState('');
+  const [searchKeyword, setSearchKeyword] = useState('');
+  const [filterMode, setFilterMode] = useState<ObjectPrivilegeFilterMode>('all');
+  const [expandedKeys, setExpandedKeys] = useState<string[]>([]);
+  const [manualCollapsedKeys, setManualCollapsedKeys] = useState<Set<string>>(() => new Set());
+  const [locatedTargets, setLocatedTargets] = useState<UMGrant[]>([]);
+  const [loadedChildrenByKey, setLoadedChildrenByKey] = useState<Record<string, CatalogTreeLeaf[]>>({});
+  const [loadedKeys, setLoadedKeys] = useState<Set<string>>(() => new Set());
+  const [loadingKeys, setLoadingKeys] = useState<Set<string>>(() => new Set());
+  const loadingRef = useRef<Set<string>>(new Set());
+  const principalIdentity = `${draft.mode}:${draft.kind}:${draft.name}:${draft.host}:${draft.database}`;
 
   useEffect(() => {
-    if (layout === 'database-schema') {
-      setTreeData(database ? [node({ privilege: '', scope: 'database', database }, database, false)] : []);
-      return;
-    }
-    const scope = layout === 'schema' ? 'schema' : 'database';
-    setTreeData(databases.map((name) => node(scope === 'schema' ? { privilege: '', scope, schema: name } : { privilege: '', scope, database: name }, name, false)));
-  }, [database, databases, layout]);
+    setLoadedChildrenByKey({});
+    setLoadedKeys(new Set());
+    setLoadingKeys(new Set());
+    loadingRef.current.clear();
+    setExpandedKeys([]);
+    setManualCollapsedKeys(new Set());
+  }, [database, layout]);
 
-  const objectNode = (container: string, item: CatalogObject): DataNode => {
-    const icon = item.kind === 'view' ? <GnViewIcon /> : undefined;
-    return node(catalogObjectTarget(layout, container, item), item.name, item.kind === 'view' ? !columnsEnabled : true, icon);
-  };
+  useEffect(() => {
+    setLocatedTargets([]);
+  }, [principalIdentity]);
 
-  const fetchChildren = async (target: UMGrant): Promise<DataNode[]> => {
+  useEffect(() => {
+    setManualCollapsedKeys(new Set());
+  }, [filterMode, searchKeyword]);
+
+  const fetchChildren = useCallback(async (target: UMGrant): Promise<CatalogTreeLeaf[]> => {
     if (target.scope === 'database' || target.scope === 'schema') {
       // 模式节点的容器：Oracle 系是模式属主本身，PG / SQL Server 是它所在的库
       const container = layout === 'schema' ? String(target.schema) : String(target.database);
@@ -87,69 +102,192 @@ export default function ObjectPrivilegesTab(props: ObjectPrivilegesTabProps) {
       if (layout === 'database-schema' && target.scope === 'database') {
         const schemas = Array.from(new Set([...tables.map((name) => splitQualifiedTable(name).schema), ...extras.map((item) => item.schema)].filter(Boolean)));
         return [
-          ...schemas.map((schema) => node({ privilege: '', scope: 'schema', database: container, schema }, schema, false)),
-          ...tables.filter((name) => !splitQualifiedTable(name).schema).map((name) => node(tableTarget(layout, container, name), name, !columnsEnabled)),
-          ...extras.filter((item) => !item.schema).map((item) => objectNode(container, item)),
+          ...schemas.map((schema) => ({ target: { privilege: '', scope: 'schema', database: container, schema }, label: schema })),
+          ...tables.filter((name) => !splitQualifiedTable(name).schema).map((name) => ({ target: tableTarget(layout, container, name), label: name })),
+          ...extras.filter((item) => !item.schema).map((item) => ({ target: catalogObjectTarget(layout, container, item), label: item.name, kind: item.kind })),
         ];
       }
       const scoped = layout === 'database-schema' ? tables.filter((name) => name.startsWith(`${target.schema}.`)) : tables;
       return [
-        ...scoped.map((name) => node(tableTarget(layout, container, name), splitQualifiedTable(name).table || name, !columnsEnabled)),
-        ...catalogObjectsFor(layout, extras, String(target.schema || '')).map((item) => objectNode(container, item)),
+        ...scoped.map((name) => ({ target: tableTarget(layout, container, name), label: splitQualifiedTable(name).table || name })),
+        ...catalogObjectsFor(layout, extras, String(target.schema || '')).map((item) => ({
+          target: catalogObjectTarget(layout, container, item),
+          label: item.name,
+          kind: item.kind,
+        })),
       ];
     }
     if (target.scope === 'table' && columnsEnabled) {
       const container = layout === 'schema' ? String(target.schema) : String(target.database);
       const qualified = layout === 'database-schema' && target.schema ? `${target.schema}.${target.object}` : String(target.object);
       const columns = await loadColumns(container, qualified);
-      return columns.map((column) => node({ ...target, scope: 'column', column }, column, true));
+      return columns.map((column) => ({ target: { ...target, scope: 'column', column }, label: column }));
     }
     return [];
-  };
+  }, [columnsEnabled, layout, loadColumns, loadObjects, loadTables]);
 
-  const loadChildren = async (treeNode: EventDataNode<DataNode>) => {
-    let children: DataNode[] = [];
+  const ensureChildrenLoaded = useCallback(async (nodeKey: string) => {
+    if (loadedKeys.has(nodeKey) || loadingRef.current.has(nodeKey)) return;
+    loadingRef.current.add(nodeKey);
+    setLoadingKeys(new Set(loadingRef.current));
+    let children: CatalogTreeLeaf[] = [];
     try {
-      children = await fetchChildren(targetFromKey(String(treeNode.key)));
+      children = await fetchChildren(targetFromKey(nodeKey));
     } catch {
       children = [];
+    } finally {
+      loadingRef.current.delete(nodeKey);
+      setLoadingKeys(new Set(loadingRef.current));
     }
-    // 没有可展开的内容时收起展开箭头，避免点开一片空白
-    const attach = (nodes: DataNode[]): DataNode[] => nodes.map((item) => (item.key === treeNode.key
-      ? { ...item, children, isLeaf: children.length === 0 ? true : item.isLeaf }
-      : { ...item, children: item.children ? attach(item.children) : item.children }));
-    setTreeData((current) => attach(current));
-  };
+    setLoadedChildrenByKey((current) => ({ ...current, [nodeKey]: children }));
+    setLoadedKeys((current) => {
+      const next = new Set(current);
+      next.add(nodeKey);
+      return next;
+    });
+  }, [fetchChildren, loadedKeys]);
+
+  const grantedCount = useMemo(() => grantedTargets(draft.grants).length, [draft.grants]);
+
+  const unifiedNodes = useMemo(() => buildUnifiedObjectTree({
+    layout,
+    database,
+    databases,
+    columnsEnabled,
+    grants: draft.grants,
+    locatedTargets,
+    loadedChildrenByKey,
+    loadedKeys,
+  }), [columnsEnabled, database, databases, draft.grants, layout, loadedChildrenByKey, loadedKeys, locatedTargets]);
+
+  const { nodes: visibleNodes, autoExpandKeys } = useMemo(() => filterUnifiedObjectTree(unifiedNodes, {
+    mode: filterMode,
+    keyword: searchKeyword,
+    scopeLabel: (scope) => userManagementScopeLabel(scope, t),
+  }), [filterMode, searchKeyword, t, unifiedNodes]);
+
+  const effectiveExpandedKeys = useMemo(
+    () => Array.from(new Set([
+      ...expandedKeys,
+      ...autoExpandKeys.filter((key) => !manualCollapsedKeys.has(key)),
+    ])),
+    [autoExpandKeys, expandedKeys, manualCollapsedKeys],
+  );
+
+  const antdTreeData = useMemo<DataNode[]>(() => {
+    const toDataNodes = (items: UnifiedObjectNode[]): DataNode[] => items.map((item) => {
+      const isLoading = loadingKeys.has(item.key);
+      return {
+        key: item.key,
+        isLeaf: item.isLeaf,
+        icon: isLoading ? <Spin size="small" /> : nodeIcon(item.target.scope, item.kind),
+        title: (
+          <span
+            className={`gn-user-mgmt-object-node${item.directGrantCount > 0 ? ' is-granted' : ''}${item.grantedDescendantCount > 0 ? ' has-granted-children' : ''}`}
+            data-object-key={item.key}
+            data-granted={item.directGrantCount > 0 ? 'true' : 'false'}
+            title={item.fullPath}
+          >
+            <span className="gn-user-mgmt-object-node-name">{item.label}</span>
+            {item.directGrantCount > 0 && (
+              <Tag
+                color={item.hasDeny ? 'volcano' : 'blue'}
+                className="gn-user-mgmt-node-grant-tag"
+              >
+                {t('user_management.privileges.granted_badge')}
+              </Tag>
+            )}
+            {item.grantedDescendantCount > 0 && (
+              <span
+                className="gn-user-mgmt-node-child-count"
+                title={t('user_management.privileges.granted_children_hint', { count: item.grantedDescendantCount })}
+              >
+                +{item.grantedDescendantCount}
+              </span>
+            )}
+          </span>
+        ),
+        children: item.children.length > 0 ? toDataNodes(item.children) : undefined,
+      };
+    });
+    return toDataNodes(visibleNodes);
+  }, [loadingKeys, t, visibleNodes]);
+
+  const handleLocateTarget = useCallback((target: UMGrant) => {
+    const key = targetKey(target);
+    setLocatedTargets((current) => (current.some((item) => targetKey(item) === key) ? current : [...current, target]));
+    const ancestors = ancestorKeysForTarget(layout, target);
+    if (ancestors.length > 0) {
+      setExpandedKeys((current) => Array.from(new Set([...current, ...ancestors])));
+    }
+    setFilterMode('all');
+    setSearchKeyword('');
+    setSelectedKey(key);
+  }, [layout]);
 
   const selected = selectedKey ? targetFromKey(selectedKey) : null;
   const privileges = useMemo(
     () => (selected ? profile.privileges.filter((item) => item.scopes.includes(selected.scope)) : []),
     [profile.privileges, selected],
   );
-  const granted = grantedTargets(draft.grants);
+
+  const emptyText = unifiedNodes.length === 0
+    ? t('user_management.privileges.no_objects')
+    : (filterMode === 'granted' && searchKeyword.trim() === ''
+      ? t('user_management.privileges.no_granted_objects')
+      : t('user_management.privileges.no_matching_objects'));
 
   return (
     <div className="gn-user-mgmt-object-privileges">
       <div className="gn-user-mgmt-object-tree">
-        <GrantedObjectTargets granted={granted} selectedKey={selectedKey} onSelect={setSelectedKey} />
-        <div className="gn-user-mgmt-tree-box">
-          {treeData.length === 0 ? (
-            <UserManagementEmpty compact icon={<GnDatabaseIcon />} text={t('user_management.privileges.no_objects')} />
-          ) : (
-            <Tree showIcon blockNode switcherIcon={<GnChevronIcon />} treeData={treeData} loadData={loadChildren} selectedKeys={selectedKey ? [selectedKey] : []} onSelect={(keys) => setSelectedKey(String(keys[0] || ''))} />
-          )}
-        </div>
-        <BatchObjectGrantEntry
+        <ObjectTargetToolbar
           profile={profile}
           layout={layout}
           database={database}
           databases={databases}
           draftGrants={draft.grants}
+          grantedCount={grantedCount}
           writable={writable}
+          searchKeyword={searchKeyword}
+          onSearchChange={setSearchKeyword}
+          filterMode={filterMode}
+          onFilterModeChange={setFilterMode}
           loadTables={loadTables}
           onGrantsChange={onGrantsChange}
+          onLocate={handleLocateTarget}
         />
-        <ManualObjectTarget profile={profile} layout={layout} database={database} databases={databases} loadTables={loadTables} onLocate={(target) => setSelectedKey(targetKey(target))} />
+        <div className="gn-user-mgmt-tree-box">
+          {antdTreeData.length === 0 ? (
+            <UserManagementEmpty
+              compact
+              icon={unifiedNodes.length === 0 ? <GnDatabaseIcon /> : <GnSearchIcon />}
+              text={emptyText}
+            />
+          ) : (
+            <Tree
+              showIcon
+              blockNode
+              switcherIcon={<GnChevronIcon />}
+              treeData={antdTreeData}
+              expandedKeys={effectiveExpandedKeys}
+              onExpand={(keys, info) => {
+                const nodeKey = String(info.node.key);
+                setExpandedKeys(keys.map((key) => String(key)));
+                setManualCollapsedKeys((current) => {
+                  const next = new Set(current);
+                  if (info.expanded) next.delete(nodeKey);
+                  else next.add(nodeKey);
+                  return next;
+                });
+                if (info.expanded && !info.node.isLeaf) {
+                  void ensureChildrenLoaded(nodeKey);
+                }
+              }}
+              selectedKeys={selectedKey ? [selectedKey] : []}
+              onSelect={(keys) => setSelectedKey(String(keys[0] || ''))}
+            />
+          )}
+        </div>
       </div>
       <div className="gn-user-mgmt-object-matrix">
         {selected ? (

@@ -140,7 +140,7 @@ export interface TabData {
   sidebarLocateKey?: string; // Precise sidebar tree key for locating an object node
   savedQueryId?: string; // Saved query identity for quick-save behavior
   objectType?: 'table' | 'view' | 'materialized-view'; // Table-like object type for shared viewers
-  overviewKind?: 'views' | 'routines' | 'events'; // Object list kind for object-overview tabs (tables reuse table-overview)
+  overviewKind?: 'views' | 'routines' | 'events' | 'saved-queries'; // Object list kind for object-overview tabs (tables reuse table-overview)
   erDiagramInitialTables?: string[]; // Initial selected tables when launching multi-table ER diagram
   erDiagramRequestKey?: string; // Changes whenever a reused ER diagram tab receives a new table selection
   exportWorkbenchMode?: 'single' | 'batch-tables' | 'batch-databases' | 'batch-connections' | 'database' | 'schema';

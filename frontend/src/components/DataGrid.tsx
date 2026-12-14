@@ -577,7 +577,7 @@ const DataGrid: React.FC<DataGridProps> = ({
         onRequestTotalCount, onSort, onToggleFilter, openBatchEditModal, openCurrentViewRowEditor,
         openRowEditorFieldEditor, pageFindMatches, pageFindInputRef, pageFindOpen, pageFindSummary,
         pageFindText, pagination,
-        allowCustomPageSize: Boolean(pagination && queryMaxRows !== undefined),
+        allowCustomPageSize: Boolean(pagination && onPageChange),
         paginationHasKnownTotalPages, paginationPageSizeOptions, paginationPageText,
         paginationTotalPages, paginationV2SummaryText, panelFrameColor, panelOuterGap,
         panelPaddingX, panelPaddingY, panelRadius, pendingChangeCount, pinnedLeftColumnScope,
