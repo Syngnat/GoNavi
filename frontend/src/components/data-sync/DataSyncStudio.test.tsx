@@ -13,11 +13,18 @@ import {
   reviseDataSyncTask,
 } from './model';
 import { DataSyncWorkbenchShell } from './DataSyncWorkbenchShell';
+import { DataSyncStudioApprovalModal } from './studio/DataSyncStudioApprovalModal';
 import {
   buildStudioTableDdlPreview,
   engineUsesSingleSchemaNamespace,
   engineUsesTwoLevelSchema,
 } from './studio/studioDialectHelpers';
+import { createDataSyncWorkbenchTranslate } from './text';
+
+vi.mock('../common/ResizableDraggableModal', () => ({
+  default: ({ open, children }: { open?: boolean; children?: React.ReactNode }) =>
+    open === false ? null : <div role="dialog">{children}</div>,
+}));
 
 const flush = async () => {
   await act(async () => {
@@ -313,5 +320,166 @@ describe('DataSyncStudio redesign', () => {
     expect(renderer.root.findAllByProps({ children: 'Committed 500 rows' })).toHaveLength(1);
     act(() => renderer.unmount());
     vi.useRealTimers();
+  });
+
+  it('enforces the server approval countdown before enabling Approve & sync now', async () => {
+    vi.useFakeTimers();
+    try {
+      const baseNow = Date.parse('2030-01-01T00:00:00.000Z');
+      vi.setSystemTime(baseNow);
+      const t = createDataSyncWorkbenchTranslate('zh-CN');
+      const onApproveAndRun = vi.fn();
+
+      let renderer!: TestRenderer.ReactTestRenderer;
+      act(() => {
+        renderer = TestRenderer.create(
+          <DataSyncStudioApprovalModal
+            guard={{ kind: 'approval', issues: [] }}
+            challenge={{
+              definitionHash: 'hash-1',
+              notBefore: new Date(baseNow + 10_000).toISOString(),
+              expiresAt: new Date(baseNow + 120_000).toISOString(),
+            }}
+            approving={false}
+            approvalError=""
+            t={t}
+            onClose={() => undefined}
+            onApproveAndRun={onApproveAndRun}
+          />,
+        );
+      });
+
+      const confirmBtn = () =>
+        renderer.root.findByProps({ 'data-studio-approve-confirm': 'true' });
+      expect(confirmBtn().props.disabled).toBe(true);
+      expect(confirmBtn().children.join('')).toContain('10');
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_250);
+      });
+      expect(confirmBtn().props.disabled).toBe(false);
+      expect(confirmBtn().children.join('')).toBe('确认并立即同步');
+      act(() => confirmBtn().props.onClick());
+      expect(onApproveAndRun).toHaveBeenCalledTimes(1);
+
+      act(() => renderer.unmount());
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('disables unsafe row error policies, exposes watermark config, and lazy-loads Execution SQL metadata', async () => {
+    const draft = createDataSyncTaskDraft({
+      id: 'cr-strategy-task',
+      kind: 'reconcile',
+      name: 'Strategy Guard',
+    });
+    const source = {
+      connectionId: 'dm-prod',
+      connectionName: 'DM Prod',
+      type: 'dameng',
+      database: 'APP_PROD',
+      schema: '',
+    };
+    const target = {
+      connectionId: 'dm-test',
+      connectionName: 'DM Test',
+      type: 'dameng',
+      database: 'APP_TEST',
+      schema: '',
+    };
+    const task = reviseDataSyncTask(draft, {
+      source,
+      target,
+      mappings: [
+        {
+          ...createDataSyncTableMapping('m-orders', 'ORDERS', 'ORDERS'),
+          targetMode: 'create_or_reuse',
+          keyColumns: [],
+        },
+      ],
+    });
+    const baseGateway = createStaticDataSyncWorkbenchGateway({
+      tasks: [task],
+      savedConnections: [
+        { id: 'dm-prod', name: 'DM Prod', type: 'dameng', readable: true, writable: true },
+        { id: 'dm-test', name: 'DM Test', type: 'dameng', readable: true, writable: true },
+      ],
+      fieldsByObject: {
+        [dataSyncObjectMetadataKey(source, 'ORDERS')]: [
+          { name: 'ORDER_ID', type: 'BIGINT', nullable: false, key: true, ordinal: 1 },
+          { name: 'UPDATED_AT', type: 'TIMESTAMP', nullable: true, key: false, ordinal: 2 },
+        ],
+      },
+    });
+    const listFieldsSpy = vi.spyOn(baseGateway, 'listFields');
+    const renderer = TestRenderer.create(
+      <DataSyncWorkbenchShell initialTasks={[task]} gateway={baseGateway} locale="zh-CN" />,
+    );
+    await flush();
+
+    // Clicking an already-highlighted auto-detected PK column turns it OFF cleanly,
+    // and picking another column replaces it without re-seeding the old PK.
+    const pkBtn = (col: string) => renderer.root.findByProps({ 'data-pk-column': col });
+    expect(pkBtn('ORDER_ID').props['data-active']).toBe('true');
+    act(() => pkBtn('ORDER_ID').props.onClick());
+    expect(pkBtn('ORDER_ID').props['data-active']).toBe('false');
+    act(() => pkBtn('UPDATED_AT').props.onClick());
+    expect(pkBtn('UPDATED_AT').props['data-active']).toBe('true');
+    expect(pkBtn('ORDER_ID').props['data-active']).toBe('false');
+
+    // Open More Strategy popover: select skip while snapshot allows it, then switch to watermark
+    // and verify skip/quarantine become disabled, errorPolicy resets to stop, watermark input
+    // appears, and write-mode toggle is locked to upsert.
+    act(() => {
+      renderer.root.findByProps({ 'data-studio-pill': 'more-strategy' }).props.onClick();
+    });
+    const errorSelect = () =>
+      renderer.root.findByProps({ 'data-strategy-control': 'error-policy' });
+    act(() => errorSelect().props.onChange({ target: { value: 'skip' } }));
+    expect(errorSelect().props.value).toBe('skip');
+
+    const incSelect = () =>
+      renderer.root.findByProps({ 'data-strategy-control': 'incremental-mode' });
+    act(() => incSelect().props.onChange({ target: { value: 'watermark' } }));
+    await flush();
+    const skipOption = errorSelect()
+      .findAllByType('option')
+      .find((opt) => opt.props.value === 'skip')!;
+    expect(skipOption.props.disabled).toBe(true);
+    expect(errorSelect().props.value).toBe('stop');
+    expect(
+      renderer.root.findByProps({ 'data-strategy-control': 'watermark-column' }),
+    ).toBeTruthy();
+    expect(
+      renderer.root.findByProps({ 'data-studio-pill': 'write-mode' }).props.disabled,
+    ).toBe(true);
+
+    // Fill watermark column so direct sync passes validation and enters Execution View on logs tab
+    // WITHOUT firing a listFields storm.
+    act(() => {
+      renderer.root
+        .findByProps({ 'data-strategy-control': 'watermark-column' })
+        .props.onChange({ target: { value: 'UPDATED_AT' } });
+    });
+    listFieldsSpy.mockClear();
+    await act(async () => {
+      renderer.root.findByProps({ 'data-studio-primary-run': 'true' }).props.onClick();
+      for (let i = 0; i < 8; i += 1) await Promise.resolve();
+    });
+    expect(renderer.root.findByProps({ 'data-studio-execution-view': 'true' })).toBeTruthy();
+    expect(listFieldsSpy).not.toHaveBeenCalled();
+
+    // Switching to SQL tab lazily loads field metadata on demand.
+    await act(async () => {
+      renderer.root
+        .findAllByType('button')
+        .find((btn) => btn.children.includes('原生 SQL (DDL)'))!
+        .props.onClick();
+      for (let i = 0; i < 4; i += 1) await Promise.resolve();
+    });
+    expect(listFieldsSpy).toHaveBeenCalled();
+
+    act(() => renderer.unmount());
   });
 });

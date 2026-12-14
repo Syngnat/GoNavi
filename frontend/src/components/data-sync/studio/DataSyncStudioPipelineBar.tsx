@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 
 import { DataSyncConnectionTreeSelect } from '../DataSyncConnectionTreeSelect';
-import { DataSyncCronTriggerFields } from '../DataSyncCronTriggerFields';
 import { DataSyncDatabaseField } from '../DataSyncDatabaseField';
 import type { DataSyncWorkbenchGateway } from '../gateway';
 import {
+  canUseDataSyncRowErrorIsolation,
   type DataSyncConnectionTreeItem,
   type DataSyncDeliveryPolicy,
   type DataSyncEndpointRef,
@@ -17,6 +17,7 @@ import { taskKindCanCreateTarget } from '../modelTaskKinds';
 import { clearEndpointMappings, type TaskPatchUpdater } from '../taskEditor/taskEditorModel';
 import type { DataSyncWorkbenchTranslate } from '../text';
 import { useDataSyncDatabases, useDataSyncSavedConnections } from '../useDataSyncMetadata';
+import { DataSyncStudioStrategyPopover } from './DataSyncStudioStrategyPopover';
 import {
   engineUsesSingleSchemaNamespace,
   engineUsesTwoLevelSchema,
@@ -201,6 +202,20 @@ export const DataSyncStudioPipelineBar: React.FC<DataSyncStudioPipelineBarProps>
     connections.items.some((connection) => connection.id === task.target.connectionId),
   );
 
+  // Keep errorPolicy consistent with DTO row-isolation invariants so save/start never throw.
+  const rowIsolationAvailable = canUseDataSyncRowErrorIsolation(task);
+  useEffect(() => {
+    if (!rowIsolationAvailable && task.delivery.errorPolicy !== 'stop') {
+      onPatch({
+        delivery: {
+          ...task.delivery,
+          errorPolicy: 'stop',
+          captureErrorPayload: false,
+        },
+      });
+    }
+  }, [onPatch, rowIsolationAvailable, task.delivery]);
+
   useEffect(() => {
     if (!moreOpen || typeof document === 'undefined') return undefined;
     const onPointerDown = (event: MouseEvent) => {
@@ -266,6 +281,7 @@ export const DataSyncStudioPipelineBar: React.FC<DataSyncStudioPipelineBarProps>
   const isCompare = task.kind === 'compare';
   const canCreateTable = taskKindCanCreateTarget(task.kind);
   const contentValue = task.content || 'both';
+  const schemaOnly = contentValue === 'schema';
   const allAutoCreate =
     task.mappings.length === 0 ||
     task.mappings.every((mapping) => mapping.targetMode === 'create_or_reuse');
@@ -285,6 +301,7 @@ export const DataSyncStudioPipelineBar: React.FC<DataSyncStudioPipelineBarProps>
   const toggleWriteMode = () => {
     const appendOnly = capability.level !== 'unknown' && capability.supportsMutations === false;
     if (appendOnly) return;
+    if (task.incremental.mode === 'watermark') return;
     const nextWriteMode: DataSyncDeliveryPolicy['writeMode'] =
       task.delivery.writeMode === 'upsert' ? 'append' : 'upsert';
     patchDelivery({
@@ -355,19 +372,22 @@ export const DataSyncStudioPipelineBar: React.FC<DataSyncStudioPipelineBarProps>
 
         {!isCompare ? (
           <div className="gn-ds-pipeline-bridge__pills">
-            <button
-              type="button"
-              className="gn-ds-pill"
-              data-studio-pill="write-mode"
-              onClick={toggleWriteMode}
-            >
-              {t('studio.strategy.write_prefix')}:{' '}
-              <strong>
-                {task.delivery.writeMode === 'append'
-                  ? t('studio.strategy.write_append')
-                  : t('studio.strategy.write_upsert')}
-              </strong>
-            </button>
+            {!schemaOnly ? (
+              <button
+                type="button"
+                className="gn-ds-pill"
+                data-studio-pill="write-mode"
+                disabled={task.incremental.mode === 'watermark'}
+                onClick={toggleWriteMode}
+              >
+                {t('studio.strategy.write_prefix')}:{' '}
+                <strong>
+                  {task.delivery.writeMode === 'append'
+                    ? t('studio.strategy.write_append')
+                    : t('studio.strategy.write_upsert')}
+                </strong>
+              </button>
+            ) : null}
             {canCreateTable ? (
               <button
                 type="button"
@@ -410,130 +430,13 @@ export const DataSyncStudioPipelineBar: React.FC<DataSyncStudioPipelineBarProps>
                 {t('studio.action.more_strategy')} ▾
               </button>
               {moreOpen ? (
-                <div className="gn-ds-strategy-popover" role="dialog" aria-label={t('studio.strategy.popover_title')}>
-                  <div className="gn-ds-strategy-popover__head">
-                    <strong>{t('studio.strategy.popover_title')}</strong>
-                  </div>
-                  <div className="gn-ds-strategy-popover__grid">
-                    <label className="gn-ds-form-row">
-                      <span>{t('studio.strategy.batch_size')}</span>
-                      <input
-                        type="number"
-                        min={1}
-                        max={10000}
-                        className="gn-ds-input gn-ds-mono"
-                        value={task.delivery.batchSize}
-                        onChange={(event) => {
-                          const batchSize = Math.max(1, Number(event.target.value) || 500);
-                          patchDelivery({ batchSize, commitEvery: batchSize });
-                        }}
-                      />
-                    </label>
-                    <label className="gn-ds-form-row">
-                      <span>{t('studio.strategy.error_policy')}</span>
-                      <select
-                        className="gn-ds-select"
-                        value={task.delivery.errorPolicy}
-                        onChange={(event) => {
-                          const errorPolicy = event.target.value as DataSyncDeliveryPolicy['errorPolicy'];
-                          patchDelivery({
-                            errorPolicy,
-                            captureErrorPayload: errorPolicy === 'quarantine',
-                          });
-                        }}
-                      >
-                        <option value="stop">{t('delivery.error.stop')}</option>
-                        <option value="skip">{t('delivery.error.skip')}</option>
-                        <option value="quarantine">{t('delivery.error.quarantine')}</option>
-                      </select>
-                    </label>
-                    <label className="gn-ds-form-row">
-                      <span>{t('studio.strategy.trigger_mode')}</span>
-                      <select
-                        className="gn-ds-select"
-                        value={task.trigger.mode}
-                        onChange={(event) => {
-                          const mode = event.target.value as DataSyncTriggerPolicy['mode'];
-                          if (mode === 'manual') patchTrigger({ mode: 'manual' });
-                          else if (mode === 'interval') {
-                            patchTrigger({ mode: 'interval', intervalSeconds: 300, timezone: 'Asia/Shanghai' });
-                          } else {
-                            patchTrigger({
-                              mode: 'cron',
-                              expression: '0 */15 * * * *',
-                              timezone: 'Asia/Shanghai',
-                              overlap: 'skip',
-                            });
-                          }
-                        }}
-                      >
-                        <option value="manual">{t('trigger.manual')}</option>
-                        <option value="interval">{t('trigger.interval')}</option>
-                        <option value="cron">{t('trigger.cron')}</option>
-                      </select>
-                    </label>
-                    {task.trigger.mode === 'interval' ? (
-                      <label className="gn-ds-form-row">
-                        <span>{t('trigger.interval')}</span>
-                        <input
-                          type="number"
-                          min={5}
-                          className="gn-ds-input gn-ds-mono"
-                          value={task.trigger.intervalSeconds}
-                          onChange={(event) =>
-                            patchTrigger({
-                              mode: 'interval',
-                              intervalSeconds: Math.max(5, Number(event.target.value) || 60),
-                              timezone:
-                                task.trigger.mode === 'interval'
-                                  ? task.trigger.timezone
-                                  : 'Asia/Shanghai',
-                            })
-                          }
-                        />
-                      </label>
-                    ) : null}
-                  </div>
-                  {task.trigger.mode === 'cron' ? (
-                    <div className="gn-ds-strategy-popover__cron">
-                      <DataSyncCronTriggerFields trigger={task.trigger} t={t} onPatch={patchTrigger} />
-                    </div>
-                  ) : null}
-                  <div className="gn-ds-strategy-popover__checks">
-                    <label className="gn-ds-check-row">
-                      <input
-                        type="checkbox"
-                        checked={Boolean(task.delivery.createIndexes)}
-                        onChange={(event) => patchDelivery({ createIndexes: event.target.checked })}
-                      />
-                      <span>{t('studio.strategy.create_indexes')}</span>
-                    </label>
-                    <label className="gn-ds-check-row gn-ds-check-row--danger">
-                      <input
-                        type="checkbox"
-                        checked={Boolean(task.delivery.dropTargetBeforeSync)}
-                        onChange={(event) =>
-                          patchDelivery({
-                            dropTargetBeforeSync: event.target.checked,
-                            ...(event.target.checked
-                              ? { propagateDeletes: false, autoAddColumns: false }
-                              : {}),
-                          })
-                        }
-                      />
-                      <span>{t('studio.strategy.drop_before_sync')}</span>
-                    </label>
-                    <label className="gn-ds-check-row gn-ds-check-row--danger">
-                      <input
-                        type="checkbox"
-                        checked={Boolean(task.delivery.propagateDeletes)}
-                        disabled={Boolean(task.delivery.dropTargetBeforeSync)}
-                        onChange={(event) => patchDelivery({ propagateDeletes: event.target.checked })}
-                      />
-                      <span>{t('studio.strategy.propagate_deletes')}</span>
-                    </label>
-                  </div>
-                </div>
+                <DataSyncStudioStrategyPopover
+                  task={task}
+                  t={t}
+                  onPatch={onPatch}
+                  onPatchDelivery={patchDelivery}
+                  onPatchTrigger={patchTrigger}
+                />
               ) : null}
             </div>
           </div>

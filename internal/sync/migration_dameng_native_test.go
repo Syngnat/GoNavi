@@ -123,3 +123,112 @@ func TestDamengDirectImportPaginationSupported(t *testing.T) {
 		t.Fatal("expected dameng to support direct import pagination")
 	}
 }
+
+func TestBuildDamengToDamengCreateTablePlanRejectsEmptyColumnsAndGuardsLobPK(t *testing.T) {
+	cfg := SyncConfig{
+		SourceConfig: connection.ConnectionConfig{Type: "dameng"},
+		TargetConfig: connection.ConnectionConfig{Type: "dameng"},
+	}
+
+	_, _, _, _, _, _, _, err := buildLegacyAutoCreateTablePlan(
+		"dameng",
+		cfg,
+		"APP_TEST.EMPTY_TBL",
+		nil,
+		nil,
+		"APP_PROD",
+		"EMPTY_TBL",
+	)
+	if err == nil {
+		t.Fatal("expected error when sourceCols is empty")
+	}
+
+	sourceCols := []connection.ColumnDefinition{
+		{Name: "DOC_KEY", Type: "CLOB", Nullable: "NO", Key: "PRI"},
+		{Name: "BODY", Type: "CLOB", Nullable: "YES"},
+	}
+	createSQL, _, _, _, _, _, _, err := buildLegacyAutoCreateTablePlan(
+		"dameng",
+		cfg,
+		"APP_TEST.DOCS",
+		sourceCols,
+		nil,
+		"APP_PROD",
+		"DOCS",
+	)
+	if err != nil {
+		t.Fatalf("buildLegacyAutoCreateTablePlan failed: %v", err)
+	}
+	if strings.Contains(createSQL, `"DOC_KEY" CLOB`) {
+		t.Fatalf("expected LOB primary key column to be guarded from raw CLOB, got:\n%s", createSQL)
+	}
+	if !strings.Contains(createSQL, `"BODY" CLOB`) {
+		t.Fatalf("expected non-key CLOB column to remain CLOB, got:\n%s", createSQL)
+	}
+}
+
+func TestDiffRowsByKeyColumnsNormalizesByteSlices(t *testing.T) {
+	sourceRows := []map[string]interface{}{
+		{"order_id": []byte("1001"), "customer_name": []byte("Alice"), "status": []byte("OK")},
+		{"order_id": []byte("1002"), "customer_name": []byte("Bob Updated"), "status": []byte("OK")},
+	}
+	targetRows := []map[string]interface{}{
+		{"ORDER_ID": "1001", "CUSTOMER_NAME": "Alice", "STATUS": "OK"},
+		{"ORDER_ID": "1002", "CUSTOMER_NAME": "Bob", "STATUS": "OK"},
+	}
+
+	inserts, updates, deletes, same := diffRowsByKeyColumns([]string{"ORDER_ID"}, sourceRows, targetRows)
+	if same != 1 || len(inserts) != 0 || len(updates) != 1 || len(deletes) != 0 {
+		t.Fatalf("expected 1 unchanged and 1 updated row across []byte/string values, got inserts=%d updates=%d deletes=%d same=%d",
+			len(inserts), len(updates), len(deletes), same)
+	}
+	if updates[0].Values["customer_name"] == nil {
+		t.Fatalf("expected customer_name diff update, got %#v", updates[0].Values)
+	}
+}
+
+func TestPrepareDirectImportTargetColumnsReturnsResolvedColumns(t *testing.T) {
+	target := newGeneratedColumnDB("target_db", "STORED GENERATED", false)
+	sourceCols := append(
+		generatedColumnColumns("VIRTUAL GENERATED", false),
+		connection.ColumnDefinition{Name: "EXTRA_NOTE", Type: "varchar(64)", Nullable: "YES"},
+	)
+	config := generatedColumnSyncConfig()
+	config.Content = "both"
+	config.AutoAddColumns = true
+	plan := SchemaMigrationPlan{
+		TargetSchema:     "target_db",
+		TargetTable:      "crm_filing_offline",
+		TargetQueryTable: "target_db.crm_filing_offline",
+	}
+
+	writableSet, resolvedCols, err := NewSyncEngine(Reporter{}).prepareDirectImportTargetColumns(
+		config,
+		&SyncResult{},
+		target,
+		plan,
+		"mysql",
+		"mysql",
+		sourceCols,
+		nil,
+	)
+	if err != nil {
+		t.Fatalf("prepareDirectImportTargetColumns failed: %v", err)
+	}
+	if _, ok := writableSet["extra_note"]; !ok {
+		t.Fatalf("expected extra_note in writableSet, got %#v", writableSet)
+	}
+	foundExtra := false
+	foundID := false
+	for _, col := range resolvedCols {
+		if strings.EqualFold(col.Name, "EXTRA_NOTE") {
+			foundExtra = true
+		}
+		if strings.EqualFold(col.Name, "id") {
+			foundID = true
+		}
+	}
+	if !foundID || !foundExtra {
+		t.Fatalf("expected resolvedCols to include fetched target columns and auto-added EXTRA_NOTE, got %#v", resolvedCols)
+	}
+}
