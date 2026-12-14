@@ -83,6 +83,7 @@ func (s *SyncEngine) tryApplyDiffInPages(config SyncConfig, res *SyncResult, tab
 		}
 		changeSet.Inserts = filterInsertRows(changeSet.Inserts, targetColSet)
 		changeSet.Updates = filterUpdateRows(changeSet.Updates, targetColSet)
+		changeSet = remapChangeSetToTargetColumnNames(changeSet, targetCols)
 		if len(changeSet.Inserts) == 0 && len(changeSet.Updates) == 0 && len(changeSet.Deletes) == 0 {
 			return nil
 		}

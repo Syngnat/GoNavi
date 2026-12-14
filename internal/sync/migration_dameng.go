@@ -62,6 +62,8 @@ func buildColumnCommentStatements(targetType, targetQueryTable string, sourceCol
 func buildLegacyAutoCreateTablePlan(targetType string, config SyncConfig, targetQueryTable string, sourceCols []connection.ColumnDefinition, sourceDB db.Database, sourceSchema, sourceTable string) (string, []string, []string, []string, []UnmigratedIndex, int, int, error) {
 	sourceType := resolveMigrationDBType(config.SourceConfig)
 	switch {
+	case isDamengToDamengPair(sourceType, targetType):
+		return buildDamengToDamengCreateTablePlan(config, targetQueryTable, sourceCols, sourceDB, sourceSchema, sourceTable)
 	case sourceType == "mysql" && isOracleLikeTargetType(targetType):
 		return buildMySQLToOracleLikeCreateTablePlan(targetType, config, targetQueryTable, sourceCols, sourceDB, sourceSchema, sourceTable)
 	case sourceType == "mysql" && normalizeMigrationDBType(targetType) == "sqlserver":

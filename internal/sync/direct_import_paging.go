@@ -97,7 +97,7 @@ func (s *SyncEngine) tryApplyDirectImportInPages(config SyncConfig, res *SyncRes
 		return true, inserted, err
 	}
 
-	inserted, err := s.applyDirectImportPage(config, res, tableName, applyTableName, applier, targetColSet, pkCol, opts, firstRows, pageSize, 0)
+	inserted, err := s.applyDirectImportPage(config, res, tableName, applyTableName, applier, targetColSet, pkCol, opts, firstRows, pageSize, 0, targetCols...)
 	if err != nil {
 		return failAfterClear(inserted, err)
 	}
@@ -115,7 +115,7 @@ func (s *SyncEngine) tryApplyDirectImportInPages(config SyncConfig, res *SyncRes
 		if len(rows) == 0 {
 			return true, inserted, nil
 		}
-		applied, err := s.applyDirectImportPage(config, res, tableName, applyTableName, applier, targetColSet, pkCol, opts, rows, pageSize, offset)
+		applied, err := s.applyDirectImportPage(config, res, tableName, applyTableName, applier, targetColSet, pkCol, opts, rows, pageSize, offset, targetCols...)
 		inserted += applied
 		if err != nil {
 			return failAfterClear(inserted, err)
@@ -220,7 +220,7 @@ func missingSourceColumns(sourceCols []connection.ColumnDefinition, targetColSet
 	return missing
 }
 
-func (s *SyncEngine) applyDirectImportPage(config SyncConfig, res *SyncResult, sourceTable, targetTable string, applier db.BatchApplier, targetColSet map[string]struct{}, pkCol string, opts TableOptions, rows []map[string]interface{}, batchSize, indexBase int) (int, error) {
+func (s *SyncEngine) applyDirectImportPage(config SyncConfig, res *SyncResult, sourceTable, targetTable string, applier db.BatchApplier, targetColSet map[string]struct{}, pkCol string, opts TableOptions, rows []map[string]interface{}, batchSize, indexBase int, targetCols ...connection.ColumnDefinition) (int, error) {
 	if len(rows) == 0 {
 		return 0, nil
 	}
@@ -232,7 +232,7 @@ func (s *SyncEngine) applyDirectImportPage(config SyncConfig, res *SyncResult, s
 	if len(rows) == 0 {
 		return 0, nil
 	}
-	changeSet := connection.ChangeSet{Inserts: rows}
+	changeSet := remapChangeSetToTargetColumnNames(connection.ChangeSet{Inserts: rows}, targetCols)
 	config.BatchSize = batchSize
 	applied, err := s.applySnapshotChanges(config, res, sourceTable, targetTable, applier, changeSet, indexBase)
 	return applied.Inserts, err
@@ -270,7 +270,7 @@ func directImportPaginationPK(sourceType string, sourceCols []connection.ColumnD
 
 func supportsDirectImportPagination(dbType string) bool {
 	switch normalizeMigrationDBType(dbType) {
-	case "mysql", "mariadb", "postgres", "kingbase", "highgo", "vastbase", "opengauss", "gaussdb", "sqlserver", "sqlite", "duckdb", "clickhouse", "tdengine", "starrocks", "diros":
+	case "mysql", "mariadb", "postgres", "kingbase", "highgo", "vastbase", "opengauss", "gaussdb", "sqlserver", "sqlite", "duckdb", "clickhouse", "tdengine", "starrocks", "diros", "dameng":
 		return true
 	default:
 		return false

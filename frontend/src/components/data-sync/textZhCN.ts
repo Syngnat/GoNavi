@@ -1,11 +1,13 @@
 import { eventErrorTexts } from './textEventErrors';
 import { backupTexts } from './textBackup';
 import { dataSyncScheduleTextsZhCN, dataSyncRunEventTextsZhCN } from './textSchedules';
+import { dataSyncStudioTextsZhCN } from './textStudio';
 import { dataSyncValidationTextsZhCN } from './textValidation';
 
 export const zhCN = {
   ...backupTexts('zh-CN'),
   ...eventErrorTexts('zh-CN'),
+  ...dataSyncStudioTextsZhCN,
   'workbench.title': '数据迁移与同步',
   'workbench.title_short': '数据同步',
   'workbench.title_compare': '数据对比',
@@ -559,14 +561,14 @@ export const zhCN = {
   'compare.migration.title': '迁移脚本（按目标库方言生成，执行前请核对）',
   'compare.migration.copy_all': '复制全部脚本',
   'compare.migration.empty': '当前筛选范围内没有可生成的结构修复语句。',
-  'checkpoint.title': '同步进度',
-  'checkpoint.empty': '所选运行没有保存同步进度。',
+  'checkpoint.title': '增量位点（Checkpoint）',
+  'checkpoint.empty': '当前运行未记录增量位点。',
   'checkpoint.kind': '类型',
   'checkpoint.phase': '阶段',
   'checkpoint.updated_at': '更新时间',
-  'checkpoint.cursor': '进度位置',
-  'checkpoint.reset': '重置同步进度',
-  'checkpoint.reset_confirm_title': '重置同步进度',
+  'checkpoint.cursor': '当前位点',
+  'checkpoint.reset': '重置增量位点',
+  'checkpoint.reset_confirm_title': '重置增量位点',
   'checkpoint.reset_warning': '重置后不能从该位置继续；持续增量同步只能从重置之后的新变更开始。',
   'common.yes': '是',
   'common.no': '否',

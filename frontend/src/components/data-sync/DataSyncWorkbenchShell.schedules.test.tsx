@@ -377,14 +377,14 @@ describe('DataSyncWorkbenchShell schedule control', () => {
       await Promise.resolve();
     });
 
-    // Fail closed: no save, the enabled definition waits in the editor.
+    // Fail closed: no save, the Studio guard modal opens for approval instead of a preflight wizard.
     expect(saveTask).not.toHaveBeenCalled();
     expect(
       renderer.root
         .findAllByProps({ 'aria-current': 'page' })
         .map((button) => button.props.children),
     ).toContain('任务');
-    renderer.root.findByProps({ 'data-data-sync-preflight': 'true' });
+    expect(renderer.root.findByProps({ 'data-studio-guard': 'approval' })).toBeTruthy();
     const errorTexts = renderer.root
       .findAllByProps({ className: 'gn-data-sync-workbench-error__message' })
       .map((message) => textOf(message));
@@ -482,7 +482,7 @@ describe('DataSyncWorkbenchShell schedule control', () => {
     // The fresh preflight invalidates any cached approval token, so starting
     // here would burn the grant and fail; fail closed into the editor instead.
     expect(startTask).not.toHaveBeenCalled();
-    renderer.root.findByProps({ 'data-data-sync-preflight': 'true' });
+    expect(renderer.root.findByProps({ 'data-studio-guard': 'approval' })).toBeTruthy();
     const alertTexts = renderer.root
       .findAllByProps({ role: 'alert' })
       .map((alert) => textOf(alert));
@@ -533,7 +533,7 @@ describe('DataSyncWorkbenchShell schedule control', () => {
     });
 
     expect(startTask).not.toHaveBeenCalled();
-    renderer.root.findByProps({ 'data-data-sync-preflight': 'true' });
+    expect(renderer.root.findByProps({ 'data-studio-guard': 'blockers' })).toBeTruthy();
     const alertTexts = renderer.root
       .findAllByProps({ role: 'alert' })
       .map((alert) => textOf(alert));
@@ -619,6 +619,9 @@ describe('DataSyncWorkbenchShell schedule control', () => {
     });
     const renderer = await renderShell({ ...baseGateway }, [taskA]);
 
+    act(() => {
+      renderer.root.findByProps({ 'data-studio-task-trigger': 'true' }).props.onClick();
+    });
     const taskName = renderer.root
       .findAllByType('input')
       .find((input) => input.props.value === taskA.name)!;
@@ -663,6 +666,9 @@ describe('DataSyncWorkbenchShell schedule control', () => {
       [taskA],
     );
 
+    act(() => {
+      renderer.root.findByProps({ 'data-studio-task-trigger': 'true' }).props.onClick();
+    });
     const taskName = renderer.root
       .findAllByType('input')
       .find((input) => input.props.value === taskA.name)!;

@@ -1,16 +1,12 @@
 import React from 'react';
 
+import { DataSyncBackupEditor } from './DataSyncBackupEditor';
 import {
   DataSyncCdcView,
   DataSyncRunHistory,
 } from './DataSyncOperationalViews';
-import { DataSyncPreflightPanel } from './DataSyncPreflightPanel';
 import { DataSyncScheduleTable } from './DataSyncScheduleTable';
-import { DataSyncTaskEditor } from './DataSyncEditorRouter';
-import {
-  DataSyncTaskKindSelector,
-  DataSyncTaskList,
-} from './DataSyncTaskList';
+import { DataSyncTaskKindSelector } from './DataSyncTaskList';
 import { type DataSyncWorkbenchGateway } from './gateway';
 import {
   type DataSyncConnectionTreeItem,
@@ -18,6 +14,9 @@ import {
   type DataSyncTaskStage,
   type DataSyncWorkbenchFamily,
 } from './model';
+import { DataSyncStudioApprovalModal } from './studio/DataSyncStudioApprovalModal';
+import { DataSyncStudioExecutionView } from './studio/DataSyncStudioExecutionView';
+import { DataSyncStudioTaskConfig } from './studio/DataSyncStudioTaskConfig';
 import { type DataSyncWorkbenchLocale } from './text';
 import './DataSyncWorkbench.css';
 import { useDataSyncWorkbenchState } from './workbenchShell/hooks/useDataSyncWorkbenchState';
@@ -34,14 +33,10 @@ import {
   useDataSyncWorkbenchDiffActions,
 } from './workbenchShell/hooks/useDataSyncWorkbenchDiffActions';
 import { DataSyncWorkbenchHeader } from './workbenchShell/DataSyncWorkbenchHeader';
-import { DataSyncWorkbenchActionBar } from './workbenchShell/DataSyncWorkbenchActionBar';
 export {
   resolveDataSyncSidebarRefreshes,
   mergeDataSyncInitialTasks,
 } from './workbenchShell/dataSyncWorkbenchShellModel';
-
-// Compare-task conversion lives in its own module; re-exported here so the
-// workbench keeps a single import surface for existing call sites.
 export {
   createSchemaSyncTaskFromCompare,
   createSyncTaskFromCompare,
@@ -88,11 +83,11 @@ export const DataSyncWorkbenchShell: React.FC<DataSyncWorkbenchShellProps> = ({
   focusRequestId,
 }) => {
   const {
-    t, taskListId, initialTasksRef, gatewayRef, viewKeys, activeView, setActiveView, tasks,
+    t, taskListId, initialTasksRef, gatewayRef, viewKeys, activeView, setActiveView,
+    studioSubView, setStudioSubView, tasks,
     setTasks, tasksRef, selectedTaskId, setSelectedTaskId, selectedTaskIdRef, activeStage,
     setActiveStage, focusMappingRef, setFocusMappingRef, search, setSearch, showKindSelector,
-    setShowKindSelector, taskRailOpen, setTaskRailOpen, compactTaskRail, taskMenuOpen,
-    setTaskMenuOpen, workbenchRef, taskRailToggleRef, taskListRef, editorColumnRef, taskMenuRef,
+    setShowKindSelector, workbenchRef, editorColumnRef,
     dirtyTaskIds, setDirtyTaskIds, dirtyTaskIdsRef, deletedTaskIdsRef, handoffTaskRef,
     markTaskDirty, clearTaskDirty, saving, setSaving, savingRef, preflighting, setPreflighting,
     preflightingRef, preflightAbortRef, capabilityAbortRef, cdcAbortRef, deletingTaskRef,
@@ -107,7 +102,7 @@ export const DataSyncWorkbenchShell: React.FC<DataSyncWorkbenchShellProps> = ({
     clearTaskEvidence, applyRunPage, requestRunPage, requestRunPageForPoll, reloadFirstRunPage,
     selectedTask, selectedRunActive, selectedRunCompareMode, checkpointTask, selectedPreflight,
     selectedApproval, selectedApprovalChallenge, preflightStale, filteredTasks,
-    closeTaskRailAndRestoreFocus, scheduleControlRef,
+    scheduleControlRef,
   } = useDataSyncWorkbenchState({
     locale, initialTasks, workbenchFamily, gateway, focusTaskId, focusRequestId, focusStage,
   });
@@ -116,8 +111,8 @@ export const DataSyncWorkbenchShell: React.FC<DataSyncWorkbenchShellProps> = ({
     workbenchFamily, cdcAbortRef, gatewayRef, handoffTaskRef, initialTasksRef, deletedTaskIdsRef,
     setTasks, dirtyTaskIdsRef, setSelectedTaskId, requestRunPage, scheduleControlRef, applyRunPage,
     setCdcSources, setOperationError, bootstrapRevision, selectedTask, setCapability,
-    capabilityAbortRef, activeView, runs, requestRunPageForPoll, runPageCursors, runPageIndex,
-    runPageSize, selectedRunId, selectedRunActive, runEventsRequestEpochRef, setRunEvents,
+    capabilityAbortRef, activeView, studioSubView, runs, requestRunPageForPoll, runPageCursors, runPageIndex,
+    runPageSize, selectedRunId, selectedRunActive, runEventsRequestEpochRef, setRunEvents, setErrorRows,
     setCompareResult, runStatusesRef, tasks, tasksRef, markTaskDirty, setApprovalError,
     setApprovalChallenges, t, setActiveStage, setShowKindSelector, setActiveView, savingRef,
     preflightingRef, deletingTaskRef, setSaving, preflightAbortRef, clearTaskEvidence,
@@ -125,14 +120,14 @@ export const DataSyncWorkbenchShell: React.FC<DataSyncWorkbenchShellProps> = ({
   });
 
   const {
-    runPreflight, deleteTask, startTask, runCompare, selectRun, scheduleControl, beginApproval,
-    approveTask,
+    deleteTask, selectRun, scheduleControl, runDirectSync, approveAndRunDirectSync,
+    studioGuard, setStudioGuard,
   } = useDataSyncWorkbenchRunActions({
     selectedTask, preflightingRef, savingRef, deletingTaskRef, setPreflighting, setOperationError,
     preflightAbortRef, gatewayRef, setPreflights, setApprovals, setApprovalChallenges,
     selectedTaskIdRef, setActiveStage, setOperationBusy, deletedTaskIdsRef, setTasks, tasks,
     tasksRef, clearTaskDirty, clearTaskEvidence, setSelectedTaskId, scheduleControlRef,
-    reloadFirstRunPage, setActiveView, selectedRunRequestEpochRef, runEventsRequestEpochRef,
+    reloadFirstRunPage, setActiveView, setStudioSubView, selectedRunRequestEpochRef, runEventsRequestEpochRef,
     setSelectedRunId, setRunEvents, setErrorRows, setCheckpoint, setCompareResult, preflighting,
     operationBusy, selectedPreflight, capability, dirtyTaskIds, selectedApproval, t,
     dirtyTaskIdsRef, saveTask, runs, setRuns, markTaskDirty, approvals, setCapability,
@@ -141,10 +136,10 @@ export const DataSyncWorkbenchShell: React.FC<DataSyncWorkbenchShellProps> = ({
   });
 
   const {
-    refreshRuns, updateRun, discardErrorRow, retryErrorRow, refreshCdc, locateIssue,
-    transitionLifecycle, publishTask, changeRunPage, changeRunPageSize, requestDeleteSelectedTask,
-    requestDeleteRunHistory, requestRollbackRunHistory, requestClearTerminalRunHistory, requestResetCheckpoint, actionEnabled,
-    currentPreflightRequiresApproval,
+    refreshRuns, updateRun, discardErrorRow, retryErrorRow, refreshCdc,
+    changeRunPage, changeRunPageSize, requestDeleteSelectedTask,
+    requestDeleteRunHistory, requestRollbackRunHistory, requestClearTerminalRunHistory,
+    requestResetCheckpoint, actionEnabled, currentPreflightRequiresApproval,
   } = useDataSyncWorkbenchTaskLifecycle({
     setOperationBusy, setOperationError, requestRunPage, runPageCursors, runPageIndex, runPageSize,
     applyRunPage, gatewayRef, setRuns, reloadFirstRunPage, scheduleControl, setErrorRows, errorRows,
@@ -156,11 +151,11 @@ export const DataSyncWorkbenchShell: React.FC<DataSyncWorkbenchShellProps> = ({
     setRunPageSize, deleteTask, saving, preflighting, checkpoint, checkpointTask, selectedPreflight,
     capability, dirtyTaskIds, selectedApproval, preflightStale,
   });
+
   const {
-    runActionTitle, saveApprovalReady, nextStage, previousStage, relevantBlockerStage,
-    relevantBlocker, blockerInEarlierStage, preflightNeedsRefresh, compareStartEnabled, actionHint,
-    actionHintTone, serviceUnavailableError, workbenchChrome, handleGenerateRepairSql,
-    handleAskAiAboutDiffs, handleSyncDiffs, handleExportCompareHtml, handleCopyCompareSql, renderMigrationSql, copyCompareText,
+    serviceUnavailableError, handleGenerateRepairSql, handleAskAiAboutDiffs,
+    handleSyncDiffs, handleExportCompareHtml, handleCopyCompareSql, renderMigrationSql,
+    copyCompareText,
   } = useDataSyncWorkbenchDiffActions({
     actionEnabled, t, selectedTask, dirtyTaskIds, selectedPreflight, preflightStale,
     currentPreflightRequiresApproval, capability, selectedApproval, activeStage, saving,
@@ -168,19 +163,119 @@ export const DataSyncWorkbenchShell: React.FC<DataSyncWorkbenchShellProps> = ({
     onAskAi, onOpenSyncWorkbench, gatewayRef, setOperationError,
   });
 
+  const activeTaskRun = selectedTask
+    ? runs.find((run) => run.id === selectedRunId && run.taskId === selectedTask.id) ||
+      runs.find((run) => run.taskId === selectedTask.id && ['queued', 'running', 'cancelling', 'preflighting', 'snapshotting', 'catching_up', 'streaming'].includes(run.status)) ||
+      null
+    : null;
+  const isSelectedTaskRunning = Boolean(
+    activeTaskRun &&
+      ['queued', 'running', 'cancelling', 'preflighting', 'snapshotting', 'catching_up', 'streaming'].includes(
+        activeTaskRun.status,
+      ),
+  );
+
+  const handleRefreshExecutionProgress = async () => {
+    await refreshRuns();
+    if (activeTaskRun) {
+      await selectRun(activeTaskRun.id, activeTaskRun);
+    }
+  };
+
+  const runHistoryProps = {
+    runs,
+    runPage: runPageIndex + 1,
+    runPageSize,
+    runTotal,
+    hasPreviousRunPage: runPageIndex > 0,
+    hasNextRunPage: nextRunCursor !== null,
+    selectedRunId,
+    selectedRunMessage: runs.find(
+      (run) =>
+        run.id === selectedRunId &&
+        ['failed', 'partial', 'interrupted'].includes(run.status),
+    )?.message,
+    runEvents,
+    errorRows,
+    compareResult,
+    compareMode: selectedRunCompareMode,
+    family: workbenchFamily,
+    t,
+    onSelectRun: (runId: string) => void selectRun(runId),
+    checkpoint,
+    busyAction: operationBusy,
+    onRefresh: () => void refreshRuns(),
+    onPreviousRunPage: () => void changeRunPage('previous'),
+    onNextRunPage: () => void changeRunPage('next'),
+    onRunPageSizeChange: (pageSize: typeof runPageSize) => void changeRunPageSize(pageSize),
+    onDeleteRun: requestDeleteRunHistory,
+    onRollback: requestRollbackRunHistory,
+    onClearTerminalRuns: requestClearTerminalRunHistory,
+    onCancel: (runId: string) => void updateRun('cancel', runId),
+    onResume: (runId: string) => void updateRun('resume', runId),
+    onRetry: (runId: string) => void updateRun('retry', runId),
+    onDiscardErrorRow: (errorRowId: string) => void discardErrorRow(errorRowId),
+    errorRowRetryAvailable: gatewayRef.current!.capabilities.errorRowRetry,
+    onRetryErrorRow: (errorRowId: string) => void retryErrorRow(errorRowId),
+    checkpointResetEnabled: checkpointTask?.lifecycle === 'paused',
+    onResetCheckpoint: requestResetCheckpoint,
+    onGenerateRepairSql:
+      workbenchFamily === 'compare' && onOpenQueryTab ? handleGenerateRepairSql : undefined,
+    onAskAiAboutDiffs:
+      workbenchFamily === 'compare' && onAskAi ? handleAskAiAboutDiffs : undefined,
+    onSyncDiffs: workbenchFamily === 'compare' ? () => void handleSyncDiffs() : undefined,
+    onExportCompareHtml:
+      workbenchFamily === 'compare' && compareResult ? handleExportCompareHtml : undefined,
+    onOpenExportedFile:
+      workbenchFamily === 'compare'
+        ? (path: string) => gatewayRef.current!.openExportedFile(path)
+        : undefined,
+    onCopyCompareSql: workbenchFamily === 'compare' ? handleCopyCompareSql : undefined,
+    onRenderMigrationSql: workbenchFamily === 'compare' ? renderMigrationSql : undefined,
+    copyCompareText: workbenchFamily === 'compare' ? copyCompareText : undefined,
+  };
+
   return (
     <div
       ref={workbenchRef}
-      className="gn-data-sync-workbench"
+      className="gn-data-sync-workbench gn-ds-studio-workbench"
       data-data-sync-workbench-shell="true"
       data-workbench-family={workbenchFamily || ''}
     >
       <DataSyncWorkbenchHeader
-        t={t} workbenchChrome={workbenchChrome} viewKeys={viewKeys} activeView={activeView}
-        setActiveView={setActiveView} setTaskRailOpen={setTaskRailOpen}
-        scheduleControl={scheduleControl} taskRailToggleRef={taskRailToggleRef}
-        taskListId={taskListId} taskRailOpen={taskRailOpen} compactTaskRail={compactTaskRail}
-        setShowKindSelector={setShowKindSelector} onClose={onClose}
+        t={t}
+        viewKeys={viewKeys}
+        activeView={activeView}
+        setActiveView={setActiveView}
+        scheduleControl={scheduleControl}
+        taskListId={taskListId}
+        tasks={filteredTasks}
+        selectedTask={selectedTask}
+        search={search}
+        onSearchChange={setSearch}
+        onSelectTask={(taskId) => {
+          setSelectedTaskId(taskId);
+          setShowKindSelector(false);
+          setActiveView('tasks');
+          setStudioSubView('config');
+          setStudioGuard(null);
+        }}
+        onRenameTask={selectedTask ? (name) => patchSelectedTask({ name }) : undefined}
+        onDeleteTask={selectedTask && !showKindSelector ? requestDeleteSelectedTask : undefined}
+        deleteDisabled={operationBusy === 'delete' || saving || preflighting}
+        dirtyTaskIds={dirtyTaskIds}
+        showKindSelector={showKindSelector}
+        setShowKindSelector={setShowKindSelector}
+        studioSubView={studioSubView}
+        onOpenSqlPreview={() =>
+          setStudioSubView((current) => (current === 'execution' ? 'config' : 'execution'))
+        }
+        onRunPrimaryAction={() => void runDirectSync()}
+        onSaveTask={() => void saveTask()}
+        saving={saving}
+        starting={preflighting || operationBusy === 'start'}
+        running={isSelectedTaskRunning}
+        onClose={onClose}
       />
 
       {operationError ? (
@@ -188,9 +283,9 @@ export const DataSyncWorkbenchShell: React.FC<DataSyncWorkbenchShellProps> = ({
           <div className="gn-data-sync-workbench-error__body">
             <span className="gn-data-sync-workbench-error__message">
               <span title={operationError}>
-              {serviceUnavailableError
-                ? t('workbench.service_unavailable')
-                : operationError}
+                {serviceUnavailableError
+                  ? t('workbench.service_unavailable')
+                  : operationError}
               </span>
             </span>
             {serviceUnavailableError ? (
@@ -225,177 +320,62 @@ export const DataSyncWorkbenchShell: React.FC<DataSyncWorkbenchShellProps> = ({
       ) : null}
 
       {activeView === 'tasks' ? (
-        <div
-          className="gn-data-sync-workspace-grid"
-          data-task-rail-open={taskRailOpen ? 'true' : 'false'}
-          onMouseDown={(event) => {
-            if (taskRailOpen && event.target === event.currentTarget) {
-              closeTaskRailAndRestoreFocus();
-            }
-          }}
-        >
-          <DataSyncTaskList
-            id={taskListId}
-            containerRef={taskListRef}
-            tasks={filteredTasks}
-            selectedTaskId={selectedTaskId}
-            search={search}
-            t={t}
-            onSearchChange={setSearch}
-            onSelectTask={(taskId) => {
-              setSelectedTaskId(taskId);
-              setShowKindSelector(false);
-              closeTaskRailAndRestoreFocus();
-            }}
-            onNewTask={() => {
-              setShowKindSelector(true);
-              closeTaskRailAndRestoreFocus();
-            }}
-            // 面板头部以删除当前任务取代原先的「收起」：宽屏下任务栏本就
-            // 常驻，「收起」点了没有任何视觉变化，看起来像按钮坏了。
-            onDeleteTask={
-              selectedTask && !showKindSelector
-                ? requestDeleteSelectedTask
-                : undefined
-            }
-            deleteDisabled={
-              operationBusy === 'delete' || saving || preflighting
-            }
-            deleting={operationBusy === 'delete'}
-          />
-          <main ref={editorColumnRef} className="gn-data-sync-editor-column">
-            {showKindSelector || !selectedTask ? (
-              <DataSyncTaskKindSelector
-                t={t}
-                family={workbenchFamily}
-                onSelect={createTask}
-              />
-            ) : (
-              <>
-                <DataSyncTaskEditor
-                  task={selectedTask}
-                  gateway={gatewayRef.current!}
-                  connectionTree={connectionTree}
-                  capability={capability}
-                  activeStage={activeStage}
-                  preflight={selectedPreflight}
-                  preflightStale={preflightStale}
-                  focusMappingRef={focusMappingRef}
-                  onMappingLocated={() => setFocusMappingRef('')}
-                  preflightContent={(
-                    <DataSyncPreflightPanel
-                      snapshot={selectedPreflight}
-                      currentRevision={selectedTask.revision}
-                      stale={preflightStale}
-                      running={preflighting}
-                      t={t}
-                      onLocateIssue={locateIssue}
-                      approval={selectedApproval}
-                      approvalChallenge={selectedApprovalChallenge}
-                      beginningApproval={beginningApproval}
-                      approving={approving}
-                      approvalError={approvalError}
-                      onBeginApproval={() => void beginApproval()}
-                      onApprove={() => void approveTask()}
-                      embedded
-                    />
-                  )}
-                  t={t}
-                  onStageChange={setActiveStage}
-                  onPatch={patchSelectedTask}
-                />
-                <DataSyncWorkbenchActionBar
-                  actionHint={actionHint} actionHintTone={actionHintTone}
-                  relevantBlocker={relevantBlocker} taskMenuRef={taskMenuRef}
-                  taskMenuOpen={taskMenuOpen} setTaskMenuOpen={setTaskMenuOpen} t={t}
-                  selectedTask={selectedTask} transitionLifecycle={transitionLifecycle}
-                  operationBusy={operationBusy} saving={saving} preflighting={preflighting}
-                  requestDeleteSelectedTask={requestDeleteSelectedTask} activeStage={activeStage}
-                  preflightNeedsRefresh={preflightNeedsRefresh} runPreflight={runPreflight}
-                  compareStartEnabled={compareStartEnabled} runCompare={runCompare}
-                  actionEnabled={actionEnabled} runActionTitle={runActionTitle}
-                  startTask={startTask} dirtyTaskIds={dirtyTaskIds}
-                  saveApprovalReady={saveApprovalReady} publishTask={publishTask}
-                  saveTask={saveTask} previousStage={previousStage}
-                  setActiveStage={setActiveStage} blockerInEarlierStage={blockerInEarlierStage}
-                  relevantBlockerStage={relevantBlockerStage} nextStage={nextStage}
-                />
-              </>
-            )}
-          </main>
-        </div>
+        <main ref={editorColumnRef} className="gn-ds-studio-main">
+          {showKindSelector || !selectedTask ? (
+            <DataSyncTaskKindSelector
+              t={t}
+              family={workbenchFamily}
+              onSelect={createTask}
+            />
+          ) : selectedTask.kind === 'backup' ? (
+            <DataSyncBackupEditor
+              task={selectedTask}
+              gateway={gatewayRef.current!}
+              connectionTree={connectionTree}
+              capability={capability}
+              activeStage={activeStage}
+              preflight={selectedPreflight}
+              preflightStale={preflightStale}
+              focusMappingRef={focusMappingRef}
+              onMappingLocated={() => setFocusMappingRef('')}
+              t={t}
+              onStageChange={setActiveStage}
+              onPatch={patchSelectedTask}
+            />
+          ) : studioSubView === 'execution' ? (
+            <DataSyncStudioExecutionView
+              task={selectedTask}
+              gateway={gatewayRef.current!}
+              activeRun={activeTaskRun}
+              runEvents={runEvents}
+              errorRows={errorRows}
+              runHistoryProps={runHistoryProps}
+              busyAction={operationBusy}
+              starting={preflighting || operationBusy === 'start'}
+              t={t}
+              onBackToConfig={() => setStudioSubView('config')}
+              onStartSync={() => void runDirectSync()}
+              onRefreshProgress={() => void handleRefreshExecutionProgress()}
+              onCancelRun={(runId) => void updateRun('cancel', runId)}
+              onRetryRun={(runId) => void updateRun('retry', runId)}
+              onCopySql={copyCompareText}
+            />
+          ) : (
+            <DataSyncStudioTaskConfig
+              task={selectedTask}
+              gateway={gatewayRef.current!}
+              connectionTree={connectionTree}
+              capability={capability}
+              t={t}
+              onPatch={patchSelectedTask}
+              onCopySql={copyCompareText}
+            />
+          )}
+        </main>
       ) : null}
 
-      {activeView === 'runs' ? (
-        <DataSyncRunHistory
-          runs={runs}
-          runPage={runPageIndex + 1}
-          runPageSize={runPageSize}
-          runTotal={runTotal}
-          hasPreviousRunPage={runPageIndex > 0}
-          hasNextRunPage={nextRunCursor !== null}
-          selectedRunId={selectedRunId}
-          selectedRunMessage={runs.find(
-            (run) =>
-              run.id === selectedRunId &&
-              ['failed', 'partial', 'interrupted'].includes(run.status),
-          )?.message}
-          runEvents={runEvents}
-          errorRows={errorRows}
-          compareResult={compareResult}
-          compareMode={selectedRunCompareMode}
-          family={workbenchFamily}
-          t={t}
-          onSelectRun={(runId) => void selectRun(runId)}
-          checkpoint={checkpoint}
-          busyAction={operationBusy}
-          onRefresh={() => void refreshRuns()}
-          onPreviousRunPage={() => void changeRunPage('previous')}
-          onNextRunPage={() => void changeRunPage('next')}
-          onRunPageSizeChange={(pageSize) => void changeRunPageSize(pageSize)}
-          onDeleteRun={requestDeleteRunHistory}
-          onRollback={requestRollbackRunHistory}
-          onClearTerminalRuns={requestClearTerminalRunHistory}
-          onCancel={(runId) => void updateRun('cancel', runId)}
-          onResume={(runId) => void updateRun('resume', runId)}
-          onRetry={(runId) => void updateRun('retry', runId)}
-          onDiscardErrorRow={(errorRowId) => void discardErrorRow(errorRowId)}
-          errorRowRetryAvailable={gatewayRef.current!.capabilities.errorRowRetry}
-          onRetryErrorRow={(errorRowId) => void retryErrorRow(errorRowId)}
-          checkpointResetEnabled={checkpointTask?.lifecycle === 'paused'}
-          onResetCheckpoint={requestResetCheckpoint}
-          onGenerateRepairSql={
-            workbenchFamily === 'compare' && onOpenQueryTab
-              ? handleGenerateRepairSql
-              : undefined
-          }
-          onAskAiAboutDiffs={
-            workbenchFamily === 'compare' && onAskAi
-              ? handleAskAiAboutDiffs
-              : undefined
-          }
-          onSyncDiffs={
-            workbenchFamily === 'compare' ? () => void handleSyncDiffs() : undefined
-          }
-          onExportCompareHtml={
-            workbenchFamily === 'compare' && compareResult
-              ? handleExportCompareHtml
-              : undefined
-          }
-          onOpenExportedFile={
-            workbenchFamily === 'compare'
-              ? (path) => gatewayRef.current!.openExportedFile(path)
-              : undefined
-          }
-          onCopyCompareSql={
-            workbenchFamily === 'compare' ? handleCopyCompareSql : undefined
-          }
-          onRenderMigrationSql={
-            workbenchFamily === 'compare' ? renderMigrationSql : undefined
-          }
-          copyCompareText={workbenchFamily === 'compare' ? copyCompareText : undefined}
-        />
-      ) : null}
+      {activeView === 'runs' ? <DataSyncRunHistory {...runHistoryProps} /> : null}
+
       {activeView === 'schedules' ? (
         <DataSyncScheduleTable
           schedules={scheduleControl.schedules}
@@ -408,6 +388,7 @@ export const DataSyncWorkbenchShell: React.FC<DataSyncWorkbenchShellProps> = ({
           onViewRun={(runId) => void scheduleControl.viewScheduleRun(runId)}
         />
       ) : null}
+
       {activeView === 'cdc' ? (
         <DataSyncCdcView
           sources={cdcSources}
@@ -416,6 +397,16 @@ export const DataSyncWorkbenchShell: React.FC<DataSyncWorkbenchShellProps> = ({
           onRefresh={() => void refreshCdc()}
         />
       ) : null}
+
+      <DataSyncStudioApprovalModal
+        guard={studioGuard}
+        challenge={selectedApprovalChallenge}
+        approving={approving}
+        approvalError={approvalError}
+        t={t}
+        onClose={() => setStudioGuard(null)}
+        onApproveAndRun={() => void approveAndRunDirectSync()}
+      />
     </div>
   );
 };

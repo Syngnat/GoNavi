@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import {
   dataSyncTaskBelongsToFamily,
   type DataSyncRunPage,
@@ -51,6 +51,7 @@ export interface UseDataSyncWorkbenchTaskPersistenceInput {
   setCapability: DataSyncWorkbenchStateApi['setCapability'];
   capabilityAbortRef: DataSyncWorkbenchStateApi['capabilityAbortRef'];
   activeView: DataSyncWorkbenchStateApi['activeView'];
+  studioSubView: DataSyncWorkbenchStateApi['studioSubView'];
   runs: DataSyncWorkbenchStateApi['runs'];
   requestRunPageForPoll: DataSyncWorkbenchStateApi['requestRunPageForPoll'];
   runPageCursors: DataSyncWorkbenchStateApi['runPageCursors'];
@@ -60,6 +61,7 @@ export interface UseDataSyncWorkbenchTaskPersistenceInput {
   selectedRunActive: DataSyncWorkbenchStateApi['selectedRunActive'];
   runEventsRequestEpochRef: DataSyncWorkbenchStateApi['runEventsRequestEpochRef'];
   setRunEvents: DataSyncWorkbenchStateApi['setRunEvents'];
+  setErrorRows: DataSyncWorkbenchStateApi['setErrorRows'];
   setCompareResult: DataSyncWorkbenchStateApi['setCompareResult'];
   runStatusesRef: DataSyncWorkbenchStateApi['runStatusesRef'];
   tasks: DataSyncWorkbenchStateApi['tasks'];
@@ -86,8 +88,8 @@ export const useDataSyncWorkbenchTaskPersistence = ({
   workbenchFamily, cdcAbortRef, gatewayRef, handoffTaskRef, initialTasksRef, deletedTaskIdsRef,
   setTasks, dirtyTaskIdsRef, setSelectedTaskId, requestRunPage, scheduleControlRef, applyRunPage,
   setCdcSources, setOperationError, bootstrapRevision, selectedTask, setCapability,
-  capabilityAbortRef, activeView, runs, requestRunPageForPoll, runPageCursors, runPageIndex,
-  runPageSize, selectedRunId, selectedRunActive, runEventsRequestEpochRef, setRunEvents,
+  capabilityAbortRef, activeView, studioSubView, runs, requestRunPageForPoll, runPageCursors, runPageIndex,
+  runPageSize, selectedRunId, selectedRunActive, runEventsRequestEpochRef, setRunEvents, setErrorRows,
   setCompareResult, runStatusesRef, tasks, tasksRef, markTaskDirty, setApprovalError,
   setApprovalChallenges, t, setActiveStage, setShowKindSelector, setActiveView, savingRef,
   preflightingRef, deletingTaskRef, setSaving, preflightAbortRef, clearTaskEvidence, setPreflights,
@@ -219,8 +221,13 @@ export const useDataSyncWorkbenchTaskPersistence = ({
     selectedTask?.incremental,
   ]);
 
+  const inExecutionMonitor = activeView === 'tasks' && studioSubView === 'execution';
+  const pollingRunSurface = activeView === 'runs' || inExecutionMonitor;
+  const pollIntervalMs = inExecutionMonitor ? 1_500 : RUN_POLL_INTERVAL_MS;
+  const prevSelectedRunActiveRef = useRef(selectedRunActive);
+
   useEffect(() => {
-    if (activeView !== 'runs') return undefined;
+    if (!pollingRunSurface) return undefined;
     const hasActiveRun = runs.some((run) => ACTIVE_RUN_STATUSES.has(run.status));
     if (!hasActiveRun) return undefined;
     const timer = globalThis.setInterval(() => {
@@ -231,40 +238,56 @@ export const useDataSyncWorkbenchTaskPersistence = ({
         .catch((error) =>
           setOperationError(error instanceof Error ? error.message : String(error)),
         );
-    }, RUN_POLL_INTERVAL_MS);
+    }, pollIntervalMs);
     return () => globalThis.clearInterval(timer);
-  }, [activeView, runPageCursors, runPageIndex, runPageSize, runs, selectedRunId]);
+  }, [pollingRunSurface, pollIntervalMs, runPageCursors, runPageIndex, runPageSize, runs, selectedRunId]);
 
   useEffect(() => {
-    if (activeView !== 'runs' || !selectedRunId || !selectedRunActive) {
+    const transitionedToTerminal = prevSelectedRunActiveRef.current && !selectedRunActive;
+    prevSelectedRunActiveRef.current = selectedRunActive;
+
+    if (!pollingRunSurface || !selectedRunId) {
+      return undefined;
+    }
+    if (!selectedRunActive && !transitionedToTerminal) {
       return undefined;
     }
     let active = true;
     let timer: ReturnType<typeof globalThis.setTimeout> | undefined;
-    const poll = async () => {
+    const fetchSnapshot = async () => {
       const requestEpoch = ++runEventsRequestEpochRef.current;
       try {
-        const loadedEvents = await gatewayRef.current!.listRunEvents(selectedRunId);
+        const [loadedEvents, loadedErrors] = await Promise.all([
+          gatewayRef.current!.listRunEvents(selectedRunId),
+          inExecutionMonitor
+            ? gatewayRef.current!.listErrorRows(selectedRunId)
+            : Promise.resolve(null),
+        ]);
         if (!active || requestEpoch !== runEventsRequestEpochRef.current) return;
         setRunEvents(loadedEvents);
         setCompareResult(extractCompareResult(loadedEvents));
+        if (loadedErrors !== null) setErrorRows(loadedErrors);
       } catch (error) {
         if (active && requestEpoch === runEventsRequestEpochRef.current) {
           setOperationError(error instanceof Error ? error.message : String(error));
         }
       } finally {
-        if (active) {
-          timer = globalThis.setTimeout(poll, RUN_POLL_INTERVAL_MS);
+        if (active && selectedRunActive) {
+          timer = globalThis.setTimeout(fetchSnapshot, pollIntervalMs);
         }
       }
     };
-    timer = globalThis.setTimeout(poll, RUN_POLL_INTERVAL_MS);
+    if (transitionedToTerminal) {
+      void fetchSnapshot();
+    } else {
+      timer = globalThis.setTimeout(fetchSnapshot, pollIntervalMs);
+    }
     return () => {
       active = false;
       runEventsRequestEpochRef.current += 1;
       if (timer !== undefined) globalThis.clearTimeout(timer);
     };
-  }, [activeView, selectedRunId, selectedRunActive]);
+  }, [inExecutionMonitor, pollingRunSurface, pollIntervalMs, selectedRunId, selectedRunActive]);
 
   useEffect(() => {
     const previousStatuses = runStatusesRef.current;
