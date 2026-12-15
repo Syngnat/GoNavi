@@ -341,16 +341,24 @@ export const useSidebarV2ContextMenu = ({
 
   const renderV2MultiTableContextMenu = (nodes: any[]) => {
       const configs = nodes.map((node) => node?.dataRef?.config).filter(Boolean);
-      const supportsTruncate = configs.length > 0 && configs.every((config) => supportsTableTruncateAction(config?.type, config?.driver));
-      const supportsClear = configs.length > 0 && configs.every((config) => supportsTableClearAction(config?.type, config?.driver) && !isConnectionDataEditRestricted(config));
-      const supportsBatchTables = configs.length > 0 && configs.every((config) => (
-          getDataSourceCapabilities(config).supportsSqlQueryExport
-      ));
-      const supportsErDiagram = configs.length > 0 && configs.every((config) => canOpenDatabaseErDiagram(config));
+      const hasAllConfigs = nodes.length > 0 && configs.length === nodes.length;
+      const dataSourceCapabilities = hasAllConfigs
+          ? configs.map((config) => getDataSourceCapabilities(config))
+          : [];
+      const supportsTruncate = hasAllConfigs && configs.every((config) => supportsTableTruncateAction(config?.type, config?.driver));
+      const supportsClear = hasAllConfigs && configs.every((config) => supportsTableClearAction(config?.type, config?.driver) && !isConnectionDataEditRestricted(config));
+      const supportsCopyTable = dataSourceCapabilities.length > 0
+          && dataSourceCapabilities.every((capabilities) => capabilities.supportsCopyTable);
+      const supportsSqlExport = dataSourceCapabilities.length > 0
+          && dataSourceCapabilities.every((capabilities) => capabilities.supportsSqlQueryExport);
+      const supportsBatchTables = supportsSqlExport;
+      const supportsErDiagram = hasAllConfigs && configs.every((config) => canOpenDatabaseErDiagram(config));
       return (
           <V2MultiTableContextMenuView
               tableNames={nodes.map((node) => String(node?.dataRef?.tableName || node?.title || '').trim()).filter(Boolean)}
               supportsErDiagram={supportsErDiagram}
+              supportsCopyTable={supportsCopyTable}
+              supportsSqlExport={supportsSqlExport}
               supportsTruncate={supportsTruncate}
               supportsClear={supportsClear}
               supportsBatchTables={supportsBatchTables}
@@ -686,10 +694,10 @@ export const useSidebarV2ContextMenu = ({
       }
   };
 
-  const refreshV2TableContextMenuStats = (node: any) => {
+  const refreshV2TableContextMenuStats = (node: any): Promise<void> => {
       const statsKey = getV2TableContextMenuStatsKey(node);
       setV2TableContextMenuStats(prev => ({ ...prev, [statsKey]: { loading: true } }));
-      void fetchV2TableContextMenuStats(node);
+      return fetchV2TableContextMenuStats(node);
   };
 
 

@@ -37,13 +37,22 @@ import {
 } from '../../V2TableContextMenu';
 import { buildMockDataWorkbenchTab, canGenerateMockData } from '../../../utils/mockDataTab';
 import { buildDatabaseErDiagramTab, canOpenDatabaseErDiagram } from '../../../utils/erDiagramTab';
+import { getDataSourceCapabilities } from '../../../utils/dataSourceCapabilities';
 import {
+  copySidebarMultiTableNames,
+  copySidebarMultiTableStructures,
   runSidebarMultiTableClear,
   runSidebarMultiTableDrop,
   runSidebarMultiTableTruncate,
 } from '../../sidebar/sidebarMultiTableActions';
+import { useSidebarMultiTableRename } from '../../sidebar/useSidebarMultiTableRename';
+import { splitQualifiedName } from '../../sidebar/sidebarMetadataLoaders';
 import type { TableOverviewStateApi } from './useTableOverviewState';
 import type { TableOverviewProps } from '../../TableOverview';
+
+const extractOverviewTableObjectName = (fullName: string): string => (
+  splitQualifiedName(String(fullName || '').trim()).objectName || String(fullName || '').trim()
+);
 
 export interface UseTableOverviewTableActionsInput {
   tab: TableOverviewProps['tab'];
@@ -71,6 +80,7 @@ export interface UseTableOverviewTableActionsInput {
   handleCopyTableName: TableOverviewStateApi['handleCopyTableName'];
   handleCopyStructure: TableOverviewStateApi['handleCopyStructure'];
   handleCopyTable: TableOverviewStateApi['handleCopyTable'];
+  handleCopyTables: TableOverviewStateApi['handleCopyTables'];
   activeShortcutPlatform: TableOverviewStateApi['activeShortcutPlatform'];
   supportsCopyTable: TableOverviewStateApi['supportsCopyTable'];
   metadataDialect: TableOverviewStateApi['metadataDialect'];
@@ -81,21 +91,49 @@ export const useTableOverviewTableActions = ({
   tab, addTab, schemaName, buildConfig, connection, loadData, allowClear, pinnedSidebarTables,
   setSidebarTablePinned, addAIContext, setAIPanelVisible, sortField, setSortField, setSortOrder,
   sortOrder, tables, sortedFiltered, openTable, openDesign, openQueryForTable, openTableDdl,
-  openTableInER, handleCopyTableName, handleCopyStructure, handleCopyTable, activeShortcutPlatform,
+  openTableInER, handleCopyTableName, handleCopyStructure, handleCopyTable, handleCopyTables, activeShortcutPlatform,
   supportsCopyTable, metadataDialect, setV2ContextMenu,
 }: UseTableOverviewTableActionsInput) => {
-  const openTableSQLExportWorkbench = useCallback(async (tableName: string, mode: 'backup' | 'dataOnly') => {
-      const normalizedTableName = String(tableName || '').trim();
-      if (!normalizedTableName) return;
+  const { openMultiTableRenameModal, multiTableRenameModal } = useSidebarMultiTableRename({
+      buildRuntimeConfig: (connRef: any, overrideDatabase?: string) => ({
+          ...(connRef?.config || {}),
+          id: connRef?.id,
+          database: overrideDatabase || connRef?.dbName || '',
+      }),
+      loadTables: async () => {
+          await loadData();
+      },
+      getDatabaseNodeRef: () => null,
+      resolveConnection: (connRef: any) => connection || connRef,
+      extractObjectName: extractOverviewTableObjectName,
+  });
+
+  const supportsSqlExport = useMemo(
+      () => getDataSourceCapabilities(connection?.config).supportsSqlQueryExport,
+      [connection?.config],
+  );
+
+  const openTableSQLExportWorkbench = useCallback(async (
+      tableNameOrNames: string | string[],
+      mode: 'backup' | 'dataOnly',
+  ) => {
+      const names = Array.from(new Set(
+          (Array.isArray(tableNameOrNames) ? tableNameOrNames : [tableNameOrNames])
+              .map((name) => String(name || '').trim())
+              .filter(Boolean),
+      ));
+      if (names.length === 0) return;
       const launchKey = `table-overview-${mode}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
       addTab(buildBatchTableExportWorkbenchTab({
           connectionId: tab.connectionId,
           dbName: tab.dbName,
-          initialObjectNames: [normalizedTableName],
+          initialObjectNames: names,
           contentMode: mode,
           includeDropIfExists: false,
           ...(mode === 'backup' ? { launchKey } : { requestKey: launchKey }),
-          title: t('file.backend.dialog.export_table', { table: normalizedTableName }),
+          title: names.length === 1
+              ? t('file.backend.dialog.export_table', { table: names[0] })
+              : t('file.backend.dialog.export_tables_sql'),
       }));
   }, [addTab, tab.connectionId, tab.dbName]);
 
@@ -545,6 +583,34 @@ export const useTableOverviewTableActions = ({
           title: tableName,
           dataRef: { ...dataRef, tableName },
       }));
+      if (action === 'copy-table-name') {
+          void copySidebarMultiTableNames(nodes);
+          return;
+      }
+      if (action === 'copy-structure') {
+          void copySidebarMultiTableStructures(nodes);
+          return;
+      }
+      if (action === 'copy-table') {
+          void handleCopyTables(names);
+          return;
+      }
+      if (action === 'copy-insert') {
+          void openTableSQLExportWorkbench(names, 'dataOnly');
+          return;
+      }
+      if (action === 'rename-table') {
+          openMultiTableRenameModal(nodes);
+          return;
+      }
+      if (action === 'backup-table') {
+          void openTableSQLExportWorkbench(names, 'backup');
+          return;
+      }
+      if (action === 'refresh-stats') {
+          void loadData();
+          return;
+      }
       const deps = {
           buildRuntimeConfig: (connRef: any, overrideDatabase?: string) => buildRpcConnectionConfig(
               connRef.config,
@@ -591,7 +657,17 @@ export const useTableOverviewTableActions = ({
       } else if (action === 'drop-table') {
           void runSidebarMultiTableDrop(deps, nodes);
       }
-  }, [connection, loadData, openDatabaseErDiagram, schemaName, tab.connectionId, tab.dbName]);
+  }, [
+      connection,
+      handleCopyTables,
+      loadData,
+      openDatabaseErDiagram,
+      openMultiTableRenameModal,
+      openTableSQLExportWorkbench,
+      schemaName,
+      tab.connectionId,
+      tab.dbName,
+  ]);
 
   const renderV2OverviewTableContextMenu = useCallback((
       table: TableStatRow,
@@ -609,8 +685,10 @@ export const useTableOverviewTableActions = ({
                   tableNames={multiTableNames}
                   supportsOpenData={false}
                   supportsErDiagram={supportsErDiagram}
-                  supportsCopyTableName={false}
-                  supportsRename={false}
+                  supportsCopyTableName
+                  supportsCopyTable={supportsCopyTable}
+                  supportsSqlExport={supportsSqlExport}
+                  supportsRename
                   supportsTruncate={allowTruncate}
                   supportsClear={allowClear}
                   supportsBatchTables={false}
@@ -656,12 +734,13 @@ export const useTableOverviewTableActions = ({
       setV2ContextMenu,
       supportsCopyTable,
       supportsErDiagram,
+      supportsSqlExport,
       tab.dbName,
   ]);
   return {
     textPrimary, textSecondary, textMuted, accentColor, containerBg, toggleSort, sortMenuItems,
     hasKnownTableSize, getCombinedTableSize, maxCombinedSize, renderToolbarSummary,
-    renderV2OverviewTableContextMenu, supportsErDiagram, openDatabaseErDiagram,
+    renderV2OverviewTableContextMenu, supportsErDiagram, openDatabaseErDiagram, multiTableRenameModal,
   };
 };
 

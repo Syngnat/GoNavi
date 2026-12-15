@@ -60,7 +60,7 @@ type UseSidebarV2ActionHandlersArgs = {
   refreshConnectionResources: (node: any) => Promise<void>;
   invalidateConnectionLoads: (connectionId: string) => void;
   findTreeNodeByKeyRef: MutableRefObject<(nodes: TreeNode[], targetKey: React.Key) => TreeNode | null>;
-  refreshV2TableContextMenuStatsRef: MutableRefObject<(node: any) => void>;
+  refreshV2TableContextMenuStatsRef: MutableRefObject<(node: any) => void | Promise<void>>;
   setConnectionStates: Dispatch<SetStateAction<Record<string, SidebarConnectionState>>>;
   setExpandedKeys: Dispatch<SetStateAction<React.Key[]>>;
   setLoadedKeys: Dispatch<SetStateAction<React.Key[]>>;

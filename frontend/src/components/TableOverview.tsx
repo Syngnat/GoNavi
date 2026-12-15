@@ -58,6 +58,7 @@ const TableOverview: React.FC<TableOverviewProps> = ({ tab }) => {
                 </div>,
                 document.body,
             )}
+            {actions.multiTableRenameModal}
         </div>
     );
 };

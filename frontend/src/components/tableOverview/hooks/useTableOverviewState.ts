@@ -47,7 +47,7 @@ import { extractTableNameFromMetadataRow } from '../../../utils/tableMetadataRow
 import { t } from '../../../i18n';
 import { resolveTableSelectQuery } from '../../../utils/objectQueryTemplates';
 import { confirmProductionMutation } from '../../../utils/productionRiskConfirm';
-import { confirmCopyTable } from '../../tableCopyAction';
+import { confirmCopyTables } from '../../tableCopyAction';
 import type { TableOverviewProps } from '../../TableOverview';
 import {
   sanitizeTableOverviewCompactColumnWidths,
@@ -492,29 +492,43 @@ export const useTableOverviewState = ({ tab }: UseTableOverviewStateInput) => {
       }
   }, [t]);
 
-  const handleCopyTable = useCallback(async (tableName: string) => {
+  const handleCopyTables = useCallback(async (tableNames: string[]) => {
+      const names = Array.from(new Set(
+          (Array.isArray(tableNames) ? tableNames : [])
+              .map((name) => String(name || '').trim())
+              .filter(Boolean),
+      ));
+      if (names.length === 0) return;
       if (!supportsCopyTable) {
           message.warning(t('table_copy.message.unsupported'));
           return;
       }
       const config = buildConfig();
       if (!config) return;
+      const targetLabel = names.length === 1
+          ? names[0]
+          : t('table_copy.message.selection_count', { count: names.length });
       if (!await confirmProductionMutation(
           connection,
           t('connection.production_risk.action.execute_sql'),
-          [tab.dbName, tableName].filter(Boolean).join(' / '),
+          [tab.dbName, targetLabel].filter(Boolean).join(' / '),
           t,
       )) return;
-      confirmCopyTable({
+      confirmCopyTables({
           config: buildRpcConnectionConfig(config) as any,
           dbName: tab.dbName || '',
           sourceSchemaName: schemaName,
-          sourceTableName: tableName,
+          sourceTableNames: names,
           onSuccess: async () => {
               await loadData();
           },
       });
   }, [buildConfig, connection, loadData, schemaName, supportsCopyTable, t, tab.dbName]);
+
+  const handleCopyTable = useCallback(
+      (tableName: string) => handleCopyTables([tableName]),
+      [handleCopyTables],
+  );
   return {
     addTab, setAIPanelVisible, addAIContext, pinnedSidebarTables, setSidebarTablePinned, darkMode,
     activeShortcutPlatform, tables, loading, searchText, setSearchText, sortField, setSortField,
@@ -526,7 +540,7 @@ export const useTableOverviewState = ({ tab }: UseTableOverviewStateInput) => {
     sortedFiltered, pinnedOverview, visibleOverview, visibleTables, visibleTableSections,
     v2ContextMenuTable, openV2OverviewContextMenu, openTable, openDesign, openTableByDefaultAction,
     openTableDdl, openQueryForTable, openTableInER, buildConfig, handleCopyStructure,
-    handleCopyTableName, handleCopyTable,
+    handleCopyTableName, handleCopyTable, handleCopyTables,
   };
 };
 

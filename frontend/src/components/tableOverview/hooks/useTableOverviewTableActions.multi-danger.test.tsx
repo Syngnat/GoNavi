@@ -17,6 +17,8 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('../../sidebar/sidebarMultiTableActions', () => ({
+  copySidebarMultiTableNames: vi.fn(),
+  copySidebarMultiTableStructures: vi.fn(),
   runSidebarMultiTableClear: mocks.clear,
   runSidebarMultiTableDrop: mocks.drop,
   runSidebarMultiTableTruncate: mocks.truncate,
@@ -80,6 +82,7 @@ const captureActions = () => {
       handleCopyTableName: noop,
       handleCopyStructure: noop,
       handleCopyTable: noop,
+      handleCopyTables: noop,
       activeShortcutPlatform: 'mac',
       supportsCopyTable: true,
       metadataDialect: 'mysql',
@@ -114,7 +117,7 @@ describe('table overview multi-table danger actions', () => {
     expect(menu.type).toBe(V2MultiTableContextMenuView);
     expect(menu.props.tableNames).toEqual(['orders', 'customers']);
     expect(menu.props.supportsOpenData).toBe(false);
-    expect(menu.props.supportsRename).toBe(false);
+    expect(menu.props.supportsRename).toBe(true);
     expect(menu.props.supportsBatchTables).toBe(false);
 
     act(() => menu.props.onAction(action));
