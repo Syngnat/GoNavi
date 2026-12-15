@@ -210,8 +210,8 @@ func (s *SyncEngine) preview(config SyncConfig, tableName string, limit int) (Ta
 	}
 
 	targetColSet := map[string]struct{}{}
+	resolvedTargetCols := targetCols
 	if plan.TargetTableExists {
-		resolvedTargetCols := targetCols
 		if len(resolvedTargetCols) == 0 {
 			resolvedTargetCols, err = targetDB.GetColumns(plan.TargetSchema, plan.TargetTable)
 		}
@@ -222,7 +222,7 @@ func (s *SyncEngine) preview(config SyncConfig, tableName string, limit int) (Ta
 
 	handled := false
 	if !hasExplicitSyncMappings(config) && len(pkCols) == 1 {
-		handled, _, err = scanTableDiffInPagesContext(s.context(), sourceDB, targetDB, sourceType, targetType, plan, cols, nil, sourcePKCol, targetColSet, true, func(page pagedDiffPage) error {
+		handled, _, err = scanTableDiffInPagesContext(s.context(), sourceDB, targetDB, sourceType, targetType, plan, cols, resolvedTargetCols, sourcePKCol, targetColSet, true, func(page pagedDiffPage) error {
 			out.TotalInserts += len(page.Inserts)
 			out.TotalUpdates += len(page.Updates)
 			out.TotalDeletes += len(page.Deletes)

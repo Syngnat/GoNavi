@@ -425,7 +425,7 @@ func (a *App) importDataWithProgressOptionsContext(
 				SourceRow:  int64(state.Current),
 				ByteOffset: state.BytesRead,
 			},
-			ForcePersist: state.CheckpointSafe,
+			ForcePersist: false,
 		})
 		if jobPersistErr != nil {
 			importCancel()

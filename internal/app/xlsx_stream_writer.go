@@ -242,7 +242,8 @@ func (w *xlsxExportFileWriter) Close() error {
 		return err
 	}
 
-	zw := zip.NewWriter(w.file)
+	zipBuf := bufio.NewWriterSize(w.file, 256*1024)
+	zw := zip.NewWriter(zipBuf)
 	zw.RegisterCompressor(zip.Deflate, func(out io.Writer) (io.WriteCloser, error) {
 		return flate.NewWriter(out, flate.BestSpeed)
 	})
@@ -253,6 +254,9 @@ func (w *xlsxExportFileWriter) Close() error {
 		return err
 	}
 	zipErr := zw.Close()
+	if flushErr := zipBuf.Flush(); flushErr != nil && zipErr == nil {
+		zipErr = flushErr
+	}
 	cleanupErr := w.cleanupTempSheets()
 	if zipErr != nil {
 		return zipErr

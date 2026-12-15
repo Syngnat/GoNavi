@@ -150,7 +150,7 @@ func (k *KWDB) GetIndexes(schemaName, tableName string) ([]connection.IndexDefin
 
 // ApplyChangesContext 拒绝修改时序表：KWDB 时序表只能追加写入，按行更新/删除会被服务端拒绝。
 func (k *KWDB) ApplyChangesContext(ctx context.Context, tableName string, changes connection.ChangeSet) error {
-	if k.isTimeSeriesTable(tableName) && (len(changes.Updates) > 0 || len(changes.Deletes) > 0) {
+	if (len(changes.Updates) > 0 || len(changes.Deletes) > 0) && k.isTimeSeriesTable(tableName) {
 		return localizedDatabaseRuntimeError("db.backend.error.kwdb_timeseries_row_edit_unsupported", nil)
 	}
 	return k.PostgresDB.ApplyChangesContext(ctx, tableName, changes)

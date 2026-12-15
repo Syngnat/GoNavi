@@ -19,6 +19,11 @@ func (o *OracleDB) loadColumnTypeMap(tableName string) (map[string]string, error
 		return result, nil
 	}
 
+	cacheKey := oracleNameCacheKey(schema, table)
+	if cached, ok := o.metadataCacheFor().lookupColumnTypes(cacheKey); ok {
+		return cached, nil
+	}
+
 	columns, err := o.GetColumns(schema, table)
 	if err != nil {
 		return nil, oracleRuntimeError("db.backend.error.oracle_column_metadata_load_failed", map[string]any{
@@ -33,6 +38,9 @@ func (o *OracleDB) loadColumnTypeMap(tableName string) (map[string]string, error
 			continue
 		}
 		result[name] = strings.TrimSpace(col.Type)
+	}
+	if len(result) > 0 {
+		o.metadataCacheFor().storeColumnTypes(cacheKey, result)
 	}
 	return result, nil
 }
@@ -202,12 +210,25 @@ func (o *OracleDB) execOracleChanges(ctx context.Context, conn oracleChangeExece
 		qualifiedTable = quoteIdent(table)
 	}
 
+	var stmtCache *txPreparedStmtCache
+	if preparer, ok := conn.(sqlPreparerExecer); ok {
+		stmtCache = newTxPreparedStmtCache(preparer)
+		defer stmtCache.Close()
+	}
+	execStmt := func(query string, args ...any) (sql.Result, error) {
+		if stmtCache != nil {
+			return stmtCache.ExecContext(ctx, query, args...)
+		}
+		return conn.ExecContext(ctx, query, args...)
+	}
+
 	isOracleRowIDLocator := strings.EqualFold(strings.TrimSpace(changes.LocatorStrategy), "oracle-rowid")
 	buildWhere := func(keys map[string]interface{}, startIndex int) ([]string, []interface{}, int) {
 		var wheres []string
 		var args []interface{}
 		idx := startIndex
-		for k, v := range keys {
+		for _, k := range sortedChangeMapKeys(keys) {
+			v := keys[k]
 			idx++
 			if isOracleRowIDLocator && strings.EqualFold(strings.TrimSpace(k), "ROWID") {
 				wheres = append(wheres, fmt.Sprintf("ROWID = :%d", idx))
@@ -227,7 +248,7 @@ func (o *OracleDB) execOracleChanges(ctx context.Context, conn oracleChangeExece
 			continue
 		}
 		query := fmt.Sprintf("DELETE FROM %s WHERE %s", qualifiedTable, strings.Join(wheres, " AND "))
-		res, err := conn.ExecContext(ctx, query, args...)
+		res, err := execStmt(query, args...)
 		if err != nil {
 			return fmt.Errorf("删除失败：%v", err)
 		}
@@ -242,7 +263,8 @@ func (o *OracleDB) execOracleChanges(ctx context.Context, conn oracleChangeExece
 		var args []interface{}
 		idx := 0
 
-		for k, v := range update.Values {
+		for _, k := range sortedChangeMapKeys(update.Values) {
+			v := update.Values[k]
 			idx++
 			sets = append(sets, fmt.Sprintf("%s = :%d", quoteIdent(k), idx))
 			args = append(args, normalizeOracleValueForWrite(k, v, columnTypeMap))
@@ -260,7 +282,7 @@ func (o *OracleDB) execOracleChanges(ctx context.Context, conn oracleChangeExece
 		}
 
 		query := fmt.Sprintf("UPDATE %s SET %s WHERE %s", qualifiedTable, strings.Join(sets, ", "), strings.Join(wheres, " AND "))
-		res, err := conn.ExecContext(ctx, query, args...)
+		res, err := execStmt(query, args...)
 		if err != nil {
 			return fmt.Errorf("更新失败：%v", err)
 		}
@@ -269,32 +291,9 @@ func (o *OracleDB) execOracleChanges(ctx context.Context, conn oracleChangeExece
 		}
 	}
 
-	// 3. Inserts
-	for _, row := range changes.Inserts {
-		var cols []string
-		var placeholders []string
-		var args []interface{}
-		idx := 0
-
-		for k, v := range row {
-			idx++
-			cols = append(cols, quoteIdent(k))
-			placeholders = append(placeholders, fmt.Sprintf(":%d", idx))
-			args = append(args, normalizeOracleValueForWrite(k, v, columnTypeMap))
-		}
-
-		if len(cols) == 0 {
-			continue
-		}
-
-		query := fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s)", qualifiedTable, strings.Join(cols, ", "), strings.Join(placeholders, ", "))
-		res, err := conn.ExecContext(ctx, query, args...)
-		if err != nil {
-			return fmt.Errorf("插入失败：%v", err)
-		}
-		if affected, err := res.RowsAffected(); err == nil && affected == 0 {
-			return fmt.Errorf("插入未生效：未影响任何行")
-		}
+	// 3. Inserts (INSERT ALL multi-row batching with automatic prepared single-row fallback)
+	if err := execOracleInsertBatches(ctx, conn, stmtCache, qualifiedTable, changes.Inserts, quoteIdent, columnTypeMap); err != nil {
+		return err
 	}
 	return nil
 }

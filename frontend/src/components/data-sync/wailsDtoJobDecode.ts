@@ -289,7 +289,7 @@ export const decodeDataSyncJobDefinition = (
     kind: uiKind,
     lifecycle,
     content:
-      kind === 'migration'
+      kind === 'migration' || (kind === 'reconcile' && incrementalMode !== 'cdc')
         ? enumValue(content, ['schema', 'data', 'both'] as const, 'job.options.content')
         : undefined,
     compareMode:
@@ -318,6 +318,7 @@ export const decodeDataSyncJobDefinition = (
             ? 'quarantine'
             : 'skip',
       batchSize: number(options.batchSize, 'job.options.batchSize'),
+      tableConcurrency: optionalNumber(options.tableConcurrency, 'job.options.tableConcurrency', 4),
       commitEvery: number(options.batchSize, 'job.options.batchSize'),
       retryLimit: optionalNumber(options.maxRetries, 'job.options.maxRetries'),
       retryBackoffMs: optionalNumber(

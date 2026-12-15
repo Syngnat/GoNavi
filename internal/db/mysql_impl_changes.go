@@ -33,12 +33,15 @@ func (m *MySQLDB) ApplyChangesContext(ctx context.Context, tableName string, cha
 	}
 	transactionCommitted := false
 	defer func() { rollbackUnfinishedWriteTransaction(tx, transactionCommitted, &err) }()
+	stmtCache := newTxPreparedStmtCache(tx)
+	defer stmtCache.Close()
 
 	// 1. Deletes
 	for _, pk := range changes.Deletes {
 		var wheres []string
 		var args []interface{}
-		for k, v := range pk {
+		for _, k := range sortedChangeMapKeys(pk) {
+			v := pk[k]
 			wheres = append(wheres, fmt.Sprintf("`%s` = ?", k))
 			args = append(args, normalizeMySQLValueForWrite(k, v, columnTypeMap))
 		}
@@ -46,7 +49,7 @@ func (m *MySQLDB) ApplyChangesContext(ctx context.Context, tableName string, cha
 			continue
 		}
 		query := fmt.Sprintf("DELETE FROM `%s` WHERE %s", tableName, strings.Join(wheres, " AND "))
-		res, err := tx.ExecContext(ctx, query, args...)
+		res, err := stmtCache.ExecContext(ctx, query, args...)
 		if err != nil {
 			return markWriteOutcomeUnknownIfAmbiguous(ctx, fmt.Errorf("删除失败：%w", err))
 		}
@@ -60,7 +63,8 @@ func (m *MySQLDB) ApplyChangesContext(ctx context.Context, tableName string, cha
 		var sets []string
 		var args []interface{}
 
-		for k, v := range update.Values {
+		for _, k := range sortedChangeMapKeys(update.Values) {
+			v := update.Values[k]
 			sets = append(sets, fmt.Sprintf("`%s` = ?", k))
 			args = append(args, normalizeMySQLValueForWrite(k, v, columnTypeMap))
 		}
@@ -70,7 +74,8 @@ func (m *MySQLDB) ApplyChangesContext(ctx context.Context, tableName string, cha
 		}
 
 		var wheres []string
-		for k, v := range update.Keys {
+		for _, k := range sortedChangeMapKeys(update.Keys) {
+			v := update.Keys[k]
 			wheres = append(wheres, fmt.Sprintf("`%s` = ?", k))
 			args = append(args, normalizeMySQLValueForWrite(k, v, columnTypeMap))
 		}
@@ -80,7 +85,7 @@ func (m *MySQLDB) ApplyChangesContext(ctx context.Context, tableName string, cha
 		}
 
 		query := fmt.Sprintf("UPDATE `%s` SET %s WHERE %s", tableName, strings.Join(sets, ", "), strings.Join(wheres, " AND "))
-		res, err := tx.ExecContext(ctx, query, args...)
+		res, err := stmtCache.ExecContext(ctx, query, args...)
 		if err != nil {
 			return markWriteOutcomeUnknownIfAmbiguous(ctx, fmt.Errorf("更新失败：%w", err))
 		}
@@ -193,6 +198,9 @@ func (m *MySQLDB) loadColumnTypeMapContext(ctx context.Context, tableName string
 	if table == "" {
 		return result
 	}
+	if cached, ok := m.columnTypeCache.get(table); ok {
+		return cached
+	}
 
 	data, _, err := m.QueryContext(ctx, buildMySQLShowFullColumnsQuery("", table))
 	if err != nil {
@@ -207,6 +215,9 @@ func (m *MySQLDB) loadColumnTypeMapContext(ctx context.Context, tableName string
 			continue
 		}
 		result[name] = strings.TrimSpace(col.Type)
+	}
+	if len(result) > 0 {
+		m.columnTypeCache.set(table, result)
 	}
 	return result
 }

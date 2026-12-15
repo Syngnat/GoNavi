@@ -217,7 +217,7 @@ export const encodeDataSyncJobDefinition = (
       content:
         task.kind === 'compare'
           ? task.compareMode || 'data'
-          : task.kind === 'migration'
+          : task.kind === 'migration' || task.kind === 'reconcile'
             ? task.content || 'data'
             : 'data',
       syncMode,
@@ -227,6 +227,7 @@ export const encodeDataSyncJobDefinition = (
       propagateDeletes: task.delivery.propagateDeletes,
       ...(task.delivery.dropTargetBeforeSync ? { dropTargetBeforeSync: true } : {}),
       batchSize: task.delivery.batchSize,
+      tableConcurrency: task.delivery.tableConcurrency,
       errorPolicy: task.delivery.errorPolicy === 'stop' ? 'stop' : 'skip_row',
       maxRetries: task.delivery.retryLimit,
       retryBackoffMillis: task.delivery.retryBackoffMs,

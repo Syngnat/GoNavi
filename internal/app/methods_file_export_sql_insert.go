@@ -102,13 +102,59 @@ func (c *sqlInsertExportConsumer) ConsumeRowValues(values []interface{}) error {
 	return c.consumeValueBuf()
 }
 
+func (c *sqlInsertExportConsumer) writeValueTupleToBuilder(sb *strings.Builder) {
+	sb.WriteByte('(')
+	for i, val := range c.valueBuf {
+		if i > 0 {
+			sb.WriteString(", ")
+		}
+		sb.WriteString(val)
+	}
+	sb.WriteByte(')')
+}
+
+func (c *sqlInsertExportConsumer) estimatedValueTupleLen() int {
+	total := 2
+	for i, val := range c.valueBuf {
+		if i > 0 {
+			total += 2
+		}
+		total += len(val)
+	}
+	return total
+}
+
 func (c *sqlInsertExportConsumer) consumeValueBuf() error {
-	rowValues := "(" + strings.Join(c.valueBuf, ", ") + ")"
 	switch c.mode {
 	case sqlInsertExportModeMultiValues, sqlInsertExportModeInsertAll:
-		return c.appendBatchRow(rowValues)
+		return c.appendBatchRowFromBuf()
 	default:
-		if _, err := c.w.WriteString(fmt.Sprintf("INSERT INTO %s (%s) VALUES %s;\n", c.quotedTable, c.columnList, rowValues)); err != nil {
+		if _, err := c.w.WriteString("INSERT INTO "); err != nil {
+			return err
+		}
+		if _, err := c.w.WriteString(c.quotedTable); err != nil {
+			return err
+		}
+		if _, err := c.w.WriteString(" ("); err != nil {
+			return err
+		}
+		if _, err := c.w.WriteString(c.columnList); err != nil {
+			return err
+		}
+		if _, err := c.w.WriteString(") VALUES ("); err != nil {
+			return err
+		}
+		for i, val := range c.valueBuf {
+			if i > 0 {
+				if _, err := c.w.WriteString(", "); err != nil {
+					return err
+				}
+			}
+			if _, err := c.w.WriteString(val); err != nil {
+				return err
+			}
+		}
+		if _, err := c.w.WriteString(");\n"); err != nil {
 			return err
 		}
 		c.rowCount++
@@ -116,13 +162,14 @@ func (c *sqlInsertExportConsumer) consumeValueBuf() error {
 	}
 }
 
-func (c *sqlInsertExportConsumer) appendBatchRow(rowValues string) error {
+func (c *sqlInsertExportConsumer) appendBatchRowFromBuf() error {
+	tupleLen := c.estimatedValueTupleLen()
 	if c.pendingRows > 0 {
 		separatorLen := 2
 		if c.mode == sqlInsertExportModeInsertAll {
 			separatorLen = 3
 		}
-		if c.pendingRows >= sqlExportInsertBatchMaxRows || c.statementBuf.Len()+len(rowValues)+separatorLen >= sqlExportInsertBatchMaxBytes {
+		if c.pendingRows >= sqlExportInsertBatchMaxRows || c.statementBuf.Len()+tupleLen+separatorLen >= sqlExportInsertBatchMaxBytes {
 			if err := c.Flush(); err != nil {
 				return err
 			}
@@ -140,7 +187,7 @@ func (c *sqlInsertExportConsumer) appendBatchRow(rowValues string) error {
 		} else {
 			c.statementBuf.WriteString(",\n")
 		}
-		c.statementBuf.WriteString(rowValues)
+		c.writeValueTupleToBuilder(&c.statementBuf)
 	case sqlInsertExportModeInsertAll:
 		if c.pendingRows == 0 {
 			c.statementBuf.WriteString("INSERT ALL\n")
@@ -150,14 +197,8 @@ func (c *sqlInsertExportConsumer) appendBatchRow(rowValues string) error {
 		c.statementBuf.WriteString(" (")
 		c.statementBuf.WriteString(c.columnList)
 		c.statementBuf.WriteString(") VALUES ")
-		c.statementBuf.WriteString(rowValues)
+		c.writeValueTupleToBuilder(&c.statementBuf)
 		c.statementBuf.WriteByte('\n')
-	default:
-		if _, err := c.w.WriteString(fmt.Sprintf("INSERT INTO %s (%s) VALUES %s;\n", c.quotedTable, c.columnList, rowValues)); err != nil {
-			return err
-		}
-		c.rowCount++
-		return nil
 	}
 
 	c.pendingRows++

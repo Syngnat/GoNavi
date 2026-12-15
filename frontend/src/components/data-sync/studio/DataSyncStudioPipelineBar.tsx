@@ -280,7 +280,7 @@ export const DataSyncStudioPipelineBar: React.FC<DataSyncStudioPipelineBarProps>
 
   const isCompare = task.kind === 'compare';
   const canCreateTable = taskKindCanCreateTarget(task.kind);
-  const contentValue = task.content || 'both';
+  const contentValue = task.content || (task.kind === 'reconcile' ? 'data' : 'both');
   const schemaOnly = contentValue === 'schema';
   const allAutoCreate =
     task.mappings.length === 0 ||

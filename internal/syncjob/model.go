@@ -7,6 +7,13 @@ import (
 
 const CurrentDefinitionVersion = 1
 
+const (
+	// DefaultTableConcurrency 是单任务默认最多并行同步的表数。
+	DefaultTableConcurrency = 4
+	// MaxTableConcurrency 是单任务允许配置的最大表并发数。
+	MaxTableConcurrency = 16
+)
+
 type JobLifecycle string
 
 const (
@@ -114,6 +121,7 @@ type ExecutionOptions struct {
 	PropagateDeletes     bool        `json:"propagateDeletes,omitempty"`
 	DropTargetBeforeSync bool        `json:"dropTargetBeforeSync,omitempty"`
 	BatchSize            int         `json:"batchSize,omitempty"`
+	TableConcurrency     int         `json:"tableConcurrency,omitempty"`
 	ErrorPolicy          ErrorPolicy `json:"errorPolicy,omitempty"`
 	MaxRetries           int         `json:"maxRetries,omitempty"`
 	RetryBackoffMillis   int         `json:"retryBackoffMillis,omitempty"`

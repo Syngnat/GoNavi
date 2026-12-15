@@ -602,6 +602,9 @@ func (d *DamengDB) applyDamengChangesTransaction(
 		return wheres, args, idx
 	}
 
+	stmtCache := newTxPreparedStmtCache(tx)
+	defer stmtCache.Close()
+
 	// 1. Deletes
 	for _, pk := range changes.Deletes {
 		wheres, args, _ := buildWhere(pk, 0)
@@ -609,7 +612,7 @@ func (d *DamengDB) applyDamengChangesTransaction(
 			continue
 		}
 		query := fmt.Sprintf("DELETE FROM %s WHERE %s", qualifiedTable, strings.Join(wheres, " AND "))
-		if _, err := tx.ExecContext(ctx, query, args...); err != nil {
+		if _, err := stmtCache.ExecContext(ctx, query, args...); err != nil {
 			return fmt.Errorf("删除失败：%v", err)
 		}
 	}
@@ -639,7 +642,7 @@ func (d *DamengDB) applyDamengChangesTransaction(
 		}
 
 		query := fmt.Sprintf("UPDATE %s SET %s WHERE %s", qualifiedTable, strings.Join(sets, ", "), strings.Join(wheres, " AND "))
-		if _, err := tx.ExecContext(ctx, query, args...); err != nil {
+		if _, err := stmtCache.ExecContext(ctx, query, args...); err != nil {
 			return fmt.Errorf("更新失败：%v", err)
 		}
 	}

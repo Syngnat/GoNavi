@@ -135,6 +135,7 @@ describe('data sync Wails DTO boundary', () => {
         writeMode: 'upsert',
         errorPolicy: 'stop',
         batchSize: 250,
+        tableConcurrency: 8,
         commitEvery: 250,
         retryLimit: 4,
         retryBackoffMs: 750,
@@ -166,6 +167,7 @@ describe('data sync Wails DTO boundary', () => {
         syncMode: 'insert_update',
         targetTableStrategy: 'smart',
         batchSize: 250,
+        tableConcurrency: 8,
         maxRetries: 4,
         retryBackoffMillis: 750,
       },
@@ -176,6 +178,7 @@ describe('data sync Wails DTO boundary', () => {
       delivery: {
         writeMode: 'upsert',
         batchSize: 250,
+        tableConcurrency: 8,
         retryLimit: 4,
         retryBackoffMs: 750,
       },
@@ -183,6 +186,16 @@ describe('data sync Wails DTO boundary', () => {
       concurrencyPolicy: 'queue',
       resumePolicy: 'auto',
     });
+  });
+
+  it('defaults missing tableConcurrency on legacy wire payloads', () => {
+    const wire = encodeDataSyncJobDefinition(configuredTask());
+    const legacy = {
+      ...wire,
+      options: { ...(wire.options as Record<string, unknown>) },
+    };
+    delete legacy.options.tableConcurrency;
+    expect(decodeDataSyncJobDefinition(legacy).delivery.tableConcurrency).toBe(4);
   });
 
   it('persists an explicitly selected existing-only mapping strategy', () => {
@@ -253,6 +266,29 @@ describe('data sync Wails DTO boundary', () => {
       kind: 'migration',
       content: 'schema',
       delivery: { autoAddColumns: true },
+    });
+    const schemaReconcile = reviseDataSyncTask(configuredTask('reconcile'), {
+      content: 'schema',
+    });
+    const schemaReconcileWire = encodeDataSyncJobDefinition(schemaReconcile);
+    expect(schemaReconcileWire).toMatchObject({
+      kind: 'reconcile',
+      options: { content: 'schema' },
+    });
+    expect(decodeDataSyncJobDefinition(schemaReconcileWire)).toMatchObject({
+      kind: 'reconcile',
+      content: 'schema',
+    });
+    const bothReconcileWire = encodeDataSyncJobDefinition(
+      reviseDataSyncTask(configuredTask('reconcile'), { content: 'both' }),
+    );
+    expect(bothReconcileWire).toMatchObject({
+      kind: 'reconcile',
+      options: { content: 'both' },
+    });
+    expect(decodeDataSyncJobDefinition(bothReconcileWire)).toMatchObject({
+      kind: 'reconcile',
+      content: 'both',
     });
     expect(encodeDataSyncJobDefinition(cdc)).toMatchObject({
       kind: 'reconcile',

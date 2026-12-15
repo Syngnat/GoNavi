@@ -332,7 +332,7 @@ func dumpTableSQLWithDatabaseContextAndColumns(
 		}
 	}
 
-	if includeData && !includeSchema && !isView {
+	if includeData && !includeSchema && !isView && viewLookup == nil {
 		if _, ok := tryGetViewCreateStatement(exportCtx, dbInst, config, dbName, metadataSchemaName, metadataTableName); ok {
 			isView = true
 		}

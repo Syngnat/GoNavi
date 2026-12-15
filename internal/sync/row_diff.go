@@ -4,8 +4,50 @@ import (
 	"GoNavi-Wails/internal/connection"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 )
+
+func syncComparableValuesEqual(left, right interface{}) bool {
+	if left == nil || right == nil {
+		return left == nil && right == nil
+	}
+	a := normalizeComparableRowValue(left)
+	b := normalizeComparableRowValue(right)
+	switch av := a.(type) {
+	case string:
+		if bv, ok := b.(string); ok {
+			return av == bv
+		}
+	case int64:
+		switch bv := b.(type) {
+		case int64:
+			return av == bv
+		case int:
+			return av == int64(bv)
+		case int32:
+			return av == int64(bv)
+		}
+	case int:
+		switch bv := b.(type) {
+		case int:
+			return av == bv
+		case int64:
+			return int64(av) == bv
+		case int32:
+			return av == int(bv)
+		}
+	case float64:
+		if bv, ok := b.(float64); ok {
+			return av == bv
+		}
+	case bool:
+		if bv, ok := b.(bool); ok {
+			return av == bv
+		}
+	}
+	return fmt.Sprintf("%v", a) == fmt.Sprintf("%v", b)
+}
 
 func normalizeComparableRowValue(value interface{}) interface{} {
 	if bytes, ok := value.([]byte); ok {
@@ -56,7 +98,7 @@ func diffRowsByKeyColumns(keyColumns []string, sourceRows, targetRows []map[stri
 			changes := make(map[string]interface{})
 			for column, value := range sourceRow {
 				targetVal, _ := lookupRowColumnValue(targetRow, column)
-				if fmt.Sprintf("%v", normalizeComparableRowValue(value)) != fmt.Sprintf("%v", normalizeComparableRowValue(targetVal)) {
+				if !syncComparableValuesEqual(value, targetVal) {
 					changes[column] = value
 				}
 			}
@@ -95,6 +137,24 @@ func syncRowKeys(row map[string]interface{}, keyColumns []string) map[string]int
 func syncRowKey(row map[string]interface{}, keyColumns []string) (string, bool) {
 	if len(keyColumns) == 0 {
 		return "", false
+	}
+	if len(keyColumns) == 1 {
+		value, ok := lookupRowColumnValue(row, keyColumns[0])
+		if !ok || value == nil {
+			return "", false
+		}
+		switch v := normalizeComparableRowValue(value).(type) {
+		case int64:
+			return "i:" + strconv.FormatInt(v, 10), true
+		case int:
+			return "i:" + strconv.Itoa(v), true
+		case int32:
+			return "i:" + strconv.FormatInt(int64(v), 10), true
+		case uint64:
+			return "u:" + strconv.FormatUint(v, 10), true
+		case string:
+			return "s:" + v, true
+		}
 	}
 	values := make([]interface{}, 0, len(keyColumns))
 	for _, column := range keyColumns {

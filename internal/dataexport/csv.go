@@ -2,6 +2,7 @@
 package dataexport
 
 import (
+	"bufio"
 	"encoding/csv"
 	"errors"
 	"fmt"
@@ -32,10 +33,13 @@ func ValidateCSVEncoding(name string) error {
 
 // CSV writes complete CSV records through a strict encoder without closing its output.
 type CSV struct {
-	writer  *csv.Writer
-	encoder *transform.Writer
-	closed  bool
+	bufWriter *bufio.Writer
+	writer    *csv.Writer
+	encoder   *transform.Writer
+	closed    bool
 }
+
+const csvOutputBufferSize = 256 * 1024
 
 // NewCSV creates a CSV stream, writing its BOM exactly once.
 func NewCSV(output io.Writer, name string) (*CSV, error) {
@@ -64,12 +68,14 @@ func NewCSV(output io.Writer, name string) (*CSV, error) {
 			return nil, fmt.Errorf("%w: %w", ErrCSVEncoding, err)
 		}
 	}
-	stream := &CSV{}
+	bufWriter := bufio.NewWriterSize(output, csvOutputBufferSize)
+	stream := &CSV{bufWriter: bufWriter}
+	csvTarget := io.Writer(bufWriter)
 	if codec != nil {
-		stream.encoder = transform.NewWriter(output, codec.NewEncoder())
-		output = stream.encoder
+		stream.encoder = transform.NewWriter(bufWriter, codec.NewEncoder())
+		csvTarget = stream.encoder
 	}
-	stream.writer = csv.NewWriter(output)
+	stream.writer = csv.NewWriter(csvTarget)
 	return stream, nil
 }
 
@@ -99,6 +105,9 @@ func (w *CSV) Close() error {
 	err := w.writer.Error()
 	if w.encoder != nil {
 		err = errors.Join(err, w.encoder.Close())
+	}
+	if w.bufWriter != nil {
+		err = errors.Join(err, w.bufWriter.Flush())
 	}
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrCSVEncoding, err)

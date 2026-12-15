@@ -76,6 +76,27 @@ export const DataSyncStudioStrategyPopover: React.FC<DataSyncStudioStrategyPopov
           />
         </label>
 
+        <label className="gn-ds-form-row" title={t('studio.strategy.table_concurrency_hint')}>
+          <span>{t('studio.strategy.table_concurrency')}</span>
+          <input
+            type="number"
+            min={1}
+            max={16}
+            step={1}
+            className="gn-ds-input gn-ds-mono"
+            data-strategy-control="table-concurrency"
+            aria-label={t('studio.strategy.table_concurrency')}
+            value={task.delivery.tableConcurrency}
+            onChange={(event) => {
+              const parsed = Number(event.target.value);
+              const tableConcurrency = Number.isFinite(parsed)
+                ? Math.min(16, Math.max(1, Math.trunc(parsed || 4)))
+                : 4;
+              onPatchDelivery({ tableConcurrency });
+            }}
+          />
+        </label>
+
         <label className="gn-ds-form-row">
           <span>{t('studio.strategy.error_policy')}</span>
           <select

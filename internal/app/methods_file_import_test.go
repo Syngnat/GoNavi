@@ -579,6 +579,10 @@ func (d *cancellableImportTestDB) Exec(string) (int64, error) {
 	return 1, nil
 }
 
+// SupportsBatchApply opts out of optimistic atomic batching so cancellation is
+// observed between rows, matching this fake's non-transactional semantics.
+func (*cancellableImportTestDB) SupportsBatchApply() bool { return false }
+
 func (d *cancellableImportTestDB) ApplyChanges(_ string, changes connection.ChangeSet) error {
 	for range changes.Inserts {
 		if _, err := d.Exec(""); err != nil {

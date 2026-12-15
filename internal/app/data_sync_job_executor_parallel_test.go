@@ -38,7 +38,7 @@ func (r *parallelTestReporter) SaveCheckpoint(cp syncjob.Checkpoint) error {
 	return nil
 }
 
-func (r *parallelTestReporter) AppendErrorRow(syncjob.ErrorRow) error               { return nil }
+func (r *parallelTestReporter) AppendErrorRow(syncjob.ErrorRow) error                    { return nil }
 func (r *parallelTestReporter) Emit(syncjob.RunEventType, string, json.RawMessage) error { return nil }
 
 func TestResolveDataSyncTableConcurrency(t *testing.T) {
@@ -49,18 +49,32 @@ func TestResolveDataSyncTableConcurrency(t *testing.T) {
 	duckdb := resolvedDataSyncJobEndpoint{Config: connection.ConnectionConfig{Type: "duckdb"}}
 
 	if got := resolveDataSyncTableConcurrency(reconcile, dameng, dameng, 123); got != 4 {
-		t.Fatalf("dameng->dameng concurrency = %d, want 4", got)
+		t.Fatalf("dameng->dameng default concurrency = %d, want 4", got)
 	}
 	if got := resolveDataSyncTableConcurrency(reconcile, mysql, dameng, 2); got != 2 {
 		t.Fatalf("2-table concurrency = %d, want 2", got)
 	}
-	if got := resolveDataSyncTableConcurrency(reconcile, dameng, sqlite, 10); got != 1 {
+	configured8 := reconcile
+	configured8.Options.TableConcurrency = 8
+	if got := resolveDataSyncTableConcurrency(configured8, dameng, dameng, 123); got != 8 {
+		t.Fatalf("configured concurrency = %d, want 8", got)
+	}
+	if got := resolveDataSyncTableConcurrency(configured8, mysql, dameng, 3); got != 3 {
+		t.Fatalf("configured concurrency capped by tables = %d, want 3", got)
+	}
+	configuredTooHigh := reconcile
+	configuredTooHigh.Options.TableConcurrency = 99
+	if got := resolveDataSyncTableConcurrency(configuredTooHigh, dameng, dameng, 123); got != syncjob.MaxTableConcurrency {
+		t.Fatalf("clamped concurrency = %d, want %d", got, syncjob.MaxTableConcurrency)
+	}
+	if got := resolveDataSyncTableConcurrency(configured8, dameng, sqlite, 10); got != 1 {
 		t.Fatalf("sqlite target concurrency = %d, want 1", got)
 	}
-	if got := resolveDataSyncTableConcurrency(reconcile, duckdb, dameng, 10); got != 1 {
+	if got := resolveDataSyncTableConcurrency(configured8, duckdb, dameng, 10); got != 1 {
 		t.Fatalf("duckdb source concurrency = %d, want 1", got)
 	}
-	if got := resolveDataSyncTableConcurrency(syncjob.JobDefinition{Kind: syncjob.JobKindCompare}, dameng, dameng, 10); got != 1 {
+	compareConfigured := syncjob.JobDefinition{Kind: syncjob.JobKindCompare, Options: syncjob.ExecutionOptions{TableConcurrency: 16}}
+	if got := resolveDataSyncTableConcurrency(compareConfigured, dameng, dameng, 10); got != 1 {
 		t.Fatalf("compare concurrency = %d, want 1", got)
 	}
 }
@@ -87,7 +101,7 @@ func TestRunSnapshotMappingsPoolExecutesConcurrentlyWithMonotonicCheckpoints(t *
 		"hash-1",
 		4,
 		reporter,
-		func(_ context.Context, index int, _ syncjob.TableMapping, _ *dataSyncWorkerConns) (syncjob.ExecutionOutcome, error) {
+		func(_ context.Context, index int, _ syncjob.TableMapping, _ *dataSyncWorkerConns, _ dataSyncConcurrencyPressureHook) (syncjob.ExecutionOutcome, error) {
 			now := active.Add(1)
 			for {
 				prev := peak.Load()
@@ -149,7 +163,7 @@ func TestRunSnapshotMappingsPoolCancelsSiblingsOnErrorAndPreservesResume(t *test
 		"hash-2",
 		2,
 		reporter,
-		func(ctx context.Context, index int, _ syncjob.TableMapping, _ *dataSyncWorkerConns) (syncjob.ExecutionOutcome, error) {
+		func(ctx context.Context, index int, _ syncjob.TableMapping, _ *dataSyncWorkerConns, _ dataSyncConcurrencyPressureHook) (syncjob.ExecutionOutcome, error) {
 			if index == 0 {
 				return syncjob.ExecutionOutcome{RowsInserted: 5}, nil
 			}

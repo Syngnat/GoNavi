@@ -608,6 +608,28 @@ func TestBuildDataSyncJobEngineConfigReconcileAutoAddColumns(t *testing.T) {
 	if explicit.Content != "data" || explicit.AutoAddColumns {
 		t.Fatalf("explicit field mappings must stay data-only, got content=%q autoAdd=%v", explicit.Content, explicit.AutoAddColumns)
 	}
+
+	schemaOnly, err := buildDataSyncJobEngineConfig(
+		syncjob.JobDefinition{
+			Kind:            syncjob.JobKindReconcile,
+			IncrementalMode: syncjob.IncrementalSnapshot,
+			Options: syncjob.ExecutionOptions{
+				Content:        "schema",
+				SyncMode:       "insert_update",
+				AutoAddColumns: boolPtr(true),
+			},
+		},
+		"run-reconcile-schema-only",
+		resolvedDataSyncJobEndpoint{Config: connection.ConnectionConfig{Type: "mysql"}, Database: "src"},
+		resolvedDataSyncJobEndpoint{Config: connection.ConnectionConfig{Type: "mysql"}, Database: "dst"},
+		implicit,
+	)
+	if err != nil {
+		t.Fatalf("buildDataSyncJobEngineConfig(schema-only reconcile) returned error: %v", err)
+	}
+	if schemaOnly.Content != "schema" {
+		t.Fatalf("schema-only reconcile with AutoAddColumns=true must stay schema-only, got content=%q", schemaOnly.Content)
+	}
 }
 
 func TestDataSyncJobStructureSyncEnabled(t *testing.T) {

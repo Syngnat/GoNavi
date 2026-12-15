@@ -363,7 +363,12 @@ func formatImportSQLValue(dbType, columnType string, value interface{}) string {
 }
 
 func formatImportCompositeJSONSQLValue(dbType string, value interface{}) (string, bool) {
-	if _, rawBytes := value.([]byte); rawBytes {
+	switch value.(type) {
+	case string, []byte, bool,
+		int, int8, int16, int32, int64,
+		uint, uint8, uint16, uint32, uint64,
+		float32, float64,
+		time.Time, *time.Time:
 		return "", false
 	}
 	valueType := reflect.TypeOf(value)
