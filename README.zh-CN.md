@@ -382,7 +382,7 @@ sudo pacman -S --needed base-devel gtk3 webkit2gtk-4.1
 
 ### 只想直接用？
 
-前往 **[Releases](https://github.com/Syngnat/GoNavi/releases/latest)** 下载（macOS AMD64/ARM64 · Windows AMD64 · Linux WebKitGTK 4.0/4.1）。
+前往 **[Releases](https://github.com/Syngnat/GoNavi/releases/latest)** 下载（macOS AMD64/ARM64 · Windows AMD64 · Linux WebKitGTK 4.0/4.1）。Linux `tar.gz` 安装包内附带 `docker/` 部署模板，无头服务器可直接用 Docker 运行 Web Server（见下方「Web Server → Docker / Podman」）。
 
 ### 独立 CLI
 
@@ -449,9 +449,25 @@ go build .
 
 #### Docker / Podman
 
+Linux `tar.gz` 发行包（`Linux-Amd64` / `Linux-Amd64-WebKit41` / `Linux-Arm64`）内已附带 `docker/` 部署模板（`docker-compose.yml`、`.env.example`、`README.md`），解压后可直接启动 Web Server（镜像 `ghcr.io/syngnat/gonavi-web-server` 支持 amd64/arm64）：
+
+```bash
+tar -xzf GoNavi-<版本>-Linux-Arm64.tar.gz   # AMD64 用 -Linux-Amd64.tar.gz
+cd docker
+sudo mkdir -p /opt/gonavi/data && sudo chown -R 10001:10001 /opt/gonavi/data
+cp .env.example .env
+# 按需修改 GONAVI_WEB_PASSWORD（至少 6 位）/ GONAVI_WEB_BIND_IP / GONAVI_WEB_HTTP_PORT
+docker compose up -d
+```
+
+> 包内 `.env.example` 默认 `GONAVI_WEB_BIND_IP=127.0.0.1`（仅本机访问）；需要局域网直连时改为 `0.0.0.0` 并放行防火墙端口。
+
+在源码仓库中则使用：
+
 ```bash
 cp docker.web-server.env.example docker.web-server.env
 # 设置 GONAVI_HOST_DATA_ROOT 为绝对路径
+# 可选：GONAVI_WEB_BIND_IP（示例默认 127.0.0.1 仅本机；0.0.0.0 监听所有网卡）
 # 可选：GONAVI_WEB_PASSWORD（至少 6 位）
 docker compose --env-file docker.web-server.env -f docker-compose.web-server.yml up -d
 ```

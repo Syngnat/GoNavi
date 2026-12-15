@@ -389,7 +389,7 @@ The build detects whether WebKitGTK 4.1 or 4.0 is installed. The frontend build 
 
 ### Prefer a binary?
 
-Grab the latest stable build from **[Releases](https://github.com/Syngnat/GoNavi/releases/latest)** (macOS AMD64/ARM64 · Windows AMD64 · Linux WebKitGTK 4.0/4.1).
+Grab the latest stable build from **[Releases](https://github.com/Syngnat/GoNavi/releases/latest)** (macOS AMD64/ARM64 · Windows AMD64 · Linux WebKitGTK 4.0/4.1). Linux `tar.gz` archives bundle a `docker/` deployment template so headless servers can run the Web Server via Docker (see “Web Server → Docker / Podman” below).
 
 ### Standalone CLI
 
@@ -454,9 +454,25 @@ go build .
 
 #### Docker / Podman
 
+Linux `tar.gz` archives (`Linux-Amd64` / `Linux-Amd64-WebKit41` / `Linux-Arm64`) bundle a `docker/` deployment template (`docker-compose.yml`, `.env.example`, `README.md`). Extract one and start the Web Server (the `ghcr.io/syngnat/gonavi-web-server` image supports amd64 and arm64):
+
+```bash
+tar -xzf GoNavi-<version>-Linux-Arm64.tar.gz   # use -Linux-Amd64.tar.gz on amd64
+cd docker
+sudo mkdir -p /opt/gonavi/data && sudo chown -R 10001:10001 /opt/gonavi/data
+cp .env.example .env
+# set GONAVI_WEB_PASSWORD (min 6 chars), GONAVI_WEB_BIND_IP, GONAVI_WEB_HTTP_PORT as needed
+docker compose up -d
+```
+
+> The bundled `.env.example` defaults to `GONAVI_WEB_BIND_IP=127.0.0.1` (loopback only); set it to `0.0.0.0` and allow the port in the firewall for LAN access.
+
+From a source checkout, use:
+
 ```bash
 cp docker.web-server.env.example docker.web-server.env
 # set GONAVI_HOST_DATA_ROOT (absolute path)
+# optional: GONAVI_WEB_BIND_IP (example defaults to 127.0.0.1; 0.0.0.0 listens on all interfaces)
 # optional: GONAVI_WEB_PASSWORD (min 6 chars)
 docker compose --env-file docker.web-server.env -f docker-compose.web-server.yml up -d
 ```

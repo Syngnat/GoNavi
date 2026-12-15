@@ -131,6 +131,7 @@ class RenderReleaseDownloadsTest(unittest.TestCase):
             )
             self.assertNotIn("Windows 10/11", body)
             self.assertNotIn("Linux x64", body)
+            self.assertNotIn("Docker 部署", body)
 
     def test_cli_section_renders_only_when_cli_assets_exist(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -196,6 +197,68 @@ class RenderReleaseDownloadsTest(unittest.TestCase):
             self.assertIn("Linux x64", body)
             self.assertIn("WebKitGTK 4.1 版 .tar.gz", body)
             self.assertNotIn("**Windows 10/11**", body)
+
+    def test_linux_packages_advertise_bundled_docker_templates(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            assets = Path(tmp) / "release-assets"
+            self.write_assets(
+                assets,
+                [
+                    "GoNavi-1.2.6-Linux-Amd64.tar.gz",
+                    "GoNavi-1.2.6-Linux-Arm64.tar.gz",
+                ],
+            )
+            body = self.run_script(
+                assets, channel="stable", version="1.2.6", tag="v1.2.6"
+            )
+
+            self.assertIn("无头服务器 / Docker 部署", body)
+            self.assertIn(
+                "Amd64 / Amd64-WebKit41 / Arm64 任一",
+                body,
+            )
+            self.assertIn(
+                "内已附带 `docker/` 部署模板",
+                body,
+            )
+            self.assertIn(
+                "`ghcr.io/syngnat/gonavi-web-server:1.2.6`",
+                body,
+            )
+            self.assertIn(
+                "tar -xzf GoNavi-1.2.6-Linux-Amd64.tar.gz",
+                body,
+            )
+            self.assertIn(
+                "# ARM64 机器请改用 GoNavi-1.2.6-Linux-Arm64.tar.gz",
+                body,
+            )
+            self.assertIn("cd docker", body)
+            self.assertIn("cp .env.example .env", body)
+            self.assertIn("docker compose up -d", body)
+            self.assertNotIn("DockerDeploy", body)
+
+    def test_dev_linux_package_advertises_dev_latest_image_tag(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            assets = Path(tmp) / "release-assets"
+            self.write_assets(
+                assets,
+                ["GoNavi-dev-5cc234f-Linux-Arm64.tar.gz"],
+            )
+            body = self.run_script(
+                assets, channel="dev", version="dev-5cc234f", tag="dev-latest"
+            )
+
+            self.assertIn("无头服务器 / Docker 部署", body)
+            self.assertIn(
+                "`ghcr.io/syngnat/gonavi-web-server:dev-latest`",
+                body,
+            )
+            self.assertIn(
+                "tar -xzf GoNavi-dev-5cc234f-Linux-Arm64.tar.gz",
+                body,
+            )
+            self.assertIn("cd docker", body)
 
 
 if __name__ == "__main__":

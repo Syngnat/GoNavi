@@ -131,7 +131,7 @@ ROWS: tuple[RowSpec, ...] = (
         os="Linux",
         arch="Arm64",
         system="Linux ARM64",
-        cpu="aarch64（树莓派 / 服务器）",
+        cpu="aarch64（树莓派 / 桌面 Linux）",
         preferred=("tarball",),
     ),
 )
@@ -178,7 +178,9 @@ def classify_gui_asset(rest: str, os_name: str) -> str:
     return ""
 
 
-def collect_assets(asset_dirs: list[Path]) -> tuple[dict[tuple[str, str], dict[str, Asset]], dict[tuple[str, str], Asset]]:
+def collect_assets(asset_dirs: list[Path]) -> tuple[
+    dict[tuple[str, str], dict[str, Asset]], dict[tuple[str, str], Asset]
+]:
     gui: dict[tuple[str, str], dict[str, Asset]] = {}
     cli: dict[tuple[str, str], Asset] = {}
     seen: set[str] = set()
@@ -223,6 +225,48 @@ def download_url(repository_url: str, tag: str, asset_name: str) -> str:
 
 def render_link(repository_url: str, tag: str, asset: Asset, label: str) -> str:
     return f"[{label}]({download_url(repository_url, tag, asset.name)}) · {format_size(asset.size)}"
+
+
+def docker_image_tag(version: str) -> str:
+    return "dev-latest" if version.startswith("dev-") else version
+
+
+def select_linux_docker_sample(
+    gui: dict[tuple[str, str], dict[str, Asset]],
+) -> tuple[Asset | None, str | None]:
+    amd64 = gui.get(("Linux", "Amd64"), {})
+    arm64 = gui.get(("Linux", "Arm64"), {})
+    sample = amd64.get("tarball") or amd64.get("webkit41_tarball") or arm64.get("tarball")
+    arm64_asset = arm64.get("tarball")
+    arm64_name = arm64_asset.name if arm64_asset else None
+    return sample, arm64_name
+
+
+def render_docker_section(
+    *, version: str, archive_name: str, arm64_name: str | None
+) -> list[str]:
+    image = f"ghcr.io/syngnat/gonavi-web-server:{docker_image_tag(version)}"
+    lines = [
+        "",
+        "### 🐳 无头服务器 / Docker 部署",
+        "",
+        "Linux `tar.gz` 安装包（Amd64 / Amd64-WebKit41 / Arm64 任一）内已附带 `docker/` 部署模板（`docker-compose.yml`、`.env.example`、`README.md`），无需单独下载部署包：",
+        "",
+        "```bash",
+        f"tar -xzf {archive_name}",
+    ]
+    if arm64_name and arm64_name != archive_name:
+        lines.append(f"# ARM64 机器请改用 {arm64_name}")
+    lines += [
+        "cd docker",
+        "cp .env.example .env",
+        "# 按需设置 GONAVI_WEB_PASSWORD / GONAVI_WEB_BIND_IP / GONAVI_WEB_HTTP_PORT",
+        "docker compose up -d",
+        "```",
+        "",
+        f"预构建镜像：`{image}`（`linux/amd64`、`linux/arm64`）；详细步骤见包内 `docker/README.md`。",
+    ]
+    return lines
 
 
 def render_download_table(
@@ -294,6 +338,11 @@ def render_download_table(
         "> Linux 说明：Ubuntu 24.04+ / Debian 13+ 使用 `WebKitGTK 4.1` 构建；"
         "Ubuntu 22.04 / Debian 12 等使用默认构建。",
     ]
+    if ("Linux", "Arm64") in gui:
+        lines.append(
+            "> Linux ARM64 的 `tar.gz` 是桌面 GUI 构建（需要 GTK3 / WebKitGTK 4.0）；"
+            "无头服务器可直接使用包内自带的 `docker/` 部署模板（见下方），无需运行 GUI 二进制。"
+        )
     if any(
         kind in {"win7_portable", "win7_offline"}
         for assets in gui.values()
@@ -303,6 +352,14 @@ def render_download_table(
             "> Windows 7 请使用 Win7 专包：轻量包需自备 WebView2 109；如提供离线整合包则已内置。"
         )
     lines.append("> 下方 Assets 列表是完整文件清单（含 CLI、校验文件等）；普通用户按上表下载即可。")
+
+    docker_sample, arm64_name = select_linux_docker_sample(gui)
+    if docker_sample is not None:
+        lines += render_docker_section(
+            version=version,
+            archive_name=docker_sample.name,
+            arm64_name=arm64_name,
+        )
 
     if cli:
         lines += [
@@ -374,7 +431,10 @@ def main(argv: list[str] | None = None) -> int:
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(body, encoding="utf-8")
-    print(f"wrote {args.output} ({len(body)} chars, {sum(len(v) for v in gui.values())} GUI assets, {len(cli)} CLI assets)")
+    print(
+        f"wrote {args.output} ({len(body)} chars, "
+        f"{sum(len(v) for v in gui.values())} GUI assets, {len(cli)} CLI assets)"
+    )
     return 0
 
 

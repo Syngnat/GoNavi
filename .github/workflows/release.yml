@@ -184,6 +184,8 @@ jobs:
           python3 tools/macos-file-associations.test.py
           python3 tools/generate-release-notes.test.py
           python3 tools/render-release-downloads.test.py
+          python3 tools/stage-docker-release-templates.test.py
+          python3 tools/verify-ghcr-image-tag.test.py
           python3 tools/windows-win7-release.test.py
           if [[ -f tools/upload-github-release-assets.test.py ]]; then
             python3 tools/upload-github-release-assets.test.py
@@ -1576,9 +1578,21 @@ jobs:
               awk -v b="$BEFORE_BYTES" -v a="$AFTER_BYTES" 'BEGIN { printf "ℹ️ Linux UPX 压缩完成：%.2fMB -> %.2fMB\n", b/1024/1024, a/1024/1024 }'
           fi
 
-          # 1. Create tar.gz
+          # 1. Stage Docker deployment templates and create tar.gz
+          rm -rf docker
+          echo "📦 正在准备 Docker 部署模板..."
+          python3 ../../tools/stage-docker-release-templates.py \
+            --version "$VERSION" \
+            --output-dir docker
+          for required in docker/docker-compose.yml docker/.env.example docker/README.md; do
+              if [ ! -f "$required" ]; then
+                  echo "❌ 缺少 Docker 部署模板文件: $required"
+                  exit 1
+              fi
+          done
+
           echo "📦 正在打包 $TAR_NAME..."
-          tar -czvf "$TAR_NAME" "$TARGET" -C ../.. LICENSE NOTICE
+          tar -czvf "$TAR_NAME" "$TARGET" docker -C ../.. LICENSE NOTICE
           mv "$TAR_NAME" ../../
 
           # 2. Create AppImage (skip for ARM64 or if tools unavailable)
