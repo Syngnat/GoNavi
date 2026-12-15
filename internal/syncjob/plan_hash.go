@@ -28,6 +28,9 @@ func ExecutionPlanHash(input JobDefinition) (string, error) {
 	definition.NextRunAt = 0
 	definition.LastScheduledAt = 0
 	definition.ArchivedAt = 0
+	// Table concurrency is a runtime performance knob, not part of the data
+	// semantics. Clearing it also preserves hashes written before the field existed.
+	definition.Options.TableConcurrency = 0
 	return hashJobDefinition(definition)
 }
 
@@ -53,6 +56,7 @@ func ApprovalScopeHash(input JobDefinition) (string, error) {
 	// AnchorAt is assigned by the store when an interval task is first saved.
 	// It is persistence metadata, not an operation the user approved.
 	definition.Schedule.AnchorAt = 0
+	definition.Options.TableConcurrency = 0
 	return hashJobDefinition(definition)
 }
 

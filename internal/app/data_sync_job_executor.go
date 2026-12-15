@@ -329,66 +329,13 @@ func (executor appDataSyncJobExecutor) executeMappingWithRetry(ctx context.Conte
 	})
 }
 
-func executeDataSyncMappingWithRetry(ctx context.Context, definition syncjob.JobDefinition, reporter syncjob.RunReporter, operation func() (syncjob.ExecutionOutcome, error)) (syncjob.ExecutionOutcome, error) {
-	maxAttempts := definition.Options.MaxRetries + 1
-	if maxAttempts < 1 {
-		maxAttempts = 1
-	}
-	if !dataSyncJobMappingRetrySafe(definition) {
-		// An append/insert-only retry can duplicate a batch that reached a
-		// non-transactional target before the driver reported its error.
-		maxAttempts = 1
-	}
-	backoff := time.Duration(definition.Options.RetryBackoffMillis) * time.Millisecond
-	// A retry re-executes the whole mapping; batches the previous attempt already committed are
-	// skipped by the diff on replay and would never be counted again, so their rows are carried
-	// forward instead of being replaced by the last attempt's numbers.
-	committed := syncjob.ExecutionOutcome{}
-	for attempt := 1; attempt <= maxAttempts; attempt++ {
-		if err := ctx.Err(); err != nil {
-			return syncjob.ExecutionOutcome{Resumable: true}, err
-		}
-		result, err := operation()
-		result.RowsInserted += committed.RowsInserted
-		result.RowsUpdated += committed.RowsUpdated
-		result.RowsDeleted += committed.RowsDeleted
-		result.RowsFailed += committed.RowsFailed
-		if err == nil {
-			return result, nil
-		}
-		if db.IsWriteOutcomeUnknown(err) {
-			result.Resumable = false
-			return result, err
-		}
-		if dataSyncJobMappingErrorIsPermanent(err) {
-			return result, err
-		}
-		if attempt == maxAttempts || ctx.Err() != nil {
-			return result, err
-		}
-		committed = result
-		_ = reporter.Emit(syncjob.RunEventLog, fmt.Sprintf("mapping attempt %d failed; retrying", attempt), mustJSON(map[string]interface{}{
-			"level":   "warn",
-			"attempt": attempt,
-			"error":   err.Error(),
-		}))
-		if backoff > 0 {
-			timer := time.NewTimer(backoff)
-			select {
-			case <-ctx.Done():
-				timer.Stop()
-				return result, ctx.Err()
-			case <-timer.C:
-			}
-			if backoff < 30*time.Second {
-				backoff *= 2
-				if backoff > 30*time.Second {
-					backoff = 30 * time.Second
-				}
-			}
-		}
-	}
-	return syncjob.ExecutionOutcome{}, errors.New("data sync retry loop exhausted")
+func executeDataSyncMappingWithRetry(
+	ctx context.Context,
+	definition syncjob.JobDefinition,
+	reporter syncjob.RunReporter,
+	operation func() (syncjob.ExecutionOutcome, error),
+) (syncjob.ExecutionOutcome, error) {
+	return executeDataSyncMappingWithRetryWithHook(ctx, definition, reporter, operation, nil)
 }
 
 func dataSyncJobMappingRetrySafe(definition syncjob.JobDefinition) bool {

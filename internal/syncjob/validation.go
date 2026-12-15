@@ -111,6 +111,9 @@ func NormalizeDefinition(input JobDefinition) JobDefinition {
 	if definition.Options.BatchSize == 0 {
 		definition.Options.BatchSize = defaultBatchSize
 	}
+	if definition.Options.TableConcurrency == 0 {
+		definition.Options.TableConcurrency = DefaultTableConcurrency
+	}
 	if definition.Options.ErrorPolicy == "" {
 		definition.Options.ErrorPolicy = ErrorPolicyStop
 	}
@@ -205,6 +208,9 @@ func ValidateDefinition(input JobDefinition) error {
 	}
 	if definition.Options.BatchSize < 1 || definition.Options.BatchSize > maxBatchSize {
 		return fmt.Errorf("batchSize must be between 1 and %d", maxBatchSize)
+	}
+	if definition.Options.TableConcurrency < 1 || definition.Options.TableConcurrency > MaxTableConcurrency {
+		return fmt.Errorf("tableConcurrency must be between 1 and %d", MaxTableConcurrency)
 	}
 	if definition.Options.MaxRetries < 0 || definition.Options.MaxRetries > maxRetries {
 		return fmt.Errorf("maxRetries must be between 0 and %d", maxRetries)

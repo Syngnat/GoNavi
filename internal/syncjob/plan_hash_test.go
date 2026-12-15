@@ -2,6 +2,41 @@ package syncjob
 
 import "testing"
 
+func TestExecutionPlanHashIgnoresTableConcurrency(t *testing.T) {
+	definition := validValidationTestDefinition()
+	base, err := ExecutionPlanHash(definition)
+	if err != nil {
+		t.Fatalf("hash base plan: %v", err)
+	}
+	changed := definition
+	changed.Options.TableConcurrency = MaxTableConcurrency
+	got, err := ExecutionPlanHash(changed)
+	if err != nil {
+		t.Fatalf("hash changed table concurrency: %v", err)
+	}
+	if got != base {
+		t.Fatal("table concurrency unexpectedly invalidated the execution plan")
+	}
+}
+
+func TestApprovalScopeHashIgnoresTableConcurrency(t *testing.T) {
+	definition := validValidationTestDefinition()
+	definition.ID = "job-1"
+	base, err := ApprovalScopeHash(definition)
+	if err != nil {
+		t.Fatalf("hash base approval scope: %v", err)
+	}
+	changed := definition
+	changed.Options.TableConcurrency = MaxTableConcurrency
+	got, err := ApprovalScopeHash(changed)
+	if err != nil {
+		t.Fatalf("hash changed approval scope: %v", err)
+	}
+	if got != base {
+		t.Fatal("table concurrency unexpectedly invalidated approval scope")
+	}
+}
+
 func TestExecutionPlanHashIgnoresTaskMetadataButTracksDataSemantics(t *testing.T) {
 	definition := validValidationTestDefinition()
 	definition.ID = "job-1"

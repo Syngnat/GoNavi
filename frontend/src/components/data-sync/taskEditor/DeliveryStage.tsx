@@ -408,6 +408,23 @@ export const DeliveryStage: React.FC<{
                   }}
                 />
               </Field>
+              <Field label={t('delivery.table_concurrency')}>
+                <input
+                  type="number"
+                  min={1}
+                  max={16}
+                  step={1}
+                  className="gn-data-sync-control gn-data-sync-mono"
+                  data-delivery-table-concurrency="true"
+                  value={task.delivery.tableConcurrency}
+                  onChange={(event) => {
+                    patchDelivery({ tableConcurrency: Number(event.target.value) });
+                  }}
+                />
+                <small className="gn-data-sync-mode-help">
+                  {t('delivery.table_concurrency_help')}
+                </small>
+              </Field>
               <Field label={t('delivery.retry_limit')}>
                 <input
                   type="number"

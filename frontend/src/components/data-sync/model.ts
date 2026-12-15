@@ -1,6 +1,7 @@
 export const DATA_SYNC_TASK_SCHEMA_VERSION = 1 as const;
 
 import { taskKindCanCreateTarget, type DataSyncTaskKind, type DataSyncTaskLifecycle, type DataSyncTaskStage, type DataSyncCompareMode, type DataSyncContent } from './modelTaskKinds';
+import type { DataSyncValidationCode } from './dataSyncValidationCodes';
 export * from './modelTaskKinds';
 export type DataSyncEndpointRef = {
   connectionId: string;
@@ -90,6 +91,7 @@ export type DataSyncDeliveryPolicy = {
   writeMode: 'none' | 'append' | 'upsert' | 'overwrite';
   errorPolicy: 'stop' | 'skip' | 'quarantine';
   batchSize: number;
+  tableConcurrency: number;
   commitEvery: number;
   retryLimit: number;
   retryBackoffMs: number;
@@ -157,96 +159,7 @@ export type DataSyncTaskDefinition = {
 
 export type DataSyncValidationSeverity = 'blocker' | 'warning' | 'info';
 
-export type DataSyncValidationCode =
-  | 'backup_directory_required'
-  | 'definition_invalid'
-  | 'definition_hash_failed'
-  | 'task_name_required'
-  | 'source_connection_required'
-  | 'target_connection_required'
-  | 'source_connection_failed'
-  | 'target_connection_failed'
-  | 'source_connect_failed'
-  | 'source_ping_failed'
-  | 'target_connect_failed'
-  | 'target_ping_failed'
-  | 'same_endpoint'
-  | 'same_object'
-  | 'route_unsupported'
-  | 'source_query_required'
-  | 'source_query_not_read_only'
-  | 'mapping_required'
-  | 'source_object_required'
-  | 'target_object_required'
-  | 'duplicate_source_object'
-  | 'duplicate_target_object'
-  | 'mapping_compile_failed'
-  | 'source_columns_failed'
-  | 'target_columns_failed'
-  | 'source_column_missing'
-  | 'target_column_missing'
-  | 'key_column_missing'
-  | 'watermark_column_missing'
-  | 'target_table_check_failed'
-  | 'target_table_missing'
-  | 'target_table_will_be_created' | 'target_table_will_be_dropped_and_recreated' | 'drop_target_before_sync_unsupported'
-  | 'target_columns_missing_for_sync'
-  | 'target_columns_will_be_added'
-  | 'key_columns_required'
-  | 'source_primary_key_required'
-  | 'existing_target_no_key_append'
-  | 'structure_migration_primary_key_required'
-  | 'mapping_key_unmapped'
-  | 'mapping_key_target_missing'
-  | 'batch_size_invalid'
-  | 'commit_every_invalid'
-  | 'write_mode_required'
-  | 'target_protection_blocked'
-  | 'row_error_isolation_unsupported'
-  | 'append_retry_unsupported'
-  | 'append_retry_unsafe'
-  | 'append_resume_unsafe'
-  | 'full_overwrite_non_atomic'
-  | 'watermark_append_unsupported'
-  | 'watermark_tie_breaker_required'
-  | 'watermark_initial_value_unsupported'
-  | 'watermark_runtime_unsupported'
-  | 'watermark_overwrite_unsupported'
-  | 'watermark_delete_unsupported'
-  | 'query_sink_single_mapping_required'
-  | 'query_key_required'
-  | 'query_key_unmapped'
-  | 'query_key_target_missing'
-  | 'query_key_target_non_unique'
-  | 'query_target_pk_mismatch'
-  | 'schema_unsupported_difference'
-  | 'query_schema_probe_failed'
-  | 'query_source_column_missing'
-  | 'watermark_column_required'
-  | 'cron_expression_required'
-  | 'cron_expression_field_count'
-  | 'cron_expression_invalid'
-  | 'timezone_required'
-  | 'interval_invalid'
-  | 'cdc_incremental_required'
-  | 'cdc_trigger_required'
-  | 'cdc_adapter_unavailable'
-  | 'cdc_initial_snapshot_unsupported'
-  | 'cdc_initial_snapshot_handoff_unsupported'
-  | 'cdc_earliest_unsupported'
-  | 'cdc_probe_failed'
-  | 'cdc_adapter_not_ready'
-  | 'cdc_existing_target_required'
-  | 'cdc_upsert_required'
-  | 'cdc_target_non_atomic'
-  | 'cdc_authoritative_columns_required'
-  | 'cdc_checkpoint_unavailable'
-  | 'cdc_checkpoint_required'
-  | 'cdc_checkpoint_incompatible'
-  | 'compare_route_unsupported'
-  | 'index_inspection_failed'
-  | 'unmigrated_index'
-  | 'capability_unverified';
+export type { DataSyncValidationCode } from './dataSyncValidationCodes';
 
 export type DataSyncIndexColumn = {
   name: string;
@@ -897,6 +810,7 @@ export const createDataSyncTaskDraft = ({
     errorPolicy: 'stop',
     batchSize: 1_000,
     commitEvery: 1_000,
+    tableConcurrency: 4,
     retryLimit: kind === 'querySink' ? 0 : 3,
     retryBackoffMs: 500,
     propagateDeletes: false, dropTargetBeforeSync: false,

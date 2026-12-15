@@ -2,21 +2,17 @@ package app
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"strings"
-	"sync"
 
 	"GoNavi-Wails/internal/db"
 	syncbackend "GoNavi-Wails/internal/sync"
 	"GoNavi-Wails/internal/syncjob"
 )
 
-const defaultDataSyncTableConcurrency = 4
-
 // resolveDataSyncTableConcurrency chooses a safe worker count for multi-table
-// snapshot sync. Client/server SQL engines run up to 4 tables in parallel while
-// single-writer embedded engines (SQLite/DuckDB) and special bridges stay serial.
+// snapshot sync. Client/server SQL engines use the configured table concurrency
+// (default 4, max 16) while single-writer embedded engines stay serial.
 func resolveDataSyncTableConcurrency(
 	definition syncjob.JobDefinition,
 	source, target resolvedDataSyncJobEndpoint,
@@ -31,10 +27,17 @@ func resolveDataSyncTableConcurrency(
 	if !endpointSupportsParallelTableSync(source.Config.Type) || !endpointSupportsParallelTableSync(target.Config.Type) {
 		return 1
 	}
-	if remaining < defaultDataSyncTableConcurrency {
+	limit := definition.Options.TableConcurrency
+	if limit <= 0 {
+		limit = syncjob.DefaultTableConcurrency
+	}
+	if limit > syncjob.MaxTableConcurrency {
+		limit = syncjob.MaxTableConcurrency
+	}
+	if remaining < limit {
 		return remaining
 	}
-	return defaultDataSyncTableConcurrency
+	return limit
 }
 
 func endpointSupportsParallelTableSync(dbType string) bool {
@@ -89,6 +92,7 @@ type snapshotMappingRunner func(
 	index int,
 	mapping syncjob.TableMapping,
 	conns *dataSyncWorkerConns,
+	onConcurrencyPressure dataSyncConcurrencyPressureHook,
 ) (syncjob.ExecutionOutcome, error)
 
 func (executor appDataSyncJobExecutor) executeSnapshotMappings(
@@ -106,6 +110,7 @@ func (executor appDataSyncJobExecutor) executeSnapshotMappings(
 		index int,
 		mapping syncjob.TableMapping,
 		conns *dataSyncWorkerConns,
+		onConcurrencyPressure dataSyncConcurrencyPressureHook,
 	) (syncjob.ExecutionOutcome, error) {
 		tableLabel := dataSyncJobMappingLabel(mapping)
 		if err := reporter.ReportProgress(syncjob.RunProgress{
@@ -148,12 +153,19 @@ func (executor appDataSyncJobExecutor) executeSnapshotMappings(
 			}
 		}
 		configureDataSyncSnapshotErrorHandling(&config, definition, mapping, reporter)
-		mappingOutcome, runErr := executeDataSyncMappingWithRetry(workCtx, definition, reporter, func() (syncjob.ExecutionOutcome, error) {
+		mappingOutcome, runErr := executeDataSyncMappingWithRetryWithHook(workCtx, definition, reporter, func() (syncjob.ExecutionOutcome, error) {
 			attemptCfg := config
-			if conns != nil && (conns.sourceDB == nil || conns.targetDB == nil) {
-				if err := conns.ensure(workCtx, source, target); err == nil {
+			if conns != nil {
+				attemptCfg.ReusableSourceDB = nil
+				attemptCfg.ReusableTargetDB = nil
+				if conns.sourceDB != nil && conns.targetDB != nil {
 					attemptCfg.ReusableSourceDB = conns.sourceDB
 					attemptCfg.ReusableTargetDB = conns.targetDB
+				} else if err := conns.ensure(workCtx, source, target); err == nil {
+					attemptCfg.ReusableSourceDB = conns.sourceDB
+					attemptCfg.ReusableTargetDB = conns.targetDB
+				} else {
+					conns.close()
 				}
 			}
 			out, err := executor.executeOneMapping(workCtx, request.Run.ID, definition.Kind, attemptCfg, reporter)
@@ -162,7 +174,7 @@ func (executor appDataSyncJobExecutor) executeSnapshotMappings(
 				conns.close()
 			}
 			return out, err
-		})
+		}, onConcurrencyPressure)
 		return mappingOutcome, runErr
 	}
 
@@ -171,157 +183,4 @@ func (executor appDataSyncJobExecutor) executeSnapshotMappings(
 	return runSnapshotMappingsPool(
 		ctx, request, definition, enabledMappings, startIndex, definitionHash, workerCount, reporter, runner,
 	)
-}
-
-func runSnapshotMappingsPool(
-	ctx context.Context,
-	request syncjob.ExecutionRequest,
-	definition syncjob.JobDefinition,
-	enabledMappings []syncjob.TableMapping,
-	startIndex int,
-	definitionHash string,
-	workerCount int,
-	reporter syncjob.RunReporter,
-	runner snapshotMappingRunner,
-) (syncjob.ExecutionOutcome, error) {
-	if workerCount < 1 {
-		workerCount = 1
-	}
-	remaining := len(enabledMappings) - startIndex
-	if remaining <= 0 {
-		return syncjob.ExecutionOutcome{Message: "data sync job completed"}, nil
-	}
-	if workerCount > remaining {
-		workerCount = remaining
-	}
-
-	workCtx, cancelWork := context.WithCancel(ctx)
-	defer cancelWork()
-
-	jobs := make(chan int, remaining)
-	for index := startIndex; index < len(enabledMappings); index++ {
-		jobs <- index
-	}
-	close(jobs)
-
-	var (
-		mu                  sync.Mutex
-		checkpointMu        sync.Mutex
-		outcome             syncjob.ExecutionOutcome
-		completed           = make([]bool, len(enabledMappings))
-		nextContiguous      = startIndex
-		persistedContiguous = startIndex
-		completedCount      = startIndex
-		firstErr            error
-		checkpointError     error
-	)
-
-	var wg sync.WaitGroup
-	for w := 0; w < workerCount; w++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			conns := &dataSyncWorkerConns{}
-			defer conns.close()
-
-			for index := range jobs {
-				if err := workCtx.Err(); err != nil {
-					mu.Lock()
-					if firstErr == nil {
-						firstErr = err
-					}
-					mu.Unlock()
-					return
-				}
-				mapping := enabledMappings[index]
-				tableLabel := dataSyncJobMappingLabel(mapping)
-				mappingOutcome, runErr := runner(workCtx, index, mapping, conns)
-
-				mu.Lock()
-				outcome.RowsInserted += mappingOutcome.RowsInserted
-				outcome.RowsUpdated += mappingOutcome.RowsUpdated
-				outcome.RowsDeleted += mappingOutcome.RowsDeleted
-				outcome.RowsFailed += mappingOutcome.RowsFailed
-				if runErr != nil {
-					if firstErr == nil {
-						firstErr = runErr
-						cancelWork()
-					}
-					mu.Unlock()
-					return
-				}
-				completed[index] = true
-				completedCount++
-				prevContiguous := nextContiguous
-				for nextContiguous < len(enabledMappings) && completed[nextContiguous] {
-					nextContiguous++
-				}
-				saveNext := nextContiguous
-				advanced := nextContiguous > prevContiguous
-				doneNow := completedCount
-				mu.Unlock()
-
-				if advanced {
-					checkpointMu.Lock()
-					var saveErr error
-					if saveNext > persistedContiguous {
-						cursor, _ := json.Marshal(dataSyncMappingCursor{NextMapping: saveNext})
-						saveErr = reporter.SaveCheckpoint(syncjob.Checkpoint{
-							Version:       1,
-							Kind:          "resume",
-							Table:         tableLabel,
-							Phase:         "mapping_completed",
-							CursorType:    "mapping_index",
-							Cursor:        cursor,
-							BatchSequence: int64(saveNext),
-							SchemaHash:    definitionHash,
-						})
-						if saveErr == nil {
-							persistedContiguous = saveNext
-						}
-					}
-					checkpointMu.Unlock()
-					if saveErr != nil {
-						mu.Lock()
-						if checkpointError == nil {
-							checkpointError = fmt.Errorf("persist mapping checkpoint: %w", saveErr)
-							cancelWork()
-						}
-						mu.Unlock()
-						return
-					}
-				}
-				if err := reporter.ReportProgress(syncjob.RunProgress{
-					Current: doneNow,
-					Total:   len(enabledMappings),
-					Table:   tableLabel,
-					Stage:   "completed",
-				}); err != nil {
-					mu.Lock()
-					if firstErr == nil {
-						firstErr = err
-						cancelWork()
-					}
-					mu.Unlock()
-					return
-				}
-			}
-		}()
-	}
-
-	wg.Wait()
-
-	hasResumeCheckpoint := nextContiguous > 0 || request.Checkpoint != nil
-	if checkpointError != nil {
-		outcome.Resumable = true
-		return outcome, checkpointError
-	}
-	if firstErr != nil {
-		outcome.Resumable = hasResumeCheckpoint &&
-			dataSyncJobMappingRetrySafe(definition) &&
-			!db.IsWriteOutcomeUnknown(firstErr)
-		return outcome, firstErr
-	}
-	outcome.Message = "data sync job completed"
-	return outcome, nil
 }

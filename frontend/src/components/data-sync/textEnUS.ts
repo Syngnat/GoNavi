@@ -293,6 +293,8 @@ export const enUS: Record<DataSyncWorkbenchTextKey, string> = {
   'delivery.error.quarantine': 'Quarantine and retry later',
   'delivery.error.quarantine_desc': 'Store the complete failed row in the local task database. It may contain sensitive data and can be retried from the error-row list.',
   'delivery.batch_size': 'Batch size',
+  'delivery.table_concurrency': 'Table concurrency',
+  'delivery.table_concurrency_help': 'Default 4, range 1–16. Applies to multi-table snapshot sync; concurrency is reduced automatically after timeouts or lock conflicts.',
   'delivery.commit_every': 'Commit interval (rows)',
   'delivery.commit_every_note': 'The current engine commits by batch size, so this value follows batch size.',
   'delivery.retry_limit': 'Retry limit',
