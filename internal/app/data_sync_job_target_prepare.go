@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"GoNavi-Wails/internal/connection"
+	"GoNavi-Wails/internal/db"
 	syncbackend "GoNavi-Wails/internal/sync"
 	"GoNavi-Wails/internal/syncjob"
 )
@@ -178,6 +179,10 @@ func (executor appDataSyncJobExecutor) prepareDataSyncTargetTables(ctx context.C
 //   - reconcile 任务在删除后立即按源表结构（含索引）建出空表，随后数据阶段把全部源行写入；
 //   - migration 任务在删除后交由后续引擎按 smart 策略建表、写入数据并构建索引。
 func (executor appDataSyncJobExecutor) prepareDataSyncDropRecreateMapping(ctx context.Context, request syncjob.ExecutionRequest, definition syncjob.JobDefinition, mapping syncjob.TableMapping, source, target resolvedDataSyncJobEndpoint, reporter syncjob.RunReporter) error {
+	return executor.prepareDataSyncDropRecreateMappingWithConns(ctx, request, definition, mapping, source, target, reporter, nil, nil)
+}
+
+func (executor appDataSyncJobExecutor) prepareDataSyncDropRecreateMappingWithConns(ctx context.Context, request syncjob.ExecutionRequest, definition syncjob.JobDefinition, mapping syncjob.TableMapping, source, target resolvedDataSyncJobEndpoint, reporter syncjob.RunReporter, reusableSourceDB, reusableTargetDB db.Database) error {
 	if !definition.Options.DropTargetBeforeSync {
 		return nil
 	}
@@ -192,6 +197,8 @@ func (executor appDataSyncJobExecutor) prepareDataSyncDropRecreateMapping(ctx co
 	if err != nil {
 		return err
 	}
+	createConfig.ReusableSourceDB = reusableSourceDB
+	createConfig.ReusableTargetDB = reusableTargetDB
 	if err := ensureDataSyncTargetProtection(createConfig); err != nil {
 		return err
 	}
@@ -228,5 +235,6 @@ func (executor appDataSyncJobExecutor) prepareDataSyncDropRecreateMapping(ctx co
 			return fmt.Errorf("recreate target table %s: %w", label, err)
 		}
 	}
+	db.InvalidateSchemaCache(reusableTargetDB)
 	return nil
 }

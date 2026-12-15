@@ -21,13 +21,19 @@ import (
 )
 
 type DamengDB struct {
-	conn        *sql.DB
-	pingTimeout time.Duration
-	forwarder   *ssh.LocalForwarder // Store SSH tunnel forwarder
+	conn            *sql.DB
+	pingTimeout     time.Duration
+	forwarder       *ssh.LocalForwarder // Store SSH tunnel forwarder
+	columnMetaCache damengColumnMetaCache
 }
 
 var _ SessionExecerProvider = (*DamengDB)(nil)
 var _ TransactionExecerProvider = (*DamengDB)(nil)
+var _ SchemaCacheInvalidator = (*DamengDB)(nil)
+
+func (d *DamengDB) InvalidateSchemaCache() {
+	d.columnMetaCache.clear()
+}
 
 func (d *DamengDB) getDSN(config connection.ConnectionConfig) string {
 	// dm://user:password@host:port?schema=...
@@ -142,6 +148,7 @@ func (d *DamengDB) Connect(config connection.ConnectionConfig) (err error) {
 }
 
 func (d *DamengDB) Close() error {
+	d.columnMetaCache.clear()
 	// Close SSH forwarder first if exists
 	if d.forwarder != nil {
 		if err := d.forwarder.Release(); err != nil {
@@ -223,6 +230,7 @@ func (d *DamengDB) ExecContext(ctx context.Context, query string) (int64, error)
 	if err != nil {
 		return 0, err
 	}
+	d.columnMetaCache.clear()
 	return res.RowsAffected()
 }
 
@@ -234,6 +242,7 @@ func (d *DamengDB) Exec(query string) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
+	d.columnMetaCache.clear()
 	return res.RowsAffected()
 }
 
@@ -635,28 +644,11 @@ func (d *DamengDB) applyDamengChangesTransaction(
 		}
 	}
 
-	// 3. Inserts
-	for _, row := range changes.Inserts {
-		var cols []string
-		var placeholders []string
-		var args []interface{}
-		idx := 0
-
-		for k, v := range row {
-			idx++
-			cols = append(cols, quoteIdent(k))
-			placeholders = append(placeholders, fmt.Sprintf(":%d", idx))
-			args = append(args, normalizeDamengWriteValue(k, v, columnTypes))
-		}
-
-		if len(cols) == 0 {
-			continue
-		}
-
-		query := fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s)", qualifiedTable, strings.Join(cols, ", "), strings.Join(placeholders, ", "))
-		if _, err := tx.ExecContext(ctx, query, args...); err != nil {
-			return fmt.Errorf("插入失败：%v", err)
-		}
+	// 3. Inserts (multi-row parameterized batching to avoid per-row network RTTs)
+	if err := execDamengInsertBatches(ctx, tx.ExecContext, qualifiedTable, changes.Inserts, func(column string, value interface{}) interface{} {
+		return normalizeDamengWriteValue(column, value, columnTypes)
+	}); err != nil {
+		return err
 	}
 
 	if err := disableIdentityInsert(); err != nil {

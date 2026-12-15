@@ -9,12 +9,12 @@ import type {
   DataSyncTaskDefinition,
 } from '../model';
 import { normalizeName } from '../mappingTable/dataSyncMappingStatus';
-import { RunEventTimeline } from '../DataSyncRunEventTimeline';
 import type { DataSyncRunHistoryProps } from '../dataSyncRunHistoryTypes';
 import type { DataSyncWorkbenchTranslate } from '../text';
 import { useDataSyncObjects } from '../useDataSyncMetadata';
 import { DataSyncErrorGuidanceCard } from './DataSyncErrorGuidanceCard';
 import { DataSyncMonacoSqlViewer } from './DataSyncMonacoSqlViewer';
+import { DataSyncStudioVirtualLogTable } from './DataSyncStudioVirtualLogTable';
 import {
   buildStudioTableDdlPreview,
   effectiveEndpointNamespace,
@@ -415,7 +415,11 @@ export const DataSyncStudioExecutionView: React.FC<DataSyncStudioExecutionViewPr
               ) : null}
             </button>
           </div>
-          <div className="gn-ds-exec-inspector__body">
+          <div
+            className={`gn-ds-exec-inspector__body${
+              activeTab === 'logs' && activeRun ? ' gn-ds-exec-inspector__body--logs' : ''
+            }`}
+          >
             {activeTab === 'sql' ? (
               <DataSyncMonacoSqlViewer
                 sql={displayedSql}
@@ -433,11 +437,12 @@ export const DataSyncStudioExecutionView: React.FC<DataSyncStudioExecutionViewPr
               <div className="gn-ds-pane-empty">{t('studio.exec.no_run_yet')}</div>
             ) : (
               <div className="gn-ds-exec-logs">
-                <RunEventTimeline
+                <DataSyncStudioVirtualLogTable
                   key={`${activeRun.id}:${selectedMappingId}`}
                   events={visibleRunEvents}
                   t={t}
                   history={runHistoryProps}
+                  defaultOrder="desc"
                 />
               </div>
             )}

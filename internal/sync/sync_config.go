@@ -1,6 +1,9 @@
 package sync
 
-import "GoNavi-Wails/internal/connection"
+import (
+	"GoNavi-Wails/internal/connection"
+	"GoNavi-Wails/internal/db"
+)
 
 // SyncConfig defines the parameters for a synchronization task
 type SyncConfig struct {
@@ -43,4 +46,9 @@ type SyncConfig struct {
 	// （即用户预期是新建导入而非差异同步）时设置；手动复制的引擎调用不设。
 	ExistingTargetInsertWithoutKey bool                    `json:"existingTargetInsertWithoutKey,omitempty"`
 	OnRowError                     ChangeEventRowErrorFunc `json:"-"`
+	// ReusableSourceDB and ReusableTargetDB allow a caller-owned worker to keep
+	// one source/target connection open across multiple tables instead of opening
+	// and closing fresh physical connections per table. Callers own Close().
+	ReusableSourceDB db.Database `json:"-"`
+	ReusableTargetDB db.Database `json:"-"`
 }
