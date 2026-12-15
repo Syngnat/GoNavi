@@ -4,8 +4,9 @@ import (
 	"context"
 	"errors"
 	"sync"
-	"sync/atomic"
 )
+
+const batchQueueCapacity = 1
 
 // BatchOptions configures how a BatchProcessor groups submitted items.
 type BatchOptions[T any] struct {
@@ -34,26 +35,25 @@ const (
 // must be called sequentially from the owner goroutine. Finish, Stop and Abort
 // are terminal operations; each waits for the worker to exit before returning.
 type BatchProcessor[T any] struct {
-	ctx    context.Context
-	cancel context.CancelFunc
+	parentCtx context.Context
+	ctx       context.Context
+	cancel    context.CancelFunc
 
 	maxItems int
 	maxBytes int
 	size     func(T) int
 
-	// Capacity 1 allows one completed batch to wait while the worker applies the
-	// previous batch; producers are backpressured instead of buffering unbounded
-	// data in memory.
-	batches chan []T
-	stopCh  chan struct{}
-	done    chan struct{}
+	// workerWake and producerWake are capacity-1 signals so the single worker
+	// and single producer can wait for queue/state changes without busy polling.
+	workerWake   chan struct{}
+	producerWake chan struct{}
+	done         chan struct{}
 
-	stopped atomic.Bool
-
-	mu           sync.Mutex
-	state        batchState
-	err          error
-	batchesClose bool
+	mu            sync.Mutex
+	state         batchState
+	err           error
+	queue         [][]T
+	batchesClosed bool
 
 	// pending is owned exclusively by the single producer goroutine.
 	pending      []T
@@ -76,19 +76,29 @@ func NewBatchProcessor[T any](
 	}
 	childCtx, cancel := context.WithCancel(ctx)
 	processor := &BatchProcessor[T]{
-		ctx:      childCtx,
-		cancel:   cancel,
-		maxItems: options.MaxItems,
-		maxBytes: options.MaxBytes,
-		size:     options.Size,
-		batches:  make(chan []T, 1),
-		stopCh:   make(chan struct{}),
-		done:     make(chan struct{}),
-		state:    batchOpen,
-		pending:  make([]T, 0, min(options.MaxItems, 1024)),
+		parentCtx:    ctx,
+		ctx:          childCtx,
+		cancel:       cancel,
+		maxItems:     options.MaxItems,
+		maxBytes:     options.MaxBytes,
+		size:         options.Size,
+		workerWake:   make(chan struct{}, 1),
+		producerWake: make(chan struct{}, 1),
+		done:         make(chan struct{}),
+		state:        batchOpen,
+		pending:      make([]T, 0, min(options.MaxItems, 1024)),
 	}
 	go processor.run(consume)
 	return processor
+}
+
+// Context returns the processor's run context. It is canceled when the parent
+// context is canceled, the processor is aborted, or the worker exits.
+func (p *BatchProcessor[T]) Context() context.Context {
+	if p == nil {
+		return context.Background()
+	}
+	return p.ctx
 }
 
 func (p *BatchProcessor[T]) run(consume func(context.Context, []T) error) {
@@ -96,26 +106,42 @@ func (p *BatchProcessor[T]) run(consume func(context.Context, []T) error) {
 	defer p.cancel()
 	if consume == nil {
 		p.setError(errors.New("pipeline: batch consumer is required"))
+		signalChannel(p.producerWake)
 		return
 	}
 	for {
-		select {
-		case <-p.ctx.Done():
+		p.mu.Lock()
+		if p.state == batchStopped {
+			p.mu.Unlock()
 			return
-		case <-p.stopCh:
+		}
+		if err := p.ctx.Err(); err != nil {
+			p.mu.Unlock()
+			p.setError(err)
 			return
-		case batch, ok := <-p.batches:
-			if !ok {
-				return
-			}
-			if p.stopped.Load() {
-				continue
-			}
+		}
+		if len(p.queue) > 0 {
+			batch := p.queue[0]
+			p.queue = nil
+			p.mu.Unlock()
+			signalChannel(p.producerWake)
 			if err := consume(p.ctx, batch); err != nil {
 				p.setError(err)
 				p.cancel()
 				return
 			}
+			continue
+		}
+		if p.batchesClosed {
+			p.mu.Unlock()
+			return
+		}
+		p.mu.Unlock()
+		select {
+		case <-p.ctx.Done():
+			p.setError(p.ctx.Err())
+			return
+		case <-p.workerWake:
 		}
 	}
 }
@@ -173,29 +199,39 @@ func (p *BatchProcessor[T]) flushPending() error {
 
 func (p *BatchProcessor[T]) sendBatch(batch []T) error {
 	for {
-		if err := p.firstError(); err != nil {
+		p.mu.Lock()
+		if p.state == batchStopped {
+			err := p.closedErrorLocked()
+			p.mu.Unlock()
+			return err
+		}
+		if p.err != nil {
+			err := p.err
+			p.mu.Unlock()
 			return err
 		}
 		if err := p.ctx.Err(); err != nil {
-			if workerErr := p.firstError(); workerErr != nil {
-				return workerErr
-			}
+			p.mu.Unlock()
 			return err
 		}
-		select {
-		case p.batches <- batch:
+		if len(p.queue) < batchQueueCapacity {
+			p.queue = append(p.queue, batch)
+			signalChannel(p.workerWake)
+			p.mu.Unlock()
 			return nil
-		case <-p.done:
-			if workerErr := p.firstError(); workerErr != nil {
-				return workerErr
-			}
-			return p.ctx.Err()
+		}
+		p.mu.Unlock()
+		select {
+		case <-p.producerWake:
 		case <-p.ctx.Done():
 			if workerErr := p.firstError(); workerErr != nil {
 				return workerErr
 			}
 			return p.ctx.Err()
-		case <-p.stopCh:
+		case <-p.done:
+			if workerErr := p.firstError(); workerErr != nil {
+				return workerErr
+			}
 			return p.closedError()
 		}
 	}
@@ -209,7 +245,10 @@ func (p *BatchProcessor[T]) Finish() error {
 	}
 	if !p.beginFinish() {
 		<-p.done
-		return p.firstError()
+		if err := p.firstError(); err != nil {
+			return err
+		}
+		return p.parentCtx.Err()
 	}
 
 	if err := p.firstError(); err != nil {
@@ -235,13 +274,19 @@ func (p *BatchProcessor[T]) Finish() error {
 	}
 	p.closeBatches()
 	<-p.done
-	return p.firstError()
+	if err := p.firstError(); err != nil {
+		return err
+	}
+	if err := p.parentCtx.Err(); err != nil {
+		return err
+	}
+	return nil
 }
 
-// Stop discards the pending batch and any queued batches, waits for an
-// in-flight batch to finish without cancelling it, and then stops the worker.
-// It is intended for source errors where already-written batches must stay
-// cleanly committed rather than becoming outcome-unknown cancellations.
+// Stop discards the pending batch and any queued batches, waits for a batch
+// already being consumed to finish without cancelling it, and then stops the
+// worker. It is intended for source errors where already-started writes must
+// stay cleanly committed rather than becoming outcome-unknown cancellations.
 func (p *BatchProcessor[T]) Stop() error {
 	if p == nil {
 		return nil
@@ -251,15 +296,13 @@ func (p *BatchProcessor[T]) Stop() error {
 		p.state = batchStopped
 		p.pending = nil
 		p.pendingBytes = 0
-		p.stopped.Store(true)
-		close(p.stopCh)
-		p.mu.Unlock()
-	} else {
-		p.mu.Unlock()
+		p.queue = nil
+		signalChannel(p.workerWake)
+		signalChannel(p.producerWake)
 	}
+	p.mu.Unlock()
 	<-p.done
 	p.cancel()
-	p.discardBatches()
 	return p.firstError()
 }
 
@@ -270,17 +313,15 @@ func (p *BatchProcessor[T]) Abort() error {
 		return nil
 	}
 	p.mu.Lock()
-	if p.state == batchOpen {
-		p.state = batchStopped
-		p.pending = nil
-		p.pendingBytes = 0
-		p.stopped.Store(true)
-		close(p.stopCh)
-	}
+	p.state = batchStopped
+	p.pending = nil
+	p.pendingBytes = 0
+	p.queue = nil
 	p.mu.Unlock()
 	p.cancel()
+	signalChannel(p.workerWake)
+	signalChannel(p.producerWake)
 	<-p.done
-	p.discardBatches()
 	return p.firstError()
 }
 
@@ -296,17 +337,17 @@ func (p *BatchProcessor[T]) beginFinish() bool {
 
 func (p *BatchProcessor[T]) closeBatches() {
 	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.batchesClose {
-		return
+	if !p.batchesClosed {
+		p.batchesClosed = true
+		signalChannel(p.workerWake)
 	}
-	p.batchesClose = true
-	close(p.batches)
+	p.mu.Unlock()
 }
 
-func (p *BatchProcessor[T]) discardBatches() {
-	p.closeBatches()
-	for range p.batches {
+func signalChannel(ch chan struct{}) {
+	select {
+	case ch <- struct{}{}:
+	default:
 	}
 }
 
@@ -328,8 +369,14 @@ func (p *BatchProcessor[T]) firstError() error {
 }
 
 func (p *BatchProcessor[T]) closedError() error {
-	if err := p.firstError(); err != nil {
-		return err
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.closedErrorLocked()
+}
+
+func (p *BatchProcessor[T]) closedErrorLocked() error {
+	if p.err != nil {
+		return p.err
 	}
 	if err := p.ctx.Err(); err != nil {
 		return err

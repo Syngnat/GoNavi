@@ -53,14 +53,14 @@
   随弹窗移动；不能回落到 `body` 后继续使用上一次的屏幕坐标。
 - 数据库流式扫描与文件编码/写盘通过公共 `pipeline.BatchProcessor` 重叠：默认每批最多 256 行 / 8 MiB，队列容量 1 批；`ConsumeRow`/`ConsumeRowValues` 会复制行 map、值切片及 `[]byte`，避免驱动复用缓冲区在异步批次中串数据。
 - `streamQueryDataForExportWithContext` 统一包住查询结果、单表/多表、SQL dump/备份、Hive 导出，因此 CSV/JSON/XLSX/Parquet/SQL/HTML/Markdown 等格式共享同一条流水线；Hive 可选 `SetColumnDefinitions` 类型校验在异步边界同步转发。
-- 写盘仍由单个 worker 按扫描顺序执行，不并行写同一文件；流读取或写盘失败会先取消并等待 worker 退出，再由外层 abort 临时文件。
+- 写盘仍由单个 worker 按扫描顺序执行，不并行写同一文件；`streamQueryDataForExportWithContext` 将 processor context 传给源端 `StreamQueryContext`/`QueryContext`，写盘失败会立即取消源查询并优先返回写盘错误；`Finish` 等待期间父 context 取消返回取消错误，不把未写完文件报告为成功。流读取或写盘失败会等待 worker 退出，再由外层 abort 临时文件。
 
 ## 失败语义
 
 - 数据库/对象/字段元数据加载失败：保留已有选择，显示原地重试入口并阻止开始。
 - 字段选择为空：数据文件导出开始按钮保持禁用。
 - 多个对象加数据文件格式：自动切回 SQL，避免生成多个未知目标文件。
-- 导出取消、超时与写入失败沿用 `export:progress` 和现有任务结果分类。
+- 导出取消、超时与写入失败沿用 `export:progress` 和现有任务结果分类；写盘错误优先于由取消引起的源查询错误，`Finish` 取消不会报告成功。
 
 ## 验证
 

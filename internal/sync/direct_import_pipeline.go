@@ -33,7 +33,11 @@ func (s *SyncEngine) applyRemainingDirectImportPages(
 ) error {
 	useKeyset := supportsPagedDiffKeysetSelect(sourceType)
 	lastPK, hasLastPK := lastValidPKValues(firstRows, pkCols)
-	return pipeline.RunOrdered(s.context(), pipeline.OrderedOptions{Buffer: 1}, func(ctx context.Context, emit func(directImportPage) error) error {
+	runCtx := s.context()
+	return pipeline.RunOrdered(runCtx, pipeline.OrderedOptions{
+		Buffer: 1,
+		Serial: !syncQuerySupportsCancellation(runCtx, sourceDB),
+	}, func(ctx context.Context, emit func(directImportPage) error) error {
 		for offset := pageSize; ; offset += pageSize {
 			if err := ctx.Err(); err != nil {
 				return err

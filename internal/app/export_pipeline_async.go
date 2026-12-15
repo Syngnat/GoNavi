@@ -71,6 +71,13 @@ func (c *exportPipelineConsumer) SetColumnDefinitions(columns []connection.Colum
 	return nil
 }
 
+func (c *exportPipelineConsumer) Context() context.Context {
+	if c == nil || c.processor == nil {
+		return context.Background()
+	}
+	return c.processor.Context()
+}
+
 func (c *exportPipelineConsumer) ConsumeRow(row map[string]interface{}) error {
 	if c == nil || c.processor == nil {
 		return errExportPipelineUnavailable
@@ -136,11 +143,14 @@ func (c *exportPipelineConsumer) consumeBatch(ctx context.Context, items []expor
 func streamExportWithPipeline(
 	ctx context.Context,
 	consumer db.QueryStreamConsumer,
-	stream func(db.QueryStreamConsumer) error,
+	stream func(context.Context, db.QueryStreamConsumer) error,
 ) error {
 	pipelineConsumer := newExportPipelineConsumer(ctx, consumer)
-	if err := stream(pipelineConsumer); err != nil {
-		_ = pipelineConsumer.Abort()
+	if err := stream(pipelineConsumer.Context(), pipelineConsumer); err != nil {
+		abortErr := pipelineConsumer.Abort()
+		if abortErr != nil && !errors.Is(abortErr, context.Canceled) {
+			return abortErr
+		}
 		return err
 	}
 	return pipelineConsumer.Finish()

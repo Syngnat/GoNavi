@@ -21,7 +21,11 @@ func (s *SyncEngine) applyRemainingSourceQueryPages(
 	sourceDB db.Database,
 	apply func(rows []map[string]interface{}, offset int) error,
 ) error {
-	return pipeline.RunOrdered(s.context(), pipeline.OrderedOptions{Buffer: 1}, func(workCtx context.Context, emit func(sourceQueryPage) error) error {
+	runCtx := s.context()
+	return pipeline.RunOrdered(runCtx, pipeline.OrderedOptions{
+		Buffer: 1,
+		Serial: !syncQuerySupportsCancellation(runCtx, sourceDB),
+	}, func(workCtx context.Context, emit func(sourceQueryPage) error) error {
 		for offset := pageSize; ; offset += pageSize {
 			if err := workCtx.Err(); err != nil {
 				return err

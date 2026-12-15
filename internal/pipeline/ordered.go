@@ -11,6 +11,10 @@ type OrderedOptions struct {
 	// Values <= 0 default to 1 so one page can be prefetched while the caller
 	// applies the previous page without allowing unbounded read-ahead.
 	Buffer int
+	// Serial disables prefetch and runs produce and consume inline. Callers use
+	// it when the source driver cannot observe context cancellation, so a
+	// consumer failure never leaves an uncancellable query in flight.
+	Serial bool
 }
 
 // RunOrdered runs produce in one goroutine and consume in the calling
@@ -31,6 +35,29 @@ func RunOrdered[T any](
 	}
 	if produce == nil || consume == nil {
 		return errors.New("pipeline: produce and consume are required")
+	}
+	if options.Serial {
+		var consumeErr error
+		produceErr := produce(ctx, func(item T) error {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if err := consume(ctx, item); err != nil {
+				consumeErr = err
+				return err
+			}
+			return nil
+		})
+		if consumeErr != nil {
+			return consumeErr
+		}
+		if produceErr != nil {
+			if ctxErr := ctx.Err(); ctxErr != nil && errors.Is(produceErr, ctxErr) {
+				return ctxErr
+			}
+			return produceErr
+		}
+		return ctx.Err()
 	}
 	buffer := options.Buffer
 	if buffer <= 0 {

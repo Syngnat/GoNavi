@@ -121,4 +121,49 @@ func importPipelineItemSize(item importPipelineItem) int {
 	return total
 }
 
+// importSourceRowTracker records how many data rows the parser has handed off
+// so parse-error artifacts keep the real source row while writes run asynchronously.
+type importSourceRowTracker struct {
+	delegate importFileConsumer
+	rowsRead int64
+}
+
+func newImportSourceRowTracker(delegate importFileConsumer) *importSourceRowTracker {
+	return &importSourceRowTracker{delegate: delegate}
+}
+
+func (c *importSourceRowTracker) SetColumns(columns []string) error {
+	if c == nil || c.delegate == nil {
+		return errImportConsumerUnavailable
+	}
+	return c.delegate.SetColumns(columns)
+}
+
+func (c *importSourceRowTracker) ConsumeRow(row map[string]interface{}) error {
+	if c == nil || c.delegate == nil {
+		return errImportConsumerUnavailable
+	}
+	if err := c.delegate.ConsumeRow(row); err != nil {
+		return err
+	}
+	c.rowsRead++
+	return nil
+}
+
+func (c *importSourceRowTracker) SetImportSourceProgress(bytesRead int64, totalBytes int64, stage string) {
+	if c == nil {
+		return
+	}
+	if progressConsumer, ok := c.delegate.(importSourceProgressConsumer); ok {
+		progressConsumer.SetImportSourceProgress(bytesRead, totalBytes, stage)
+	}
+}
+
+func (c *importSourceRowTracker) SourceRow() int64 {
+	if c == nil {
+		return 1
+	}
+	return c.rowsRead + 1
+}
+
 var errImportConsumerUnavailable = errors.New("import consumer is unavailable")

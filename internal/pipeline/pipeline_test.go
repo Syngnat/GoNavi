@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"sync"
 	"testing"
 	"time"
 )
@@ -289,5 +290,118 @@ func TestBatchProcessorParentCancellationUnblocksSubmitAndStopsWorker(t *testing
 	waitSignal(t, processor.done, "worker exit after parent cancellation")
 	if err := processor.Finish(); !errors.Is(err, context.Canceled) {
 		t.Fatalf("Finish after parent cancellation = %v, want context.Canceled", err)
+	}
+}
+
+func TestRunOrderedSerialConsumesInlineAndStopsAfterConsumerError(t *testing.T) {
+	var got []int
+	err := RunOrdered(context.Background(), OrderedOptions{Serial: true}, func(_ context.Context, emit func(int) error) error {
+		if err := emit(1); err != nil {
+			return err
+		}
+		return emit(2)
+	}, func(_ context.Context, item int) error {
+		got = append(got, item)
+		return nil
+	})
+	if err != nil || !reflect.DeepEqual(got, []int{1, 2}) {
+		t.Fatalf("serial RunOrdered = %v, got %v", err, got)
+	}
+
+	errConsumer := errors.New("consumer failed")
+	producedAfterError := false
+	err = RunOrdered(context.Background(), OrderedOptions{Serial: true}, func(_ context.Context, emit func(int) error) error {
+		if err := emit(1); err != nil {
+			return err
+		}
+		producedAfterError = true
+		return emit(2)
+	}, func(_ context.Context, item int) error {
+		if item == 1 {
+			return errConsumer
+		}
+		return nil
+	})
+	if !errors.Is(err, errConsumer) {
+		t.Fatalf("serial RunOrdered error = %v, want %v", err, errConsumer)
+	}
+	if producedAfterError {
+		t.Fatal("serial producer continued after consumer error")
+	}
+}
+
+func TestBatchProcessorFinishCancellationDuringDrainReturnsCanceled(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var (
+		mu        sync.Mutex
+		processed [][]int
+	)
+	processor := NewBatchProcessor(ctx, BatchOptions[int]{MaxItems: 1}, func(_ context.Context, batch []int) error {
+		mu.Lock()
+		processed = append(processed, append([]int(nil), batch...))
+		mu.Unlock()
+		if batch[0] == 1 {
+			close(started)
+			<-release
+		}
+		return nil
+	})
+	if err := processor.Submit(1); err != nil {
+		t.Fatalf("Submit(1) failed: %v", err)
+	}
+	waitSignal(t, started, "first batch start")
+	if err := processor.Submit(2); err != nil {
+		t.Fatalf("Submit(2) failed: %v", err)
+	}
+	finishResult := make(chan error, 1)
+	go func() { finishResult <- processor.Finish() }()
+
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		processor.mu.Lock()
+		closed := processor.batchesClosed
+		processor.mu.Unlock()
+		if closed {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("Finish did not close the batch queue")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	cancel()
+	close(release)
+
+	select {
+	case err := <-finishResult:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("Finish error = %v, want context.Canceled", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Finish did not return after cancellation")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(processed) == 0 || processed[0][0] != 1 {
+		t.Fatalf("in-flight batch was not processed: %v", processed)
+	}
+}
+
+func TestBatchProcessorContextCanceledWhenWorkerFails(t *testing.T) {
+	errBoom := errors.New("writer failed")
+	processor := NewBatchProcessor(context.Background(), BatchOptions[int]{MaxItems: 1}, func(_ context.Context, _ []int) error {
+		return errBoom
+	})
+	if err := processor.Submit(1); err != nil {
+		t.Fatalf("Submit(1) failed: %v", err)
+	}
+	if err := processor.Finish(); !errors.Is(err, errBoom) {
+		t.Fatalf("Finish error = %v, want %v", err, errBoom)
+	}
+	if err := processor.Context().Err(); !errors.Is(err, context.Canceled) {
+		t.Fatalf("processor context error = %v, want context.Canceled", err)
 	}
 }

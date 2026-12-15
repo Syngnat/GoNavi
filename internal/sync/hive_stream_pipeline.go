@@ -9,9 +9,11 @@ import (
 // applyHiveStreamInBatches decouples Hive stream reads from target batch
 // writes. Each already-read Hive batch is queued in order while the single
 // worker applies the previous batch, keeping memory bounded to a few batches.
+// The stream callback receives the processor context so a target write failure
+// cancels the Hive query instead of waiting for the next submitted batch.
 func applyHiveStreamInBatches(
 	ctx context.Context,
-	stream func(consume func([]map[string]interface{}) error) error,
+	stream func(context.Context, func([]map[string]interface{}) error) error,
 	consume func([]map[string]interface{}) error,
 ) error {
 	if ctx == nil {
@@ -30,7 +32,7 @@ func applyHiveStreamInBatches(
 		}
 		return nil
 	})
-	streamErr := stream(processor.Submit)
+	streamErr := stream(processor.Context(), processor.Submit)
 	finishErr := processor.Finish()
 	if finishErr != nil {
 		return finishErr

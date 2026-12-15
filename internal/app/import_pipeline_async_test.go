@@ -177,3 +177,90 @@ func TestStreamImportCSVThroughAsyncConsumerPreservesBatchesAndOrder(t *testing.
 		t.Fatalf("row ordering changed: first=%v last=%v", writer.batchRows[0]["id"], writer.batchRows[2499]["id"])
 	}
 }
+
+type importTrackerTestConsumer struct {
+	failOn int
+	seen   int
+}
+
+func (c *importTrackerTestConsumer) SetColumns([]string) error { return nil }
+
+func (c *importTrackerTestConsumer) ConsumeRow(map[string]interface{}) error {
+	c.seen++
+	if c.seen == c.failOn {
+		return errors.New("mapping failed")
+	}
+	return nil
+}
+
+func TestImportSourceRowTrackerCountsOnlyAcceptedRows(t *testing.T) {
+	delegate := &importTrackerTestConsumer{failOn: 2}
+	tracker := newImportSourceRowTracker(delegate)
+	if err := tracker.SetColumns([]string{"id"}); err != nil {
+		t.Fatalf("SetColumns failed: %v", err)
+	}
+	if err := tracker.ConsumeRow(map[string]interface{}{"id": 1}); err != nil {
+		t.Fatalf("ConsumeRow(1) failed: %v", err)
+	}
+	if tracker.SourceRow() != 2 {
+		t.Fatalf("SourceRow after one accepted row = %d, want 2", tracker.SourceRow())
+	}
+	if err := tracker.ConsumeRow(map[string]interface{}{"id": 2}); err == nil {
+		t.Fatal("expected mapping error on row 2")
+	}
+	if tracker.SourceRow() != 2 {
+		t.Fatalf("SourceRow after rejected row = %d, want 2", tracker.SourceRow())
+	}
+	if err := tracker.ConsumeRow(map[string]interface{}{"id": 3}); err != nil {
+		t.Fatalf("ConsumeRow(3) failed: %v", err)
+	}
+	if tracker.SourceRow() != 3 {
+		t.Fatalf("SourceRow after two accepted rows = %d, want 3", tracker.SourceRow())
+	}
+}
+
+func TestStreamCSVParseErrorTracksSourceRowWhileAsyncWriterIsBlocked(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "parse-error.csv")
+	var content strings.Builder
+	content.WriteString("id,name\n")
+	for i := 1; i <= 1200; i++ {
+		fmt.Fprintf(&content, "%d,name-%d\n", i, i)
+	}
+	content.WriteString("broken-row\n")
+	if err := os.WriteFile(path, []byte(content.String()), 0o600); err != nil {
+		t.Fatalf("write csv: %v", err)
+	}
+
+	cases := []struct {
+		name string
+		skip int64
+	}{
+		{name: "fresh import"},
+		{name: "resume after committed prefix", skip: 1000},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			delegate := &blockingAsyncImportConsumer{
+				started: make(chan struct{}),
+				release: make(chan struct{}),
+			}
+			asyncConsumer := newAsyncImportFileConsumer(context.Background(), delegate)
+			var consumer importFileConsumer = asyncConsumer
+			if tc.skip > 0 {
+				consumer = newImportResumeSkippingConsumer(consumer, tc.skip)
+			}
+			tracker := newImportSourceRowTracker(consumer)
+			err := streamCSVImportFileWithOptions(path, tracker, ImportFileOptions{})
+			if err == nil {
+				t.Fatal("expected CSV parse error")
+			}
+			if tracker.rowsRead != 1200 || tracker.SourceRow() != 1201 {
+				t.Fatalf("tracker rowsRead=%d sourceRow=%d, want 1200/1201", tracker.rowsRead, tracker.SourceRow())
+			}
+			close(delegate.release)
+			if stopErr := asyncConsumer.Stop(); stopErr != nil && !errors.Is(stopErr, context.Canceled) {
+				t.Fatalf("Stop failed: %v", stopErr)
+			}
+		})
+	}
+}

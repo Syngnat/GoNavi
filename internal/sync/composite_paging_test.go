@@ -104,3 +104,25 @@ func TestNullableCompositePKFallsBackFromPaging(t *testing.T) {
 		t.Fatal("nullable composite PK must not use keyset paging")
 	}
 }
+
+func TestCompositePKPaginationPreservesCaseDistinctColumns(t *testing.T) {
+	cols := []connection.ColumnDefinition{
+		{Name: "a", Type: "int", Nullable: "NO", Key: "PRI"},
+		{Name: "A", Type: "int", Nullable: "NO", Key: "PRI"},
+		{Name: "value", Type: "text", Nullable: "YES"},
+	}
+	pkCols, ok := directImportPaginationPKColumns("postgres", cols)
+	if !ok || !reflect.DeepEqual(pkCols, []string{"a", "A"}) {
+		t.Fatalf("composite PK columns = %v, ok=%v, want [a A]", pkCols, ok)
+	}
+	first := buildPagedSourceTableQueryForOrderCols("postgres", "public.t", cols, pkCols, 10, 0)
+	wantFirst := `SELECT "a", "A", "value" FROM "public"."t" ORDER BY "a" ASC, "A" ASC LIMIT 10 OFFSET 0`
+	if first != wantFirst {
+		t.Fatalf("first page query = %q, want %q", first, wantFirst)
+	}
+	keyset := buildKeysetPagedTableQueryForCols("postgres", "public.t", cols, pkCols, []interface{}{int64(1), int64(2)}, true, 10)
+	wantKeyset := `SELECT "a", "A", "value" FROM "public"."t" WHERE ("a" > 1) OR ("a" = 1 AND "A" > 2) ORDER BY "a" ASC, "A" ASC LIMIT 10`
+	if keyset != wantKeyset {
+		t.Fatalf("keyset query = %q, want %q", keyset, wantKeyset)
+	}
+}

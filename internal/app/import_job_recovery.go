@@ -642,7 +642,9 @@ func (a *App) retryImportJobFailedRowsContextRun(
 	if err := a.streamRetryableImportErrorArtifactContext(ctx, parent.ErrorArtifactID, func(row ImportRowError) error {
 		return asyncConsumer.ConsumeRow(row.Values)
 	}); err != nil {
-		_ = asyncConsumer.Stop()
+		if stopErr := asyncConsumer.Stop(); stopErr != nil && !errors.Is(err, stopErr) {
+			err = errors.Join(err, stopErr)
+		}
 		return a.finishImportErrorArtifactRecovery(resultDataFromConsumer(batchConsumer), err, jobPersistErr, finishArtifact)
 	}
 	finishErr := asyncConsumer.Finish()

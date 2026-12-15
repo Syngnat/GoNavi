@@ -223,8 +223,16 @@ func (a *App) runMockDataWrite(ctx context.Context, table *mockDataTable, tableN
 		}
 		runErr = asyncConsumer.ConsumeRow(row)
 	}
+	var stopErr error
 	if !finished {
-		_ = asyncConsumer.Stop()
+		stopErr = asyncConsumer.Stop()
+	}
+	if stopErr != nil {
+		if runErr == nil {
+			runErr = stopErr
+		} else if !errors.Is(runErr, stopErr) {
+			runErr = errors.Join(runErr, stopErr)
+		}
 	}
 	outcome := consumer.Result()
 	payload := MockDataRunResult{
@@ -245,7 +253,7 @@ func (a *App) runMockDataWrite(ctx context.Context, table *mockDataTable, tableN
 	}
 	message := a.appText("mock_data.backend.partial", map[string]any{"success": outcome.Success, "failed": outcome.Failed})
 	var planErr *mockdata.PlanError
-	if errors.As(runErr, &planErr) {
+	if stopErr == nil && errors.As(runErr, &planErr) {
 		message = a.mockDataErrorMessage(runErr)
 	}
 	if runErr != nil {

@@ -41,7 +41,7 @@ func buildKeysetPagedTableQueryForCols(
 	if len(orderCols) == 0 {
 		return ""
 	}
-	selectList := buildColumnSelectListForSync(dbType, cols)
+	selectList := buildSourceColumnSelectList(dbType, cols)
 	if strings.TrimSpace(selectList) == "" {
 		selectList = "*"
 	}
@@ -125,11 +125,10 @@ func uniqueTrimmedColumnNames(cols []string) []string {
 		if name == "" {
 			continue
 		}
-		key := strings.ToLower(name)
-		if _, exists := seen[key]; exists {
+		if _, exists := seen[name]; exists {
 			continue
 		}
-		seen[key] = struct{}{}
+		seen[name] = struct{}{}
 		out = append(out, name)
 	}
 	return out

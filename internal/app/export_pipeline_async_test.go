@@ -291,3 +291,62 @@ func TestExportPipelineConsumerForwardsTypedDefinitions(t *testing.T) {
 		t.Fatalf("Finish failed: %v", err)
 	}
 }
+
+type writerFailureExportDB struct {
+	fakeExportQueryDB
+	columns  []string
+	canceled chan struct{}
+	once     sync.Once
+}
+
+func (d *writerFailureExportDB) StreamQuery(query string, consumer db.QueryStreamConsumer) error {
+	return d.StreamQueryContext(context.Background(), query, consumer)
+}
+
+func (d *writerFailureExportDB) StreamQueryContext(ctx context.Context, _ string, consumer db.QueryStreamConsumer) error {
+	if err := consumer.SetColumns(d.columns); err != nil {
+		return err
+	}
+	valueConsumer, ok := consumer.(db.QueryStreamValueConsumer)
+	if !ok {
+		return errors.New("export pipeline must expose the value stream fast path")
+	}
+	for i := 1; i <= exportPipelineBatchRows; i++ {
+		if err := valueConsumer.ConsumeRowValues([]interface{}{int64(i), "payload"}); err != nil {
+			return err
+		}
+	}
+	select {
+	case <-ctx.Done():
+		d.once.Do(func() { close(d.canceled) })
+		return ctx.Err()
+	case <-time.After(2 * time.Second):
+		return errors.New("source stream was not canceled after writer failure")
+	}
+}
+
+func TestStreamQueryDataForExportCancelsSourceWhenWriterFails(t *testing.T) {
+	errWrite := errors.New("disk full")
+	release := make(chan struct{})
+	close(release)
+	consumer := &blockingExportValueConsumer{
+		started: make(chan struct{}),
+		release: release,
+		err:     errWrite,
+	}
+	database := &writerFailureExportDB{
+		columns:  []string{"id", "payload"},
+		canceled: make(chan struct{}),
+	}
+	err := streamQueryDataForExportWithContext(
+		context.Background(), database, connection.ConnectionConfig{Type: "mysql"}, "SELECT * FROM t", consumer,
+	)
+	if !errors.Is(err, errWrite) {
+		t.Fatalf("export error = %v, want %v", err, errWrite)
+	}
+	select {
+	case <-database.canceled:
+	default:
+		t.Fatal("source stream was not canceled after writer failure")
+	}
+}

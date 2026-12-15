@@ -36,7 +36,10 @@ type tableDiffPager struct {
 }
 
 func (p *tableDiffPager) scanSourcePages() error {
-	return pipeline.RunOrdered(p.ctx, pipeline.OrderedOptions{Buffer: 1}, func(producerCtx context.Context, emit func(tableDiffSourcePage) error) error {
+	return pipeline.RunOrdered(p.ctx, pipeline.OrderedOptions{
+		Buffer: 1,
+		Serial: !syncQuerySupportsCancellation(p.ctx, p.sourceDB),
+	}, func(producerCtx context.Context, emit func(tableDiffSourcePage) error) error {
 		var (
 			lastPK    interface{}
 			hasLastPK bool

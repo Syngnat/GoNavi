@@ -453,6 +453,8 @@ func (a *App) importDataWithProgressOptionsContext(
 	if recovery != nil {
 		consumer = newImportResumeSkippingConsumer(consumer, recovery.ParentJob.Checkpoint.SourceRow)
 	}
+	sourceRows := newImportSourceRowTracker(consumer)
+	consumer = sourceRows
 	finishArtifact := func(resultData *importExecutionResult) error {
 		if managedArtifact == nil {
 			return nil
@@ -460,7 +462,9 @@ func (a *App) importDataWithProgressOptionsContext(
 		return managedArtifact.finish(resultData)
 	}
 	if err := streamImportFileWithOptionsContext(importCtx, filePath, consumer, options); err != nil {
-		_ = asyncConsumer.Stop()
+		if stopErr := asyncConsumer.Stop(); stopErr != nil && !errors.Is(err, stopErr) {
+			err = errors.Join(err, stopErr)
+		}
 		resultData := batchConsumer.Result()
 		if jobPersistErr != nil {
 			if artifactErr := finishArtifact(&resultData); artifactErr != nil {
@@ -482,7 +486,7 @@ func (a *App) importDataWithProgressOptionsContext(
 		}
 		if !errors.Is(err, errImportStoppedOnError) && managedArtifact != nil {
 			managedArtifact.append(ImportRowError{
-				SourceRow: int64(resultData.Total + 1),
+				SourceRow: sourceRows.SourceRow(),
 				Category:  "parse",
 				Message:   err.Error(),
 			})

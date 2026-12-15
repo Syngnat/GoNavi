@@ -118,7 +118,7 @@ func TestDirectImportPagingOverlapsSourceReadWithTargetApply(t *testing.T) {
 		TargetConfig: connection.ConnectionConfig{Type: "mysql", Host: "target", Database: "app"},
 	}
 	plan := SchemaMigrationPlan{SourceQueryTable: "app.events", TargetQueryTable: "app.events"}
-	engine := &SyncEngine{}
+	engine := &SyncEngine{ctx: markSyncDriverContext(context.Background())}
 	type result struct {
 		handled  bool
 		inserted int
@@ -279,7 +279,7 @@ func TestDiffPagingOverlapsSourceReadAndKeepsTargetSerialized(t *testing.T) {
 		TargetConfig: connection.ConnectionConfig{Type: "mysql", Host: "target", Database: "app"},
 	}
 	plan := SchemaMigrationPlan{SourceQueryTable: "app.events", TargetQueryTable: "app.events", TargetTableExists: true}
-	engine := &SyncEngine{}
+	engine := &SyncEngine{ctx: markSyncDriverContext(context.Background())}
 	type result struct {
 		handled bool
 		counts  pagedDiffCounts
@@ -320,7 +320,7 @@ func TestHiveStreamInBatchesOverlapsReadAndApply(t *testing.T) {
 	var applied []int
 	done := make(chan error, 1)
 	go func() {
-		done <- applyHiveStreamInBatches(context.Background(), func(consume func([]map[string]interface{}) error) error {
+		done <- applyHiveStreamInBatches(context.Background(), func(_ context.Context, consume func([]map[string]interface{}) error) error {
 			if err := consume([]map[string]interface{}{{"id": 1}}); err != nil {
 				return err
 			}
@@ -349,5 +349,129 @@ func TestHiveStreamInBatchesOverlapsReadAndApply(t *testing.T) {
 	}
 	if !reflect.DeepEqual(applied, []int{1, 2}) {
 		t.Fatalf("applied = %v, want [1 2]", applied)
+	}
+}
+
+func TestSyncQuerySupportsCancellationRequiresMarkedContextAndQueryContext(t *testing.T) {
+	source := &pagingPipelineSourceDB{}
+	if syncQuerySupportsCancellation(context.Background(), source) {
+		t.Fatal("unmarked context must not use cancellable prefetch dispatch")
+	}
+	if !syncQuerySupportsCancellation(markSyncDriverContext(context.Background()), source) {
+		t.Fatal("marked context with QueryContext driver should enable prefetch")
+	}
+}
+
+func TestDirectImportPagingSerialWhenSourceCannotCancel(t *testing.T) {
+	const (
+		page1 = "SELECT `id`, `name` FROM `app`.`events` ORDER BY `id` ASC LIMIT 2 OFFSET 0"
+		page2 = "SELECT `id`, `name` FROM `app`.`events` WHERE `id` > 2 ORDER BY `id` ASC LIMIT 2"
+		page3 = "SELECT `id`, `name` FROM `app`.`events` WHERE `id` > 4 ORDER BY `id` ASC LIMIT 2"
+	)
+	page2ApplyStarted := make(chan struct{})
+	releasePage2Apply := make(chan struct{})
+	page3ReadStarted := make(chan struct{})
+	source := &pagingPipelineSourceDB{queryContext: func(_ context.Context, query string) ([]map[string]interface{}, []string, error) {
+		switch query {
+		case page1:
+			return []map[string]interface{}{{"id": 1, "name": "one"}, {"id": 2, "name": "two"}}, nil, nil
+		case page2:
+			return []map[string]interface{}{{"id": 3, "name": "three"}, {"id": 4, "name": "four"}}, nil, nil
+		case page3:
+			close(page3ReadStarted)
+			return []map[string]interface{}{{"id": 5, "name": "five"}}, nil, nil
+		default:
+			return nil, nil, nil
+		}
+	}}
+	applyCalls := 0
+	var appliedOrder []int
+	target := &pagingPipelineTargetDB{apply: func(_ context.Context, _ string, changes connection.ChangeSet) error {
+		applyCalls++
+		if applyCalls == 2 {
+			close(page2ApplyStarted)
+			<-releasePage2Apply
+		}
+		for _, row := range changes.Inserts {
+			appliedOrder = append(appliedOrder, row["id"].(int))
+		}
+		return nil
+	}}
+	config := SyncConfig{
+		JobID:        "direct-import-serial",
+		Mode:         "insert_only",
+		BatchSize:    2,
+		SourceConfig: connection.ConnectionConfig{Type: "mysql", Host: "source", Database: "app"},
+		TargetConfig: connection.ConnectionConfig{Type: "mysql", Host: "target", Database: "app"},
+	}
+	plan := SchemaMigrationPlan{SourceQueryTable: "app.events", TargetQueryTable: "app.events"}
+	engine := &SyncEngine{}
+	type result struct {
+		handled  bool
+		inserted int
+		err      error
+	}
+	resultCh := make(chan result, 1)
+	go func() {
+		handled, inserted, err := engine.tryApplyDirectImportInPages(
+			config, &SyncResult{}, 0, 1, "events", source, target, plan,
+			pagingPipelineColumns(), pagingPipelineColumns(), TableOptions{Insert: true},
+			"mysql", "mysql", "events",
+		)
+		resultCh <- result{handled: handled, inserted: inserted, err: err}
+	}()
+
+	awaitPipelineSignal(t, page2ApplyStarted, "page 2 target apply")
+	select {
+	case <-page3ReadStarted:
+		t.Fatal("serial fallback prefetched page 3 while page 2 apply was blocked")
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(releasePage2Apply)
+	got := <-resultCh
+	if !got.handled || got.err != nil || got.inserted != 5 {
+		t.Fatalf("serial direct import = handled=%v inserted=%d err=%v, want true/5/nil", got.handled, got.inserted, got.err)
+	}
+	if !reflect.DeepEqual(appliedOrder, []int{1, 2, 3, 4, 5}) {
+		t.Fatalf("applied order = %v, want [1 2 3 4 5]", appliedOrder)
+	}
+	select {
+	case <-page3ReadStarted:
+	default:
+		t.Fatal("page 3 was not read after page 2 apply completed")
+	}
+}
+
+func TestHiveStreamInBatchesCancelsSourceOnApplyFailure(t *testing.T) {
+	errWrite := errors.New("target rejected batch")
+	applyStarted := make(chan struct{})
+	sourceCanceled := make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		done <- applyHiveStreamInBatches(context.Background(), func(streamCtx context.Context, consume func([]map[string]interface{}) error) error {
+			if err := consume([]map[string]interface{}{{"id": 1}}); err != nil {
+				return err
+			}
+			select {
+			case <-streamCtx.Done():
+				close(sourceCanceled)
+				return streamCtx.Err()
+			case <-time.After(2 * time.Second):
+				return errors.New("source was not canceled after apply failure")
+			}
+		}, func(_ []map[string]interface{}) error {
+			close(applyStarted)
+			return errWrite
+		})
+	}()
+	awaitPipelineSignal(t, applyStarted, "target apply")
+	awaitPipelineSignal(t, sourceCanceled, "source cancellation")
+	select {
+	case err := <-done:
+		if !errors.Is(err, errWrite) {
+			t.Fatalf("applyHiveStreamInBatches error = %v, want %v", err, errWrite)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("applyHiveStreamInBatches did not return after apply failure")
 	}
 }

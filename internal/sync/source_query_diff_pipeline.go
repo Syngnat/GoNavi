@@ -32,7 +32,10 @@ type sourceQueryDiffPager struct {
 
 func (p *sourceQueryDiffPager) scanSourcePages() error {
 	seenSourceKeys := make(map[string]struct{})
-	return pipeline.RunOrdered(p.ctx, pipeline.OrderedOptions{Buffer: 1}, func(producerCtx context.Context, emit func(sourceQueryPage) error) error {
+	return pipeline.RunOrdered(p.ctx, pipeline.OrderedOptions{
+		Buffer: 1,
+		Serial: !syncQuerySupportsCancellation(p.ctx, p.sourceDB),
+	}, func(producerCtx context.Context, emit func(sourceQueryPage) error) error {
 		for offset := 0; ; offset += p.pageSize {
 			if err := producerCtx.Err(); err != nil {
 				return err
