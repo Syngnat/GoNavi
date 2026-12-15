@@ -1,0 +1,16 @@
+{
+  "title": "GoNavi",
+  "cut": "fast-tour",
+  "aspect": "16:9",
+  "url": "gonavi.org",
+  "scenes": [
+    { "shot": "hook", "heading": "Navigate\n**every data source.**", "beats": 3 },
+    { "shot": "intro", "kicker": "Go + Wails · Apache-2.0", "heading": "GoNavi", "image": "home-full.png", "to": "One client for", "beats": 5 },
+    { "shot": "stat", "value": "50+", "start": 10, "heading": "data sources", "beats": 4 },
+    { "shot": "feature", "heading": "MySQL to Kafka,\n**one window.**", "image": "home-full.png", "to": "Works with 50+ data sources", "beats": 5 },
+    { "shot": "content", "heading": "A **20–26 MB**\ninstaller.", "image": "home-full.png", "to": "Installer size and memory use", "beats": 4 },
+    { "shot": "feature", "heading": "AI drafts\n**your SQL.**", "image": "home-full.png", "to": "AI assistant", "beats": 5 },
+    { "shot": "cta", "heading": "Agents can read\n**your schemas.**", "image": "home-full.png", "to": "Agents can read your schemas", "beats": 4 },
+    { "shot": "outro", "kicker": "Open-source database client", "heading": "GoNavi", "sub": "Native speed · MCP-ready", "url": "gonavi.org", "beats": 5 }
+  ]
+}

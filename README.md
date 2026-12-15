@@ -15,6 +15,10 @@
 </p>
 
 <p align="center">
+  <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/demo/gonavi-demo-en.gif" alt="GoNavi in 14 seconds — 50+ data sources, a 20–26 MB installer, AI-drafted SQL and MCP-ready schemas" width="640" />
+</p>
+
+<p align="center">
   <a href="https://github.com/Syngnat/GoNavi/releases"><img src="https://img.shields.io/github/v/release/Syngnat/GoNavi?style=for-the-badge&color=8B5CF6" alt="Release" /></a>
   <a href="https://github.com/Syngnat/GoNavi/releases"><img src="https://img.shields.io/github/downloads/Syngnat/GoNavi/total?style=for-the-badge&color=6366F1&label=downloads" alt="Downloads" /></a>
   <a href="https://github.com/Syngnat/GoNavi/stargazers"><img src="https://img.shields.io/github/stars/Syngnat/GoNavi?style=for-the-badge&color=F59E0B" alt="Stars" /></a>

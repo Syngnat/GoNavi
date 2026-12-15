@@ -1,0 +1,30 @@
+{
+  "id": "gonavi-zh",
+  "name": "GoNavi 中文",
+  "description": "Light theme taken from gonavi.org (zh-CN): off-white paper background, navy text, green accent, dark grey panels; Overpass font from the site",
+  "colors": {
+    "bg": "#fafaf8",
+    "surface": "#ffffff",
+    "text": "#0c1322",
+    "muted": "#474f60",
+    "accent": "#15803d",
+    "accentText": "#ffffff",
+    "accentInk": "#15803d",
+    "border": "#e4e4de",
+    "invertBg": "#2f2d32"
+  },
+  "fonts": {
+    "display": "\"Overpass\", \"PingFang SC\", \"Noto Sans SC\", sans-serif",
+    "body": "\"Overpass\", \"PingFang SC\", \"Noto Sans SC\", sans-serif",
+    "mono": "\"Overpass Mono\", Menlo, \"PingFang SC\", monospace"
+  },
+  "fontUrl": "https://fonts.googleapis.com/css2?family=Overpass:wght@400;700;900&family=Overpass+Mono:wght@400;700&display=swap",
+  "radius": 14,
+  "shadow": "0 12px 32px rgb(12 19 34 / 0.12)",
+  "motion": { "enter": "rise", "heading": "blur", "duration": 0.4, "transition": "cut" },
+  "decor": "halo",
+  "mark": "ink",
+  "align": "left",
+  "progress": false,
+  "caption": "plain"
+}
