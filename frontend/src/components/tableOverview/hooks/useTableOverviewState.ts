@@ -13,6 +13,9 @@ import {
   isSchemaScopedTableOverviewDialect,
   parseTableStats,
   buildTableStatusSQL,
+  buildDamengTableLiveStatsSQL,
+  parseDamengTableLiveStats,
+  mergeDamengTableLiveStats,
   buildMySQLTableUpdateTimesSQL,
   mergeMySQLTableUpdateTimes,
   parseMySQLTableUpdateTimes,
@@ -60,6 +63,8 @@ import { resolveConnectionHostSummary } from '../../../utils/tabDisplay';
 export interface UseTableOverviewStateInput {
   tab: TableOverviewProps['tab'];
 }
+
+type TableOverviewRuntimeConfig = Parameters<typeof buildRpcConnectionConfig>[0];
 
 export const useTableOverviewState = ({ tab }: UseTableOverviewStateInput) => {
   const connections = useStore(state => state.connections);
@@ -135,6 +140,26 @@ export const useTableOverviewState = ({ tab }: UseTableOverviewStateInput) => {
   const autoFetchVisible = useAutoFetchVisibility();
   const loadDataRequestIdRef = useRef(0);
 
+  const enrichDamengTableStats = useCallback((
+      config: TableOverviewRuntimeConfig,
+      isLatestRequest: () => boolean,
+      rows: TableStatRow[],
+  ) => {
+      if (metadataDialect !== 'dm' || !tab.dbName || rows.length === 0) {
+          return;
+      }
+      void DBQuery(
+          buildRpcConnectionConfig(config) as any,
+          tab.dbName,
+          buildDamengTableLiveStatsSQL(tab.dbName, schemaName),
+      ).then((res) => {
+          if (!isLatestRequest() || !res.success || !Array.isArray(res.data)) return;
+          const liveStats = parseDamengTableLiveStats(res.data as Record<string, unknown>[]);
+          if (liveStats.size === 0) return;
+          setTables((current) => mergeDamengTableLiveStats(current, liveStats));
+      }).catch(() => undefined);
+  }, [metadataDialect, schemaName, setTables, tab.dbName]);
+
   const loadData = useCallback(async () => {
       const requestId = loadDataRequestIdRef.current + 1;
       loadDataRequestIdRef.current = requestId;
@@ -209,6 +234,7 @@ export const useTableOverviewState = ({ tab }: UseTableOverviewStateInput) => {
               const rows = parseTableStats(metadataDialect, res.data);
               setTables(rows);
               enrichMySQLUpdateTimes(rows);
+              enrichDamengTableStats(config, isLatestRequest, rows);
           } else {
               message.error(t('table_overview.message.load_tables_failed', {
                   detail: res.message || t('table_overview.message.unknown_error'),
@@ -224,7 +250,7 @@ export const useTableOverviewState = ({ tab }: UseTableOverviewStateInput) => {
               setLoading(false);
           }
       }
-  }, [connection, metadataDialect, schemaName, t, tab.dbName]);
+  }, [connection, enrichDamengTableStats, metadataDialect, schemaName, t, tab.dbName]);
 
   useEffect(() => {
       if (!autoFetchVisible) {

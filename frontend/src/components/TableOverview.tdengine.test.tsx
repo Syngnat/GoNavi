@@ -1127,6 +1127,123 @@ describe('TableOverview metadata compatibility', () => {
     expect(messageApi.error).not.toHaveBeenCalled();
   });
 
+  it('loads Dameng table metadata and enriches live row and storage statistics', async () => {
+    storeState.queryOptions = { tableOverviewViewMode: 'table' };
+    storeState.connections = [{
+      id: 'conn-1',
+      config: {
+        type: 'dameng',
+        host: '127.0.0.1',
+        port: 5236,
+        user: 'SYSDBA',
+        password: 'secret',
+        database: 'XFYJS',
+        useSSH: false,
+        ssh: { host: '', port: 22, user: '', password: '', keyPath: '' },
+      },
+    }];
+    backendApp.DBQuery
+      .mockResolvedValueOnce({
+        success: true,
+        data: [{
+          TABLE_NAME: 'APPLY_HOUSE',
+          TABLE_COMMENT: '申请表',
+          TABLE_ROWS: null,
+          CREATE_TIME: '2026-01-02 03:04:05',
+          UPDATE_TIME: '2026-02-03 04:05:06',
+        }],
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        data: [{
+          TABLE_NAME: 'APPLY_HOUSE',
+          TABLE_ROWS: 17,
+          TABLE_PAGES: 10,
+          INDEX_PAGES: 2,
+          PAGE_SIZE: 8192,
+        }],
+      });
+
+    let renderer: ReactTestRenderer;
+    await act(async () => {
+      renderer = create(<TableOverview tab={{
+        id: 'tab-1',
+        title: '表概览 - XFYJS',
+        type: 'table-overview',
+        connectionId: 'conn-1',
+        dbName: 'XFYJS',
+      } as any} />);
+    });
+    await flushPromises();
+    await flushPromises();
+
+    const queries = backendApp.DBQuery.mock.calls.map((call) => String(call[2] || ''));
+    expect(queries).toHaveLength(2);
+    expect(queries[0]).toContain('FROM all_tables t');
+    expect(queries[0]).toContain('o.last_ddl_time AS update_time');
+    expect(queries[1]).toContain('TABLE_ROWCOUNT(t.owner, t.table_name)');
+    expect(queries[1]).toContain('TABLE_USED_SPACE(t.owner, t.table_name)');
+    expect(queries[1]).toContain('INDEX_USED_SPACE(i.owner, i.index_name)');
+
+    const renderedText = collectText(renderer!.toJSON());
+    expect(renderedText).toContain('APPLY_HOUSE');
+    expect(renderedText).toContain('申请表');
+    expect(renderedText).toContain('17');
+    expect(renderedText).toContain('64.0 KB');
+    expect(renderedText).toContain('16.0 KB');
+    expect(renderedText).toContain('2026-02-03 04:05:06');
+    expect(renderedText).toContain('2026-01-02 03:04:05');
+    expect(messageApi.error).not.toHaveBeenCalled();
+  });
+
+  it('keeps Dameng table metadata when live statistics functions fail', async () => {
+    storeState.queryOptions = { tableOverviewViewMode: 'table' };
+    storeState.connections = [{
+      id: 'conn-1',
+      config: {
+        type: 'dameng',
+        host: '127.0.0.1',
+        port: 5236,
+        user: 'APP_USER',
+        password: 'secret',
+        database: 'XFYJS',
+        useSSH: false,
+        ssh: { host: '', port: 22, user: '', password: '', keyPath: '' },
+      },
+    }];
+    backendApp.DBQuery
+      .mockResolvedValueOnce({
+        success: true,
+        data: [{
+          TABLE_NAME: 'APPLY_HOUSE',
+          TABLE_COMMENT: '申请表',
+          TABLE_ROWS: null,
+          CREATE_TIME: '2026-01-02 03:04:05',
+          UPDATE_TIME: '2026-02-03 04:05:06',
+        }],
+      })
+      .mockResolvedValueOnce({ success: false, message: 'insufficient privilege' });
+
+    let renderer: ReactTestRenderer;
+    await act(async () => {
+      renderer = create(<TableOverview tab={{
+        id: 'tab-1',
+        title: '表概览 - XFYJS',
+        type: 'table-overview',
+        connectionId: 'conn-1',
+        dbName: 'XFYJS',
+      } as any} />);
+    });
+    await flushPromises();
+    await flushPromises();
+
+    const renderedText = collectText(renderer!.toJSON());
+    expect(renderedText).toContain('APPLY_HOUSE');
+    expect(renderedText).toContain('申请表');
+    expect(renderedText).toContain('2026-02-03 04:05:06');
+    expect(messageApi.error).not.toHaveBeenCalled();
+  });
+
   it('loads MongoDB collections through DBGetTables instead of information_schema SQL', async () => {
     storeState.connections = [{
       id: 'conn-1',
