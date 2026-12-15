@@ -8,10 +8,12 @@ import (
 const CurrentDefinitionVersion = 1
 
 const (
-	// DefaultTableConcurrency 是单任务默认最多并行同步的表数。
+	// AutoTableConcurrency 让系统按 CPU 核数与数据库压力自动调整表级并发。
+	AutoTableConcurrency = 0
+	// DefaultTableConcurrency 是自适应并发的起步并发数。
 	DefaultTableConcurrency = 4
-	// MaxTableConcurrency 是单任务允许配置的最大表并发数。
-	MaxTableConcurrency = 16
+	// MaxTableConcurrency 是单任务允许配置的表级并发硬上限。
+	MaxTableConcurrency = 64
 )
 
 type JobLifecycle string

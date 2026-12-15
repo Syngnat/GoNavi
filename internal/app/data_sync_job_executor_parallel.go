@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"runtime"
 	"strings"
 
 	"GoNavi-Wails/internal/db"
@@ -10,9 +11,15 @@ import (
 	"GoNavi-Wails/internal/syncjob"
 )
 
-// resolveDataSyncTableConcurrency chooses a safe worker count for multi-table
-// snapshot sync. Client/server SQL engines use the configured table concurrency
-// (default 4, max 16) while single-writer embedded engines stay serial.
+const (
+	dataSyncConcurrencyPerCPU      = 8
+	dataSyncMinAdaptiveConcurrency = 8
+)
+
+// resolveDataSyncTableConcurrency chooses the maximum adaptive worker count
+// for multi-table snapshot sync. CPU cores provide a local guardrail; configured
+// manual values and remaining tables can only lower that ceiling. Single-writer
+// embedded engines stay serial.
 func resolveDataSyncTableConcurrency(
 	definition syncjob.JobDefinition,
 	source, target resolvedDataSyncJobEndpoint,
@@ -27,15 +34,45 @@ func resolveDataSyncTableConcurrency(
 	if !endpointSupportsParallelTableSync(source.Config.Type) || !endpointSupportsParallelTableSync(target.Config.Type) {
 		return 1
 	}
-	limit := definition.Options.TableConcurrency
-	if limit <= 0 {
-		limit = syncjob.DefaultTableConcurrency
+	return resolveDataSyncTableConcurrencyForCPU(definition, source, target, remaining, runtime.GOMAXPROCS(0))
+}
+
+func resolveDataSyncTableConcurrencyForCPU(
+	definition syncjob.JobDefinition,
+	source, target resolvedDataSyncJobEndpoint,
+	remaining int,
+	cpuCores int,
+) int {
+	if remaining <= 1 {
+		return 1
 	}
-	if limit > syncjob.MaxTableConcurrency {
-		limit = syncjob.MaxTableConcurrency
+	if definition.Kind == syncjob.JobKindCompare || definition.Kind == syncjob.JobKindBackup {
+		return 1
+	}
+	if !endpointSupportsParallelTableSync(source.Config.Type) || !endpointSupportsParallelTableSync(target.Config.Type) {
+		return 1
+	}
+	limit := dataSyncCPUCeiling(cpuCores)
+	configured := definition.Options.TableConcurrency
+	if configured > 0 && configured < limit {
+		limit = configured
 	}
 	if remaining < limit {
 		return remaining
+	}
+	return limit
+}
+
+func dataSyncCPUCeiling(cpuCores int) int {
+	if cpuCores < 1 {
+		cpuCores = 1
+	}
+	limit := cpuCores * dataSyncConcurrencyPerCPU
+	if limit < dataSyncMinAdaptiveConcurrency {
+		limit = dataSyncMinAdaptiveConcurrency
+	}
+	if limit > syncjob.MaxTableConcurrency {
+		limit = syncjob.MaxTableConcurrency
 	}
 	return limit
 }
@@ -105,6 +142,8 @@ func (executor appDataSyncJobExecutor) executeSnapshotMappings(
 	source, target resolvedDataSyncJobEndpoint,
 	reporter syncjob.RunReporter,
 ) (syncjob.ExecutionOutcome, error) {
+	filteredReporter := newDataSyncThrottledReporter(reporter)
+
 	runner := func(
 		workCtx context.Context,
 		index int,
@@ -112,16 +151,6 @@ func (executor appDataSyncJobExecutor) executeSnapshotMappings(
 		conns *dataSyncWorkerConns,
 		onConcurrencyPressure dataSyncConcurrencyPressureHook,
 	) (syncjob.ExecutionOutcome, error) {
-		tableLabel := dataSyncJobMappingLabel(mapping)
-		if err := reporter.ReportProgress(syncjob.RunProgress{
-			Current: index,
-			Total:   len(enabledMappings),
-			Table:   tableLabel,
-			Stage:   "running",
-			Message: fmt.Sprintf("running mapping %d/%d", index+1, len(enabledMappings)),
-		}); err != nil {
-			return syncjob.ExecutionOutcome{}, err
-		}
 		config, err := buildDataSyncJobEngineConfig(definition, request.Run.ID, source, target, mapping)
 		if err != nil {
 			return syncjob.ExecutionOutcome{}, err
@@ -168,7 +197,7 @@ func (executor appDataSyncJobExecutor) executeSnapshotMappings(
 					conns.close()
 				}
 			}
-			out, err := executor.executeOneMapping(workCtx, request.Run.ID, definition.Kind, attemptCfg, reporter)
+			out, err := executor.executeOneMapping(workCtx, request.Run.ID, definition.Kind, attemptCfg, filteredReporter)
 			if err != nil && conns != nil {
 				// Drop potentially broken connections before any retry attempt.
 				conns.close()

@@ -810,7 +810,7 @@ export const createDataSyncTaskDraft = ({
     errorPolicy: 'stop',
     batchSize: 1_000,
     commitEvery: 1_000,
-    tableConcurrency: 4,
+    tableConcurrency: 0,
     retryLimit: kind === 'querySink' ? 0 : 3,
     retryBackoffMs: 500,
     propagateDeletes: false, dropTargetBeforeSync: false,

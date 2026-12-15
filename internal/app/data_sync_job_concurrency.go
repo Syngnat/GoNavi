@@ -13,22 +13,33 @@ const dataSyncConcurrencyDegradeBackoff = 250 * time.Millisecond
 // 返回 true 表示并发上限已下调，调用方应继续重试当前映射。
 type dataSyncConcurrencyPressureHook func(error) bool
 
-// dataSyncConcurrencyController 是表级动态并发闸门。
-// 活跃 worker 数不超过 limit；压力降级后允许已开始的表完成，但不再放行超过新上限的任务。
+// dataSyncConcurrencyController 是表级自适应并发闸门。
+// 活跃 worker 数不超过 limit；成功完成后按 1.5 倍试探上升，压力错误时减半回退。
 type dataSyncConcurrencyController struct {
-	mu     sync.Mutex
-	limit  int
-	active int
-	notify chan struct{}
+	mu             sync.Mutex
+	limit          int
+	maxLimit       int
+	active         int
+	successStreak  int
+	nextIncreaseAt int
+	notify         chan struct{}
 }
 
-func newDataSyncConcurrencyController(limit int) *dataSyncConcurrencyController {
-	if limit < 1 {
-		limit = 1
+func newDataSyncConcurrencyController(initialLimit, maxLimit int) *dataSyncConcurrencyController {
+	if maxLimit < 1 {
+		maxLimit = 1
+	}
+	if initialLimit < 1 {
+		initialLimit = 1
+	}
+	if initialLimit > maxLimit {
+		initialLimit = maxLimit
 	}
 	return &dataSyncConcurrencyController{
-		limit:  limit,
-		notify: make(chan struct{}),
+		limit:          initialLimit,
+		maxLimit:       maxLimit,
+		nextIncreaseAt: initialLimit,
+		notify:         make(chan struct{}),
 	}
 }
 
@@ -71,6 +82,49 @@ func (c *dataSyncConcurrencyController) degrade() (int, int, bool) {
 		next = 1
 	}
 	c.limit = next
+	c.successStreak = 0
+	c.nextIncreaseAt = next * 2
+	if c.nextIncreaseAt < next+1 {
+		c.nextIncreaseAt = next + 1
+	}
+	if c.nextIncreaseAt > c.maxLimit {
+		c.nextIncreaseAt = c.maxLimit
+	}
+	c.wakeLocked()
+	c.mu.Unlock()
+	return previous, next, true
+}
+
+// recordSuccess records one completed mapping while a job has headroom and
+// returns the new limit when a scale-up occurs.
+func (c *dataSyncConcurrencyController) recordSuccess() (int, int, bool) {
+	c.mu.Lock()
+	if c.limit >= c.maxLimit {
+		limit := c.limit
+		c.mu.Unlock()
+		return limit, limit, false
+	}
+	c.successStreak++
+	if c.successStreak < c.nextIncreaseAt {
+		limit := c.limit
+		c.mu.Unlock()
+		return limit, limit, false
+	}
+	previous := c.limit
+	step := previous / 2
+	if step < 1 {
+		step = 1
+	}
+	next := previous + step
+	if next > c.maxLimit {
+		next = c.maxLimit
+	}
+	c.limit = next
+	c.successStreak = 0
+	c.nextIncreaseAt = next
+	if c.nextIncreaseAt < 2 {
+		c.nextIncreaseAt = 2
+	}
 	c.wakeLocked()
 	c.mu.Unlock()
 	return previous, next, true

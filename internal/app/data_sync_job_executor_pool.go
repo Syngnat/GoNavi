@@ -10,6 +10,11 @@ import (
 	"GoNavi-Wails/internal/syncjob"
 )
 
+const (
+	dataSyncCheckpointBatchSize = 32
+	dataSyncProgressBatchSize   = 32
+)
+
 type snapshotMappingPool struct {
 	request         syncjob.ExecutionRequest
 	definition      syncjob.JobDefinition
@@ -19,12 +24,14 @@ type snapshotMappingPool struct {
 	runner          snapshotMappingRunner
 
 	mu                  sync.Mutex
-	checkpointMu        sync.Mutex
+	persistMu           sync.Mutex
 	outcome             syncjob.ExecutionOutcome
 	completed           []bool
 	nextContiguous      int
 	completedCount      int
 	persistedContiguous int
+	persistedProgress   int
+	lastTableLabel      string
 	firstErr            error
 	checkpointError     error
 }
@@ -51,6 +58,15 @@ func runSnapshotMappingsPool(
 		workerCount = remaining
 	}
 
+	if err := reporter.ReportProgress(syncjob.RunProgress{
+		Current: startIndex,
+		Total:   len(enabledMappings),
+		Stage:   "running",
+		Message: fmt.Sprintf("running %d mappings", remaining),
+	}); err != nil {
+		return syncjob.ExecutionOutcome{Resumable: request.Checkpoint != nil && dataSyncJobMappingRetrySafe(definition)}, err
+	}
+
 	workCtx, cancelWork := context.WithCancel(ctx)
 	defer cancelWork()
 
@@ -72,8 +88,13 @@ func runSnapshotMappingsPool(
 		nextContiguous:      startIndex,
 		persistedContiguous: startIndex,
 		completedCount:      startIndex,
+		persistedProgress:   startIndex,
 	}
-	controller := newDataSyncConcurrencyController(workerCount)
+	initialLimit := workerCount
+	if initialLimit > syncjob.DefaultTableConcurrency {
+		initialLimit = syncjob.DefaultTableConcurrency
+	}
+	controller := newDataSyncConcurrencyController(initialLimit, workerCount)
 
 	var wg sync.WaitGroup
 	for w := 0; w < workerCount; w++ {
@@ -86,6 +107,7 @@ func runSnapshotMappingsPool(
 		}()
 	}
 	wg.Wait()
+	pool.flushPendingPersistence()
 
 	hasResumeCheckpoint := pool.nextContiguous > 0 || request.Checkpoint != nil
 	if pool.checkpointError != nil {
@@ -134,6 +156,13 @@ func (p *snapshotMappingPool) runWorker(
 		if !p.completeMapping(index, tableLabel, mappingOutcome, cancel) {
 			return
 		}
+		if previous, next, scaled := controller.recordSuccess(); scaled {
+			_ = p.reporter.Emit(syncjob.RunEventLog, fmt.Sprintf("concurrency headroom detected; raising table concurrency from %d to %d", previous, next), mustJSON(map[string]interface{}{
+				"level": "info",
+				"from":  previous,
+				"to":    next,
+			}))
+		}
 	}
 }
 
@@ -173,6 +202,7 @@ func (p *snapshotMappingPool) completeMapping(
 	p.outcome.RowsFailed += mappingOutcome.RowsFailed
 	p.completed[index] = true
 	p.completedCount++
+	p.lastTableLabel = tableLabel
 	previousContiguous := p.nextContiguous
 	for p.nextContiguous < len(p.enabledMappings) && p.completed[p.nextContiguous] {
 		p.nextContiguous++
@@ -182,42 +212,100 @@ func (p *snapshotMappingPool) completeMapping(
 	doneNow := p.completedCount
 	p.mu.Unlock()
 
-	if advanced {
-		p.checkpointMu.Lock()
-		var saveErr error
-		if saveNext > p.persistedContiguous {
-			cursor, _ := json.Marshal(dataSyncMappingCursor{NextMapping: saveNext})
-			saveErr = p.reporter.SaveCheckpoint(syncjob.Checkpoint{
-				Version:       1,
-				Kind:          "resume",
-				Table:         tableLabel,
-				Phase:         "mapping_completed",
-				CursorType:    "mapping_index",
-				Cursor:        cursor,
-				BatchSequence: int64(saveNext),
-				SchemaHash:    p.definitionHash,
-			})
-			if saveErr == nil {
-				p.persistedContiguous = saveNext
-			}
-		}
-		p.checkpointMu.Unlock()
-		if saveErr != nil {
-			p.recordCheckpointError(fmt.Errorf("persist mapping checkpoint: %w", saveErr), cancel)
-			return false
+	var checkpointErr error
+	var progressErr error
+	p.persistMu.Lock()
+	if advanced && saveNext > p.persistedContiguous &&
+		(saveNext-p.persistedContiguous >= dataSyncCheckpointBatchSize || saveNext == len(p.enabledMappings)) {
+		cursor, _ := json.Marshal(dataSyncMappingCursor{NextMapping: saveNext})
+		if err := p.reporter.SaveCheckpoint(syncjob.Checkpoint{
+			Version:       1,
+			Kind:          "resume",
+			Table:         tableLabel,
+			Phase:         "mapping_completed",
+			CursorType:    "mapping_index",
+			Cursor:        cursor,
+			BatchSequence: int64(saveNext),
+			SchemaHash:    p.definitionHash,
+		}); err != nil {
+			checkpointErr = fmt.Errorf("persist mapping checkpoint: %w", err)
+		} else {
+			p.persistedContiguous = saveNext
 		}
 	}
+	if checkpointErr == nil && (doneNow-p.persistedProgress >= dataSyncProgressBatchSize || doneNow == len(p.enabledMappings)) {
+		if err := p.reporter.ReportProgress(syncjob.RunProgress{
+			Current: doneNow,
+			Total:   len(p.enabledMappings),
+			Table:   tableLabel,
+			Stage:   "completed",
+		}); err != nil {
+			progressErr = err
+		} else {
+			p.persistedProgress = doneNow
+		}
+	}
+	p.persistMu.Unlock()
 
-	if err := p.reporter.ReportProgress(syncjob.RunProgress{
-		Current: doneNow,
-		Total:   len(p.enabledMappings),
-		Table:   tableLabel,
-		Stage:   "completed",
-	}); err != nil {
-		p.recordError(err, cancel)
+	if checkpointErr != nil {
+		p.recordCheckpointError(checkpointErr, cancel)
+		return false
+	}
+	if progressErr != nil {
+		p.recordError(progressErr, cancel)
 		return false
 	}
 	return true
+}
+
+func (p *snapshotMappingPool) flushPendingPersistence() {
+	p.mu.Lock()
+	next := p.nextContiguous
+	done := p.completedCount
+	table := p.lastTableLabel
+	checkpointFailed := p.checkpointError != nil
+	p.mu.Unlock()
+
+	var checkpointErr error
+	var progressErr error
+	p.persistMu.Lock()
+	if !checkpointFailed && next > p.persistedContiguous {
+		cursor, _ := json.Marshal(dataSyncMappingCursor{NextMapping: next})
+		if err := p.reporter.SaveCheckpoint(syncjob.Checkpoint{
+			Version:       1,
+			Kind:          "resume",
+			Table:         table,
+			Phase:         "mapping_completed",
+			CursorType:    "mapping_index",
+			Cursor:        cursor,
+			BatchSequence: int64(next),
+			SchemaHash:    p.definitionHash,
+		}); err != nil {
+			checkpointErr = fmt.Errorf("persist mapping checkpoint: %w", err)
+		} else {
+			p.persistedContiguous = next
+		}
+	}
+	if done > p.persistedProgress {
+		if err := p.reporter.ReportProgress(syncjob.RunProgress{
+			Current: done,
+			Total:   len(p.enabledMappings),
+			Table:   table,
+			Stage:   "completed",
+		}); err != nil {
+			progressErr = err
+		} else {
+			p.persistedProgress = done
+		}
+	}
+	p.persistMu.Unlock()
+
+	if checkpointErr != nil {
+		p.recordCheckpointError(checkpointErr, func() {})
+	}
+	if progressErr != nil {
+		p.recordError(progressErr, func() {})
+	}
 }
 
 func (p *snapshotMappingPool) recordError(err error, cancel context.CancelFunc) {
@@ -230,7 +318,7 @@ func (p *snapshotMappingPool) recordError(err error, cancel context.CancelFunc) 
 		p.firstErr = err
 	}
 	p.mu.Unlock()
-	if shouldCancel {
+	if shouldCancel && cancel != nil {
 		cancel()
 	}
 }
@@ -242,7 +330,7 @@ func (p *snapshotMappingPool) recordCheckpointError(err error, cancel context.Ca
 		p.checkpointError = err
 	}
 	p.mu.Unlock()
-	if shouldCancel {
+	if shouldCancel && cancel != nil {
 		cancel()
 	}
 }

@@ -9,8 +9,12 @@ func TestNormalizeAndValidateTableConcurrency(t *testing.T) {
 	definition := validValidationTestDefinition()
 
 	normalized := NormalizeDefinition(definition)
-	if normalized.Options.TableConcurrency != DefaultTableConcurrency {
-		t.Fatalf("default table concurrency = %d, want %d", normalized.Options.TableConcurrency, DefaultTableConcurrency)
+	if normalized.Options.TableConcurrency != AutoTableConcurrency {
+		t.Fatalf("default table concurrency = %d, want auto (%d)", normalized.Options.TableConcurrency, AutoTableConcurrency)
+	}
+
+	if err := ValidateDefinition(definition); err != nil {
+		t.Fatalf("auto table concurrency rejected: %v", err)
 	}
 
 	definition.Options.TableConcurrency = MaxTableConcurrency

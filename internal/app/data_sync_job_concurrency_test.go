@@ -11,7 +11,7 @@ import (
 )
 
 func TestDataSyncConcurrencyControllerAcquireAndDegrade(t *testing.T) {
-	controller := newDataSyncConcurrencyController(4)
+	controller := newDataSyncConcurrencyController(4, 8)
 	ctx := context.Background()
 	for i := 0; i < 4; i++ {
 		if !controller.acquire(ctx) {
@@ -186,5 +186,170 @@ func TestRunSnapshotMappingsPoolPassesConcurrencyPressureHook(t *testing.T) {
 	}
 	if callbacks.Load() != 2 || degraded.Load() != 1 {
 		t.Fatalf("callbacks=%d degraded=%d, want 2 and 1", callbacks.Load(), degraded.Load())
+	}
+}
+
+func TestDataSyncConcurrencyControllerScalesUpOnSuccessAndBacksOff(t *testing.T) {
+	controller := newDataSyncConcurrencyController(4, 8)
+	for i := 0; i < 3; i++ {
+		if _, _, scaled := controller.recordSuccess(); scaled {
+			t.Fatalf("scaled early after %d successes", i+1)
+		}
+	}
+	previous, next, scaled := controller.recordSuccess()
+	if previous != 4 || next != 6 || !scaled {
+		t.Fatalf("first scale = (%d, %d, %v), want (4, 6, true)", previous, next, scaled)
+	}
+	for i := 0; i < 5; i++ {
+		if _, _, scaled := controller.recordSuccess(); scaled {
+			t.Fatalf("scaled early after %d additional successes", i+1)
+		}
+	}
+	previous, next, scaled = controller.recordSuccess()
+	if previous != 6 || next != 8 || !scaled {
+		t.Fatalf("second scale = (%d, %d, %v), want (6, 8, true)", previous, next, scaled)
+	}
+	if _, _, scaled := controller.recordSuccess(); scaled {
+		t.Fatal("controller scaled above max limit")
+	}
+
+	previous, next, degraded := controller.degrade()
+	if previous != 8 || next != 4 || !degraded {
+		t.Fatalf("degrade = (%d, %d, %v), want (8, 4, true)", previous, next, degraded)
+	}
+	for i := 0; i < 7; i++ {
+		if _, _, scaled := controller.recordSuccess(); scaled {
+			t.Fatalf("scaled too early during post-degrade recovery at step %d", i+1)
+		}
+	}
+	previous, next, scaled = controller.recordSuccess()
+	if previous != 4 || next != 6 || !scaled {
+		t.Fatalf("post-degrade scale = (%d, %d, %v), want (4, 6, true)", previous, next, scaled)
+	}
+}
+
+func TestRunSnapshotMappingsPoolBatchesPersistenceAndFlushesFinalState(t *testing.T) {
+	mappings := make([]syncjob.TableMapping, 100)
+	for i := range mappings {
+		mappings[i] = syncjob.TableMapping{
+			SourceTable: "T",
+			TargetTable: "T",
+			Enabled:     true,
+		}
+	}
+	reporter := &parallelTestReporter{}
+	outcome, err := runSnapshotMappingsPool(
+		context.Background(),
+		syncjob.ExecutionRequest{},
+		syncjob.JobDefinition{Kind: syncjob.JobKindReconcile},
+		mappings,
+		0,
+		"hash-batch",
+		8,
+		reporter,
+		func(_ context.Context, _ int, _ syncjob.TableMapping, _ *dataSyncWorkerConns, _ dataSyncConcurrencyPressureHook) (syncjob.ExecutionOutcome, error) {
+			return syncjob.ExecutionOutcome{RowsInserted: 1}, nil
+		},
+	)
+	if err != nil {
+		t.Fatalf("runSnapshotMappingsPool failed: %v", err)
+	}
+	if outcome.RowsInserted != 100 {
+		t.Fatalf("RowsInserted = %d, want 100", outcome.RowsInserted)
+	}
+	reporter.mu.Lock()
+	defer reporter.mu.Unlock()
+	if len(reporter.checkpoints) == 0 || reporter.checkpoints[len(reporter.checkpoints)-1] != 100 {
+		t.Fatalf("final checkpoint = %v, want trailing 100", reporter.checkpoints)
+	}
+	if len(reporter.checkpoints) > 8 {
+		t.Fatalf("checkpoint writes were not batched: %d", len(reporter.checkpoints))
+	}
+	if len(reporter.progresses) == 0 || reporter.progresses[len(reporter.progresses)-1].Current != 100 {
+		t.Fatalf("final progress = %#v, want current 100", reporter.progresses)
+	}
+	if len(reporter.progresses) > 8 {
+		t.Fatalf("progress writes were not batched: %d", len(reporter.progresses))
+	}
+}
+
+func TestRunSnapshotMappingsPoolRampsUpWhenHeadroomExists(t *testing.T) {
+	mappings := make([]syncjob.TableMapping, 24)
+	for i := range mappings {
+		mappings[i] = syncjob.TableMapping{SourceTable: "T", TargetTable: "T", Enabled: true}
+	}
+	var active atomic.Int32
+	var peak atomic.Int32
+	reporter := &parallelTestReporter{}
+	_, err := runSnapshotMappingsPool(
+		context.Background(),
+		syncjob.ExecutionRequest{},
+		syncjob.JobDefinition{Kind: syncjob.JobKindReconcile},
+		mappings,
+		0,
+		"hash-ramp",
+		8,
+		reporter,
+		func(_ context.Context, _ int, _ syncjob.TableMapping, _ *dataSyncWorkerConns, _ dataSyncConcurrencyPressureHook) (syncjob.ExecutionOutcome, error) {
+			now := active.Add(1)
+			for {
+				previous := peak.Load()
+				if now <= previous || peak.CompareAndSwap(previous, now) {
+					break
+				}
+			}
+			time.Sleep(15 * time.Millisecond)
+			active.Add(-1)
+			return syncjob.ExecutionOutcome{RowsInserted: 1}, nil
+		},
+	)
+	if err != nil {
+		t.Fatalf("runSnapshotMappingsPool failed: %v", err)
+	}
+	if peak.Load() <= syncjob.DefaultTableConcurrency {
+		t.Fatalf("adaptive pool did not scale above initial concurrency %d, peak=%d", syncjob.DefaultTableConcurrency, peak.Load())
+	}
+}
+
+func TestRunSnapshotMappingsPoolExitsAllWorkersOnCancel(t *testing.T) {
+	mappings := make([]syncjob.TableMapping, 40)
+	for i := range mappings {
+		mappings[i] = syncjob.TableMapping{SourceTable: "T", TargetTable: "T", Enabled: true}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	started := make(chan struct{}, 1)
+	reporter := &parallelTestReporter{}
+	done := make(chan error, 1)
+	go func() {
+		_, err := runSnapshotMappingsPool(
+			ctx,
+			syncjob.ExecutionRequest{},
+			syncjob.JobDefinition{Kind: syncjob.JobKindReconcile},
+			mappings,
+			0,
+			"hash-cancel",
+			8,
+			reporter,
+			func(runCtx context.Context, _ int, _ syncjob.TableMapping, _ *dataSyncWorkerConns, _ dataSyncConcurrencyPressureHook) (syncjob.ExecutionOutcome, error) {
+				select {
+				case started <- struct{}{}:
+				default:
+				}
+				<-runCtx.Done()
+				return syncjob.ExecutionOutcome{}, runCtx.Err()
+			},
+		)
+		done <- err
+	}()
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		t.Fatal("workers did not start")
+	}
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("workers leaked after cancellation")
 	}
 }

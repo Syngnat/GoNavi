@@ -293,7 +293,7 @@ export const zhCN = {
   'delivery.error.quarantine_desc': '完整失败行会保存在本机任务数据库中，可能包含敏感数据，可在错误行列表中重试。',
   'delivery.batch_size': '批大小',
   'delivery.table_concurrency': '表并发数',
-  'delivery.table_concurrency_help': '默认 4，范围 1–16；仅多表快照同步生效，遇到超时或锁冲突会自动降低并发。',
+  'delivery.table_concurrency_help': '0 = 自动（默认，从 4 起步，按 CPU 核数和数据库压力自动升降，最高 64）；1–64 = 手动上限，1 表示强制串行。',
   'delivery.commit_every': '提交间隔（行）',
   'delivery.commit_every_note': '当前引擎按批大小提交，此值与批大小保持一致。',
   'delivery.retry_limit': '重试次数',
