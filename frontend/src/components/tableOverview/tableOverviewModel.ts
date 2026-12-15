@@ -150,6 +150,55 @@ export const getTableOverviewDisplayName = (dialect: string, tableName: string):
     return stripSchemaFromTabObjectLabel(rawName) || rawName;
 };
 
+const resolveDamengTableOwner = (dbName: string, schemaName?: string): string => (
+    String(schemaName || dbName || '').toUpperCase()
+);
+
+export const buildDamengTableStatusSQL = (dbName: string, schemaName?: string): string => {
+    const owner = resolveDamengTableOwner(dbName, schemaName).replace(/'/g, "''");
+    return `
+SELECT
+    t.owner AS schema_name,
+    t.table_name,
+    c.comments AS table_comment,
+    t.num_rows AS table_rows,
+    o.created AS create_time,
+    o.last_ddl_time AS update_time
+FROM all_tables t
+LEFT JOIN all_tab_comments c
+    ON c.owner = t.owner AND c.table_name = t.table_name
+LEFT JOIN all_objects o
+    ON o.owner = t.owner AND o.object_name = t.table_name AND o.object_type = 'TABLE'
+WHERE t.owner = '${owner}'
+ORDER BY t.table_name`;
+};
+
+export const buildDamengTableLiveStatsSQL = (dbName: string, schemaName?: string): string => {
+    const owner = resolveDamengTableOwner(dbName, schemaName).replace(/'/g, "''");
+    return `
+SELECT
+    t.table_name AS table_name,
+    TABLE_ROWCOUNT(t.owner, t.table_name) AS table_rows,
+    TABLE_USED_SPACE(t.owner, t.table_name) AS table_pages,
+    COALESCE(idx.index_pages, 0) AS index_pages,
+    SF_GET_PAGE_SIZE() AS page_size
+FROM all_tables t
+LEFT JOIN (
+    SELECT i.table_owner, i.table_name,
+           SUM(INDEX_USED_SPACE(i.owner, i.index_name)) AS index_pages
+    FROM all_indexes i
+    WHERE i.table_owner = '${owner}'
+      AND (i.index_type IS NULL OR UPPER(i.index_type) <> 'CLUSTER')
+      AND i.owner = UPPER(i.owner)
+      AND i.index_name = UPPER(i.index_name)
+    GROUP BY i.table_owner, i.table_name
+) idx ON idx.table_owner = t.owner AND idx.table_name = t.table_name
+WHERE t.owner = '${owner}'
+  AND t.owner = UPPER(t.owner)
+  AND t.table_name = UPPER(t.table_name)
+ORDER BY t.table_name`;
+};
+
 export const buildTableStatusSQL = (dialect: string, dbName: string, schemaName?: string, connType?: string, serverVersion?: string): string => {
         const escapeLiteral = (s: string) => s.replace(/'/g, "''");
         const iotdbDevicePattern = (name: string) => {
@@ -221,6 +270,9 @@ ORDER BY s.name, t.name`;
             return pattern ? `SHOW DEVICES ${pattern}` : 'SHOW DEVICES';
         }
         case 'dm':
+        case 'dm8':
+        case 'dameng':
+            return buildDamengTableStatusSQL(dbName, schemaName);
         case 'oracle': {
             const owner = (schemaName || dbName).toUpperCase();
             return `SELECT table_name, comments AS table_comment, num_rows AS table_rows, NULL AS data_length, NULL AS index_length FROM all_tab_comments JOIN all_tables USING (table_name, owner) WHERE owner = '${escapeLiteral(owner)}' ORDER BY table_name`;
@@ -322,4 +374,67 @@ export const parseTableStats = (dialect: string, rows: Record<string, any>[]): T
             updateTime,
         };
     }).filter(t => t.name);
+};
+
+export interface DamengLiveTableStats {
+    rows?: number;
+    dataSize?: number;
+    indexSize?: number;
+}
+
+export const parseDamengTableLiveStats = (
+    rows: Record<string, unknown>[],
+): Map<string, DamengLiveTableStats> => {
+    const statsByTable = new Map<string, DamengLiveTableStats>();
+    (Array.isArray(rows) ? rows : []).forEach((row) => {
+        const name = extractTableNameFromMetadataRow(row);
+        if (!name) return;
+        const readNumber = (keys: string[]): number | null => {
+            for (const key of keys) {
+                for (const rowKey of Object.keys(row)) {
+                    if (rowKey.toLowerCase() !== key.toLowerCase()) continue;
+                    const raw = row[rowKey];
+                    if (raw === null || raw === undefined || raw === '') return null;
+                    const value = Number(raw);
+                    return Number.isFinite(value) && value >= 0 ? value : null;
+                }
+            }
+            return null;
+        };
+        const liveRows = readNumber(['table_rows']);
+        const pageSize = readNumber(['page_size']);
+        const tablePages = readNumber(['table_pages']);
+        const indexPages = readNumber(['index_pages']) ?? 0;
+        const stats: DamengLiveTableStats = {};
+        if (liveRows !== null) {
+            stats.rows = Math.round(liveRows);
+        }
+        if (pageSize && tablePages !== null) {
+            const roundedPageSize = Math.round(pageSize);
+            const roundedIndexPages = Math.round(indexPages);
+            stats.indexSize = roundedIndexPages * roundedPageSize;
+            stats.dataSize = Math.max(0, Math.round(tablePages) - roundedIndexPages) * roundedPageSize;
+        }
+        if (Object.keys(stats).length > 0) {
+            statsByTable.set(name, stats);
+        }
+    });
+    return statsByTable;
+};
+
+export const mergeDamengTableLiveStats = (
+    rows: TableStatRow[],
+    liveStats: Map<string, DamengLiveTableStats>,
+): TableStatRow[] => {
+    if (liveStats.size === 0) return rows;
+    return rows.map((row) => {
+        const live = liveStats.get(row.name);
+        if (!live) return row;
+        return {
+            ...row,
+            rows: live.rows ?? row.rows,
+            dataSize: live.dataSize ?? row.dataSize,
+            indexSize: live.indexSize ?? row.indexSize,
+        };
+    });
 };

@@ -82,15 +82,15 @@ export const useSidebarMultiTableRename = ({
     resolveConnection,
   ]);
 
-  const multiTableRenameModal = (
+  const multiTableRenameModal = entries ? (
     <SidebarMultiTableRenameModal
-      open={entries !== null}
-      entries={entries || []}
+      open
+      entries={entries}
       submitting={submitting}
       onCancel={closeMultiTableRenameModal}
       onSubmit={(newNames) => { void submitMultiTableRename(newNames); }}
     />
-  );
+  ) : null;
 
   return {
     openMultiTableRenameModal,

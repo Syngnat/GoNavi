@@ -13,6 +13,9 @@ import {
   isSchemaScopedTableOverviewDialect,
   parseTableStats,
   buildTableStatusSQL,
+  buildDamengTableLiveStatsSQL,
+  parseDamengTableLiveStats,
+  mergeDamengTableLiveStats,
   buildMySQLTableUpdateTimesSQL,
   mergeMySQLTableUpdateTimes,
   parseMySQLTableUpdateTimes,
@@ -47,7 +50,7 @@ import { extractTableNameFromMetadataRow } from '../../../utils/tableMetadataRow
 import { t } from '../../../i18n';
 import { resolveTableSelectQuery } from '../../../utils/objectQueryTemplates';
 import { confirmProductionMutation } from '../../../utils/productionRiskConfirm';
-import { confirmCopyTable } from '../../tableCopyAction';
+import { confirmCopyTables } from '../../tableCopyAction';
 import type { TableOverviewProps } from '../../TableOverview';
 import {
   sanitizeTableOverviewCompactColumnWidths,
@@ -60,6 +63,8 @@ import { resolveConnectionHostSummary } from '../../../utils/tabDisplay';
 export interface UseTableOverviewStateInput {
   tab: TableOverviewProps['tab'];
 }
+
+type TableOverviewRuntimeConfig = Parameters<typeof buildRpcConnectionConfig>[0];
 
 export const useTableOverviewState = ({ tab }: UseTableOverviewStateInput) => {
   const connections = useStore(state => state.connections);
@@ -135,6 +140,26 @@ export const useTableOverviewState = ({ tab }: UseTableOverviewStateInput) => {
   const autoFetchVisible = useAutoFetchVisibility();
   const loadDataRequestIdRef = useRef(0);
 
+  const enrichDamengTableStats = useCallback((
+      config: TableOverviewRuntimeConfig,
+      isLatestRequest: () => boolean,
+      rows: TableStatRow[],
+  ) => {
+      if (metadataDialect !== 'dm' || !tab.dbName || rows.length === 0) {
+          return;
+      }
+      void DBQuery(
+          buildRpcConnectionConfig(config) as any,
+          tab.dbName,
+          buildDamengTableLiveStatsSQL(tab.dbName, schemaName),
+      ).then((res) => {
+          if (!isLatestRequest() || !res.success || !Array.isArray(res.data)) return;
+          const liveStats = parseDamengTableLiveStats(res.data as Record<string, unknown>[]);
+          if (liveStats.size === 0) return;
+          setTables((current) => mergeDamengTableLiveStats(current, liveStats));
+      }).catch(() => undefined);
+  }, [metadataDialect, schemaName, setTables, tab.dbName]);
+
   const loadData = useCallback(async () => {
       const requestId = loadDataRequestIdRef.current + 1;
       loadDataRequestIdRef.current = requestId;
@@ -209,6 +234,7 @@ export const useTableOverviewState = ({ tab }: UseTableOverviewStateInput) => {
               const rows = parseTableStats(metadataDialect, res.data);
               setTables(rows);
               enrichMySQLUpdateTimes(rows);
+              enrichDamengTableStats(config, isLatestRequest, rows);
           } else {
               message.error(t('table_overview.message.load_tables_failed', {
                   detail: res.message || t('table_overview.message.unknown_error'),
@@ -224,7 +250,7 @@ export const useTableOverviewState = ({ tab }: UseTableOverviewStateInput) => {
               setLoading(false);
           }
       }
-  }, [connection, metadataDialect, schemaName, t, tab.dbName]);
+  }, [connection, enrichDamengTableStats, metadataDialect, schemaName, t, tab.dbName]);
 
   useEffect(() => {
       if (!autoFetchVisible) {
@@ -492,29 +518,43 @@ export const useTableOverviewState = ({ tab }: UseTableOverviewStateInput) => {
       }
   }, [t]);
 
-  const handleCopyTable = useCallback(async (tableName: string) => {
+  const handleCopyTables = useCallback(async (tableNames: string[]) => {
+      const names = Array.from(new Set(
+          (Array.isArray(tableNames) ? tableNames : [])
+              .map((name) => String(name || '').trim())
+              .filter(Boolean),
+      ));
+      if (names.length === 0) return;
       if (!supportsCopyTable) {
           message.warning(t('table_copy.message.unsupported'));
           return;
       }
       const config = buildConfig();
       if (!config) return;
+      const targetLabel = names.length === 1
+          ? names[0]
+          : t('table_copy.message.selection_count', { count: names.length });
       if (!await confirmProductionMutation(
           connection,
           t('connection.production_risk.action.execute_sql'),
-          [tab.dbName, tableName].filter(Boolean).join(' / '),
+          [tab.dbName, targetLabel].filter(Boolean).join(' / '),
           t,
       )) return;
-      confirmCopyTable({
+      confirmCopyTables({
           config: buildRpcConnectionConfig(config) as any,
           dbName: tab.dbName || '',
           sourceSchemaName: schemaName,
-          sourceTableName: tableName,
+          sourceTableNames: names,
           onSuccess: async () => {
               await loadData();
           },
       });
   }, [buildConfig, connection, loadData, schemaName, supportsCopyTable, t, tab.dbName]);
+
+  const handleCopyTable = useCallback(
+      (tableName: string) => handleCopyTables([tableName]),
+      [handleCopyTables],
+  );
   return {
     addTab, setAIPanelVisible, addAIContext, pinnedSidebarTables, setSidebarTablePinned, darkMode,
     activeShortcutPlatform, tables, loading, searchText, setSearchText, sortField, setSortField,
@@ -526,7 +566,7 @@ export const useTableOverviewState = ({ tab }: UseTableOverviewStateInput) => {
     sortedFiltered, pinnedOverview, visibleOverview, visibleTables, visibleTableSections,
     v2ContextMenuTable, openV2OverviewContextMenu, openTable, openDesign, openTableByDefaultAction,
     openTableDdl, openQueryForTable, openTableInER, buildConfig, handleCopyStructure,
-    handleCopyTableName, handleCopyTable,
+    handleCopyTableName, handleCopyTable, handleCopyTables,
   };
 };
 

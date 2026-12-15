@@ -27,6 +27,7 @@ import { buildSidebarNodeMenuItems } from './sidebarNodeMenu';
 import { buildAgentAssetsWorkbenchTab } from '../../utils/agentAssetsTab';
 import {
   copySidebarMultiTableNames,
+  runSidebarMultiTableCopyMaintenanceAction,
   runSidebarMultiTableClear,
   runSidebarMultiTableDrop,
   runSidebarMultiTableTruncate,
@@ -147,6 +148,7 @@ export interface UseSidebarContextMenusInput {
   openCreateStarRocksRollup: SidebarObjectMenuActionsApi['openCreateStarRocksRollup'];
   handleCopyTableName: SidebarObjectMenuActionsApi['handleCopyTableName'];
   handleCopyTable: SidebarObjectMenuActionsApi['handleCopyTable'];
+  handleCopyTables: SidebarObjectMenuActionsApi['handleCopyTables'];
   handleCopyStructure: SidebarObjectMenuActionsApi['handleCopyStructure'];
   handleExport: SidebarObjectMenuActionsApi['handleExport'];
   handleTableDataDangerAction: SidebarObjectMenuActionsApi['handleTableDataDangerAction'];
@@ -225,7 +227,7 @@ export const useSidebarContextMenus = ({
   openEditView, handleDropView, openViewDefinition, openRoutineDefinition, openEditRoutine,
   handleDropRoutine, handleCompileOracleObject, openEventDefinition, openEditEvent,
   openSequenceDefinition, openPackageDefinition, openMessageQueueWorkbench, openMessagePublishModal,
-  openCreateStarRocksRollup, handleCopyTableName, handleCopyTable, handleCopyStructure,
+  openCreateStarRocksRollup, handleCopyTableName, handleCopyTable, handleCopyTables, handleCopyStructure,
   handleExport, handleTableDataDangerAction, handleDeleteTable, openExportDialog,
   isSavedQueryUnmatched, handleRebindSavedQuery, openRenameSavedQueryModal,
   handleRevealSavedQueryInFolder, isStructureOnlyDbType, openNewTableDesign, createTagForm,
@@ -301,6 +303,14 @@ export const useSidebarContextMenus = ({
       extractObjectName,
   });
   const handleV2MultiTableContextMenuAction = (nodes: any[], action: V2MultiTableContextMenuActionKey) => {
+      if (runSidebarMultiTableCopyMaintenanceAction({
+          openBatchTableWorkbench,
+          handleCopyTables,
+          openMultiTableRenameModal,
+          refreshV2TableContextMenuStats: refreshV2TableContextMenuStatsRef.current,
+      }, nodes, action)) {
+          return;
+      }
       switch (action) {
           case 'open-data':
               nodes.forEach((node) => handleV2TableContextMenuAction(node, 'open-data'));
@@ -333,13 +343,10 @@ export const useSidebarContextMenus = ({
               return;
           }
           case 'batch-tables':
-              if (nodes[0]) handleV2TableContextMenuAction(nodes[0], 'batch-tables');
+              openBatchTableWorkbench(undefined, { nodes });
               return;
           case 'copy-table-name':
               void copySidebarMultiTableNames(nodes);
-              return;
-          case 'rename-table':
-              openMultiTableRenameModal(nodes);
               return;
           case 'truncate-table':
               void runSidebarMultiTableTruncate(multiTableDangerDeps, nodes);

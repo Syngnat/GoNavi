@@ -441,7 +441,7 @@ const Sidebar: React.FC<SidebarProps> = React.memo(({
     openViewDefinition, openRoutineDefinition, openEditRoutine, handleDropRoutine,
     handleCompileOracleObject, openEventDefinition, openEditEvent, openSequenceDefinition,
     openPackageDefinition, openMessageQueueWorkbench, openMessagePublishModal,
-    openCreateStarRocksRollup, handleCopyTableName, handleCopyTable, handleCopyStructure,
+    openCreateStarRocksRollup, handleCopyTableName, handleCopyTable, handleCopyTables, handleCopyStructure,
     handleExport, handleTableDataDangerAction, handleDeleteTable, openExportDialog,
     isSavedQueryUnmatched, handleRebindSavedQuery, openRenameSavedQueryModal,
     handleRevealSavedQueryInFolder, isStructureOnlyDbType, openNewTableDesign, createTagForm,
