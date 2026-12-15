@@ -174,5 +174,9 @@ grep -Fq 'GONAVI_WEB_PASSWORD: ${GONAVI_WEB_PASSWORD:-}' "${COMPOSE_FILE}" \
   || fail "docker-compose.web-server.yml must forward GONAVI_WEB_PASSWORD"
 grep -Eq '^GONAVI_WEB_PASSWORD=$' "${ENV_EXAMPLE}" \
   || fail "docker.web-server.env.example must declare an empty GONAVI_WEB_PASSWORD"
+grep -Fq '${GONAVI_WEB_BIND_IP:-0.0.0.0}:${GONAVI_WEB_HTTP_PORT:-34116}:34116' "${COMPOSE_FILE}" \
+  || fail "docker-compose.web-server.yml must bind GONAVI_WEB_BIND_IP and GONAVI_WEB_HTTP_PORT"
+grep -Eq '^GONAVI_WEB_BIND_IP=127\.0\.0\.1$' "${ENV_EXAMPLE}" \
+  || fail "docker.web-server.env.example must default GONAVI_WEB_BIND_IP to 127.0.0.1"
 
 echo "validate-web-server-dockerfile: ok"

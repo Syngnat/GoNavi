@@ -46,19 +46,19 @@ const configuredTask = () => {
 };
 
 describe('data sync table concurrency', () => {
-  it('defaults to 4 and validates the 1-16 range', () => {
+  it('defaults to auto and validates the 0-64 range', () => {
     const task = configuredTask();
-    expect(task.delivery.tableConcurrency).toBe(4);
+    expect(task.delivery.tableConcurrency).toBe(0);
     expect(
       validateDataSyncTask({
         ...task,
-        delivery: { ...task.delivery, tableConcurrency: 17 },
+        delivery: { ...task.delivery, tableConcurrency: 65 },
       }).map((item) => item.code),
     ).toContain('table_concurrency_invalid');
     expect(
       validateDataSyncTask({
         ...task,
-        delivery: { ...task.delivery, tableConcurrency: 16 },
+        delivery: { ...task.delivery, tableConcurrency: 64 },
       }).map((item) => item.code),
     ).not.toContain('table_concurrency_invalid');
   });
@@ -77,7 +77,7 @@ describe('data sync table concurrency', () => {
       options: { ...(wire.options as Record<string, unknown>) },
     };
     delete legacy.options.tableConcurrency;
-    expect(decodeDataSyncJobDefinition(legacy).delivery.tableConcurrency).toBe(4);
+    expect(decodeDataSyncJobDefinition(legacy).delivery.tableConcurrency).toBe(0);
   });
 
   it('edits table concurrency in the strategy popover', () => {
@@ -97,8 +97,8 @@ describe('data sync table concurrency', () => {
     const input = renderer.root.findByProps({
       'data-strategy-control': 'table-concurrency',
     });
-    expect(input.props.value).toBe(4);
-    act(() => input.props.onChange({ target: { value: '16' } }));
-    expect(onPatchDelivery).toHaveBeenCalledWith({ tableConcurrency: 16 });
+    expect(input.props.value).toBe(0);
+    act(() => input.props.onChange({ target: { value: '64' } }));
+    expect(onPatchDelivery).toHaveBeenCalledWith({ tableConcurrency: 64 });
   });
 });

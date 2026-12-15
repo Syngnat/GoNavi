@@ -80,8 +80,8 @@ export const DataSyncStudioStrategyPopover: React.FC<DataSyncStudioStrategyPopov
           <span>{t('studio.strategy.table_concurrency')}</span>
           <input
             type="number"
-            min={1}
-            max={16}
+            min={0}
+            max={64}
             step={1}
             className="gn-ds-input gn-ds-mono"
             data-strategy-control="table-concurrency"
@@ -90,8 +90,8 @@ export const DataSyncStudioStrategyPopover: React.FC<DataSyncStudioStrategyPopov
             onChange={(event) => {
               const parsed = Number(event.target.value);
               const tableConcurrency = Number.isFinite(parsed)
-                ? Math.min(16, Math.max(1, Math.trunc(parsed || 4)))
-                : 4;
+                ? Math.min(64, Math.max(0, Math.trunc(parsed || 0)))
+                : 0;
               onPatchDelivery({ tableConcurrency });
             }}
           />

@@ -184,8 +184,8 @@ export const validateDataSyncTask = (
   }
   if (
     !Number.isInteger(task.delivery.tableConcurrency) ||
-    task.delivery.tableConcurrency < 1 ||
-    task.delivery.tableConcurrency > 16
+    task.delivery.tableConcurrency < 0 ||
+    task.delivery.tableConcurrency > 64
   ) {
     issues.push(issue('table_concurrency_invalid', 'blocker', 'delivery'));
   }

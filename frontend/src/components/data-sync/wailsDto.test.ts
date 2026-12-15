@@ -195,7 +195,7 @@ describe('data sync Wails DTO boundary', () => {
       options: { ...(wire.options as Record<string, unknown>) },
     };
     delete legacy.options.tableConcurrency;
-    expect(decodeDataSyncJobDefinition(legacy).delivery.tableConcurrency).toBe(4);
+    expect(decodeDataSyncJobDefinition(legacy).delivery.tableConcurrency).toBe(0);
   });
 
   it('persists an explicitly selected existing-only mapping strategy', () => {

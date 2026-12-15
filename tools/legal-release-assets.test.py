@@ -61,7 +61,7 @@ class LegalReleaseAssetsTest(unittest.TestCase):
 
                 self.assertIn('cp ../../LICENSE "$APP_NAME/Contents/Resources/LICENSE"', source)
                 self.assertIn('cp ../../NOTICE "$APP_NAME/Contents/Resources/NOTICE"', source)
-                self.assertIn('tar -czvf "$TAR_NAME" "$TARGET" -C ../.. LICENSE NOTICE', source)
+                self.assertIn('tar -czvf "$TAR_NAME" "$TARGET" docker -C ../.. LICENSE NOTICE', source)
                 self.assertIn("AppDir/usr/share/doc/gonavi", source)
                 self.assertIn("cp ../../LICENSE AppDir/usr/share/doc/gonavi/LICENSE", source)
                 self.assertIn("cp ../../NOTICE AppDir/usr/share/doc/gonavi/NOTICE", source)

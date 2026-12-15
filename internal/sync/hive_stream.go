@@ -243,11 +243,15 @@ func (s *SyncEngine) tryApplyHiveTableStream(config SyncConfig, result *SyncResu
 	key, _ := directImportPaginationPK(sourceType, sourceCols)
 	inserted, initialized := 0, false
 	query := "SELECT " + buildSourceColumnSelectList(sourceType, sourceCols) + " FROM " + quoteQualifiedIdentByType(sourceType, plan.SourceQueryTable)
-	_, err = streamHiveTableRows(s.context(), sourceDB, query, plan.SourceQueryTable, sourceCols, batchSize, func(rows []map[string]interface{}) error {
-		rows, err = restoreHiveBinaryRows(config, sourceCols, rows)
-		if err != nil {
-			return err
+	err = applyHiveStreamInBatches(s.context(), func(streamCtx context.Context, consume func([]map[string]interface{}) error) error {
+		_, streamErr := streamHiveTableRows(streamCtx, sourceDB, query, plan.SourceQueryTable, sourceCols, batchSize, consume)
+		return streamErr
+	}, func(rows []map[string]interface{}) error {
+		restored, restoreErr := restoreHiveBinaryRows(config, sourceCols, rows)
+		if restoreErr != nil {
+			return restoreErr
 		}
+		rows = restored
 		if targetType == "hive" {
 			if err := validateHiveInsertRows(targetCols, rows); err != nil {
 				return err
@@ -261,7 +265,7 @@ func (s *SyncEngine) tryApplyHiveTableStream(config SyncConfig, result *SyncResu
 			}
 			initialized = true
 		}
-		count, err := s.applyDirectImportPage(config, result, sourceTable, applyTable, applier, columns, key, opts, rows, batchSize, inserted)
+		count, err := s.applyDirectImportPage(config, result, sourceTable, applyTable, applier, columns, []string{key}, opts, rows, batchSize, inserted)
 		inserted += count
 		return err
 	})
@@ -305,11 +309,18 @@ func (s *SyncEngine) tryApplyHiveQueryStream(config SyncConfig, result *SyncResu
 			return false, counts, nil
 		}
 	}
-	_, err = streamHiveSourceQueryRows(s.context(), config, sourceDB, batchSize, func(rows []map[string]interface{}) error {
-		rows, err = restoreHiveBinaryRows(config, sourceDefinitions, rows)
-		if err != nil {
-			return err
+	err = applyHiveStreamInBatches(s.context(), func(streamCtx context.Context, consume func([]map[string]interface{}) error) error {
+		_, streamErr := streamHiveSourceQueryRows(streamCtx, config, sourceDB, batchSize, consume, func(columns []connection.ColumnDefinition) error {
+			sourceDefinitions = append([]connection.ColumnDefinition(nil), columns...)
+			return validateHiveQueryColumnTypes(config, table, columns, queryContext.TargetCols, projection)
+		})
+		return streamErr
+	}, func(rows []map[string]interface{}) error {
+		restored, restoreErr := restoreHiveBinaryRows(config, sourceDefinitions, rows)
+		if restoreErr != nil {
+			return restoreErr
 		}
+		rows = restored
 		mapped, skipped, err := projectSnapshotRowsWithPolicy(s.context(), config, table, projection, rows)
 		if err != nil {
 			return err
@@ -333,9 +344,6 @@ func (s *SyncEngine) tryApplyHiveQueryStream(config SyncConfig, result *SyncResu
 		applied, err := s.applySnapshotChanges(config, result, table, applyTable, applier, connection.ChangeSet{Inserts: mapped}, counts.Inserts)
 		counts.Inserts += applied.Inserts
 		return err
-	}, func(columns []connection.ColumnDefinition) error {
-		sourceDefinitions = append([]connection.ColumnDefinition(nil), columns...)
-		return validateHiveQueryColumnTypes(config, table, columns, queryContext.TargetCols, projection)
 	})
 	return true, counts, err
 }

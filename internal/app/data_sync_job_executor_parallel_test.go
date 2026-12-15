@@ -48,33 +48,44 @@ func TestResolveDataSyncTableConcurrency(t *testing.T) {
 	sqlite := resolvedDataSyncJobEndpoint{Config: connection.ConnectionConfig{Type: "sqlite"}}
 	duckdb := resolvedDataSyncJobEndpoint{Config: connection.ConnectionConfig{Type: "duckdb"}}
 
-	if got := resolveDataSyncTableConcurrency(reconcile, dameng, dameng, 123); got != 4 {
-		t.Fatalf("dameng->dameng default concurrency = %d, want 4", got)
+	if got := resolveDataSyncTableConcurrencyForCPU(reconcile, dameng, dameng, 123, 4); got != 32 {
+		t.Fatalf("auto concurrency (4 CPU) = %d, want 32", got)
 	}
-	if got := resolveDataSyncTableConcurrency(reconcile, mysql, dameng, 2); got != 2 {
+	if got := resolveDataSyncTableConcurrencyForCPU(reconcile, dameng, dameng, 123, 1); got != 8 {
+		t.Fatalf("auto concurrency (1 CPU) = %d, want 8", got)
+	}
+	if got := resolveDataSyncTableConcurrencyForCPU(reconcile, dameng, dameng, 123, 8); got != syncjob.MaxTableConcurrency {
+		t.Fatalf("auto concurrency (8 CPU) = %d, want %d", got, syncjob.MaxTableConcurrency)
+	}
+	if got := resolveDataSyncTableConcurrencyForCPU(reconcile, mysql, dameng, 2, 4); got != 2 {
 		t.Fatalf("2-table concurrency = %d, want 2", got)
 	}
 	configured8 := reconcile
 	configured8.Options.TableConcurrency = 8
-	if got := resolveDataSyncTableConcurrency(configured8, dameng, dameng, 123); got != 8 {
+	if got := resolveDataSyncTableConcurrencyForCPU(configured8, dameng, dameng, 123, 4); got != 8 {
 		t.Fatalf("configured concurrency = %d, want 8", got)
 	}
-	if got := resolveDataSyncTableConcurrency(configured8, mysql, dameng, 3); got != 3 {
+	if got := resolveDataSyncTableConcurrencyForCPU(configured8, mysql, dameng, 3, 4); got != 3 {
 		t.Fatalf("configured concurrency capped by tables = %d, want 3", got)
 	}
-	configuredTooHigh := reconcile
-	configuredTooHigh.Options.TableConcurrency = 99
-	if got := resolveDataSyncTableConcurrency(configuredTooHigh, dameng, dameng, 123); got != syncjob.MaxTableConcurrency {
-		t.Fatalf("clamped concurrency = %d, want %d", got, syncjob.MaxTableConcurrency)
+	configured64 := reconcile
+	configured64.Options.TableConcurrency = 64
+	if got := resolveDataSyncTableConcurrencyForCPU(configured64, dameng, dameng, 123, 2); got != 16 {
+		t.Fatalf("manual concurrency should respect CPU ceiling = %d, want 16", got)
 	}
-	if got := resolveDataSyncTableConcurrency(configured8, dameng, sqlite, 10); got != 1 {
+	configured1 := reconcile
+	configured1.Options.TableConcurrency = 1
+	if got := resolveDataSyncTableConcurrencyForCPU(configured1, dameng, dameng, 123, 8); got != 1 {
+		t.Fatalf("serial concurrency = %d, want 1", got)
+	}
+	if got := resolveDataSyncTableConcurrencyForCPU(configured8, dameng, sqlite, 10, 4); got != 1 {
 		t.Fatalf("sqlite target concurrency = %d, want 1", got)
 	}
-	if got := resolveDataSyncTableConcurrency(configured8, duckdb, dameng, 10); got != 1 {
+	if got := resolveDataSyncTableConcurrencyForCPU(configured8, duckdb, dameng, 10, 4); got != 1 {
 		t.Fatalf("duckdb source concurrency = %d, want 1", got)
 	}
 	compareConfigured := syncjob.JobDefinition{Kind: syncjob.JobKindCompare, Options: syncjob.ExecutionOptions{TableConcurrency: 16}}
-	if got := resolveDataSyncTableConcurrency(compareConfigured, dameng, dameng, 10); got != 1 {
+	if got := resolveDataSyncTableConcurrencyForCPU(compareConfigured, dameng, dameng, 10, 4); got != 1 {
 		t.Fatalf("compare concurrency = %d, want 1", got)
 	}
 }
@@ -184,5 +195,8 @@ func TestRunSnapshotMappingsPoolCancelsSiblingsOnErrorAndPreservesResume(t *test
 	}
 	if !outcome.Resumable {
 		t.Fatalf("expected run with completed table 0 checkpoint to be resumable, outcome=%+v", outcome)
+	}
+	if len(reporter.checkpoints) == 0 || reporter.checkpoints[len(reporter.checkpoints)-1] < 1 {
+		t.Fatalf("expected pending contiguous checkpoint to be flushed on failure, got %v", reporter.checkpoints)
 	}
 }

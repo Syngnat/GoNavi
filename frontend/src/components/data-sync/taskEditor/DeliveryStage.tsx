@@ -411,8 +411,8 @@ export const DeliveryStage: React.FC<{
               <Field label={t('delivery.table_concurrency')}>
                 <input
                   type="number"
-                  min={1}
-                  max={16}
+                  min={0}
+                  max={64}
                   step={1}
                   className="gn-data-sync-control gn-data-sync-mono"
                   data-delivery-table-concurrency="true"

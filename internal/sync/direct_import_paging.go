@@ -42,7 +42,7 @@ func (s *SyncEngine) tryApplyDirectImportInPages(config SyncConfig, res *SyncRes
 		return true, 0, err
 	}
 
-	pkCol, ok := directImportPaginationPK(sourceType, sourceCols)
+	pkCols, ok := directImportPaginationPKColumns(sourceType, sourceCols)
 	if !ok {
 		// OFFSET pagination without a deterministic ordering key can duplicate
 		// or skip rows. Fall back to the snapshot path, which preserves the
@@ -50,8 +50,13 @@ func (s *SyncEngine) tryApplyDirectImportInPages(config SyncConfig, res *SyncRes
 		// source order is stable.
 		return false, 0, nil
 	}
+	if len(pkCols) > 1 && len(opts.SelectedInsertPKs) > 0 {
+		// Composite-key row selection shares the legacy single-key wire format.
+		// Keep it on the snapshot path rather than filtering the wrong rows.
+		return false, 0, nil
+	}
 
-	firstPageQuery := buildPagedSourceTableQuery(sourceType, plan.SourceQueryTable, sourceCols, pkCol, pageSize, 0)
+	firstPageQuery := buildDirectImportFirstPageQuery(sourceType, plan.SourceQueryTable, sourceCols, pkCols, pageSize)
 	if strings.TrimSpace(firstPageQuery) == "" {
 		return false, 0, nil
 	}
@@ -61,7 +66,7 @@ func (s *SyncEngine) tryApplyDirectImportInPages(config SyncConfig, res *SyncRes
 		return true, 0, fmt.Errorf("目标驱动不支持应用数据变更 (ApplyChanges)")
 	}
 
-	s.appendLog(config.JobID, res, "info", fmt.Sprintf("  -> 启用分页流式导入：按主键 %s 每批读取 %d 行", pkCol, pageSize))
+	s.appendLog(config.JobID, res, "info", fmt.Sprintf("  -> 启用分页流式导入：按主键 %s 每批读取 %d 行", strings.Join(pkCols, ", "), pageSize))
 	s.progress(config.JobID, tableIndex, totalTables, tableName, "分页读取源表数据")
 	firstRows, _, err := querySyncDatabaseContext(s.context(), sourceDB, firstPageQuery)
 	if err != nil {
@@ -97,7 +102,7 @@ func (s *SyncEngine) tryApplyDirectImportInPages(config SyncConfig, res *SyncRes
 		return true, inserted, err
 	}
 
-	inserted, err := s.applyDirectImportPage(config, res, tableName, applyTableName, applier, targetColSet, pkCol, opts, firstRows, pageSize, 0, resolvedTargetCols...)
+	inserted, err := s.applyDirectImportPage(config, res, tableName, applyTableName, applier, targetColSet, pkCols, opts, firstRows, pageSize, 0, resolvedTargetCols...)
 	if err != nil {
 		return failAfterClear(inserted, err)
 	}
@@ -105,38 +110,14 @@ func (s *SyncEngine) tryApplyDirectImportInPages(config SyncConfig, res *SyncRes
 		return true, inserted, nil
 	}
 
-	useKeyset := supportsPagedDiffKeysetSelect(sourceType)
-	lastPK, hasLastPK := lastValidPKValue(firstRows, pkCol)
-	for offset := pageSize; ; offset += pageSize {
-		s.progress(config.JobID, tableIndex, totalTables, tableName, fmt.Sprintf("分页读取源表数据(%d+)", offset))
-		query := ""
-		if useKeyset && hasLastPK {
-			query = buildKeysetPagedTableQuery(sourceType, plan.SourceQueryTable, sourceCols, pkCol, lastPK, true, pageSize)
-		}
-		if strings.TrimSpace(query) == "" {
-			query = buildPagedSourceTableQuery(sourceType, plan.SourceQueryTable, sourceCols, pkCol, pageSize, offset)
-		}
-		rows, _, err := querySyncDatabaseContext(s.context(), sourceDB, query)
-		if err != nil {
-			return failAfterClear(inserted, fmt.Errorf("分页读取源表失败(offset=%d): %w", offset, err))
-		}
-		if len(rows) == 0 {
-			return true, inserted, nil
-		}
-		applied, err := s.applyDirectImportPage(config, res, tableName, applyTableName, applier, targetColSet, pkCol, opts, rows, pageSize, offset, resolvedTargetCols...)
-		inserted += applied
-		if err != nil {
-			return failAfterClear(inserted, err)
-		}
-		if len(rows) < pageSize {
-			return true, inserted, nil
-		}
-		if nextLastPK, ok := lastValidPKValue(rows, pkCol); ok {
-			lastPK, hasLastPK = nextLastPK, true
-		} else {
-			hasLastPK = false
-		}
+	if err := s.applyRemainingDirectImportPages(
+		config, res, tableIndex, totalTables, tableName, applyTableName,
+		sourceDB, applier, targetColSet, pkCols, opts,
+		sourceCols, resolvedTargetCols, sourceType, plan, pageSize, firstRows, &inserted,
+	); err != nil {
+		return failAfterClear(inserted, err)
 	}
+	return true, inserted, nil
 }
 
 // prepareDirectImportTargetColumnSet 返回目标表的可写列集合（小写列名），
@@ -247,11 +228,11 @@ func missingSourceColumns(sourceCols []connection.ColumnDefinition, targetColSet
 	return missing
 }
 
-func (s *SyncEngine) applyDirectImportPage(config SyncConfig, res *SyncResult, sourceTable, targetTable string, applier db.BatchApplier, targetColSet map[string]struct{}, pkCol string, opts TableOptions, rows []map[string]interface{}, batchSize, indexBase int, targetCols ...connection.ColumnDefinition) (int, error) {
+func (s *SyncEngine) applyDirectImportPage(config SyncConfig, res *SyncResult, sourceTable, targetTable string, applier db.BatchApplier, targetColSet map[string]struct{}, keyColumns []string, opts TableOptions, rows []map[string]interface{}, batchSize, indexBase int, targetCols ...connection.ColumnDefinition) (int, error) {
 	if len(rows) == 0 {
 		return 0, nil
 	}
-	rows = filterRowsByPKSelection(pkCol, rows, opts.Insert, opts.SelectedInsertPKs)
+	rows = filterRowsByKeySelection(keyColumns, rows, opts.Insert, opts.SelectedInsertPKs)
 	if len(rows) == 0 {
 		return 0, nil
 	}
@@ -266,14 +247,22 @@ func (s *SyncEngine) applyDirectImportPage(config SyncConfig, res *SyncResult, s
 }
 
 func directImportPaginationPK(sourceType string, sourceCols []connection.ColumnDefinition) (string, bool) {
-	if !supportsDirectImportPagination(sourceType) {
+	pkCols, ok := directImportPaginationPKColumns(sourceType, sourceCols)
+	if !ok || len(pkCols) != 1 {
 		return "", false
+	}
+	return pkCols[0], true
+}
+
+func directImportPaginationPKColumns(sourceType string, sourceCols []connection.ColumnDefinition) ([]string, bool) {
+	if !supportsDirectImportPagination(sourceType) {
+		return nil, false
 	}
 	// ClickHouse's primary key is a sorting-key prefix and is not unique, so ORDER BY it does not
 	// define a stable order across page boundaries. OFFSET paging would then duplicate or skip
 	// rows; fall back to the snapshot path instead.
 	if normalizeMigrationDBType(sourceType) == "clickhouse" {
-		return "", false
+		return nil, false
 	}
 	pkCols := make([]string, 0, 2)
 	for _, col := range sourceCols {
@@ -285,14 +274,45 @@ func directImportPaginationPK(sourceType string, sourceCols []connection.ColumnD
 		// boundary can duplicate or skip rows. A nullable key therefore falls back to the
 		// snapshot path.
 		if strings.EqualFold(strings.TrimSpace(col.Nullable), "YES") {
-			return "", false
+			return nil, false
 		}
-		pkCols = append(pkCols, col.Name)
+		name := strings.TrimSpace(col.Name)
+		if name == "" {
+			return nil, false
+		}
+		pkCols = append(pkCols, name)
 	}
-	if len(pkCols) != 1 || strings.TrimSpace(pkCols[0]) == "" {
-		return "", false
+	if len(pkCols) == 0 {
+		return nil, false
 	}
-	return pkCols[0], true
+	return pkCols, true
+}
+
+func buildDirectImportFirstPageQuery(sourceType, table string, cols []connection.ColumnDefinition, pkCols []string, pageSize int) string {
+	if len(pkCols) == 1 {
+		return buildPagedSourceTableQuery(sourceType, table, cols, pkCols[0], pageSize, 0)
+	}
+	return buildPagedSourceTableQueryForOrderCols(sourceType, table, cols, pkCols, pageSize, 0)
+}
+
+func buildDirectImportKeysetQuery(sourceType, table string, cols []connection.ColumnDefinition, pkCols []string, lastValues []interface{}, hasLastValues bool, pageSize int) string {
+	if !hasLastValues {
+		return ""
+	}
+	if len(pkCols) == 1 {
+		if len(lastValues) != 1 {
+			return ""
+		}
+		return buildKeysetPagedTableQuery(sourceType, table, cols, pkCols[0], lastValues[0], true, pageSize)
+	}
+	return buildKeysetPagedTableQueryForCols(sourceType, table, cols, pkCols, lastValues, true, pageSize)
+}
+
+func buildDirectImportOffsetQuery(sourceType, table string, cols []connection.ColumnDefinition, pkCols []string, pageSize, offset int) string {
+	if len(pkCols) == 1 {
+		return buildPagedSourceTableQuery(sourceType, table, cols, pkCols[0], pageSize, offset)
+	}
+	return buildPagedSourceTableQueryForOrderCols(sourceType, table, cols, pkCols, pageSize, offset)
 }
 
 func supportsDirectImportPagination(dbType string) bool {
