@@ -114,8 +114,6 @@ func (s *SyncEngine) runSync(config SyncConfig) SyncResult {
 
 	totalTables := len(config.Tables)
 	syncStartedStage := localizedSyncBackendText("data_sync.progress.stage.sync_started", nil)
-	connectingSourceStage := localizedSyncBackendText("data_sync.progress.stage.connecting_source", nil)
-	connectingTargetStage := localizedSyncBackendText("data_sync.progress.stage.connecting_target", nil)
 	tableCompletedStage := localizedSyncBackendText("data_sync.progress.stage.table_completed", nil)
 	syncCompletedStage := localizedSyncBackendText("data_sync.progress.stage.completed", nil)
 	s.progress(config.JobID, 0, totalTables, "", syncStartedStage)
@@ -153,52 +151,13 @@ func (s *SyncEngine) runSync(config SyncConfig) SyncResult {
 	}
 	s.appendLog(config.JobID, &result, "info", fmt.Sprintf("同步内容：%s；模式：%s；自动补字段：%v；目标表策略：%s；创建索引：%v", contentLabel, defaultMode, config.AutoAddColumns, strategy, config.CreateIndexes))
 
-	sourceDB, err := newSyncDatabase(config.SourceConfig.Type)
-	if err != nil {
-		logger.Error(err, "初始化源数据库驱动失败：类型=%s", config.SourceConfig.Type)
-		return s.fail(config.JobID, totalTables, result, localizedSyncBackendDetailText("data_sync.backend.error.init_source_driver_failed", err))
+	sourceDB, targetDB, closeDBs, failMsg := s.acquireSyncDatabases(config, &result, totalTables)
+	if failMsg != "" {
+		return s.fail(config.JobID, totalTables, result, failMsg)
 	}
-	if config.SourceConfig.Type == "custom" {
-		// Custom DB setup would go here if needed
-	}
-
-	targetDB, err := newSyncDatabase(config.TargetConfig.Type)
-	if err != nil {
-		logger.Error(err, "初始化目标数据库驱动失败：类型=%s", config.TargetConfig.Type)
-		return s.fail(config.JobID, totalTables, result, localizedSyncBackendDetailText("data_sync.backend.error.init_target_driver_failed", err))
-	}
-
-	// Connect Source
-	s.appendLog(config.JobID, &result, "info", fmt.Sprintf("正在连接源数据库: %s...", config.SourceConfig.Host))
-	s.progress(config.JobID, 0, totalTables, "", connectingSourceStage)
-	if err := s.contextError(); err != nil {
-		return s.fail(config.JobID, totalTables, result, err.Error())
-	}
-	if err := sourceDB.Connect(config.SourceConfig); err != nil {
-		logger.Error(err, "源数据库连接失败：%s", formatConnSummaryForSync(config.SourceConfig))
-		return s.fail(config.JobID, totalTables, result, localizedSyncBackendDetailText("data_sync.backend.error.connect_source_failed", err))
-	}
-	defer sourceDB.Close()
-	if err := s.contextError(); err != nil {
-		return s.fail(config.JobID, totalTables, result, err.Error())
-	}
+	defer closeDBs()
 	db.BindMetadataContext(sourceDB, s.context())
 	defer db.ClearMetadataContext(sourceDB)
-
-	// Connect Target
-	s.appendLog(config.JobID, &result, "info", fmt.Sprintf("正在连接目标数据库: %s...", config.TargetConfig.Host))
-	s.progress(config.JobID, 0, totalTables, "", connectingTargetStage)
-	if err := s.contextError(); err != nil {
-		return s.fail(config.JobID, totalTables, result, err.Error())
-	}
-	if err := targetDB.Connect(config.TargetConfig); err != nil {
-		logger.Error(err, "目标数据库连接失败：%s", formatConnSummaryForSync(config.TargetConfig))
-		return s.fail(config.JobID, totalTables, result, localizedSyncBackendDetailText("data_sync.backend.error.connect_target_failed", err))
-	}
-	defer targetDB.Close()
-	if err := s.contextError(); err != nil {
-		return s.fail(config.JobID, totalTables, result, err.Error())
-	}
 	db.BindMetadataContext(targetDB, s.context())
 	defer db.ClearMetadataContext(targetDB)
 
