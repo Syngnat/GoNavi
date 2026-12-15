@@ -547,12 +547,19 @@ func buildDataSyncJobEngineConfig(definition syncjob.JobDefinition, runID string
 		config.AutoAddColumns = false
 	}
 	needsExplicitProjection := dataSyncJobMappingNeedsExplicitProjection(definition, mapping)
-	if definition.Kind == syncjob.JobKindReconcile && !needsExplicitProjection {
-		// 本可自动建表的映射遇到已存在的目标表时，用户预期仍是「把源数据灌进去」，
-		// 而不是行级差异同步；无物理主键时差异无从谈起，允许引擎降级为追加写入。
-		// 显式字段映射走自己的投影路径，不在此处处理。
-		capability := syncbackend.ResolveMigrationCapability(source.Config, target.Config)
-		config.ExistingTargetInsertWithoutKey = dataSyncJobMappingCanCreateTarget(definition, mapping, capability)
+	hasExplicitColumnOrFilter := len(mapping.Columns) > 0 || strings.TrimSpace(mapping.Filter) != ""
+	if !hasExplicitColumnOrFilter {
+		if definition.Options.DropTargetBeforeSync {
+			// 同步前已删除并重建目标表为空表：即使跨 Schema（如 XC_YTH -> YTH）或源表无物理主键，
+			// 目标表也没有历史行可做行级比对，必须允许直接按追加写入灌入全部源数据。
+			config.ExistingTargetInsertWithoutKey = true
+		} else if definition.Kind == syncjob.JobKindReconcile {
+			// 本可自动建表的映射遇到已存在的目标表时，用户预期仍是「把源数据灌进去」，
+			// 而不是行级差异同步；无物理主键时差异无从谈起，允许引擎降级为追加写入。
+			// 跨 Schema 映射（无显式字段投影或行过滤）同样适用该规则。
+			capability := syncbackend.ResolveMigrationCapability(source.Config, target.Config)
+			config.ExistingTargetInsertWithoutKey = dataSyncJobMappingCanCreateTarget(definition, mapping, capability)
+		}
 	}
 	if definition.Kind == syncjob.JobKindReconcile && definition.AutoAddColumnsEnabled() && !needsExplicitProjection && !definition.Options.DropTargetBeforeSync {
 		// 对账（差异同步）任务开启了「自动补字段」：引擎只有按结构同步内容运行才允许补齐目标缺失字段。

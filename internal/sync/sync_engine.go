@@ -524,7 +524,7 @@ func (s *SyncEngine) runSync(config SyncConfig) SyncResult {
 				updates = filterUpdatesByKeySelection(targetPKCols, updates, opts.Update, opts.SelectedUpdatePKs)
 				deletes = filterRowsByKeySelection(targetPKCols, deletes, opts.Delete, opts.SelectedDeletePKs)
 			} else {
-				if config.ExistingTargetInsertWithoutKey && tableMode == "insert_update" && plan.TargetTableExists && len(pkCols) == 0 {
+				if (config.ExistingTargetInsertWithoutKey || config.DropTargetBeforeSync) && tableMode == "insert_update" && plan.TargetTableExists && len(pkCols) == 0 {
 					s.appendLog(config.JobID, &result, "warn", fmt.Sprintf("  -> 表 %s 源表无物理主键，无法差异比对，已按任务策略降级为追加写入（仅插入）", tableName))
 				}
 				inserts = filterRowsByKeySelection(selectionKeyCols, sourceRows, opts.Insert, opts.SelectedInsertPKs)
