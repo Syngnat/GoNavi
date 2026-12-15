@@ -11,6 +11,7 @@
 - Wails 绑定：`internal/app/methods_file_export_table.go`、`methods_file_export_tables.go`
 - 工作台状态：`frontend/src/components/tableExport/hooks/useTableExportState.ts`
 - 执行动作：`frontend/src/components/tableExport/hooks/useTableExportRunActions.ts`
+- 流式导出流水线：`internal/pipeline`、`internal/app/export_pipeline_async.go`、`internal/app/methods_file_export_rows.go`（`streamQueryDataForExportWithContext`）
 - 配置界面：`frontend/src/components/tableExport/`
 - Tab 构建：`frontend/src/utils/tableExportTab.ts`
 - 右键入口：`frontend/src/components/sidebar/useSidebarCopyExportActions.tsx`、
@@ -25,6 +26,8 @@
   -> 加载数据库/对象/字段元数据
   -> 数据文件格式：ExportTableWithOptions（单对象 + 字段选择）
   -> SQL 格式：ExportTablesSQLWithOptions（可多对象，一个 SQL 文件）
+  -> streamQueryDataForExportWithContext
+  -> exportPipelineConsumer（有界批次，数据库扫描与文件编码/写盘重叠）
   -> export:progress 事件 -> 当前任务面板与最近任务
 ```
 
@@ -48,6 +51,9 @@
 - 批量 SQL 可导出结构、仅数据或结构+数据；对象进度按对象计数。
 - 共享导出配置弹窗内的格式、范围、字段等下拉浮层挂在可拖拽弹窗容器内，
   随弹窗移动；不能回落到 `body` 后继续使用上一次的屏幕坐标。
+- 数据库流式扫描与文件编码/写盘通过公共 `pipeline.BatchProcessor` 重叠：默认每批最多 256 行 / 8 MiB，队列容量 1 批；`ConsumeRow`/`ConsumeRowValues` 会复制行 map、值切片及 `[]byte`，避免驱动复用缓冲区在异步批次中串数据。
+- `streamQueryDataForExportWithContext` 统一包住查询结果、单表/多表、SQL dump/备份、Hive 导出，因此 CSV/JSON/XLSX/Parquet/SQL/HTML/Markdown 等格式共享同一条流水线；Hive 可选 `SetColumnDefinitions` 类型校验在异步边界同步转发。
+- 写盘仍由单个 worker 按扫描顺序执行，不并行写同一文件；流读取或写盘失败会先取消并等待 worker 退出，再由外层 abort 临时文件。
 
 ## 失败语义
 
@@ -57,6 +63,14 @@
 - 导出取消、超时与写入失败沿用 `export:progress` 和现有任务结果分类。
 
 ## 验证
+
+```bash
+go test ./internal/pipeline
+go test ./internal/app -run 'Export|Dump|Backup|StreamQuery|ExportPipeline'
+go vet ./internal/pipeline ./internal/app
+```
+
+前端涉及导出工作台时：
 
 ```bash
 cd frontend
@@ -75,3 +89,5 @@ npm run build
 - SQL 批量导出按 `ExportFileOptions.tableColumns` 传递每张表的字段集合；
   未提供的表仍按全字段导出。
 - 右键入口默认 XLSX；SQL 备份入口仍应使用“备份为数据库脚本”或批量处理表的 SQL 模式。
+- 流水线重叠的是数据库扫描与本地编码/写盘；不支持 `StreamQueryExecer` 或会话流式的驱动仍会先把结果缓冲到内存，再经同一流水线写出，尚未改为方言原生流式读取。
+- 未接入数据库原生服务端导出协议；真实提速受数据库查询、网络、格式编码与磁盘吞吐影响，不能仅由流水线推导固定倍数。

@@ -631,7 +631,8 @@ func (a *App) retryImportJobFailedRowsContextRun(
 	batchConsumer.SetContext(ctx)
 	batchConsumer.jobID = jobID
 	batchConsumer.SetRowErrorHandler(managedArtifact.append)
-	if err := batchConsumer.SetColumns(columns); err != nil {
+	asyncConsumer := newAsyncImportFileConsumer(ctx, batchConsumer)
+	if err := asyncConsumer.SetColumns(columns); err != nil {
 		return connection.QueryResult{Success: false, Message: err.Error()}
 	}
 
@@ -639,12 +640,17 @@ func (a *App) retryImportJobFailedRowsContextRun(
 		return managedArtifact.finish(resultData)
 	}
 	if err := a.streamRetryableImportErrorArtifactContext(ctx, parent.ErrorArtifactID, func(row ImportRowError) error {
-		return batchConsumer.ConsumeRow(row.Values)
+		return asyncConsumer.ConsumeRow(row.Values)
 	}); err != nil {
+		_ = asyncConsumer.Stop()
 		return a.finishImportErrorArtifactRecovery(resultDataFromConsumer(batchConsumer), err, jobPersistErr, finishArtifact)
 	}
-	if err := batchConsumer.Flush(); err != nil {
-		return a.finishImportErrorArtifactRecovery(resultDataFromConsumer(batchConsumer), err, jobPersistErr, finishArtifact)
+	finishErr := asyncConsumer.Finish()
+	if finishErr == nil {
+		finishErr = batchConsumer.Flush()
+	}
+	if finishErr != nil {
+		return a.finishImportErrorArtifactRecovery(resultDataFromConsumer(batchConsumer), finishErr, jobPersistErr, finishArtifact)
 	}
 	resultData := batchConsumer.Result()
 	if jobPersistErr != nil {

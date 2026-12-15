@@ -11,6 +11,7 @@
 - 表并发配置：`ExecutionOptions.TableConcurrency` / 前端 `delivery.tableConcurrency`；`0` 表示自动（默认），`1..64` 表示手动上限。旧任务缺省值在 `NormalizeDefinition` 和 Wails DTO 解码时都保持 `0`（自动）。
 - 持久化：`internal/syncjob` 的任务 SQLite 存储（任务定义 JSON、运行记录、检查点、错误行）；运行状态由 `syncjob.Manager` 维护。
 - 执行配置真源：`internal/app/data_sync_job_executor_parallel.go` 的 `resolveDataSyncTableConcurrency` / `dataSyncCPUCeiling`；自适应升降、压力识别在 `internal/app/data_sync_job_concurrency.go`；表级池和持久化批处理在 `internal/app/data_sync_job_executor_pool.go`；事件节流在 `internal/app/data_sync_job_events.go`。
+- 公共批量流水线：`internal/pipeline/ordered.go` 的 `RunOrdered`（单生产者、单消费者、有界有序预取）与 `internal/pipeline/batch.go` 的 `BatchProcessor`（单 worker 异步批次消费）。单表分页同步、Hive 流式同步、文件导入、导出、模拟数据写入和失败行重试共用同一套排队、背压、取消和等待退出实现。
 
 ## 运行时路径
 
@@ -34,30 +35,46 @@
 - CPU 核数参与上限与起步保护：`runtime.GOMAXPROCS(0)`（默认跟随逻辑 CPU，且遵守容器 CPU 配额）乘以 8 后夹在 `[8, 64]` 作为 CPU 并发天花板；自动模式直接使用该天花板，手动模式取 `min(手动值, CPU 天花板)`，再受剩余表数约束。
 - 表级并发的初始 worker 数固定为 `min(最大并发, 4)`；成功完成映射后按自适应控制器逐步试探上升（每次约 ×1.5，达到上限停止），遇到连接数上限、超时、死锁、锁等待、序列化冲突等并发压力时减半并回退。实际 active worker 始终不超过当前 `limit`。
 - 多表快照并发仅在任务不是 compare/backup、且源/目标库类型都在并行白名单内时生效；SQLite、DuckDB 等嵌入式库、备份、只读对比和 CDC/水位线保持串行。
-- 每个 worker 同一时刻只处理一张表，表内按批串行写入；worker 池上限受 CPU/任务配置保护，不按表数为每张表新建 goroutine。
+- 每个 worker 同一时刻只处理一张表；表内目标写入仍由单个消费者按批顺序提交，保证顺序与行错误索引，但源分页读取/解析与上一批目标写入通过有界流水线重叠。worker 池上限受 CPU/任务配置保护，不按表数为每张表新建 goroutine。
 - 大批量小表场景下，检查点每累计 32 个连续完成映射或到达最终表时落盘；进度事件每累计 32 张表或结束时上报；SyncEngine 的逐表 info/progress 事件被节流到 500ms 窗口，warn/error、错误行和检查点不丢弃。结束/失败时会 flush 最新连续检查点和最终进度。
 - 调度器默认 `MaxConcurrentRuns=4`，多个任务同时运行时表级 worker 总数仍受各任务 CPU/配置上限和剩余表数约束。
+
+### 单表大数据量与公共流水线
+
+- 单表分页直导（`insert_only` / `full_overwrite`）：支持单列主键以及全部非空、非 ClickHouse 排序键的复合主键；按主键 keyset 分页读取，无法取得稳定最后一页键值时回退到同主键 `ORDER BY` + `OFFSET`。源端读取下一页与目标端写入上一页通过 `RunOrdered`（`Buffer=1`）重叠，最多预取一页；首页仍先读取并校验目标列/字段后再清空目标表，保留「清空失败/仅写入 N 行」的错误语义。
+- 单表分页差异（`insert_update`）与 SQL 结果集分页：生产者只读取源端分页；目标端主键查询、差异计算、删除阶段和 `ApplyChanges` 全部在同一个消费者 goroutine 顺序执行，因此同一目标数据库上的查询与写入不会并发。已成功读取的页会在返回源读取错误前按序消费。
+- Hive 表/查询流式同步：`applyHiveStreamInBatches` 把已经读到的 Hive 批次放入有界队列，由单个 worker 应用目标写入；流读取与目标批次写入重叠，`SetColumnDefinitions` 等类型校验仍在流端同步执行。
+- 文件导入：`internal/app/import_pipeline_async.go` 把解析线程产出的行交给公共 `BatchProcessor`（1000 行 / 16 MiB 上限，队列容量 1），行映射、断点跳过、批次写入在单个 worker 内保持源顺序；解析错误时 `Stop` 让当前数据库批次正常完成、丢弃尚未提交的排队行，`Finish` 刷完尾部并等待 worker 后才做最终 `Flush`。失败行重试和模拟数据写入复用同一包装器。
+- 导出：`internal/app/export_pipeline_async.go` 在 `streamQueryDataForExportWithContext` 外层接入公共 `BatchProcessor`（256 行 / 8 MiB 上限），数据库流式扫描与文件编码/写盘重叠；查询结果、单表/多表、SQL dump/备份、Hive 导出都共享该路径。`ConsumeRow`/`ConsumeRowValues` 复制行 map、值切片及 `[]byte`，避免驱动复用缓冲区在异步批次中串数据；Hive 可选字段定义校验同步转发。
+- 内存与泄漏边界：所有队列都有界（页预取默认 1 页；导入/导出队列容量 1 批）；消费者失败会取消生产者等待其退出，生产者失败会等待已产出页写完；`Stop` 不取消正在执行的整批写入，`Abort` 会取消并等待 worker。函数返回前保证相关 goroutine 已结束，不按数据量无限累积缓冲。
 
 ## 失败语义
 
 - 读取/解码失败：缺失 `tableConcurrency` 按 0（自动）处理，非法值在预检/校验阶段阻断保存或运行。
 - 连接失败：沿用可复用连接初始化与引擎连接回退；降级重试期间会关闭旧连接并重新获取，不会把连接失败伪装成并发降级成功。
-- 取消/超时：父 context 取消会唤醒并退出所有等待并发槽的 goroutine；单次数据库超时若被识别为并发压力会先降级重试，达到下限且重试预算耗尽后返回原始错误。
+- 取消/超时：父 context 取消会唤醒并退出所有等待并发槽的 goroutine；单次数据库超时若被识别为并发压力会先降级重试，达到下限且重试预算耗尽后返回原始错误。单表分页预取、Hive 流流水线和导入/导出 worker 同样继承 context，取消后会等待生产者/消费者退出后再返回。
+- 单表流水线错误传播：源读取失败时，先消费完失败前已成功产出的队列项再返回读取错误；目标写入失败时取消并等待源预取退出。导入解析失败使用 `Stop` 语义，仅让已在执行的整批完成，不把批次中途打断成结果未知。导出读取/写盘失败会先取消并等待 worker 退出，再由外层 abort 临时文件。
 - 降级/回退：压力降级不会跳过多张表的连续检查点；失败的映射按现有规则决定是否可恢复。`insert_only`/追加写入不自动重试，写结果未知时标记不可恢复。
 - 事件/进度写入失败会终止池并保留可恢复语义；最终 flush 仍会尽量保存最新连续检查点，避免已完成的表全部丢失。
 
 ## 验证
 
 ```bash
-go test ./internal/syncjob ./internal/sync ./internal/app -run 'DataSync|TableConcurrency|SnapshotMappings|Concurrency|Retry'
+go test ./internal/pipeline ./internal/syncjob ./internal/sync
+go test ./internal/app -run 'DataSync|TableConcurrency|SnapshotMappings|Concurrency|Retry|Paged|Pipeline|AsyncImport|ExportPipeline|MockData'
+go vet ./internal/pipeline ./internal/sync ./internal/app
 npm --prefix frontend test -- --run src/components/data-sync
 node frontend/node_modules/typescript/bin/tsc --noEmit -p frontend/tsconfig.json
 ```
 
-真实数据库并发吞吐和目标库连接上限仍需对应数据库实例回归；单测覆盖 CPU 天花板/自动模式、升降并发控制器、批量检查点/进度、错误隔离和取消清理。100 倍提速属于需要真实基准测量的目标，不能仅由并发上限推导。
+真实数据库并发吞吐、单表读写交叠收益和目标库连接上限仍需对应数据库实例基准回归；单测覆盖 CPU 天花板/自动模式、升降并发控制器、批量检查点/进度、错误隔离、分页读写交叠、复合主键 keyset、导入/导出顺序、取消与 goroutine 清理。100 倍提速属于需要真实基准测量的目标，不能仅由并发上限或流水线推导。
 
 ## 已知边界 / 未确认
 
 - 并发上限由本机 `GOMAXPROCS` 与任务配置共同决定，不读取目标数据库的实际 `max_connections`；数据库容量仍是最终限制，压力回退会兜底。
 - 自动降级依据常见数据库错误文本与错误码识别压力信号，不包含各数据库全部私有错误码；未识别的错误仍按原有重试/失败语义处理。
 - 批量元数据/批量 DDL 合并尚未包含在本页描述的并发策略内。
+- 本页的公共流水线覆盖单表分页直导、Hive 流式同步、文件导入、导出、模拟数据写入和失败行重试；SQL 文件执行已有独立的自适应批处理实现，不在本次流水线改造内。
+- 无主键、可空主键、ClickHouse 排序键、显式字段映射以及多列主键的 `insert_update` 差异同步仍走整表快照路径，尚未消除整表读取；复合主键分页目前只用于直导（`insert_only` / `full_overwrite`），且带行选择时保守回退快照。
+- 当前未接入数据库原生 `LOAD DATA` / `COPY` 等批量协议；重叠的是分页/流式读取与本地批次写入，真实提速取决于数据库延迟、网络、事务和索引，不保证恒定倍数。
+- Hive 流式流水线按批行数限制内存，尚未对单个 Hive 批次额外估算字节上限。

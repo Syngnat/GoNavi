@@ -448,7 +448,8 @@ func (a *App) importDataWithProgressOptionsContext(
 	if err != nil {
 		return connection.QueryResult{Success: false, Message: err.Error()}
 	}
-	var consumer importFileConsumer = mappedConsumer
+	asyncConsumer := newAsyncImportFileConsumer(importCtx, mappedConsumer)
+	var consumer importFileConsumer = asyncConsumer
 	if recovery != nil {
 		consumer = newImportResumeSkippingConsumer(consumer, recovery.ParentJob.Checkpoint.SourceRow)
 	}
@@ -459,6 +460,7 @@ func (a *App) importDataWithProgressOptionsContext(
 		return managedArtifact.finish(resultData)
 	}
 	if err := streamImportFileWithOptionsContext(importCtx, filePath, consumer, options); err != nil {
+		_ = asyncConsumer.Stop()
 		resultData := batchConsumer.Result()
 		if jobPersistErr != nil {
 			if artifactErr := finishArtifact(&resultData); artifactErr != nil {
@@ -498,7 +500,11 @@ func (a *App) importDataWithProgressOptionsContext(
 			Message: err.Error(),
 		}
 	}
-	if err := batchConsumer.Flush(); err != nil {
+	finishErr := asyncConsumer.Finish()
+	if finishErr == nil {
+		finishErr = batchConsumer.Flush()
+	}
+	if err := finishErr; err != nil {
 		resultData := batchConsumer.Result()
 		if jobPersistErr != nil {
 			if artifactErr := finishArtifact(&resultData); artifactErr != nil {

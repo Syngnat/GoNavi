@@ -204,7 +204,9 @@ func (a *App) runMockDataWrite(ctx context.Context, table *mockDataTable, tableN
 	})
 	consumer.SetContext(ctx)
 	consumer.jobID = jobID
-	runErr := consumer.SetColumns(producer.Columns())
+	asyncConsumer := newAsyncImportFileConsumer(ctx, consumer)
+	runErr := asyncConsumer.SetColumns(producer.Columns())
+	finished := false
 	for runErr == nil {
 		row, ok, err := producer.Next()
 		if err != nil {
@@ -212,10 +214,17 @@ func (a *App) runMockDataWrite(ctx context.Context, table *mockDataTable, tableN
 			break
 		}
 		if !ok {
-			runErr = consumer.Flush()
+			runErr = asyncConsumer.Finish()
+			if runErr == nil {
+				runErr = consumer.Flush()
+			}
+			finished = true
 			break
 		}
-		runErr = consumer.ConsumeRow(row)
+		runErr = asyncConsumer.ConsumeRow(row)
+	}
+	if !finished {
+		_ = asyncConsumer.Stop()
 	}
 	outcome := consumer.Result()
 	payload := MockDataRunResult{

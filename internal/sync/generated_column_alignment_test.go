@@ -154,7 +154,7 @@ func TestGeneratedColumnFilterNilAndEmptySets(t *testing.T) {
 func TestGeneratedColumnEmptyAllowlistDirectPage(t *testing.T) {
 	target := newGeneratedColumnDB("target_db", "STORED GENERATED", false)
 	rows := []map[string]interface{}{{"contract_company": "computed"}}
-	inserted, err := NewSyncEngine(Reporter{}).applyDirectImportPage(generatedColumnSyncConfig(), &SyncResult{}, "crm_filing_offline", "crm_filing_offline", target, map[string]struct{}{}, "", TableOptions{Insert: true}, rows, 1000, 0)
+	inserted, err := NewSyncEngine(Reporter{}).applyDirectImportPage(generatedColumnSyncConfig(), &SyncResult{}, "crm_filing_offline", "crm_filing_offline", target, map[string]struct{}{}, []string{""}, TableOptions{Insert: true}, rows, 1000, 0)
 	if err != nil || inserted != 1 || len(target.appliedChanges.Inserts) != 1 || len(target.appliedChanges.Inserts[0]) != 0 {
 		t.Fatalf("empty allowlist must filter every write column: inserted=%d err=%v changes=%+v", inserted, err, target.appliedChanges)
 	}
