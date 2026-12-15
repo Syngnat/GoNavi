@@ -23,6 +23,7 @@ import {
   buildStudioTableDdlPreview,
   effectiveEndpointNamespace,
   formatEngineBadge,
+  formatQualifiedStudioObject,
   isDamengPair,
   isSameEngineNativePair,
 } from './studioDialectHelpers';
@@ -249,15 +250,15 @@ export const DataSyncStudioTableInspector: React.FC<DataSyncStudioTableInspector
   };
 
   const canCreate = taskKindCanCreateTarget(task.kind);
-  const srcPrefix = sourceNamespace ? `${sourceNamespace}.` : '';
-  const tgtPrefix = targetNamespace ? `${targetNamespace}.` : '';
+  const qualifiedSource = formatQualifiedStudioObject(sourceNamespace, mapping.sourceObject);
+  const qualifiedTarget = formatQualifiedStudioObject(targetNamespace, mapping.targetObject);
 
   return (
     <section className="gn-ds-inspector" data-studio-inspector={mapping.id}>
       <header className="gn-ds-inspector__head">
         <div className="gn-ds-inspector__route">
-          <strong className="gn-ds-mono">
-            {srcPrefix}{mapping.sourceObject} → {tgtPrefix}{mapping.targetObject}
+          <strong className="gn-ds-mono" data-studio-inspector-route="true">
+            {qualifiedSource} → {qualifiedTarget}
           </strong>
           <span className={`gn-ds-badge gn-ds-badge--${targetExists ? 'success' : 'accent'}`}>
             {targetExists ? t('studio.objects.badge_existing') : t('studio.objects.badge_create')}
@@ -359,7 +360,7 @@ export const DataSyncStudioTableInspector: React.FC<DataSyncStudioTableInspector
             sql={ddlPreview}
             dialect={task.target.type || task.source.type}
             height="100%"
-            title={`${tgtPrefix}${mapping.targetObject}`}
+            title={qualifiedTarget}
             t={t}
             onCopy={onCopySql}
           />

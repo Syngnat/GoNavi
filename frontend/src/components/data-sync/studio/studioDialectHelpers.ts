@@ -110,6 +110,17 @@ export const stripTableOwnerPrefix = (tableName: string): string => {
   return trimmed.slice(dotIndex + 1).replace(/^["`[]|["`\]]$/g, '').trim();
 };
 
+export const formatQualifiedStudioObject = (
+  namespace: string,
+  objectName: string,
+): string => {
+  const trimmedObject = String(objectName || '').trim();
+  if (!trimmedObject) return '';
+  const trimmedNamespace = String(namespace || '').trim();
+  if (!trimmedNamespace || trimmedObject.includes('.')) return trimmedObject;
+  return `${trimmedNamespace}.${trimmedObject}`;
+};
+
 export interface StudioTableDdlPreviewInput {
   mapping: DataSyncTableMapping;
   sourceType?: string;

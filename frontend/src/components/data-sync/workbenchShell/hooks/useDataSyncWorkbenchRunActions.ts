@@ -596,7 +596,7 @@ export const useDataSyncWorkbenchRunActions = ({
         sourceTask.lifecycle === 'draft' ||
         dirtyTaskIdsRef.current.has(sourceTask.id)
       ) {
-        const saved = await saveTask(candidate, sourceTask.editEpoch, true);
+        const saved = await saveTask(candidate, sourceTask.editEpoch, true, true);
         if (!saved) return;
         taskToStart = saved;
       }
@@ -608,8 +608,8 @@ export const useDataSyncWorkbenchRunActions = ({
           : await gatewayRef.current!.preflightTask(taskToStart, {
               signal: controller.signal,
             });
+      setPreflights((current) => ({ ...current, [taskToStart.id]: startPreflight }));
       if (startPreflight.status === 'blocked') {
-        setPreflights((current) => ({ ...current, [taskToStart.id]: startPreflight }));
         setStudioGuard({
           kind: 'blockers',
           issues: startPreflight.issues,

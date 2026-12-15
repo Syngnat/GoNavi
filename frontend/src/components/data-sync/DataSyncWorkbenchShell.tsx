@@ -15,6 +15,7 @@ import {
   type DataSyncWorkbenchFamily,
 } from './model';
 import { DataSyncStudioApprovalModal } from './studio/DataSyncStudioApprovalModal';
+import { diagnoseDataSyncError } from './studio/dataSyncErrorGuidance';
 import { DataSyncStudioExecutionView } from './studio/DataSyncStudioExecutionView';
 import { DataSyncStudioTaskConfig } from './studio/DataSyncStudioTaskConfig';
 import { type DataSyncWorkbenchLocale } from './text';
@@ -278,46 +279,55 @@ export const DataSyncWorkbenchShell: React.FC<DataSyncWorkbenchShellProps> = ({
         onClose={onClose}
       />
 
-      {operationError ? (
-        <div className="gn-data-sync-workbench-error" role="alert">
-          <div className="gn-data-sync-workbench-error__body">
-            <span className="gn-data-sync-workbench-error__message">
-              <span title={operationError}>
-                {serviceUnavailableError
-                  ? t('workbench.service_unavailable')
-                  : operationError}
+      {operationError ? (() => {
+        const guidance = !serviceUnavailableError ? diagnoseDataSyncError(operationError) : null;
+        return (
+          <div className="gn-data-sync-workbench-error" role="alert">
+            <div className="gn-data-sync-workbench-error__body">
+              <span className="gn-data-sync-workbench-error__message">
+                <span title={operationError}>
+                  {serviceUnavailableError
+                    ? t('workbench.service_unavailable')
+                    : operationError}
+                </span>
               </span>
-            </span>
-            {serviceUnavailableError ? (
-              <details className="gn-data-sync-workbench-error__details">
-                <summary>{t('common.details')}</summary>
-                <code>{operationError}</code>
-              </details>
-            ) : null}
-          </div>
-          <div className="gn-data-sync-workbench-error__actions">
-            {serviceUnavailableError ? (
+              {guidance && guidance.category !== 'generic' ? (
+                <div className="gn-data-sync-workbench-error__details">
+                  <strong>{t(guidance.titleKey)}</strong>
+                  <span> · {t(guidance.stepKeys[0])}</span>
+                </div>
+              ) : null}
+              {serviceUnavailableError ? (
+                <details className="gn-data-sync-workbench-error__details">
+                  <summary>{t('common.details')}</summary>
+                  <code>{operationError}</code>
+                </details>
+              ) : null}
+            </div>
+            <div className="gn-data-sync-workbench-error__actions">
+              {serviceUnavailableError ? (
+                <button
+                  type="button"
+                  className="gn-data-sync-link-button"
+                  onClick={() => {
+                    setOperationError('');
+                    setBootstrapRevision((revision) => revision + 1);
+                  }}
+                >
+                  {t('common.retry')}
+                </button>
+              ) : null}
               <button
                 type="button"
                 className="gn-data-sync-link-button"
-                onClick={() => {
-                  setOperationError('');
-                  setBootstrapRevision((revision) => revision + 1);
-                }}
+                onClick={() => setOperationError('')}
               >
-                {t('common.retry')}
+                {t('common.dismiss')}
               </button>
-            ) : null}
-            <button
-              type="button"
-              className="gn-data-sync-link-button"
-              onClick={() => setOperationError('')}
-            >
-              {t('common.dismiss')}
-            </button>
+            </div>
           </div>
-        </div>
-      ) : null}
+        );
+      })() : null}
 
       {activeView === 'tasks' ? (
         <main ref={editorColumnRef} className="gn-ds-studio-main">
@@ -366,6 +376,7 @@ export const DataSyncWorkbenchShell: React.FC<DataSyncWorkbenchShellProps> = ({
               gateway={gatewayRef.current!}
               connectionTree={connectionTree}
               capability={capability}
+              syncStarting={preflighting || operationBusy === 'start'}
               t={t}
               onPatch={patchSelectedTask}
               onCopySql={copyCompareText}

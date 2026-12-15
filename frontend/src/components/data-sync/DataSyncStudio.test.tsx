@@ -482,4 +482,136 @@ describe('DataSyncStudio redesign', () => {
 
     act(() => renderer.unmount());
   });
+
+  it('aborts background PK probing during direct sync launch and avoids double schema prefix on Dameng', async () => {
+    const draft = createDataSyncTaskDraft({
+      id: 'dm-race-task',
+      kind: 'reconcile',
+      name: 'DM Race Guard',
+    });
+    const source = {
+      connectionId: 'dm-src',
+      connectionName: 'DM Src',
+      type: 'dameng',
+      database: 'XC_YTH',
+      schema: 'XC_YTH',
+    };
+    const target = {
+      connectionId: 'dm-tgt',
+      connectionName: 'DM Tgt',
+      type: 'dameng',
+      database: 'YTH',
+      schema: 'YTH',
+    };
+    const task = reviseDataSyncTask(draft, {
+      source,
+      target,
+      mappings: [
+        {
+          ...createDataSyncTableMapping('m-smslog', 'XC_YTH.MX_USER_SMSLOG', 'YTH.MX_USER_SMSLOG'),
+          targetMode: 'existing_only',
+          keyColumns: [],
+        },
+      ],
+    });
+    const baseGateway = createStaticDataSyncWorkbenchGateway({
+      tasks: [task],
+      savedConnections: [
+        { id: 'dm-src', name: 'DM Src', type: 'dameng', readable: true, writable: true },
+        { id: 'dm-tgt', name: 'DM Tgt', type: 'dameng', readable: true, writable: true },
+      ],
+      objectsByEndpoint: {
+        [dataSyncEndpointMetadataKey(source)]: [
+          { name: 'XC_YTH.MX_USER_SMSLOG', kind: 'table' },
+          { name: 'XC_YTH.BIZ_APPLICATION', kind: 'table' },
+        ],
+        [dataSyncEndpointMetadataKey(target)]: [
+          { name: 'YTH.MX_USER_SMSLOG', kind: 'table' },
+          { name: 'YTH.BIZ_APPLICATION', kind: 'table' },
+        ],
+      },
+    });
+
+    const pendingFieldResolvers: Array<() => void> = [];
+    const listFields = vi.fn(
+      (endpoint, objectName, options?: { signal?: AbortSignal }) =>
+        new Promise<Awaited<ReturnType<typeof baseGateway.listFields>>>((resolve) => {
+          const finish = () =>
+            resolve([{ name: 'ID', type: 'INT', nullable: false, key: true, ordinal: 1 }]);
+          if (objectName === 'XC_YTH.BIZ_APPLICATION' && options?.signal) {
+            pendingFieldResolvers.push(finish);
+            return;
+          }
+          finish();
+        }),
+    );
+
+    let resolveFirstPreflight!: () => void;
+    const preflightCalls: number[] = [];
+    const preflightTask = vi.fn(async (candidate, options) => {
+      preflightCalls.push(candidate.editEpoch);
+      if (preflightCalls.length === 1) {
+        await new Promise<void>((resolve) => {
+          resolveFirstPreflight = resolve;
+        });
+      }
+      return baseGateway.preflightTask(candidate, options);
+    });
+    const startTask = vi.fn(baseGateway.startTask.bind(baseGateway));
+
+    const gateway = {
+      ...baseGateway,
+      listFields,
+      preflightTask,
+      startTask,
+    };
+
+    const renderer = TestRenderer.create(
+      <DataSyncWorkbenchShell initialTasks={[task]} gateway={gateway} locale="zh-CN" />,
+    );
+    await flush();
+
+    // Dameng tables that already include schema prefix must not render as XC_YTH.XC_YTH.TABLE.
+    const routeHeader = renderer.root
+      .findByProps({ 'data-studio-inspector-route': 'true' })
+      .children.join('');
+    expect(routeHeader).toBe('XC_YTH.MX_USER_SMSLOG → YTH.MX_USER_SMSLOG');
+
+    // Check the second table: launches background PK probe (held pending for BIZ_APPLICATION).
+    const secondTableCheckbox = renderer.root.findByProps({
+      'aria-label': 'XC_YTH.BIZ_APPLICATION',
+    });
+    await act(async () => {
+      secondTableCheckbox.props.onChange({ target: { checked: true } });
+      await Promise.resolve();
+    });
+    expect(pendingFieldResolvers.length).toBeGreaterThan(0);
+
+    // Click primary run while background PK probe is still pending.
+    let runPromise!: Promise<void>;
+    await act(async () => {
+      runPromise = Promise.resolve(
+        renderer.root.findByProps({ 'data-studio-primary-run': 'true' }).props.onClick(),
+      );
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    // Resolve the stale background probe mid-preflight, then finish preflight.
+    await act(async () => {
+      pendingFieldResolvers.splice(0).forEach((resolve) => resolve());
+      await Promise.resolve();
+      await Promise.resolve();
+      resolveFirstPreflight();
+      await runPromise;
+      for (let i = 0; i < 8; i += 1) await Promise.resolve();
+    });
+
+    expect(renderer.root.findAllByProps({ role: 'alert' })).toHaveLength(0);
+    expect(startTask).toHaveBeenCalledTimes(1);
+    expect(preflightTask.mock.calls.length).toBeLessThanOrEqual(2);
+    expect(renderer.root.findByProps({ 'data-studio-execution-view': 'true' })).toBeTruthy();
+
+    act(() => renderer.unmount());
+  });
 });

@@ -20,7 +20,7 @@ export const zhCN = {
   'workbench.subtitle_data_compare': '只读比较两端数据，不会写入目标',
   'workbench.start_compare': '开始比对',
   'workbench.service_unavailable': '数据同步服务暂未加载，请重新打开工作台或重试。',
-  'workbench.definition_changed_retry': '任务配置已发生变化，请检查后重新执行此操作。',
+  'workbench.definition_changed_retry': '本次同步未启动：任务配置在启动过程中发生变化，请直接重新点击执行。',
   'workbench.close': '关闭工作台',
   'workbench.new_task': '新建任务',
   'workbench.save': '保存草稿',

@@ -21,7 +21,7 @@ export const enUS: Record<DataSyncWorkbenchTextKey, string> = {
   'workbench.subtitle_data_compare': 'Read-only data comparison; the target is never written',
   'workbench.start_compare': 'Start compare',
   'workbench.service_unavailable': 'The data sync service is not loaded. Reopen the workbench or retry.',
-  'workbench.definition_changed_retry': 'The task changed during this operation. Review it and try again.',
+  'workbench.definition_changed_retry': 'Sync was not started because the task configuration changed during launch. Click Run again to start.',
   'workbench.close': 'Close workbench',
   'workbench.new_task': 'New task',
   'workbench.save': 'Save draft',

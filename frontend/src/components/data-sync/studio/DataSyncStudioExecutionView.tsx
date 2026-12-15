@@ -13,6 +13,7 @@ import { RunEventTimeline } from '../DataSyncRunEventTimeline';
 import type { DataSyncRunHistoryProps } from '../dataSyncRunHistoryTypes';
 import type { DataSyncWorkbenchTranslate } from '../text';
 import { useDataSyncObjects } from '../useDataSyncMetadata';
+import { DataSyncErrorGuidanceCard } from './DataSyncErrorGuidanceCard';
 import { DataSyncMonacoSqlViewer } from './DataSyncMonacoSqlViewer';
 import {
   buildStudioTableDdlPreview,
@@ -331,6 +332,16 @@ export const DataSyncStudioExecutionView: React.FC<DataSyncStudioExecutionViewPr
           </strong>
         </div>
       </div>
+
+      {isFailed && activeRun?.message ? (
+        <DataSyncErrorGuidanceCard
+          message={activeRun.message}
+          t={t}
+          onBackToConfig={onBackToConfig}
+          onRetryRun={onRetryRun ? () => onRetryRun(activeRun.id) : undefined}
+          retrying={busyAction === `retry:${activeRun.id}`}
+        />
+      ) : null}
 
       <div className="gn-ds-exec-split">
         <aside className="gn-ds-exec-tables">
