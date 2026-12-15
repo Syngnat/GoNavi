@@ -177,10 +177,35 @@ export const runSidebarMultiTableDrop = async (
       let succeeded = 0;
       const droppedTablesByGroup = new Map<TableGroup, string[]>();
       try {
+        const batchDropTables = typeof window !== 'undefined'
+          ? (window as any)?.go?.app?.App?.DropTables
+          : undefined;
         for (const group of groups) {
           const config = deps.buildRuntimeConfig(group.dataRef, group.dbName);
+          const rpcConfig = buildRpcConnectionConfig(config) as any;
+          if (typeof batchDropTables === 'function' && group.tableNames.length > 1) {
+            const res = await batchDropTables(rpcConfig, group.dbName, group.tableNames);
+            const droppedList: string[] = Array.isArray(res?.data?.dropped)
+              ? res.data.dropped
+              : (res?.success ? group.tableNames : []);
+            if (droppedList.length > 0) {
+              succeeded += droppedList.length;
+              droppedTablesByGroup.set(group, droppedList);
+            }
+            const failedList: Array<{ table?: string; error?: string }> = Array.isArray(res?.data?.failed)
+              ? res.data.failed
+              : [];
+            if (failedList.length > 0) {
+              failedList.forEach((item) => {
+                message.error(item.table ? `${item.table}: ${item.error || res?.message || ''}` : (item.error || res?.message));
+              });
+            } else if (!res?.success && res?.message) {
+              message.error(res.message);
+            }
+            continue;
+          }
           for (const tableName of group.tableNames) {
-            const res = await DropTable(buildRpcConnectionConfig(config) as any, group.dbName, tableName);
+            const res = await DropTable(rpcConfig, group.dbName, tableName);
             if (res.success) {
               succeeded += 1;
               const droppedTables = droppedTablesByGroup.get(group) || [];

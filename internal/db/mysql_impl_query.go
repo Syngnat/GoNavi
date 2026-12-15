@@ -17,6 +17,7 @@ func (m *MySQLDB) Connect(config connection.ConnectionConfig) error {
 	m.batchWritesEnabled = false
 	m.navicatTunnel = false
 	m.navicatTunnelClient = nil
+	m.columnTypeCache.clear()
 	runConfig := applyMySQLURI(config)
 	addresses := collectMySQLAddresses(runConfig)
 	if len(addresses) == 0 {
@@ -142,6 +143,7 @@ func (m *MySQLDB) SupportsSessionExecer() bool {
 }
 
 func (m *MySQLDB) Close() error {
+	m.columnTypeCache.clear()
 	if m.conn != nil {
 		return m.conn.Close()
 	}
@@ -242,6 +244,7 @@ func (m *MySQLDB) ExecBatchContext(ctx context.Context, query string) (int64, er
 	if err != nil {
 		return 0, err
 	}
+	m.columnTypeCache.clear()
 	return res.RowsAffected()
 }
 
@@ -270,6 +273,7 @@ func (m *MySQLDB) ExecContext(ctx context.Context, query string) (int64, error) 
 	if err != nil {
 		return 0, err
 	}
+	m.columnTypeCache.clear()
 	return res.RowsAffected()
 }
 
@@ -281,6 +285,7 @@ func (m *MySQLDB) Exec(query string) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
+	m.columnTypeCache.clear()
 	return res.RowsAffected()
 }
 

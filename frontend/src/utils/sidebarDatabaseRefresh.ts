@@ -184,8 +184,10 @@ export const dispatchSidebarTableMutationRefresh = (
     targets.set(key, { ...target, rowCountTables: [...(previous?.rowCountTables || []), ...(target.rowCountTables || [])] });
   }
   for (const target of targets.values()) {
-    dispatchSidebarDatabaseRefresh({ ...target,
-      ...(action === 'clear' ? { clearedTables: target.rowCountTables } : { droppedTables: target.rowCountTables }),
+    const { rowCountTables, ...baseTarget } = target;
+    dispatchSidebarDatabaseRefresh({
+      ...baseTarget,
+      ...(action === 'clear' ? { clearedTables: rowCountTables } : { droppedTables: rowCountTables }),
     });
   }
 };

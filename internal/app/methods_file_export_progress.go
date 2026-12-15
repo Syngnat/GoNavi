@@ -65,7 +65,7 @@ func (r *exportProgressReporter) emit(status string, stage string, current int64
 	}
 	now := time.Now()
 	if !force && status == "running" {
-		if current-r.lastRows < exportProgressRowInterval && (!r.lastEmittedAt.IsZero() && now.Sub(r.lastEmittedAt) < exportProgressTimeInterval) {
+		if !r.lastEmittedAt.IsZero() && now.Sub(r.lastEmittedAt) < exportProgressTimeInterval {
 			return
 		}
 	}

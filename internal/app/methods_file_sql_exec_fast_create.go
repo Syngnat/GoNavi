@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"strings"
+	"time"
 
 	"GoNavi-Wails/internal/db"
 )
@@ -158,7 +159,8 @@ func executeSQLFileFastCreateStatementsSequential(
 ) (sqlFileExecutionResult, error) {
 	result := sqlFileExecutionResult{}
 	execer := sqlFileStatementExecer(dbInst)
-	for _, statement := range statements {
+	var lastProgressAt time.Time
+	for idx, statement := range statements {
 		if err := ctx.Err(); err != nil {
 			return result, err
 		}
@@ -174,7 +176,10 @@ func executeSQLFileFastCreateStatementsSequential(
 			return result, &sqlFileStoppedOnError{detail: result.Errors[len(result.Errors)-1]}
 		}
 		result.Executed++
-		emitFastCreateProgress(options, result, statement.SQL, bytesRead)
+		if idx == len(statements)-1 || lastProgressAt.IsZero() || time.Since(lastProgressAt) >= sqlFileProgressTimeInterval {
+			emitFastCreateProgress(options, result, statement.SQL, bytesRead)
+			lastProgressAt = time.Now()
+		}
 	}
 	return result, nil
 }

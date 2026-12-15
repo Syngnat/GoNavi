@@ -189,6 +189,9 @@ func listViewNameLookupWithStatus(dbInst db.Database, config connection.Connecti
 				viewLookup[key] = fullName
 			}
 		}
+		if querySucceeded {
+			break
+		}
 	}
 	if !querySucceeded && firstErr != nil {
 		return viewLookup, firstErr

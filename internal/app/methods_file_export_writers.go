@@ -180,7 +180,7 @@ func (w *csvExportFileWriter) Close() error {
 }
 
 type jsonExportFileWriter struct {
-	file    io.Writer
+	writer  *bufio.Writer
 	encoder *json.Encoder
 	columns []string
 	rowBuf  map[string]interface{}
@@ -188,17 +188,18 @@ type jsonExportFileWriter struct {
 }
 
 func newJSONExportFileWriter(f io.Writer) (*jsonExportFileWriter, error) {
-	if _, err := io.WriteString(f, "[\n"); err != nil {
+	bw := bufio.NewWriterSize(f, 256*1024)
+	if _, err := bw.WriteString("[\n"); err != nil {
 		return nil, err
 	}
-	encoder := json.NewEncoder(f)
+	encoder := json.NewEncoder(bw)
 	encoder.SetIndent("  ", "  ")
 	// encoding/json 默认把 < > & 转成 < > &（为防把 JSON 直接嵌进
 	// HTML 时的 XSS）。导出的是数据文件而不是网页片段，这种转义只会让用户在
 	// 字符串里看到一堆 \u00xx，和数据库里的值对不上。关闭后仍会正确转义
 	// 引号、反斜杠与控制字符，JSON 依然合法。
 	encoder.SetEscapeHTML(false)
-	return &jsonExportFileWriter{file: f, encoder: encoder, first: true}, nil
+	return &jsonExportFileWriter{writer: bw, encoder: encoder, first: true}, nil
 }
 
 func (w *jsonExportFileWriter) SetColumns(columns []string) error {
@@ -227,7 +228,7 @@ func (w *jsonExportFileWriter) ConsumeRowValues(values []interface{}) error {
 
 func (w *jsonExportFileWriter) writeCurrentRow() error {
 	if !w.first {
-		if _, err := io.WriteString(w.file, ",\n"); err != nil {
+		if _, err := w.writer.WriteString(",\n"); err != nil {
 			return err
 		}
 	}
@@ -239,46 +240,68 @@ func (w *jsonExportFileWriter) writeCurrentRow() error {
 }
 
 func (w *jsonExportFileWriter) Close() error {
-	_, err := io.WriteString(w.file, "\n]")
-	return err
+	if _, err := w.writer.WriteString("\n]"); err != nil {
+		return err
+	}
+	return w.writer.Flush()
 }
 
 type markdownExportFileWriter struct {
 	file           io.Writer
+	writer         *bufio.Writer
 	columns        []string
 	record         []string
 	columnComments map[string]string
 }
 
+func newMarkdownExportFileWriter(f io.Writer, columnComments map[string]string) *markdownExportFileWriter {
+	return &markdownExportFileWriter{
+		file:           f,
+		writer:         bufio.NewWriterSize(f, 256*1024),
+		columnComments: columnComments,
+	}
+}
+
+func (w *markdownExportFileWriter) bufWriter() *bufio.Writer {
+	if w.writer == nil && w.file != nil {
+		w.writer = bufio.NewWriterSize(w.file, 256*1024)
+	}
+	return w.writer
+}
+
 func (w *markdownExportFileWriter) SetColumns(columns []string) error {
+	bw := w.bufWriter()
 	w.columns = append([]string(nil), columns...)
 	w.record = make([]string, len(columns))
 	headers := resolveExportColumnHeaders(columns, w.columnComments)
 	for index, header := range headers {
 		headers[index] = formatExportRecordValue(header, true)
 	}
-	if _, err := fmt.Fprintf(w.file, "| %s |\n", strings.Join(headers, " | ")); err != nil {
+	if _, err := fmt.Fprintf(bw, "| %s |\n", strings.Join(headers, " | ")); err != nil {
 		return err
 	}
 	seps := make([]string, len(columns))
 	for i := range seps {
 		seps[i] = "---"
 	}
-	_, err := fmt.Fprintf(w.file, "| %s |\n", strings.Join(seps, " | "))
+	_, err := fmt.Fprintf(bw, "| %s |\n", strings.Join(seps, " | "))
 	return err
 }
 
 func (w *markdownExportFileWriter) ConsumeRow(row map[string]interface{}) error {
-	_, err := fmt.Fprintf(w.file, "| %s |\n", strings.Join(fillExportRecordFromRow(w.record, row, w.columns, true), " | "))
+	_, err := fmt.Fprintf(w.bufWriter(), "| %s |\n", strings.Join(fillExportRecordFromRow(w.record, row, w.columns, true), " | "))
 	return err
 }
 
 func (w *markdownExportFileWriter) ConsumeRowValues(values []interface{}) error {
-	_, err := fmt.Fprintf(w.file, "| %s |\n", strings.Join(fillExportRecordFromValues(w.record, values, true), " | "))
+	_, err := fmt.Fprintf(w.bufWriter(), "| %s |\n", strings.Join(fillExportRecordFromValues(w.record, values, true), " | "))
 	return err
 }
 
 func (w *markdownExportFileWriter) Close() error {
+	if w.writer != nil {
+		return w.writer.Flush()
+	}
 	return nil
 }
 

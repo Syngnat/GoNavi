@@ -27,7 +27,7 @@ func newExportFileWriterWithContext(ctx context.Context, f io.Writer, options Ex
 	case "json":
 		return newJSONExportFileWriter(f)
 	case "md":
-		return &markdownExportFileWriter{file: f, columnComments: options.ColumnComments}, nil
+		return newMarkdownExportFileWriter(f, options.ColumnComments), nil
 	case "html":
 		return newHTMLExportFileWriter(f, options.ColumnComments), nil
 	case "xlsx":

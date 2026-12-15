@@ -25,7 +25,7 @@ func (s *SyncEngine) tryApplyDirectImportInPages(config SyncConfig, res *SyncRes
 		return false, 0, nil
 	}
 	tableMode := normalizeSyncMode(config.Mode)
-	if tableMode == "insert_update" && plan.TargetTableExists {
+	if tableMode == "insert_update" && plan.TargetTableExists && !config.DropTargetBeforeSync {
 		return false, 0, nil
 	}
 	if plan.TargetTableExists && isSamePhysicalSyncTable(config, plan, sourceType, targetType) {
@@ -105,9 +105,17 @@ func (s *SyncEngine) tryApplyDirectImportInPages(config SyncConfig, res *SyncRes
 		return true, inserted, nil
 	}
 
+	useKeyset := supportsPagedDiffKeysetSelect(sourceType)
+	lastPK, hasLastPK := lastValidPKValue(firstRows, pkCol)
 	for offset := pageSize; ; offset += pageSize {
 		s.progress(config.JobID, tableIndex, totalTables, tableName, fmt.Sprintf("分页读取源表数据(%d+)", offset))
-		query := buildPagedSourceTableQuery(sourceType, plan.SourceQueryTable, sourceCols, pkCol, pageSize, offset)
+		query := ""
+		if useKeyset && hasLastPK {
+			query = buildKeysetPagedTableQuery(sourceType, plan.SourceQueryTable, sourceCols, pkCol, lastPK, true, pageSize)
+		}
+		if strings.TrimSpace(query) == "" {
+			query = buildPagedSourceTableQuery(sourceType, plan.SourceQueryTable, sourceCols, pkCol, pageSize, offset)
+		}
 		rows, _, err := querySyncDatabaseContext(s.context(), sourceDB, query)
 		if err != nil {
 			return failAfterClear(inserted, fmt.Errorf("分页读取源表失败(offset=%d): %w", offset, err))
@@ -122,6 +130,11 @@ func (s *SyncEngine) tryApplyDirectImportInPages(config SyncConfig, res *SyncRes
 		}
 		if len(rows) < pageSize {
 			return true, inserted, nil
+		}
+		if nextLastPK, ok := lastValidPKValue(rows, pkCol); ok {
+			lastPK, hasLastPK = nextLastPK, true
+		} else {
+			hasLastPK = false
 		}
 	}
 }

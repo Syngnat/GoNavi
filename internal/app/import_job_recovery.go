@@ -622,7 +622,7 @@ func (a *App) retryImportJobFailedRowsContextRun(
 			Failed:           int64(state.Errors),
 			ByteProgressKind: "failedRows",
 			Checkpoint:       importjob.Checkpoint{Safe: false, SourceRow: int64(state.Current)},
-			ForcePersist:     state.CheckpointSafe,
+			ForcePersist:     false,
 		})
 		if jobPersistErr != nil {
 			cancel()

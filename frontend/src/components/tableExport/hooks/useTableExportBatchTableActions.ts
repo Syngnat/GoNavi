@@ -542,22 +542,53 @@ export const useTableExportBatchTableActions = ({
     const succeededNames: string[] = [];
     let failed: { table: string; error: string } | null = null;
     try {
-      for (const tableName of selectedTableNames) {
-        const res = await DropTable(
-          buildRpcConnectionConfig(connectionConfig) as any,
-          selectedDbName,
-          tableName,
-        );
-        if (!res.success) {
-          failed = { table: tableName, error: res.message || t('common.unknown') };
-          break;
-        }
-        succeededNames.push(tableName);
+      const batchDropTables = typeof window !== 'undefined'
+        ? (window as any)?.go?.app?.App?.DropTables
+        : undefined;
+      const rpcConfig = buildRpcConnectionConfig(connectionConfig) as any;
+      if (typeof batchDropTables === 'function' && selectedTableNames.length > 1) {
+        const res = await batchDropTables(rpcConfig, selectedDbName, selectedTableNames);
+        const droppedList: string[] = Array.isArray(res?.data?.dropped)
+          ? res.data.dropped
+          : (res?.success ? selectedTableNames : []);
+        succeededNames.push(...droppedList);
         updateExportProgressTask(taskKey, jobId, (prev) => ({
           ...prev,
           current: succeededNames.length,
-          stage: tableName,
+          stage: droppedList[droppedList.length - 1] || prev.stage,
         }));
+        const failedList: Array<{ table?: string; error?: string }> = Array.isArray(res?.data?.failed)
+          ? res.data.failed
+          : [];
+        if (failedList.length > 0) {
+          failed = {
+            table: failedList[0].table || selectedTableNames[succeededNames.length] || selectedTableNames[0],
+            error: failedList[0].error || res?.message || t('common.unknown'),
+          };
+        } else if (!res?.success) {
+          failed = {
+            table: selectedTableNames[succeededNames.length] || selectedTableNames[0],
+            error: res?.message || t('common.unknown'),
+          };
+        }
+      } else {
+        for (const tableName of selectedTableNames) {
+          const res = await DropTable(
+            rpcConfig,
+            selectedDbName,
+            tableName,
+          );
+          if (!res.success) {
+            failed = { table: tableName, error: res.message || t('common.unknown') };
+            break;
+          }
+          succeededNames.push(tableName);
+          updateExportProgressTask(taskKey, jobId, (prev) => ({
+            ...prev,
+            current: succeededNames.length,
+            stage: tableName,
+          }));
+        }
       }
     } catch (error: any) {
       failed = {

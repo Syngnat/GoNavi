@@ -420,6 +420,8 @@ func normalizeExportJSONValue(val interface{}) interface{} {
 		return v.Format("2006-01-02 15:04:05")
 	case string:
 		return normalizeExportTemporalText(v)
+	case int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64, bool, []byte:
+		return val
 	case float32:
 		f := float64(v)
 		if math.IsNaN(f) || math.IsInf(f, 0) {

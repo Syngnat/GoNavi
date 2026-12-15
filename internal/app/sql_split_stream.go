@@ -117,6 +117,22 @@ type sqlStreamSplitter struct {
 	sqlServerBatch         []string
 	preserveSQLServerBatch bool
 	sqlServerGoSeen        bool
+	dialectInitialized     bool
+	isMySQLClientDialect   bool
+	isSQLServerDialect     bool
+	bracketIdentifiers     bool
+	escapedBracketIdents   bool
+}
+
+func (s *sqlStreamSplitter) ensureDialectFlags() {
+	if s.dialectInitialized {
+		return
+	}
+	s.dialectInitialized = true
+	s.isMySQLClientDialect = isSQLStreamMySQLClientDialect(s.dbType)
+	s.isSQLServerDialect = normalizeExplainLexicalDBType(s.dbType) == "sqlserver"
+	s.bracketIdentifiers = supportsSQLBracketIdentifier(s.dbType)
+	s.escapedBracketIdents = supportsSQLEscapedBracketIdentifier(s.dbType)
 }
 
 func (s *sqlStreamSplitter) takeStatement() string {
@@ -139,9 +155,10 @@ func (s *sqlStreamSplitter) appendCompletedStatement(statements *[]string, stmt 
 	if stmt == "" {
 		return
 	}
+	s.ensureDialectFlags()
 	*statements = append(*statements, stmt)
 	s.statementIndex++
-	if normalizeExplainLexicalDBType(s.dbType) == "sqlserver" {
+	if s.isSQLServerDialect {
 		s.sqlServerBatch = append(s.sqlServerBatch, stmt)
 	}
 }
@@ -168,8 +185,9 @@ func (s *sqlStreamSplitter) Feed(chunk []byte) []string {
 	s.inputBytes += int64(len(chunk))
 	text := s.pending + string(chunk)
 	s.pending = ""
-	bracketIdentifiers := supportsSQLBracketIdentifier(s.dbType)
-	escapedBracketIdentifiers := supportsSQLEscapedBracketIdentifier(s.dbType)
+	s.ensureDialectFlags()
+	bracketIdentifiers := s.bracketIdentifiers
+	escapedBracketIdentifiers := s.escapedBracketIdents
 
 	for i := 0; i < len(text); i++ {
 		if s.cur.limitErr != nil {
@@ -293,7 +311,7 @@ func (s *sqlStreamSplitter) Feed(chunk []byte) []string {
 			continue
 		}
 
-		if isSQLStreamMySQLClientDialect(s.dbType) && s.canConsumeClientDirective() {
+		if s.isMySQLClientDialect && s.canConsumeClientDirective() {
 			delimiter, lineEnd, matched, incomplete := scanSQLStreamDelimiterDirective(text, i, false)
 			if incomplete {
 				s.pending = text[i:]
@@ -307,7 +325,7 @@ func (s *sqlStreamSplitter) Feed(chunk []byte) []string {
 			}
 		}
 
-		if normalizeExplainLexicalDBType(s.dbType) == "sqlserver" && sqlStreamCurrentLineWhitespaceOnly(&s.cur) {
+		if s.isSQLServerDialect && sqlStreamCurrentLineWhitespaceOnly(&s.cur) {
 			repeat, lineEnd, matched, incomplete := scanSQLStreamGoDirective(text, i, false)
 			if incomplete {
 				s.pending = text[i:]

@@ -30,6 +30,13 @@ func (w *spoolLimitWriter) Write(payload []byte) (int, error) {
 	return n, err
 }
 
+func (w *spoolLimitWriter) Flush() error {
+	if flusher, ok := w.writer.(interface{ Flush() error }); ok {
+		return flusher.Flush()
+	}
+	return nil
+}
+
 // checkParquetValueSize bounds traversal before JSON allocates its full encoding.
 // Depth also bounds cycles; complex values are rejected rather than truncated.
 func checkParquetValueSize(value reflect.Value, remaining *int, depth int) error {

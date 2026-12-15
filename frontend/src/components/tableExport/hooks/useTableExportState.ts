@@ -344,6 +344,10 @@ export const useTableExportState = ({ tab }: UseTableExportStateInput) => {
       || (format === 'sql' && batchTableMode !== 'schema')
     );
 
+  const batchTableColumnStatesRef = useRef(batchTableColumnStates);
+  batchTableColumnStatesRef.current = batchTableColumnStates;
+  const batchColumnCacheScopeRef = useRef('');
+
   useEffect(() => {
     if (!isBatchTablesWorkbench || !needsBatchTableColumns || !connectionConfig || !selectedDbName) {
       if (isBatchTablesWorkbench) {
@@ -361,12 +365,26 @@ export const useTableExportState = ({ tab }: UseTableExportStateInput) => {
       return undefined;
     }
 
+    const cacheScope = `${connectionConfig.id || ''}|${selectedDbName}|${columnReloadRevision}`;
+    const scopeChanged = batchColumnCacheScopeRef.current !== cacheScope;
+    batchColumnCacheScopeRef.current = cacheScope;
+
+    const currentStates = scopeChanged ? {} : batchTableColumnStatesRef.current;
+    const missingTargets = targets.filter((tableName) => {
+      const existing = currentStates[tableName];
+      return !existing || existing.loading || !!existing.error || existing.availableColumns.length === 0;
+    });
+    if (missingTargets.length === 0) {
+      setLoadingColumns(false);
+      return undefined;
+    }
+
     let alive = true;
     setLoadingColumns(true);
     setColumnLoadError('');
     setBatchTableColumnStates((prev) => {
-      const next = { ...prev };
-      targets.forEach((tableName) => {
+      const next = scopeChanged ? {} : { ...prev };
+      missingTargets.forEach((tableName) => {
         const current = next[tableName];
         next[tableName] = {
           availableColumns: current?.availableColumns || [],
@@ -379,14 +397,67 @@ export const useTableExportState = ({ tab }: UseTableExportStateInput) => {
       return next;
     });
 
-    Promise.all(targets.map((tableName) => DBGetColumns(
-      buildRpcConnectionConfig(connectionConfig) as any,
-      selectedDbName,
-      tableName,
-    ).then(
-      (res) => ({ tableName, res, error: null as any }),
-      (error) => ({ tableName, res: null as any, error }),
-    ))).then((results) => {
+    const rpcConfig = buildRpcConnectionConfig(connectionConfig) as any;
+    const fetchMissingColumns = async (): Promise<Array<{ tableName: string; res: any; error: any }>> => {
+      const resultsByTable = new Map<string, { tableName: string; res: any; error: any }>();
+      let remainingTargets = missingTargets;
+
+      // Batch fetch all database columns in 1 RPC when loading multiple tables.
+      const getAllColumns = typeof window !== 'undefined'
+        ? (window as any)?.go?.app?.App?.DBGetAllColumns
+        : undefined;
+      if (missingTargets.length >= 2 && typeof getAllColumns === 'function') {
+        try {
+          const allRes = await getAllColumns(rpcConfig, selectedDbName);
+          if (allRes?.success && Array.isArray(allRes.data)) {
+            const grouped = new Map<string, any[]>();
+            for (const row of allRes.data) {
+              const rawTable = String(row?.tableName || row?.table_name || '').trim();
+              if (!rawTable) continue;
+              const lower = rawTable.toLowerCase();
+              const bucket = grouped.get(lower);
+              if (bucket) bucket.push(row);
+              else grouped.set(lower, [row]);
+            }
+            const unresolved: string[] = [];
+            for (const tableName of missingTargets) {
+              const bareName = tableName.includes('.') ? tableName.slice(tableName.lastIndexOf('.') + 1) : tableName;
+              const matched = grouped.get(tableName.toLowerCase()) || grouped.get(bareName.toLowerCase());
+              if (matched && matched.length > 0) {
+                resultsByTable.set(tableName, { tableName, res: { success: true, data: matched }, error: null });
+              } else {
+                unresolved.push(tableName);
+              }
+            }
+            remainingTargets = unresolved;
+          }
+        } catch {
+          // Fall back to bounded per-table DBGetColumns below.
+        }
+      }
+
+      if (remainingTargets.length > 0) {
+        const concurrency = Math.min(6, remainingTargets.length);
+        let cursor = 0;
+        const worker = async () => {
+          while (cursor < remainingTargets.length) {
+            const idx = cursor++;
+            const tableName = remainingTargets[idx];
+            try {
+              const res = await DBGetColumns(rpcConfig, selectedDbName, tableName);
+              resultsByTable.set(tableName, { tableName, res, error: null });
+            } catch (error) {
+              resultsByTable.set(tableName, { tableName, res: null, error });
+            }
+          }
+        };
+        await Promise.all(Array.from({ length: concurrency }, () => worker()));
+      }
+
+      return missingTargets.map((tableName) => resultsByTable.get(tableName) || { tableName, res: null, error: null });
+    };
+
+    fetchMissingColumns().then((results) => {
       if (!alive) return;
       const errors: string[] = [];
       setBatchTableColumnStates((prev) => {

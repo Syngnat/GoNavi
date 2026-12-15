@@ -151,8 +151,19 @@ func scanTableDiffInPagesContextWithBatchSize(ctx context.Context, sourceDB db.D
 		}
 		return false, pagedDiffCounts{}, nil
 	}
+	useKeyset := supportsPagedDiffKeysetSelect(sourceType)
+	var (
+		lastPK    interface{}
+		hasLastPK bool
+	)
 	for offset := 0; ; offset += pageSize {
-		query := buildPagedSourceTableQuery(sourceType, plan.SourceQueryTable, sourceReadCols, pkCol, pageSize, offset)
+		query := ""
+		if offset > 0 && useKeyset && hasLastPK {
+			query = buildKeysetPagedTableQuery(sourceType, plan.SourceQueryTable, sourceReadCols, pkCol, lastPK, true, pageSize)
+		}
+		if strings.TrimSpace(query) == "" {
+			query = buildPagedSourceTableQuery(sourceType, plan.SourceQueryTable, sourceReadCols, pkCol, pageSize, offset)
+		}
 		if strings.TrimSpace(query) == "" {
 			return fallback(nil)
 		}
@@ -195,6 +206,11 @@ func scanTableDiffInPagesContextWithBatchSize(ctx context.Context, sourceDB db.D
 		applied = true
 		if len(sourceRows) < pageSize {
 			break
+		}
+		if nextLastPK, ok := lastValidPKValue(sourceRows, pkCol); ok {
+			lastPK, hasLastPK = nextLastPK, true
+		} else {
+			hasLastPK = false
 		}
 	}
 
@@ -322,7 +338,7 @@ func diffSourcePageByPK(pkCol, targetPKCol string, targetNames map[string]string
 		changedColumns := make([]string, 0)
 		for key, value := range sourceRow {
 			targetKey := pagedTargetName(targetNames, key)
-			if fmt.Sprintf("%v", value) == fmt.Sprintf("%v", targetRow[targetKey]) {
+			if syncComparableValuesEqual(value, targetRow[targetKey]) {
 				continue
 			}
 			changes[targetKey] = value

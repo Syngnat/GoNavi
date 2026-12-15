@@ -1,6 +1,7 @@
 package dataexport
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,9 +11,10 @@ import (
 )
 
 const (
-	maxParquetRowBytes = 16 << 20
-	parquetBatchBytes  = 4 << 20
-	parquetBatchRows   = 1024
+	maxParquetRowBytes     = 16 << 20
+	parquetBatchBytes      = 16 << 20
+	parquetBatchRows       = 16384
+	parquetSpoolBufferSize = 256 * 1024
 )
 
 // TempFile provides private scratch storage with optional external quota accounting.
@@ -28,14 +30,15 @@ type TempFactory func() (*TempFile, error)
 // Parquet spools each row once, determines the schema over the complete stream,
 // then replays bounded row groups. Its context is scoped to a single export request.
 type Parquet struct {
-	ctx     context.Context
-	output  io.Writer
-	factory TempFactory
-	spool   *TempFile
-	columns []string
-	kinds   []valueKind
-	closed  bool
-	err     error
+	ctx          context.Context
+	output       io.Writer
+	factory      TempFactory
+	spool        *TempFile
+	spoolEncoder *json.Encoder
+	columns      []string
+	kinds        []valueKind
+	closed       bool
+	err          error
 }
 
 // NewParquet creates a cancellable writer without taking ownership of output.
@@ -55,7 +58,8 @@ func newParquetTempFileWithLimit(limit int64) (*TempFile, error) {
 	if err != nil {
 		return nil, fmt.Errorf("create parquet spool: %w", err)
 	}
-	return &TempFile{Reader: f, Writer: &spoolLimitWriter{writer: f, remaining: limit}, Cleanup: func() error {
+	buffered := bufio.NewWriterSize(f, parquetSpoolBufferSize)
+	return &TempFile{Reader: f, Writer: &spoolLimitWriter{writer: buffered, remaining: limit}, Cleanup: func() error {
 		return errors.Join(f.Close(), os.Remove(f.Name()))
 	}}, nil
 }
@@ -76,6 +80,7 @@ func (w *Parquet) SetColumns(columns []string) error {
 		return err
 	}
 	w.spool = spool
+	w.spoolEncoder = json.NewEncoder(spool.Writer)
 	w.columns = append([]string(nil), columns...)
 	w.kinds = make([]valueKind, len(columns))
 	return nil
@@ -123,7 +128,7 @@ func (w *Parquet) ConsumeRowValues(values []interface{}) error {
 		}
 		w.kinds[i] = mergeValueKind(w.kinds[i], cells[i].Kind)
 	}
-	if err := json.NewEncoder(w.spool.Writer).Encode(cells); err != nil {
+	if err := w.spoolEncoder.Encode(cells); err != nil {
 		w.err = fmt.Errorf("write parquet spool: %w", err)
 		return w.err
 	}

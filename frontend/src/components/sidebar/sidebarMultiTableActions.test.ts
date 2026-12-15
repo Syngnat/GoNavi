@@ -126,6 +126,34 @@ describe('sidebar multi-table danger actions', () => {
     expect(deps.loadTables).toHaveBeenCalledTimes(1);
   });
 
+  it('uses batch DropTables RPC when available for multi-table drop', async () => {
+    const dispatchEvent = vi.fn();
+    const batchDropTables = vi.fn().mockResolvedValue({
+      success: false,
+      message: 'customers: foreign key constraint',
+      data: {
+        dropped: ['orders', 'events'],
+        failed: [{ table: 'customers', error: 'foreign key constraint' }],
+      },
+    });
+    vi.stubGlobal('window', {
+      dispatchEvent,
+      go: { app: { App: { DropTables: batchDropTables } } },
+    });
+    const deps = buildDeps();
+    runSidebarMultiTableDrop(deps, nodes);
+
+    await mocks.countdownConfirm.mock.calls[0][0].onOk();
+
+    expect(batchDropTables).toHaveBeenCalledTimes(1);
+    expect(batchDropTables).toHaveBeenCalledWith(expect.anything(), 'shop', ['orders', 'customers', 'events']);
+    expect(mocks.dropTable).not.toHaveBeenCalled();
+    expect(deps.loadTables).toHaveBeenCalledWith(
+      null,
+      expect.objectContaining({ droppedTables: ['orders', 'events'] }),
+    );
+  });
+
   it('notifies table tab cleanup only for tables that were actually dropped', async () => {
     const dispatchEvent = vi.fn();
     vi.stubGlobal('window', { dispatchEvent });
