@@ -254,6 +254,29 @@ describe('data sync Wails DTO boundary', () => {
       content: 'schema',
       delivery: { autoAddColumns: true },
     });
+    const schemaReconcile = reviseDataSyncTask(configuredTask('reconcile'), {
+      content: 'schema',
+    });
+    const schemaReconcileWire = encodeDataSyncJobDefinition(schemaReconcile);
+    expect(schemaReconcileWire).toMatchObject({
+      kind: 'reconcile',
+      options: { content: 'schema' },
+    });
+    expect(decodeDataSyncJobDefinition(schemaReconcileWire)).toMatchObject({
+      kind: 'reconcile',
+      content: 'schema',
+    });
+    const bothReconcileWire = encodeDataSyncJobDefinition(
+      reviseDataSyncTask(configuredTask('reconcile'), { content: 'both' }),
+    );
+    expect(bothReconcileWire).toMatchObject({
+      kind: 'reconcile',
+      options: { content: 'both' },
+    });
+    expect(decodeDataSyncJobDefinition(bothReconcileWire)).toMatchObject({
+      kind: 'reconcile',
+      content: 'both',
+    });
     expect(encodeDataSyncJobDefinition(cdc)).toMatchObject({
       kind: 'reconcile',
       incrementalMode: 'cdc',

@@ -217,7 +217,7 @@ export const encodeDataSyncJobDefinition = (
       content:
         task.kind === 'compare'
           ? task.compareMode || 'data'
-          : task.kind === 'migration'
+          : task.kind === 'migration' || task.kind === 'reconcile'
             ? task.content || 'data'
             : 'data',
       syncMode,

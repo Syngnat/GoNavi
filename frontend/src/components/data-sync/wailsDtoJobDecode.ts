@@ -289,7 +289,7 @@ export const decodeDataSyncJobDefinition = (
     kind: uiKind,
     lifecycle,
     content:
-      kind === 'migration'
+      kind === 'migration' || (kind === 'reconcile' && incrementalMode !== 'cdc')
         ? enumValue(content, ['schema', 'data', 'both'] as const, 'job.options.content')
         : undefined,
     compareMode:

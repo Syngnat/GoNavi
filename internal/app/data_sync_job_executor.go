@@ -561,10 +561,14 @@ func buildDataSyncJobEngineConfig(definition syncjob.JobDefinition, runID string
 			config.ExistingTargetInsertWithoutKey = dataSyncJobMappingCanCreateTarget(definition, mapping, capability)
 		}
 	}
-	if definition.Kind == syncjob.JobKindReconcile && definition.AutoAddColumnsEnabled() && !needsExplicitProjection && !definition.Options.DropTargetBeforeSync {
+	if definition.Kind == syncjob.JobKindReconcile &&
+		definition.AutoAddColumnsEnabled() &&
+		!needsExplicitProjection &&
+		!definition.Options.DropTargetBeforeSync &&
+		!strings.EqualFold(strings.TrimSpace(definition.Options.Content), "schema") {
 		// 对账（差异同步）任务开启了「自动补字段」：引擎只有按结构同步内容运行才允许补齐目标缺失字段。
 		// 目标表策略仍由任务/映射决定（默认 existing_only，不会建表）；显式字段映射仍保持仅数据，
-		// 因为引擎对显式映射 + 结构内容是拒绝的。
+		// 因为引擎对显式映射 + 结构内容是拒绝的；仅结构任务不得被放大成「结构+数据」。
 		config.Content = "both"
 	}
 	if needsExplicitProjection || dataSyncJobMappingNeedsIdentityObjectRemap(mapping) {
