@@ -30,10 +30,13 @@ export interface DataSyncStudioTaskConfigProps {
   gateway: DataSyncWorkbenchGateway;
   connectionTree?: DataSyncConnectionTreeItem[];
   capability: DataSyncRouteCapability;
+  syncStarting?: boolean;
   t: DataSyncWorkbenchTranslate;
   onPatch: (patch: TaskPatchUpdater) => void;
   onCopySql?: (sql: string) => Promise<boolean> | void;
 }
+
+const MAPPING_PROBE_CONCURRENCY = 6;
 
 // Unified single-screen Page 1 Task Config workbench (no multi-step wizard, no preflight ceremony).
 export const DataSyncStudioTaskConfig: React.FC<DataSyncStudioTaskConfigProps> = ({
@@ -41,6 +44,7 @@ export const DataSyncStudioTaskConfig: React.FC<DataSyncStudioTaskConfigProps> =
   gateway,
   connectionTree = [],
   capability,
+  syncStarting = false,
   t,
   onPatch,
   onCopySql,
@@ -49,6 +53,8 @@ export const DataSyncStudioTaskConfig: React.FC<DataSyncStudioTaskConfigProps> =
   const targetObjects = useDataSyncObjects(gateway, task.target, true);
   const currentTaskRef = useRef(task);
   currentTaskRef.current = task;
+  const syncStartingRef = useRef(syncStarting);
+  syncStartingRef.current = syncStarting;
   const userSelectedTargetModeIdsRef = useRef<Set<string>>(new Set());
   const mappingProbeEpochRef = useRef(0);
   const mappingProbeAbortRef = useRef<AbortController | null>(null);
@@ -99,6 +105,16 @@ export const DataSyncStudioTaskConfig: React.FC<DataSyncStudioTaskConfigProps> =
     setSelectedMappingId(task.mappings[0]?.id || '');
   }, [selectedMappingId, task.mappings]);
 
+  // Abort any background PK metadata probe when a direct sync starts so background hydration
+  // cannot bump editEpoch mid-preflight and falsely abort the user's sync launch.
+  useEffect(() => {
+    if (!syncStarting) return;
+    mappingProbeEpochRef.current += 1;
+    mappingProbeAbortRef.current?.abort();
+    mappingProbeAbortRef.current = null;
+    setMappingProbeRunning(false);
+  }, [syncStarting]);
+
   const repairedMappings = repairMigrationTargetModes(
     task.mappings,
     task.kind,
@@ -108,11 +124,13 @@ export const DataSyncStudioTaskConfig: React.FC<DataSyncStudioTaskConfigProps> =
     userSelectedTargetModeIdsRef.current,
   );
   useEffect(() => {
+    if (syncStartingRef.current) return;
     if (repairedMappings !== task.mappings) onPatch({ mappings: repairedMappings });
   }, [onPatch, repairedMappings, task.mappings]);
 
   const repairedCompareMappings = repairCompareTargetObjects(task.kind, task.mappings);
   useEffect(() => {
+    if (syncStartingRef.current) return;
     if (repairedCompareMappings !== task.mappings) onPatch({ mappings: repairedCompareMappings });
   }, [onPatch, repairedCompareMappings, task.mappings]);
 
@@ -146,8 +164,14 @@ export const DataSyncStudioTaskConfig: React.FC<DataSyncStudioTaskConfigProps> =
     if (requestTask.kind !== 'reconcile' && requestTask.kind !== 'cdc') return;
 
     const selectedSet = new Set(sourceNames.map(normalizeName).filter(Boolean));
-    const added = mappings.filter((mapping) => selectedSet.has(normalizeName(mapping.sourceObject)));
-    if (added.length === 0) return;
+    const added = mappings.filter((mapping) => {
+      if (!selectedSet.has(normalizeName(mapping.sourceObject))) return false;
+      if (requestTask.kind === 'cdc') {
+        return mapping.keyColumns.length === 0 || mapping.fields.length === 0;
+      }
+      return mapping.keyColumns.length === 0;
+    });
+    if (added.length === 0 || syncStartingRef.current) return;
 
     const probeEpoch = ++mappingProbeEpochRef.current;
     mappingProbeAbortRef.current?.abort();
@@ -160,38 +184,49 @@ export const DataSyncStudioTaskConfig: React.FC<DataSyncStudioTaskConfigProps> =
         string,
         { keyColumns: string[]; sourceFields: DataSyncFieldMetadata[]; targetFields: DataSyncFieldMetadata[] }
       >();
-      try {
-        await Promise.all(
-          added.map(async (mapping) => {
-            try {
-              const sourceFields = await gateway.listFields(requestTask.source, mapping.sourceObject, {
-                signal: controller.signal,
-              });
-              let targetFields: DataSyncFieldMetadata[] = [];
-              if (requestTask.kind === 'cdc' && mapping.targetObject.trim()) {
-                targetFields = await gateway
-                  .listFields(requestTask.target, mapping.targetObject, { signal: controller.signal })
-                  .catch(() => []);
-              }
-              detectedById.set(mapping.id, {
-                keyColumns: sourceFields
-                  .filter((field) => field.key)
-                  .sort((a, b) => a.ordinal - b.ordinal)
-                  .map((field) => field.name),
-                sourceFields,
-                targetFields,
-              });
-            } catch (error) {
-              if (controller.signal.aborted || isWebRPCAbortError(error)) return;
+      let cursor = 0;
+      const workerCount = Math.min(MAPPING_PROBE_CONCURRENCY, added.length);
+      const runWorker = async () => {
+        while (cursor < added.length && !controller.signal.aborted) {
+          const mapping = added[cursor++];
+          if (!mapping) break;
+          try {
+            const sourceFields = await gateway.listFields(requestTask.source, mapping.sourceObject, {
+              signal: controller.signal,
+            });
+            let targetFields: DataSyncFieldMetadata[] = [];
+            if (requestTask.kind === 'cdc' && mapping.targetObject.trim()) {
+              targetFields = await gateway
+                .listFields(requestTask.target, mapping.targetObject, { signal: controller.signal })
+                .catch(() => []);
             }
-          }),
-        );
+            detectedById.set(mapping.id, {
+              keyColumns: sourceFields
+                .filter((field) => field.key)
+                .sort((a, b) => a.ordinal - b.ordinal)
+                .map((field) => field.name),
+              sourceFields,
+              targetFields,
+            });
+          } catch (error) {
+            if (controller.signal.aborted || isWebRPCAbortError(error)) return;
+          }
+        }
+      };
+      try {
+        await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
       } finally {
         if (mappingProbeEpochRef.current === probeEpoch) {
           setMappingProbeRunning(false);
         }
       }
-      if (controller.signal.aborted || mappingProbeEpochRef.current !== probeEpoch) return;
+      if (
+        controller.signal.aborted ||
+        mappingProbeEpochRef.current !== probeEpoch ||
+        syncStartingRef.current
+      ) {
+        return;
+      }
       if (currentTaskRef.current.id !== requestTask.id) return;
       onPatch((latest) => ({
         mappings: latest.mappings.map((mapping) => {

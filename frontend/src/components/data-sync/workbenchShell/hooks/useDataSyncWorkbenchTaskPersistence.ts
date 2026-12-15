@@ -346,6 +346,7 @@ export const useDataSyncWorkbenchTaskPersistence = ({
     taskToSave = selectedTask,
     expectedCurrentEditEpoch = taskToSave?.editEpoch,
     allowDuringPreflight = false,
+    skipPostSavePreflight = false,
   ) => {
     if (
       !taskToSave ||
@@ -363,7 +364,10 @@ export const useDataSyncWorkbenchTaskPersistence = ({
       const saved = await gatewayRef.current!.saveTask(taskToSave);
       let refreshedPreflight: DataSyncPreflightSnapshot | null = null;
       let refreshError: unknown = null;
-      if (saved.lifecycle === 'ready' || saved.lifecycle === 'enabled') {
+      if (
+        !skipPostSavePreflight &&
+        (saved.lifecycle === 'ready' || saved.lifecycle === 'enabled')
+      ) {
         preflightAbortRef.current?.abort();
         const controller = new AbortController();
         preflightAbortRef.current = controller;

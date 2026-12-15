@@ -89,14 +89,85 @@ func buildQuotedIndexColumns(targetType string, columns []IndexMigrationColumn, 
 	return quoted
 }
 
+// isDamengSystemIndexName reports whether name matches Dameng DM8's internal
+// system-generated index naming pattern (`INDEX<digits>`, e.g. `INDEX33568146`).
+// DM8 reserves this namespace and rejects user `CREATE INDEX` statements using
+// it with `Error -7021: 无效的索引名`.
+func isDamengSystemIndexName(name string) bool {
+	trimmed := strings.TrimSpace(name)
+	if dot := strings.LastIndex(trimmed, "."); dot >= 0 {
+		trimmed = trimmed[dot+1:]
+	}
+	trimmed = strings.Trim(trimmed, "\"`[] ")
+	upper := strings.ToUpper(trimmed)
+	if !strings.HasPrefix(upper, "INDEX") || len(upper) <= len("INDEX") {
+		return false
+	}
+	for i := len("INDEX"); i < len(upper); i++ {
+		if upper[i] < '0' || upper[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+func sanitizeDamengTargetIndexName(targetQueryTable, rawIndexName string, unique bool) string {
+	trimmed := strings.TrimSpace(rawIndexName)
+	if !isDamengSystemIndexName(trimmed) {
+		return trimmed
+	}
+	bare := trimmed
+	if dot := strings.LastIndex(bare, "."); dot >= 0 {
+		bare = bare[dot+1:]
+	}
+	bare = strings.Trim(bare, "\"`[] ")
+	digits := bare[len("INDEX"):]
+	_, bareTable := splitSyncTableQualifier(targetQueryTable)
+	tableToken := strings.Map(func(r rune) rune {
+		switch {
+		case r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '_':
+			return r
+		case r >= 'a' && r <= 'z':
+			return r - ('a' - 'A')
+		default:
+			return '_'
+		}
+	}, strings.TrimSpace(bareTable))
+	tableToken = strings.Trim(tableToken, "_")
+	if tableToken == "" {
+		tableToken = "TBL"
+	}
+	prefix := "IDX_"
+	if unique {
+		prefix = "UK_"
+	}
+	suffix := "_" + digits
+	const maxDamengIdentLen = 120
+	maxTableLen := maxDamengIdentLen - len(prefix) - len(suffix)
+	if maxTableLen < 1 {
+		return prefix + digits
+	}
+	if len(tableToken) > maxTableLen {
+		tableToken = strings.TrimRight(tableToken[:maxTableLen], "_")
+		if tableToken == "" {
+			tableToken = "TBL"
+		}
+	}
+	return prefix + tableToken + suffix
+}
+
 func buildCreateIndexSQL(targetType, targetQueryTable string, idx groupedIndex, preservePrefix bool) string {
 	prefix := "CREATE INDEX"
 	if idx.Unique {
 		prefix = "CREATE UNIQUE INDEX"
 	}
-	indexIdent := quoteIdentByType(targetType, idx.Name)
 	normalizedTarget := normalizeMigrationDBType(targetType)
-	if (normalizedTarget == "dameng" || normalizedTarget == "oracle") && !strings.Contains(strings.TrimSpace(idx.Name), ".") {
+	indexName := strings.TrimSpace(idx.Name)
+	if normalizedTarget == "dameng" {
+		indexName = sanitizeDamengTargetIndexName(targetQueryTable, indexName, idx.Unique)
+	}
+	indexIdent := quoteIdentByType(targetType, indexName)
+	if (normalizedTarget == "dameng" || normalizedTarget == "oracle") && !strings.Contains(indexName, ".") {
 		if targetSchema, _ := splitSyncTableQualifier(targetQueryTable); targetSchema != "" {
 			indexIdent = quoteIdentByType(targetType, targetSchema) + "." + indexIdent
 		}
@@ -270,6 +341,10 @@ func stripPrimaryKeyImplicitIndexes(indexes []connection.IndexDefinition, source
 		})
 	}
 
+	pkSet := make(map[string]struct{}, len(pkColumns))
+	for _, col := range pkColumns {
+		pkSet[col] = struct{}{}
+	}
 	drop := make(map[string]bool, 1)
 	for name, shape := range shapes {
 		if !shape.unique || shape.hasPrefix || len(shape.columns) != len(pkColumns) {
@@ -281,6 +356,21 @@ func stripPrimaryKeyImplicitIndexes(indexes []connection.IndexDefinition, source
 				matches = false
 				break
 			}
+		}
+		if !matches && isDamengSystemIndexName(name) {
+			// sourceCols lists PK columns in table column order rather than PK constraint
+			// position order; a Dameng system-generated unique index matching the exact
+			// same PK column set is the PK's own implicit index.
+			setMatches := true
+			seen := make(map[string]struct{}, len(shape.columns))
+			for _, col := range shape.columns {
+				if _, ok := pkSet[col.name]; !ok {
+					setMatches = false
+					break
+				}
+				seen[col.name] = struct{}{}
+			}
+			matches = setMatches && len(seen) == len(pkSet)
 		}
 		if matches {
 			drop[name] = true

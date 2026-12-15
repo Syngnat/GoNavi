@@ -10,6 +10,14 @@ import {
   dataSyncValidationIssueText,
   type DataSyncWorkbenchTranslate,
 } from '../text';
+import type { DataSyncStudioTextKey } from '../textStudio';
+
+const GUARD_ISSUE_HINT_KEYS: Partial<Record<string, DataSyncStudioTextKey>> = {
+  schema_unsupported_difference: 'studio.guard.hint.schema_unsupported_difference',
+  target_column_missing: 'studio.guard.hint.target_column_missing',
+  key_columns_required: 'studio.guard.hint.key_columns_required',
+  target_table_missing: 'studio.guard.hint.target_table_missing',
+};
 
 export interface DataSyncStudioGuardState {
   kind: 'blockers' | 'approval';
@@ -60,12 +68,26 @@ export const DataSyncStudioApprovalModal: React.FC<DataSyncStudioApprovalModalPr
 
   if (!guard) return null;
   const isApproval = guard.kind === 'approval';
+  const sortedIssues = [...guard.issues].sort((a, b) => {
+    if (a.severity === b.severity) return 0;
+    return a.severity === 'blocker' ? -1 : 1;
+  });
+  const blockerCount = sortedIssues.filter((issue) => issue.severity === 'blocker').length;
+  const warningCount = sortedIssues.length - blockerCount;
+  const uniqueHintKeys = Array.from(
+    new Set(
+      sortedIssues
+        .filter((issue) => issue.severity === 'blocker')
+        .map((issue) => GUARD_ISSUE_HINT_KEYS[issue.code])
+        .filter((key): key is DataSyncStudioTextKey => Boolean(key)),
+    ),
+  );
 
   return (
     <Modal
       open
       title={t(isApproval ? 'studio.guard.approval_title' : 'studio.guard.blocker_title')}
-      width={560}
+      width={660}
       footer={null}
       centered
       destroyOnHidden
@@ -77,18 +99,55 @@ export const DataSyncStudioApprovalModal: React.FC<DataSyncStudioApprovalModalPr
           <p className="gn-ds-guard-desc">
             {t('studio.guard.approval_desc')}
           </p>
+        ) : sortedIssues.length > 0 ? (
+          <p className="gn-ds-guard-desc">
+            {t('studio.guard.summary_counts', { blockers: blockerCount, warnings: warningCount })}
+          </p>
         ) : null}
 
-        {guard.issues.length > 0 ? (
-          <ul className="gn-ds-guard-issues">
-            {guard.issues.map((issue, index) => (
-              <li key={`${issue.code}-${index}`} data-severity={issue.severity}>
-                <span className={`gn-ds-badge gn-ds-badge--${issue.severity === 'blocker' ? 'danger' : 'warning'}`}>
-                  {issue.severity === 'blocker' ? t('preflight.severity.blocker') : t('preflight.severity.warning')}
-                </span>
-                <span>{dataSyncValidationIssueText(issue, t)}</span>
-              </li>
+        {uniqueHintKeys.length > 0 ? (
+          <div className="gn-ds-guard-hints" data-studio-guard-hints="true">
+            {uniqueHintKeys.map((hintKey) => (
+              <p key={hintKey} className="gn-ds-guard-hint">
+                {t(hintKey)}
+              </p>
             ))}
+          </div>
+        ) : null}
+
+        {sortedIssues.length > 0 ? (
+          <ul className="gn-ds-guard-issues">
+            {sortedIssues.map((issue, index) => {
+              const localizedText = dataSyncValidationIssueText(issue, t);
+              const rawDetail = String(issue.message || '').trim();
+              const showDetail = Boolean(
+                rawDetail &&
+                  rawDetail !== localizedText &&
+                  !localizedText.includes(rawDetail),
+              );
+              return (
+                <li key={`${issue.code}-${issue.mappingId || index}-${index}`} data-severity={issue.severity}>
+                  <span className={`gn-ds-badge gn-ds-badge--${issue.severity === 'blocker' ? 'danger' : 'warning'}`}>
+                    {issue.severity === 'blocker' ? t('preflight.severity.blocker') : t('preflight.severity.warning')}
+                  </span>
+                  <div className="gn-ds-guard-issue-content">
+                    <div className="gn-ds-guard-issue-head">
+                      {issue.mappingId ? (
+                        <span className="gn-ds-badge gn-ds-badge--neutral gn-ds-mono" data-guard-issue-table="true">
+                          {issue.mappingId}
+                        </span>
+                      ) : null}
+                      <span>{localizedText}</span>
+                    </div>
+                    {showDetail ? (
+                      <code className="gn-ds-guard-issue-detail gn-ds-mono" data-guard-issue-detail="true">
+                        {rawDetail}
+                      </code>
+                    ) : null}
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         ) : null}
 

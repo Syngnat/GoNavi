@@ -232,3 +232,41 @@ func TestPrepareDirectImportTargetColumnsReturnsResolvedColumns(t *testing.T) {
 		t.Fatalf("expected resolvedCols to include fetched target columns and auto-added EXTRA_NOTE, got %#v", resolvedCols)
 	}
 }
+
+func TestDamengSystemGeneratedIndexNameIsSanitizedAndCompositePKStripped(t *testing.T) {
+	uniqueSys := groupIndexDefinitions([]connection.IndexDefinition{
+		{Name: "INDEX33568146", ColumnName: "BOROUGH_NAME", NonUnique: 0, SeqInIndex: 1},
+		{Name: "INDEX33568146", ColumnName: "DAY", NonUnique: 0, SeqInIndex: 2},
+	})
+	gotUnique := buildCreateIndexSQL("dameng", "YTH.DWM_ESF_BOROUGH_DAY", uniqueSys[0], false)
+	wantUnique := `CREATE UNIQUE INDEX "YTH"."UK_DWM_ESF_BOROUGH_DAY_33568146" ON "YTH"."DWM_ESF_BOROUGH_DAY" ("BOROUGH_NAME", "DAY")`
+	if gotUnique != wantUnique {
+		t.Fatalf("buildCreateIndexSQL(unique sys) = %q, want %q", gotUnique, wantUnique)
+	}
+
+	normalSys := groupIndexDefinitions([]connection.IndexDefinition{
+		{Name: "INDEX33570001", ColumnName: "DAY", NonUnique: 1, SeqInIndex: 1},
+	})
+	gotNormal := buildCreateIndexSQL("dameng", "YTH.DWM_ESF_BOROUGH_DAY", normalSys[0], false)
+	wantNormal := `CREATE INDEX "YTH"."IDX_DWM_ESF_BOROUGH_DAY_33570001" ON "YTH"."DWM_ESF_BOROUGH_DAY" ("DAY")`
+	if gotNormal != wantNormal {
+		t.Fatalf("buildCreateIndexSQL(normal sys) = %q, want %q", gotNormal, wantNormal)
+	}
+
+	// Composite PK columns returned in table order (DAY, BOROUGH_NAME) while system unique index
+	// reports (BOROUGH_NAME, DAY) must still be stripped as the PK's implicit index.
+	sourceCols := []connection.ColumnDefinition{
+		{Name: "DAY", Type: "DATE", Nullable: "NO", Key: "PRI"},
+		{Name: "BOROUGH_NAME", Type: "VARCHAR(64)", Nullable: "NO", Key: "PRI"},
+		{Name: "CNT", Type: "INT", Nullable: "YES"},
+	}
+	rawIndexes := []connection.IndexDefinition{
+		{Name: "INDEX33568146", ColumnName: "BOROUGH_NAME", NonUnique: 0, SeqInIndex: 1},
+		{Name: "INDEX33568146", ColumnName: "DAY", NonUnique: 0, SeqInIndex: 2},
+		{Name: "IDX_CNT", ColumnName: "CNT", NonUnique: 1, SeqInIndex: 1},
+	}
+	kept := stripPrimaryKeyImplicitIndexes(rawIndexes, sourceCols)
+	if len(kept) != 1 || kept[0].Name != "IDX_CNT" {
+		t.Fatalf("expected composite PK Dameng system index to be stripped, kept=%+v", kept)
+	}
+}
