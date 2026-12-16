@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"GoNavi-Wails/internal/appdata"
 	"GoNavi-Wails/internal/desktop"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -67,7 +68,9 @@ func RunPluginChild(parentCtx context.Context, args []string) error {
 			Middleware: denyPluginRuntime,
 		},
 		Windows: application.WindowsOptions{
-			WebviewUserDataPath: filepath.Join(cfg.profile, "webview2"),
+			WebviewUserDataPath:   filepath.Join(cfg.profile, "webview2"),
+			DisabledFeatures:      appdata.DefaultWindowsWebView2DisabledFeatures(),
+			AdditionalBrowserArgs: appdata.DefaultWindowsWebView2BrowserArgs(),
 		},
 		Mac: application.MacOptions{
 			ActivationPolicy: application.ActivationPolicyAccessory,

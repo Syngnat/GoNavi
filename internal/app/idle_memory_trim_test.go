@@ -1,9 +1,64 @@
 package app
 
 import (
+	"sync/atomic"
 	"testing"
 	"time"
 )
+
+func TestScheduleStartupMemoryTrimRunsOnceWhenIdle(t *testing.T) {
+	previousWait := startupMemoryTrimWait
+	previousTrim := startupMemoryTrimFn
+	t.Cleanup(func() {
+		startupMemoryTrimWait = previousWait
+		startupMemoryTrimFn = previousTrim
+	})
+
+	var calls atomic.Int32
+	done := make(chan struct{}, 1)
+	startupMemoryTrimWait = 5 * time.Millisecond
+	startupMemoryTrimFn = func() {
+		if calls.Add(1) == 1 {
+			done <- struct{}{}
+		}
+	}
+
+	application := &App{}
+	application.ScheduleStartupMemoryTrim()
+	application.ScheduleStartupMemoryTrim()
+
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("startup memory trim did not fire")
+	}
+	time.Sleep(25 * time.Millisecond)
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("startup memory trim calls = %d, want 1", got)
+	}
+}
+
+func TestSelectOwnedWindowsWebViewDescendantPIDsFiltersToHostTree(t *testing.T) {
+	nodes := []runtimeProcess{
+		{PID: 100, ParentPID: 1, ImageName: "gonavi.exe"},
+		{PID: 200, ParentPID: 100, ImageName: windowsWebViewImageName},
+		{PID: 201, ParentPID: 200, ImageName: windowsWebViewImageName},
+		{PID: 202, ParentPID: 200, ImageName: windowsWebViewImageName},
+		{PID: 300, ParentPID: 100, ImageName: "gonavi.exe"},
+		{PID: 400, ParentPID: 999, ImageName: windowsWebViewImageName},
+	}
+
+	got := selectOwnedWindowsWebViewDescendantPIDs(nodes, 100)
+	want := []uint32{200, 201, 202}
+	if len(got) != len(want) {
+		t.Fatalf("got = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("got = %v, want %v", got, want)
+		}
+	}
+}
 
 func TestShouldTrimIdleMemoryGatesOnVisibilityDelayIntervalAndTasks(t *testing.T) {
 	now := time.Now()

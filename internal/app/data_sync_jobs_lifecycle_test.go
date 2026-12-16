@@ -1,8 +1,11 @@
 package app
 
 import (
+	"context"
 	"testing"
 	"time"
+
+	"GoNavi-Wails/internal/syncjob"
 )
 
 func TestDataSyncJobsStaySuspendedUntilRootMigrationFinishes(t *testing.T) {
@@ -85,7 +88,7 @@ func TestDataSyncJobsSuspensionWaitsForWorkerStartup(t *testing.T) {
 	case <-deadline.C:
 		t.Fatal("maintenance did not finish after worker startup completed")
 	}
-	application.resumeDataSyncJobs(false)
+	application.resumeDataSyncJobs(false, false)
 }
 
 func TestDataSyncJobsRejectedMaintenanceCannotResumeAnotherSuspension(t *testing.T) {
@@ -113,4 +116,83 @@ func TestDataSyncJobsRejectedMaintenanceCannotResumeAnotherSuspension(t *testing
 		t.Fatal("repeated rollback reopened a later suspension")
 	}
 	nextResume()
+}
+
+func TestInitializeDataSyncJobsSkipsIdleColdStartWithoutScheduledJobs(t *testing.T) {
+	t.Run("missing database skips manager", func(t *testing.T) {
+		application := &App{configDir: t.TempDir()}
+		defer application.shutdownDataSyncJobs()
+		application.initializeDataSyncJobs(context.Background())
+		if application.dataSyncJobManager != nil || application.dataSyncJobStore != nil {
+			t.Fatal("missing sync_jobs.db must not open manager on cold start")
+		}
+	})
+
+	t.Run("manual or disabled jobs skip manager", func(t *testing.T) {
+		dir := t.TempDir()
+		application := &App{configDir: dir}
+		defer application.shutdownDataSyncJobs()
+		store, err := syncjob.Open(application.dataSyncJobDatabasePath())
+		if err != nil {
+			t.Fatal(err)
+		}
+		manualJob := approvalTestDefinition()
+		manualJob.ID = "job-manual"
+		manualJob.Name = "Manual Job"
+		manualJob.Lifecycle = syncjob.JobLifecycleEnabled
+		manualJob.Enabled = true
+		manualJob.Schedule = syncjob.ScheduleSpec{Kind: syncjob.ScheduleManual}
+
+		disabledCronJob := approvalTestDefinition()
+		disabledCronJob.ID = "job-disabled-cron"
+		disabledCronJob.Name = "Disabled Cron"
+		disabledCronJob.Lifecycle = syncjob.JobLifecyclePaused
+		disabledCronJob.Enabled = false
+		disabledCronJob.Schedule = syncjob.ScheduleSpec{Kind: syncjob.ScheduleInterval, IntervalSeconds: 900}
+
+		if _, err := store.PutJob(context.Background(), manualJob); err != nil {
+			_ = store.Close()
+			t.Fatal(err)
+		}
+		if _, err := store.PutJob(context.Background(), disabledCronJob); err != nil {
+			_ = store.Close()
+			t.Fatal(err)
+		}
+		if err := store.Close(); err != nil {
+			t.Fatal(err)
+		}
+
+		application.initializeDataSyncJobs(context.Background())
+		if application.dataSyncJobManager != nil || application.dataSyncJobStore != nil {
+			t.Fatal("only manual/disabled jobs must not open manager on cold start")
+		}
+	})
+
+	t.Run("enabled scheduled job opens manager", func(t *testing.T) {
+		dir := t.TempDir()
+		application := &App{configDir: dir}
+		defer application.shutdownDataSyncJobs()
+		store, err := syncjob.Open(application.dataSyncJobDatabasePath())
+		if err != nil {
+			t.Fatal(err)
+		}
+		scheduledJob := approvalTestDefinition()
+		scheduledJob.ID = "job-scheduled"
+		scheduledJob.Name = "Scheduled Job"
+		scheduledJob.Lifecycle = syncjob.JobLifecycleEnabled
+		scheduledJob.Enabled = true
+		scheduledJob.Schedule = syncjob.ScheduleSpec{Kind: syncjob.ScheduleInterval, IntervalSeconds: 900}
+		if _, err := store.PutJob(context.Background(), scheduledJob); err != nil {
+			_ = store.Close()
+			t.Fatal(err)
+		}
+		if err := store.Close(); err != nil {
+			t.Fatal(err)
+		}
+
+		application.initializeDataSyncJobs(context.Background())
+		if application.dataSyncJobManager == nil {
+			t.Fatal("enabled scheduled job must initialize manager on startup")
+		}
+	})
 }

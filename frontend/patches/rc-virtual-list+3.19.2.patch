@@ -11,7 +11,7 @@ index c38d9c9..d7c40e6 100644
      children: React.ReactNode;
      onInnerResize?: () => void;
 diff --git a/node_modules/rc-virtual-list/es/Filler.js b/node_modules/rc-virtual-list/es/Filler.js
-index be305c7..f8f9f60 100644
+index be305c7..8839fc4 100644
 --- a/node_modules/rc-virtual-list/es/Filler.js
 +++ b/node_modules/rc-virtual-list/es/Filler.js
 @@ -11,6 +11,8 @@ var Filler = /*#__PURE__*/React.forwardRef(function (_ref, ref) {
@@ -23,47 +23,81 @@ index be305c7..f8f9f60 100644
      children = _ref.children,
      prefixCls = _ref.prefixCls,
      onInnerResize = _ref.onInnerResize,
-@@ -26,16 +28,34 @@ var Filler = /*#__PURE__*/React.forwardRef(function (_ref, ref) {
-     // Not set `width` since this will break `sticky: right`
-     outerStyle = {
-       height: height,
+@@ -18,24 +20,47 @@ var Filler = /*#__PURE__*/React.forwardRef(function (_ref, ref) {
+     rtl = _ref.rtl,
+     extra = _ref.extra;
+   var outerStyle = {};
++  var stickyWrapperStyle = null;
+   var innerStyle = {
+     display: 'flex',
+     flexDirection: 'column'
+   };
+   if (offsetY !== undefined) {
+-    // Not set `width` since this will break `sticky: right`
+-    outerStyle = {
+-      height: height,
 -      position: 'relative',
 -      overflow: 'hidden'
-+      position: horizontalOffsetComposited ? 'sticky' : 'relative', left: horizontalOffsetComposited && !rtl ? 0 : undefined, right: horizontalOffsetComposited && rtl ? 0 : undefined,
-+      overflow: horizontalOffsetComposited ? 'visible' : 'hidden'
-     };
+-    };
 -    innerStyle = _objectSpread(_objectSpread({}, innerStyle), {}, _defineProperty(_defineProperty(_defineProperty(_defineProperty(_defineProperty({
 -      transform: "translateY(".concat(offsetY, "px)")
 -    }, rtl ? 'marginRight' : 'marginLeft', -offsetX), "position", 'absolute'), "left", 0), "right", 0), "top", 0));
 +    if (horizontalOffsetComposited) {
-+      innerStyle = _objectSpread(_objectSpread({}, innerStyle), {}, {
++      // Keep the full scrollHeight spacer plain position:relative so WebKit does
++      // not promote a tall (e.g. 32,000px for 1,000 rows) sticky CoreAnimation
++      // backing layer. Apply horizontal sticky only to the visible-row wrapper.
++      outerStyle = {
++        height: height,
++        position: 'relative',
++        overflow: 'visible',
++        width: scrollWidth ? "".concat(scrollWidth, "px") : undefined,
++        minWidth: '100%'
++      };
++      stickyWrapperStyle = _defineProperty({
++        position: 'sticky',
++        overflow: 'visible',
++        width: scrollWidth ? 0 : '100%',
 +        transform: "translateY(".concat(offsetY, "px)")
-+      });
++      }, rtl ? 'right' : 'left', 0);
 +      if (scrollWidth) {
-+        innerStyle.width = "".concat(scrollWidth, "px");
++        innerStyle = _objectSpread(_objectSpread({}, innerStyle), {}, {
++          width: "".concat(scrollWidth, "px")
++        });
 +      }
 +    } else {
++      // Not set `width` since this will break `sticky: right`
++      outerStyle = {
++        height: height,
++        position: 'relative',
++        overflow: 'hidden'
++      };
 +      innerStyle = _objectSpread(_objectSpread({}, innerStyle), {}, _defineProperty(_defineProperty(_defineProperty(_defineProperty(_defineProperty({
 +        transform: "translateY(".concat(offsetY, "px)")
 +      }, "position", 'absolute'), "left", 0), "right", 0), "top", 0), rtl ? 'marginRight' : 'marginLeft', -offsetX));
 +    }
    }
-   return /*#__PURE__*/React.createElement("div", {
-     style: outerStyle
+-  return /*#__PURE__*/React.createElement("div", {
+-    style: outerStyle
 -  }, /*#__PURE__*/React.createElement(ResizeObserver, {
-+  }, horizontalOffsetComposited && scrollWidth ? /*#__PURE__*/React.createElement("div", {
-+    "aria-hidden": true,
-+    style: _defineProperty({
-+      height: 1,
-+      pointerEvents: 'none',
-+      position: 'absolute',
-+      top: 0,
-+      width: scrollWidth
-+    }, rtl ? 'right' : 'left', 0)
-+  }) : null, /*#__PURE__*/React.createElement(ResizeObserver, {
++  var innerNode = /*#__PURE__*/React.createElement(ResizeObserver, {
      onResize: function onResize(_ref2) {
        var offsetHeight = _ref2.offsetHeight;
        if (offsetHeight && onInnerResize) {
+@@ -46,7 +71,12 @@ var Filler = /*#__PURE__*/React.forwardRef(function (_ref, ref) {
+     style: innerStyle,
+     className: classNames(_defineProperty({}, "".concat(prefixCls, "-holder-inner"), prefixCls)),
+     ref: ref
+-  }, innerProps), children, extra)));
++  }, innerProps), children, extra));
++  return /*#__PURE__*/React.createElement("div", {
++    style: outerStyle
++  }, stickyWrapperStyle ? /*#__PURE__*/React.createElement("div", {
++    style: stickyWrapperStyle
++  }, innerNode) : innerNode);
+ });
+ Filler.displayName = 'Filler';
+ export default Filler;
+\ No newline at end of file
 diff --git a/node_modules/rc-virtual-list/es/List.d.ts b/node_modules/rc-virtual-list/es/List.d.ts
 index c517366..a6ddca3 100644
 --- a/node_modules/rc-virtual-list/es/List.d.ts
@@ -92,7 +126,7 @@ index c517366..a6ddca3 100644
      fullHeight?: boolean;
      itemKey: React.Key | ((item: T) => React.Key);
 diff --git a/node_modules/rc-virtual-list/es/List.js b/node_modules/rc-virtual-list/es/List.js
-index 2926056..d9c28fc 100644
+index 2926056..830d5d1 100644
 --- a/node_modules/rc-virtual-list/es/List.js
 +++ b/node_modules/rc-virtual-list/es/List.js
 @@ -4,7 +4,7 @@ import _objectSpread from "@babel/runtime/helpers/esm/objectSpread2";
@@ -185,7 +219,7 @@ index 2926056..d9c28fc 100644
    // =============================== Item Key ===============================
  
    var _useState = useState(0),
-@@ -101,14 +133,39 @@ export function RawList(props, ref) {
+@@ -101,14 +142,39 @@ export function RawList(props, ref) {
      _useState6 = _slicedToArray(_useState5, 2),
      scrollMoving = _useState6[0],
      setScrollMoving = _useState6[1];
@@ -226,7 +260,7 @@ index 2926056..d9c28fc 100644
    };
  
    // ================================ Scroll ================================
-@@ -159,6 +216,75 @@ export function RawList(props, ref) {
+@@ -159,6 +225,75 @@ export function RawList(props, ref) {
            offset: undefined
          };
        }
@@ -302,7 +336,7 @@ index 2926056..d9c28fc 100644
        var itemTop = 0;
        var startIndex;
        var startOffset;
-@@ -177,7 +303,7 @@ export function RawList(props, ref) {
+@@ -177,7 +312,7 @@ export function RawList(props, ref) {
          }
  
          // Check item bottom in the range. We will render additional one item for motion usage
@@ -311,7 +345,7 @@ index 2926056..d9c28fc 100644
            endIndex = i;
          }
          itemTop = currentItemBottom;
-@@ -187,7 +313,7 @@ export function RawList(props, ref) {
+@@ -187,7 +322,7 @@ export function RawList(props, ref) {
        if (startIndex === undefined) {
          startIndex = 0;
          startOffset = 0;
@@ -320,7 +354,7 @@ index 2926056..d9c28fc 100644
        }
        if (endIndex === undefined) {
          endIndex = mergedData.length - 1;
-@@ -201,7 +327,7 @@ export function RawList(props, ref) {
+@@ -201,7 +336,7 @@ export function RawList(props, ref) {
          end: endIndex,
          offset: startOffset
        };
@@ -329,7 +363,7 @@ index 2926056..d9c28fc 100644
      scrollHeight = _React$useMemo.scrollHeight,
      start = _React$useMemo.start,
      end = _React$useMemo.end,
-@@ -213,6 +339,10 @@ export function RawList(props, ref) {
+@@ -213,6 +348,10 @@ export function RawList(props, ref) {
    // Which will make scroll jump.
    // Let's sync scroll top to avoid jump
    React.useLayoutEffect(function () {
@@ -340,7 +374,7 @@ index 2926056..d9c28fc 100644
      var changedRecord = heights.getRecord();
      if (changedRecord.size === 1) {
        var recordKey = Array.from(changedRecord.keys())[0];
-@@ -232,7 +362,7 @@ export function RawList(props, ref) {
+@@ -232,7 +371,7 @@ export function RawList(props, ref) {
        }
      }
      heights.resetRecord();
@@ -349,7 +383,7 @@ index 2926056..d9c28fc 100644
  
    // ================================= Size =================================
    var _React$useState = React.useState({
-@@ -243,6 +373,8 @@ export function RawList(props, ref) {
+@@ -243,6 +382,8 @@ export function RawList(props, ref) {
      size = _React$useState2[0],
      setSize = _React$useState2[1];
    var onHolderResize = function onHolderResize(sizeInfo) {
@@ -358,7 +392,7 @@ index 2926056..d9c28fc 100644
      setSize({
        width: sizeInfo.offsetWidth,
        height: sizeInfo.offsetHeight
-@@ -260,7 +392,7 @@ export function RawList(props, ref) {
+@@ -260,7 +401,7 @@ export function RawList(props, ref) {
    }, [size.height, scrollHeight]);
  
    // =============================== In Range ===============================
@@ -367,7 +401,7 @@ index 2926056..d9c28fc 100644
    var maxScrollHeightRef = useRef(maxScrollHeight);
    maxScrollHeightRef.current = maxScrollHeight;
    function keepInRange(newScrollTop) {
-@@ -278,16 +410,17 @@ export function RawList(props, ref) {
+@@ -278,16 +419,17 @@ export function RawList(props, ref) {
    var originScroll = useOriginScroll(isScrollAtTop, isScrollAtBottom, isScrollAtLeft, isScrollAtRight);
  
    // ================================ Scroll ================================
@@ -389,7 +423,7 @@ index 2926056..d9c28fc 100644
  
        // Trigger when offset changed
        if (lastVirtualScrollInfoRef.current.x !== nextInfo.x || lastVirtualScrollInfoRef.current.y !== nextInfo.y) {
-@@ -296,6 +429,37 @@ export function RawList(props, ref) {
+@@ -296,6 +438,37 @@ export function RawList(props, ref) {
        }
      }
    });
@@ -427,7 +461,7 @@ index 2926056..d9c28fc 100644
    function onScrollBar(newScrollOffset, horizontal) {
      var newOffset = newScrollOffset;
      if (horizontal) {
-@@ -303,6 +467,20 @@ export function RawList(props, ref) {
+@@ -303,6 +476,20 @@ export function RawList(props, ref) {
          setOffsetLeft(newOffset);
        });
        triggerScroll();
@@ -448,7 +482,7 @@ index 2926056..d9c28fc 100644
      } else {
        syncScrollTop(newOffset);
      }
-@@ -311,13 +489,52 @@ export function RawList(props, ref) {
+@@ -311,13 +498,52 @@ export function RawList(props, ref) {
    // When data size reduce. It may trigger native scroll event back to fit scroll position
    function onFallbackScroll(e) {
      var newScrollTop = e.currentTarget.scrollTop;
@@ -504,7 +538,7 @@ index 2926056..d9c28fc 100644
    }
    var keepInHorizontalRange = function keepInHorizontalRange(nextOffsetLeft) {
      var tmpOffsetLeft = nextOffsetLeft;
-@@ -388,6 +605,9 @@ export function RawList(props, ref) {
+@@ -388,6 +614,9 @@ export function RawList(props, ref) {
        }
      }
      var componentEle = componentRef.current;
@@ -514,7 +548,7 @@ index 2926056..d9c28fc 100644
      componentEle.addEventListener('wheel', onRawWheel, {
        passive: false
      });
-@@ -402,7 +622,7 @@ export function RawList(props, ref) {
+@@ -402,7 +631,7 @@ export function RawList(props, ref) {
        componentEle.removeEventListener('DOMMouseScroll', onFireFoxScroll);
        componentEle.removeEventListener('MozMousePixelScroll', onMozMousePixelScroll);
      };
@@ -523,7 +557,7 @@ index 2926056..d9c28fc 100644
  
    // Sync scroll left
    useLayoutEffect(function () {
-@@ -423,10 +643,13 @@ export function RawList(props, ref) {
+@@ -423,10 +652,13 @@ export function RawList(props, ref) {
    };
    var _scrollTo = useScrollTo(componentRef, mergedData, heights, itemHeight, getKey, function () {
      return collectHeight(true);
@@ -538,7 +572,7 @@ index 2926056..d9c28fc 100644
        getScrollInfo: getVirtualScrollInfo,
        scrollTo: function scrollTo(config) {
          function isPosScroll(arg) {
-@@ -435,7 +658,11 @@ export function RawList(props, ref) {
+@@ -435,7 +667,11 @@ export function RawList(props, ref) {
          if (isPosScroll(config)) {
            // Scroll X
            if (config.left !== undefined) {
@@ -551,7 +585,7 @@ index 2926056..d9c28fc 100644
            }
  
            // Scroll Y
-@@ -457,26 +684,28 @@ export function RawList(props, ref) {
+@@ -457,26 +693,28 @@ export function RawList(props, ref) {
    }, [start, end, mergedData]);
  
    // ================================ Extra =================================
@@ -585,7 +619,7 @@ index 2926056..d9c28fc 100644
        }
        if (scrollMoving) {
          componentStyle.pointerEvents = 'none';
-@@ -499,6 +728,8 @@ export function RawList(props, ref) {
+@@ -499,6 +737,8 @@ export function RawList(props, ref) {
      className: "".concat(prefixCls, "-holder"),
      style: componentStyle,
      ref: componentRef,
@@ -594,7 +628,7 @@ index 2926056..d9c28fc 100644
      onScroll: onFallbackScroll,
      onMouseEnter: delayHideScrollBar
    }, /*#__PURE__*/React.createElement(Filler, {
-@@ -506,13 +737,14 @@ export function RawList(props, ref) {
+@@ -506,13 +746,14 @@ export function RawList(props, ref) {
      height: scrollHeight,
      offsetX: offsetLeft,
      offsetY: fillerOffset,
@@ -610,7 +644,7 @@ index 2926056..d9c28fc 100644
      ref: verticalScrollBarRef,
      prefixCls: prefixCls,
      scrollOffset: offsetTop,
-@@ -526,7 +758,7 @@ export function RawList(props, ref) {
+@@ -526,7 +767,7 @@ export function RawList(props, ref) {
      style: styles === null || styles === void 0 ? void 0 : styles.verticalScrollBar,
      thumbStyle: styles === null || styles === void 0 ? void 0 : styles.verticalScrollBarThumb,
      showScrollBar: showScrollBar
@@ -890,7 +924,7 @@ index c38d9c9..d7c40e6 100644
      children: React.ReactNode;
      onInnerResize?: () => void;
 diff --git a/node_modules/rc-virtual-list/lib/Filler.js b/node_modules/rc-virtual-list/lib/Filler.js
-index 38f5192..96ce743 100644
+index 38f5192..6d1ae41 100644
 --- a/node_modules/rc-virtual-list/lib/Filler.js
 +++ b/node_modules/rc-virtual-list/lib/Filler.js
 @@ -19,6 +19,8 @@ var Filler = /*#__PURE__*/React.forwardRef(function (_ref, ref) {
@@ -902,47 +936,81 @@ index 38f5192..96ce743 100644
      children = _ref.children,
      prefixCls = _ref.prefixCls,
      onInnerResize = _ref.onInnerResize,
-@@ -34,16 +36,34 @@ var Filler = /*#__PURE__*/React.forwardRef(function (_ref, ref) {
-     // Not set `width` since this will break `sticky: right`
-     outerStyle = {
-       height: height,
+@@ -26,24 +28,47 @@ var Filler = /*#__PURE__*/React.forwardRef(function (_ref, ref) {
+     rtl = _ref.rtl,
+     extra = _ref.extra;
+   var outerStyle = {};
++  var stickyWrapperStyle = null;
+   var innerStyle = {
+     display: 'flex',
+     flexDirection: 'column'
+   };
+   if (offsetY !== undefined) {
+-    // Not set `width` since this will break `sticky: right`
+-    outerStyle = {
+-      height: height,
 -      position: 'relative',
 -      overflow: 'hidden'
-+      position: horizontalOffsetComposited ? 'sticky' : 'relative', left: horizontalOffsetComposited && !rtl ? 0 : undefined, right: horizontalOffsetComposited && rtl ? 0 : undefined,
-+      overflow: horizontalOffsetComposited ? 'visible' : 'hidden'
-     };
+-    };
 -    innerStyle = (0, _objectSpread3.default)((0, _objectSpread3.default)({}, innerStyle), {}, (0, _defineProperty2.default)((0, _defineProperty2.default)((0, _defineProperty2.default)((0, _defineProperty2.default)((0, _defineProperty2.default)({
 -      transform: "translateY(".concat(offsetY, "px)")
 -    }, rtl ? 'marginRight' : 'marginLeft', -offsetX), "position", 'absolute'), "left", 0), "right", 0), "top", 0));
 +    if (horizontalOffsetComposited) {
-+      innerStyle = (0, _objectSpread3.default)((0, _objectSpread3.default)({}, innerStyle), {}, {
++      // Keep the full scrollHeight spacer plain position:relative so WebKit does
++      // not promote a tall (e.g. 32,000px for 1,000 rows) sticky CoreAnimation
++      // backing layer. Apply horizontal sticky only to the visible-row wrapper.
++      outerStyle = {
++        height: height,
++        position: 'relative',
++        overflow: 'visible',
++        width: scrollWidth ? "".concat(scrollWidth, "px") : undefined,
++        minWidth: '100%'
++      };
++      stickyWrapperStyle = (0, _defineProperty2.default)({
++        position: 'sticky',
++        overflow: 'visible',
++        width: scrollWidth ? 0 : '100%',
 +        transform: "translateY(".concat(offsetY, "px)")
-+      });
++      }, rtl ? 'right' : 'left', 0);
 +      if (scrollWidth) {
-+        innerStyle.width = "".concat(scrollWidth, "px");
++        innerStyle = (0, _objectSpread3.default)((0, _objectSpread3.default)({}, innerStyle), {}, {
++          width: "".concat(scrollWidth, "px")
++        });
 +      }
 +    } else {
++      // Not set `width` since this will break `sticky: right`
++      outerStyle = {
++        height: height,
++        position: 'relative',
++        overflow: 'hidden'
++      };
 +      innerStyle = (0, _objectSpread3.default)((0, _objectSpread3.default)({}, innerStyle), {}, (0, _defineProperty2.default)((0, _defineProperty2.default)((0, _defineProperty2.default)((0, _defineProperty2.default)((0, _defineProperty2.default)({
 +        transform: "translateY(".concat(offsetY, "px)")
 +      }, "position", 'absolute'), "left", 0), "right", 0), "top", 0), rtl ? 'marginRight' : 'marginLeft', -offsetX));
 +    }
    }
-   return /*#__PURE__*/React.createElement("div", {
-     style: outerStyle
+-  return /*#__PURE__*/React.createElement("div", {
+-    style: outerStyle
 -  }, /*#__PURE__*/React.createElement(_rcResizeObserver.default, {
-+  }, horizontalOffsetComposited && scrollWidth ? /*#__PURE__*/React.createElement("div", {
-+    "aria-hidden": true,
-+    style: (0, _defineProperty2.default)({
-+      height: 1,
-+      pointerEvents: 'none',
-+      position: 'absolute',
-+      top: 0,
-+      width: scrollWidth
-+    }, rtl ? 'right' : 'left', 0)
-+  }) : null, /*#__PURE__*/React.createElement(_rcResizeObserver.default, {
++  var innerNode = /*#__PURE__*/React.createElement(_rcResizeObserver.default, {
      onResize: function onResize(_ref2) {
        var offsetHeight = _ref2.offsetHeight;
        if (offsetHeight && onInnerResize) {
+@@ -54,7 +79,12 @@ var Filler = /*#__PURE__*/React.forwardRef(function (_ref, ref) {
+     style: innerStyle,
+     className: (0, _classnames.default)((0, _defineProperty2.default)({}, "".concat(prefixCls, "-holder-inner"), prefixCls)),
+     ref: ref
+-  }, innerProps), children, extra)));
++  }, innerProps), children, extra));
++  return /*#__PURE__*/React.createElement("div", {
++    style: outerStyle
++  }, stickyWrapperStyle ? /*#__PURE__*/React.createElement("div", {
++    style: stickyWrapperStyle
++  }, innerNode) : innerNode);
+ });
+ Filler.displayName = 'Filler';
+ var _default = exports.default = Filler;
+\ No newline at end of file
 diff --git a/node_modules/rc-virtual-list/lib/List.d.ts b/node_modules/rc-virtual-list/lib/List.d.ts
 index c517366..a6ddca3 100644
 --- a/node_modules/rc-virtual-list/lib/List.d.ts
@@ -971,7 +1039,7 @@ index c517366..a6ddca3 100644
      fullHeight?: boolean;
      itemKey: React.Key | ((item: T) => React.Key);
 diff --git a/node_modules/rc-virtual-list/lib/List.js b/node_modules/rc-virtual-list/lib/List.js
-index f0cb64d..6fbee3e 100644
+index f0cb64d..47c9154 100644
 --- a/node_modules/rc-virtual-list/lib/List.js
 +++ b/node_modules/rc-virtual-list/lib/List.js
 @@ -32,7 +32,7 @@ var _useScrollDrag = _interopRequireDefault(require("./hooks/useScrollDrag"));
@@ -1064,7 +1132,7 @@ index f0cb64d..6fbee3e 100644
    // =============================== Item Key ===============================
  
    var _useState = (0, _react.useState)(0),
-@@ -110,14 +142,39 @@ function RawList(props, ref) {
+@@ -110,14 +151,39 @@ function RawList(props, ref) {
      _useState6 = (0, _slicedToArray2.default)(_useState5, 2),
      scrollMoving = _useState6[0],
      setScrollMoving = _useState6[1];
@@ -1105,7 +1173,7 @@ index f0cb64d..6fbee3e 100644
    };
  
    // ================================ Scroll ================================
-@@ -168,6 +225,75 @@ function RawList(props, ref) {
+@@ -168,6 +234,75 @@ function RawList(props, ref) {
            offset: undefined
          };
        }
@@ -1181,7 +1249,7 @@ index f0cb64d..6fbee3e 100644
        var itemTop = 0;
        var startIndex;
        var startOffset;
-@@ -186,7 +312,7 @@ function RawList(props, ref) {
+@@ -186,7 +321,7 @@ function RawList(props, ref) {
          }
  
          // Check item bottom in the range. We will render additional one item for motion usage
@@ -1190,7 +1258,7 @@ index f0cb64d..6fbee3e 100644
            endIndex = i;
          }
          itemTop = currentItemBottom;
-@@ -196,7 +322,7 @@ function RawList(props, ref) {
+@@ -196,7 +331,7 @@ function RawList(props, ref) {
        if (startIndex === undefined) {
          startIndex = 0;
          startOffset = 0;
@@ -1199,7 +1267,7 @@ index f0cb64d..6fbee3e 100644
        }
        if (endIndex === undefined) {
          endIndex = mergedData.length - 1;
-@@ -210,7 +336,7 @@ function RawList(props, ref) {
+@@ -210,7 +345,7 @@ function RawList(props, ref) {
          end: endIndex,
          offset: startOffset
        };
@@ -1208,7 +1276,7 @@ index f0cb64d..6fbee3e 100644
      scrollHeight = _React$useMemo.scrollHeight,
      start = _React$useMemo.start,
      end = _React$useMemo.end,
-@@ -222,6 +348,10 @@ function RawList(props, ref) {
+@@ -222,6 +357,10 @@ function RawList(props, ref) {
    // Which will make scroll jump.
    // Let's sync scroll top to avoid jump
    React.useLayoutEffect(function () {
@@ -1219,7 +1287,7 @@ index f0cb64d..6fbee3e 100644
      var changedRecord = heights.getRecord();
      if (changedRecord.size === 1) {
        var recordKey = Array.from(changedRecord.keys())[0];
-@@ -241,7 +371,7 @@ function RawList(props, ref) {
+@@ -241,7 +380,7 @@ function RawList(props, ref) {
        }
      }
      heights.resetRecord();
@@ -1228,7 +1296,7 @@ index f0cb64d..6fbee3e 100644
  
    // ================================= Size =================================
    var _React$useState = React.useState({
-@@ -252,6 +382,8 @@ function RawList(props, ref) {
+@@ -252,6 +391,8 @@ function RawList(props, ref) {
      size = _React$useState2[0],
      setSize = _React$useState2[1];
    var onHolderResize = function onHolderResize(sizeInfo) {
@@ -1237,7 +1305,7 @@ index f0cb64d..6fbee3e 100644
      setSize({
        width: sizeInfo.offsetWidth,
        height: sizeInfo.offsetHeight
-@@ -269,7 +401,7 @@ function RawList(props, ref) {
+@@ -269,7 +410,7 @@ function RawList(props, ref) {
    }, [size.height, scrollHeight]);
  
    // =============================== In Range ===============================
@@ -1246,7 +1314,7 @@ index f0cb64d..6fbee3e 100644
    var maxScrollHeightRef = (0, _react.useRef)(maxScrollHeight);
    maxScrollHeightRef.current = maxScrollHeight;
    function keepInRange(newScrollTop) {
-@@ -287,16 +419,17 @@ function RawList(props, ref) {
+@@ -287,16 +428,17 @@ function RawList(props, ref) {
    var originScroll = (0, _useOriginScroll.default)(isScrollAtTop, isScrollAtBottom, isScrollAtLeft, isScrollAtRight);
  
    // ================================ Scroll ================================
@@ -1268,7 +1336,7 @@ index f0cb64d..6fbee3e 100644
  
        // Trigger when offset changed
        if (lastVirtualScrollInfoRef.current.x !== nextInfo.x || lastVirtualScrollInfoRef.current.y !== nextInfo.y) {
-@@ -305,6 +438,37 @@ function RawList(props, ref) {
+@@ -305,6 +447,37 @@ function RawList(props, ref) {
        }
      }
    });
@@ -1306,7 +1374,7 @@ index f0cb64d..6fbee3e 100644
    function onScrollBar(newScrollOffset, horizontal) {
      var newOffset = newScrollOffset;
      if (horizontal) {
-@@ -312,6 +476,20 @@ function RawList(props, ref) {
+@@ -312,6 +485,20 @@ function RawList(props, ref) {
          setOffsetLeft(newOffset);
        });
        triggerScroll();
@@ -1327,7 +1395,7 @@ index f0cb64d..6fbee3e 100644
      } else {
        syncScrollTop(newOffset);
      }
-@@ -320,13 +498,52 @@ function RawList(props, ref) {
+@@ -320,13 +507,52 @@ function RawList(props, ref) {
    // When data size reduce. It may trigger native scroll event back to fit scroll position
    function onFallbackScroll(e) {
      var newScrollTop = e.currentTarget.scrollTop;
@@ -1383,7 +1451,7 @@ index f0cb64d..6fbee3e 100644
    }
    var keepInHorizontalRange = function keepInHorizontalRange(nextOffsetLeft) {
      var tmpOffsetLeft = nextOffsetLeft;
-@@ -397,6 +614,9 @@ function RawList(props, ref) {
+@@ -397,6 +623,9 @@ function RawList(props, ref) {
        }
      }
      var componentEle = componentRef.current;
@@ -1393,7 +1461,7 @@ index f0cb64d..6fbee3e 100644
      componentEle.addEventListener('wheel', onRawWheel, {
        passive: false
      });
-@@ -411,7 +631,7 @@ function RawList(props, ref) {
+@@ -411,7 +640,7 @@ function RawList(props, ref) {
        componentEle.removeEventListener('DOMMouseScroll', onFireFoxScroll);
        componentEle.removeEventListener('MozMousePixelScroll', onMozMousePixelScroll);
      };
@@ -1402,7 +1470,7 @@ index f0cb64d..6fbee3e 100644
  
    // Sync scroll left
    (0, _useLayoutEffect.default)(function () {
-@@ -432,10 +652,13 @@ function RawList(props, ref) {
+@@ -432,10 +661,13 @@ function RawList(props, ref) {
    };
    var _scrollTo = (0, _useScrollTo.default)(componentRef, mergedData, heights, itemHeight, getKey, function () {
      return collectHeight(true);
@@ -1417,7 +1485,7 @@ index f0cb64d..6fbee3e 100644
        getScrollInfo: getVirtualScrollInfo,
        scrollTo: function scrollTo(config) {
          function isPosScroll(arg) {
-@@ -444,7 +667,11 @@ function RawList(props, ref) {
+@@ -444,7 +676,11 @@ function RawList(props, ref) {
          if (isPosScroll(config)) {
            // Scroll X
            if (config.left !== undefined) {
@@ -1430,7 +1498,7 @@ index f0cb64d..6fbee3e 100644
            }
  
            // Scroll Y
-@@ -466,26 +693,28 @@ function RawList(props, ref) {
+@@ -466,26 +702,28 @@ function RawList(props, ref) {
    }, [start, end, mergedData]);
  
    // ================================ Extra =================================
@@ -1464,7 +1532,7 @@ index f0cb64d..6fbee3e 100644
        }
        if (scrollMoving) {
          componentStyle.pointerEvents = 'none';
-@@ -508,6 +737,8 @@ function RawList(props, ref) {
+@@ -508,6 +746,8 @@ function RawList(props, ref) {
      className: "".concat(prefixCls, "-holder"),
      style: componentStyle,
      ref: componentRef,
@@ -1473,7 +1541,7 @@ index f0cb64d..6fbee3e 100644
      onScroll: onFallbackScroll,
      onMouseEnter: delayHideScrollBar
    }, /*#__PURE__*/React.createElement(_Filler.default, {
-@@ -515,13 +746,14 @@ function RawList(props, ref) {
+@@ -515,13 +755,14 @@ function RawList(props, ref) {
      height: scrollHeight,
      offsetX: offsetLeft,
      offsetY: fillerOffset,
@@ -1489,7 +1557,7 @@ index f0cb64d..6fbee3e 100644
      ref: verticalScrollBarRef,
      prefixCls: prefixCls,
      scrollOffset: offsetTop,
-@@ -535,7 +767,7 @@ function RawList(props, ref) {
+@@ -535,7 +776,7 @@ function RawList(props, ref) {
      style: styles === null || styles === void 0 ? void 0 : styles.verticalScrollBar,
      thumbStyle: styles === null || styles === void 0 ? void 0 : styles.verticalScrollBarThumb,
      showScrollBar: showScrollBar

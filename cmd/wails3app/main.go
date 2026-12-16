@@ -16,7 +16,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
@@ -163,9 +162,9 @@ func main() {
 		log.Printf("wait for restart parent failed: %v", err)
 		return
 	}
-	// Match the v2 memory profile: large exports otherwise keep a 5-8x JSON copy
-	// until the next doubling of the heap.
-	debug.SetGCPercent(50)
+	// Match a tight idle & export memory profile: lower GC target when GOGC is unset
+	// so startup peaks and large exports return heap pages promptly instead of floating.
+	appcore.ConfigureDefaultGCPercent(30)
 	isDevRuntime := devBuild == "1" || strings.TrimSpace(os.Getenv("FRONTEND_DEVSERVER_URL")) != ""
 	// The maintenance gate must run before headless dispatch: scheduled jobs and
 	// MCP clients can start during an MSI replacement and would lock the exe.
@@ -253,7 +252,7 @@ func main() {
 	}
 	aiservice.SetBuiltinAIClientVersion(appcore.CurrentVersion())
 	aiservice.PreloadConfig(aiService)
-	aiservice.WarmModelCatalog(aiService)
+	aiservice.RegisterLazyModelCatalog(aiService)
 	agentTools, agentToolsErr := agenttools.NewDesktopToolCatalog(backend, aiService)
 	if agentToolsErr != nil {
 		log.Printf("initialize AI agent tool catalog failed: %v", agentToolsErr)
@@ -289,7 +288,9 @@ func main() {
 			// (theme, proxy, background image) survives the upgrade/rollback.
 			WebviewUserDataPath: appdata.ResolveWindowsWebviewUserDataPath(),
 			// Use bundled/external WebView2 109 Fixed Version when present (Windows 7 offline/portable).
-			WebviewBrowserPath: webviewBrowserPath,
+			WebviewBrowserPath:    webviewBrowserPath,
+			DisabledFeatures:      appdata.DefaultWindowsWebView2DisabledFeatures(),
+			AdditionalBrowserArgs: appdata.DefaultWindowsWebView2BrowserArgs(),
 		},
 		ShouldQuit: func() bool {
 			// Cmd+Q and the menu quit path must honour the same pending-edit
@@ -311,7 +312,7 @@ func main() {
 	if os.Getenv("GONAVI_V3_DEBUG") == "1" {
 		// Lets the migration harness drive the WebView through CDP. Never set in
 		// release builds.
-		appOptions.Windows.AdditionalBrowserArgs = []string{"--remote-debugging-port=9222"}
+		appOptions.Windows.AdditionalBrowserArgs = append(appOptions.Windows.AdditionalBrowserArgs, "--remote-debugging-port=9222")
 	}
 	if extra := strings.TrimSpace(os.Getenv("GONAVI_V3_BROWSER_ARGS")); extra != "" {
 		// Diagnostics switch for WebView2/Chromium flags (memory experiments,
@@ -364,6 +365,7 @@ func main() {
 		// A reload drops the editor's in-memory transaction IDs while the backend
 		// transaction still holds row locks; roll the orphaned ones back.
 		appcore.HandleFrontendDomReady(backend)
+		backend.ScheduleStartupMemoryTrim()
 		presentMainWindow(mainWindow)
 		if runtime.GOOS == "windows" {
 			brandIconOnce.Do(func() {

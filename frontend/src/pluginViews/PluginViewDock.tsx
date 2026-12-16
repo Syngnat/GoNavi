@@ -1,9 +1,14 @@
 import React, { useEffect } from 'react';
 import { CloseOutlined } from '@ant-design/icons';
-import { PluginPageHost } from '../pluginPages/PluginPageHost';
 import { subscribePluginContributionInvalidation } from '../plugins/invalidation';
 import { usePluginViewStore } from './store';
 import './pluginViewDock.css';
+
+// 插件页面宿主依赖 DeclarativeNode（含 antd Table/Pagination）与 SandboxedHTMLPanel，
+// 空载无打开插件视图时不加载，避免把整套表格组件打进冷启动首屏。
+const LazyPluginPageHost = React.lazy(() =>
+  import('../pluginPages/PluginPageHost').then((mod) => ({ default: mod.PluginPageHost })),
+);
 
 /**
  * Right-hand dock for pages declared through `contributes.views`. A view keeps
@@ -56,12 +61,14 @@ export const PluginViewDock = ({ location }: { location: 'right' | 'bottom' }) =
         </button>
       </header>
       <div className="gn-plugin-view-dock-body">
-        <PluginPageHost
-          key={active.key + ':' + active.pageID}
-          pluginID={active.pluginID}
-          pageID={active.pageID}
-          launch={active.launch}
-        />
+        <React.Suspense fallback={null}>
+          <LazyPluginPageHost
+            key={active.key + ':' + active.pageID}
+            pluginID={active.pluginID}
+            pageID={active.pageID}
+            launch={active.launch}
+          />
+        </React.Suspense>
       </div>
     </aside>
   );

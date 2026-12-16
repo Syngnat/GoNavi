@@ -58,22 +58,40 @@ type modelContextRule struct {
 // 给出的窗口压到更小的一档。
 var overrideContextTiers = []int{contextWindow1M, contextWindow500K, contextWindow258K, contextWindow200K, contextWindow128K}
 
-// modelContextCatalog 是公共模型目录（models.dev）的进程内快照，启动时注入。
+// modelContextCatalog 是公共模型目录（models.dev）的进程内快照，首次按需解析时注入。
 //
 // 规则表优先：它来自 GoNavi 实测过的档位（例如 Claude 的 200K/1M 双档），
 // 命中的模型只用目录把窗口调大、档位只多不少；规则表认不出的模型（网关别名、
 // 反向代理私有名）才由目录给出真实窗口，而不是落在通用的 258K 猜测上。
-var modelContextCatalog atomic.Pointer[modelsdev.Catalog]
+var (
+	modelContextCatalog       atomic.Pointer[modelsdev.Catalog]
+	modelContextCatalogLoader atomic.Pointer[func() *modelsdev.Catalog]
+)
 
 // SetModelContextCatalog 注入公共目录；传 nil 表示退回只按规则表解析。
 func SetModelContextCatalog(catalog *modelsdev.Catalog) {
 	modelContextCatalog.Store(catalog)
 }
 
+// SetModelContextCatalogLoader 注册公共目录的按需加载器，避免冷启动时就把
+// 几 MB 的 models-dev.json 预解析进堆内存；传 nil 表示清除加载器。
+func SetModelContextCatalogLoader(loader func() *modelsdev.Catalog) {
+	if loader == nil {
+		modelContextCatalogLoader.Store(nil)
+		return
+	}
+	modelContextCatalogLoader.Store(&loader)
+}
+
 // catalogContextProfile 用公共目录兜底：档位是「目录窗口 + 更小的常见档位」，
 // 目录没有这个模型或没写窗口时返回 false。
 func catalogContextProfile(model string) (ModelContextProfile, bool) {
 	catalog := modelContextCatalog.Load()
+	if catalog == nil {
+		if loaderPtr := modelContextCatalogLoader.Load(); loaderPtr != nil && *loaderPtr != nil {
+			catalog = (*loaderPtr)()
+		}
+	}
 	if catalog == nil {
 		return ModelContextProfile{}, false
 	}

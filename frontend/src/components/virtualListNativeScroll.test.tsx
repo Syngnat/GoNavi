@@ -447,6 +447,13 @@ describe('resolver-based native virtual scrolling', () => {
     expect(compositedInner?.style.marginLeft).toBe('');
     expect(compositedInner?.style.translate).toBe('');
     expect(compositedInner?.style.width).toBe('600px');
+    // The full-height outer spacer must stay plain relative (not sticky) so WebKit does
+    // not promote a tall CoreAnimation tiled layer; only the visible-row wrapper sticks.
+    const stickyWrapper = compositedInner?.parentElement;
+    const outerSpacer = stickyWrapper?.parentElement;
+    expect(stickyWrapper?.style.position).toBe('sticky');
+    expect(outerSpacer?.style.position).toBe('relative');
+    expect(outerSpacer?.style.height).toBe('200px');
   });
 
   it('keeps horizontal scrolling available for empty results with wide columns', () => {
