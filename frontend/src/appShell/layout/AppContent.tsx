@@ -8,14 +8,17 @@ import { Content } from '../appLayoutParts';
 import SecurityUpdateBanner from '../../components/SecurityUpdateBanner';
 import { hasSecurityUpdateRecentResult } from '../../utils/securityUpdateRepairFlow';
 import TabManager from '../../components/TabManager';
-import FloatingWorkbenchWindows from '../../components/FloatingWorkbenchWindows';
-import FloatingQueryResultWindows from '../../components/FloatingQueryResultWindows';
 import NativeDetachedWindowController from '../../components/NativeDetachedWindowController';
 import AIPanelErrorBoundary from '../../components/ai/AIPanelErrorBoundary';
 import { hasNativeDetachedWindowManager } from '../../utils/nativeDetachedWindowHost';
-import FloatingAIChatWindow from '../../components/FloatingAIChatWindow';
 import SessionAlertHost from '../../components/sessionAlerts/SessionAlertHost';
 import { AIWorkspaceSnapshotPublisher } from '../../components/ai/AIWorkspaceSnapshotPublisher';
+import { useStore } from '../../store';
+
+// 浮动拆离窗口按需加载：空载冷启动无拆离窗口时不解析 QueryEditorStatementSummaryTable / antd Table 等模块。
+const LazyFloatingWorkbenchWindows = React.lazy(() => import('../../components/FloatingWorkbenchWindows'));
+const LazyFloatingQueryResultWindows = React.lazy(() => import('../../components/FloatingQueryResultWindows'));
+const LazyFloatingAIChatWindow = React.lazy(() => import('../../components/FloatingAIChatWindow'));
 import type { AppShellStateApi } from '../hooks/useAppShellState';
 import type { AppCoreStateApi } from '../hooks/useAppCoreState';
 import type { AppSecurityUpdateApi } from '../hooks/useAppSecurityUpdate';
@@ -71,6 +74,8 @@ export const AppContent = ({
   usePluginProgressNotifications();
   useFileAssociationOpen();
   useScriptWorkbenchOpenRequest();
+  const hasDetachedWorkbenchWindows = useStore((state) => state.detachedWorkbenchWindows.length > 0);
+  const hasDetachedQueryResultWindows = useStore((state) => state.detachedQueryResultWindows.length > 0);
   return (
   <Content
     style={{ background: 'var(--gn-bg-panel-2)', overflow: 'hidden', display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1 }}
@@ -96,8 +101,16 @@ export const AppContent = ({
          <PluginViewDock location="bottom" />
          <SessionAlertHost />
          <AIWorkspaceSnapshotPublisher />
-         <FloatingWorkbenchWindows />
-         <FloatingQueryResultWindows />
+         {hasDetachedWorkbenchWindows && (
+           <React.Suspense fallback={null}>
+             <LazyFloatingWorkbenchWindows />
+           </React.Suspense>
+         )}
+         {hasDetachedQueryResultWindows && (
+           <React.Suspense fallback={null}>
+             <LazyFloatingQueryResultWindows />
+           </React.Suspense>
+         )}
          <NativeDetachedWindowController
            onOpenAISettings={handleOpenAISettings}
            onToggleAI={handleToggleOrFocusAIPanel}
@@ -249,16 +262,18 @@ export const AppContent = ({
          </div>
       )}
       {aiPanelVisible && aiChatDetached && !hasNativeDetachedWindowManager() && (
-         <FloatingAIChatWindow
-           darkMode={darkMode}
-           bgColor={bgContent}
-           overlayTheme={overlayTheme}
-           renderNonce={aiPanelRenderNonce}
-           onOpenSettings={(providerId) => handleOpenAISettings(providerId)}
-           onRenderError={handleAIPanelRenderError}
-           onRetryRender={handleRetryAIPanelRender}
-           onRegisterTerminalGuard={registerAIPanelTerminalGuard}
-         />
+         <React.Suspense fallback={null}>
+           <LazyFloatingAIChatWindow
+             darkMode={darkMode}
+             bgColor={bgContent}
+             overlayTheme={overlayTheme}
+             renderNonce={aiPanelRenderNonce}
+             onOpenSettings={(providerId) => handleOpenAISettings(providerId)}
+             onRenderError={handleAIPanelRenderError}
+             onRetryRender={handleRetryAIPanelRender}
+             onRegisterTerminalGuard={registerAIPanelTerminalGuard}
+           />
+         </React.Suspense>
       )}
     </div>
 

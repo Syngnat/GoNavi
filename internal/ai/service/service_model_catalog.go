@@ -100,6 +100,31 @@ func WarmModelCatalog(s *Service) {
 	}()
 }
 
+// RegisterLazyModelCatalog 注册 models.dev 公共目录的按需加载器：
+// 冷启动空载时不读取也不解析本地几 MB 的 models-dev.json，直到真正查询模型上下文
+// 窗口或调用 AIResolveModelCatalog 时再按需装载。
+func RegisterLazyModelCatalog(s *Service) {
+	if s == nil {
+		ai.SetModelContextCatalogLoader(nil)
+		return
+	}
+	var loadOnce sync.Once
+	ai.SetModelContextCatalogLoader(func() *modelsdev.Catalog {
+		var loaded *modelsdev.Catalog
+		loadOnce.Do(func() {
+			ctx, cancel := context.WithTimeout(context.Background(), modelCatalogFirstLoadTimeout)
+			defer cancel()
+			catalog, err := s.loadModelCatalog(ctx)
+			if err != nil {
+				logger.Warnf("按需加载 models.dev 公共目录失败：%v", err)
+				return
+			}
+			loaded = catalog
+		})
+		return loaded
+	})
+}
+
 // loadModelCatalog 返回当前公共目录，需要时装载本地副本或联网；
 // 装载成功后同时注入 ai 包，让内置供应商的上下文窗口解析一起用上。
 func (s *Service) loadModelCatalog(ctx context.Context) (*modelsdev.Catalog, error) {

@@ -51,6 +51,14 @@ func (a *App) prepareDataSyncSchedule(definition syncjob.JobDefinition) error {
 	return a.reconcileDataSyncSchedules(ctx, manager)
 }
 
+func (a *App) needsStartupDataSyncInitialization(ctx context.Context) bool {
+	if hasEnabledScheduledDataSyncJobs(ctx, a.dataSyncJobDatabasePath()) {
+		return true
+	}
+	entries, err := os.ReadDir(filepath.Join(a.configDir, "data_sync", "schedules"))
+	return err == nil && len(entries) > 0
+}
+
 func (a *App) registerExistingDataSyncSchedules(ctx context.Context, manager *syncjob.Manager) error {
 	if !a.shouldTouchOSScheduler() {
 		return nil

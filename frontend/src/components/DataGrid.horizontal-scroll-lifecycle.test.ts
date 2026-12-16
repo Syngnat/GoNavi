@@ -29,7 +29,12 @@ describe('DataGrid native horizontal scroll lifecycle', () => {
     const virtualListPatch = readVirtualListPatch();
     const css = buildCss();
 
-    expect(virtualListPatch).toContain("position: horizontalOffsetComposited ? 'sticky' : 'relative'");
+    // Full-height spacer must stay plain position:relative so macOS WebKit does not
+    // allocate a 32,000px+ CoreAnimation sticky backing layer on 1,000-row pages;
+    // only the viewport-sized visible-row wrapper gets position:sticky.
+    expect(virtualListPatch).toContain("stickyWrapperStyle");
+    expect(virtualListPatch).toContain("position: 'sticky'");
+    expect(virtualListPatch).not.toContain("position: horizontalOffsetComposited ? 'sticky' : 'relative'");
     // Windows 隐藏浮动的外置滚动条，改用表格原生滚动条；其他平台保留外置轨道。
     expect(css).toContain('body[data-platform="windows"] .horizontal-scroll-grid .data-grid-external-horizontal-scroll');
     expect(css).toContain('.horizontal-scroll-grid .data-grid-external-horizontal-scroll');

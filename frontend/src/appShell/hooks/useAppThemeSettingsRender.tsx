@@ -1,6 +1,7 @@
+import React from 'react';
 import type { PreferencePage } from '../../components/settings/preferences/preferencePages';
 
-import { Switch, Input, Button } from 'antd';
+import { Switch, Input, Button, Spin } from 'antd';
 import {
   DEFAULT_UI_SCALE,
   DEFAULT_FONT_SIZE,
@@ -12,12 +13,32 @@ import type { AppProxySettingsApi } from './useAppProxySettings';
 import type { AppShellStateApi } from './useAppShellState';
 import type { AppAntdThemeApi } from './useAppAntdTheme';
 import type { AppSecurityUpdateApi } from './useAppSecurityUpdate';
-import { ThemeModeSettingsSection } from '../settings/ThemeModeSettingsSection';
-import { ThemeAppearanceSettingsSection } from '../settings/ThemeAppearanceSettingsSection';
-import { TabAppearanceSettingsSection } from '../settings/TabAppearanceSettingsSection';
-import { TabDisplaySettingsSection } from '../settings/TabDisplaySettingsSection';
-import { DataTableSettingsFields } from '../settings/DataTableSettingsFields';
-import QueryToolbarCustomizationSection from '../../components/settings/QueryToolbarCustomizationSection';
+
+// 主题/外观/工作区设置分区仅在打开设置中心或主题弹窗时渲染，按需加载避免冷启动解析 ColorPicker/Slider 等设置面板依赖。
+const LazyThemeModeSettingsSection = React.lazy(() =>
+  import('../settings/ThemeModeSettingsSection').then((mod) => ({ default: mod.ThemeModeSettingsSection })),
+);
+const LazyThemeAppearanceSettingsSection = React.lazy(() =>
+  import('../settings/ThemeAppearanceSettingsSection').then((mod) => ({ default: mod.ThemeAppearanceSettingsSection })),
+);
+const LazyTabAppearanceSettingsSection = React.lazy(() =>
+  import('../settings/TabAppearanceSettingsSection').then((mod) => ({ default: mod.TabAppearanceSettingsSection })),
+);
+const LazyTabDisplaySettingsSection = React.lazy(() =>
+  import('../settings/TabDisplaySettingsSection').then((mod) => ({ default: mod.TabDisplaySettingsSection })),
+);
+const LazyDataTableSettingsFields = React.lazy(() =>
+  import('../settings/DataTableSettingsFields').then((mod) => ({ default: mod.DataTableSettingsFields })),
+);
+const LazyQueryToolbarCustomizationSection = React.lazy(() =>
+  import('../../components/settings/QueryToolbarCustomizationSection'),
+);
+
+const themeSectionFallback = (
+  <div style={{ padding: 24, display: 'grid', placeItems: 'center' }} aria-busy="true">
+    <Spin />
+  </div>
+);
 
 export interface UseAppThemeSettingsRenderInput {
   t: AppCoreStateApi['t'];
@@ -169,15 +190,16 @@ export const useAppThemeSettingsRender = ({
                         scrollbarGutter: 'auto',
                     }}
                   >
+                      <React.Suspense fallback={themeSectionFallback}>
                       {section === 'theme' ? (
-                          <ThemeModeSettingsSection
+                          <LazyThemeModeSettingsSection
                             renderThemeSettingsSection={renderThemeSettingsSection} t={t}
                             effectiveThemePreference={effectiveThemePreference}
                             selectPresetTheme={selectPresetTheme}
                             renderThemeModePreview={renderThemeModePreview} colorsOnly={options?.page === 'colors-settings'}
                           />
                       ) : section === 'appearance' ? (
-                          <ThemeAppearanceSettingsSection
+                          <LazyThemeAppearanceSettingsSection
                             renderThemeSettingsSection={renderThemeSettingsSection}
                             options={options} t={t}
                             renderThemeSettingsRow={renderThemeSettingsRow}
@@ -256,8 +278,8 @@ export const useAppThemeSettingsRender = ({
                                   </div>,
                               )}
                               </>}
-                              {options?.page === 'tabs-settings' && <TabAppearanceSettingsSection />}
-                              {options?.page !== 'editor-settings' && <TabDisplaySettingsSection
+                              {options?.page === 'tabs-settings' && <LazyTabAppearanceSettingsSection />}
+                              {options?.page !== 'editor-settings' && <LazyTabDisplaySettingsSection
                                 tabDisplaySettingsPanelRef={tabDisplaySettingsPanelRef} t={t}
                                 renderThemeSettingsRow={renderThemeSettingsRow}
                                 tabDisplaySettings={tabDisplaySettings}
@@ -282,7 +304,7 @@ export const useAppThemeSettingsRender = ({
                               {options?.page !== 'tabs-settings' && <>
                               {renderThemeSettingsSection(
                                   t('app.theme.data_table.title'),
-                                  <DataTableSettingsFields
+                                  <LazyDataTableSettingsFields
                                     renderThemeSettingsRow={renderThemeSettingsRow} t={t}
                                     showSqlExecutionLog={queryOptions.showSqlExecutionLog}
                                     setShowSqlExecutionLog={(enabled) => setQueryOptions({ showSqlExecutionLog: enabled })}
@@ -301,7 +323,7 @@ export const useAppThemeSettingsRender = ({
                               )}
                               {renderThemeSettingsSection(
                                   t('settings.toolbar_customization.query.title'),
-                                  <QueryToolbarCustomizationSection />,
+                                  <LazyQueryToolbarCustomizationSection />,
                                   t('settings.toolbar_customization.query.description'),
                               )}
                               {renderThemeSettingsSection(
@@ -328,6 +350,7 @@ export const useAppThemeSettingsRender = ({
                               </>}
                           </div>
                       )}
+                      </React.Suspense>
                   </div>
               </div>
   );

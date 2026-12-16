@@ -35,6 +35,7 @@ func useModelCatalogServer(t *testing.T, payload string, status int) {
 	t.Cleanup(func() {
 		modelCatalogSource = previous
 		ai.SetModelContextCatalog(nil)
+		ai.SetModelContextCatalogLoader(nil)
 	})
 }
 
@@ -141,5 +142,36 @@ func TestNormalizeCatalogModelIDs(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestRegisterLazyModelCatalogLoadsOnlyOnFirstModelLookup(t *testing.T) {
+	var hits int
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		hits++
+		writer.WriteHeader(http.StatusOK)
+		_, _ = writer.Write([]byte(modelCatalogTestPayload))
+	}))
+	t.Cleanup(server.Close)
+	previous := modelCatalogSource
+	modelCatalogSource = server.URL
+	t.Cleanup(func() {
+		modelCatalogSource = previous
+		ai.SetModelContextCatalog(nil)
+		ai.SetModelContextCatalogLoader(nil)
+	})
+
+	service := newCatalogTestService(t)
+	RegisterLazyModelCatalog(service)
+	if hits != 0 {
+		t.Fatalf("RegisterLazyModelCatalog eagerly fetched catalog (%d hits)", hits)
+	}
+
+	profile := ai.ResolveModelContextProfile("claude-fable-5-1-reversed")
+	if hits != 1 {
+		t.Fatalf("expected lazy catalog fetch on first model lookup, got %d hits", hits)
+	}
+	if profile.DefaultWindow != 1000000 {
+		t.Fatalf("lazy resolved window = %d, want 1000000", profile.DefaultWindow)
 	}
 }

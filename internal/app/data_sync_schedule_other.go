@@ -62,6 +62,10 @@ func (a *App) stopDataSyncWorkerForMaintenance() error {
 	return syncworker.Unregister(ctx, a.configDir)
 }
 
+func (a *App) needsStartupDataSyncInitialization(ctx context.Context) bool {
+	return hasEnabledScheduledDataSyncJobs(ctx, a.dataSyncJobDatabasePath())
+}
+
 func (a *App) registerExistingDataSyncSchedules(ctx context.Context, manager *syncjob.Manager) error {
 	if !a.usesDataSyncWorker() {
 		return nil

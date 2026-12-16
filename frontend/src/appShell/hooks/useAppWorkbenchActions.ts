@@ -163,23 +163,9 @@ export const useAppWorkbenchActions = ({
       })();
   }, [t]);
 
-  useEffect(() => {
-      if (connectionModalWarmupDoneRef.current) {
-          return;
-      }
-      connectionModalWarmupDoneRef.current = true;
-      const warmup = () => setIsConnectionModalMounted(true);
-      if (typeof window === 'undefined') {
-          warmup();
-          return;
-      }
-      if (typeof window.requestIdleCallback === 'function') {
-          const idleId = window.requestIdleCallback(() => warmup(), { timeout: 1200 });
-          return () => window.cancelIdleCallback?.(idleId);
-      }
-      const timerId = window.setTimeout(warmup, 300);
-      return () => window.clearTimeout(timerId);
-  }, []);
+  // 不再在冷启动后后台预挂载 ConnectionModal：首次点击新建/编辑连接时按需加载并挂载，
+  // 避免空载时常驻 20+ 数据源表单组件与 antd Form 状态树。
+  void connectionModalWarmupDoneRef;
 
   const handleConnectionSaved = useCallback(async (savedConnection: SavedConnection) => {
       const targetTagId = pendingConnectionTagIdRef.current;

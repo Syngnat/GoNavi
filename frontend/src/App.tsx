@@ -1,12 +1,10 @@
 
 import React from 'react';
 import { Layout, ConfigProvider } from 'antd';
-import ConnectionGroupManagementModal from './components/sidebar/ConnectionGroupManagementModal';
-import ConnectionModal from './components/ConnectionModal';
+import { AppLazyConnectionModals } from './appShell/layout/AppLazyConnectionModals';
 import LinuxCJKFontBanner from './components/LinuxCJKFontBanner';
 import AppAppearanceStyleHosts from './components/theme/AppAppearanceStyleHosts';
 import { type TabDisplayElementKey } from './utils/tabDisplay';
-import { APP_NESTED_MODAL_Z_INDEX } from './utils/overlayZIndex';
 import { getAntdLocale } from './i18n/frameworkLocale';
 import './App.css';
 import './v2-theme.css';
@@ -537,20 +535,27 @@ function App() {
            />
           </Layout>
           <AppStatusBar isLogPanelOpen={isLogPanelOpen} onToggleLogPanel={handleToggleLogPanel} />
-          {isConnectionModalMounted && (
-          <ConnectionModal
-            open={isModalOpen}
-            onClose={handleCloseModal}
-            initialValues={editingConnection}
-            modalZIndex={isConnectionGroupManagementOpen ? APP_NESTED_MODAL_Z_INDEX : undefined}
+          <AppLazyConnectionModals
+            isConnectionModalMounted={isConnectionModalMounted}
+            isModalOpen={isModalOpen}
+            editingConnection={editingConnection}
+            isConnectionGroupManagementOpen={isConnectionGroupManagementOpen}
+            onCloseConnectionModal={handleCloseModal}
             onOpenDriverManager={handleOpenDriverManagerFromConnection}
-            onSaved={handleConnectionSaved}
+            onConnectionSaved={handleConnectionSaved}
             onOpenConnectionHealth={(connection) => {
               handleCloseModal();
               handleOpenConnectionHealth([connection.id]);
             }}
+            onCloseGroupManagement={() => setIsConnectionGroupManagementOpen(false)}
+            onOpenTagForm={(parentTagId) => window.dispatchEvent(new CustomEvent('gonavi:open-connection-tag-form', { detail: { parentTagId } }))}
+            onCreateConnectionInGroup={handleCreateConnectionInGroup}
+            onEditConnection={handleEditConnection}
+            onCloseTabsByConnection={closeTabsByConnection}
+            onConnectionGroupDeleted={async () => {
+              await connectionSidebarLayoutCoordinatorRef.current?.refresh().catch(() => undefined);
+            }}
           />
-          )}
           {isSettingsModalOpen && renderAppSettingsCenterModal({
             t, handleOpenToolCenterPane,
             securityUpdateEntryVisibility, securityUpdateHasLegacySensitiveItems,
@@ -625,18 +630,6 @@ function App() {
           {showLinuxResizeHandles && (
               <LinuxResizeHandles visible={showLinuxResizeHandles} styleBase={linuxResizeHandleStyleBase} />
           )}
-
-          <ConnectionGroupManagementModal
-            open={isConnectionGroupManagementOpen}
-            onClose={() => setIsConnectionGroupManagementOpen(false)}
-            onOpenTagForm={(parentTagId) => window.dispatchEvent(new CustomEvent('gonavi:open-connection-tag-form', { detail: { parentTagId } }))}
-            onCreateConnectionInGroup={handleCreateConnectionInGroup}
-            onEditConnection={handleEditConnection}
-            onCloseTabsByConnection={closeTabsByConnection}
-            onConnectionGroupDeleted={async () => {
-              await connectionSidebarLayoutCoordinatorRef.current?.refresh().catch(() => undefined);
-            }}
-          />
 
           {/* Ghost Resize Line for Log Panel */}
           <AppLogPanelResizeGhost ghostRef={logGhostRef} left={renderedSidebarWidth} guideColor={resizeGuideColor} />

@@ -41,11 +41,10 @@ import { createPortal } from 'react-dom';
 import { APP_POPUP_Z_INDEX } from '../utils/overlayZIndex';
 import { V2ExplorerSearchAction, V2ExplorerToolbarActions } from './sidebar/SidebarExplorerToolbar';
 		import { SavedConnection } from '../types';
-import FindInDatabaseModal from './FindInDatabaseModal';
+import { SidebarLazyModals } from './sidebar/SidebarLazyModals';
 import { buildRpcConnectionConfig } from '../utils/connectionRpcConfig';
 import { getDataSourceCapabilities } from '../utils/dataSourceCapabilities';
 import { t } from '../i18n';
-import MessagePublishModal from './MessagePublishModal';
 import { SIDEBAR_CONTEXT_MENU_FALLBACK_HEIGHT, SIDEBAR_CONTEXT_MENU_FALLBACK_WIDTH } from './sidebarCoreUtils';
 export { resolveSidebarContextMenuPosition } from './sidebarCoreUtils';
 export type { ExternalSQLFileModalMode, SearchScope } from './sidebarCoreUtils';
@@ -728,20 +727,14 @@ const Sidebar: React.FC<SidebarProps> = React.memo(({
         <ExternalSQLFileModal {...externalSQLFileModalProps} />
         <ExternalSQLBindingModal {...externalSQLBindingModalProps} />
 
-        <FindInDatabaseModal
-            open={findInDbContext.open}
-            onClose={() => setFindInDbContext({ open: false, connectionId: '', dbName: '' })}
-            connectionId={findInDbContext.connectionId}
-            dbName={findInDbContext.dbName}
-        />
-        <MessagePublishModal
-            open={Boolean(messagePublishTarget)}
-            connection={messagePublishTarget?.connection || null}
-            executionDbName={messagePublishTarget?.executionDbName || ''}
-            defaultDestination={messagePublishTarget?.destination || ''}
-            defaultExchange={messagePublishTarget?.exchange || ''}
-            onCancel={() => setMessagePublishTarget(null)}
-            onSuccess={handleMessagePublishSuccess}
+        <SidebarLazyModals
+            findInDbOpen={findInDbContext.open}
+            findInDbConnectionId={findInDbContext.connectionId}
+            findInDbName={findInDbContext.dbName}
+            onCloseFindInDb={() => setFindInDbContext({ open: false, connectionId: '', dbName: '' })}
+            messagePublishTarget={messagePublishTarget}
+            onCancelMessagePublish={() => setMessagePublishTarget(null)}
+            onSuccessMessagePublish={handleMessagePublishSuccess}
         />
     </div>
   );

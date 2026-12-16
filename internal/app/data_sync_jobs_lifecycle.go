@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -24,6 +25,12 @@ func (a *App) dataSyncJobDatabasePath() string {
 }
 
 func (a *App) initializeDataSyncJobs(ctx context.Context) {
+	// 冷启动空载时若不存在任何启用的定时/持续同步任务，跳过打开 SQLite 存储与拉起
+	// 常驻 sync-worker 子进程；用户后续进入数据同步工作台或新建/启用任务时，所有
+	// 入口都会通过 ensureDataSyncJobManager 按需拉起。
+	if !a.needsStartupDataSyncInitialization(ctx) {
+		return
+	}
 	manager, err := a.ensureDataSyncJobManager()
 	if err != nil {
 		logger.Warnf("初始化数据同步任务管理器失败：%v", err)
@@ -32,6 +39,34 @@ func (a *App) initializeDataSyncJobs(ctx context.Context) {
 	if err := a.registerExistingDataSyncSchedules(ctx, manager); err != nil {
 		logger.Warnf("注册已有定时任务的后台启动失败：%v", err)
 	}
+}
+
+// hasEnabledScheduledDataSyncJobs 以短生命周期只读方式检查 sync_jobs.db 中
+// 是否存在启用的非手动调度任务，避免空载启动时无谓拉起常驻 sync-worker。
+func hasEnabledScheduledDataSyncJobs(ctx context.Context, databasePath string) bool {
+	if strings.TrimSpace(databasePath) == "" {
+		return false
+	}
+	if _, err := os.Stat(databasePath); err != nil {
+		return false
+	}
+	store, err := syncjob.Open(databasePath)
+	if err != nil {
+		logger.Warnf("启动预检数据同步任务存储失败，回退常规初始化：%v", err)
+		return true
+	}
+	defer func() { _ = store.Close() }()
+	jobs, err := store.ListJobs(ctx)
+	if err != nil {
+		logger.Warnf("启动预检数据同步任务列表失败，回退常规初始化：%v", err)
+		return true
+	}
+	for _, job := range jobs {
+		if job.Lifecycle == syncjob.JobLifecycleEnabled && job.Schedule.Kind != syncjob.ScheduleManual {
+			return true
+		}
+	}
+	return false
 }
 
 func (a *App) ensureDataSyncJobManager() (*syncjob.Manager, error) {
@@ -128,10 +163,11 @@ func (a *App) suspendDataSyncJobs() (func(), error) {
 	// Block new requests before waiting, so an in-flight startup cannot race Stop.
 	a.dataSyncJobsOperations.Wait()
 	a.dataSyncJobsMu.Lock()
-	wasActive := a.dataSyncJobManager != nil || a.dataSyncJobStore != nil || a.usesDataSyncWorker()
+	hadManager := a.dataSyncJobManager != nil || a.dataSyncJobStore != nil
+	wasActive := hadManager || a.usesDataSyncWorker()
 	a.dataSyncJobsMu.Unlock()
 	var resumeOnce sync.Once
-	resume = func() { resumeOnce.Do(func() { a.resumeDataSyncJobs(wasActive) }) }
+	resume = func() { resumeOnce.Do(func() { a.resumeDataSyncJobs(hadManager, wasActive) }) }
 	if err := a.stopDataSyncWorkerForMaintenance(); err != nil {
 		return resume, err
 	}
@@ -178,11 +214,22 @@ func (a *App) finishDataSyncJobDrainInBackground(manager *syncjob.Manager, store
 	}()
 }
 
-func (a *App) resumeDataSyncJobs(wasActive bool) {
+func (a *App) resumeDataSyncJobs(hadManager, wasActive bool) {
 	a.dataSyncJobsMu.Lock()
 	a.dataSyncJobsSuspended = false
 	a.dataSyncJobsMu.Unlock()
 	if !wasActive {
+		return
+	}
+	if hadManager {
+		manager, err := a.ensureDataSyncJobManager()
+		if err != nil {
+			logger.Warnf("恢复数据同步任务管理器失败：%v", err)
+			return
+		}
+		if err := a.registerExistingDataSyncSchedules(context.Background(), manager); err != nil {
+			logger.Warnf("恢复定时同步任务调度注册失败：%v", err)
+		}
 		return
 	}
 	a.initializeDataSyncJobs(context.Background())

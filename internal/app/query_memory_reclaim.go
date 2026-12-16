@@ -13,8 +13,8 @@ const (
 	// 交互式查询受 RowBudget 约束（5 万行 / 24MB），但一次大表查询仍会让 Go
 	// 堆在高位停留：结果集释放后，Go 只按 scavenger 节奏把内存还给系统。
 	// 超过阈值的查询结束后主动回收一次，避免「关掉大表后 RSS 一直不降」。
-	queryMemoryTrimRowsThreshold  = 10000
-	queryMemoryTrimBytesThreshold = 8 << 20
+	queryMemoryTrimRowsThreshold  = 1000
+	queryMemoryTrimBytesThreshold = 4 << 20
 	queryMemoryTrimMinInterval    = 15 * time.Second
 	// 结果集在返回后还要经过 Wails JSON 序列化才真正变成垃圾；稍等片刻再回收，
 	// 回收才有效，同时避免和序列化抢 CPU。
