@@ -43,6 +43,7 @@ export interface UseTableExportRunActionsInput {
   tab: TableExportWorkbenchBodyProps['tab'];
   columnLoadError: TableExportStateApi['columnLoadError'];
   loadingColumns: TableExportStateApi['loadingColumns'];
+  availableColumns: TableExportStateApi['availableColumns'];
   selectedColumns: TableExportStateApi['selectedColumns'];
   runExportWithProgress: TableExportStateApi['runExportWithProgress'];
   format: TableExportStateApi['format'];
@@ -80,7 +81,7 @@ export const useTableExportRunActions = ({
   connectionCapabilities, connectionConfig, connection, selectedDatabaseNames,
   setSelectedDatabaseNames, hasBatchDatabaseMetadataError, isConfigurationLocked,
   confirmDestructiveAction, effectiveConnectionId, setDestructiveOperation, setAvailableDatabases,
-  addSqlLog, tab, columnLoadError, loadingColumns, selectedColumns, runExportWithProgress, format,
+  addSqlLog, tab, columnLoadError, loadingColumns, availableColumns, selectedColumns, runExportWithProgress, format,
   singleScopeRowCount, xlsxMaxRowsPerSheet, singleTotalRowsKnown, scope, activeScopeQuery,
   includeDropIfExists, selectedDbName, selectedObjectNames, loadingDatabases, loadingObjects,
   batchTableColumnStates, hasBatchTableMetadataError, batchTableMode, batchTableModeMeta, batchDatabaseMode,
@@ -201,7 +202,8 @@ export const useTableExportRunActions = ({
   };
 
   const handleStartSingleExport = async () => {
-    if (!connectionConfig || !!columnLoadError || loadingColumns || selectedColumns.length === 0) {
+    const allowEmptySchemalessColumns = !connectionCapabilities.contract.schema.supported && availableColumns.length === 0;
+    if (!connectionConfig || !!columnLoadError || loadingColumns || (selectedColumns.length === 0 && !allowEmptySchemalessColumns)) {
       return;
     }
     const objectName = String(tab.tableName || '').trim();
@@ -216,7 +218,7 @@ export const useTableExportRunActions = ({
       run: (jobId) => {
         const options = {
           format,
-          columns: selectedColumns,
+          ...(selectedColumns.length > 0 ? { columns: selectedColumns } : {}),
           xlsxMaxRowsPerSheet,
           insertSQLTargetTable: format === 'sql' ? objectName : undefined,
           jobId,
@@ -270,8 +272,12 @@ export const useTableExportRunActions = ({
     }
     if (format !== 'sql') {
       const tableName = selectedObjectNames[0] || '';
-      const tableColumns = batchTableColumnStates[tableName]?.selectedColumns || [];
-      if (selectedObjectNames.length !== 1 || tableColumns.length === 0) {
+      const columnState = batchTableColumnStates[tableName];
+      const tableColumns = columnState?.selectedColumns || [];
+      const allowEmptySchemalessExport = !connectionCapabilities.contract.schema.supported
+        && !!columnState?.loaded
+        && columnState.availableColumns.length === 0;
+      if (selectedObjectNames.length !== 1 || (tableColumns.length === 0 && !allowEmptySchemalessExport)) {
         return;
       }
       await runExportWithProgress({
@@ -284,7 +290,7 @@ export const useTableExportRunActions = ({
           tableName,
           {
             format,
-            columns: tableColumns,
+            ...(tableColumns.length > 0 ? { columns: tableColumns } : {}),
             xlsxMaxRowsPerSheet,
             jobId,
             totalRowsHint: 0,

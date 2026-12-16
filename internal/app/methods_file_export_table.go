@@ -84,6 +84,10 @@ func (a *App) ExportTableWithOptions(config connection.ConnectionConfig, dbName 
 	defer func() {
 		result = a.classifyExportTaskResult(exportCtx, result)
 	}()
+	effectiveConfig, resolveErr := a.resolveEffectiveConnectionConfigContext(exportCtx, config)
+	if resolveErr == nil {
+		config = effectiveConfig.WithResolvedSavedSnapshot()
+	}
 	runConfig := normalizeRunConfig(config, dbName)
 
 	dbInst, err := a.getDatabase(runConfig)
@@ -108,13 +112,18 @@ func (a *App) ExportTableWithOptions(config connection.ConnectionConfig, dbName 
 		return a.exportSingleTableSQL(exportCtx, dbInst, runConfig, dbName, tableName, filename, options, webTarget, reporter)
 	}
 
-	dbType := resolveDDLDBType(config)
-	queryTable := tableName
-	if dbType == "hive" {
-		schema, name := normalizeMetadataSchemaAndTable(runConfig, dbName, tableName)
-		queryTable = quoteTableIdentByType("hive", schema, name)
+	dbType := resolveDDLDBType(runConfig)
+	var query string
+	if dbType == "mongodb" {
+		query = buildMongoExportFindCommand(tableName, options.Columns)
+	} else {
+		queryTable := tableName
+		if dbType == "hive" {
+			schema, name := normalizeMetadataSchemaAndTable(runConfig, dbName, tableName)
+			queryTable = quoteTableIdentByType("hive", schema, name)
+		}
+		query = buildExportTableSelectQuery(dbType, queryTable, options.Columns)
 	}
-	query := buildExportTableSelectQuery(dbType, queryTable, options.Columns)
 
 	f, atomicTarget, err := openCancelableExportTarget(webTarget, filename)
 	if err != nil {

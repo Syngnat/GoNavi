@@ -404,6 +404,9 @@ func formatExportCellText(val interface{}) string {
 	case string:
 		return normalizeExportTemporalText(v)
 	default:
+		if encoded, ok := formatExportCompositeCellJSON(val); ok {
+			return encoded
+		}
 		text := fmt.Sprintf("%v", val)
 		return normalizeExportTemporalText(text)
 	}

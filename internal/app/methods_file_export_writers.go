@@ -23,17 +23,24 @@ type exportValueStreamConsumer interface {
 }
 
 type exportColumnProjectionConsumer struct {
-	delegate         db.QueryStreamConsumer
-	requestedColumns []string
-	columns          []string
-	columnIndexes    []int
-	values           []interface{}
+	delegate            db.QueryStreamConsumer
+	requestedColumns    []string
+	allowMissingColumns bool
+	columns             []string
+	columnIndexes       []int
+	values              []interface{}
 }
 
 func (c *exportColumnProjectionConsumer) SetColumns(columns []string) error {
-	selectedColumns, err := resolveRequestedExportColumns(columns, c.requestedColumns)
-	if err != nil {
-		return err
+	var selectedColumns []string
+	var err error
+	if c.allowMissingColumns {
+		selectedColumns = append([]string(nil), c.requestedColumns...)
+	} else {
+		selectedColumns, err = resolveRequestedExportColumns(columns, c.requestedColumns)
+		if err != nil {
+			return err
+		}
 	}
 	indexByColumn := make(map[string]int, len(columns))
 	for index, column := range columns {
@@ -45,7 +52,11 @@ func (c *exportColumnProjectionConsumer) SetColumns(columns []string) error {
 	c.columns = selectedColumns
 	c.columnIndexes = make([]int, len(selectedColumns))
 	for index, column := range selectedColumns {
-		c.columnIndexes[index] = indexByColumn[column]
+		if sourceIndex, exists := indexByColumn[column]; exists {
+			c.columnIndexes[index] = sourceIndex
+		} else {
+			c.columnIndexes[index] = -1
+		}
 	}
 	c.values = make([]interface{}, len(c.columns))
 	if c.delegate == nil {
@@ -63,7 +74,7 @@ func (c *exportColumnProjectionConsumer) ConsumeRow(row map[string]interface{}) 
 
 func (c *exportColumnProjectionConsumer) ConsumeRowValues(values []interface{}) error {
 	for selectedIndex, sourceIndex := range c.columnIndexes {
-		if sourceIndex < len(values) {
+		if sourceIndex >= 0 && sourceIndex < len(values) {
 			c.values[selectedIndex] = values[sourceIndex]
 		} else {
 			c.values[selectedIndex] = nil

@@ -10,6 +10,7 @@ import type { DataGridExportScope } from '../../DataGridCore';
 import type { DataGridV2ColumnActionsApi } from './useDataGridV2ColumnActions';
 import type { DataGridV2ActionsContext } from '../../useDataGridV2Actions';
 import { getDataSourceSpec } from '../../../utils/dataSourceRegistry';
+import { buildMongoFilter, buildMongoFindCommand, buildMongoSort } from '../../../utils/mongodb';
 
 // 与数据浏览一致：自然顺序的数据源（ui.naturalOrder）未指定排序时不追加主键排序，否则会退化为客户端全量排序。
 const resolveExportOrderFallbackColumns = (dbType: string, pkColumns: string[]): string[] =>
@@ -283,6 +284,23 @@ export const useDataGridV2CopyExport = ({
   const buildCurrentPageSql = useCallback((dbType: string) => {
       if (!tableName || !pagination) return '';
       const effectiveFilterConditions = buildEffectiveFilterConditions(filterConditions, quickWhereCondition);
+      const normalizedType = String(dbType || '').trim().toLowerCase();
+      const offset = (pagination.current - 1) * pagination.pageSize;
+      if (normalizedType === 'mongodb') {
+          try {
+              const filter = buildMongoFilter(effectiveFilterConditions);
+              const sort = buildMongoSort(sortInfo, resolveExportOrderFallbackColumns(dbType, pkColumns));
+              return buildMongoFindCommand({
+                  collection: tableName,
+                  filter,
+                  sort,
+                  limit: pagination.pageSize,
+                  skip: offset,
+              });
+          } catch {
+              return '';
+          }
+      }
       const whereSQL = buildWhereSQL(dbType, effectiveFilterConditions);
       const baseSql = buildDataGridSelectBaseSql({
           dbType,
@@ -291,9 +309,7 @@ export const useDataGridV2CopyExport = ({
           whereSql: whereSQL,
       });
       const orderBySQL = buildOrderBySQL(dbType, sortInfo, resolveExportOrderFallbackColumns(dbType, pkColumns));
-      const normalizedType = String(dbType || '').trim().toLowerCase();
       const hasSortForBuffer = hasExplicitSort(sortInfo);
-      const offset = (pagination.current - 1) * pagination.pageSize;
       let sql = buildPaginatedSelectSQL(dbType, baseSql, orderBySQL, pagination.pageSize, offset, displayOutputColumnNames);
       if (hasSortForBuffer && (normalizedType === 'mysql' || normalizedType === 'mariadb')) {
           sql = withSortBufferTuningSQL(normalizedType, sql, 32 * 1024 * 1024);
@@ -303,6 +319,12 @@ export const useDataGridV2CopyExport = ({
 
   const buildAllRowsSql = useCallback((dbType: string) => {
       if (!tableName) return '';
+      if (String(dbType || '').trim().toLowerCase() === 'mongodb') {
+          return buildMongoFindCommand({
+              collection: tableName,
+              filter: {},
+          });
+      }
       return buildDataGridSelectBaseSql({
           dbType,
           tableName,
@@ -313,6 +335,21 @@ export const useDataGridV2CopyExport = ({
   const buildFilteredAllSql = useCallback((dbType: string) => {
       if (!tableName) return '';
       const effectiveFilterConditions = buildEffectiveFilterConditions(filterConditions, quickWhereCondition);
+      const normalizedType = String(dbType || '').trim().toLowerCase();
+      if (normalizedType === 'mongodb') {
+          try {
+              const filter = buildMongoFilter(effectiveFilterConditions);
+              if (Object.keys(filter).length === 0) return '';
+              const sort = buildMongoSort(sortInfo, resolveExportOrderFallbackColumns(dbType, pkColumns));
+              return buildMongoFindCommand({
+                  collection: tableName,
+                  filter,
+                  sort,
+              });
+          } catch {
+              return '';
+          }
+      }
       const whereSQL = buildWhereSQL(dbType, effectiveFilterConditions);
       if (!whereSQL) return '';
       let sql = buildDataGridSelectBaseSql({
@@ -322,7 +359,6 @@ export const useDataGridV2CopyExport = ({
           whereSql: whereSQL,
       });
       sql += buildOrderBySQL(dbType, sortInfo, resolveExportOrderFallbackColumns(dbType, pkColumns));
-      const normalizedType = String(dbType || '').trim().toLowerCase();
       const hasSortForBuffer = hasExplicitSort(sortInfo);
       if (hasSortForBuffer && (normalizedType === 'mysql' || normalizedType === 'mariadb')) {
           sql = withSortBufferTuningSQL(normalizedType, sql, 32 * 1024 * 1024);

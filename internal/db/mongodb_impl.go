@@ -26,7 +26,10 @@ type MongoDB struct {
 	sshDialer *mongoSSHDialer
 }
 
-var _ BatchApplierContext = (*MongoDB)(nil)
+var (
+	_ BatchApplierContext = (*MongoDB)(nil)
+	_ StreamQueryExecer   = (*MongoDB)(nil)
+)
 
 type mongoChangeCollection interface {
 	DeleteOne(context.Context, interface{}, ...options.Lister[options.DeleteOneOptions]) (*mongo.DeleteResult, error)

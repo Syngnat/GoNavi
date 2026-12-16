@@ -5,11 +5,14 @@ package db
 import (
 	"context"
 	"fmt"
+	"sort"
+	"strings"
 	"time"
 
 	"GoNavi-Wails/internal/connection"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 func (m *MongoDB) Exec(query string) (int64, error) {
@@ -68,10 +71,133 @@ func (m *MongoDB) GetCreateStatement(dbName, tableName string) (string, error) {
 	return fmt.Sprintf("// MongoDB collection: %s.%s\n// MongoDB is schemaless - no CREATE statement available", dbName, tableName), nil
 }
 
-// GetColumns returns empty for MongoDB (schemaless)
+const mongoColumnSampleLimit int64 = 100
+
+// GetColumns samples documents from a MongoDB collection to infer top-level
+// field names and BSON types for schemaless export/query workflows.
 func (m *MongoDB) GetColumns(dbName, tableName string) ([]connection.ColumnDefinition, error) {
-	// MongoDB is schemaless, return empty
-	return []connection.ColumnDefinition{}, nil
+	if m.client == nil {
+		return nil, fmt.Errorf("连接未打开")
+	}
+
+	collName := strings.TrimSpace(tableName)
+	if collName == "" {
+		return []connection.ColumnDefinition{}, nil
+	}
+	targetDB := strings.TrimSpace(dbName)
+	if targetDB == "" {
+		targetDB = m.database
+	}
+
+	ctx, cancel := context.WithTimeout(metadataContextFor(m), 10*time.Second)
+	defer cancel()
+
+	collection := m.client.Database(targetDB).Collection(collName)
+	cursor, err := collection.Find(ctx, bson.D{}, options.Find().SetLimit(mongoColumnSampleLimit))
+	if err != nil {
+		return nil, err
+	}
+	defer closeMongoCursorSafely(cursor)
+	return inferMongoColumnsFromCursor(ctx, cursor)
+}
+
+func inferMongoColumnsFromCursor(ctx context.Context, cursor mongoCursorDecoder) ([]connection.ColumnDefinition, error) {
+	fieldTypes := make(map[string]string)
+	documentNumber := 0
+	for cursor.Next(ctx) {
+		documentNumber++
+		var doc bson.M
+		if err := cursor.Decode(&doc); err != nil {
+			return nil, fmt.Errorf("decode MongoDB sample document %d: %w", documentNumber, err)
+		}
+		for key, value := range doc {
+			if strings.TrimSpace(key) == "" {
+				continue
+			}
+			inferred := inferMongoBSONTypeName(value)
+			existing, seen := fieldTypes[key]
+			if !seen || existing == "null" {
+				fieldTypes[key] = inferred
+			} else if inferred != "null" && existing != inferred {
+				fieldTypes[key] = "mixed"
+			}
+		}
+	}
+	if err := cursor.Err(); err != nil {
+		return nil, fmt.Errorf("iterate MongoDB sample documents: %w", err)
+	}
+	if len(fieldTypes) == 0 {
+		return []connection.ColumnDefinition{}, nil
+	}
+
+	names := make([]string, 0, len(fieldTypes))
+	for name := range fieldTypes {
+		names = append(names, name)
+	}
+	names = orderMongoColumnNames(names)
+
+	columns := make([]connection.ColumnDefinition, 0, len(names))
+	for _, name := range names {
+		col := connection.ColumnDefinition{
+			Name:     name,
+			Type:     fieldTypes[name],
+			Nullable: "YES",
+		}
+		if name == "_id" {
+			col.Key = "PRI"
+			col.Nullable = "NO"
+		}
+		columns = append(columns, col)
+	}
+	return columns, nil
+}
+
+func orderMongoColumnNames(names []string) []string {
+	sort.Strings(names)
+	for i, col := range names {
+		if col == "_id" && i > 0 {
+			names = append(names[:i], names[i+1:]...)
+			names = append([]string{"_id"}, names...)
+			break
+		}
+	}
+	return names
+}
+
+func inferMongoBSONTypeName(v interface{}) string {
+	if v == nil {
+		return "null"
+	}
+	switch v.(type) {
+	case bson.ObjectID:
+		return "objectId"
+	case string:
+		return "string"
+	case bool:
+		return "bool"
+	case int32:
+		return "int32"
+	case int64, int:
+		return "int64"
+	case float32, float64:
+		return "double"
+	case bson.DateTime, time.Time:
+		return "date"
+	case bson.Decimal128:
+		return "decimal128"
+	case bson.Binary, []byte:
+		return "binary"
+	case bson.Regex:
+		return "regex"
+	case bson.Timestamp:
+		return "timestamp"
+	case bson.A, []interface{}:
+		return "array"
+	case bson.M, bson.D, map[string]interface{}:
+		return "object"
+	default:
+		return "mixed"
+	}
 }
 
 // GetAllColumns returns empty for MongoDB (schemaless)

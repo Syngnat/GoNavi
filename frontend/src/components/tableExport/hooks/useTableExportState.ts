@@ -50,6 +50,7 @@ export type TableExportBatchColumnState = {
   selectedColumns: string[];
   loading: boolean;
   error: string;
+  loaded?: boolean;
 };
 
 export const useTableExportState = ({ tab }: UseTableExportStateInput) => {
@@ -304,6 +305,12 @@ export const useTableExportState = ({ tab }: UseTableExportStateInput) => {
         const nextColumns = resolveTableExportColumnNames(res.data);
         if (nextColumns.length === 0) {
           setAvailableColumns([]);
+          setSelectedColumns([]);
+          if (!connectionCapabilities.contract.schema.supported) {
+            successfulColumnRequestKeyRef.current = requestKey;
+            setColumnLoadError('');
+            return;
+          }
           setColumnLoadError(t('data_export.message.load_columns_failed'));
           return;
         }
@@ -334,6 +341,7 @@ export const useTableExportState = ({ tab }: UseTableExportStateInput) => {
     columnTargetConnectionId,
     columnTargetDbName,
     columnTargetObjectName,
+    connectionCapabilities.contract.schema.supported,
     connectionConfig,
   ]);
 
@@ -372,7 +380,7 @@ export const useTableExportState = ({ tab }: UseTableExportStateInput) => {
     const currentStates = scopeChanged ? {} : batchTableColumnStatesRef.current;
     const missingTargets = targets.filter((tableName) => {
       const existing = currentStates[tableName];
-      return !existing || existing.loading || !!existing.error || existing.availableColumns.length === 0;
+      return !existing || existing.loading || !!existing.error || (!existing.loaded && existing.availableColumns.length === 0);
     });
     if (missingTargets.length === 0) {
       setLoadingColumns(false);
@@ -484,6 +492,17 @@ export const useTableExportState = ({ tab }: UseTableExportStateInput) => {
           });
           const availableColumns = columnDefinitions.map((definition) => definition.name);
           if (availableColumns.length === 0) {
+            if (!connectionCapabilities.contract.schema.supported) {
+              next[tableName] = {
+                availableColumns: [],
+                columnDefinitions: [],
+                selectedColumns: [],
+                loading: false,
+                error: '',
+                loaded: true,
+              };
+              return;
+            }
             const message = t('data_export.message.load_columns_failed');
             errors.push(`${tableName}: ${message}`);
             next[tableName] = {
@@ -492,6 +511,7 @@ export const useTableExportState = ({ tab }: UseTableExportStateInput) => {
               selectedColumns: [],
               loading: false,
               error: message,
+              loaded: false,
             };
             return;
           }
@@ -508,6 +528,7 @@ export const useTableExportState = ({ tab }: UseTableExportStateInput) => {
               : availableColumns,
             loading: false,
             error: '',
+            loaded: true,
           };
         });
         return next;
@@ -524,6 +545,7 @@ export const useTableExportState = ({ tab }: UseTableExportStateInput) => {
     batchIntent,
     batchTableMode,
     columnReloadRevision,
+    connectionCapabilities.contract.schema.supported,
     connectionConfig,
     format,
     isBatchTablesWorkbench,

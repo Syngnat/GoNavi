@@ -72,8 +72,9 @@ func exportQueryResultToFileWithContext(ctx context.Context, f io.Writer, dbInst
 	delegate := db.QueryStreamConsumer(writer)
 	if len(options.Columns) > 0 {
 		projection = &exportColumnProjectionConsumer{
-			delegate:         writer,
-			requestedColumns: options.Columns,
+			delegate:            writer,
+			requestedColumns:    options.Columns,
+			allowMissingColumns: resolveDDLDBType(config) == "mongodb",
 		}
 		delegate = projection
 	}

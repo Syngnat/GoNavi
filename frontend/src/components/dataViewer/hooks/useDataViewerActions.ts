@@ -15,6 +15,7 @@ import {
   buildEffectiveFilterConditions,
 } from '../../../utils/dataGridWhereFilter';
 import { resolveDataSourceType } from '../../../utils/dataSourceCapabilities';
+import { buildMongoFilter, buildMongoFindCommand, buildMongoSort } from '../../../utils/mongodb';
 import { resolveDataViewerOrderFallbackColumns } from '../dataViewerQuerySql';
 import { resolveDataViewerAutoFetchAction } from '../../../utils/dataViewerAutoFetch';
 import { allowDataGridQueryChange } from '../../../utils/dataGridQueryGuard';
@@ -160,6 +161,20 @@ export const useDataViewerActions = ({
     if (!tableName || !dbType) return '';
 
     const effectiveFilterConditions = buildEffectiveFilterConditions(filterConditions, quickWhereCondition);
+    if (dbType === 'mongodb') {
+      try {
+        const filter = buildMongoFilter(effectiveFilterConditions);
+        if (Object.keys(filter).length === 0) return '';
+        const sort = buildMongoSort(sortInfo, resolveDataViewerOrderFallbackColumns(editLocator, pkColumns, dbType));
+        return buildMongoFindCommand({
+          collection: tableName,
+          filter,
+          sort,
+        });
+      } catch {
+        return '';
+      }
+    }
     const whereSQL = buildWhereSQL(dbType, effectiveFilterConditions);
     if (!whereSQL) return '';
 
