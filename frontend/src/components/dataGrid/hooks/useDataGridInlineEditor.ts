@@ -11,7 +11,7 @@ import {
     looksLikeJsonText,
 } from '../../DataGridCore';
 import { isWritableResultColumn } from '../../../utils/rowLocator';
-import { shouldOpenReadOnlyCellViewer } from '../core/dataGridCellDisplay';
+import { formatClipboardCellText, shouldOpenReadOnlyCellViewer } from '../core/dataGridCellDisplay';
 import { isTruncatedPreviewValue } from '../../../utils/dataGridTruncatedValue';
 import {
     formatJsonCellText,
@@ -493,18 +493,66 @@ export const useDataGridInlineEditor = ({
         showCellContextMenu(event, cellInfo.record, cellInfo.dataIndex, cellInfo.dataIndex);
     }, [resolveRenderedCellInfoFromElement, showCellContextMenu]);
 
+    const openReadOnlyInlineSelector = useCallback((record: Item, dataIndex: string, title: React.ReactNode): boolean => {
+        if (!record || !dataIndex || !isActive) {
+            return false;
+        }
+        const raw = record?.[dataIndex];
+        if (raw === null || raw === undefined || raw === '') {
+            return false;
+        }
+        const rowKey = record?.[GONAVI_ROW_KEY];
+        if (rowKey === undefined || rowKey === null) {
+            return false;
+        }
+
+        closeVirtualInlineEditor();
+
+        const columnType = (columnMetaMap[dataIndex] || columnMetaMapByLowerName[dataIndex.toLowerCase()])?.type;
+        const readOnlyValue = formatClipboardCellText(raw, columnType, currentConnConfig);
+        const rowKeyText = rowKeyStr(rowKey);
+        const sessionId = virtualEditingSessionSequenceRef.current + 1;
+        virtualEditingSessionSequenceRef.current = sessionId;
+        virtualEditingSessionRef.current = {
+            sessionId,
+            sourceData: data,
+            connectionId,
+            dbName,
+            tableName,
+            rowKey: rowKeyText,
+            dataIndex,
+        };
+        setVirtualEditingCell({
+            sessionId,
+            rowKey: rowKeyText,
+            dataIndex,
+            title,
+            columnType,
+            readOnly: true,
+            readOnlyValue,
+        });
+        return true;
+    }, [closeVirtualInlineEditor, columnMetaMap, columnMetaMapByLowerName, connectionId, currentConnConfig, data, dbName, isActive, rowKeyStr, setVirtualEditingCell, tableName, virtualEditingSessionRef, virtualEditingSessionSequenceRef]);
+
     const handleSharedCellDoubleClick = useCallback((event: React.MouseEvent<HTMLElement>) => {
         const eventTarget = (event.currentTarget as EventTarget | null) ?? event.target;
         const cellInfo = resolveRenderedCellInfoFromElement(eventTarget);
         if (!cellInfo) return;
-        // 只读单元格：JSON、多行、超长文本，以及一切显示层已截断的值
-        // （> TABLE_CELL_PREVIEW_MAX_CHARS）都应能打开查看器；
-        // 普通短文本双击保持浏览器默认的文本选中行为。
-        if (!shouldOpenReadOnlyCellViewer(cellInfo.record?.[cellInfo.dataIndex])) return;
-        event.preventDefault();
-        event.stopPropagation();
-        openCellViewer(cellInfo.record, cellInfo.dataIndex, cellInfo.dataIndex);
-    }, [openCellViewer, resolveRenderedCellInfoFromElement]);
+        const rawValue = cellInfo.record?.[cellInfo.dataIndex];
+        // 只读单元格：JSON、多行、超长及已截断文本打开只读查看器；
+        // 普通非空单行文本进入行内只读输入框，便于全选或部分选择复制，禁止修改提交；
+        // null/undefined/空值保持留在表格内。
+        if (shouldOpenReadOnlyCellViewer(rawValue)) {
+            event.preventDefault();
+            event.stopPropagation();
+            openCellViewer(cellInfo.record, cellInfo.dataIndex, cellInfo.dataIndex);
+            return;
+        }
+        if (openReadOnlyInlineSelector(cellInfo.record, cellInfo.dataIndex, cellInfo.dataIndex)) {
+            event.preventDefault();
+            event.stopPropagation();
+        }
+    }, [openCellViewer, openReadOnlyInlineSelector, resolveRenderedCellInfoFromElement]);
 
     const handleVirtualTableClickCapture = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
         if (!dataPanelOpenRef.current) return;
@@ -529,19 +577,26 @@ export const useDataGridInlineEditor = ({
             return;
         }
         const readOnlyCell = !canModifyData || !isWritableResultColumn(cellInfo.dataIndex, effectiveEditLocator);
-        // 只读列：JSON、多行、超长文本，以及一切显示层已截断的值都能打开查看器。
-        // 普通文本双击不拦截，保持浏览器默认的文本选中行为。
-        if (readOnlyCell && !shouldOpenReadOnlyCellViewer(cellInfo.record?.[cellInfo.dataIndex])) {
+        // 只读列：JSON、多行、超长及已截断文本打开只读查看器；
+        // 普通非空单行文本进入行内只读输入框，支持直接全选高亮与部分选择复制，且禁止修改提交；
+        // null/undefined/空值不拦截。
+        if (readOnlyCell) {
+            if (shouldOpenReadOnlyCellViewer(cellInfo.record?.[cellInfo.dataIndex])) {
+                event.preventDefault();
+                event.stopPropagation();
+                openCellViewer(cellInfo.record, cellInfo.dataIndex, cellInfo.dataIndex);
+                return;
+            }
+            if (openReadOnlyInlineSelector(cellInfo.record, cellInfo.dataIndex, cellInfo.dataIndex)) {
+                event.preventDefault();
+                event.stopPropagation();
+            }
             return;
         }
         event.preventDefault();
         event.stopPropagation();
-        if (readOnlyCell) {
-            openCellViewer(cellInfo.record, cellInfo.dataIndex, cellInfo.dataIndex);
-            return;
-        }
         handleVirtualCellActivate(cellInfo.record, cellInfo.dataIndex, cellInfo.dataIndex);
-    }, [canModifyData, deletedRowKeys, effectiveEditLocator, handleVirtualCellActivate, openCellViewer, resolveRenderedCellInfoFromElement, rowKeyStr]);
+    }, [canModifyData, deletedRowKeys, effectiveEditLocator, handleVirtualCellActivate, openCellViewer, openReadOnlyInlineSelector, resolveRenderedCellInfoFromElement, rowKeyStr]);
 
     const handleVirtualTableContextMenuCapture = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
         const cellInfo = resolveRenderedCellInfoFromElement(event.target);

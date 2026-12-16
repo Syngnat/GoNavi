@@ -117,7 +117,10 @@ func (a *App) shutdownDataSyncJobs() {
 	a.dataSyncJobsMu.Lock()
 	a.dataSyncJobsSuspended = true
 	a.dataSyncJobsMu.Unlock()
-	a.dataSyncJobsOperations.Wait()
+	if !waitGroupWithTimeout(&a.dataSyncJobsOperations, dataSyncJobOperationsDrainTimeout) {
+		logger.Warnf("等待数据同步调度操作结束超时（%s），跳过同步关闭存储", dataSyncJobOperationsDrainTimeout)
+		return
+	}
 	a.dataSyncJobsMu.Lock()
 	manager := a.dataSyncJobManager
 	store := a.dataSyncJobStore

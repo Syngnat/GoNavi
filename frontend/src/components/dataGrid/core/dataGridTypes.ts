@@ -98,6 +98,8 @@ export type VirtualEditingCellState = {
     dataIndex: string;
     title: React.ReactNode;
     columnType?: string;
+    readOnly?: boolean;
+    readOnlyValue?: string;
 };
 
 export type ForeignKeyTarget = {

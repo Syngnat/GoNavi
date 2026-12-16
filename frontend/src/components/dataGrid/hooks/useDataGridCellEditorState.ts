@@ -205,6 +205,9 @@ export const useDataGridCellEditorState = ({
         if (!editingCell) return false;
         const session = virtualEditingSessionRef.current;
         const runtime = virtualEditingRuntimeRef.current;
+        const editableAuthorized = editingCell.readOnly
+            ? true
+            : (runtime.canModifyData && isWritableResultColumn(editingCell.dataIndex, runtime.effectiveEditLocator));
         return !!session
             && session.sessionId === editingCell.sessionId
             && session.rowKey === editingCell.rowKey
@@ -214,8 +217,7 @@ export const useDataGridCellEditorState = ({
             && session.dbName === runtime.dbName
             && session.tableName === runtime.tableName
             && runtime.isActive
-            && runtime.canModifyData
-            && isWritableResultColumn(editingCell.dataIndex, runtime.effectiveEditLocator);
+            && editableAuthorized;
     }, []);
     const virtualEditingSession = virtualEditingSessionRef.current;
     const virtualEditingContextChanged = !!virtualEditingCell && (
@@ -227,6 +229,7 @@ export const useDataGridCellEditorState = ({
         || virtualEditingSession.tableName !== tableName
     );
     const virtualEditingPermissionLost = !!virtualEditingCell
+        && !virtualEditingCell.readOnly
         && (!canModifyData || !isWritableResultColumn(virtualEditingCell.dataIndex, effectiveEditLocator));
     const virtualEditingUnavailable = !!virtualEditingCell
         && (!isActive || virtualEditingContextChanged);

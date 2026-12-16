@@ -258,14 +258,19 @@ export const createCellSelectionInteraction = ({ container, ctx }: CreateCellSel
     ensureAutoScroll();
   };
 
-  const selectSingleCell = (cellInfo: { rowKey: string; colName: string }) => {
+  const selectSingleCell = (
+    cellInfo: { rowKey: string; colName: string },
+    options?: { preserveDomSelection?: boolean },
+  ) => {
     const currentData = displayDataRef.current;
     const rowIndex = currentData.findIndex((row) => String(row?.[GONAVI_ROW_KEY]) === cellInfo.rowKey);
     const colIndex = columnIndexMap.get(cellInfo.colName) ?? -1;
     if (rowIndex === -1 || colIndex === -1) return;
 
     const nextSelection = new Set([makeCellKey(cellInfo.rowKey, cellInfo.colName)]);
-    document.getSelection?.()?.removeAllRanges();
+    if (!options?.preserveDomSelection) {
+      document.getSelection?.()?.removeAllRanges();
+    }
     selectionStartRef.current = {
       rowKey: cellInfo.rowKey,
       colName: cellInfo.colName,

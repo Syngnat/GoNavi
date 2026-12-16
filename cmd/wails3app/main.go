@@ -73,9 +73,15 @@ func (s *lifecycleService) ServiceStartup(ctx context.Context, _ application.Ser
 }
 
 func (s *lifecycleService) ServiceShutdown() error {
-	appcore.StartWindowsRuntimeProcessReaper()
-	aiservice.ShutdownWithContext(s.ai, context.Background())
-	s.backend.Shutdown()
+	runBoundedDesktopShutdown(
+		desktopServiceShutdownTimeout,
+		desktop.HideAllWindows,
+		func() {
+			appcore.StartWindowsRuntimeProcessReaper()
+			aiservice.ShutdownWithContext(s.ai, context.Background())
+			s.backend.Shutdown()
+		},
+	)
 	return nil
 }
 
