@@ -91,8 +91,10 @@ func (a *App) resolveMetadataConnectionConfig(config connection.ConnectionConfig
 }
 
 type metadataCacheEntry struct {
-	value     interface{}
-	fetchedAt time.Time
+	value         interface{}
+	fetchedAt     time.Time
+	bytes         int64
+	lastAccessSeq uint64
 }
 
 // metadataCacheStore 是结构元数据的存储体，含「一把锁 + 一张表 + 一个合并组」。
@@ -110,8 +112,13 @@ type metadataCacheEntry struct {
 //
 // 锁序：只允许 a.mu -> store.mu。store.mu 是叶子锁，持它时不得再取 a.mu。
 type metadataCacheStore struct {
-	mu      sync.RWMutex
-	entries map[string]metadataCacheEntry
+	mu            sync.RWMutex
+	entries       map[string]metadataCacheEntry
+	totalBytes    int64
+	maxEntries    int
+	maxBytes      int64
+	maxEntryBytes int64
+	accessSeq     atomic.Uint64
 	// 按连接的释放匹配键记录释放代数：只阻止该连接在释放前发起的查询回填或被新请求合并，
 	// 不影响其他连接正在进行的元数据查询写入缓存。
 	releaseRevisions map[string]uint64
@@ -230,15 +237,24 @@ func (a *App) metadataCacheGet(key string) (interface{}, bool) {
 		return nil, false
 	}
 	store.mu.RLock()
-	defer store.mu.RUnlock()
 	entry, ok := store.entries[key]
 	if !ok {
+		store.mu.RUnlock()
 		return nil, false
 	}
 	if time.Since(entry.fetchedAt) > metadataCacheTTL {
+		store.mu.RUnlock()
+		// 升级写锁主动删除过期条目，避免超大元数据切片滞留在 map 中无法被 GC 释放。
+		store.mu.Lock()
+		if current, exists := store.entries[key]; exists && time.Since(current.fetchedAt) > metadataCacheTTL {
+			store.deleteEntryLocked(key)
+		}
+		store.mu.Unlock()
 		return nil, false
 	}
-	return entry.value, true
+	value := entry.value
+	store.mu.RUnlock()
+	return value, true
 }
 
 func (store *metadataCacheStore) currentReleaseRevision(releaseMatchKey string) uint64 {
@@ -254,15 +270,31 @@ func (store *metadataCacheStore) setIfCurrent(key, releaseMatchKey string, value
 	if isPluginMetadataUncachedKey(key) {
 		return
 	}
+	entryBytes := estimateMetadataCacheValueBytes(value)
+	now := time.Now()
 	store.mu.Lock()
 	defer store.mu.Unlock()
 	if releaseMatchKey != "" && store.releaseRevisions[releaseMatchKey] != releaseRevision {
 		return
 	}
+	maxEntries, maxBytes, maxEntryBytes := store.budgetLimits()
+	store.sweepExpiredLocked(now)
+	store.deleteEntryLocked(key)
+	// 单条超大载荷超过单条预算时不长期驻留堆上，由调用方返回后立即交由 GC 回收。
+	if entryBytes > maxEntryBytes {
+		return
+	}
 	if store.entries == nil {
 		store.entries = make(map[string]metadataCacheEntry)
 	}
-	store.entries[key] = metadataCacheEntry{value: value, fetchedAt: time.Now()}
+	store.entries[key] = metadataCacheEntry{
+		value:         value,
+		fetchedAt:     now,
+		bytes:         entryBytes,
+		lastAccessSeq: store.accessSeq.Add(1),
+	}
+	store.totalBytes += entryBytes
+	store.evictForBudgetLocked(maxEntries, maxBytes)
 }
 
 func (a *App) metadataCacheDelete(key string) {
@@ -272,7 +304,7 @@ func (a *App) metadataCacheDelete(key string) {
 	}
 	store.mu.Lock()
 	defer store.mu.Unlock()
-	delete(store.entries, key)
+	store.deleteEntryLocked(key)
 }
 
 // metadataCacheFetch 双检 + singleflight：命中直接返回缓存值；未命中时同 key 的并发
@@ -704,7 +736,7 @@ func dropMetadataEntriesByPrefix(store *metadataCacheStore, prefix string) {
 	}
 	for key := range store.entries {
 		if strings.HasPrefix(key, prefix) {
-			delete(store.entries, key)
+			store.deleteEntryLocked(key)
 		}
 	}
 }

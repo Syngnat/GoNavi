@@ -18,6 +18,18 @@ const listeners = new Map<string, Set<(snapshot: QueryEditorResultSessionSnapsho
 // 同条目数下内存占用更高；而真实并发量是「编辑器已卸载但仍持有会话的标签页」数，
 // 远低于该值，收紧不会影响正常使用。
 const QUERY_EDITOR_RESULT_SESSION_MAX_ENTRIES = 24;
+const QUERY_EDITOR_RESULT_SESSION_MAX_ROWS = 100_000;
+
+const countSnapshotRows = (snapshot: QueryEditorResultSessionSnapshot): number => {
+  if (!Array.isArray(snapshot.resultSets)) return 0;
+  let total = 0;
+  for (const set of snapshot.resultSets) {
+    if (Array.isArray(set?.rows)) {
+      total += set.rows.length;
+    }
+  }
+  return total;
+};
 
 const notifyQueryEditorResultSession = (
   tabId: string,
@@ -36,14 +48,25 @@ const touchQueryEditorResultSession = (id: string): void => {
   cache.set(id, snapshot);
 };
 
-// 淘汰最久未写入的条目，保持缓存大小在上限内。
+// 淘汰最久未写入的条目，保持缓存条数与总行数均在上限内。
 // 淘汰时显式通知 null：订阅方（分离窗口同步）据此走「保留上一份快照」的既有分支，
 // 不会把 null 当成「会话为空」广播出去。
 const evictQueryEditorResultSessionsIfNeeded = (): void => {
-  while (cache.size > QUERY_EDITOR_RESULT_SESSION_MAX_ENTRIES) {
+  let totalRows = 0;
+  for (const snapshot of cache.values()) {
+    totalRows += countSnapshotRows(snapshot);
+  }
+  while (
+    cache.size > QUERY_EDITOR_RESULT_SESSION_MAX_ENTRIES
+    || (cache.size > 1 && totalRows > QUERY_EDITOR_RESULT_SESSION_MAX_ROWS)
+  ) {
     const oldestKey = cache.keys().next().value;
     if (oldestKey === undefined) break;
+    const oldestSnapshot = cache.get(oldestKey);
     cache.delete(oldestKey);
+    if (oldestSnapshot) {
+      totalRows = Math.max(0, totalRows - countSnapshotRows(oldestSnapshot));
+    }
     notifyQueryEditorResultSession(oldestKey, null);
   }
 };

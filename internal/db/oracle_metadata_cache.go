@@ -34,6 +34,11 @@ func (c *oracleMetadataCache) lookupName(key string) (oracleMetadataNamePair, bo
 	return pair, ok
 }
 
+const (
+	oracleMetadataMaxNames        = 4096
+	oracleMetadataMaxColumnTables = 512
+)
+
 func (c *oracleMetadataCache) storeName(key string, pair oracleMetadataNamePair) {
 	if c == nil {
 		return
@@ -42,6 +47,9 @@ func (c *oracleMetadataCache) storeName(key string, pair oracleMetadataNamePair)
 	defer c.mu.Unlock()
 	if c.names == nil {
 		c.names = make(map[string]oracleMetadataNamePair)
+	}
+	if _, exists := c.names[key]; !exists && len(c.names) >= oracleMetadataMaxNames {
+		c.names = make(map[string]oracleMetadataNamePair, 64)
 	}
 	c.names[key] = pair
 }
@@ -85,6 +93,9 @@ func (c *oracleMetadataCache) storeColumnTypes(key string, cols map[string]strin
 	defer c.mu.Unlock()
 	if c.columnTypes == nil {
 		c.columnTypes = make(map[string]map[string]string)
+	}
+	if _, exists := c.columnTypes[key]; !exists && len(c.columnTypes) >= oracleMetadataMaxColumnTables {
+		c.columnTypes = make(map[string]map[string]string, 32)
 	}
 	c.columnTypes[key] = cols
 }

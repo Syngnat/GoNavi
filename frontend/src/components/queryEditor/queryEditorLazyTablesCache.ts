@@ -54,8 +54,9 @@ export const buildSharedLazyTablesCacheKey = (
     connectionId: string,
     dbName: string,
     metadataDialect = '',
+    connectionOverride?: any,
 ): string => {
-    const conn = sharedConnections.find((connection) => connection.id === connectionId);
+    const conn = connectionOverride || sharedConnections.find((connection) => connection.id === connectionId);
     const scope = conn ? buildMetadataDiscoveryScope(conn, dbName) : undefined;
     return `${String(connectionId || '').trim()}|${buildMetadataIdentityKey(metadataDialect, dbName)}${scope ? `|${fingerprintQueryEditorMetadataConfig(scope)}` : ''}`;
 };
@@ -79,6 +80,32 @@ export const getSharedLazyTablesRevision = (cacheKey: string): number => (
     sharedLazyTablesRevisionByKey[cacheKey] || 0
 );
 
+// Track databases whose table comment enrichment has already been attempted so
+// completion does not repeatedly re-fetch DBGetTables on every keystroke when
+// some tables legitimately have empty comments.
+const sharedLazyTableCommentsAttemptedKeys = new Set<string>();
+const MAX_LAZY_TABLE_COMMENTS_ATTEMPTED_KEYS = 256;
+
+export const markSharedLazyTableCommentsAttempted = (cacheKey: string): void => {
+    const normalized = String(cacheKey || '').trim();
+    if (!normalized) return;
+    if (sharedLazyTableCommentsAttemptedKeys.size >= MAX_LAZY_TABLE_COMMENTS_ATTEMPTED_KEYS) {
+        const oldest = sharedLazyTableCommentsAttemptedKeys.values().next().value;
+        if (oldest !== undefined) {
+            sharedLazyTableCommentsAttemptedKeys.delete(oldest);
+        }
+    }
+    sharedLazyTableCommentsAttemptedKeys.add(normalized);
+};
+
+export const hasSharedLazyTableCommentsAttempted = (cacheKey: string): boolean => (
+    sharedLazyTableCommentsAttemptedKeys.has(String(cacheKey || '').trim())
+);
+
+export const clearSharedLazyTableCommentsAttempted = (): void => {
+    sharedLazyTableCommentsAttemptedKeys.clear();
+};
+
 // 每编辑器仍持有自己的 columns ref（用于失效），同时把当前连接的条目镜像进
 // 共享的带容量缓存：#1254 之前这里是全量赋值给一个无限增长的普通对象。
 export const mirrorColumnsCacheIntoBoundedCache = (cache: Record<string, ColumnDefinition[]>) => {
@@ -95,6 +122,7 @@ const invalidateSharedLazyTablesCacheKey = (cacheKey: string) => {
     const normalizedCacheKey = String(cacheKey || '').trim();
     if (!normalizedCacheKey) return;
     boundedLazyTablesCache.delete(normalizedCacheKey);
+    sharedLazyTableCommentsAttemptedKeys.delete(normalizedCacheKey);
     sharedLazyTablesRevisionByKey[normalizedCacheKey] = getSharedLazyTablesRevision(normalizedCacheKey) + 1;
     Object.keys(sharedLazyTablesInFlight).forEach((inFlightKey) => {
         const inFlightCacheKey = inFlightKey.replace(/\|\d+$/, '');
@@ -110,6 +138,7 @@ export const invalidateSharedLazyTablesCache = (connectionId: string, dbName?: s
 
     const cacheKeys = new Set([
         ...Object.keys(sharedLazyTablesRevisionByKey),
+        ...Array.from(sharedLazyTableCommentsAttemptedKeys),
     ]);
     Object.keys(sharedLazyTablesInFlight).forEach((inFlightKey) => {
         // In-flight keys append the metadata generation to the cache key.

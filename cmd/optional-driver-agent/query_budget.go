@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"GoNavi-Wails/internal/connection"
 	"GoNavi-Wails/internal/db"
 	sshbridge "GoNavi-Wails/internal/ssh"
 )
@@ -28,6 +29,22 @@ func failWithSSHHostKeyTrust(response agentResponse, err error) agentResponse {
 func normalizeAgentResponseData(value interface{}) interface{} {
 	if value == nil {
 		return nil
+	}
+
+	// 快速通道：元数据响应多为强类型纯 JSON 结构体切片（不含非法 map key 或指针循环），
+	// 直接透传给 encoding/json，避免为数十万列分配 reflect.Value + []interface{} 装箱拷贝。
+	switch typed := value.(type) {
+	case []string,
+		[]connection.ColumnDefinitionWithTable,
+		[]connection.ColumnDefinition,
+		[]connection.IndexDefinition,
+		[]connection.ForeignKeyDefinition,
+		[]connection.TriggerDefinition,
+		map[string]int64,
+		map[string]db.TableStorageStats,
+		map[string][]connection.ForeignKeyDefinition,
+		string, bool, int, int64, uint64, float64, []byte:
+		return typed
 	}
 
 	reflected := reflect.ValueOf(value)

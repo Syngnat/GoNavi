@@ -8,7 +8,7 @@ import {
   type DatabaseErSnapshotData,
 } from './databaseErDiagramModel';
 
-const ER_SNAPSHOT_CACHE_MAX = 24;
+const ER_SNAPSHOT_CACHE_MAX = 6;
 const databaseErSnapshotCache = createBoundedAsyncCache<DatabaseErSnapshotData>(ER_SNAPSHOT_CACHE_MAX);
 
 export const invalidateDatabaseErSnapshotCache = (prefix: string) => {

@@ -78,8 +78,7 @@ func estimateQueryRowsBytes(rows []map[string]interface{}) int64 {
 	return total
 }
 
-// queryResultRowStats 返回结果集载荷的行数与估算字节数。Data 可能是单结果集
-// （[]map）或多语句结果（[]connection.ResultSetData）。
+// queryResultRowStats 返回结果集或大库元数据载荷的行数与估算字节数。
 func queryResultRowStats(data interface{}) (int, int64) {
 	switch typed := data.(type) {
 	case []map[string]interface{}:
@@ -92,6 +91,12 @@ func queryResultRowStats(data interface{}) (int, int64) {
 			total += estimateQueryRowsBytes(set.Rows)
 		}
 		return rows, total
+	case []connection.ColumnDefinitionWithTable:
+		return len(typed), estimateMetadataCacheValueBytes(typed)
+	case []connection.DatabaseObject:
+		return len(typed), estimateMetadataCacheValueBytes(typed)
+	case []map[string]string:
+		return len(typed), estimateMetadataCacheValueBytes(typed)
 	}
 	return 0, 0
 }

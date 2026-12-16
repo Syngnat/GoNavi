@@ -5,14 +5,17 @@ import (
 	"runtime/debug"
 	"sync/atomic"
 	"time"
+
+	"GoNavi-Wails/internal/connection"
 )
 
-// 本文件集中管理 driver-agent 进程内的响应内存回收：大批量查询响应
-// 解码后通过异步 GC 释放，避免常驻 RSS 峰值。
+// 本文件集中管理 driver-agent 进程内的响应内存回收：大批量查询与元数据响应
+// 序列化后通过异步 GC 释放，避免常驻 RSS 峰值。
 
 const (
-	agentMemoryTrimRowsThreshold = 100000
-	agentMemoryTrimMinInterval   = 3 * time.Second
+	agentMemoryTrimRowsThreshold     = 100000
+	agentMemoryTrimMetadataThreshold = 15000
+	agentMemoryTrimMinInterval       = 3 * time.Second
 )
 
 var (
@@ -28,15 +31,26 @@ var (
 )
 
 func countAgentResponseRows(data interface{}) int64 {
-	rows, ok := data.([]map[string]interface{})
-	if !ok {
+	switch typed := data.(type) {
+	case []map[string]interface{}:
+		return int64(len(typed))
+	case []connection.ColumnDefinitionWithTable:
+		return int64(len(typed))
+	case []connection.ColumnDefinition:
+		return int64(len(typed))
+	case []string:
+		return int64(len(typed))
+	default:
 		return 0
 	}
-	return int64(len(rows))
 }
 
 func maybeReleaseAgentMemory(reason string, rows int64) {
-	if rows < agentMemoryTrimRowsThreshold {
+	threshold := int64(agentMemoryTrimRowsThreshold)
+	if reason == "metadata-response" {
+		threshold = agentMemoryTrimMetadataThreshold
+	}
+	if rows < threshold {
 		return
 	}
 	if !agentMemoryTrimRunning.CompareAndSwap(false, true) {

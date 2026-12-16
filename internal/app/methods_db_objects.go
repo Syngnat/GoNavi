@@ -12,8 +12,9 @@ import (
 )
 
 type objectMetadataQuerySpec struct {
-	sql          string
-	inferredType string
+	sql           string
+	inferredType  string
+	stopOnResults bool
 }
 
 func (a *App) DBGetObjects(config connection.ConnectionConfig, dbName string) connection.QueryResult {
@@ -91,6 +92,7 @@ func (a *App) DBGetObjects(config connection.ConnectionConfig, dbName string) co
 		if partial {
 			result.Message = "对象元数据不完整，可重试"
 		}
+		maybeReleaseQueryResultMemory(result)
 		return result
 	}
 
@@ -203,7 +205,7 @@ const (
 // pg_proc 查询与 information_schema.routines 查询的 WHERE 末尾。
 func pgObjectRoutineQueries(procFilter, routineFilter string) []objectMetadataQuerySpec {
 	return []objectMetadataQuerySpec{
-		{sql: `SELECT n.nspname AS schema_name, p.proname AS routine_name, CASE WHEN p.prokind = 'p' THEN 'PROCEDURE' ELSE 'FUNCTION' END AS routine_type FROM pg_proc p JOIN pg_namespace n ON p.pronamespace = n.oid WHERE n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'pg|_%' ESCAPE '|'` + procFilter + ` ORDER BY n.nspname, routine_type, p.proname`},
+		{sql: `SELECT n.nspname AS schema_name, p.proname AS routine_name, CASE WHEN p.prokind = 'p' THEN 'PROCEDURE' ELSE 'FUNCTION' END AS routine_type FROM pg_proc p JOIN pg_namespace n ON p.pronamespace = n.oid WHERE n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'pg|_%' ESCAPE '|'` + procFilter + ` ORDER BY n.nspname, routine_type, p.proname`, stopOnResults: true},
 		{sql: `SELECT r.routine_schema AS schema_name, r.routine_name AS routine_name, COALESCE(NULLIF(UPPER(r.routine_type), ''), 'FUNCTION') AS routine_type FROM information_schema.routines r WHERE r.routine_schema NOT IN ('pg_catalog', 'information_schema') AND r.routine_schema NOT LIKE 'pg|_%' ESCAPE '|'` + routineFilter + ` ORDER BY r.routine_schema, routine_type, r.routine_name`},
 		{sql: `SELECT n.nspname AS schema_name, p.proname AS routine_name, 'FUNCTION' AS routine_type FROM pg_proc p JOIN pg_namespace n ON p.pronamespace = n.oid WHERE n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'pg|_%' ESCAPE '|'` + procFilter + ` ORDER BY n.nspname, p.proname`},
 	}
@@ -228,6 +230,10 @@ func listObjectsByQueries(dbInst db.Database, config connection.ConnectionConfig
 				continue
 			}
 			objects = append(objects, object)
+		}
+		// 仅在显式声明覆盖完整对象集的查询返回有效结果后收敛，避免漏掉补充查询（如 StarRocks 同步物化视图）。
+		if spec.stopOnResults && len(objects) > 0 {
+			break
 		}
 	}
 	if !querySucceeded && firstErr != nil {
@@ -263,6 +269,10 @@ func listRoutineObjects(dbInst db.Database, config connection.ConnectionConfig, 
 				continue
 			}
 			objects = append(objects, object)
+		}
+		// 仅在完整覆盖函数与存储过程的主查询返回有效结果后收敛；PG <= 10 回退的 information_schema.routines 不提前中止。
+		if spec.stopOnResults && len(objects) > 0 {
+			break
 		}
 	}
 	if !querySucceeded && firstErr != nil {
@@ -373,9 +383,18 @@ func databaseObjectIdentifiersAreCaseSensitive(dbType string) bool {
 	}
 }
 
+type databaseObjectSortItem struct {
+	object    connection.DatabaseObject
+	typeKey   string
+	schemaKey string
+	nameKey   string
+	parentKey string
+}
+
 func dedupeSortDatabaseObjects(objects []connection.DatabaseObject, preserveCase bool) []connection.DatabaseObject {
 	seen := make(map[string]struct{}, len(objects))
-	result := make([]connection.DatabaseObject, 0, len(objects))
+	items := make([]databaseObjectSortItem, 0, len(objects))
+	var keyBuilder strings.Builder
 	for _, object := range objects {
 		object.Type = strings.ToLower(strings.TrimSpace(object.Type))
 		object.Name = strings.TrimSpace(object.Name)
@@ -384,36 +403,62 @@ func dedupeSortDatabaseObjects(objects []connection.DatabaseObject, preserveCase
 		if object.Name == "" || object.Type == "" {
 			continue
 		}
-		keyParts := []string{object.Database, object.Type, object.Schema, object.Name, object.Parent}
-		if !preserveCase {
-			for index := range keyParts {
-				keyParts[index] = strings.ToLower(keyParts[index])
-			}
+		schemaLower := strings.ToLower(object.Schema)
+		nameLower := strings.ToLower(object.Name)
+		parentLower := strings.ToLower(object.Parent)
+		keyBuilder.Reset()
+		if preserveCase {
+			keyBuilder.WriteString(object.Database)
+			keyBuilder.WriteByte(0)
+			keyBuilder.WriteString(object.Type)
+			keyBuilder.WriteByte(0)
+			keyBuilder.WriteString(object.Schema)
+			keyBuilder.WriteByte(0)
+			keyBuilder.WriteString(object.Name)
+			keyBuilder.WriteByte(0)
+			keyBuilder.WriteString(object.Parent)
+		} else {
+			keyBuilder.WriteString(strings.ToLower(object.Database))
+			keyBuilder.WriteByte(0)
+			keyBuilder.WriteString(object.Type)
+			keyBuilder.WriteByte(0)
+			keyBuilder.WriteString(schemaLower)
+			keyBuilder.WriteByte(0)
+			keyBuilder.WriteString(nameLower)
+			keyBuilder.WriteByte(0)
+			keyBuilder.WriteString(parentLower)
 		}
-		key := strings.Join(keyParts, "\x00")
+		key := keyBuilder.String()
 		if _, ok := seen[key]; ok {
 			continue
 		}
 		seen[key] = struct{}{}
-		result = append(result, object)
+		items = append(items, databaseObjectSortItem{
+			object:    object,
+			typeKey:   object.Type,
+			schemaKey: schemaLower,
+			nameKey:   nameLower,
+			parentKey: parentLower,
+		})
 	}
-	sort.SliceStable(result, func(i, j int) bool {
-		left := result[i]
-		right := result[j]
-		for _, pair := range [][2]string{
-			{left.Type, right.Type},
-			{left.Schema, right.Schema},
-			{left.Name, right.Name},
-			{left.Parent, right.Parent},
-		} {
-			a := strings.ToLower(pair[0])
-			b := strings.ToLower(pair[1])
-			if a != b {
-				return a < b
-			}
+	sort.SliceStable(items, func(i, j int) bool {
+		left := items[i]
+		right := items[j]
+		if left.typeKey != right.typeKey {
+			return left.typeKey < right.typeKey
 		}
-		return false
+		if left.schemaKey != right.schemaKey {
+			return left.schemaKey < right.schemaKey
+		}
+		if left.nameKey != right.nameKey {
+			return left.nameKey < right.nameKey
+		}
+		return left.parentKey < right.parentKey
 	})
+	result := make([]connection.DatabaseObject, len(items))
+	for i := range items {
+		result[i] = items[i].object
+	}
 	return result
 }
 
@@ -430,7 +475,7 @@ func normalizeObjectMetadataQuerySpecs(specs []objectMetadataQuerySpec) []object
 			continue
 		}
 		seen[key] = struct{}{}
-		result = append(result, objectMetadataQuerySpec{sql: sql, inferredType: spec.inferredType})
+		result = append(result, objectMetadataQuerySpec{sql: sql, inferredType: spec.inferredType, stopOnResults: spec.stopOnResults})
 	}
 	return result
 }
@@ -439,19 +484,51 @@ func rowStringCI(row map[string]interface{}, keys ...string) string {
 	if len(row) == 0 {
 		return ""
 	}
-	values := make(map[string]interface{}, len(row))
-	for key, value := range row {
-		values[strings.ToLower(strings.TrimSpace(key))] = value
-	}
 	for _, key := range keys {
-		if value, ok := values[strings.ToLower(strings.TrimSpace(key))]; ok && value != nil {
-			text := strings.TrimSpace(fmt.Sprint(value))
-			if text != "" && text != "<nil>" {
+		trimmedKey := strings.TrimSpace(key)
+		if trimmedKey == "" {
+			continue
+		}
+		if value, ok := row[trimmedKey]; ok && value != nil {
+			if text := formatRowStringValue(value); text != "" {
+				return text
+			}
+		}
+		for colKey, value := range row {
+			if value == nil || !strings.EqualFold(strings.TrimSpace(colKey), trimmedKey) {
+				continue
+			}
+			if text := formatRowStringValue(value); text != "" {
 				return text
 			}
 		}
 	}
 	return ""
+}
+
+func formatRowStringValue(value interface{}) string {
+	switch typed := value.(type) {
+	case nil:
+		return ""
+	case string:
+		text := strings.TrimSpace(typed)
+		if text == "<nil>" {
+			return ""
+		}
+		return text
+	case []byte:
+		text := strings.TrimSpace(string(typed))
+		if text == "<nil>" {
+			return ""
+		}
+		return text
+	default:
+		text := strings.TrimSpace(fmt.Sprint(typed))
+		if text == "<nil>" {
+			return ""
+		}
+		return text
+	}
 }
 
 func firstRowString(row map[string]interface{}) string {
@@ -512,7 +589,7 @@ func buildObjectRoutineMetadataQueries(dbType string, dbName string) []objectMet
 			procedureStatusQuery = "SHOW PROCEDURE STATUS WHERE Db = DATABASE()"
 		}
 		return []objectMetadataQuerySpec{
-			{sql: fmt.Sprintf("SELECT ROUTINE_NAME AS routine_name, ROUTINE_TYPE AS routine_type, ROUTINE_SCHEMA AS schema_name FROM information_schema.routines WHERE %s ORDER BY ROUTINE_TYPE, ROUTINE_NAME", mysqlMetadataSchemaPredicate("ROUTINE_SCHEMA", dbName))},
+			{sql: fmt.Sprintf("SELECT ROUTINE_NAME AS routine_name, ROUTINE_TYPE AS routine_type, ROUTINE_SCHEMA AS schema_name FROM information_schema.routines WHERE %s ORDER BY ROUTINE_TYPE, ROUTINE_NAME", mysqlMetadataSchemaPredicate("ROUTINE_SCHEMA", dbName)), stopOnResults: true},
 			{sql: functionStatusQuery, inferredType: "FUNCTION"},
 			{sql: procedureStatusQuery, inferredType: "PROCEDURE"},
 		}
@@ -541,7 +618,7 @@ func buildObjectTriggerMetadataQueries(dbType string, dbName string) []objectMet
 	switch dbType {
 	case "mysql", "mariadb", "oceanbase", "diros", "starrocks", "sphinx":
 		specs := []objectMetadataQuerySpec{
-			{sql: fmt.Sprintf("SELECT TRIGGER_NAME AS trigger_name, EVENT_OBJECT_TABLE AS table_name, TRIGGER_SCHEMA AS schema_name FROM information_schema.triggers WHERE %s ORDER BY EVENT_OBJECT_TABLE, TRIGGER_NAME", mysqlMetadataSchemaPredicate("TRIGGER_SCHEMA", dbName))},
+			{sql: fmt.Sprintf("SELECT TRIGGER_NAME AS trigger_name, EVENT_OBJECT_TABLE AS table_name, TRIGGER_SCHEMA AS schema_name FROM information_schema.triggers WHERE %s ORDER BY EVENT_OBJECT_TABLE, TRIGGER_NAME", mysqlMetadataSchemaPredicate("TRIGGER_SCHEMA", dbName)), stopOnResults: true},
 		}
 		if strings.TrimSpace(dbName) != "" {
 			specs = append(specs, objectMetadataQuerySpec{sql: fmt.Sprintf("SHOW TRIGGERS FROM %s", quoteIdentByType("mysql", dbName))})
@@ -574,13 +651,13 @@ func buildObjectSequenceMetadataQueries(dbType string, dbName string) []objectMe
 	case "oracle", "dameng":
 		if strings.TrimSpace(dbName) == "" {
 			return []objectMetadataQuerySpec{
-				{sql: "SELECT * FROM USER_SEQUENCES ORDER BY SEQUENCE_NAME"},
+				{sql: "SELECT * FROM USER_SEQUENCES ORDER BY SEQUENCE_NAME", stopOnResults: true},
 				{sql: "SELECT OBJECT_NAME AS sequence_name FROM USER_OBJECTS WHERE OBJECT_TYPE = 'SEQUENCE' ORDER BY OBJECT_NAME"},
 			}
 		}
 		owner := strings.ToUpper(safeDbName)
 		return []objectMetadataQuerySpec{
-			{sql: fmt.Sprintf("SELECT * FROM ALL_SEQUENCES WHERE SEQUENCE_OWNER = '%s' ORDER BY SEQUENCE_NAME", owner)},
+			{sql: fmt.Sprintf("SELECT * FROM ALL_SEQUENCES WHERE SEQUENCE_OWNER = '%s' ORDER BY SEQUENCE_NAME", owner), stopOnResults: true},
 			{sql: fmt.Sprintf("SELECT OWNER AS schema_name, OBJECT_NAME AS sequence_name FROM ALL_OBJECTS WHERE OWNER = '%s' AND OBJECT_TYPE = 'SEQUENCE' ORDER BY OBJECT_NAME", owner)},
 		}
 	default:
@@ -606,7 +683,7 @@ func buildObjectEventMetadataQueries(dbType string, dbName string) []objectMetad
 		return nil
 	}
 	specs := []objectMetadataQuerySpec{
-		{sql: fmt.Sprintf("SELECT EVENT_SCHEMA AS schema_name, EVENT_NAME AS event_name, EVENT_TYPE AS event_type, STATUS AS status FROM information_schema.events WHERE %s ORDER BY EVENT_NAME", mysqlMetadataSchemaPredicate("EVENT_SCHEMA", dbName))},
+		{sql: fmt.Sprintf("SELECT EVENT_SCHEMA AS schema_name, EVENT_NAME AS event_name, EVENT_TYPE AS event_type, STATUS AS status FROM information_schema.events WHERE %s ORDER BY EVENT_NAME", mysqlMetadataSchemaPredicate("EVENT_SCHEMA", dbName)), stopOnResults: true},
 	}
 	if strings.TrimSpace(dbName) != "" {
 		specs = append(specs, objectMetadataQuerySpec{sql: fmt.Sprintf("SHOW EVENTS FROM %s", quoteIdentByType("mysql", dbName))})

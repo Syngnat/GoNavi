@@ -165,6 +165,8 @@ func dispatchBusinessRequest(runtimeState *agentRuntime, req agentRequest, write
 	}
 	if method == agentMethodQuery {
 		maybeReleaseAgentMemory("query-response", countAgentResponseRows(resp.Data))
+	} else if method == agentMethodGetAllColumns || method == agentMethodGetTables || method == agentMethodGetDatabases {
+		maybeReleaseAgentMemory("metadata-response", countAgentResponseRows(resp.Data))
 	}
 }
 
