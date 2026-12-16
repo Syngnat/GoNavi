@@ -12,6 +12,8 @@ export interface MCPClientInstallService {
   AIInstallOpenCodeMCP?: () => Promise<unknown>;
   AIInstallCursorMCP?: () => Promise<unknown>;
   AIInstallAntigravityMCP?: () => Promise<unknown>;
+  AIInstallWorkBuddyMCP?: () => Promise<unknown>;
+  AIInstallQoderMCP?: () => Promise<unknown>;
   AIInstallZCodeMCP?: () => Promise<unknown>;
   AIInstallDeepSeekHarnessMCP?: () => Promise<unknown>;
   AIInstallKimiMCP?: () => Promise<unknown>;
@@ -32,6 +34,8 @@ const LOCAL_MCP_INSTALLERS: Record<LocalMCPClientKey, keyof MCPClientInstallServ
   opencode: 'AIInstallOpenCodeMCP',
   cursor: 'AIInstallCursorMCP',
   antigravity: 'AIInstallAntigravityMCP',
+  workbuddy: 'AIInstallWorkBuddyMCP',
+  qoder: 'AIInstallQoderMCP',
   zcode: 'AIInstallZCodeMCP',
   'deepseek-harness': 'AIInstallDeepSeekHarnessMCP',
   kimi: 'AIInstallKimiMCP',

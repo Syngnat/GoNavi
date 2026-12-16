@@ -35,11 +35,13 @@ type externalJSONMCPClientSpec struct {
 	ConfigPathFunc func() (string, error)
 	DetectFunc     func() (bool, string)
 	ServerPath     []string
+	TransportType  string
 	EnabledKey     string
 	DisabledKey    string
 }
 
 type externalJSONMCPServerConfig struct {
+	Type    string
 	Command string
 	Args    []string
 	Enabled bool
@@ -382,7 +384,9 @@ func inspectExternalJSONMCPClientInstallStatus(spec externalJSONMCPClientSpec, e
 		status.Message = externalMCPClientText(text, "ai.service.mcp_client.external.status.path_check_failed", spec.DisplayName, map[string]any{"detail": expectedErr.Error()})
 		return status
 	}
-	status.MatchesCurrent = serverConfig.Enabled && sameMCPCommand(serverConfig.Command, serverConfig.Args, expectedCommand, expectedArgs)
+	typeMatches := strings.TrimSpace(spec.TransportType) == "" ||
+		strings.EqualFold(strings.TrimSpace(serverConfig.Type), strings.TrimSpace(spec.TransportType))
+	status.MatchesCurrent = serverConfig.Enabled && typeMatches && sameMCPCommand(serverConfig.Command, serverConfig.Args, expectedCommand, expectedArgs)
 	if status.MatchesCurrent {
 		status.Message = externalMCPClientText(text, "ai.service.mcp_client.external.status.connected", spec.DisplayName, nil)
 		return status
@@ -401,7 +405,9 @@ func repairExternalJSONMCPClientConfig(spec externalJSONMCPClientSpec, expectedC
 		return err
 	}
 	serverConfig, found, err := readExternalJSONMCPServerConfig(configPath, gonaviMCPServerID, spec, text)
-	if err != nil || !found || !serverConfig.Enabled || sameMCPCommand(serverConfig.Command, serverConfig.Args, expectedCommand, expectedArgs) {
+	typeMatches := strings.TrimSpace(spec.TransportType) == "" ||
+		strings.EqualFold(strings.TrimSpace(serverConfig.Type), strings.TrimSpace(spec.TransportType))
+	if err != nil || !found || !serverConfig.Enabled || !typeMatches || sameMCPCommand(serverConfig.Command, serverConfig.Args, expectedCommand, expectedArgs) {
 		return err
 	}
 	if !shouldRepairInstalledLocalMCPCommand(serverConfig.Command, serverConfig.Args, expectedCommand, expectedArgs) {
@@ -449,6 +455,9 @@ func upsertExternalJSONMCPServerConfig(configPath string, serverID string, comma
 		"command": command,
 		"args":    append([]string(nil), args...),
 		"env":     map[string]string{},
+	}
+	if transportType := strings.TrimSpace(spec.TransportType); transportType != "" {
+		entry["type"] = transportType
 	}
 	if key := strings.TrimSpace(spec.EnabledKey); key != "" {
 		entry[key] = true
@@ -536,6 +545,14 @@ func decodeExternalJSONMCPServerConfig(serverMap map[string]any, serverID string
 	if err != nil {
 		return externalJSONMCPServerConfig{}, externalJSONMCPConfigFormatError(text, spec, pathPrefix+".args", "a string array")
 	}
+	transportType := ""
+	if rawType, exists := serverMap["type"]; exists && rawType != nil {
+		value, ok := rawType.(string)
+		if !ok {
+			return externalJSONMCPServerConfig{}, externalJSONMCPConfigFormatError(text, spec, pathPrefix+".type", "a string")
+		}
+		transportType = strings.TrimSpace(value)
+	}
 	enabled := true
 	if key := strings.TrimSpace(spec.EnabledKey); key != "" {
 		if rawEnabled, exists := serverMap[key]; exists {
@@ -556,6 +573,7 @@ func decodeExternalJSONMCPServerConfig(serverMap map[string]any, serverID string
 		}
 	}
 	return externalJSONMCPServerConfig{
+		Type:    transportType,
 		Command: strings.TrimSpace(command),
 		Args:    append([]string(nil), args...),
 		Enabled: enabled,

@@ -491,6 +491,14 @@ describe('main browser mock', () => {
         message: t('ai_chat.mcp_client.install.summary.missing', { label: 'Antigravity' }),
       }),
       expect.objectContaining({
+        client: 'workbuddy',
+        message: t('ai_chat.mcp_client.install.summary.missing', { label: 'WorkBuddy' }),
+      }),
+      expect.objectContaining({
+        client: 'qoder',
+        message: t('ai_chat.mcp_client.install.summary.missing', { label: 'Qoder' }),
+      }),
+      expect.objectContaining({
         client: 'zcode',
         message: t('ai_chat.mcp_client.install.summary.missing', { label: 'ZCode' }),
       }),
@@ -523,6 +531,8 @@ describe('main browser mock', () => {
     for (const [method, label, command] of [
       ['AIInstallCursorMCP', 'Cursor', 'cursor'],
       ['AIInstallAntigravityMCP', 'Antigravity', 'agy'],
+      ['AIInstallWorkBuddyMCP', 'WorkBuddy', 'workbuddy'],
+      ['AIInstallQoderMCP', 'Qoder', 'qodercli'],
       ['AIInstallZCodeMCP', 'ZCode', 'zcode'],
       ['AIInstallDeepSeekHarnessMCP', 'DeepSeek Harness', 'dsh'],
       ['AIInstallKimiMCP', 'Kimi Code', 'kimi'],

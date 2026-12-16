@@ -20,15 +20,17 @@ import (
 // localMCPClientDesktopAppNames 把客户端标识映射到桌面应用的显示名（不含 .app）。
 // 没有独立桌面客户端的条目留空，检测会直接跳过。
 var localMCPClientDesktopAppNames = map[string]string{
-	"claude":   "Claude",
-	"codex":    "Codex",
-	"cursor":   "Cursor",
-	"agy":      "Antigravity",
-	"kimi":     "Kimi",
-	"zcode":    "ZCode",
-	"grok":     "Grok",
-	"opencode": "OpenCode",
-	"dsh":      "DeepSeek Harness",
+	"claude":    "Claude",
+	"codex":     "Codex",
+	"cursor":    "Cursor",
+	"agy":       "Antigravity",
+	"workbuddy": "WorkBuddy",
+	"qodercli":  "Qoder",
+	"kimi":      "Kimi",
+	"zcode":     "ZCode",
+	"grok":      "Grok",
+	"opencode":  "OpenCode",
+	"dsh":       "DeepSeek Harness",
 }
 
 var (

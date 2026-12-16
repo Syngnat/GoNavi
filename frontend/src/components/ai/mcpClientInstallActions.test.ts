@@ -18,13 +18,19 @@ describe('mcpClientInstallActions', () => {
       AIInstallClaudeCodeMCP: vi.fn(async () => ({})),
       AIInstallCursorMCP: vi.fn(async () => ({})),
       AIInstallAntigravityMCP: vi.fn(async () => ({})),
+      AIInstallWorkBuddyMCP: vi.fn(async () => ({})),
+      AIInstallQoderMCP: vi.fn(async () => ({})),
     };
 
     await installLocalMCPClient(service, 'cursor', copy, 'Cursor');
     await installLocalMCPClient(service, 'antigravity', copy, 'Antigravity');
+    await installLocalMCPClient(service, 'workbuddy', copy, 'WorkBuddy');
+    await installLocalMCPClient(service, 'qoder', copy, 'Qoder');
 
     expect(service.AIInstallCursorMCP).toHaveBeenCalledTimes(1);
     expect(service.AIInstallAntigravityMCP).toHaveBeenCalledTimes(1);
+    expect(service.AIInstallWorkBuddyMCP).toHaveBeenCalledTimes(1);
+    expect(service.AIInstallQoderMCP).toHaveBeenCalledTimes(1);
     expect(service.AIInstallClaudeCodeMCP).not.toHaveBeenCalled();
   });
 

@@ -154,6 +154,14 @@ export function AIInstallOpenCodeMCP() {
   return window['go']['aiservice']['Service']['AIInstallOpenCodeMCP']();
 }
 
+export function AIInstallQoderMCP() {
+  return window['go']['aiservice']['Service']['AIInstallQoderMCP']();
+}
+
+export function AIInstallWorkBuddyMCP() {
+  return window['go']['aiservice']['Service']['AIInstallWorkBuddyMCP']();
+}
+
 export function AIInstallZCodeMCP() {
   return window['go']['aiservice']['Service']['AIInstallZCodeMCP']();
 }
