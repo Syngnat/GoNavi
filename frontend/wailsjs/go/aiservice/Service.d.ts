@@ -80,6 +80,10 @@ export function AIInstallKimiMCP():Promise<ai.MCPClientInstallResult>;
 
 export function AIInstallOpenCodeMCP():Promise<ai.MCPClientInstallResult>;
 
+export function AIInstallQoderMCP():Promise<ai.MCPClientInstallResult>;
+
+export function AIInstallWorkBuddyMCP():Promise<ai.MCPClientInstallResult>;
+
 export function AIInstallZCodeMCP():Promise<ai.MCPClientInstallResult>;
 
 export function AIListAgentSessions(arg1:runharness.SessionListRequest):Promise<runharness.SessionListResult>;

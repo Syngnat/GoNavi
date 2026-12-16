@@ -9,6 +9,8 @@ export type MCPClientKey =
   | 'opencode'
   | 'cursor'
   | 'antigravity'
+  | 'workbuddy'
+  | 'qoder'
   | 'zcode'
   | 'deepseek-harness'
   | 'kimi'
@@ -22,6 +24,8 @@ const AUTO_MCP_CLIENTS = new Set<MCPClientKey>([
   'opencode',
   'cursor',
   'antigravity',
+  'workbuddy',
+  'qoder',
   'zcode',
   'deepseek-harness',
   'kimi',
@@ -225,6 +229,26 @@ export const EMPTY_MCP_CLIENT_STATUSES: AIMCPClientInstallStatus[] = [
     message: 'No Antigravity user-level GoNavi MCP configuration was detected',
   },
   {
+    client: 'workbuddy',
+    displayName: 'WorkBuddy',
+    installMode: 'auto',
+    installed: false,
+    matchesCurrent: false,
+    clientDetected: false,
+    clientCommand: 'workbuddy',
+    message: 'No WorkBuddy user-level GoNavi MCP configuration was detected',
+  },
+  {
+    client: 'qoder',
+    displayName: 'Qoder',
+    installMode: 'auto',
+    installed: false,
+    matchesCurrent: false,
+    clientDetected: false,
+    clientCommand: 'qodercli',
+    message: 'No Qoder user-level GoNavi MCP configuration was detected',
+  },
+  {
     client: 'zcode',
     displayName: 'ZCode',
     installMode: 'auto',
@@ -292,6 +316,8 @@ const MCP_CLIENT_ORDER: MCPClientKey[] = [
   'opencode',
   'cursor',
   'antigravity',
+  'workbuddy',
+  'qoder',
   'zcode',
   'deepseek-harness',
   'kimi',
@@ -314,6 +340,8 @@ export const isMCPClientKey = (client: string): client is MCPClientKey =>
   client === 'opencode' ||
   client === 'cursor' ||
   client === 'antigravity' ||
+  client === 'workbuddy' ||
+  client === 'qoder' ||
   client === 'zcode' ||
   client === 'deepseek-harness' ||
   client === 'kimi' ||
@@ -484,7 +512,7 @@ export const buildRemoteMCPClientGuide = (
     `- ${translateMCPClientCopy(
       translate,
       'ai_settings.mcp_server.remote_quick_start.guide.boundary.local_stdio',
-      'The built-in local GoNavi MCP entry is stdio, suitable for clients such as Claude Code / Codex / OpenCode / Cursor / Antigravity / ZCode / DeepSeek Harness / Kimi Code / Grok Build running on the same machine as GoNavi.',
+      'The built-in local GoNavi MCP entry is stdio, suitable for clients such as Claude Code / Codex / OpenCode / Cursor / Antigravity / WorkBuddy / Qoder / ZCode / DeepSeek Harness / Kimi Code / Grok Build running on the same machine as GoNavi.',
     )}`,
     `- ${translateMCPClientCopy(
       translate,
