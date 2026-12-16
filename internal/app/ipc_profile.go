@@ -14,9 +14,7 @@ import (
 // 默认开启：EncodeMs 是前端日志面板区分「SQL 慢」与「序列化慢」的唯一数据源，
 // 关掉会让那一列恒为 0，反而误导排障。GONAVI_IPC_PROFILE=0 可关闭。
 //
-// 之所以留开关而不是常开硬编码：测量本身要对 result 再跑一次 json.Marshal
-// （与 Wails 实际编码同构），这是实打实的额外 CPU 与一次全量遍历。低配机上
-// 大结果集查询的收益抵不上这份开销，需要时可用环境变量整体关掉。
+// 普通查询需要单独编码才能测量。Compact 入口复用返回载荷的编码耗时。
 //
 // 变量名沿用本仓库的 GONAVI_ 前缀（yxdb 参考实现用的是 YXDB_IPC_PROFILE，
 // 那是它的品牌前缀，不适用于本仓库）。
@@ -29,20 +27,12 @@ var ipcProfileEnabled = strings.TrimSpace(os.Getenv("GONAVI_IPC_PROFILE")) != "0
 // 在这里再量一遍未压缩形态纯属浪费。E 保持 0，前端按「未采集」显示。
 const ipcProfileMaxCells = 500000
 
-// attachQueryTimings 把「链路分解」三段写回结果，是热点查询函数唯一的埋点出口。
-//
-// 三个入参的分工：
-//   - queryExecutionDuration 由各查询函数在驱动调用两侧累加，是纯查询耗时；
-//   - connWaitMs 由 acquireQueryConnection 累加，是取连接（含重建）等待；
-//   - 编码耗时在本函数内部测量。
-//
-// 调用方必须把它作为**最早的** defer 注册：Go 的 defer 后进先出，先注册的最后执行，
-// 这样量到编码耗时时，DurationMs 等字段（以及结果装配）都已经定稿，量到的就是
-// 前端真正收到的那份结构。
-//
-// 抽成一个函数而不是在每个热点里各写一段：DurationMs 本来就散落在这些函数里设置，
-// 再多一个同源字段若各写各的，后加的查询路径很容易只补一半。
+// 普通查询在返回前完成全部计时。Compact 入口在编码载荷时采集编码耗时。
 func attachQueryTimings(result *connection.QueryResult, queryExecutionDuration time.Duration, connWaitMs int64) {
+	multiQueryPlain.attachTimings(result, queryExecutionDuration, connWaitMs)
+}
+
+func (format multiQueryFormat) attachTimings(result *connection.QueryResult, queryExecutionDuration time.Duration, connWaitMs int64) {
 	if result == nil {
 		return
 	}
@@ -52,22 +42,23 @@ func attachQueryTimings(result *connection.QueryResult, queryExecutionDuration t
 	// Q（主查询）/ E（编码）/ 其余（链路）三段取值时，不必复用 durationMs 的语义。
 	result.MainQueryMs = result.DurationMs
 	result.ConnWaitMs = connWaitMs
-	profileQueryResultEncode(result)
+	if format == multiQueryPlain {
+		profileQueryResultEncode(result)
+	}
 }
 
 // profileQueryResultEncode 测量 result 的 JSON 编码耗时（微秒）并写回 result.EncodeMs。
 //
 // 传入指针而不是值：EncodeMs 要落回调用方那个命名返回值，值传递会丢改动。
 func profileQueryResultEncode(result *connection.QueryResult) {
-	if !ipcProfileEnabled || result == nil {
+	if result == nil || !shouldProfileQueryResult(*result) {
 		return
 	}
-	rows, columns := summarizeResultShape(*result)
-	if !shouldMeasureEncode(rows, columns) {
-		return
-	}
-
 	measureQueryResultEncode(result, time.Now)
+}
+
+func shouldProfileQueryResult(result connection.QueryResult) bool {
+	return ipcProfileEnabled && shouldMeasureEncode(summarizeResultShape(result))
 }
 
 // measureQueryResultEncode keeps the real clock in production while allowing

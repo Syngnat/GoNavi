@@ -22,13 +22,14 @@
   -> internal/app 建连 (query:progress stage=starting)
   -> lifecycle.markExecuting() -> 驱动执行 SQL (stage=executing，每 1s 心跳)
   -> lifecycle.completeWithDuration(result, queryExecutionDuration) (done/error/cancelled + durationMs)
-  -> attachQueryTimings + encodeCompactQueryResult (编码/压缩) -> IPC 回传
+  -> 写入 SQL 与建连耗时 -> Compact 入口编码并按需压缩 -> IPC 回传
   -> expandCompactQueryResult + collectQueryEditorRunResultSets -> 结果页签与 SQL 日志
 ```
 
 ## 状态与不变量
 
 - 纯 SQL 耗时口径：状态栏与 SQL 日志必须显示同一数字，仅统计驱动执行 SQL 的耗时（`queryExecutionDuration`），不包含前端语句分析/元数据补全、建连/SSH 隧道等待、后端结果编码/gzip 压缩、IPC 传输及前端解码渲染耗时。
+- 桌面和 Web 的 Compact 入口复用 `rowValues` 的 JSON 编码来统计 `encodeMs`（微秒）和响应大小。压缩成功时计入 gzip，未采用压缩时记录 JSON 编码耗时。请求诊断按返回的紧凑结构统计字节数，分页和行数仍从原始结果集读取。普通查询保留原有计时路径。
 - 运行中状态流转：
   - 预处理与建连（`starting`）：显示 `正在连接数据库`，隐藏计时器且不累加。
   - 执行 SQL（`executing`）：立即对齐后端 SQL 起算点显示并每 100ms 跳动，显示 `正在执行 SQL`。
@@ -47,7 +48,7 @@
 ## 验证
 
 ```bash
-go test -race ./internal/app -run "TestQueryExecution|TestEmitQueryExecution|TestCancelQuery|TestDBQueryMulti|TestDBQueryWithCancel"
+go test -race ./internal/app -run "TestQueryExecution|TestEmitQueryExecution|TestCancelQuery|TestDBQueryMulti|TestDBQueryWithCancel|TestCompactQuery|TestEncodeCompact|TestIpcProfile"
 go test ./shared/i18n
 go vet ./internal/app ./shared/i18n
 cd frontend
