@@ -11,6 +11,7 @@
 - 执行生命周期与计时：`queryEditor/queryEditorExecutionLifecycle.ts`、`useQueryEditorExecutionLifecycle.ts`、`queryEditorExecutionTimer.ts`、`QueryEditorEditorPane.tsx`
 - 后端绑定与进度事件：`internal/app/query_execution_lifecycle.go`、`methods_db_query_multi.go`、`methods_db_query.go`、`methods_db_transaction_multi.go`、`methods_db_params.go`、`query_result_compact.go`、`ipc_profile.go`
 - 状态与耗时展示规则：`frontend/src/utils/queryDurationFormat.ts`、`internal/connection/types.go`（`QueryResult.DurationMs`）
+- 大库元数据与缓存控制：`queryEditor/metadata/queryEditorDatabaseMetadataFetch.ts`、`queryEditorMetadataCache.ts`、`queryEditorMetadataCaches.ts`、`internal/app/metadata_cache_budget.go`、`internal/db/metadata_columns_scan.go`
 
 ## 运行时路径
 
@@ -37,6 +38,7 @@
   - 前端加载结束（`loading === false`）：状态切为 `执行完成`（或由新结果接替），数值保持与传输定格值及 SQL 日志一致，无回跳。
 - 锁与线程安全：后端 `queryExecutionLifecycle` 绝不在持有 `mu` 时调用 `uievents.EmitWith` 或 `queryExecutionCancellable`。
 - 取消与孤儿事务：页面卸载或切换取消时按 `queryId` 触发 `CancelQuery`；若卸载期间刚启动托管事务，前端兜底调用 `DBRollbackTransactionWithTrigger`。
+- 大库按需列元数据：当单库表数超过 `QUERY_EDITOR_EAGER_ALL_COLUMNS_MAX_TABLES`（500）时，`fetchQueryEditorDatabaseMetadata` 与 AI 内联预热跳过整库 `DBGetAllColumns`，将 `columnsIncomplete` 标为 `true`，改由 SQL 补全/悬浮/跳转按实际引用的表通过 `DBGetColumns` 惰性加载并缓存；表备注补全按库记录尝试状态，避免无备注表触发每次按键重复拉表；单库快照在多查询页签间直接复用共享数组引用。后端结构元数据缓存受 `metadataCacheMaxEntries`（256）与 `metadataCacheMaxBytes`（32 MiB）约束并在 `ReclaimMemory` 时清空，驱动全库列扫描直扫 `sql.NullString` 并对表名/类型字符串驻留去重。
 
 ## 失败语义
 

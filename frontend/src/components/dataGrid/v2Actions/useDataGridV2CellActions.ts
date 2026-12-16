@@ -281,7 +281,7 @@ export const useDataGridV2CellActions = ({
       const config = buildConnConfig();
       const dbType = config ? resolveDataSourceType(config) : '';
       const currentPageSql = config && !hasChanges ? buildCurrentPageSql(dbType) : '';
-      const filteredAllSql = config && supportsSqlQueryExport ? buildFilteredAllSql(dbType) : '';
+      const filteredAllSql = config && (supportsSqlQueryExport || dbType === 'mongodb') ? buildFilteredAllSql(dbType) : '';
       const allRowsSql = config && objectType !== 'table' ? buildAllRowsSql(dbType) : '';
       const hasKnownFilteredTotal = hasFilteredExportSql && pagination && pagination.totalKnown !== false;
       const hasKnownAllTotal = !hasFilteredExportSql && pagination && pagination.totalKnown !== false;

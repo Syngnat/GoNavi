@@ -27,6 +27,8 @@ func (c *columnTypeMapCache) get(tableName string) (map[string]string, bool) {
 	return entry, ok
 }
 
+const columnTypeMapCacheMaxEntries = 512
+
 func (c *columnTypeMapCache) set(tableName string, columnTypes map[string]string) {
 	if c == nil || len(columnTypes) == 0 {
 		return
@@ -39,6 +41,9 @@ func (c *columnTypeMapCache) set(tableName string, columnTypes map[string]string
 	defer c.mu.Unlock()
 	if c.entries == nil {
 		c.entries = make(map[string]map[string]string, 8)
+	}
+	if _, exists := c.entries[key]; !exists && len(c.entries) >= columnTypeMapCacheMaxEntries {
+		c.entries = make(map[string]map[string]string, 16)
 	}
 	c.entries[key] = columnTypes
 }

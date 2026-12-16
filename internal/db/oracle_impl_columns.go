@@ -311,13 +311,22 @@ func (o *OracleDB) GetAllColumns(dbName string) ([]connection.ColumnDefinitionWi
 		return nil, err
 	}
 
-	var cols []connection.ColumnDefinitionWithTable
+	cols := make([]connection.ColumnDefinitionWithTable, 0, len(data))
+	var (
+		tableInterner metadataStringInterner
+		typeInterner  metadataStringInterner
+	)
 	for _, row := range data {
+		rawComment := scanMetadataString(row["COMMENT"])
+		comment := ""
+		if rawComment != "" {
+			comment = normalizeOracleMetadataComment(rawComment)
+		}
 		col := connection.ColumnDefinitionWithTable{
-			TableName: fmt.Sprintf("%v", row["TABLE_NAME"]),
-			Name:      fmt.Sprintf("%v", row["COLUMN_NAME"]),
-			Type:      FormatOracleColumnType(row),
-			Comment:   normalizeOracleMetadataComment(fmt.Sprintf("%v", row["COMMENT"])),
+			TableName: tableInterner.intern(scanMetadataString(row["TABLE_NAME"])),
+			Name:      scanMetadataString(row["COLUMN_NAME"]),
+			Type:      typeInterner.intern(FormatOracleColumnType(row)),
+			Comment:   comment,
 		}
 		cols = append(cols, col)
 	}

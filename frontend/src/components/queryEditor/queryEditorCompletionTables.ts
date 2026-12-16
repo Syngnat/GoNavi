@@ -42,7 +42,7 @@ import {
     sharedLazyTablesInFlight,
     sharedLazyTablesRevisionByKey,
 } from './queryEditorCompletionState';
-import { clearRecord } from './queryEditorLazyTablesCache';
+import { clearRecord, clearSharedLazyTableCommentsAttempted } from './queryEditorLazyTablesCache';
 
 export const isExactQueryEditorTableName = (
     left: string,
@@ -117,14 +117,20 @@ export const fetchCompletionTableCommentMap = async (
     config: any,
     dbName: string,
     metadataDialect: string,
+    onStatus?: (succeeded: boolean) => void,
 ): Promise<Map<string, string>> => {
     const tableComments = new Map<string, string>();
     const tableCommentSQL = scopeMetadataQuery(buildCompletionTableCommentSQL(metadataDialect, dbName), metadataDialect === 'sqlserver' ? 's.name' : ['postgres', 'kingbase', 'highgo', 'vastbase', 'opengauss', 'gaussdb'].includes(metadataDialect) ? 'n.nspname' : undefined, config.metadataScope?.schemas, metadataDialect);
-    if (!tableCommentSQL) return tableComments;
+    if (!tableCommentSQL) {
+        onStatus?.(true);
+        return tableComments;
+    }
 
+    let succeeded = false;
     try {
         const resTableComments = await DBQuery(buildRpcConnectionConfig(config) as any, dbName, tableCommentSQL);
         if (resTableComments.success && Array.isArray(resTableComments.data)) {
+            succeeded = true;
             resTableComments.data.forEach((row: any) => {
                 const tableName = normalizeCommentText(getCaseInsensitiveValue(row, ['table_name', 'TABLE_NAME', 'name', 'Name']));
                 if (!tableName) return;
@@ -137,6 +143,7 @@ export const fetchCompletionTableCommentMap = async (
     } catch {
         // 表备注只是补全增强，失败时保留原有表名补全。
     }
+    onStatus?.(succeeded);
     return tableComments;
 };
 
@@ -205,6 +212,7 @@ export const resetSharedQueryEditorMetadata = (releaseHoverDdlState = false) => 
     boundedColumnsCache.clear();
     setSharedActiveEditorModelUri('');
     clearQueryEditorMetadataCaches();
+    clearSharedLazyTableCommentsAttempted();
     clearRecord(sharedLazyTablesInFlight);
     clearRecord(sharedLazyTablesRevisionByKey);
     if (releaseHoverDdlState) {

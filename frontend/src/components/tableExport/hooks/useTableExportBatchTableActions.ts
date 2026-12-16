@@ -70,6 +70,7 @@ export interface UseTableExportBatchTableActionsInput {
   connectionConfig: TableExportStateApi['connectionConfig'];
   activeScopeOption: TableExportStateApi['activeScopeOption'];
   loadingColumns: TableExportStateApi['loadingColumns'];
+  availableColumns: TableExportStateApi['availableColumns'];
   selectedColumns: TableExportStateApi['selectedColumns'];
   isDirectDatabaseWorkbench: TableExportStateApi['isDirectDatabaseWorkbench'];
   connectionCapabilities: TableExportStateApi['connectionCapabilities'];
@@ -89,7 +90,7 @@ export const useTableExportBatchTableActions = ({
   exportHistoryKey, isBatchDatabasesWorkbench, batchTableMode, batchDatabaseMode,
   effectiveConnectionId, addTab, effectiveDbName, availableObjects, isRunning, destructiveOperation,
   loadingDatabases, loadingObjects, databaseLoadError, objectLoadError, columnLoadError,
-  connectionConfig, activeScopeOption, loadingColumns, selectedColumns, isDirectDatabaseWorkbench,
+  connectionConfig, activeScopeOption, loadingColumns, availableColumns, selectedColumns, isDirectDatabaseWorkbench,
   connectionCapabilities, connection, setDestructiveOperation, addSqlLog, setAvailableObjects,
   setSelectedObjectNames,
 }: UseTableExportBatchTableActionsInput) => {
@@ -228,22 +229,28 @@ export const useTableExportBatchTableActions = ({
       return false;
     }
     if (isSingleWorkbench) {
+      const hasValidColumnSelection = selectedColumns.length > 0
+        || (!connectionCapabilities.contract.schema.supported && availableColumns.length === 0);
       return !!tab.tableName
         && !!scope
         && !activeScopeOption?.disabled
         && !loadingColumns
-        && selectedColumns.length > 0
+        && hasValidColumnSelection
         && (scope === 'all' || !!activeScopeQuery);
     }
     if (isBatchTablesWorkbench) {
       if (format !== 'sql') {
         const columnState = batchTableColumnStates[selectedObjectNames[0]];
+        const hasValidSelection = !!columnState && (
+          columnState.selectedColumns.length > 0
+          || (!connectionCapabilities.contract.schema.supported && columnState.availableColumns.length === 0 && !!columnState.loaded)
+        );
         return !!selectedDbName
           && selectedObjectNames.length === 1
           && !!columnState
           && !columnState.loading
           && !columnState.error
-          && columnState.selectedColumns.length > 0;
+          && hasValidSelection;
       }
       if (batchTableMode !== 'schema') {
         const columnsReady = selectedObjectNames.length > 0
@@ -278,6 +285,8 @@ export const useTableExportBatchTableActions = ({
     isConfigurationLocked,
     isSingleWorkbench,
     loadingColumns,
+    availableColumns.length,
+    connectionCapabilities.contract.schema.supported,
     scope,
     selectedDatabaseNames.length,
     selectedDbName,

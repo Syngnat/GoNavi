@@ -711,25 +711,6 @@ func (d *DamengDB) GetAllColumns(dbName string) ([]connection.ColumnDefinitionWi
 		  ON cc.owner = c.owner AND cc.table_name = c.table_name AND cc.column_name = c.column_name
 		WHERE c.owner = '%s'`, escapeDamengMetadataLiteral(dbName))
 
-	data, _, err := d.Query(query)
-	if err != nil {
-		return nil, err
-	}
-
-	var cols []connection.ColumnDefinitionWithTable
-	for _, row := range data {
-		tableName := getDamengRowString(row, "TABLE_NAME")
-		// 回收站表不允许 DDL/DML，它的字段也不该出现在字段总表里。
-		if isDamengRecycleBinObject(tableName) {
-			continue
-		}
-		col := connection.ColumnDefinitionWithTable{
-			TableName: tableName,
-			Name:      getDamengRowString(row, "COLUMN_NAME"),
-			Type:      getDamengRowString(row, "DATA_TYPE"),
-			Comment:   getDamengRowString(row, "COL_COMMENT", "COMMENT", "COMMENTS"),
-		}
-		cols = append(cols, col)
-	}
-	return cols, nil
+	// 回收站表不允许 DDL/DML，它的字段也不该出现在字段总表里。
+	return scanAllColumnsDirect4(metadataContextFor(d), d.conn, query, isDamengRecycleBinObject)
 }

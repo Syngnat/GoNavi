@@ -118,7 +118,8 @@ func (a *App) DBGetTables(config connection.ConnectionConfig, dbName string) con
 			// tableMetadataErrorResult 需要用它渲染降级提示。
 			return fetched, fetchErr
 		}
-		return append([]string(nil), fetched...), nil
+		// 写入缓存前即完成去重并生成独立副本，避免缓存命中时重复分配 seen map 与切片。
+		return dedupeMetadataTableNames(fetched), nil
 	})
 	var connErr *metadataConnectError
 	if errors.As(err, &connErr) {
@@ -141,12 +142,17 @@ func (a *App) DBGetTables(config connection.ConnectionConfig, dbName string) con
 			}
 			dbInst = retryInst
 			tables, err = db.DiscoverTables(db.MetadataContext(retryInst), retryInst, effectiveConfig, dbName, scope)
+			if err == nil {
+				tables = dedupeMetadataTableNames(tables)
+			}
 		}
 	}
 	if err != nil {
 		return a.tableMetadataErrorResult(effectiveConfig, tables, err)
 	}
-	return a.tableListWithStats(dbInst, runConfig, effectiveConfig, dbName, dedupeMetadataTableNames(tables))
+	result := a.tableListWithStats(dbInst, runConfig, effectiveConfig, dbName, tables)
+	maybeReleaseQueryResultMemory(result)
+	return result
 }
 
 func (a *App) redisTableList(runConfig connection.ConnectionConfig) connection.QueryResult {

@@ -257,6 +257,7 @@ export const registerQueryEditorSqlLanguageProviders = ({
 
         const {
             getLazyTablesByDB, getCompletionColumnsByTable, getCompletionColumnsForAlias,
+            hasLazyTableCommentsAttemptedForDB,
         } = createSqlCompletionMetadataLookups({
             buildConnConfig, activeDialect, splitSchemaAndTable, oracleLoginOwner,
             activeConnectionHasScopedMetadata, token,
@@ -342,6 +343,7 @@ export const registerQueryEditorSqlLanguageProviders = ({
                 expectsTableName
                 && hasCompletionDatabaseScope
                 && currentSharedTables.length > 0
+                && !hasLazyTableCommentsAttemptedForDB(currentDatabase)
                 && currentSharedTables.some((table) => !normalizeCommentText(table.comment))
             ) {
                 const enrichedTables = await getLazyTablesByDB(currentDatabase);

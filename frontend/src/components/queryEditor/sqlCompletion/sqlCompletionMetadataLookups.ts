@@ -6,6 +6,7 @@ import {
 import {
     isConnectionScopedQueryEditorMetadata, buildSharedLazyTablesCacheKey,
     getSharedLazyTablesRevision, isSqlCompletionRequestCancelled,
+    markSharedLazyTableCommentsAttempted, hasSharedLazyTableCommentsAttempted,
 } from '../queryEditorLazyTablesCache';
 import {
     type CompletionTableMeta, normalizeMetadataDialect, type CompletionColumnMeta,
@@ -83,8 +84,11 @@ export const createSqlCompletionMetadataLookups = ({
             if (!baseConfig) return [] as CompletionTableMeta[];
             const config = { ...baseConfig, metadataScope: buildMetadataDiscoveryScope(conn, dbName) };
 
+            let commentFetchSucceeded = false;
             const request = Promise.all([
-                fetchCompletionTableCommentMap(config, dbName, metadataDialect),
+                fetchCompletionTableCommentMap(config, dbName, metadataDialect, (ok) => {
+                    commentFetchSucceeded = ok;
+                }),
                 DBGetTables(buildRpcConnectionConfig(config) as any, dbName),
             ])
                 .then(([tableComments, res]) => {
@@ -119,6 +123,9 @@ export const createSqlCompletionMetadataLookups = ({
                         ),
                         tables,
                     );
+                    if (commentFetchSucceeded) {
+                        markSharedLazyTableCommentsAttempted(cacheKey);
+                    }
                     if (tables.length > 0) {
                         const lazyTableByKey = new Map(tables.map((table) => [
                             buildCompletionTableMetadataIdentityKey(
@@ -190,23 +197,22 @@ export const createSqlCompletionMetadataLookups = ({
 
         const mergeSharedCompletionColumns = (columns: CompletionColumnMeta[]) => {
             if (columns.length === 0) return;
-            // 复用按数组身份缓存的已存在键集：AI 预热可能把整库列灌入
-            // sharedAllColumnsData，逐次重建 Set 会让每次补全都全量扫一遍。
-            // 取副本是因为下面会往里 add，不能污染缓存。
-            const existingKeys = new Set(
-                getSharedColumnIdentityKeySet(activeDialect, sharedAllColumnsData),
-            );
-            const missing = columns.filter((column) => {
+            // Read directly from the WeakMap-cached key set without cloning it, and
+            // deduplicate only the incoming table's columns in a tiny local set.
+            const existingKeys = getSharedColumnIdentityKeySet(activeDialect, sharedAllColumnsData);
+            const batchKeys = new Set<string>();
+            const missing: CompletionColumnMeta[] = [];
+            for (const column of columns) {
                 const key = buildCompletionColumnMetadataIdentityKey(
                     activeDialect,
                     column.dbName,
                     column.tableName,
                     column.name,
                 );
-                if (existingKeys.has(key)) return false;
-                existingKeys.add(key);
-                return true;
-            });
+                if (existingKeys.has(key) || batchKeys.has(key)) continue;
+                batchKeys.add(key);
+                missing.push(column);
+            }
             if (missing.length > 0) {
                 setSharedAllColumnsData([...sharedAllColumnsData, ...missing]);
             }
@@ -339,7 +345,17 @@ export const createSqlCompletionMetadataLookups = ({
             }
             return [];
         };
+        const hasLazyTableCommentsAttemptedForDB = (dbName: string): boolean => {
+            const connId = sharedCurrentConnectionId;
+            const conn = sharedConnections.find(c => c.id === connId);
+            if (!connId || !conn) return false;
+            const metadataDialect = normalizeMetadataDialect(conn);
+            return hasSharedLazyTableCommentsAttempted(
+                buildSharedLazyTablesCacheKey(connId, dbName, metadataDialect),
+            );
+        };
     return {
         getLazyTablesByDB, getCompletionColumnsByTable, getCompletionColumnsForAlias,
+        hasLazyTableCommentsAttemptedForDB,
     };
 };

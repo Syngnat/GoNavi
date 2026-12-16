@@ -243,6 +243,9 @@ func resolveExportTotalRowsFromRows(rows []map[string]interface{}) (int64, bool)
 func tryResolveExportTableTotalRows(dbInst db.Database, config connection.ConnectionConfig, tableName string) (int64, bool) {
 	dbType := resolveDDLDBType(config)
 	query := fmt.Sprintf("SELECT COUNT(*) AS total FROM %s", quoteQualifiedIdentByType(dbType, tableName))
+	if dbType == "mongodb" {
+		query = buildMongoExportCountCommand(tableName)
+	}
 	rows, _, err := queryDataForExport(dbInst, config, query)
 	if err != nil {
 		return 0, false

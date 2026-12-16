@@ -213,8 +213,9 @@ func loadErColumns(
 		batched, err := batcher.GetColumnsBatch(dbName, tables)
 		if err == nil && batched != nil {
 			missing = make([]string, 0)
+			lookup := newErMapLookup(batched)
 			for _, tableName := range tables {
-				cols, found := lookupErMapValue(batched, tableName)
+				cols, found := lookup.get(tableName)
 				if found {
 					result[normalizeErLookupKey(tableName)] = cols
 				} else {
@@ -259,8 +260,9 @@ func loadErForeignKeys(
 		batched, err := provider.GetDatabaseForeignKeys(dbName)
 		if err == nil && batched != nil {
 			mapped := make(map[string][]connection.ForeignKeyDefinition, len(tables))
+			lookup := newErMapLookup(batched)
 			for _, tableName := range tables {
-				if fks, found := lookupErMapValue(batched, tableName); found {
+				if fks, found := lookup.get(tableName); found {
 					mapped[normalizeErLookupKey(tableName)] = fks
 				}
 			}
@@ -309,8 +311,9 @@ func loadErUniqueKeyGroups(
 	if batcher, ok := dbInst.(db.TableIndexesBatcher); ok {
 		batched, err := batcher.GetIndexesBatch(dbName, needIndexes)
 		if err == nil && batched != nil {
+			lookup := newErMapLookup(batched)
 			for _, tableName := range needIndexes {
-				if indexes, found := lookupErMapValue(batched, tableName); found {
+				if indexes, found := lookup.get(tableName); found {
 					if groups := extractErUniqueKeyGroups(indexes); len(groups) > 0 {
 						result[normalizeErLookupKey(tableName)] = groups
 					}
@@ -398,31 +401,60 @@ func normalizeErLookupKey(tableName string) string {
 	return strings.Join(cleaned, ".")
 }
 
-func lookupErMapValue[T any](source map[string]T, targetTable string) (T, bool) {
-	if direct, ok := source[targetTable]; ok {
+type erMapLookup[T any] struct {
+	source         map[string]T
+	byNormalized   map[string]T
+	byShort        map[string]T
+	ambiguousShort map[string]struct{}
+}
+
+func newErMapLookup[T any](source map[string]T) erMapLookup[T] {
+	lookup := erMapLookup[T]{
+		source:       source,
+		byNormalized: make(map[string]T, len(source)),
+		byShort:      make(map[string]T, len(source)),
+	}
+	for key, val := range source {
+		norm := normalizeErLookupKey(key)
+		if _, exists := lookup.byNormalized[norm]; !exists {
+			lookup.byNormalized[norm] = val
+		}
+		short := erShortTableName(norm)
+		if _, ambiguous := lookup.ambiguousShort[short]; ambiguous {
+			continue
+		}
+		if _, exists := lookup.byShort[short]; exists {
+			delete(lookup.byShort, short)
+			if lookup.ambiguousShort == nil {
+				lookup.ambiguousShort = make(map[string]struct{})
+			}
+			lookup.ambiguousShort[short] = struct{}{}
+			continue
+		}
+		lookup.byShort[short] = val
+	}
+	return lookup
+}
+
+func (l erMapLookup[T]) get(targetTable string) (T, bool) {
+	if direct, ok := l.source[targetTable]; ok {
 		return direct, true
 	}
 	targetKey := normalizeErLookupKey(targetTable)
-	for key, val := range source {
-		if normalizeErLookupKey(key) == targetKey {
-			return val, true
-		}
+	if val, ok := l.byNormalized[targetKey]; ok {
+		return val, true
 	}
 	// 后缀单义匹配（例如 source 键为 "orders" 而 targetTable 为 "public.orders"）。
 	targetShort := erShortTableName(targetKey)
-	var matched T
-	matchCount := 0
-	for key, val := range source {
-		if erShortTableName(normalizeErLookupKey(key)) == targetShort {
-			matched = val
-			matchCount++
-		}
-	}
-	if matchCount == 1 {
-		return matched, true
+	if val, ok := l.byShort[targetShort]; ok {
+		return val, true
 	}
 	var zero T
 	return zero, false
+}
+
+func lookupErMapValue[T any](source map[string]T, targetTable string) (T, bool) {
+	return newErMapLookup(source).get(targetTable)
 }
 
 func erShortTableName(normalized string) string {

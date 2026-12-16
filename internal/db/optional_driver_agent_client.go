@@ -199,6 +199,8 @@ func (c *optionalDriverAgentClient) callLocked(requestID int64, req optionalAgen
 		if err := json.Unmarshal(line, &resp); err != nil {
 			return markOptionalAgentWriteTransportUnknown(req, fmt.Errorf("解析 %s 驱动代理响应失败：%w", driverDisplayName(c.driver), err))
 		}
+		// 立即解除对原始行缓冲的引用，避免大元数据帧同时滞留 line + resp.Data + out 三份副本。
+		line = nil
 		if resp.ID != req.ID {
 			return c.rejectProtocolViolation(req, "响应 ID 不匹配：收到 %d，期望 %d", resp.ID, req.ID)
 		}
@@ -252,6 +254,7 @@ func (c *optionalDriverAgentClient) callLocked(requestID int64, req optionalAgen
 			if err := decodeJSONWithUseNumber(resp.Data, out); err != nil {
 				return fmt.Errorf("解析 %s 驱动代理数据失败：%w", driverDisplayName(c.driver), err)
 			}
+			resp.Data = nil
 		}
 		recordOptionalAgentBudgetResponse(req, out, resp)
 		return nil

@@ -17,19 +17,44 @@ import { SessionAgentFileLink } from './SessionAgentFileLink';
 /** 图片加载器（默认走 Wails 绑定；测试可注入）。 */
 export type SessionAgentImageLoader = (path: string) => Promise<string>;
 
-/** data URL 缓存：同一张图在详情里可能重复出现。 */
+// data URL 缓存：同一张图在详情里可能重复出现，加条数与字节上限避免长期驻留泄漏。
+const MAX_IMAGE_DATA_URL_CACHE_ENTRIES = 64;
+const MAX_IMAGE_DATA_URL_CACHE_CHARS = 16 * 1024 * 1024;
 const dataUrlCache = new Map<string, string>();
+let dataUrlCacheChars = 0;
 
 /** 清空缓存（会话切换时不需要，图片是全局路径，缓存可长期复用）。 */
 export const clearSessionAgentImageCache = (): void => {
   dataUrlCache.clear();
+  dataUrlCacheChars = 0;
 };
 
 const loadDataUrl = async (path: string, loader: SessionAgentImageLoader): Promise<string> => {
   const cached = dataUrlCache.get(path);
-  if (cached) return cached;
+  if (cached) {
+    dataUrlCache.delete(path);
+    dataUrlCache.set(path, cached);
+    return cached;
+  }
   const dataUrl = await loader(path);
-  if (dataUrl) dataUrlCache.set(path, dataUrl);
+  if (dataUrl && dataUrl.length <= MAX_IMAGE_DATA_URL_CACHE_CHARS) {
+    const existing = dataUrlCache.get(path);
+    if (existing) {
+      dataUrlCacheChars = Math.max(0, dataUrlCacheChars - existing.length);
+      dataUrlCache.delete(path);
+    }
+    dataUrlCache.set(path, dataUrl);
+    dataUrlCacheChars += dataUrl.length;
+    while (dataUrlCache.size > MAX_IMAGE_DATA_URL_CACHE_ENTRIES || dataUrlCacheChars > MAX_IMAGE_DATA_URL_CACHE_CHARS) {
+      const oldestKey = dataUrlCache.keys().next().value;
+      if (oldestKey === undefined) break;
+      const oldestVal = dataUrlCache.get(oldestKey);
+      dataUrlCache.delete(oldestKey);
+      if (oldestVal) {
+        dataUrlCacheChars = Math.max(0, dataUrlCacheChars - oldestVal.length);
+      }
+    }
+  }
   return dataUrl;
 };
 

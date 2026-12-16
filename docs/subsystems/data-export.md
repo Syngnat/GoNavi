@@ -54,6 +54,7 @@
 - 数据库流式扫描与文件编码/写盘通过公共 `pipeline.BatchProcessor` 重叠：默认每批最多 256 行 / 8 MiB，队列容量 1 批；`ConsumeRow`/`ConsumeRowValues` 会复制行 map、值切片及 `[]byte`，避免驱动复用缓冲区在异步批次中串数据。
 - `streamQueryDataForExportWithContext` 统一包住查询结果、单表/多表、SQL dump/备份、Hive 导出，因此 CSV/JSON/XLSX/Parquet/SQL/HTML/Markdown 等格式共享同一条流水线；Hive 可选 `SetColumnDefinitions` 类型校验在异步边界同步转发。
 - 写盘仍由单个 worker 按扫描顺序执行，不并行写同一文件；`streamQueryDataForExportWithContext` 将 processor context 传给源端 `StreamQueryContext`/`QueryContext`，写盘失败会立即取消源查询并优先返回写盘错误；`Finish` 等待期间父 context 取消返回取消错误，不把未写完文件报告为成功。流读取或写盘失败会等待 worker 退出，再由外层 abort 临时文件。
+- MongoDB 集合导出：驱动 `GetColumns`（v2/v1）采样前 100 条文档推断顶层字段与 BSON 类型（`internal/app/methods_db_columns.go` 在旧版外部驱动返回空列时同样降级采样）；空集合在无模式数据源上不报错且允许启动导出；整表导出构造带 `projection` 的原生 `find` JSON 命令，总行数查询构造 `count` JSON 命令，筛选/当前页导出构造并放行只读 MongoDB JSON 命令，列裁剪允许无模式集合缺失稀疏字段（输出空值），驱动实现 `StreamQueryExecer` 流式读取游标，CSV/XLSX/Markdown/HTML 单元格中的嵌套对象与数组按紧凑 JSON 输出。
 
 ## 失败语义
 
