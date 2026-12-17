@@ -2,7 +2,8 @@ package connection
 
 // MetadataDiscoveryScope restricts catalog discovery without changing query permissions or connection identity.
 type MetadataDiscoveryScope struct {
-	Schemas *MetadataSchemaScope `json:"schemas,omitempty"`
+	Schemas      *MetadataSchemaScope `json:"schemas,omitempty"`
+	ForceRefresh bool                 `json:"forceRefresh,omitempty"`
 }
 
 // MetadataSchemaScope selects or excludes schema identifiers within one database.
