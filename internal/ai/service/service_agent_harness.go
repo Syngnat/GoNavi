@@ -377,10 +377,11 @@ func (s *Service) initializeAgentHarness(ctx context.Context) error {
 		return s.agentHarnessInitialization
 	}
 	s.agentHarnessInitialized = true
-	if s.configDir == "" {
-		s.configDir = resolveConfigDir()
+	configDir := s.getConfigDir()
+	if configDir == "" {
+		configDir = resolveConfigDir()
+		s.setConfigDir(configDir)
 	}
-	configDir := s.configDir
 	if s.agentContext == nil {
 		s.agentContext = ctx
 	}
@@ -700,9 +701,7 @@ func (s *Service) agentPolicyPath() string {
 	if s == nil {
 		return filepath.Join(resolveConfigDir(), agentRunPolicyFileName)
 	}
-	s.agentMu.RLock()
-	configDir := strings.TrimSpace(s.configDir)
-	s.agentMu.RUnlock()
+	configDir := strings.TrimSpace(s.getConfigDir())
 	if configDir == "" {
 		configDir = resolveConfigDir()
 	}

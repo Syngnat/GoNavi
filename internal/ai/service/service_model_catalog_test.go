@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"GoNavi-Wails/internal/ai"
 )
@@ -173,5 +174,43 @@ func TestRegisterLazyModelCatalogLoadsOnlyOnFirstModelLookup(t *testing.T) {
 	}
 	if profile.DefaultWindow != 1000000 {
 		t.Fatalf("lazy resolved window = %d, want 1000000", profile.DefaultWindow)
+	}
+}
+
+func TestRegisterLazyModelCatalogDoesNotDeadlockWhileServiceLockHeld(t *testing.T) {
+	useModelCatalogServer(t, modelCatalogTestPayload, http.StatusOK)
+
+	service := newCatalogTestService(t)
+	service.providers = []ai.ProviderConfig{
+		{
+			ID:      "custom-provider",
+			Name:    "Custom",
+			Type:    "custom",
+			Model:   "claude-fable-5-1-reversed",
+			BaseURL: "https://example.invalid/v1",
+		},
+	}
+	RegisterLazyModelCatalog(service)
+
+	done := make(chan error, 1)
+	go func() {
+		// persistMCPHTTPServerConfig acquires service.mu.Lock() and calls saveConfig(),
+		// which invokes ai.ResolveModelContextProfile for every saved provider.
+		// Previously modelCatalogConfigDir() re-entered service.mu.RLock() and deadlocked
+		// ServiceStartup() on macOS/Windows whenever MCP HTTP server auto-restore was enabled.
+		done <- service.persistMCPHTTPServerConfig(ai.MCPHTTPServerConfig{
+			Enabled: true,
+			Addr:    "127.0.0.1:8765",
+			Path:    "/mcp",
+		})
+	}()
+
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("persistMCPHTTPServerConfig returned error: %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("deadlock: lazy model catalog lookup hung while service.mu.Lock() was held")
 	}
 }
