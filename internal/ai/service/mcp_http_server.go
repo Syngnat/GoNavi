@@ -374,6 +374,10 @@ func (s *Service) persistMCPHTTPServerConfig(config ai.MCPHTTPServerConfig) erro
 	config = normalizeMCPHTTPServerConfig(config)
 
 	s.mu.Lock()
+	if s.mcpHTTPConfig == config {
+		s.mu.Unlock()
+		return nil
+	}
 	previous := s.mcpHTTPConfig
 	s.mcpHTTPConfig = config
 	if err := s.saveConfig(); err != nil {
