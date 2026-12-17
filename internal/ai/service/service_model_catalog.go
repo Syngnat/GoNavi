@@ -108,9 +108,11 @@ func RegisterLazyModelCatalog(s *Service) {
 		ai.SetModelContextCatalogLoader(nil)
 		return
 	}
-	var loadOnce sync.Once
+	var (
+		loadOnce sync.Once
+		loaded   *modelsdev.Catalog
+	)
 	ai.SetModelContextCatalogLoader(func() *modelsdev.Catalog {
-		var loaded *modelsdev.Catalog
 		loadOnce.Do(func() {
 			ctx, cancel := context.WithTimeout(context.Background(), modelCatalogFirstLoadTimeout)
 			defer cancel()
@@ -154,9 +156,9 @@ func (s *Service) modelCatalogStore() *modelsdev.Store {
 }
 
 func (s *Service) modelCatalogConfigDir() string {
-	s.mu.RLock()
-	directory := s.configDir
-	s.mu.RUnlock()
+	// 严禁在此获取 s.mu：saveConfig()/persistMCPHTTPServerConfig() 等写路径持有 s.mu.Lock()
+	// 时会通过 ai.ResolveModelContextProfile 触发按需加载，重入 s.mu.RLock() 会立即死锁。
+	directory := s.getConfigDir()
 	if strings.TrimSpace(directory) != "" {
 		return directory
 	}

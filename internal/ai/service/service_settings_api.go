@@ -216,14 +216,14 @@ func (s *Service) ensureConfigLoaded() {
 	s.configLoadMu.Lock()
 	defer s.configLoadMu.Unlock()
 
-	directory := strings.TrimSpace(s.configDir)
+	directory := strings.TrimSpace(s.getConfigDir())
 	if directory == "" {
 		// Resolved once, then owned by the service: a later startup must not
 		// overwrite a directory the caller already pinned.
 		if directory = strings.TrimSpace(resolveConfigDir()); directory == "" {
 			return
 		}
-		s.configDir = directory
+		s.setConfigDir(directory)
 	}
 	if directory == s.configLoadedDir {
 		return
@@ -237,7 +237,7 @@ func (s *Service) ensureConfigLoaded() {
 // loadConfig reads the persisted configuration into memory. A failed read leaves
 // the in-memory state untouched and reports the error, so the caller may retry.
 func (s *Service) loadConfig() error {
-	snapshot, err := NewProviderConfigStoreWithLanguage(s.configDir, s.secretStore, s.serviceLanguage()).Load()
+	snapshot, err := NewProviderConfigStoreWithLanguage(s.getConfigDir(), s.secretStore, s.serviceLanguage()).Load()
 	if err != nil {
 		logger.Error(err, "加载 AI 配置失败")
 		return err
@@ -270,7 +270,7 @@ func (s *Service) loadConfig() error {
 }
 
 func (s *Service) saveConfig() error {
-	err := NewProviderConfigStoreWithLanguage(s.configDir, s.secretStore, s.serviceLanguageLocked()).Save(ProviderConfigStoreSnapshot{
+	err := NewProviderConfigStoreWithLanguage(s.getConfigDir(), s.secretStore, s.serviceLanguageLocked()).Save(ProviderConfigStoreSnapshot{
 		Providers:          s.providers,
 		ActiveProvider:     s.activeProvider,
 		SafetyLevel:        s.safetyLevel,

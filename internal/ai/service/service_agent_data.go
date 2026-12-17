@@ -42,7 +42,7 @@ func (s *Service) AIGetAgentDataDirectoryInfo() (AgentDataDirectoryInfo, error) 
 }
 
 func (s *Service) agentDataDirectoryInfo(ctx context.Context) (AgentDataDirectoryInfo, error) {
-	root := strings.TrimSpace(s.configDir)
+	root := strings.TrimSpace(s.getConfigDir())
 	if root == "" {
 		root = resolveConfigDir()
 	}
@@ -116,7 +116,7 @@ func (s *Service) AIApplyAgentDataDirectory(directory string, migrate bool) (Age
 	s.agentDataMaintenanceMu.Lock()
 	defer s.agentDataMaintenanceMu.Unlock()
 
-	root := strings.TrimSpace(s.configDir)
+	root := strings.TrimSpace(s.getConfigDir())
 	if root == "" {
 		root = resolveConfigDir()
 	}

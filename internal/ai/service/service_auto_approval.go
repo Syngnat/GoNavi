@@ -49,9 +49,7 @@ func (s *Service) AIClearSessionAutoApprovals() (AutoApprovalSettings, error) {
 }
 
 func (s *Service) autoApprovalDir() string {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.configDir
+	return s.getConfigDir()
 }
 
 // serviceAutoApprovalPolicy adapts the stored choices to the run harness.
