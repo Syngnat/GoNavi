@@ -143,6 +143,7 @@ func (a *App) CopyTable(config connection.ConnectionConfig, dbName string, sourc
 
 		if _, insertErr := dbInst.Exec(plan.insertSQL); insertErr != nil {
 			if cleanupErr := cleanupFailedCopyTable(dbInst, plan.dropSQL, nil); cleanupErr != nil {
+				a.invalidateMetadata(config, dbName)
 				logger.Warnf("CopyTable 数据复制失败且清理目标表失败：source=%s target=%s copyErr=%v cleanupErr=%v", sourceTableName, targetName, insertErr, cleanupErr)
 				return connection.QueryResult{
 					Success: false,
@@ -168,6 +169,7 @@ func (a *App) CopyTable(config connection.ConnectionConfig, dbName string, sourc
 			if _, postErr := dbInst.Exec(statement.sql); postErr != nil {
 				cleanupErr := cleanupFailedCopyTable(dbInst, plan.dropSQL, createdSequenceDropSQLs)
 				if cleanupErr != nil {
+					a.invalidateMetadata(config, dbName)
 					logger.Warnf("CopyTable 完成复制状态失败且清理目标表失败：source=%s target=%s copyErr=%v cleanupErr=%v", sourceTableName, targetName, postErr, cleanupErr)
 					return connection.QueryResult{
 						Success: false,
@@ -192,6 +194,7 @@ func (a *App) CopyTable(config connection.ConnectionConfig, dbName string, sourc
 			}
 		}
 
+		a.invalidateMetadata(config, dbName)
 		return connection.QueryResult{
 			Success: true,
 			Message: a.appText("db.backend.message.table_copied", map[string]any{

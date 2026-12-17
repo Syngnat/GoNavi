@@ -106,7 +106,7 @@ func (a *App) DBGetTables(config connection.ConnectionConfig, dbName string) con
 	}
 	tablesMetaKey := a.buildScopedMetadataCacheKey(effectiveConfig, dbName, metadataCacheKindTables, scope)
 	var dbInst db.Database
-	rawTables, err := a.metadataCacheFetch(tablesMetaKey, func() (interface{}, error) {
+	fetchTables := func() (interface{}, error) {
 		inst, connErr := a.getMetadataDatabase(effectiveConfig)
 		if connErr != nil {
 			return nil, &metadataConnectError{err: connErr}
@@ -120,7 +120,15 @@ func (a *App) DBGetTables(config connection.ConnectionConfig, dbName string) con
 		}
 		// 写入缓存前即完成去重并生成独立副本，避免缓存命中时重复分配 seen map 与切片。
 		return dedupeMetadataTableNames(fetched), nil
-	})
+	}
+	var rawTables interface{}
+	if scope != nil && scope.ForceRefresh {
+		// 显式强制刷新时先清掉该库服务端缓存，并绕过旧缓存/旧 singleflight 直查最新表清单。
+		a.invalidateMetadata(config, dbName)
+		rawTables, err = a.metadataCacheFetchFresh(tablesMetaKey, fetchTables)
+	} else {
+		rawTables, err = a.metadataCacheFetch(tablesMetaKey, fetchTables)
+	}
 	var connErr *metadataConnectError
 	if errors.As(err, &connErr) {
 		logger.Error(connErr.err, "DBGetTables 获取连接失败：场景=读取表清单 | 操作=获取元数据通道连接 | 结果=失败 | "+

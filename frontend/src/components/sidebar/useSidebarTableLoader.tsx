@@ -226,7 +226,13 @@ export const useSidebarTableLoader = ({
   	              ? DBQuery(buildRpcConnectionConfig(config) as any, conn.dbName, tableStatusSql).catch(() => ({ success: false, data: [] as any[] }))
   	              : Promise.resolve({ success: false, data: [] as any[] });
   	          const schemasPromise = loadSchemas(conn, conn.dbName);
-  	          const res = await DBGetTables(buildRpcConnectionConfig(config) as any, conn.dbName);
+  	          const tablesRpcConfig = buildRpcConnectionConfig(
+  	              config,
+  	              options.ensureFresh
+  	                  ? { metadataScope: { ...(config.metadataScope || {}), forceRefresh: true } }
+  	                  : {},
+  	          );
+  	          const res = await DBGetTables(tablesRpcConfig as any, conn.dbName);
             if (!isCurrentLoad()) return;
   	          if (res.success) {
                   const tableRows: any[] = Array.isArray(res.data) ? res.data : [];

@@ -354,6 +354,32 @@ func (a *App) metadataCacheFetch(key string, fetchFn func() (interface{}, error)
 	return value, err
 }
 
+// metadataCacheFetchFresh 跳过缓存命中与旧 singleflight，直接查询最新元数据并在成功时回填缓存。
+// 供前端显式强制刷新（例如侧栏右键刷新）使用，避免命中 45s 服务端缓存或合并进刷新前的旧请求。
+func (a *App) metadataCacheFetchFresh(key string, fetchFn func() (interface{}, error)) (interface{}, error) {
+	if err := a.metadataSessionContextErr(); err != nil {
+		return nil, err
+	}
+	if isPluginMetadataUncachedKey(key) {
+		return fetchFn()
+	}
+	store := a.metadataStore()
+	if store == nil {
+		return fetchFn()
+	}
+	releaseMatchKey := metadataCacheReleaseMatchKey(key)
+	releaseRevision := store.currentReleaseRevision(releaseMatchKey)
+	value, err := fetchFn()
+	if err != nil {
+		return value, err
+	}
+	if a.metadataSessionContextErr() != nil {
+		return value, nil
+	}
+	store.setIfCurrent(key, releaseMatchKey, value, releaseRevision)
+	return value, nil
+}
+
 // invalidateMetadata 清除指定连接+库的全部缓存元数据，由 DDL（DROP / RENAME / CREATE /
 // ALTER）成功后调用，避免缓存继续返回已删除或已改名的表结构。
 //
@@ -392,8 +418,20 @@ func (a *App) invalidateMetadata(config connection.ConnectionConfig, dbName stri
 		}
 	}
 	store.mu.Lock()
+	if store.releaseRevisions == nil {
+		store.releaseRevisions = make(map[string]uint64)
+	}
+	bumpedMatchKeys := make(map[string]struct{}, len(prefixes))
 	for _, prefix := range prefixes {
 		dropMetadataEntriesByPrefix(store, prefix)
+		// 递增该连接的释放代数：阻止 DDL/强制刷新前已发起的在途查询把旧快照回填进缓存，
+		// 同时让后续查询拿到新 flightKey，不再合并进旧 singleflight。
+		if matchKey := metadataCacheReleaseMatchKey(prefix); matchKey != "" {
+			if _, seen := bumpedMatchKeys[matchKey]; !seen {
+				bumpedMatchKeys[matchKey] = struct{}{}
+				store.releaseRevisions[matchKey]++
+			}
+		}
 	}
 	store.mu.Unlock()
 	// 先放锁再写日志：日志要走文件 I/O，不该占着缓存写锁。

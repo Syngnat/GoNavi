@@ -11,6 +11,7 @@ export type MetadataSchemaScope = {
 
 export type MetadataDiscoveryScope = {
   schemas?: MetadataSchemaScope;
+  forceRefresh?: boolean;
 };
 
 /**
