@@ -41,7 +41,7 @@ it('runs, formats and saves only the sample query without changing application p
   try {
     act(() => view.root.findByType(QueryEditorToolbar).props.onRun());
     expect(onRun).toHaveBeenCalledWith('select * from orders');
-    act(() => view.root.findByType(QueryEditorToolbar).props.onFormat());
+    await act(async () => { await view.root.findByType(QueryEditorToolbar).props.onFormat(); });
     expect(onChange).toHaveBeenLastCalledWith('SELECT\n  *\nFROM\n  orders');
     act(() => view.root.findByType(QueryEditorToolbar).props.onQuickSave());
     expect(onStatus).toHaveBeenLastCalledWith(t('settings.preview.saved_query'));

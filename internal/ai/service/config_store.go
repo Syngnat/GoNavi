@@ -274,7 +274,11 @@ func clearRemovedProviderEditorFields(config ai.ProviderConfig) ai.ProviderConfi
 	config.Models = nil
 	config.MaxTokens = 0
 	if !isPluginProviderConfig(config) {
-		config.ContextWindow = ai.ResolveModelContextProfile(config.Model).NormalizeWindow(config.ContextWindow)
+		if config.ContextWindow <= 0 {
+			config.ContextWindow = 0
+		} else {
+			config.ContextWindow = ai.ResolveModelContextProfile(config.Model).NormalizeWindow(config.ContextWindow)
+		}
 	}
 	return config
 }

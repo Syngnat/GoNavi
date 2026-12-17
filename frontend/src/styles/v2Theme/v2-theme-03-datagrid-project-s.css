@@ -234,8 +234,6 @@ body[data-ui-version="v2"] .gn-v2-data-grid-ddl-resize-preview {
   pointer-events: none;
   opacity: 0;
   background: var(--gn-accent);
-  transform: translate3d(0, 0, 0);
-  will-change: transform;
 }
 
 body[data-ui-version="v2"] .gn-v2-data-grid-ddl-view.is-side {
