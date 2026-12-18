@@ -85,21 +85,7 @@ Most database GUIs are Electron shells with megabytes of tax. GoNavi takes a dif
 
 ## At a Glance
 
-```text
-┌──────────────────────────────────────────────────────────────────────┐
-│  GoNavi Workbench                                                    │
-│  ┌─────────────┐  ┌──────────────────┐  ┌─────────────────────────┐  │
-│  │ Connections │  │ Monaco SQL + AI  │  │ Virtualized DataGrid    │  │
-│  │ SSH / Proxy │  │ Schema context   │  │ Batch edit · Export     │  │
-│  │ Drivers     │  │ Slash commands   │  │ Txn submit / rollback   │  │
-│  └─────────────┘  └────────┬─────────┘  └─────────────────────────┘  │
-│                            │                                         │
-│              ┌─────────────▼─────────────┐                           │
-│              │  Go core · Audit · Sync   │                           │
-│              │  MCP HTTP · Web Server    │                           │
-│              └───────────────────────────┘                           │
-└──────────────────────────────────────────────────────────────────────┘
-```
+[![GoNavi workbench architecture](https://www.x-cmd.com/draw/arch2?n=conn%3Bfe%3BConnections%3BSSH%20%2F%20Proxy%20%C2%B7%20Drivers%3Br0c0&n=monaco%3Bfe%3BMonaco%20SQL%20%2B%20AI%3BSchema%20context%20%C2%B7%20Slash%20commands%3Br0c1&n=grid%3Bfe%3BVirtualized%20DataGrid%3BBatch%20edit%20%C2%B7%20Export%20%C2%B7%20Txn%20submit%20%2F%20rollback%3Br0c2&n=core%3Bbe%3BGo%20core%20%C2%B7%20Audit%20%C2%B7%20Sync%3BMCP%20HTTP%20%C2%B7%20Web%20Server%3Br1c1&e=conn%3Bcore&e=monaco%3Bcore&e=grid%3Bcore&b=GoNavi%20Workbench;conn%20monaco%20grid%20core&title=GoNavi%20workbench%20architecture)](https://www.x-cmd.com/draw/explore/arch2?n=conn%3Bfe%3BConnections%3BSSH%20%2F%20Proxy%20%C2%B7%20Drivers%3Br0c0&n=monaco%3Bfe%3BMonaco%20SQL%20%2B%20AI%3BSchema%20context%20%C2%B7%20Slash%20commands%3Br0c1&n=grid%3Bfe%3BVirtualized%20DataGrid%3BBatch%20edit%20%C2%B7%20Export%20%C2%B7%20Txn%20submit%20%2F%20rollback%3Br0c2&n=core%3Bbe%3BGo%20core%20%C2%B7%20Audit%20%C2%B7%20Sync%3BMCP%20HTTP%20%C2%B7%20Web%20Server%3Br1c1&e=conn%3Bcore&e=monaco%3Bcore&e=grid%3Bcore&b=GoNavi%20Workbench;conn%20monaco%20grid%20core&title=GoNavi%20workbench%20architecture)
 
 ### Product screenshots
 

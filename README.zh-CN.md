@@ -84,21 +84,7 @@
 
 ## 一眼看懂
 
-```text
-┌──────────────────────────────────────────────────────────────────────┐
-│  GoNavi 工作台                                                       │
-│  ┌─────────────┐  ┌──────────────────┐  ┌─────────────────────────┐  │
-│  │ 连接管理    │  │ Monaco SQL + AI  │  │ 虚拟滚动 DataGrid       │  │
-│  │ SSH / 代理  │  │ 表结构上下文     │  │ 批量编辑 · 导出         │  │
-│  │ 驱动代理    │  │ 快捷指令         │  │ 事务提交 / 回滚         │  │
-│  └─────────────┘  └────────┬─────────┘  └─────────────────────────┘  │
-│                            │                                         │
-│              ┌─────────────▼─────────────┐                           │
-│              │  Go 核心 · 审计 · 同步    │                           │
-│              │  MCP HTTP · Web Server    │                           │
-│              └───────────────────────────┘                           │
-└──────────────────────────────────────────────────────────────────────┘
-```
+[![GoNavi 工作台架构图](https://www.x-cmd.com/draw/arch2?n=conn%3Bfe%3B%E8%BF%9E%E6%8E%A5%E7%AE%A1%E7%90%86%3BSSH%20%2F%20%E4%BB%A3%E7%90%86%20%C2%B7%20%E9%A9%B1%E5%8A%A8%E4%BB%A3%E7%90%86%3Br0c0&n=monaco%3Bfe%3BMonaco%20SQL%20%2B%20AI%3B%E8%A1%A8%E7%BB%93%E6%9E%84%E4%B8%8A%E4%B8%8B%E6%96%87%20%C2%B7%20%E5%BF%AB%E6%8D%B7%E6%8C%87%E4%BB%A4%3Br0c1&n=grid%3Bfe%3B%E8%99%9A%E6%8B%9F%E6%BB%9A%E5%8A%A8%20DataGrid%3B%E6%89%B9%E9%87%8F%E7%BC%96%E8%BE%91%20%C2%B7%20%E5%AF%BC%E5%87%BA%20%C2%B7%20%E4%BA%8B%E5%8A%A1%E6%8F%90%E4%BA%A4%20%2F%20%E5%9B%9E%E6%BB%9A%3Br0c2&n=core%3Bbe%3BGo%20%E6%A0%B8%E5%BF%83%20%C2%B7%20%E5%AE%A1%E8%AE%A1%20%C2%B7%20%E5%90%8C%E6%AD%A5%3BMCP%20HTTP%20%C2%B7%20Web%20Server%3Br1c1&e=conn%3Bcore&e=monaco%3Bcore&e=grid%3Bcore&b=GoNavi%20%E5%B7%A5%E4%BD%9C%E5%8F%B0;conn%20monaco%20grid%20core&title=GoNavi%20%E5%B7%A5%E4%BD%9C%E5%8F%B0%E6%9E%B6%E6%9E%84%E5%9B%BE)](https://www.x-cmd.com/draw/explore/arch2?n=conn%3Bfe%3B%E8%BF%9E%E6%8E%A5%E7%AE%A1%E7%90%86%3BSSH%20%2F%20%E4%BB%A3%E7%90%86%20%C2%B7%20%E9%A9%B1%E5%8A%A8%E4%BB%A3%E7%90%86%3Br0c0&n=monaco%3Bfe%3BMonaco%20SQL%20%2B%20AI%3B%E8%A1%A8%E7%BB%93%E6%9E%84%E4%B8%8A%E4%B8%8B%E6%96%87%20%C2%B7%20%E5%BF%AB%E6%8D%B7%E6%8C%87%E4%BB%A4%3Br0c1&n=grid%3Bfe%3B%E8%99%9A%E6%8B%9F%E6%BB%9A%E5%8A%A8%20DataGrid%3B%E6%89%B9%E9%87%8F%E7%BC%96%E8%BE%91%20%C2%B7%20%E5%AF%BC%E5%87%BA%20%C2%B7%20%E4%BA%8B%E5%8A%A1%E6%8F%90%E4%BA%A4%20%2F%20%E5%9B%9E%E6%BB%9A%3Br0c2&n=core%3Bbe%3BGo%20%E6%A0%B8%E5%BF%83%20%C2%B7%20%E5%AE%A1%E8%AE%A1%20%C2%B7%20%E5%90%8C%E6%AD%A5%3BMCP%20HTTP%20%C2%B7%20Web%20Server%3Br1c1&e=conn%3Bcore&e=monaco%3Bcore&e=grid%3Bcore&b=GoNavi%20%E5%B7%A5%E4%BD%9C%E5%8F%B0;conn%20monaco%20grid%20core&title=GoNavi%20%E5%B7%A5%E4%BD%9C%E5%8F%B0%E6%9E%B6%E6%9E%84%E5%9B%BE)
 
 ### 产品截图
 
