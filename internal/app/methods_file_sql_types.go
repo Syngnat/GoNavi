@@ -117,10 +117,14 @@ func (err *sqlFilePreflightRejectedError) Error() string {
 	if err.reason.Directive != "" {
 		reason += ": " + err.reason.Directive
 	}
-	if !err.possibleSideEffects && err.executed == 0 && err.failed == 0 {
-		return fmt.Sprintf("SQL import preflight rejected unsupported client script (%s); no database statement was executed", reason)
+	location := ""
+	if err.reason.StatementIndex >= 0 {
+		location = fmt.Sprintf(" at statement #%d", err.reason.StatementIndex+1)
 	}
-	return fmt.Sprintf("SQL import preflight rejected unsupported client script (%s); %d preceding statement(s) may already have completed", reason, err.executed+err.failed)
+	if !err.possibleSideEffects && err.executed == 0 && err.failed == 0 {
+		return fmt.Sprintf("SQL import preflight rejected unsupported client script (%s)%s; no database statement was executed", reason, location)
+	}
+	return fmt.Sprintf("SQL import preflight rejected unsupported client script (%s)%s; %d preceding statement(s) may already have completed", reason, location, err.executed+err.failed)
 }
 
 func buildSQLFilePreflightFailurePayload(err *sqlFilePreflightRejectedError) map[string]interface{} {
