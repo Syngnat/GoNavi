@@ -4,6 +4,8 @@ import (
 	"errors"
 	"io"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 type SQLImportPreflightReasonCode string
@@ -191,6 +193,8 @@ func normalizeSQLImportDirective(raw string) string {
 }
 
 func findSQLImportClientCommand(statement, dbType string) (SQLImportPreflightReasonCode, string) {
+	statement = strings.TrimPrefix(statement, "\ufeff")
+	normalizedType := normalizeExplainLexicalDBType(dbType)
 	state := sqlImportPreflightLexicalState{}
 	for lineStart := 0; lineStart <= len(statement); {
 		lineEnd := strings.IndexByte(statement[lineStart:], '\n')
@@ -201,53 +205,78 @@ func findSQLImportClientCommand(statement, dbType string) (SQLImportPreflightRea
 		}
 		line := statement[lineStart:lineEnd]
 		if state.acceptsClientCommandLine() {
-			trimmed := normalizeSQLImportDirective(line)
-			switch normalizeExplainLexicalDBType(dbType) {
-			case "postgres", "kingbase", "highgo", "vastbase", "opengauss", "gaussdb":
-				if strings.HasPrefix(trimmed, "\\") {
-					return SQLImportPreflightPsqlMetaCommand, firstSQLImportDirectiveToken(trimmed)
-				}
-			case "sqlserver":
-				if strings.HasPrefix(trimmed, ":") || strings.HasPrefix(trimmed, "!!") {
-					return SQLImportPreflightSQLCmdCommand, firstSQLImportDirectiveToken(trimmed)
-				}
-			case "mysql", "mariadb", "oceanbase", "diros", "starrocks", "goldendb", "sphinx", "tidb":
-				token := firstSQLImportDirectiveToken(trimmed)
-				if strings.EqualFold(token, "source") || strings.HasPrefix(token, "\\.") || strings.HasPrefix(token, "\\!") {
-					return SQLImportPreflightMySQLClientCommand, token
-				}
-			case "oracle", "dameng":
-				token := firstSQLImportDirectiveToken(trimmed)
-				if isSQLPlusClientDirective(token) {
-					if strings.HasPrefix(token, "@@") {
-						return SQLImportPreflightSQLPlusCommand, "@@"
-					}
-					if strings.HasPrefix(token, "@") {
-						return SQLImportPreflightSQLPlusCommand, "@"
-					}
-					return SQLImportPreflightSQLPlusCommand, token
-				}
-			case "hive":
-				token := firstSQLImportDirectiveToken(trimmed)
-				if strings.HasPrefix(token, "!") || strings.EqualFold(token, "source") || strings.EqualFold(token, "quit") || strings.EqualFold(token, "exit") {
-					return SQLImportPreflightHiveClientCommand, token
-				}
-			case "sqlite":
-				token := firstSQLImportDirectiveToken(trimmed)
-				if strings.HasPrefix(token, ".") {
-					return SQLImportPreflightSQLiteClientCommand, token
-				}
+			if code, directive := matchSQLImportClientCommandLine(
+				line,
+				normalizedType,
+				state.acceptsStatementStartClientCommandLine(),
+			); code != "" {
+				return code, directive
 			}
 		}
-		state.consume(line, dbType)
+		state.consume(line, normalizedType)
 		if state.clientCommand != "" {
 			return state.clientCommandCode, state.clientCommand
 		}
 		if lineEnd >= len(statement) {
 			break
 		}
-		state.consume("\n", dbType)
+		state.consume("\n", normalizedType)
 		lineStart = lineEnd + 1
+	}
+	return "", ""
+}
+
+func matchSQLImportClientCommandLine(line, normalizedType string, atStatementStart bool) (SQLImportPreflightReasonCode, string) {
+	trimmed := normalizeSQLImportDirective(line)
+	if trimmed == "" {
+		return "", ""
+	}
+	switch normalizedType {
+	case "postgres", "kingbase", "highgo", "vastbase", "opengauss", "gaussdb":
+		if strings.HasPrefix(trimmed, "\\") {
+			return SQLImportPreflightPsqlMetaCommand, firstSQLImportDirectiveToken(trimmed)
+		}
+	case "sqlserver":
+		if strings.HasPrefix(trimmed, ":") || strings.HasPrefix(trimmed, "!!") {
+			return SQLImportPreflightSQLCmdCommand, firstSQLImportDirectiveToken(trimmed)
+		}
+	case "mysql", "mariadb", "oceanbase", "diros", "starrocks", "goldendb", "sphinx", "tidb":
+		token := firstSQLImportDirectiveToken(trimmed)
+		if strings.HasPrefix(token, "\\.") || strings.HasPrefix(token, "\\!") {
+			return SQLImportPreflightMySQLClientCommand, redactMySQLClientDirective(token)
+		}
+		// In mysql CLI (client/mysql.cc), long commands such as SOURCE are only
+		// interpreted when the SQL statement buffer is empty. Mid-statement lines
+		// starting with "source" are ordinary SQL identifiers (e.g. a column name).
+		if atStatementStart && strings.EqualFold(token, "source") {
+			return SQLImportPreflightMySQLClientCommand, token
+		}
+	case "oracle", "dameng":
+		token := firstSQLImportDirectiveToken(trimmed)
+		if strings.HasPrefix(token, "@@") {
+			return SQLImportPreflightSQLPlusCommand, "@@"
+		}
+		if strings.HasPrefix(token, "@") {
+			return SQLImportPreflightSQLPlusCommand, "@"
+		}
+		if atStatementStart && isSQLPlusWordDirective(token) {
+			return SQLImportPreflightSQLPlusCommand, token
+		}
+	case "hive":
+		token := firstSQLImportDirectiveToken(trimmed)
+		if strings.HasPrefix(token, "!") {
+			return SQLImportPreflightHiveClientCommand, token
+		}
+		if atStatementStart && (strings.EqualFold(token, "source") || strings.EqualFold(token, "quit") || strings.EqualFold(token, "exit")) {
+			return SQLImportPreflightHiveClientCommand, token
+		}
+	case "sqlite":
+		if atStatementStart {
+			token := firstSQLImportDirectiveToken(trimmed)
+			if strings.HasPrefix(token, ".") {
+				return SQLImportPreflightSQLiteClientCommand, token
+			}
+		}
 	}
 	return "", ""
 }
@@ -259,10 +288,17 @@ func firstSQLImportDirectiveToken(line string) string {
 	return line
 }
 
-func isSQLPlusClientDirective(token string) bool {
-	if strings.HasPrefix(token, "@") {
-		return true
+func redactMySQLClientDirective(token string) string {
+	if strings.HasPrefix(token, "\\.") {
+		return "\\."
 	}
+	if strings.HasPrefix(token, "\\!") {
+		return "\\!"
+	}
+	return token
+}
+
+func isSQLPlusWordDirective(token string) bool {
 	switch strings.ToLower(strings.TrimSuffix(token, ";")) {
 	case "accept", "btitle", "break", "column", "compute", "connect", "define", "disconnect", "exit", "host", "print", "prompt", "quit", "remark", "spool", "start", "ttitle", "undefine", "variable", "whenever":
 		return true
@@ -278,6 +314,7 @@ type sqlImportPreflightLexicalState struct {
 	inLineComment     bool
 	inBlockComment    bool
 	escaped           bool
+	hasExecutableSQL  bool
 	dollarTag         string
 	clientCommand     string
 	clientCommandCode SQLImportPreflightReasonCode
@@ -285,6 +322,14 @@ type sqlImportPreflightLexicalState struct {
 
 func (state *sqlImportPreflightLexicalState) acceptsClientCommandLine() bool {
 	return !state.inSingle && !state.inDouble && !state.inBacktick && !state.inBlockComment && state.dollarTag == ""
+}
+
+func (state *sqlImportPreflightLexicalState) acceptsStatementStartClientCommandLine() bool {
+	return state.acceptsClientCommandLine() && !state.hasExecutableSQL
+}
+
+func isSQLImportWhitespace(ch byte) bool {
+	return ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n' || ch == '\f' || ch == '\v'
 }
 
 func (state *sqlImportPreflightLexicalState) consume(text, dbType string) {
@@ -327,14 +372,17 @@ func (state *sqlImportPreflightLexicalState) consume(text, dbType string) {
 				index++
 				continue
 			}
+			state.hasExecutableSQL = true
 			state.inSingle = !state.inSingle
 			continue
 		}
 		if !state.inSingle && !state.inBacktick && ch == '"' {
+			state.hasExecutableSQL = true
 			state.inDouble = !state.inDouble
 			continue
 		}
 		if !state.inSingle && !state.inDouble && ch == '`' {
+			state.hasExecutableSQL = true
 			state.inBacktick = !state.inBacktick
 			continue
 		}
@@ -342,15 +390,18 @@ func (state *sqlImportPreflightLexicalState) consume(text, dbType string) {
 			continue
 		}
 		if ch == '\\' {
+			directive := firstSQLImportDirectiveToken(text[index:])
 			switch {
 			case isSQLImportPostgresDialect(dbType):
 				state.clientCommandCode = SQLImportPreflightPsqlMetaCommand
+				state.clientCommand = directive
 			case isSQLImportMySQLClientDialect(dbType):
 				state.clientCommandCode = SQLImportPreflightMySQLClientCommand
+				state.clientCommand = redactMySQLClientDirective(directive)
 			default:
+				state.hasExecutableSQL = true
 				continue
 			}
-			state.clientCommand = firstSQLImportDirectiveToken(text[index:])
 			return
 		}
 		if ch == '-' && next == '-' && isSQLDashLineCommentStart(dbType, text, index) {
@@ -363,15 +414,29 @@ func (state *sqlImportPreflightLexicalState) consume(text, dbType string) {
 			continue
 		}
 		if ch == '/' && next == '*' {
+			if supportsSQLExecutableBlockComment(dbType, text[index:]) {
+				state.hasExecutableSQL = true
+			}
 			state.inBlockComment = true
 			index++
 			continue
 		}
 		if ch == '$' && supportsSQLDollarQuote(dbType) {
 			if tag := parseSQLDollarTagAt(text, index); tag != "" {
+				state.hasExecutableSQL = true
 				state.dollarTag = tag
 				index += len(tag) - 1
+				continue
 			}
+		}
+		if !isSQLImportWhitespace(ch) {
+			if ch >= utf8.RuneSelf {
+				if r, size := utf8.DecodeRuneInString(text[index:]); unicode.IsSpace(r) {
+					index += size - 1
+					continue
+				}
+			}
+			state.hasExecutableSQL = true
 		}
 	}
 }

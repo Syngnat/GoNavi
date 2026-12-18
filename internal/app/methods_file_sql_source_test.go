@@ -193,9 +193,48 @@ func TestExecuteSQLFileSmallSourcePreflightRunsBeforeDatabaseOpen(t *testing.T) 
 	if result.Success || factoryCalls != 0 {
 		t.Fatalf("result = %#v, factory calls = %d; want rejection before database open", result, factoryCalls)
 	}
+	if !strings.Contains(result.Message, "statement #1") {
+		t.Fatalf("message = %q, want 1-based statement location", result.Message)
+	}
 	payload, ok := result.Data.(map[string]interface{})
 	if !ok || payload["preflightRejected"] != true || payload["previousStatementsMayHaveCompleted"] != false {
 		t.Fatalf("payload = %#v, want structured no-side-effect preflight rejection", result.Data)
+	}
+}
+
+func TestExecuteSQLFileAllowsMySQLScriptWithUnquotedSourceColumn(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "mysql57_source_col.sql")
+	sqlScript := strings.Join([]string{
+		"-- MySQL dump 10.13  Distrib 5.7.44",
+		"CREATE TABLE orders (",
+		"  id BIGINT NOT NULL AUTO_INCREMENT,",
+		"  source VARCHAR(64) DEFAULT NULL COMMENT 'order source',",
+		"  PRIMARY KEY (id)",
+		") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;",
+		"INSERT INTO orders (",
+		"  id,",
+		"  source",
+		") VALUES (1, 'web');",
+	}, "\n")
+	if err := os.WriteFile(path, []byte(sqlScript), 0o600); err != nil {
+		t.Fatalf("write MySQL SQL source: %v", err)
+	}
+	fakeDB := &fakeSQLFileBatchDB{}
+	installSQLFileSourceDatabaseFactory(t, func(string) (db.Database, error) { return fakeDB, nil })
+
+	mysqlConfig := connection.ConnectionConfig{
+		Type:     "mysql",
+		Host:     "127.0.0.1",
+		Port:     3306,
+		User:     "tester",
+		Database: "demo",
+	}
+	result := newSQLFileSourceTestApp(t).executeSQLFile(mysqlConfig, "demo", path, "mysql-source-col-job", false)
+	if !result.Success {
+		t.Fatalf("execute MySQL SQL file with source column failed: %#v", result)
+	}
+	if fakeDB.execCalls+fakeDB.batchCalls == 0 {
+		t.Fatalf("expected MySQL SQL statements to execute, got exec=%d batch=%d", fakeDB.execCalls, fakeDB.batchCalls)
 	}
 }
 
