@@ -10,7 +10,6 @@ func TestBuildWindowsMSIUpdatePowerShellScriptInstallsRelaunchesAndCleans(t *tes
 	script := buildWindowsMSIUpdatePowerShellScript()
 	mustContain := []string{
 		`function Save-GoNaviDesktopShortcutState`,
-		`function Remove-GoNaviDesktopShortcutsForTarget`,
 		`function Restore-GoNaviDesktopShortcutState`,
 		`function Send-ShellItemUpdatedNotification`,
 		`SHChangeNotify`,
@@ -45,6 +44,14 @@ func TestBuildWindowsMSIUpdatePowerShellScriptInstallsRelaunchesAndCleans(t *tes
 	}
 	if strings.Index(script, `Remove-UpdateArtifact $Source`) < strings.Index(script, `Start-Process -FilePath $Target -WorkingDirectory $TargetDir`) {
 		t.Fatalf("MSI package must be removed only after relaunch\n%s", script)
+	}
+	for _, forbidden := range []string{
+		`Remove-GoNaviDesktopShortcutsForTarget`,
+		`Remove-GoNaviDuplicateUserDesktopShortcuts`,
+	} {
+		if strings.Contains(script, forbidden) {
+			t.Fatalf("updater scripts must not delete user desktop shortcuts, found %q\n%s", forbidden, script)
+		}
 	}
 	desktopStateIndex := strings.Index(script, `$DesktopShortcutState = Save-GoNaviDesktopShortcutState -TargetPath $Target -BackupDirectory $StagedDir`)
 	installerIndex := strings.Index(script, `Start-Process -FilePath $MSIExecPath -Verb RunAs`)
@@ -118,12 +125,13 @@ func TestWindowsShortcutBrandIconDoesNotWriteUnsupportedWScriptAUMID(t *testing.
 		t.Fatalf("relaunch properties must be written before AppUserModel.ID:\n%s", script)
 	}
 	// The property store helper has exactly five legitimate call sites: the
-	// legacy pin repair pass, the AUMID shortcut creation, the guarded taskbar
-	// branch of the single-pass loop, the non-taskbar identity restore after a
-	// shortcut write (WScript.Shell.Save drops the AppUserModel property bag),
-	// Any new call site must be reviewed for ownership gates before this count
-	// is raised.
-	if got := strings.Count(script, `Set-GoNaviShortcutRelaunchProperties -ShortcutPath`); got != 4 {
+	// legacy pin repair pass, the AUMID shortcut creation, the MSI-only
+	// retarget of an existing user Start Menu shortcut, the guarded taskbar
+	// branch of the single-pass loop, and the non-taskbar identity restore
+	// after a shortcut write (WScript.Shell.Save drops the AppUserModel
+	// property bag). Any new call site must be reviewed for ownership gates
+	// before this count is raised.
+	if got := strings.Count(script, `Set-GoNaviShortcutRelaunchProperties -ShortcutPath`); got != 5 {
 		t.Fatalf("unexpected relaunch property call site count %d:\n%s", got, script)
 	}
 	// The Start menu never re-reads an in-place IconLocation rewrite (observed
@@ -133,8 +141,6 @@ func TestWindowsShortcutBrandIconDoesNotWriteUnsupportedWScriptAUMID(t *testing.
 	// deny CreateFiles to standard users), so they are migrated: deleted, and
 	// the desktop entry is recreated at user level.
 	for _, token := range []string{
-		`function Remove-GoNaviDuplicateUserDesktopShortcuts`,
-		`Remove-GoNaviDuplicateUserDesktopShortcuts -TargetPath $normalizedTargetPath`,
 		`$replacement.Save()`,
 		`Move-Item -LiteralPath $replacementPath -Destination $shortcutFile.FullName -Force`,
 		`shortcut replacement failed, falling back to in-place save`,

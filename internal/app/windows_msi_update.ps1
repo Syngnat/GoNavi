@@ -144,11 +144,6 @@ try {
     if (-not (Test-Path -LiteralPath $Target -PathType Leaf)) {
         throw 'installed application executable not found'
     }
-    if ($DesktopShortcutInstallValue -eq '0') {
-        if (-not (Remove-GoNaviDesktopShortcutsForTarget -TargetPath $Target -DesktopDirectories $DesktopShortcutDirectories)) {
-            throw 'unexpected desktop shortcut could not be removed'
-        }
-    }
     if (-not (Restore-GoNaviDesktopShortcutState -State $DesktopShortcutState -OnlyForeign)) {
         throw 'desktop shortcut state could not be restored'
     }
@@ -191,9 +186,6 @@ try {
 } catch {
     Write-UpdateLog ("MSI updater failed: " + $_.Exception.Message)
     Write-UpdateLog 'MSI package retained for manual install'
-    if ($DesktopShortcutInstallValue -eq '0') {
-        [void](Remove-GoNaviDesktopShortcutsForTarget -TargetPath $Target -DesktopDirectories $DesktopShortcutDirectories)
-    }
     [void](Restore-GoNaviDesktopShortcutState -State $DesktopShortcutState)
     [void](Release-UpdateMaintenanceLock)
     if ($HostExited -and -not $LaunchSucceeded -and $MaintenanceLockReleased -and (Test-Path -LiteralPath $Target -PathType Leaf)) {

@@ -1509,6 +1509,17 @@ jobs:
           } else {
               "114030DD-DB5F-460A-9CAC-997680E9F938"
           }
+          # Alternate-architecture legacy component GUIDs used only by upgrade anchors.
+          $compatComponentGuid = if ($archName -eq "Arm64") {
+              "0BCEE70B-9CF2-449C-9ADE-190188493234"
+          } else {
+              "7F4C7757-329F-42B0-B312-D4B8AD50415E"
+          }
+          $compatDesktopShortcutComponentGuid = if ($archName -eq "Arm64") {
+              "114030DD-DB5F-460A-9CAC-997680E9F938"
+          } else {
+              "3CF7DCD2-2658-432D-8677-AB6BB34A9659"
+          }
 
           $licenseText = Get-Content -LiteralPath $licenseFile -Raw
           $escapedLicense = $licenseText.Replace('\', '\\').Replace('{', '\{').Replace('}', '\}')
@@ -1534,6 +1545,8 @@ jobs:
               -d "UpgradeCode=CDD6BF2F-ED1E-4345-A0AB-DCDB7E15FB23" `
               -d "ComponentGuid=$componentGuid" `
               -d "DesktopShortcutComponentGuid=$desktopShortcutComponentGuid" `
+              -d "CompatComponentGuid=$compatComponentGuid" `
+              -d "CompatDesktopShortcutComponentGuid=$compatDesktopShortcutComponentGuid" `
               -d "InstallFolderName=GoNavi" `
               -d "RegistryKeyName=GoNavi" `
               -d "SourceExe=$sourceExe" `

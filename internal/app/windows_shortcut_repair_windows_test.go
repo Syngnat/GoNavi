@@ -350,9 +350,6 @@ if (-not $foreignState.Succeeded -or $foreignState.InstallValue -ne '0' -or $for
     throw 'foreign desktop shortcut state was not captured'
 }
 New-TestShortcut (Join-Path $desktop 'GoNavi.lnk') $target ''
-if (-not (Remove-GoNaviDesktopShortcutsForTarget -TargetPath $target -DesktopDirectories $desktopDirectories)) {
-    throw 'simulated unexpected desktop shortcut could not be removed'
-}
 if (-not (Restore-GoNaviDesktopShortcutState -State $foreignState -OnlyForeign)) {
     throw 'foreign desktop shortcut restore reported failure'
 }
@@ -723,16 +720,15 @@ if (-not (Test-Path -LiteralPath (Join-Path $env:GONAVI_TEST_USER_PROGRAMS 'GoNa
 if (-not (Test-Path -LiteralPath $foreignNamedShortcut -PathType Leaf)) { throw 'foreign-targeted GoNavi-named shortcut must stay untouched' }
 
 if (-not (Test-Path -LiteralPath $shadowedShortcut -PathType Leaf)) { throw 'public desktop shortcut must remain machine-owned' }
-if (Test-Path -LiteralPath (Join-Path $env:GONAVI_TEST_USER_DESKTOP 'GoNavi.lnk') -PathType Leaf) { throw 'duplicate user desktop shortcut was not removed' }
-if (Test-Path -LiteralPath (Join-Path $env:GONAVI_TEST_USER_DESKTOP 'GoNavi (2).lnk') -PathType Leaf) { throw 'variant duplicate user desktop shortcut was not removed' }
+if (-not (Test-Path -LiteralPath (Join-Path $env:GONAVI_TEST_USER_DESKTOP 'GoNavi.lnk') -PathType Leaf)) { throw 'user desktop shortcut was removed' }
+if (-not (Test-Path -LiteralPath (Join-Path $env:GONAVI_TEST_USER_DESKTOP 'GoNavi (2).lnk') -PathType Leaf)) { throw 'variant user desktop shortcut was removed' }
 
-# Without an MSI-owned public Desktop target, a same-target user shortcut is
-# legitimate and must not be removed by the duplicate cleanup guard.
+# User desktop shortcuts remain user-owned even when an MSI-owned public
+# Desktop shortcut targets the same executable.
 Remove-Item -LiteralPath $shadowedShortcut -Force
 $standaloneUserShortcut = Join-Path $env:GONAVI_TEST_USER_DESKTOP 'GoNavi-standalone.lnk'
 New-TestShortcut $standaloneUserShortcut $env:GONAVI_TEST_TARGET ''
-[void](Remove-GoNaviDuplicateUserDesktopShortcuts -TargetPath $env:GONAVI_TEST_TARGET -CommonDesktopDirectory $env:GONAVI_TEST_COMMON_DESKTOP -UserDesktopDirectory $env:GONAVI_TEST_USER_DESKTOP -Shell $shell)
-if (-not (Test-Path -LiteralPath $standaloneUserShortcut -PathType Leaf)) { throw 'user desktop shortcut was removed without a machine duplicate' }
+if (-not (Test-Path -LiteralPath $standaloneUserShortcut -PathType Leaf)) { throw 'standalone user desktop shortcut was removed' }
 
 # SFX 死链防护：Go 侧检测到 exe 位于临时目录时会设置禁用标记，Ensure
 # 必须拒绝创建开始菜单快捷方式（SFX 退出即清理临时目录，创建即死链且
@@ -782,7 +778,7 @@ func TestWindowsShortcutScriptRestartsStartMenuHostForAllAppsList(t *testing.T) 
 			t.Fatalf("brand update epilogue must restart the Start menu host on update (missing %q)", marker)
 		}
 	}
-	if !strings.Contains(windowsShortcutRepairPowerShellScript, "if ($migrated -gt 0 -and $env:GONAVI_BRAND_RESTART_STARTMENU -ne '0')") {
+	if !strings.Contains(windowsShortcutRepairPowerShellScript, "if (($migrated -gt 0 -or $script:GoNaviStartMenuChanged) -and $env:GONAVI_BRAND_RESTART_STARTMENU -ne '0')") {
 		t.Fatal("migration mode must restart the Start menu host after moving machine shortcuts")
 	}
 	// 函数定义 + 迁移分发调用：嵌入脚本中至少出现两次。

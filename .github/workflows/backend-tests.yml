@@ -269,6 +269,50 @@ jobs:
         if: runner.os == 'macOS'
         run: python3 tools/macos-file-associations.test.py
 
+  windows-msi-lifecycle:
+    name: Windows MSI lifecycle
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: 'go.mod'
+
+      - name: Build GoNavi installer helper executable
+        shell: powershell
+        run: |
+          $output = Join-Path $env:RUNNER_TEMP "gonavi-msi-lifecycle\GoNavi.exe"
+          New-Item -ItemType Directory -Path (Split-Path -Parent $output) -Force | Out-Null
+          $env:CGO_ENABLED = "0"
+          go build -tags wails3 -trimpath -ldflags="-s -w" -o $output ./cmd/wails3app
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "GONAVI_MSI_LIFECYCLE_EXE=$output" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Install WiX 6.0.2
+        shell: powershell
+        run: |
+          $wixVersion = "6.0.2"
+          $wixTools = Join-Path $env:RUNNER_TEMP "wix-tools-lifecycle"
+          dotnet tool install wix --tool-path $wixTools --version $wixVersion
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:PATH = "$wixTools;$env:PATH"
+          & (Join-Path $wixTools "wix.exe") extension add --global "WixToolset.UI.wixext/$wixVersion"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Add-Content -Path $env:GITHUB_PATH -Value $wixTools
+          & (Join-Path $wixTools "wix.exe") --version
+
+      - name: Run real msiexec lifecycle matrix
+        shell: powershell
+        run: |
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/windows-msi-lifecycle/run.ps1 `
+            -SourceExe $env:GONAVI_MSI_LIFECYCLE_EXE `
+            -Wix "wix" `
+            -WixUiExtension "WixToolset.UI.wixext/6.0.2"
+
   gate:
     name: CI Gate
     # 这是 PR Review 与分支保护读取的权威检查。它本身不跑测试，
@@ -280,6 +324,7 @@ jobs:
       - marketplace-contract
       - platform-sensitive
       - frontend-full
+      - windows-msi-lifecycle
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -296,5 +341,6 @@ jobs:
             .["driver-suites"].result == "success" and
             .["marketplace-contract"].result == "success" and
             .["platform-sensitive"].result == "success" and
+            .["windows-msi-lifecycle"].result == "success" and
             (.["frontend-full"].result == "success" or .["frontend-full"].result == "skipped")
           ' <<<"$NEEDS_JSON"

@@ -24,6 +24,7 @@ type windowsInstallerBrandIconOptions struct {
 	StartMenuShortcut     string
 	DesktopShortcut       string
 	StagedIconDirectory   string
+	EnsureDesktopShortcut bool
 	UninstallCleanup      bool
 	ExpectedTarget        string
 }
@@ -49,6 +50,7 @@ func parseWindowsInstallerBrandIconOptions(args []string) (windowsInstallerBrand
 	flags.StringVar(&options.StartMenuShortcut, "start-menu", "", "start menu shortcut path")
 	flags.StringVar(&options.DesktopShortcut, "desktop", "", "desktop shortcut path")
 	flags.StringVar(&options.StagedIconDirectory, "staged-icons", "", "install folder that stages the icon copy")
+	flags.BoolVar(&options.EnsureDesktopShortcut, "ensure-desktop-shortcut", false, "restore or retarget the desktop shortcut when it is owned by the installer")
 	flags.BoolVar(&options.UninstallCleanup, "uninstall-cleanup", false, "remove user-layer leftovers on uninstall")
 	flags.StringVar(&options.ExpectedTarget, "expected-target", "", "executable the removed shortcuts must point at")
 	if err := flags.Parse(args[1:]); err != nil {
@@ -108,6 +110,12 @@ func buildWindowsInstallerBrandIconPowerShellArgs(options windowsInstallerBrandI
 	}
 	if options.StagedIconDirectory != "" {
 		args = append(args, "-StagedIconDirectory", options.StagedIconDirectory)
+	}
+	if options.ExpectedTarget != "" {
+		args = append(args, "-ExpectedTarget", options.ExpectedTarget)
+	}
+	if options.EnsureDesktopShortcut {
+		args = append(args, "-EnsureDesktopShortcut")
 	}
 	return args
 }

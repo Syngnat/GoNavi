@@ -62,6 +62,21 @@ class BackendWorkflowTest(unittest.TestCase):
         self.assertIn("go test -race ./internal/dataexport -run '^TestPlugin'", block.group(1))
         self.assertIn("go test ./internal/db ./internal/app ./internal/mcpserver ./internal/ai/provider ./internal/ai/service ./internal/dataexport -run '^TestPlugin'", workflow)
 
+    def test_windows_msi_lifecycle_job_is_configured(self):
+        workflow = (ROOT / ".github/workflows/backend-tests.yml").read_text(encoding="utf-8")
+        block = re.search(r"(?ms)^  windows-msi-lifecycle:\n(.*?)(?=^  [\w-]+:|\Z)", workflow)
+        self.assertIsNotNone(block, "missing Windows MSI lifecycle job")
+        assert block is not None
+        job = block.group(1)
+        self.assertIn("runs-on: windows-latest", job)
+        self.assertIn("go build -tags wails3 -trimpath -ldflags=\"-s -w\" -o $output ./cmd/wails3app", job)
+        self.assertIn("dotnet tool install wix --tool-path $wixTools --version $wixVersion", job)
+        self.assertIn("WixToolset.UI.wixext/$wixVersion", job)
+        self.assertIn("tools/windows-msi-lifecycle/run.ps1", job)
+        self.assertIn("powershell.exe -NoProfile -ExecutionPolicy Bypass", job)
+        self.assertIn("      - windows-msi-lifecycle", workflow)
+        self.assertIn('.["windows-msi-lifecycle"].result == "success"', workflow)
+
     def test_app_and_root_builds_select_installed_webkit(self):
         workflow = (ROOT / ".github/workflows/backend-tests.yml").read_text(encoding="utf-8")
         self.assertEqual(missing_webkit_tag(workflow), [], "Linux app/root tests must select webkit2_41")

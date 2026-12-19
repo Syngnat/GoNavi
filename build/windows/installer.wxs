@@ -10,7 +10,7 @@
            InstallerVersion="500"
            Compressed="yes">
     <MajorUpgrade AllowDowngrades="yes"
-                  Schedule="afterInstallInitialize" />
+                  Schedule="afterInstallExecute" />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
     <Icon Id="GoNaviIcon" SourceFile="$(var.IconPath)" />
@@ -20,11 +20,37 @@
          Always replace installer-owned files instead of leaving a related product's key path in place. -->
     <Property Id="REINSTALLMODE" Value="amus" />
     <Property Id="INSTALLDESKTOPSHORTCUT" Value="1" Secure="yes" />
+    <!-- AppSearch runs before CostFinalize in silent and interactive installs. The
+         searches let a major upgrade tell whether the existing desktop shortcut is
+         owned by a same-architecture DesktopShortcutComponent, by the alternate
+         architecture component, or by the legacy MainExecutable component. -->
+    <Property Id="DESKTOPSHORTCUTEXISTS" Secure="yes">
+      <DirectorySearch Id="DesktopShortcutDirectorySearch" Path="[DesktopFolder]" Depth="0">
+        <FileSearch Id="DesktopShortcutFileSearch" Name="$(var.ProductName).lnk" />
+      </DirectorySearch>
+    </Property>
+    <Property Id="MAINEXECUTABLEINSTALLED" Secure="yes">
+      <ComponentSearch Id="MainExecutableComponentSearch" Guid="$(var.ComponentGuid)" />
+    </Property>
+    <Property Id="COMPATMAINEXECUTABLEINSTALLED" Secure="yes">
+      <ComponentSearch Id="CompatMainExecutableComponentSearch" Guid="$(var.CompatComponentGuid)" />
+    </Property>
+    <Property Id="DESKTOPSHORTCUTINSTALLED" Secure="yes">
+      <RegistrySearch Id="DesktopShortcutInstalledSearch"
+                      Root="HKLM"
+                      Key="Software\Syngnat\$(var.RegistryKeyName)"
+                      Name="DesktopShortcutInstalled"
+                      Type="raw"
+                      Bitness="always64" />
+    </Property>
     <SetProperty Id="ARPINSTALLLOCATION" Value="[INSTALLFOLDER]" After="CostFinalize" />
     <WixVariable Id="WixUILicenseRtf" Value="$(var.LicenseRtf)" />
 
     <Feature Id="MainFeature" Title="$(var.ProductName)" Level="1">
       <ComponentRef Id="MainExecutable" />
+      <ComponentRef Id="CompatMainExecutable" />
+      <ComponentRef Id="DesktopShortcutOwnershipComponent" />
+      <ComponentRef Id="CompatDesktopShortcutComponent" />
       <ComponentRef Id="DesktopShortcutComponent" />
       <ComponentRef Id="SqlFileAssociationComponent" />
     </Feature>
@@ -125,14 +151,78 @@
                      KeyPath="no" />
     </Component>
 
-    <!-- Online updates pass the user's pre-update desktop shortcut state. Keeping this resource
-         in its own component lets a major upgrade remove an unwanted old shortcut without
-         recreating it, while first-time and manual installs retain the existing default. -->
+    <!-- x64 and Arm64 packages share UpgradeCode but previously shipped with distinct
+         MainExecutable and DesktopShortcutComponent GUIDs. When the alternate-architecture
+         MainExecutable is installed, register a component with that legacy GUID and the same
+         GoNavi.exe key path so RemoveExistingProducts cannot delete the freshly installed
+         executable. The anchor file is the tiny install marker and NeverOverwrite keeps it
+         from touching the real executable, so the package does not embed a second copy. -->
+    <Component Id="CompatMainExecutable"
+               Directory="INSTALLFOLDER"
+               Guid="$(var.CompatComponentGuid)"
+               Bitness="always64"
+               Condition="COMPATMAINEXECUTABLEINSTALLED"
+               NeverOverwrite="yes">
+      <File Id="CompatMainExecutableAnchor"
+            Source="$(var.InstallMarker)"
+            Name="GoNavi.exe"
+            KeyPath="yes" />
+    </Component>
+
+    <!-- Shared across architectures so a cross-architecture major upgrade keeps this
+         component installed until a real uninstall. On genuine uninstall it removes both
+         the public desktop shortcut and the legacy shortcut ownership marker even when the
+         real DesktopShortcutComponent was skipped to preserve an existing shortcut. -->
+    <Component Id="DesktopShortcutOwnershipComponent"
+               Directory="INSTALLFOLDER"
+               Guid="D5A3E9B2-7C41-4F60-9A6D-2E8C4B7F1A33"
+               Bitness="always64"
+               Condition="INSTALLDESKTOPSHORTCUT = 1 OR MAINEXECUTABLEINSTALLED OR COMPATMAINEXECUTABLEINSTALLED">
+      <RegistryValue Root="HKLM"
+                     Key="Software\Syngnat\$(var.RegistryKeyName)"
+                     Name="DesktopShortcutManaged"
+                     Value="1"
+                     Type="integer"
+                     KeyPath="yes" />
+      <RemoveFile Id="RemoveDesktopShortcutOnUninstall"
+                  Directory="DesktopFolder"
+                  Name="$(var.ProductName).lnk"
+                  On="uninstall" />
+      <RemoveRegistryValue Root="HKLM"
+                           Key="Software\Syngnat\$(var.RegistryKeyName)"
+                           Name="DesktopShortcutInstalled" />
+    </Component>
+
+    <!-- Legacy v1.2.x packages put the desktop shortcut in an architecture-specific
+         DesktopShortcutComponent. A cross-architecture upgrade keeps that old component
+         from being uninstalled by registering this alternate-GUID anchor; the shortcut
+         file itself is preserved and retargeted in place by the brand-icon helper. -->
+    <Component Id="CompatDesktopShortcutComponent"
+               Directory="INSTALLFOLDER"
+               Guid="$(var.CompatDesktopShortcutComponentGuid)"
+               Bitness="always64"
+               Condition="COMPATMAINEXECUTABLEINSTALLED AND DESKTOPSHORTCUTINSTALLED">
+      <RegistryValue Root="HKLM"
+                     Key="Software\Syngnat\$(var.RegistryKeyName)"
+                     Name="CompatDesktopShortcutInstalled"
+                     Value="1"
+                     Type="integer"
+                     KeyPath="yes" />
+    </Component>
+
+    <!-- Online updates pass the user's pre-update desktop shortcut state. NeverOverwrite
+         keeps the existing .lnk file identity intact when this component is already
+         registered. When upgrading from a pre-component legacy installer, the existing
+         shortcut is retained by the shared MainExecutable component and this component
+         stays absent; when cross-upgrading, the alternate-GUID compat component retains it.
+         ApplyPersistedBrandIcon then retargets the existing shortcut in place or restores
+         it when it was actually missing and the install allows creation. -->
     <Component Id="DesktopShortcutComponent"
                Directory="DesktopFolder"
                Guid="$(var.DesktopShortcutComponentGuid)"
                Bitness="always64"
-               Condition="INSTALLDESKTOPSHORTCUT = 1">
+               Condition="(INSTALLDESKTOPSHORTCUT = 1 AND NOT DESKTOPSHORTCUTEXISTS) OR (MAINEXECUTABLEINSTALLED AND DESKTOPSHORTCUTINSTALLED)"
+               NeverOverwrite="yes">
       <Shortcut Id="DesktopShortcut"
                 Name="$(var.ProductName)"
                 Target="[#GoNaviExe]"
@@ -174,7 +264,7 @@
          the same script with CREATE_NO_WINDOW, so no console is created. -->
     <CustomAction Id="SetApplyPersistedBrandIconCmd"
                   Property="ApplyPersistedBrandIcon"
-                  Value="&quot;[INSTALLFOLDER]GoNavi.exe&quot; --installer-brand-icon --powershell &quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; --script &quot;[INSTALLFOLDER]apply-brand-icon.ps1&quot; --app-data &quot;[AppDataFolder].&quot; --start-menu &quot;[ProgramMenuFolder]$(var.ProductName).lnk&quot; --desktop &quot;[DesktopFolder]$(var.ProductName).lnk&quot; --staged-icons &quot;[INSTALLFOLDER].&quot;" />
+                  Value="&quot;[INSTALLFOLDER]GoNavi.exe&quot; --installer-brand-icon --powershell &quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; --script &quot;[INSTALLFOLDER]apply-brand-icon.ps1&quot; --app-data &quot;[AppDataFolder].&quot; --start-menu &quot;[ProgramMenuFolder]$(var.ProductName).lnk&quot; --desktop &quot;[DesktopFolder]$(var.ProductName).lnk&quot; --staged-icons &quot;[INSTALLFOLDER].&quot; --expected-target &quot;[INSTALLFOLDER]GoNavi.exe&quot; --ensure-desktop-shortcut=[INSTALLDESKTOPSHORTCUT]" />
     <CustomAction Id="ApplyPersistedBrandIcon"
                   Directory="SystemFolder"
                   Execute="deferred"

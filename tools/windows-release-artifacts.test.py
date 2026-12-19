@@ -78,7 +78,26 @@ class WindowsReleaseArtifactsTest(unittest.TestCase):
                     f'              "{AMD64_DESKTOP_SHORTCUT_COMPONENT_GUID}"',
                     source,
                 )
+                self.assertIn(
+                    f'$compatComponentGuid = if ($archName -eq "Arm64") {{\n'
+                    f'              "{AMD64_COMPONENT_GUID}"\n'
+                    f'          }} else {{\n'
+                    f'              "{ARM64_COMPONENT_GUID}"',
+                    source,
+                )
+                self.assertIn(
+                    f'$compatDesktopShortcutComponentGuid = if ($archName -eq "Arm64") {{\n'
+                    f'              "{AMD64_DESKTOP_SHORTCUT_COMPONENT_GUID}"\n'
+                    f'          }} else {{\n'
+                    f'              "{ARM64_DESKTOP_SHORTCUT_COMPONENT_GUID}"',
+                    source,
+                )
                 self.assertIn('-d "DesktopShortcutComponentGuid=$desktopShortcutComponentGuid"', source)
+                self.assertIn('-d "CompatComponentGuid=$compatComponentGuid"', source)
+                self.assertIn(
+                    '-d "CompatDesktopShortcutComponentGuid=$compatDesktopShortcutComponentGuid"',
+                    source,
+                )
                 self.assertIn('$installMarkerPath = Join-Path $env:RUNNER_TEMP ".gonavi-msi-install"', source)
                 self.assertIn('-d "InstallMarker=$installMarkerPath"', source)
                 self.assertIn('$licenseFile = (Resolve-Path -LiteralPath "..\\\\..\\\\LICENSE").Path', source)
@@ -193,7 +212,7 @@ class WindowsReleaseArtifactsTest(unittest.TestCase):
         self.assertIsNotNone(major_upgrade)
         assert major_upgrade is not None
         self.assertEqual(major_upgrade.attrib["AllowDowngrades"], "yes")
-        self.assertEqual(major_upgrade.attrib["Schedule"], "afterInstallInitialize")
+        self.assertEqual(major_upgrade.attrib["Schedule"], "afterInstallExecute")
         self.assertNotIn("AllowSameVersionUpgrades", major_upgrade.attrib)
         self.assertNotIn("DowngradeErrorMessage", major_upgrade.attrib)
         reinstall_mode = package.find("wix:Property[@Id='REINSTALLMODE']", ns)
@@ -207,11 +226,60 @@ class WindowsReleaseArtifactsTest(unittest.TestCase):
         assert desktop_property is not None
         self.assertEqual(desktop_property.attrib["Value"], "1")
         self.assertEqual(desktop_property.attrib["Secure"], "yes")
+
+        shortcut_exists = package.find("wix:Property[@Id='DESKTOPSHORTCUTEXISTS']", ns)
+        self.assertIsNotNone(shortcut_exists)
+        assert shortcut_exists is not None
+        shortcut_directory = shortcut_exists.find("wix:DirectorySearch", ns)
+        self.assertIsNotNone(shortcut_directory)
+        assert shortcut_directory is not None
+        self.assertEqual(shortcut_directory.attrib["Path"], "[DesktopFolder]")
+        self.assertEqual(shortcut_directory.attrib["Depth"], "0")
+        shortcut_file = shortcut_directory.find("wix:FileSearch", ns)
+        self.assertIsNotNone(shortcut_file)
+        assert shortcut_file is not None
+        self.assertEqual(shortcut_file.attrib["Name"], "$(var.ProductName).lnk")
+
+        for property_id, guid_var in (
+            ("MAINEXECUTABLEINSTALLED", "$(var.ComponentGuid)"),
+            ("COMPATMAINEXECUTABLEINSTALLED", "$(var.CompatComponentGuid)"),
+        ):
+            search_property = package.find(f"wix:Property[@Id='{property_id}']", ns)
+            self.assertIsNotNone(search_property)
+            assert search_property is not None
+            component_search = search_property.find("wix:ComponentSearch", ns)
+            self.assertIsNotNone(component_search)
+            assert component_search is not None
+            self.assertEqual(component_search.attrib["Guid"], guid_var)
+
+        desktop_installed = package.find("wix:Property[@Id='DESKTOPSHORTCUTINSTALLED']", ns)
+        self.assertIsNotNone(desktop_installed)
+        assert desktop_installed is not None
+        registry_search = desktop_installed.find("wix:RegistrySearch", ns)
+        self.assertIsNotNone(registry_search)
+        assert registry_search is not None
+        self.assertEqual(registry_search.attrib["Root"], "HKLM")
+        self.assertEqual(registry_search.attrib["Key"], r"Software\Syngnat\$(var.RegistryKeyName)")
+        self.assertEqual(registry_search.attrib["Name"], "DesktopShortcutInstalled")
+        self.assertEqual(registry_search.attrib["Type"], "raw")
+        self.assertEqual(registry_search.attrib["Bitness"], "always64")
+
         self.assertIsNotNone(package.find("wix:SetProperty[@Id='ARPINSTALLLOCATION']", ns))
 
         main_feature = package.find("wix:Feature[@Id='MainFeature']", ns)
         self.assertIsNotNone(main_feature)
         assert main_feature is not None
+        for component_ref in (
+            "MainExecutable",
+            "CompatMainExecutable",
+            "DesktopShortcutOwnershipComponent",
+            "CompatDesktopShortcutComponent",
+            "DesktopShortcutComponent",
+            "SqlFileAssociationComponent",
+        ):
+            self.assertIsNotNone(
+                main_feature.find(f"wix:ComponentRef[@Id='{component_ref}']", ns)
+            )
         self.assertIsNotNone(main_feature.find("wix:ComponentRef[@Id='DesktopShortcutComponent']", ns))
 
         executable = package.find(".//wix:File[@Id='GoNaviExe']", ns)
@@ -225,13 +293,88 @@ class WindowsReleaseArtifactsTest(unittest.TestCase):
         self.assertEqual(start_menu_shortcut.attrib["Icon"], "GoNaviIcon")
         self.assertIsNone(executable.find("wix:Shortcut[@Id='DesktopShortcut']", ns))
 
+        compat_main = package.find("wix:Component[@Id='CompatMainExecutable']", ns)
+        self.assertIsNotNone(compat_main)
+        assert compat_main is not None
+        self.assertEqual(compat_main.attrib["Directory"], "INSTALLFOLDER")
+        self.assertEqual(compat_main.attrib["Guid"], "$(var.CompatComponentGuid)")
+        self.assertEqual(compat_main.attrib["Bitness"], "always64")
+        self.assertEqual(compat_main.attrib["Condition"], "COMPATMAINEXECUTABLEINSTALLED")
+        self.assertEqual(compat_main.attrib["NeverOverwrite"], "yes")
+        compat_anchor = compat_main.find("wix:File[@Id='CompatMainExecutableAnchor']", ns)
+        self.assertIsNotNone(compat_anchor)
+        assert compat_anchor is not None
+        self.assertEqual(compat_anchor.attrib["Source"], "$(var.InstallMarker)")
+        self.assertEqual(compat_anchor.attrib["Name"], "GoNavi.exe")
+        self.assertEqual(compat_anchor.attrib["KeyPath"], "yes")
+
+        ownership_component = package.find("wix:Component[@Id='DesktopShortcutOwnershipComponent']", ns)
+        self.assertIsNotNone(ownership_component)
+        assert ownership_component is not None
+        self.assertEqual(ownership_component.attrib["Directory"], "INSTALLFOLDER")
+        self.assertEqual(
+            ownership_component.attrib["Guid"],
+            "D5A3E9B2-7C41-4F60-9A6D-2E8C4B7F1A33",
+        )
+        self.assertEqual(ownership_component.attrib["Bitness"], "always64")
+        self.assertEqual(
+            ownership_component.attrib["Condition"],
+            "INSTALLDESKTOPSHORTCUT = 1 OR MAINEXECUTABLEINSTALLED OR COMPATMAINEXECUTABLEINSTALLED",
+        )
+        ownership_key = ownership_component.find("wix:RegistryValue[@KeyPath='yes']", ns)
+        self.assertIsNotNone(ownership_key)
+        assert ownership_key is not None
+        self.assertEqual(ownership_key.attrib["Name"], "DesktopShortcutManaged")
+        self.assertEqual(ownership_key.attrib["Value"], "1")
+        self.assertEqual(ownership_key.attrib["Type"], "integer")
+        remove_desktop = ownership_component.find(
+            "wix:RemoveFile[@Id='RemoveDesktopShortcutOnUninstall']", ns
+        )
+        self.assertIsNotNone(remove_desktop)
+        assert remove_desktop is not None
+        self.assertEqual(remove_desktop.attrib["Directory"], "DesktopFolder")
+        self.assertEqual(remove_desktop.attrib["Name"], "$(var.ProductName).lnk")
+        self.assertEqual(remove_desktop.attrib["On"], "uninstall")
+        remove_installed_marker = ownership_component.find("wix:RemoveRegistryValue", ns)
+        self.assertIsNotNone(remove_installed_marker)
+        assert remove_installed_marker is not None
+        self.assertEqual(remove_installed_marker.attrib["Root"], "HKLM")
+        self.assertEqual(
+            remove_installed_marker.attrib["Key"],
+            r"Software\Syngnat\$(var.RegistryKeyName)",
+        )
+        self.assertEqual(remove_installed_marker.attrib["Name"], "DesktopShortcutInstalled")
+
+        compat_desktop = package.find("wix:Component[@Id='CompatDesktopShortcutComponent']", ns)
+        self.assertIsNotNone(compat_desktop)
+        assert compat_desktop is not None
+        self.assertEqual(compat_desktop.attrib["Directory"], "INSTALLFOLDER")
+        self.assertEqual(
+            compat_desktop.attrib["Guid"],
+            "$(var.CompatDesktopShortcutComponentGuid)",
+        )
+        self.assertEqual(compat_desktop.attrib["Bitness"], "always64")
+        self.assertEqual(
+            compat_desktop.attrib["Condition"],
+            "COMPATMAINEXECUTABLEINSTALLED AND DESKTOPSHORTCUTINSTALLED",
+        )
+        compat_desktop_key = compat_desktop.find("wix:RegistryValue[@KeyPath='yes']", ns)
+        self.assertIsNotNone(compat_desktop_key)
+        assert compat_desktop_key is not None
+        self.assertEqual(compat_desktop_key.attrib["Name"], "CompatDesktopShortcutInstalled")
+        self.assertEqual(compat_desktop_key.attrib["Value"], "1")
+
         desktop_component = package.find("wix:Component[@Id='DesktopShortcutComponent']", ns)
         self.assertIsNotNone(desktop_component)
         assert desktop_component is not None
         self.assertEqual(desktop_component.attrib["Directory"], "DesktopFolder")
         self.assertEqual(desktop_component.attrib["Guid"], "$(var.DesktopShortcutComponentGuid)")
         self.assertEqual(desktop_component.attrib["Bitness"], "always64")
-        self.assertEqual(desktop_component.attrib["Condition"], "INSTALLDESKTOPSHORTCUT = 1")
+        self.assertEqual(
+            desktop_component.attrib["Condition"],
+            "(INSTALLDESKTOPSHORTCUT = 1 AND NOT DESKTOPSHORTCUTEXISTS) OR (MAINEXECUTABLEINSTALLED AND DESKTOPSHORTCUTINSTALLED)",
+        )
+        self.assertEqual(desktop_component.attrib["NeverOverwrite"], "yes")
         desktop_shortcut = desktop_component.find("wix:Shortcut[@Id='DesktopShortcut']", ns)
         self.assertIsNotNone(desktop_shortcut)
         assert desktop_shortcut is not None
@@ -308,6 +451,8 @@ class WindowsReleaseArtifactsTest(unittest.TestCase):
             '--start-menu "[ProgramMenuFolder]$(var.ProductName).lnk"',
             '--desktop "[DesktopFolder]$(var.ProductName).lnk"',
             '--staged-icons "[INSTALLFOLDER]."',
+            '--expected-target "[INSTALLFOLDER]GoNavi.exe"',
+            '--ensure-desktop-shortcut=[INSTALLDESKTOPSHORTCUT]',
         ):
             self.assertIn(token, command_value)
         # The command must not be a bare PowerShell invocation; the interpreter
@@ -346,6 +491,14 @@ class WindowsReleaseArtifactsTest(unittest.TestCase):
         assert apply_entry is not None
         self.assertEqual(apply_entry.attrib["Before"], "InstallFinalize")
         self.assertEqual(apply_entry.attrib["Condition"], "NOT REMOVE")
+
+        # Cross-architecture upgrades are handled by the compatibility
+        # components above instead of aborting the transaction.
+        self.assertNotIn("VerifyWindowsMSIUpgradeArch", installer_source)
+        self.assertNotIn("--installer-upgrade-guard", installer_source)
+        self.assertIsNone(
+            package.find(".//wix:CustomAction[@Id='VerifyWindowsMSIUpgradeArch']", ns)
+        )
 
         # Genuine-uninstall cleanup: removes the migrated user-layer Start
         # Menu shortcut and the taskbar pins that keep launching the removed
@@ -481,6 +634,66 @@ class WindowsReleaseArtifactsTest(unittest.TestCase):
         self.assertIsNotNone(reg_app_val)
         assert reg_app_val is not None
         self.assertEqual(reg_app_val.attrib["Value"], cap_path)
+
+    def test_windows_msi_lifecycle_harness_matches_legacy_shapes(self) -> None:
+        harness_dir = ROOT / "tools" / "windows-msi-lifecycle"
+        runner = harness_dir / "run.ps1"
+        legacy_pre = harness_dir / "legacy-pre-component.wxs"
+        legacy_shortcut = harness_dir / "legacy-shortcut-component.wxs"
+        for path in (runner, legacy_pre, legacy_shortcut):
+            self.assertTrue(path.is_file(), f"missing Windows MSI lifecycle fixture: {path}")
+
+        runner_bytes = runner.read_bytes()
+        self.assertTrue(all(byte < 128 for byte in runner_bytes), "run.ps1 must stay ASCII-only for Windows PowerShell 5.1")
+        runner_source = runner_bytes.decode("ascii")
+        for token in (
+            r"build\windows\installer.wxs",
+            "new-x64-2.0.0.msi",
+            "new-alt-2.1.0.msi",
+            "new-x64-2.2.0.msi",
+            "legacy-shortcut-1.1.4.msi",
+            "legacy-shortcut-alt-1.1.4.msi",
+            "legacy-pre-1.0.0.msi",
+            "legacy-pre-alt-1.0.0.msi",
+            "INSTALLDESKTOPSHORTCUT=",
+            '-InstallDesktopShortcut "0"',
+            '-InstallDesktopShortcut "1"',
+            "S-1-5-32-545",
+            "msiexec",
+        ):
+            self.assertIn(token, runner_source)
+
+        ns = {"wix": WIX_NAMESPACE}
+        legacy_pre_package = ET.parse(legacy_pre).getroot().find("wix:Package", ns)
+        self.assertIsNotNone(legacy_pre_package)
+        assert legacy_pre_package is not None
+        self.assertIsNotNone(
+            legacy_pre_package.find("wix:MajorUpgrade[@Schedule='afterInstallInitialize']", ns)
+        )
+        self.assertIsNone(legacy_pre_package.find("wix:Component[@Id='DesktopShortcutComponent']", ns))
+        pre_exe = legacy_pre_package.find(".//wix:File[@Id='GoNaviExe']", ns)
+        self.assertIsNotNone(pre_exe)
+        assert pre_exe is not None
+        self.assertIsNotNone(pre_exe.find("wix:Shortcut[@Id='DesktopShortcut']", ns))
+        self.assertIsNone(
+            legacy_pre_package.find(".//wix:RegistryValue[@Name='DesktopShortcutInstalled']", ns)
+        )
+
+        legacy_shortcut_package = ET.parse(legacy_shortcut).getroot().find("wix:Package", ns)
+        self.assertIsNotNone(legacy_shortcut_package)
+        assert legacy_shortcut_package is not None
+        self.assertIsNotNone(
+            legacy_shortcut_package.find("wix:MajorUpgrade[@Schedule='afterInstallInitialize']", ns)
+        )
+        legacy_desktop = legacy_shortcut_package.find(
+            "wix:Component[@Id='DesktopShortcutComponent']", ns
+        )
+        self.assertIsNotNone(legacy_desktop)
+        assert legacy_desktop is not None
+        self.assertIsNone(legacy_desktop.attrib.get("NeverOverwrite"))
+        self.assertIsNotNone(
+            legacy_desktop.find("wix:RegistryValue[@Name='DesktopShortcutInstalled']", ns)
+        )
 
 
 if __name__ == "__main__":

@@ -95,10 +95,20 @@ func TestWindowsInstallerBrandIconScriptAppliesShortcutIconSafely(t *testing.T) 
 		`-gonavi-apply-`,
 		`Move-Item -LiteralPath $replacementPath -Destination $shortcutPath -Force`,
 		`'*-gonavi-apply-*.lnk'`,
+		`$isDesktopShortcut = Test-BrandSameFilePath $shortcutPath $DesktopShortcut`,
+		`if ($isDesktopShortcut) {`,
 	} {
 		if !strings.Contains(script, token) {
 			t.Fatalf("installer brand icon script missing %q:\n%s", token, script)
 		}
+	}
+	desktopBranch := strings.Index(script, `if ($isDesktopShortcut) {`)
+	replacement := strings.Index(script, `Move-Item -LiteralPath $replacementPath -Destination $shortcutPath -Force`)
+	if desktopBranch < 0 || replacement < 0 || desktopBranch > replacement {
+		t.Fatalf("desktop in-place save must precede the Start menu whole-file replacement:\n%s", script)
+	}
+	if !strings.Contains(script[desktopBranch:replacement], `$shortcut.Save()`) {
+		t.Fatalf("desktop shortcut branch must save in place:\n%s", script)
 	}
 	pid2 := strings.Index(script, `new PROPERTYKEY(PKEY_AppUserModel, 2), "\"" + targetPath + "\"")`)
 	pid3 := strings.Index(script, `new PROPERTYKEY(PKEY_AppUserModel, 3), iconPath)`)

@@ -22,7 +22,8 @@ param(
     # MSI RemoveFiles never sees it, and the taskbar pin keeps launching the
     # uninstalled executable).
     [switch]$UninstallCleanup,
-    [string]$ExpectedTarget
+    [string]$ExpectedTarget,
+    [switch]$EnsureDesktopShortcut
 )
 
 $ErrorActionPreference = 'Stop'
@@ -515,7 +516,43 @@ public static class GoNaviInstallerPropertyStore
         return $false
     }
 }
-
+function Ensure-GoNaviInstalledShortcut {
+    param([string]$ShortcutPath, [string]$ExpectedTarget, [switch]$AllowCreate)
+    $normalizedTarget = Get-BrandNormalizedFilePath $ExpectedTarget
+    $normalizedShortcut = Get-BrandNormalizedFilePath $ShortcutPath
+    if ([string]::IsNullOrWhiteSpace($normalizedTarget) -or -not [IO.File]::Exists($normalizedTarget) -or [string]::IsNullOrWhiteSpace($normalizedShortcut)) { return $false }
+    $shortcutDirectory = [IO.Path]::GetDirectoryName($normalizedShortcut)
+    if ([IO.File]::Exists($normalizedShortcut)) {
+        if (Test-GoNaviLeafIsReparsePoint -Path $normalizedShortcut) { return $false }
+        $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($normalizedShortcut)
+        if (Test-BrandSameFilePath ([string]$shortcut.TargetPath) $normalizedTarget) { return $false }
+    } else {
+        if (-not $AllowCreate.IsPresent -or [string]::IsNullOrWhiteSpace($shortcutDirectory) -or -not [IO.Directory]::Exists($shortcutDirectory) -or (Test-GoNaviLeafIsReparsePoint -Path $shortcutDirectory)) { return $false }
+        $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($normalizedShortcut)
+    }
+    $shortcut.TargetPath = $normalizedTarget
+    $shortcut.WorkingDirectory = [IO.Path]::GetDirectoryName($normalizedTarget)
+    $shortcut.IconLocation = $normalizedTarget + ',0'
+    $shortcut.Save()
+    [void](Set-GoNaviShortcutRelaunchProperties -ShortcutPath $normalizedShortcut -TargetPath $normalizedTarget -IconPath $normalizedTarget)
+    return $true
+}
+function Reset-GoNaviShortcutAcl {
+    param([string]$ShortcutPath, [string]$ExpectedTarget)
+    $normalizedShortcut = Get-BrandNormalizedFilePath $ShortcutPath
+    $normalizedTarget = Get-BrandNormalizedFilePath $ExpectedTarget
+    if ([string]::IsNullOrWhiteSpace($normalizedShortcut) -or [string]::IsNullOrWhiteSpace($normalizedTarget) -or -not [IO.File]::Exists($normalizedShortcut) -or (Test-GoNaviLeafIsReparsePoint -Path $normalizedShortcut)) { return $false }
+    $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($normalizedShortcut)
+    if (-not (Test-BrandSameFilePath ([string]$shortcut.TargetPath) $normalizedTarget)) { return $false }
+    $currentAcl = [IO.File]::GetAccessControl($normalizedShortcut)
+    $explicitRules = @($currentAcl.Access | Where-Object { -not $_.IsInherited })
+    if (-not $currentAcl.AreAccessRulesProtected -and $explicitRules.Count -eq 0) { return $false }
+    # Rebuild the DACL from the parent in place, dropping historical explicit ACEs while preserving file identity.
+    $resetAcl = New-Object System.Security.AccessControl.FileSecurity
+    $resetAcl.SetAccessRuleProtection($false, $false)
+    [IO.File]::SetAccessControl($normalizedShortcut, $resetAcl)
+    return $true
+}
 try {
     if ($UninstallCleanup) {
         # Runs impersonated as the uninstalling user; AppDataFolder carries the
@@ -546,6 +583,22 @@ try {
         [void](Remove-GoNaviUserShortcutsForUninstall -UserProfile $userProfile -Target $ExpectedTarget)
         exit 0
     }
+    if (-not [string]::IsNullOrWhiteSpace($ExpectedTarget)) {
+        $shortcutTargets = @($StartMenuShortcut)
+        if ($EnsureDesktopShortcut.IsPresent) { $shortcutTargets += $DesktopShortcut }
+        foreach ($shortcutPath in $shortcutTargets) {
+            try {
+                [void](Ensure-GoNaviInstalledShortcut -ShortcutPath $shortcutPath -ExpectedTarget $ExpectedTarget -AllowCreate)
+            } catch {
+                Write-ApplyBrandIconLog ("installed shortcut ensure failed for " + $shortcutPath + ": " + $_.Exception.Message)
+            }
+            try {
+                [void](Reset-GoNaviShortcutAcl -ShortcutPath $shortcutPath -ExpectedTarget $ExpectedTarget)
+            } catch {
+                Write-ApplyBrandIconLog ("shortcut ACL reset failed for " + $shortcutPath + ": " + $_.Exception.Message)
+            }
+        }
+    }
     Invoke-GoNaviShellAssocRefresh
     if ([string]::IsNullOrWhiteSpace($ApplicationDataFolder)) {
         exit 0
@@ -562,7 +615,6 @@ try {
     if ([string]::IsNullOrWhiteSpace($userProfile) -or -not [IO.Directory]::Exists($userProfile)) {
         exit 0
     }
-
     $gonaviRoot = [IO.Path]::Combine($userProfile, '.gonavi')
     if (Test-GoNaviPathHasReparsePoint -TargetPath $gonaviRoot -StopAtRoot $userProfile -ExcludeStopRoot) {
         exit 0
@@ -671,8 +723,8 @@ try {
         Get-ChildItem -LiteralPath $directory -Filter '*-gonavi-apply-*.lnk' -File -ErrorAction SilentlyContinue |
             Remove-Item -Force -ErrorAction SilentlyContinue
     }
-
-    foreach ($shortcutPath in @($StartMenuShortcut, $DesktopShortcut)) {
+    $iconShortcutPaths = if ($EnsureDesktopShortcut.IsPresent) { @($StartMenuShortcut, $DesktopShortcut) } else { @($StartMenuShortcut) }
+    foreach ($shortcutPath in $iconShortcutPaths) {
         if ([string]::IsNullOrWhiteSpace($shortcutPath) -or -not [IO.File]::Exists($shortcutPath)) {
             continue
         }
@@ -691,35 +743,40 @@ try {
                 continue
             }
             $shortcut.IconLocation = $wantedIconLocation
-            # The Start menu never re-reads an in-place IconLocation rewrite;
-            # a whole-file replacement is what makes it pick up the new icon
-            # immediately (the same mechanism the runtime repair script and the
-            # MSI's own shortcut creation use). The replacement inherits the
-            # machine directory's admin-only write ACLs (never Users-Modify).
-            $replaced = $false
-            $replacementPath = ''
-            try {
-                $replacementPath = [IO.Path]::Combine(
-                    [IO.Path]::GetDirectoryName($shortcutPath),
-                    ([IO.Path]::GetFileNameWithoutExtension($shortcutPath) + '-gonavi-apply-' + [Guid]::NewGuid().ToString('N').Substring(0, 8) + '.lnk'))
-                $replacement = $shell.CreateShortcut($replacementPath)
-                $replacement.TargetPath = $shortcut.TargetPath
-                $replacement.Arguments = $shortcut.Arguments
-                $replacement.WorkingDirectory = $shortcut.WorkingDirectory
-                $replacement.WindowStyle = $shortcut.WindowStyle
-                $replacement.Description = $shortcut.Description
-                $replacement.IconLocation = $wantedIconLocation
-                $replacement.Save()
-                Move-Item -LiteralPath $replacementPath -Destination $shortcutPath -Force
-                $replaced = $true
-            } catch {
-                if (-not [string]::IsNullOrWhiteSpace($replacementPath) -and [IO.File]::Exists($replacementPath)) {
-                    Remove-Item -LiteralPath $replacementPath -Force -ErrorAction SilentlyContinue
-                }
-                Write-ApplyBrandIconLog ("replacement failed, falling back to in-place save: " + $shortcutPath + ": " + $_.Exception.Message)
-            }
-            if (-not $replaced) {
+            $isDesktopShortcut = Test-BrandSameFilePath $shortcutPath $DesktopShortcut
+            if ($isDesktopShortcut) {
                 $shortcut.Save()
+            } else {
+                # The Start menu never re-reads an in-place IconLocation rewrite;
+                # a whole-file replacement is what makes it pick up the new icon
+                # immediately (the same mechanism the runtime repair script and the
+                # MSI's own shortcut creation use). The replacement inherits the
+                # machine directory's admin-only write ACLs (never Users-Modify).
+                $replaced = $false
+                $replacementPath = ''
+                try {
+                    $replacementPath = [IO.Path]::Combine(
+                        [IO.Path]::GetDirectoryName($shortcutPath),
+                        ([IO.Path]::GetFileNameWithoutExtension($shortcutPath) + '-gonavi-apply-' + [Guid]::NewGuid().ToString('N').Substring(0, 8) + '.lnk'))
+                    $replacement = $shell.CreateShortcut($replacementPath)
+                    $replacement.TargetPath = $shortcut.TargetPath
+                    $replacement.Arguments = $shortcut.Arguments
+                    $replacement.WorkingDirectory = $shortcut.WorkingDirectory
+                    $replacement.WindowStyle = $shortcut.WindowStyle
+                    $replacement.Description = $shortcut.Description
+                    $replacement.IconLocation = $wantedIconLocation
+                    $replacement.Save()
+                    Move-Item -LiteralPath $replacementPath -Destination $shortcutPath -Force
+                    $replaced = $true
+                } catch {
+                    if (-not [string]::IsNullOrWhiteSpace($replacementPath) -and [IO.File]::Exists($replacementPath)) {
+                        Remove-Item -LiteralPath $replacementPath -Force -ErrorAction SilentlyContinue
+                    }
+                    Write-ApplyBrandIconLog ("replacement failed, falling back to in-place save: " + $shortcutPath + ": " + $_.Exception.Message)
+                }
+                if (-not $replaced) {
+                    $shortcut.Save()
+                }
             }
             # A WScript.Shell save - and any replacement - drops the
             # AppUserModel property bag the MSI wrote on the shortcut. Restore
