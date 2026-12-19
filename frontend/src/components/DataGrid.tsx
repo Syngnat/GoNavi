@@ -18,7 +18,7 @@ import {
 import { isWritableResultColumn } from '../utils/rowLocator';
 import DataGridColumnQuickFind from './DataGridColumnQuickFind';
 import DataGridPageFind from './DataGridPageFind';
-import DataGridPaginationBar from './DataGridPaginationBar';
+import DataGridPaginationBar, { shouldAllowDataGridCustomPageSize } from './DataGridPaginationBar';
 import DataGridResultViewSwitcher from './DataGridResultViewSwitcher';
 import DataGridShell from './DataGridShell';
 
@@ -577,7 +577,7 @@ const DataGrid: React.FC<DataGridProps> = ({
         onRequestTotalCount, onSort, onToggleFilter, openBatchEditModal, openCurrentViewRowEditor,
         openRowEditorFieldEditor, pageFindMatches, pageFindInputRef, pageFindOpen, pageFindSummary,
         pageFindText, pagination,
-        allowCustomPageSize: Boolean(pagination && onPageChange),
+        allowCustomPageSize: shouldAllowDataGridCustomPageSize(pagination, onPageChange),
         paginationHasKnownTotalPages, paginationPageSizeOptions, paginationPageText,
         paginationTotalPages, paginationV2SummaryText, panelFrameColor, panelOuterGap,
         panelPaddingX, panelPaddingY, panelRadius, pendingChangeCount, pinnedLeftColumnScope,

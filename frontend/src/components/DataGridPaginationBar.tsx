@@ -43,6 +43,11 @@ export const isValidDataGridCustomPageSize = (value: string): boolean => {
   return Number.isSafeInteger(numericValue) && numericValue > 0;
 };
 
+export const shouldAllowDataGridCustomPageSize = (
+  pagination: unknown,
+  onPageChange: unknown,
+): boolean => Boolean(pagination && onPageChange);
+
 export interface DataGridPaginationBarProps {
   pagination?: DataGridPaginationState;
   /** Number of distinct rows selected by the grid (cell selection takes precedence). */

@@ -72,6 +72,7 @@ import DataGridPaginationBar, {
   createDataGridLastPageAction,
   isValidDataGridCustomPageSize,
   resolveDataGridPaginationBoundaryTarget,
+  shouldAllowDataGridCustomPageSize,
 } from './DataGridPaginationBar';
 
 describe('DataGridPaginationBar custom page size values', () => {
@@ -539,15 +540,11 @@ describe('DataGridPaginationBar boundary navigation', () => {
     expect(onPageChange).toHaveBeenCalledWith(10, 10);
   });
 
-  it('enables custom page-size input for standard paginated DataGrid tables as well as SQL results', async () => {
-    const fs = await import('node:fs');
-    const url = await import('node:url');
-    const dataGridSource = fs.readFileSync(
-      url.fileURLToPath(new globalThis.URL('./DataGrid.tsx', import.meta.url)),
-      'utf8',
-    );
-    expect(dataGridSource).toContain('allowCustomPageSize: Boolean(pagination && onPageChange)');
-    expect(dataGridSource).not.toContain('allowCustomPageSize: Boolean(pagination && queryMaxRows !== undefined)');
+  it('enables custom page-size input whenever pagination and onPageChange are provided', () => {
+    const onPageChange = vi.fn();
+    expect(shouldAllowDataGridCustomPageSize({ current: 1, pageSize: 100, total: 500 }, onPageChange)).toBe(true);
+    expect(shouldAllowDataGridCustomPageSize({ current: 1, pageSize: 100, total: 500 }, undefined)).toBe(false);
+    expect(shouldAllowDataGridCustomPageSize(undefined, onPageChange)).toBe(false);
   });
 
 });
