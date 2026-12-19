@@ -1,10 +1,11 @@
 import Modal from '../common/ResizableDraggableModal';
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Button, Checkbox, Input, Select, Spin } from 'antd';
 import { SearchOutlined } from '@ant-design/icons';
 
 import { t as catalogTranslate } from '../../i18n/catalog';
 import { useOptionalI18n } from '../../i18n/provider';
+import { useVirtualListWindow } from '../../hooks/useVirtualListWindow';
 import type { OverlayWorkbenchTheme } from '../../utils/overlayWorkbenchTheme';
 import type { AIEditorSelection } from '../../types';
 
@@ -58,9 +59,23 @@ export const AIContextSelectorModal: React.FC<AIContextSelectorModalProps> = ({
   const i18n = useOptionalI18n();
   const t = i18n?.t ?? ((key: string, params?: Record<string, string | number | boolean | null | undefined>) =>
     catalogTranslate('en-US', key, params));
-  const matchedKeys = filteredTables.map((table) => `${selectedDbName}::${table.name}`);
-  const allSelected = matchedKeys.length > 0 && matchedKeys.every((key) => selectedTableKeys.includes(key));
-  const partiallySelected = matchedKeys.length > 0 && matchedKeys.some((key) => selectedTableKeys.includes(key)) && !allSelected;
+  const selectedKeySet = useMemo(() => new Set(selectedTableKeys), [selectedTableKeys]);
+  const matchedKeys = useMemo(
+    () => filteredTables.map((table) => `${selectedDbName}::${table.name}`),
+    [filteredTables, selectedDbName],
+  );
+  const allSelected = matchedKeys.length > 0 && matchedKeys.every((key) => selectedKeySet.has(key));
+  const partiallySelected = matchedKeys.length > 0 && matchedKeys.some((key) => selectedKeySet.has(key)) && !allSelected;
+  const virtualWindow = useVirtualListWindow({
+    itemCount: filteredTables.length,
+    itemHeight: 38,
+    overscan: 10,
+    fallbackViewportHeight: 300,
+    resetKey: `${selectedDbName}::${searchText}::${open ? '1' : '0'}`,
+  });
+  const visibleTables = virtualWindow.isVirtualized
+    ? filteredTables.slice(virtualWindow.startIndex, virtualWindow.endIndex)
+    : filteredTables;
   const modalTitle = t('ai_chat.input.context.selector.title');
   const confirmText = t('ai_chat.input.context.selector.confirm');
   const cancelText = t('ai_chat.input.context.selector.cancel');
@@ -84,17 +99,20 @@ export const AIContextSelectorModal: React.FC<AIContextSelectorModalProps> = ({
       onSelectedTableKeysChange(Array.from(nextSelected));
       return;
     }
-    onSelectedTableKeysChange(selectedTableKeys.filter((key) => !matchedKeys.includes(key)));
+    const matchedKeySet = new Set(matchedKeys);
+    onSelectedTableKeysChange(selectedTableKeys.filter((key) => !matchedKeySet.has(key)));
   };
 
   const handleInvertSelection = () => {
-    const remainingSelected = selectedTableKeys.filter((key) => !matchedKeys.includes(key));
-    const keysToAdd = matchedKeys.filter((key) => !selectedTableKeys.includes(key));
+    const matchedKeySet = new Set(matchedKeys);
+    const remainingSelected = selectedTableKeys.filter((key) => !matchedKeySet.has(key));
+    const keysToAdd = matchedKeys.filter((key) => !selectedKeySet.has(key));
     onSelectedTableKeysChange([...remainingSelected, ...keysToAdd]);
   };
 
   const handleToggleSingle = (key: string, checked: boolean) => {
     if (checked) {
+      if (selectedKeySet.has(key)) return;
       onSelectedTableKeysChange([...selectedTableKeys, key]);
       return;
     }
@@ -200,16 +218,32 @@ export const AIContextSelectorModal: React.FC<AIContextSelectorModalProps> = ({
                 {invertSelectionLabel}
               </Button>
             </div>
-            <div style={{ maxHeight: 300, overflowY: 'auto', margin: '0 -24px', padding: '0 24px' }}>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                {filteredTables.map((table) => {
+            <div
+              ref={virtualWindow.containerRef}
+              onScroll={virtualWindow.onScroll}
+              style={{ maxHeight: 300, overflowY: 'auto', margin: '0 -24px', padding: '0 24px' }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 4,
+                  paddingTop: virtualWindow.paddingTop,
+                  paddingBottom: virtualWindow.paddingBottom,
+                }}
+              >
+                {visibleTables.map((table) => {
                   const key = `${selectedDbName}::${table.name}`;
-                  const selected = selectedTableKeys.includes(key);
+                  const selected = selectedKeySet.has(key);
                   return (
                     <div
                       key={key}
                       style={{
-                        padding: '6px 10px',
+                        height: 34,
+                        boxSizing: 'border-box',
+                        display: 'flex',
+                        alignItems: 'center',
+                        padding: '0 10px',
                         borderRadius: 6,
                         transition: 'background 0.2s',
                         cursor: 'pointer',
@@ -230,9 +264,23 @@ export const AIContextSelectorModal: React.FC<AIContextSelectorModalProps> = ({
                       <Checkbox
                         checked={selected}
                         onChange={(event) => handleToggleSingle(key, event.target.checked)}
-                        style={{ color: textColor, width: '100%' }}
+                        style={{ color: textColor, width: '100%', overflow: 'hidden' }}
                       >
-                        <span style={{ fontSize: 13, userSelect: 'none' }}>{table.name}</span>
+                        <span
+                          title={table.name}
+                          style={{
+                            fontSize: 13,
+                            userSelect: 'none',
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            display: 'inline-block',
+                            maxWidth: '100%',
+                            verticalAlign: 'bottom',
+                          }}
+                        >
+                          {table.name}
+                        </span>
                       </Checkbox>
                     </div>
                   );

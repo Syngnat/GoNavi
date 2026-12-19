@@ -14,7 +14,7 @@
 - 各方言计划：`internal/dbuser/<family>/plan*.go`
 - 工作台编排：`frontend/src/components/userManagement/useUserManagementConsole.ts`
 - 草稿与 diff：`frontend/src/components/userManagement/usePrincipalDraft.ts`、`userManagementDraft.ts`
-- 对象权限页：`frontend/src/components/userManagement/editor/ObjectPrivilegesTab.tsx`、`ObjectPrivilegesTab.css`、`GrantedObjectTargets.tsx`
+- 对象权限页：`frontend/src/components/userManagement/editor/ObjectPrivilegesTab.tsx`、`ObjectPrivilegesTab.css`、`ObjectTargetToolbar.tsx`、`objectPrivilegeUnifiedTree.ts`、`ManualObjectTarget.tsx`
 - 批量授权入口/弹窗：`BatchObjectGrantEntry.tsx`、`BatchObjectGrantModal.tsx`
 - 批量搜索与合并模型：`batchObjectGrants.ts`、`useBatchObjectGrantState.ts`、`useBatchGrantCatalog.ts`、`useBatchGrantMerge.ts`
 - 目录元数据缓存：`frontend/src/components/userManagement/editor/useObjectCatalog.ts`
@@ -36,7 +36,7 @@
 
 ## 状态与不变量
 
-- 编辑器页签栏固定在顶部，滚动下沉到各页签面板；对象权限页将左侧对象栏（已授权对象、对象树、批量授权与手动指定）与右侧权限矩阵以竖线分隔为两个等高独立滚动区，滚动任一侧不影响另一侧同屏可见性。
+- 编辑器页签栏固定在顶部，滚动下沉到各页签面板；对象权限页将左侧对象栏（顶部吸顶搜索/筛选与快捷操作栏、统一对象树）与右侧权限矩阵以竖线分隔为两个等高独立滚动区，滚动任一侧不影响另一侧同屏可见性。已授权与未授权对象合并在同一棵对象树中按层级展示（表/视图/例程/序列/列统一归属到对应库或模式下），已授权节点通过标签/子项计数徽章区分并置顶排序，未授权节点无额外标识；顶部吸顶栏支持关键词多词模糊搜索、「全部 / 已授权」切换、「批量授权」以及按需弹出的「手动指定」入口。
 - 批量弹窗中的选择只存在于当前打开会话；加入草稿或关闭后清空。
 - 模糊搜索大小写不敏感；空格分隔的多个词必须同时命中。
 - 搜索结果与单次选择上限均为 200；超出时显示截断提示，已选跨多次搜索结果累计。

@@ -183,6 +183,13 @@ export const validateDataSyncTask = (
     issues.push(issue('batch_size_invalid', 'blocker', 'delivery'));
   }
   if (
+    !Number.isInteger(task.delivery.tableConcurrency) ||
+    task.delivery.tableConcurrency < 0 ||
+    task.delivery.tableConcurrency > 64
+  ) {
+    issues.push(issue('table_concurrency_invalid', 'blocker', 'delivery'));
+  }
+  if (
     !Number.isInteger(task.delivery.commitEvery) ||
     task.delivery.commitEvery < task.delivery.batchSize
   ) {

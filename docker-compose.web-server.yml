@@ -5,7 +5,7 @@ services:
     container_name: gonavi-web-server
     restart: unless-stopped
     ports:
-      - "${GONAVI_WEB_HTTP_PORT:-34116}:34116"
+      - "${GONAVI_WEB_BIND_IP:-0.0.0.0}:${GONAVI_WEB_HTTP_PORT:-34116}:34116"
     environment:
       GONAVI_DATA_ROOT: /data
       GONAVI_LOG_DIR: /var/lib/gonavi/logs

@@ -9,6 +9,7 @@ import { Select } from 'antd';
 import { t } from '../i18n';
 import {
   DOWNLOAD_SOURCE_LATENCY_TTL_MS,
+  invalidateDownloadSourceLatencies,
   resetDownloadSourceLatencyStoreForTest,
 } from '../hooks/useDownloadSourceLatencies';
 import { DOWNLOAD_SOURCE_CHANGED_EVENT } from '../utils/driverManagerTab';
@@ -204,5 +205,49 @@ describe('DownloadSourceSelect', () => {
       window.removeEventListener(DOWNLOAD_SOURCE_CHANGED_EVENT, onSourceChanged);
       vi.useRealTimers();
     }
+  });
+
+  it('re-probes immediately after invalidateDownloadSourceLatencies clears the cache', async () => {
+    const probeMock = vi.fn().mockResolvedValue({
+      items: [
+        { source: 'aliyun', latencyMs: 18, reachable: true, viaProxy: false },
+        { source: 'bero', latencyMs: 180, reachable: true, viaProxy: false },
+        { source: 'github', latencyMs: 260, reachable: true, viaProxy: false },
+      ],
+      fastestSource: 'aliyun',
+      activeSource: 'aliyun',
+      autoSwitched: false,
+      manual: false,
+    });
+    (window as any).go = {
+      app: {
+        App: {
+          ProbeDownloadSourceLatencies: probeMock,
+        },
+      },
+    };
+
+    const { select } = renderSelect({ value: 'aliyun' });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(probeMock).toHaveBeenCalledTimes(1);
+
+    // Within TTL, reopening dropdown does not re-probe until proxy change invalidates cache.
+    await act(async () => {
+      select.props.onOpenChange(true);
+      await Promise.resolve();
+    });
+    expect(probeMock).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      invalidateDownloadSourceLatencies();
+    });
+
+    await act(async () => {
+      select.props.onOpenChange(true);
+      await Promise.resolve();
+    });
+    expect(probeMock).toHaveBeenCalledTimes(2);
   });
 });

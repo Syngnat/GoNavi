@@ -472,21 +472,5 @@ func (m *MariaDB) GetAllColumns(dbName string) ([]connection.ColumnDefinitionWit
 		return nil, localizedDatabaseRuntimeError("db.backend.error.database_name_required", nil)
 	}
 	query := fmt.Sprintf("SELECT TABLE_NAME, COLUMN_NAME, COLUMN_TYPE, COLUMN_COMMENT FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = '%s'", strings.ReplaceAll(dbName, "'", "''"))
-
-	data, _, err := m.Query(query)
-	if err != nil {
-		return nil, err
-	}
-
-	var cols []connection.ColumnDefinitionWithTable
-	for _, row := range data {
-		col := connection.ColumnDefinitionWithTable{
-			TableName: fmt.Sprintf("%v", row["TABLE_NAME"]),
-			Name:      fmt.Sprintf("%v", row["COLUMN_NAME"]),
-			Type:      fmt.Sprintf("%v", row["COLUMN_TYPE"]),
-			Comment:   fmt.Sprintf("%v", row["COLUMN_COMMENT"]),
-		}
-		cols = append(cols, col)
-	}
-	return cols, nil
+	return scanAllColumnsDirect4(metadataContextFor(m), m.conn, query, nil)
 }

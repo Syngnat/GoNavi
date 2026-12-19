@@ -44,7 +44,26 @@ const flush = async () => {
   });
 };
 
-describe('ObjectPrivilegesTab split scroll layout', () => {
+const makeDraft = (grants: Array<Record<string, unknown>>) => buildDraftFromDetail({
+  principal: {
+    ref: { kind: 'user', name: 'qa', host: '%' },
+    system: false,
+    locked: false,
+    expired: false,
+    canLogin: true,
+    superuser: false,
+    readOnly: false,
+    tags: [],
+    current: false,
+  },
+  options: {},
+  grants: grants as any,
+  memberOf: [],
+  members: [],
+  notices: [],
+});
+
+describe('ObjectPrivilegesTab split scroll and unified tree layout', () => {
   let container: HTMLDivElement;
   let root: Root;
 
@@ -65,15 +84,13 @@ describe('ObjectPrivilegesTab split scroll layout', () => {
     delete (globalThis as any).IS_REACT_ACT_ENVIRONMENT;
   });
 
-  it('delegates scrolling from the editor shell to tabpanes and isolates object-privileges panes', () => {
+  it('delegates scrolling from the editor shell to tabpanes and pins the search toolbar at the top', () => {
     const css = readObjectPrivilegesCss();
 
-    // The editor shell must clip overflow instead of scrolling both panes together.
     const editorRule = extractRuleBody(css, '.gn-user-mgmt-editor');
     expect(editorRule).toMatch(/overflow:\s*hidden/);
     expect(editorRule).not.toMatch(/overflow-y:\s*auto/);
 
-    // Editor tabs propagate a definite bounded height down to each tabpane.
     const tabsRule = extractRuleBody(css, '.gn-user-mgmt-editor-tabs');
     expect(tabsRule).toMatch(/flex:\s*1 1 auto/);
     expect(tabsRule).toMatch(/min-height:\s*0/);
@@ -85,14 +102,12 @@ describe('ObjectPrivilegesTab split scroll layout', () => {
     expect(tabPaneRule).toMatch(/min-height:\s*0/);
     expect(tabPaneRule).toMatch(/overflow-y:\s*auto/);
 
-    // Object-privileges tabpane delegates scrolling to its two child panes.
     const objectTabPaneRule = extractRuleBody(
       css,
       '.gn-user-mgmt-editor-tabs > .ant-tabs-content-holder > .ant-tabs-content > .ant-tabs-tabpane:has(> .gn-user-mgmt-object-privileges)',
     );
     expect(objectTabPaneRule).toMatch(/overflow:\s*hidden/);
 
-    // Two-column split grid locks both columns to viewport height with a vertical divider.
     const splitRule = extractRuleBody(css, '.gn-user-mgmt-object-privileges');
     expect(splitRule).toMatch(/height:\s*100%/);
     expect(splitRule).toMatch(/min-height:\s*0/);
@@ -114,45 +129,125 @@ describe('ObjectPrivilegesTab split scroll layout', () => {
     );
     expect(nonShrinkChildrenRule).toMatch(/flex:\s*0 0 auto/);
 
-    // Reset .main-tabs .ant-tabs-tabpane > div flex stretching on standard tabs.
     const tabPaneChildResetRule = extractRuleBody(
       css,
       '.gn-user-mgmt-editor-tabs > .ant-tabs-content-holder > .ant-tabs-content > .ant-tabs-tabpane > div',
     );
     expect(tabPaneChildResetRule).toMatch(/flex:\s*0 0 auto/);
 
-    const chipNameRule = extractRuleBody(css, '.gn-user-mgmt-target-chip-name');
-    expect(chipNameRule).toMatch(/text-overflow:\s*ellipsis/);
+    const nodeNameRule = extractRuleBody(css, '.gn-user-mgmt-object-node-name');
+    expect(nodeNameRule).toMatch(/text-overflow:\s*ellipsis/);
+
+    const stickyBarRule = extractRuleBody(css, '.gn-user-mgmt-object-sticky-bar');
+    expect(stickyBarRule).toMatch(/position:\s*sticky/);
+    expect(stickyBarRule).toMatch(/top:\s*0/);
   });
 
-  it('renders long granted database lists in the left pane with truncated titles and selects them into the right matrix', async () => {
-    const databases = Array.from({ length: 40 }, (_, index) => `service_${String(index + 1).padStart(2, '0')}_order_test`);
-    const grants = databases.map((database) => ({ privilege: 'SELECT', scope: 'database', database }));
-    const draft = buildDraftFromDetail({
-      principal: {
-        ref: { kind: 'user', name: 'qa', host: '%' },
-        system: false,
-        locked: false,
-        expired: false,
-        canLogin: true,
-        superuser: false,
-        readOnly: false,
-        tags: [],
-        current: false,
-      },
-      options: {},
-      grants,
-      memberOf: [],
-      members: [],
-      notices: [],
-    });
+  it('merges granted and ungranted objects in one tree with badges, nests table grants under their database, and keeps manual specify in a top popover', async () => {
+    const databases = ['hr', 'sales', 'reporting'];
+    const grants = [
+      { privilege: 'SELECT', scope: 'database', database: 'reporting' },
+      { privilege: 'SELECT', scope: 'table', database: 'sales', object: 'orders' },
+      { privilege: 'INSERT', scope: 'table', database: 'sales', object: 'order_items' },
+    ];
+    const loadTables = vi.fn(async (db: string) => (db === 'sales' ? ['orders', 'users'] : []));
 
     await act(async () => {
       root.render(
         <I18nProvider preference="en-US" systemLanguages={['en-US']} onPreferenceChange={vi.fn()}>
           <ObjectPrivilegesTab
             profile={mysqlProfile}
-            draft={draft}
+            draft={makeDraft(grants)}
+            inherited={[]}
+            writable
+            database=""
+            databases={databases}
+            loadTables={loadTables}
+            loadColumns={vi.fn(async () => [])}
+            loadObjects={vi.fn(async () => [])}
+            onGrantsChange={vi.fn()}
+          />
+        </I18nProvider>,
+      );
+    });
+    await flush();
+
+    const treePane = container.querySelector('.gn-user-mgmt-object-tree')!;
+    const matrixPane = container.querySelector('.gn-user-mgmt-object-matrix')!;
+
+    // Sticky toolbar sits at the very top; no separate flat granted list or bottom manual form.
+    expect(treePane.firstElementChild?.classList.contains('gn-user-mgmt-object-sticky-bar')).toBe(true);
+    expect(treePane.querySelector('.gn-user-mgmt-granted-targets')).toBeNull();
+    expect(treePane.querySelector('.gn-user-mgmt-manual-target')).toBeNull();
+
+    const rootNodes = Array.from(treePane.querySelectorAll<HTMLElement>('.gn-user-mgmt-object-node'));
+    // Granted database first ('reporting'), then database with granted tables ('sales'), then ungranted ('hr').
+    expect(rootNodes.map((node) => node.querySelector('.gn-user-mgmt-object-node-name')?.textContent)).toEqual([
+      'reporting',
+      'sales',
+      'hr',
+    ]);
+    expect(rootNodes[0].querySelector('.gn-user-mgmt-node-grant-tag')?.textContent).toBe('Granted');
+    expect(rootNodes[1].querySelector('.gn-user-mgmt-node-grant-tag')).toBeNull();
+    expect(rootNodes[1].querySelector('.gn-user-mgmt-node-child-count')?.textContent).toBe('+2');
+    expect(rootNodes[2].querySelector('.gn-user-mgmt-node-grant-tag')).toBeNull();
+    expect(rootNodes[2].querySelector('.gn-user-mgmt-node-child-count')).toBeNull();
+
+    // Expanding 'sales' reveals granted tables AND still triggers lazy loadTables to merge ungranted siblings.
+    const salesTreeNode = rootNodes[1].closest('.ant-tree-treenode')!;
+    const salesSwitcher = salesTreeNode.querySelector('.ant-tree-switcher') as HTMLElement;
+    await act(async () => {
+      salesSwitcher.click();
+    });
+    await flush();
+    expect(loadTables).toHaveBeenCalledWith('sales');
+
+    const visibleNames = Array.from(treePane.querySelectorAll<HTMLElement>('.gn-user-mgmt-object-node-name'))
+      .map((el) => el.textContent);
+    expect(visibleNames).toEqual(['reporting', 'sales', 'orders', 'order_items', 'users', 'hr']);
+
+    // Clicking a nested granted table selects it into the right privilege matrix.
+    const ordersNode = Array.from(treePane.querySelectorAll<HTMLElement>('.gn-user-mgmt-object-node'))
+      .find((el) => el.getAttribute('title') === 'sales.orders')!;
+    await act(async () => {
+      ordersNode.click();
+    });
+    await flush();
+    expect(matrixPane.textContent).toContain('sales.orders');
+    expect(matrixPane.textContent).toContain('SELECT');
+
+    // Search filters down to the matching table inside its parent database.
+    const searchInput = treePane.querySelector('input[aria-label="Search objects (databases, tables, views…)"]') as HTMLInputElement;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+      setter?.call(searchInput, 'order_items');
+      searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await flush();
+    expect(Array.from(treePane.querySelectorAll<HTMLElement>('.gn-user-mgmt-object-node-name')).map((el) => el.textContent))
+      .toEqual(['sales', 'order_items']);
+
+    // Manual specify opens on demand from the top sticky toolbar popover.
+    const manualTrigger = treePane.querySelector('.gn-user-mgmt-manual-trigger') as HTMLButtonElement;
+    await act(async () => {
+      manualTrigger.click();
+    });
+    await flush();
+    expect(document.body.querySelector('.gn-user-mgmt-manual-target')).not.toBeNull();
+  });
+
+  it('filters to granted objects only via the segmented toggle and auto-expands parent databases', async () => {
+    const databases = ['hr', 'sales', 'archive'];
+    const grants = [
+      { privilege: 'SELECT', scope: 'table', database: 'sales', object: 'orders' },
+    ];
+
+    await act(async () => {
+      root.render(
+        <I18nProvider preference="en-US" systemLanguages={['en-US']} onPreferenceChange={vi.fn()}>
+          <ObjectPrivilegesTab
+            profile={mysqlProfile}
+            draft={makeDraft(grants)}
             inherited={[]}
             writable
             database=""
@@ -167,25 +262,18 @@ describe('ObjectPrivilegesTab split scroll layout', () => {
     });
     await flush();
 
-    const treePane = container.querySelector('.gn-user-mgmt-object-tree');
-    const matrixPane = container.querySelector('.gn-user-mgmt-object-matrix');
-    expect(treePane).not.toBeNull();
-    expect(matrixPane).not.toBeNull();
-
-    const chips = Array.from(treePane!.querySelectorAll<HTMLButtonElement>('.gn-user-mgmt-target-chip'));
-    expect(chips).toHaveLength(40);
-    const lastChip = chips[39];
-    expect(lastChip.getAttribute('title')).toBe('service_40_order_test');
-    expect(lastChip.querySelector('.gn-user-mgmt-target-chip-name')?.textContent).toBe('service_40_order_test');
+    const treePane = container.querySelector('.gn-user-mgmt-object-tree')!;
+    const grantedToggle = Array.from(treePane.querySelectorAll('.ant-segmented-item-label'))
+      .find((label) => label.textContent?.includes('Granted (1)')) as HTMLElement | undefined;
+    expect(grantedToggle).toBeTruthy();
 
     await act(async () => {
-      lastChip.click();
+      grantedToggle!.click();
     });
     await flush();
 
-    expect(lastChip.classList.contains('is-selected')).toBe(true);
-    expect(matrixPane!.textContent).toContain('service_40_order_test');
-    expect(matrixPane!.textContent).toContain('SELECT');
-    expect(matrixPane!.textContent).toContain('EXECUTE');
+    // Ungranted 'hr' and 'archive' are hidden; 'sales' auto-expands to show 'orders'.
+    expect(Array.from(treePane.querySelectorAll<HTMLElement>('.gn-user-mgmt-object-node-name')).map((el) => el.textContent))
+      .toEqual(['sales', 'orders']);
   });
 });

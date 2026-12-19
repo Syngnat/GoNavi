@@ -125,6 +125,12 @@ export const resolveMCPClientCommandName = (status: AIMCPClientInstallStatus | u
   if (status?.client === 'antigravity') {
     return 'agy';
   }
+  if (status?.client === 'workbuddy') {
+    return 'workbuddy';
+  }
+  if (status?.client === 'qoder') {
+    return 'qodercli';
+  }
   if (status?.client === 'zcode') {
     return 'zcode';
   }

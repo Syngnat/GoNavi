@@ -149,7 +149,7 @@ func validateTableComparisonKeys(config SyncConfig, table string, plan SchemaMig
 	if err != nil {
 		return err
 	}
-	if len(keys) == 0 && !config.ExistingTargetInsertWithoutKey {
+	if len(keys) == 0 && !config.ExistingTargetInsertWithoutKey && !config.DropTargetBeforeSync {
 		return fmt.Errorf("表 %s 未找到主键或映射稳定 key，无法执行差异同步", table)
 	}
 	return nil

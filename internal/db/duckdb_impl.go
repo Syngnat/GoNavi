@@ -422,11 +422,15 @@ func (d *DuckDB) ApplyChanges(tableName string, changes connection.ChangeSet) er
 		qualifiedTable = fmt.Sprintf("%s.%s", quoteIdent(schema), quoteIdent(table))
 	}
 
+	stmtCache := newTxPreparedStmtCache(tx)
+	defer stmtCache.Close()
+
 	isDuckDBRowIDLocator := strings.EqualFold(strings.TrimSpace(changes.LocatorStrategy), "duckdb-rowid")
 	buildWhere := func(keys map[string]interface{}) ([]string, []interface{}) {
 		var wheres []string
 		var args []interface{}
-		for k, v := range keys {
+		for _, k := range sortedChangeMapKeys(keys) {
+			v := keys[k]
 			if isDuckDBRowIDLocator && strings.EqualFold(strings.TrimSpace(k), "rowid") {
 				wheres = append(wheres, "rowid = ?")
 				args = append(args, v)
@@ -444,7 +448,7 @@ func (d *DuckDB) ApplyChanges(tableName string, changes connection.ChangeSet) er
 			continue
 		}
 		query := fmt.Sprintf("DELETE FROM %s WHERE %s", qualifiedTable, strings.Join(wheres, " AND "))
-		if _, err := tx.Exec(query, args...); err != nil {
+		if _, err := stmtCache.ExecContext(context.Background(), query, args...); err != nil {
 			return duckDBDeleteFailedError(err)
 		}
 	}
@@ -452,7 +456,8 @@ func (d *DuckDB) ApplyChanges(tableName string, changes connection.ChangeSet) er
 	for _, update := range changes.Updates {
 		var sets []string
 		var args []interface{}
-		for k, v := range update.Values {
+		for _, k := range sortedChangeMapKeys(update.Values) {
+			v := update.Values[k]
 			sets = append(sets, fmt.Sprintf("%s = ?", quoteIdent(k)))
 			args = append(args, v)
 		}
@@ -467,7 +472,7 @@ func (d *DuckDB) ApplyChanges(tableName string, changes connection.ChangeSet) er
 		}
 
 		query := fmt.Sprintf("UPDATE %s SET %s WHERE %s", qualifiedTable, strings.Join(sets, ", "), strings.Join(wheres, " AND "))
-		if _, err := tx.Exec(query, args...); err != nil {
+		if _, err := stmtCache.ExecContext(context.Background(), query, args...); err != nil {
 			return duckDBUpdateFailedError(err)
 		}
 	}
@@ -480,7 +485,7 @@ func (d *DuckDB) ApplyChanges(tableName string, changes connection.ChangeSet) er
 		Exec: func(query string, args ...interface{}) (sql.Result, error) {
 			return tx.Exec(query, args...)
 		},
-		MaxArgs: sqliteBatchInsertArgs,
+		MaxArgs: duckDBBatchInsertArgs,
 	}); err != nil {
 		return err
 	}

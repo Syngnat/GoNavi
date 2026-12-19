@@ -190,6 +190,7 @@ func (a *App) LogWindowDiagnostic(stage string, payload string) {
 // Shutdown is called when the app terminates.
 func (a *App) Shutdown() {
 	logger.Infof("应用开始关闭，准备释放资源")
+	a.SetWindowHiddenForMemoryTrim(false)
 	// Script runs may hold plugin data sources, database sessions and audit
 	// writers. Stop them before tearing down any shared backend resources.
 	if !a.shutdownScriptWorkbenchRuns(5 * time.Second) {
@@ -217,8 +218,13 @@ func (a *App) Shutdown() {
 	a.beginDatabaseShutdown()
 	a.cancelRunningQueriesForShutdown()
 	a.stopConnectionKeepAliveLoop()
-	closeJVMMonitoringSessions()
-	a.closeResultDiffSessions()
+	if pending := runBoundedShutdownSteps(
+		shutdownResourceCloseTimeout,
+		boundedShutdownStep{name: "jvm-monitoring", fn: closeJVMMonitoringSessions},
+		boundedShutdownStep{name: "result-diff", fn: func() { _ = a.closeResultDiffSessions() }},
+	); len(pending) > 0 {
+		logger.Warnf("关闭辅助会话超时，将继续关停流程：pending=%v timeout=%s", pending, shutdownResourceCloseTimeout)
+	}
 	if !a.rollbackPendingSQLTransactionsOnShutdown() {
 		logger.Warnf("应用关闭跳过共享数据库与审计资源同步释放：场景=应用关闭 | 操作=回滚并等待SQL托管事务收尾 | 结果=超时 | 失败阶段=事务收尾等待 | 初步判断=仍有托管事务收尾在途，不能在其运行期间关闭底层数据库或审计存储 | 建议=直接结束关闭流程由操作系统回收进程句柄")
 		return
@@ -226,14 +232,16 @@ func (a *App) Shutdown() {
 	a.sqlAuditAsync.stop(5 * time.Second)
 	a.closeSQLAuditStore()
 	a.closeCachedDatabasesForShutdown()
-	releasePluginTunnels()
-	proxytunnel.CloseAllForwarders()
-	// Close all Redis connections
-	CloseAllRedisClients()
-	// Close Nacos listeners and connections
-	CloseAllNacosClients()
-	// Close XXL-JOB sessions (cookies and SSH forwarders)
-	CloseAllXxlJobClients()
+	if pending := runBoundedShutdownSteps(
+		shutdownResourceCloseTimeout,
+		boundedShutdownStep{name: "plugin-tunnels", fn: releasePluginTunnels},
+		boundedShutdownStep{name: "proxy-forwarders", fn: proxytunnel.CloseAllForwarders},
+		boundedShutdownStep{name: "redis-clients", fn: CloseAllRedisClients},
+		boundedShutdownStep{name: "nacos-clients", fn: CloseAllNacosClients},
+		boundedShutdownStep{name: "xxljob-clients", fn: CloseAllXxlJobClients},
+	); len(pending) > 0 {
+		logger.Warnf("关闭外部连接与隧道超时，交由进程退出回收：pending=%v timeout=%s", pending, shutdownResourceCloseTimeout)
+	}
 	logger.Infof("资源释放完成，应用已关闭")
 	logger.Close()
 }

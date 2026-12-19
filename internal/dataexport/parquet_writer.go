@@ -1,6 +1,7 @@
 package dataexport
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -67,13 +68,19 @@ func (w *Parquet) writeFile() error {
 	if err != nil {
 		return err
 	}
+	if flusher, ok := w.spool.Writer.(interface{ Flush() error }); ok {
+		if err := flusher.Flush(); err != nil {
+			return fmt.Errorf("flush parquet spool: %w", err)
+		}
+	}
 	if _, err := w.spool.Reader.Seek(0, io.SeekStart); err != nil {
 		return fmt.Errorf("rewind parquet spool: %w", err)
 	}
-	output := &parquetOutput{ctx: w.ctx, writer: w.output}
+	outBuf := bufio.NewWriterSize(w.output, parquetSpoolBufferSize)
+	output := &parquetOutput{ctx: w.ctx, writer: outBuf}
 	props := parquet.NewWriterProperties(parquet.WithCompression(compress.Codecs.Snappy), parquet.WithDictionaryDefault(false))
 	writer := file.NewParquetWriter(output, root, file.WithWriterProps(props))
-	decoder := json.NewDecoder(w.spool.Reader)
+	decoder := json.NewDecoder(bufio.NewReaderSize(w.spool.Reader, parquetSpoolBufferSize))
 	for output.err == nil {
 		rows, readErr := w.readBatch(decoder)
 		if readErr != nil {
@@ -88,7 +95,8 @@ func (w *Parquet) writeFile() error {
 		}
 	}
 	closeErr := writer.Close()
-	return errors.Join(err, closeErr, output.err, w.ctx.Err())
+	flushErr := outBuf.Flush()
+	return errors.Join(err, closeErr, flushErr, output.err, w.ctx.Err())
 }
 
 func writeParquetBatch(writer *file.Writer, rows [][]spoolCell, kinds []valueKind) error {

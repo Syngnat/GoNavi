@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -384,12 +385,23 @@ func TestBridgeSSEIsNotBoundByOrdinaryRPCDeadline(t *testing.T) {
 func TestBridgeLongRunningInvokeIgnoresOrdinaryRPCTimeout(t *testing.T) {
 	const rpcTimeout = 20 * time.Millisecond
 	bridge := newTimeoutTestBridge(rpcTimeout)
+	var invokeCalls atomic.Int32
 	bridge.client.Transport = roundTripFunc(func(request *http.Request) (*http.Response, error) {
 		if request.URL.Path == EventsPath {
 			return emptyBridgeResponse(http.StatusNoContent), nil
 		}
 		if request.URL.Path != InvokePath {
 			return emptyBridgeResponse(http.StatusNotFound), nil
+		}
+		if invokeCalls.Add(1) == 1 {
+			// Never race the ordinary RPC deadline against a success response:
+			// a loaded macOS runner can wake after both timers are ready.
+			select {
+			case <-request.Context().Done():
+				return nil, request.Context().Err()
+			case <-time.After(time.Second):
+				return nil, errors.New("ordinary RPC ignored its deadline")
+			}
 		}
 		select {
 		case <-time.After(4 * rpcTimeout):
@@ -404,8 +416,8 @@ func TestBridgeLongRunningInvokeIgnoresOrdinaryRPCTimeout(t *testing.T) {
 	})
 	InitializeBridge(bridge, context.Background())
 
-	if _, err := bridge.Invoke("app", "App", "Health", nil); err == nil {
-		t.Fatal("ordinary Health invoke should still honor the 30s-class RPC timeout")
+	if _, err := bridge.Invoke("app", "App", "Health", nil); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("ordinary Health invoke error = %v, want context deadline exceeded", err)
 	}
 	result, err := bridge.Invoke("app", "App", "DBQueryWithCancel", nil)
 	if err != nil {

@@ -26,6 +26,11 @@ import {
 import type { SidebarLoadedTableEntry, SidebarTreeLoadOptions } from './sidebarTreeLoaderHelpers';
 import { GnFieldsIcon, GnIndexIcon, GnLinkIcon, GnFolderOpenIcon } from '../icons/gnIcons';
 import { renderSidebarObjectIcon } from './sidebarObjectIcons';
+
+const SIDEBAR_FIELDS_ICON = <GnFieldsIcon />;
+const SIDEBAR_INDEX_ICON = <GnIndexIcon />;
+const SIDEBAR_LINK_ICON = <GnLinkIcon />;
+const SIDEBAR_FOLDER_OPEN_ICON = <GnFolderOpenIcon />;
 import { filterRegistryObjectGroups, isRegistryHiddenSchema } from './sidebarRegistryObjectGroups';
 import {
   createSidebarObjectGroupBuilder, buildOracleDatabaseLinkGroup,
@@ -358,7 +363,7 @@ export const createSidebarDatabaseChildrenBuilder = ({
               {
                   title: t('sidebar.table_folder.columns'),
                   key: `${nodeKey}-columns`,
-                  icon: <GnFieldsIcon />,
+                  icon: SIDEBAR_FIELDS_ICON,
                   type: 'folder-columns',
                   isLeaf: true,
                   dataRef: tableDataRef,
@@ -366,7 +371,7 @@ export const createSidebarDatabaseChildrenBuilder = ({
               {
                   title: t('sidebar.table_folder.indexes'),
                   key: `${nodeKey}-indexes`,
-                  icon: <GnIndexIcon />,
+                  icon: SIDEBAR_INDEX_ICON,
                   type: 'folder-indexes',
                   isLeaf: true,
                   dataRef: tableDataRef,
@@ -374,7 +379,7 @@ export const createSidebarDatabaseChildrenBuilder = ({
               {
                   title: t('sidebar.table_folder.foreign_keys'),
                   key: `${nodeKey}-fks`,
-                  icon: <GnLinkIcon />,
+                  icon: SIDEBAR_LINK_ICON,
                   type: 'folder-fks',
                   isLeaf: true,
                   dataRef: tableDataRef,
@@ -390,7 +395,7 @@ export const createSidebarDatabaseChildrenBuilder = ({
               {
                   title: t('sidebar.table_folder.partitions'),
                   key: `${nodeKey}-partitions`,
-                  icon: <GnFolderOpenIcon />,
+                  icon: SIDEBAR_FOLDER_OPEN_ICON,
                   type: 'object-group',
                   isLeaf: false,
                   selectable: false,

@@ -114,6 +114,10 @@ export const useDataGridRowEditors = ({
         pickerValue?: dayjs.Dayjs | null,
     ) => {
         if (!isVirtualEditingSessionCurrent(editingCell)) return;
+        if (editingCell.readOnly) {
+            closeVirtualInlineEditor(editingCell.sessionId);
+            return;
+        }
         if (virtualInlinePickerSaveSessionRef.current === editingCell.sessionId) return;
         virtualInlinePickerSaveSessionRef.current = editingCell.sessionId;
         cancelVirtualInlinePickerInteraction();

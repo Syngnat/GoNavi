@@ -11,7 +11,8 @@ const (
 	defaultBatchInsertRows   = 1000
 	defaultBatchInsertArgs   = 60000
 	sqlServerBatchInsertArgs = 2000
-	sqliteBatchInsertArgs    = 900
+	sqliteBatchInsertArgs    = 10000
+	duckDBBatchInsertArgs    = 30000
 )
 
 type preparedInsertRow struct {

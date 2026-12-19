@@ -2,7 +2,6 @@ package db
 
 import (
 	"context"
-	"fmt"
 	"strings"
 
 	"GoNavi-Wails/internal/connection"
@@ -146,21 +145,42 @@ func DiscoverColumns(ctx context.Context, inst Database, config connection.Conne
 		return nil, err
 	}
 	columns := make([]connection.ColumnDefinitionWithTable, 0, len(rows))
+	var (
+		tableInterner metadataStringInterner
+		typeInterner  metadataStringInterner
+		lastSchema    string
+		lastTable     string
+		lastFormatted string
+		hasLast       bool
+	)
 	for _, row := range rows {
 		schema, table := metadataDiscoveryValue(row, "table_schema", "schema_name"), metadataDiscoveryValue(row, "table_name")
 		if table == "" {
 			continue
 		}
-		tableName := encodePGLikeQualifiedNamePart(table)
-		if schema != "" {
-			tableName = fmt.Sprintf("%s.%s", encodePGLikeQualifiedNamePart(schema), tableName)
-		}
-		if dialect == "sqlserver" {
-			tableName = formatSQLServerTableMetadataName(schema, table)
+		var tableName string
+		if hasLast && schema == lastSchema && table == lastTable {
+			tableName = lastFormatted
+		} else {
+			if dialect == "sqlserver" {
+				tableName = formatSQLServerTableMetadataName(schema, table)
+			} else {
+				tableName = encodePGLikeQualifiedNamePart(table)
+				if schema != "" {
+					tableName = encodePGLikeQualifiedNamePart(schema) + "." + tableName
+				}
+			}
+			tableName = tableInterner.intern(tableName)
+			lastSchema = schema
+			lastTable = table
+			lastFormatted = tableName
+			hasLast = true
 		}
 		columns = append(columns, connection.ColumnDefinitionWithTable{
-			TableName: tableName, Name: metadataDiscoveryValue(row, "column_name"),
-			Type: metadataDiscoveryValue(row, "data_type"), Comment: metadataDiscoveryValue(row, "comment"),
+			TableName: tableName,
+			Name:      metadataDiscoveryValue(row, "column_name"),
+			Type:      typeInterner.intern(metadataDiscoveryValue(row, "data_type")),
+			Comment:   metadataDiscoveryValue(row, "comment"),
 		})
 	}
 	return columns, nil
@@ -168,9 +188,12 @@ func DiscoverColumns(ctx context.Context, inst Database, config connection.Conne
 
 func metadataDiscoveryValue(row map[string]interface{}, keys ...string) string {
 	for _, key := range keys {
+		if value, ok := row[key]; ok && value != nil {
+			return scanMetadataString(value)
+		}
 		for column, value := range row {
-			if strings.EqualFold(column, key) && value != nil {
-				return fmt.Sprint(value)
+			if value != nil && strings.EqualFold(column, key) {
+				return scanMetadataString(value)
 			}
 		}
 	}

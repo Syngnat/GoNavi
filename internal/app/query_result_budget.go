@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"strings"
 
 	"GoNavi-Wails/internal/connection"
 	"GoNavi-Wails/internal/db"
@@ -77,13 +76,15 @@ func (a *App) DBQueryMultiWithOptions(
 	queryID string,
 	options QueryResultBudgetOptions,
 ) connection.QueryResult {
+	return a.dbQueryMulti(config, dbName, query, queryID, a.editorMultiQueryOptions(queryID, options))
+}
+
+func (a *App) editorMultiQueryOptions(queryID string, options QueryResultBudgetOptions) dbQueryMultiAuditOptions {
 	budget := normalizeQueryResultBudgetOptions(options)
-	return a.dbQueryMulti(config, dbName, query, queryID, dbQueryMultiAuditOptions{
-		auditAll:     strings.TrimSpace(queryID) != "" || a.webRuntime,
-		auditWrites:  true,
-		source:       "query_editor",
-		ResultBudget: &budget,
-	})
+	opts := a.multiQueryOptions(queryID)
+	opts.source = "query_editor"
+	opts.ResultBudget = &budget
+	return opts
 }
 
 // DBQueryMultiTransactionalWithOptions starts a managed transaction with an enforced result budget.

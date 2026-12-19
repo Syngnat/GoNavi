@@ -15,7 +15,7 @@ import type {
 
 export interface CreateCellSelectionHandlersInput {
   isInteractiveTarget: (target: HTMLElement | null) => boolean;
-  selectSingleCell: (cellInfo: { rowKey: string; colName: string; }) => void;
+  selectSingleCell: (cellInfo: { rowKey: string; colName: string; }, options?: { preserveDomSelection?: boolean; }) => void;
   container: HTMLDivElement;
   getCellInfo: (target: HTMLElement | null) => { rowKey: string; colName: string; } | null;
   applySelectionUpdate: (cellInfo: { rowKey: string; colName: string; }) => boolean;
@@ -180,7 +180,8 @@ export const createCellSelectionHandlers = ({
     pendingCellSelectionStartRef.current = null;
     if (!isDraggingRef.current) {
       if (pendingStart) {
-        selectSingleCell(pendingStart);
+        // 双击及以上（e.detail >= 2）保留浏览器原生选区，避免双击选中文本时蓝底一闪而过。
+        selectSingleCell(pendingStart, { preserveDomSelection: e.detail >= 2 });
       }
       return;
     }

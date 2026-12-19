@@ -419,29 +419,7 @@ WHERE c.table_schema NOT IN ('pg_catalog', 'information_schema')
   AND c.table_schema NOT LIKE 'pg|_%' ESCAPE '|'
 ORDER BY c.table_schema, c.table_name, c.ordinal_position`
 
-	data, _, err := h.Query(query)
-	if err != nil {
-		return nil, err
-	}
-
-	var cols []connection.ColumnDefinitionWithTable
-	for _, row := range data {
-		schema := fmt.Sprintf("%v", row["table_schema"])
-		table := fmt.Sprintf("%v", row["table_name"])
-		tableName := table
-		if strings.TrimSpace(schema) != "" {
-			tableName = fmt.Sprintf("%s.%s", schema, table)
-		}
-
-		col := connection.ColumnDefinitionWithTable{
-			TableName: tableName,
-			Name:      fmt.Sprintf("%v", row["column_name"]),
-			Type:      fmt.Sprintf("%v", row["data_type"]),
-			Comment:   fmt.Sprintf("%v", row["comment"]),
-		}
-		cols = append(cols, col)
-	}
-	return cols, nil
+	return scanAllColumnsDirect5(metadataContextFor(h), h.conn, query, nil)
 }
 
 func (h *HighGoDB) ApplyChanges(tableName string, changes connection.ChangeSet) error {

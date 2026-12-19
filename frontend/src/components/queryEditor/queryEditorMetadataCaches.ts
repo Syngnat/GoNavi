@@ -8,9 +8,9 @@ import { cancelQueryEditorMetadataRequests } from './queryEditorMetadataRequests
 const CACHE_TTL_MS = 5 * 60 * 1_000;
 
 export const queryEditorLazyTablesCache = new BoundedQueryEditorMetadataCache<CompletionTableMeta[]>({
-  maxEntries: 48,
-  maxEntriesPerConnection: 12,
-  maxBytes: 8 * 1024 * 1024,
+  maxEntries: 16,
+  maxEntriesPerConnection: 6,
+  maxBytes: 16 * 1024 * 1024,
   ttlMs: CACHE_TTL_MS,
 });
 

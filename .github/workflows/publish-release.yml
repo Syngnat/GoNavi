@@ -502,6 +502,24 @@ jobs:
               "${driver_dir}/GoNavi-DriverAgents-Index.json")
           fi
 
+      - name: Verify web-server image manifest in GHCR
+        if: steps.validate.outputs.should_publish == 'true'
+        env:
+          RELEASE_TAG: ${{ steps.validate.outputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f tools/verify-ghcr-image-tag.py ]; then
+            echo "⏭️ 发布 tag 的 checkout 不包含 GHCR 镜像校验脚本（历史版本），跳过"
+            exit 0
+          fi
+          version="${RELEASE_TAG#v}"
+          python3 tools/verify-ghcr-image-tag.py \
+            --image "ghcr.io/syngnat/gonavi-web-server:${version}" \
+            --platforms linux/amd64,linux/arm64 \
+            --attempts 6 \
+            --retry-seconds 10
+
       - name: Publish validated draft
         if: steps.validate.outputs.should_publish == 'true'
         uses: actions/github-script@v8

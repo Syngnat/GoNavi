@@ -179,7 +179,7 @@ describe('MessageConsumeModal', () => {
     expect(mocks.values).toMatchObject({
       destination: 'devices/+/telemetry',
       qos: 1,
-      limit: 100,
+      limit: 500,
     });
     expect(renderer.root.findByProps({ 'data-form-item': 'qos' })).toBeTruthy();
     const rendered = JSON.stringify(renderer.toJSON());
@@ -194,10 +194,10 @@ describe('MessageConsumeModal', () => {
       draft: {
         destination: 'devices/+/telemetry',
         qos: 1,
-        limit: 100,
+        limit: 500,
       },
       command: {
-        commandText: 'CONSUME FROM "devices/+/telemetry" QOS 1 LIMIT 100;',
+        commandText: 'CONSUME FROM "devices/+/telemetry" QOS 1 LIMIT 500;',
         destinationLabel: 'devices/+/telemetry',
         mode: 'stream',
       },

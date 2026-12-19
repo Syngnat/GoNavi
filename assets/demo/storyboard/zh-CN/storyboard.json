@@ -1,0 +1,16 @@
+{
+  "title": "GoNavi（简体中文）",
+  "cut": "fast-tour",
+  "aspect": "16:9",
+  "url": "gonavi.org",
+  "scenes": [
+    { "shot": "hook", "heading": "一套客户端，\n**航行全部数据源**", "beats": 4 },
+    { "shot": "intro", "kicker": "Go + Wails · Apache-2.0", "heading": "GoNavi", "image": "home-full.png", "to": "从 MySQL 到 Kafka，", "beats": 5 },
+    { "shot": "stat", "value": "50+", "start": 10, "heading": "种数据源", "beats": 4 },
+    { "shot": "feature", "heading": "从 MySQL 到 Kafka，\n**一个客户端都能连**", "image": "home-full.png", "to": "支持 50 多种数据源", "beats": 5 },
+    { "shot": "content", "heading": "安装包\n**20–26 MB**", "image": "home-full.png", "to": "安装包多大", "beats": 4 },
+    { "shot": "feature", "heading": "AI 助手\n**帮你起草 SQL**", "image": "home-full.png", "to": "AI 助手", "beats": 5 },
+    { "shot": "cta", "heading": "让 Claude Code、Codex\n**直接读你的表结构**", "image": "home-full.png", "to": "让 Claude Code、Codex 直接读你的表结构", "beats": 4 },
+    { "shot": "outro", "kicker": "开源数据库客户端", "heading": "GoNavi", "sub": "原生性能 · Agent 就绪", "url": "gonavi.org", "beats": 5 }
+  ]
+}

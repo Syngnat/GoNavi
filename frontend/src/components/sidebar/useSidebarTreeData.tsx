@@ -5,7 +5,7 @@ import {
   resolveSidebarDatabaseTreePruneKeys,
 } from '../sidebarV2Utils';
 import * as sidebarTreeDrag from './sidebarTreeDragOrder';
-import { SIDEBAR_CACHED_DATABASE_TREE_LIMIT } from './sidebarRootHelpers';
+import { SIDEBAR_CACHED_DATABASE_NODE_BUDGET, SIDEBAR_CACHED_DATABASE_TREE_LIMIT } from './sidebarRootHelpers';
 import { type ExternalSQLTreeNode, buildExternalSQLRootNode } from '../../utils/externalSqlTree';
 import { GnFolderOpenIcon, GnFolderIcon, GnSqlDocIcon } from '../icons/gnIcons';
 import { WarningOutlined, HddOutlined } from '@ant-design/icons';
@@ -112,7 +112,11 @@ export const useSidebarTreeData = ({
           treeDataRef.current = nextTreeData;
           return nextTreeData;
       });
-      setLoadedKeys((prev) => prev.filter((key) => !keysToClearSet.has(String(key))));
+      const clearedKeyList = Array.from(keysToClearSet);
+      setLoadedKeys((prev) => prev.filter((key) => {
+          const keyStr = String(key);
+          return !clearedKeyList.some((cleared) => keyStr === cleared || keyStr.startsWith(`${cleared}-`));
+      }));
       // Clearing a Host subtree also invalidates its transient load result;
       // otherwise a late metadata response can repaint the unloaded row green.
       const clearedConnectionIds = connectionIds.filter((connectionId) => keysToClearSet.has(connectionId));
@@ -144,6 +148,7 @@ export const useSidebarTreeData = ({
           activeDatabaseKey,
           touchedAtByDatabaseKey: databaseTreeTouchedAtRef.current,
           maxLoadedDatabases: SIDEBAR_CACHED_DATABASE_TREE_LIMIT,
+          maxLoadedNodes: SIDEBAR_CACHED_DATABASE_NODE_BUDGET,
       });
       if (keysToClear.length === 0) {
           return;

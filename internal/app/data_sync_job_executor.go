@@ -329,66 +329,13 @@ func (executor appDataSyncJobExecutor) executeMappingWithRetry(ctx context.Conte
 	})
 }
 
-func executeDataSyncMappingWithRetry(ctx context.Context, definition syncjob.JobDefinition, reporter syncjob.RunReporter, operation func() (syncjob.ExecutionOutcome, error)) (syncjob.ExecutionOutcome, error) {
-	maxAttempts := definition.Options.MaxRetries + 1
-	if maxAttempts < 1 {
-		maxAttempts = 1
-	}
-	if !dataSyncJobMappingRetrySafe(definition) {
-		// An append/insert-only retry can duplicate a batch that reached a
-		// non-transactional target before the driver reported its error.
-		maxAttempts = 1
-	}
-	backoff := time.Duration(definition.Options.RetryBackoffMillis) * time.Millisecond
-	// A retry re-executes the whole mapping; batches the previous attempt already committed are
-	// skipped by the diff on replay and would never be counted again, so their rows are carried
-	// forward instead of being replaced by the last attempt's numbers.
-	committed := syncjob.ExecutionOutcome{}
-	for attempt := 1; attempt <= maxAttempts; attempt++ {
-		if err := ctx.Err(); err != nil {
-			return syncjob.ExecutionOutcome{Resumable: true}, err
-		}
-		result, err := operation()
-		result.RowsInserted += committed.RowsInserted
-		result.RowsUpdated += committed.RowsUpdated
-		result.RowsDeleted += committed.RowsDeleted
-		result.RowsFailed += committed.RowsFailed
-		if err == nil {
-			return result, nil
-		}
-		if db.IsWriteOutcomeUnknown(err) {
-			result.Resumable = false
-			return result, err
-		}
-		if dataSyncJobMappingErrorIsPermanent(err) {
-			return result, err
-		}
-		if attempt == maxAttempts || ctx.Err() != nil {
-			return result, err
-		}
-		committed = result
-		_ = reporter.Emit(syncjob.RunEventLog, fmt.Sprintf("mapping attempt %d failed; retrying", attempt), mustJSON(map[string]interface{}{
-			"level":   "warn",
-			"attempt": attempt,
-			"error":   err.Error(),
-		}))
-		if backoff > 0 {
-			timer := time.NewTimer(backoff)
-			select {
-			case <-ctx.Done():
-				timer.Stop()
-				return result, ctx.Err()
-			case <-timer.C:
-			}
-			if backoff < 30*time.Second {
-				backoff *= 2
-				if backoff > 30*time.Second {
-					backoff = 30 * time.Second
-				}
-			}
-		}
-	}
-	return syncjob.ExecutionOutcome{}, errors.New("data sync retry loop exhausted")
+func executeDataSyncMappingWithRetry(
+	ctx context.Context,
+	definition syncjob.JobDefinition,
+	reporter syncjob.RunReporter,
+	operation func() (syncjob.ExecutionOutcome, error),
+) (syncjob.ExecutionOutcome, error) {
+	return executeDataSyncMappingWithRetryWithHook(ctx, definition, reporter, operation, nil)
 }
 
 func dataSyncJobMappingRetrySafe(definition syncjob.JobDefinition) bool {
@@ -531,11 +478,15 @@ func buildDataSyncJobEngineConfig(definition syncjob.JobDefinition, runID string
 		return config, nil
 	}
 	if definition.Kind == syncjob.JobKindReconcile {
-		// 缺失的目标表（或开启同步前删表重建的表）由写前步骤建好，数据阶段只写已有表。
-		config.TargetTableStrategy = "existing_only"
-		config.CreateIndexes = false
-		if definition.Options.DropTargetBeforeSync {
-			config.AutoAddColumns = false
+		if strings.EqualFold(strings.TrimSpace(definition.Options.Content), "schema") {
+			config.Content = "schema"
+		} else {
+			// 缺失的目标表（或开启同步前删表重建的表）由写前步骤建好，数据阶段只写已有表。
+			config.TargetTableStrategy = "existing_only"
+			config.CreateIndexes = false
+			if definition.Options.DropTargetBeforeSync {
+				config.AutoAddColumns = false
+			}
 		}
 	} else if definition.Kind == syncjob.JobKindMigration && definition.Options.DropTargetBeforeSync {
 		// 同步前删表后，目标表必须按源表结构重建，避免旧映射上的 existing_only 阻止建表。
@@ -543,17 +494,28 @@ func buildDataSyncJobEngineConfig(definition syncjob.JobDefinition, runID string
 		config.AutoAddColumns = false
 	}
 	needsExplicitProjection := dataSyncJobMappingNeedsExplicitProjection(definition, mapping)
-	if definition.Kind == syncjob.JobKindReconcile && !needsExplicitProjection {
-		// 本可自动建表的映射遇到已存在的目标表时，用户预期仍是「把源数据灌进去」，
-		// 而不是行级差异同步；无物理主键时差异无从谈起，允许引擎降级为追加写入。
-		// 显式字段映射走自己的投影路径，不在此处处理。
-		capability := syncbackend.ResolveMigrationCapability(source.Config, target.Config)
-		config.ExistingTargetInsertWithoutKey = dataSyncJobMappingCanCreateTarget(definition, mapping, capability)
+	hasExplicitColumnOrFilter := len(mapping.Columns) > 0 || strings.TrimSpace(mapping.Filter) != ""
+	if !hasExplicitColumnOrFilter {
+		if definition.Options.DropTargetBeforeSync {
+			// 同步前已删除并重建目标表为空表：即使跨 Schema（如 XC_YTH -> YTH）或源表无物理主键，
+			// 目标表也没有历史行可做行级比对，必须允许直接按追加写入灌入全部源数据。
+			config.ExistingTargetInsertWithoutKey = true
+		} else if definition.Kind == syncjob.JobKindReconcile {
+			// 本可自动建表的映射遇到已存在的目标表时，用户预期仍是「把源数据灌进去」，
+			// 而不是行级差异同步；无物理主键时差异无从谈起，允许引擎降级为追加写入。
+			// 跨 Schema 映射（无显式字段投影或行过滤）同样适用该规则。
+			capability := syncbackend.ResolveMigrationCapability(source.Config, target.Config)
+			config.ExistingTargetInsertWithoutKey = dataSyncJobMappingCanCreateTarget(definition, mapping, capability)
+		}
 	}
-	if definition.Kind == syncjob.JobKindReconcile && definition.AutoAddColumnsEnabled() && !needsExplicitProjection && !definition.Options.DropTargetBeforeSync {
+	if definition.Kind == syncjob.JobKindReconcile &&
+		definition.AutoAddColumnsEnabled() &&
+		!needsExplicitProjection &&
+		!definition.Options.DropTargetBeforeSync &&
+		!strings.EqualFold(strings.TrimSpace(definition.Options.Content), "schema") {
 		// 对账（差异同步）任务开启了「自动补字段」：引擎只有按结构同步内容运行才允许补齐目标缺失字段。
 		// 目标表策略仍由任务/映射决定（默认 existing_only，不会建表）；显式字段映射仍保持仅数据，
-		// 因为引擎对显式映射 + 结构内容是拒绝的。
+		// 因为引擎对显式映射 + 结构内容是拒绝的；仅结构任务不得被放大成「结构+数据」。
 		config.Content = "both"
 	}
 	if needsExplicitProjection || dataSyncJobMappingNeedsIdentityObjectRemap(mapping) {
@@ -653,7 +615,7 @@ func dataSyncJobStructureSyncEnabled(definition syncjob.JobDefinition) bool {
 	case syncjob.JobKindMigration:
 		return dataSyncJobMigrationAllowsSchemaChanges(definition)
 	case syncjob.JobKindReconcile:
-		return definition.AutoAddColumnsEnabled()
+		return definition.AutoAddColumnsEnabled() || dataSyncJobMigrationAllowsSchemaChanges(definition)
 	default:
 		return false
 	}

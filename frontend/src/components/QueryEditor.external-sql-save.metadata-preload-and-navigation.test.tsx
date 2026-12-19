@@ -340,7 +340,7 @@ describe('QueryEditor external SQL save', () => {
         { Tables_in_main: 'entity' },
       ],
     });
-    backendApp.DBGetAllColumns.mockResolvedValueOnce({
+    backendApp.DBGetColumns.mockResolvedValueOnce({
       success: true,
       data: [
         ...noisyColumnRows,
@@ -376,6 +376,8 @@ describe('QueryEditor external SQL save', () => {
       { lineNumber: 1, column: editorState.value.length + 1 },
     );
     const columnLabels = columnItems.suggestions.map((item: any) => item.label);
+    expect(backendApp.DBGetAllColumns).not.toHaveBeenCalled();
+    expect(backendApp.DBGetColumns).toHaveBeenCalledWith(expect.anything(), 'main', 'users');
     expect(columnLabels).toHaveLength(200);
     expect(columnLabels).toContain('COLUMN');
     expect(columnLabels).toContain('column');

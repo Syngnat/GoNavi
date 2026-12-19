@@ -560,6 +560,12 @@ export const getTabDisplayKindLabel = (tab: TabData): string => {
   if (tab.type === 'table') return 'TABLE';
   if (tab.type === 'design') return 'DESIGN';
   if (tab.type === 'table-overview') return 'DB';
+  if (tab.type === 'object-overview') {
+    if (tab.overviewKind === 'saved-queries') return 'QUERY';
+    if (tab.overviewKind === 'views') return 'VIEW';
+    if (tab.overviewKind === 'routines') return 'FUNC';
+    if (tab.overviewKind === 'events') return 'EVT';
+  }
   if (tab.type === 'er-diagram') return 'ER';
   if (tab.type === 'table-export') return 'EXPORT';
   if (tab.type === 'data-import') return 'IMPORT';

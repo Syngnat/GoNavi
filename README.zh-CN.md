@@ -14,6 +14,10 @@
 </p>
 
 <p align="center">
+  <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/demo/gonavi-demo-zh-CN.gif" alt="14 秒看懂 GoNavi：50+ 种数据源、20–26 MB 安装包、AI 起草 SQL、Agent 直接读表结构" width="640" />
+</p>
+
+<p align="center">
   <a href="https://github.com/Syngnat/GoNavi/releases"><img src="https://img.shields.io/github/v/release/Syngnat/GoNavi?style=for-the-badge&color=8B5CF6" alt="Release" /></a>
   <a href="https://github.com/Syngnat/GoNavi/releases"><img src="https://img.shields.io/github/downloads/Syngnat/GoNavi/total?style=for-the-badge&color=6366F1&label=downloads" alt="Downloads" /></a>
   <a href="https://github.com/Syngnat/GoNavi/stargazers"><img src="https://img.shields.io/github/stars/Syngnat/GoNavi?style=for-the-badge&color=F59E0B" alt="Stars" /></a>
@@ -175,6 +179,22 @@
 
 ---
 
+## 🧭 我该下载哪个？
+
+先看你要在哪里用，不用被一堆文件名绕晕：
+
+| 你的场景 | 下载哪个 | 怎么开始 |
+| --- | --- | --- |
+| Windows / macOS / 带桌面的 Linux 电脑 | 对应系统的桌面安装包 | 安装后双击打开，像普通软件一样用窗口 |
+| **无头 Linux 服务器（比如银河麒麟 ARM64，没桌面、没 Docker、也不想自己编译）** | `GoNavi-<版本>-Linux-Arm64.tar.gz`（x64 选 `-Linux-Amd64.tar.gz`） | 解压后运行包里的纯 Go 无头版 `gonavi-web-server-linux-arm64`，用浏览器访问；**不要运行 `gonavi-build-linux-*`** |
+| 服务器有 Docker | `ghcr.io/syngnat/gonavi-web-server` 镜像，或 Linux 包里的 `docker/` 目录 | 解压后进入 `docker/`，执行 `docker compose up -d` |
+| 只要命令行查数据 / 导出 / 写脚本 | `gonavi-cli_<版本>_<系统>_<架构>` 压缩包 | 解压后在终端运行 `gonavi` |
+| 想改代码 / 自己编译 | 源码 | 看下方「开发」「构建」 |
+
+> **一句话区分：** `gonavi-build-linux-*` 是桌面窗口版（需要 GTK3 / WebKitGTK）；`gonavi-web-server-linux-*` 是纯 Go 无头版（不依赖桌面库、不需要 Docker、不需要 UPX）；`gonavi` CLI 是纯命令行工具。
+
+---
+
 ## ✨ 核心能力
 
 <table>
@@ -319,6 +339,8 @@ Elasticsearch 连接复用查询工作区，并按服务端版本提供受控 RE
 
 ## 🚀 快速开始
 
+> 普通用户不需要安装下面这些开发工具，直接看「只想直接用？」即可。
+
 ### 前置要求
 
 - [Go](https://go.dev/dl/) 1.26.10+
@@ -382,14 +404,15 @@ sudo pacman -S --needed base-devel gtk3 webkit2gtk-4.1
 
 ### 只想直接用？
 
-前往 **[Releases](https://github.com/Syngnat/GoNavi/releases/latest)** 下载（macOS AMD64/ARM64 · Windows AMD64 · Linux WebKitGTK 4.0/4.1）。
+前往 **[Releases](https://github.com/Syngnat/GoNavi/releases/latest)** 按场景下载（不确定选哪个，先看上方「我该下载哪个？」）：
 
-### 独立 CLI
+- **Windows / macOS / 带桌面的 Linux**：下载桌面安装包，安装后双击打开。
+- **无头 Linux 服务器（如银河麒麟 ARM64）**：下载 `GoNavi-<版本>-Linux-Arm64.tar.gz`（x64 用 `-Linux-Amd64.tar.gz`），解压后运行包内纯 Go 无头版 `gonavi-web-server-linux-arm64`，详细步骤见下方「无头 Linux 服务器（Web Server）」。
+- **有 Docker 的服务器**：用 `docker/` 模板或 `ghcr.io/syngnat/gonavi-web-server` 镜像。
 
-独立 CLI 发布链正在首发。dev 构建已经包含无界面的 `gonavi` 归档；首个
-稳定 CLI Release 将使用 `gonavi-cli_${VERSION}_${GOOS}_${GOARCH}` 命名空间，
-并附带对应的 `gonavi-cli_${VERSION}_checksums.txt`。稳定版首发前请只将 dev
-归档用于测试。解压归档后可直接运行：
+### 命令行版 CLI（可选，给脚本 / 自动化用）
+
+只需要在终端里查数据、导出文件或批量执行 SQL 时，下载 `gonavi-cli_<版本>_<系统>_<架构>.tar.gz`（Windows 是 `.zip`）和 `gonavi-cli_<版本>_checksums.txt`，校验后解压即可：
 
 ```bash
 gonavi list-connections
@@ -398,80 +421,93 @@ gonavi export --conn CONNECTION_ID --output orders.csv --sql 'SELECT * FROM orde
 gonavi batch --conn CONNECTION_ID --file migration.sql --allow-write
 ```
 
-首个稳定 CLI Release 发布后，经过校验的 npm 平台包装器会按当前平台下载对应
-归档，并先验证独立的 checksum 文件。在 npm 包实际出现前，请改用 Release
-归档安装；npm 包发布后可执行：
-
-```bash
-npm install -g @syngnat/gonavi-cli
-```
-
-稳定发布工作流还会生成并保留使用同一 checksum 的 WinGet manifest artifact，
-包 ID 为 `Syngnat.GoNavi.CLI`。该 manifest 还需通过 WinGet 社区仓库审核后才可
-安装；它与既有桌面版 GoNavi 包相互独立。审核通过后可执行：
-
-```powershell
-winget install --id Syngnat.GoNavi.CLI -e
-```
-
-CLI 与桌面版共用活动数据根，优先级为：`GONAVI_DATA_ROOT`、
-`~/.gonavi/storage_root.json`、`~/.gonavi`。临时凭据只能放在属主可读的
-`0600` `--connection-file` 中，不能通过命令行参数传入。查询默认输出 JSONL，
-诊断信息输出到 stderr。变更类 SQL 还必须同时通过已保存的 AI 安全级别、连接保护和
-`--allow-write` 确认。
-
-Linux 容器可复制 `docker.cli.env.example`，设置宿主数据目录及 UID/GID，
-再通过同一个挂载到 `/data` 的目录运行：
-
-```bash
-cp docker.cli.env.example docker.cli.env
-docker compose --env-file docker.cli.env -f docker-compose.cli.yml run --rm gonavi-cli list-connections
-```
+- CLI 和桌面版 / 无头版共用同一个数据目录：优先用 `GONAVI_DATA_ROOT`，否则读 `~/.gonavi/storage_root.json`，再否则用 `~/.gonavi`。
+- 查询默认输出 JSONL，错误和诊断信息输出到 stderr。
+- 改数据的 SQL 需要额外加 `--allow-write`，并且仍受已保存的安全级别和连接保护约束。
+- 数据库密码不要写在命令行参数里：临时连接可以用权限 `0600` 的 `--connection-file`。
+- 也可以按环境选择 `npm install -g @syngnat/gonavi-cli`；Windows 可在 WinGet 包通过审核后使用 `winget install --id Syngnat.GoNavi.CLI -e`。
+- 只有 Docker 环境想跑 CLI：复制 `docker.cli.env.example` 为 `docker.cli.env`，修改数据目录和 UID/GID 后执行 `docker compose --env-file docker.cli.env -f docker-compose.cli.yml run --rm gonavi-cli list-connections`。
 
 ---
 
-## 🌐 Web Server
+## 🌐 无头 Linux 服务器（Web Server）
 
-同一套 Go 后端 + React 前端提供浏览器访问（**不是**把 Wails 桌面窗口容器化）。
+一句话说明：把 GoNavi 跑在服务器上，用你自己电脑的浏览器打开使用。数据库连接、密码和保存的配置都在服务器上，不需要给服务器装桌面环境。
+
+### 方式一：直接跑包里的纯 Go 无头版（不需要 Docker、不需要自己编译）
+
+先去 Releases 下载对应架构的压缩包：ARM64 选 `GoNavi-<版本>-Linux-Arm64.tar.gz`，x64 选 `GoNavi-<版本>-Linux-Amd64.tar.gz`。解压后运行里面的纯 Go 无头版：
+
+```bash
+tar -xzf GoNavi-<版本>-Linux-Arm64.tar.gz
+chmod +x gonavi-web-server-linux-arm64
+mkdir -p /var/lib/gonavi
+GONAVI_DATA_ROOT=/var/lib/gonavi \
+GONAVI_WEB_PASSWORD='换成至少6位的强密码' \
+./gonavi-web-server-linux-arm64 web-server --addr 127.0.0.1:34116
+```
+
+- **别运行 `gonavi-build-linux-*`**：那是桌面窗口版，需要系统有 GTK3 / WebKitGTK；在无头服务器上直接运行（即使加 `web-server`）也会在加载阶段崩溃。
+- **怎么打开界面**：默认只监听服务器本机的 `127.0.0.1:34116`。在自己电脑上开一个 SSH 隧道：
+  ```bash
+  ssh -L 34116:127.0.0.1:34116 用户名@服务器IP
+  ```
+  然后在本机浏览器打开 `http://127.0.0.1:34116`。
+- **怎么登录**：账号是 `admin`。启动时设置了 `GONAVI_WEB_PASSWORD`（至少 6 位）就用这个密码登录；没设置密码时，启动日志会打印一个 `/setup?setup=...` 链接，第一次打开它设置管理员密码。
+- **怎么确认服务正常**：`curl http://127.0.0.1:34116/__gonavi/healthz`。
+- **改端口 / 允许别的电脑访问**：改 `--addr` 里的端口即可（例如 `127.0.0.1:8080`）；要让局域网其他电脑直接访问，用 `--addr 0.0.0.0:34116` 并放行防火墙端口。公网使用请放在 HTTPS 反向代理后面，不要直接暴露明文 HTTP。
+- **数据存在哪里**：`GONAVI_DATA_ROOT` 指向的目录（例如 `/var/lib/gonavi`）里保存连接、凭据和登录状态（`connections.json`、`daily_secrets.json`、`web_auth.json` 等），备份这个目录即可。普通用户运行时可改成自己有写权限的目录（如 `~/gonavi-data`）。
+
+### 方式二：Docker Compose（服务器装了 Docker 时）
+
+Linux `tar.gz` 压缩包里的 `docker/` 目录已经准备好 Compose 模板（`docker-compose.yml`、`.env.example`、`README.md`）：
+
+```bash
+cd docker
+sudo mkdir -p /opt/gonavi/data && sudo chown -R 10001:10001 /opt/gonavi/data
+cp .env.example .env
+# 按需修改 .env：GONAVI_WEB_PASSWORD / GONAVI_WEB_BIND_IP / GONAVI_WEB_HTTP_PORT
+docker compose up -d
+```
+
+- 镜像：`ghcr.io/syngnat/gonavi-web-server`（支持 amd64 / arm64），不依赖宿主机的 GTK/WebKit。
+- 默认只监听 `127.0.0.1`（`GONAVI_WEB_BIND_IP=127.0.0.1`）；需要局域网访问时改成 `0.0.0.0` 并放行防火墙。
+- 改了 `.env` 里的密码等配置后需要执行 `docker compose up -d --force-recreate` 重建容器（`docker restart` 不会重新加载 `.env`）。
+- 健康检查同样是 `curl http://127.0.0.1:34116/__gonavi/healthz`。
+
+### 方式三：从源码运行（开发者）
 
 ```powershell
 go build .
 .\GoNavi-Wails.exe web-server --addr 127.0.0.1:34116
 ```
 
-- 首次访问进入 `/setup?setup=<令牌>`（令牌打印在启动日志；也可设置 `GONAVI_WEB_SETUP_TOKEN` / `GONAVI_WEB_PASSWORD`）
-- 账号：`admin`（全部权限）与 `viewer`（只读，连接被强制为只读）；只读账号可限制到指定的已保存连接；TOTP 与恢复码按账号独立
-- Session 跨重启保留（`web_sessions.json`）；登录限流同时按 IP 与账号
-- 桥接：`window.go.*` / `window.runtime.*` → HTTP / SSE
-- 运维：`GET /__gonavi/healthz`、`GET /__gonavi/readyz`（数据目录可写）、需认证的 `GET /__gonavi/metrics`（JSON，加 `?format=prometheus` 输出文本）；可调 `GONAVI_WEB_MAX_INFLIGHT[_PER_USER]`、`GONAVI_DB_MAX_OPEN_CONNS`、`GONAVI_SHUTDOWN_GRACE_SECONDS`、`GONAVI_WEB_ASSET_DIR`
-- **单实例**：状态保存在本地文件；同一数据目录误起第二个 Web Server 会在日志告警。反向代理后只运行一个副本
-- **多副本**：`GONAVI_WEB_MULTI_REPLICA=1` 允许多个 Web Server 共享同一数据目录。要求：反向代理启用会话粘滞（`ip_hash` / sticky cookie）、共享文件系统支持 flock（本地卷或 NFSv4）、所有副本使用同一份 `web_auth.json` / `web_sessions.json`。查询进度与 SSE 事件只留在处理请求的副本上，因此会话粘滞是硬性要求；SQLite 审计库要求文件系统支持可用的 POSIX 锁
-
-#### Docker / Podman
+从源码跑 Docker（需要完整仓库）：
 
 ```bash
 cp docker.web-server.env.example docker.web-server.env
 # 设置 GONAVI_HOST_DATA_ROOT 为绝对路径
+# 可选：GONAVI_WEB_BIND_IP（示例默认 127.0.0.1 仅本机；0.0.0.0 监听所有网卡）
 # 可选：GONAVI_WEB_PASSWORD（至少 6 位）
 docker compose --env-file docker.web-server.env -f docker-compose.web-server.yml up -d
 ```
 
-打开 `http://127.0.0.1:34116`。将活动数据目录挂载到 `/data`  
-（`connections.json`、`daily_secrets.json`，可选 `drivers/`）。  
-认证状态写入 `web_auth.json`。
+本地源码构建镜像：叠加 `-f docker-compose.web-server.local.yml --build`。
+
+<details>
+<summary><b>更多运维与开发选项</b></summary>
+
+- 账号：`admin`（全部权限）与 `viewer`（只读，可限制到指定的已保存连接）；TOTP 与恢复码按账号独立
+- 登录会话保存在 `web_sessions.json`，重启后保留；登录限流按 IP 与账号
+- 运维接口：`GET /__gonavi/healthz`、`GET /__gonavi/readyz`（数据目录可写）、需认证的 `GET /__gonavi/metrics`（加 `?format=prometheus` 输出文本）
+- 单实例：同一数据目录只运行一个 Web Server；反向代理后只保留一个副本
+- 多副本：`GONAVI_WEB_MULTI_REPLICA=1` 允许多个 Web Server 共享同一数据目录，需要反向代理配置会话粘滞（`ip_hash` 或 sticky cookie）、共享文件系统支持 flock（本地卷或 NFSv4），并使用同一份 `web_auth.json` / `web_sessions.json`
+- 插件默认只读；设置 `GONAVI_WEB_PLUGIN_MANAGEMENT=1` 才允许已登录会话安装/启用插件（会在宿主机执行插件代码）
+- 可调环境变量：`GONAVI_WEB_MAX_INFLIGHT[_PER_USER]`、`GONAVI_DB_MAX_OPEN_CONNS`、`GONAVI_SHUTDOWN_GRACE_SECONDS`、`GONAVI_WEB_ASSET_DIR`
+
+</details>
 
 > **不要把未加固的 Web 入口直接暴露到公网。** 生产环境请配合反向代理与 HTTPS。
-
-健康检查：`GET /__gonavi/healthz`  
-本地源码构建：叠加 `-f docker-compose.web-server.local.yml --build`。
-
-修改 env 密码后需重建容器：
-
-```bash
-docker compose --env-file docker.web-server.env -f docker-compose.web-server.yml up -d --force-recreate
-```
-
-（`docker restart` **不会**重新加载 env 文件。）
 
 ---
 
@@ -595,8 +631,10 @@ Bootstrapper 在完全断网环境会失败。请改用 **Evergreen Standalone I
 .\GoNavi.exe web-server --addr 127.0.0.1:34116
 ```
 
-浏览器打开 `http://127.0.0.1:34116`。详见上文「Web Server」章节。  
+浏览器打开 `http://127.0.0.1:34116`。详见上文「无头 Linux 服务器（Web Server）」。
 注意：未加固的 Web 入口不要直接暴露到公网。
+
+这是 Windows 桌面版的临时绕过；**无头 Linux 服务器（如麒麟 ARM64）请直接使用 Linux 包里的 `gonavi-web-server-linux-arm64` 无头版**，不要运行 `gonavi-build-linux-*`。
 
 更多说明与反馈入口见 Issue：[#672](https://github.com/Syngnat/GoNavi/issues/672)。
 
@@ -611,6 +649,8 @@ Bootstrapper 在完全断网环境会失败。请改用 **Evergreen Standalone I
 
 <details>
 <summary><b>Linux：缺少 WebKitGTK</b></summary>
+
+> 没有桌面的服务器（比如银河麒麟 ARM64）**不要为了运行 GoNavi 去装这些桌面库**：直接用 Linux 包里的纯 Go 无头版 `gonavi-web-server-linux-arm64`（不需要 GTK/WebKit），详见上文「无头 Linux 服务器（Web Server）」。下面这些库只用于带桌面的 Linux 窗口版。
 
 ```bash
 # Debian 13 / Ubuntu 24.04+

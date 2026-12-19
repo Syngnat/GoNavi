@@ -551,15 +551,20 @@ export const useQueryEditorMetadataLoading = ({
                         incompleteColumnMetadataDbsRef.current.delete(incompleteKey);
                     }
                 });
-                tablesRef.current = loaded.flatMap((metadata) => metadata.tables);
-                allColumnsRef.current = loaded.flatMap((metadata) => metadata.columns);
-                viewsRef.current = loaded.flatMap((metadata) => metadata.views);
-                materializedViewsRef.current = loaded.flatMap((metadata) => metadata.materializedViews);
-                synonymsRef.current = [...synonyms];
-                triggersRef.current = loaded.flatMap((metadata) => metadata.triggers);
-                routinesRef.current = loaded.flatMap((metadata) => metadata.routines);
-                sequencesRef.current = loaded.flatMap((metadata) => metadata.sequences);
-                packagesRef.current = loaded.flatMap((metadata) => metadata.packages);
+                const combineMetadataSlices = <T,>(selector: (metadata: QueryEditorDatabaseMetadata) => T[]): T[] => {
+                    if (loaded.length === 0) return [];
+                    if (loaded.length === 1) return selector(loaded[0]);
+                    return loaded.flatMap(selector);
+                };
+                tablesRef.current = combineMetadataSlices((metadata) => metadata.tables);
+                allColumnsRef.current = combineMetadataSlices((metadata) => metadata.columns);
+                viewsRef.current = combineMetadataSlices((metadata) => metadata.views);
+                materializedViewsRef.current = combineMetadataSlices((metadata) => metadata.materializedViews);
+                synonymsRef.current = synonyms;
+                triggersRef.current = combineMetadataSlices((metadata) => metadata.triggers);
+                routinesRef.current = combineMetadataSlices((metadata) => metadata.routines);
+                sequencesRef.current = combineMetadataSlices((metadata) => metadata.sequences);
+                packagesRef.current = combineMetadataSlices((metadata) => metadata.packages);
                 if (queryEditorActiveRef.current) {
                     setSharedCurrentDb(metadataDbName);
                     setSharedTablesData(tablesRef.current);

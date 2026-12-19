@@ -2,6 +2,10 @@ import React, { useEffect, useState } from 'react';
 
 import { DataSyncConnectionTreeSelect } from './DataSyncConnectionTreeSelect';
 import { DataSyncDatabaseField } from './DataSyncDatabaseField';
+import {
+  engineUsesSingleSchemaNamespace,
+  engineUsesTwoLevelSchema,
+} from './studio/studioDialectHelpers';
 import type {
   DataSyncConnectionTreeItem,
   DataSyncDatabaseMetadata,
@@ -118,7 +122,11 @@ export const DataSyncEndpointSelector: React.FC<{
         {endpoint.connectionId ? (
           <>
             <label className="gn-data-sync-field" data-wide="true">
-              <span>{t('editor.database')}</span>
+              <span>
+                {engineUsesSingleSchemaNamespace(endpoint.type)
+                  ? t('studio.namespace.schema')
+                  : t('editor.database')}
+              </span>
               <DataSyncDatabaseField
                 value={endpoint.database}
                 databases={databases}
@@ -127,20 +135,23 @@ export const DataSyncEndpointSelector: React.FC<{
                 onChange={onDatabaseChange}
               />
             </label>
-            <label className="gn-data-sync-field" data-wide="true">
-              <span>{t('editor.schema')}</span>
-              <input
-                className="gn-data-sync-control gn-data-sync-mono"
-                data-endpoint-control="schema"
-                value={schemaDraft}
-                placeholder={t('metadata.schema_optional')}
-                onChange={(event) => setSchemaDraft(event.target.value)}
-                onBlur={commitSchema}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') event.currentTarget.blur();
-                }}
-              />
-            </label>
+            {engineUsesTwoLevelSchema(endpoint.type) ||
+            (!engineUsesSingleSchemaNamespace(endpoint.type) && Boolean(endpoint.schema.trim())) ? (
+              <label className="gn-data-sync-field" data-wide="true">
+                <span>{t('editor.schema')}</span>
+                <input
+                  className="gn-data-sync-control gn-data-sync-mono"
+                  data-endpoint-control="schema"
+                  value={schemaDraft}
+                  placeholder={t('metadata.schema_optional')}
+                  onChange={(event) => setSchemaDraft(event.target.value)}
+                  onBlur={commitSchema}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') event.currentTarget.blur();
+                  }}
+                />
+              </label>
+            ) : null}
           </>
         ) : null}
       </div>

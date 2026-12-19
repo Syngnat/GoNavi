@@ -27,7 +27,7 @@ func newExportFileWriterWithContext(ctx context.Context, f io.Writer, options Ex
 	case "json":
 		return newJSONExportFileWriter(f)
 	case "md":
-		return &markdownExportFileWriter{file: f, columnComments: options.ColumnComments}, nil
+		return newMarkdownExportFileWriter(f, options.ColumnComments), nil
 	case "html":
 		return newHTMLExportFileWriter(f, options.ColumnComments), nil
 	case "xlsx":
@@ -72,8 +72,9 @@ func exportQueryResultToFileWithContext(ctx context.Context, f io.Writer, dbInst
 	delegate := db.QueryStreamConsumer(writer)
 	if len(options.Columns) > 0 {
 		projection = &exportColumnProjectionConsumer{
-			delegate:         writer,
-			requestedColumns: options.Columns,
+			delegate:            writer,
+			requestedColumns:    options.Columns,
+			allowMissingColumns: resolveDDLDBType(config) == "mongodb",
 		}
 		delegate = projection
 	}

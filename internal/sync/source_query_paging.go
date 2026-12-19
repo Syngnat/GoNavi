@@ -52,28 +52,7 @@ func (s *SyncEngine) tryApplySourceQueryInPages(config SyncConfig, res *SyncResu
 	counts := pagedDiffCounts{}
 
 	if tableMode == "insert_update" {
-		includeDeletes := opts.Delete
-		handled, _, err := scanSourceQueryDiffInPagesContextWithBatchSize(s.context(), sourceDB, targetDB, sourceType, ctx.TargetType, strings.TrimSpace(config.SourceQuery), ctx.TargetQueryTable, ctx.TargetCols, ctx.PKColumn, includeDeletes, pageSize, func(page pagedDiffPage) error {
-			changeSet := connection.ChangeSet{
-				Inserts: filterRowsByPKSelection(ctx.PKColumn, page.Inserts, opts.Insert, opts.SelectedInsertPKs),
-				Updates: filterPagedUpdatesByPKSelection(ctx.PKColumn, page.Updates, opts.Update, opts.SelectedUpdatePKs),
-				Deletes: filterRowsByPKSelection(ctx.PKColumn, page.Deletes, opts.Delete, opts.SelectedDeletePKs),
-			}
-			changeSet.Inserts = filterInsertRows(changeSet.Inserts, writableColSet)
-			changeSet.Updates = filterUpdateRows(changeSet.Updates, writableColSet)
-			if len(changeSet.Inserts) == 0 && len(changeSet.Updates) == 0 && len(changeSet.Deletes) == 0 {
-				return nil
-			}
-			committed, err := s.applySnapshotChanges(config, res, tableName, applyTableName, applier, changeSet, page.SourceOffset)
-			counts.Inserts += committed.Inserts
-			counts.Updates += committed.Updates
-			counts.Deletes += committed.Deletes
-			return err
-		})
-		if err != nil {
-			return true, counts, err
-		}
-		return handled, counts, nil
+		return s.applySourceQueryDiffPages(config, res, tableName, applyTableName, sourceDB, targetDB, ctx, opts, sourceType, applier, writableColSet, pageSize)
 	}
 
 	clearTarget := func() error {
@@ -134,22 +113,10 @@ func (s *SyncEngine) tryApplySourceQueryInPages(config SyncConfig, res *SyncResu
 		return true, counts, nil
 	}
 
-	for offset := pageSize; ; offset += pageSize {
-		query := buildSourceQueryPageSQL(sourceType, config.SourceQuery, ctx.PKColumn, pageSize, offset)
-		rows, _, err := querySyncDatabaseContext(s.context(), sourceDB, query)
-		if err != nil {
-			return true, counts, fmt.Errorf("分页读取源查询失败(offset=%d): %w", offset, err)
-		}
-		if len(rows) == 0 {
-			return true, counts, nil
-		}
-		if err := applyPage(rows, offset); err != nil {
-			return true, counts, err
-		}
-		if len(rows) < pageSize {
-			return true, counts, nil
-		}
+	if err := s.applyRemainingSourceQueryPages(sourceType, config.SourceQuery, ctx.PKColumn, pageSize, sourceDB, applyPage); err != nil {
+		return true, counts, err
 	}
+	return true, counts, nil
 }
 
 func scanSourceQueryDiffInPages(sourceDB db.Database, targetDB db.Database, sourceType, targetType, sourceQuery, targetQueryTable string, targetCols []connection.ColumnDefinition, pkCol string, includeDeletes bool, consume func(page pagedDiffPage) error) (bool, pagedDiffCounts, error) {
@@ -181,110 +148,31 @@ func scanSourceQueryDiffInPagesContextWithBatchSize(ctx context.Context, sourceD
 		targetLookupCols = []connection.ColumnDefinition{{Name: pkCol}}
 	}
 
-	totals := pagedDiffCounts{}
-	seenSourceKeys := make(map[string]struct{})
-	seenTargetKeys := make(map[string]struct{})
-	for offset := 0; ; offset += pageSize {
-		query := buildSourceQueryPageSQL(sourceType, sourceQuery, pkCol, pageSize, offset)
-		sourceRows, _, err := querySyncDatabaseContext(ctx, sourceDB, query)
-		if err != nil {
-			return true, totals, fmt.Errorf("分页读取源查询失败(offset=%d): %w", offset, err)
-		}
-		if len(sourceRows) == 0 {
-			break
-		}
-		if err := validatePagedUniqueKeys(sourceRows, pkCol, seenSourceKeys, "source query result"); err != nil {
-			return true, totals, err
-		}
-
-		pkValues := collectPKValues(sourceRows, pkCol)
-		targetRows := make([]map[string]interface{}, 0)
-		if len(pkValues) > 0 {
-			targetQuery := buildPKInSelectQuery(targetType, targetQueryTable, targetLookupCols, pkCol, pkValues)
-			if strings.TrimSpace(targetQuery) == "" {
-				return false, pagedDiffCounts{}, nil
-			}
-			targetRows, _, err = querySyncDatabaseContext(ctx, targetDB, targetQuery)
-			if err != nil {
-				return true, totals, fmt.Errorf("按主键读取目标表失败(offset=%d): %w", offset, err)
-			}
-			if err := validatePagedUniqueKeys(targetRows, pkCol, seenTargetKeys, "target table"); err != nil {
-				return true, totals, err
-			}
-		}
-
-		page := diffSourcePageByPK(pkCol, pkCol, pagedColumnNames(targetCols), sourceRows, targetRows)
-		totals.Inserts += len(page.Inserts)
-		totals.Updates += len(page.Updates)
-		totals.Same += page.Same
-		if consume != nil {
-			if err := consume(page); err != nil {
-				return true, totals, err
-			}
-		}
-		if len(sourceRows) < pageSize {
-			break
-		}
+	pager := &sourceQueryDiffPager{
+		ctx:              ctx,
+		sourceDB:         sourceDB,
+		targetDB:         targetDB,
+		sourceType:       sourceType,
+		targetType:       targetType,
+		sourceQuery:      sourceQuery,
+		targetQueryTable: targetQueryTable,
+		targetCols:       targetCols,
+		targetLookupCols: targetLookupCols,
+		targetNames:      pagedColumnNames(targetCols),
+		pkCol:            pkCol,
+		pageSize:         pageSize,
+		consume:          consume,
+		seenTargetKeys:   make(map[string]struct{}),
 	}
-
+	if err := pager.scanSourcePages(); err != nil {
+		return pager.handleError(err)
+	}
 	if includeDeletes {
-		lastPK, hasLastPK := interface{}(nil), false
-		targetPKCols := []connection.ColumnDefinition{{Name: pkCol}}
-		for {
-			query := buildKeysetPagedTableQuery(targetType, targetQueryTable, targetPKCols, pkCol, lastPK, hasLastPK, pageSize)
-			targetRows, _, err := querySyncDatabaseContext(ctx, targetDB, query)
-			if err != nil {
-				return true, totals, fmt.Errorf("分页读取目标主键失败: %w", err)
-			}
-			if len(targetRows) == 0 {
-				break
-			}
-
-			nextLastPK, ok := lastValidPKValue(targetRows, pkCol)
-			if !ok {
-				break
-			}
-			lastPK, hasLastPK = nextLastPK, true
-
-			pkValues := collectPKValues(targetRows, pkCol)
-			sourcePKRows := make([]map[string]interface{}, 0)
-			if len(pkValues) > 0 {
-				sourceQuery := buildSourceQueryPKInSelectSQL(sourceType, sourceQuery, []connection.ColumnDefinition{{Name: pkCol}}, pkCol, pkValues)
-				if strings.TrimSpace(sourceQuery) == "" {
-					return false, pagedDiffCounts{}, nil
-				}
-				sourcePKRows, _, err = querySyncDatabaseContext(ctx, sourceDB, sourceQuery)
-				if err != nil {
-					return true, totals, fmt.Errorf("按主键反查源查询失败: %w", err)
-				}
-			}
-
-			sourcePKSet := buildPKSet(sourcePKRows, pkCol)
-			deletes := make([]map[string]interface{}, 0)
-			for _, row := range targetRows {
-				pkKey, ok := pkValueKey(row[pkCol])
-				if !ok {
-					continue
-				}
-				if _, exists := sourcePKSet[pkKey]; exists {
-					continue
-				}
-				deletes = append(deletes, map[string]interface{}{pkCol: row[pkCol]})
-			}
-			if len(deletes) > 0 {
-				totals.Deletes += len(deletes)
-				if consume != nil {
-					if err := consume(pagedDiffPage{Deletes: deletes}); err != nil {
-						return true, totals, err
-					}
-				}
-			}
-			if len(targetRows) < pageSize {
-				break
-			}
+		if err := pager.scanDeletes(); err != nil {
+			return pager.handleError(err)
 		}
 	}
-	return true, totals, nil
+	return true, pager.totals, nil
 }
 
 func validatePagedUniqueKeys(rows []map[string]interface{}, keyColumn string, seen map[string]struct{}, side string) error {

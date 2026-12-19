@@ -7,6 +7,15 @@ import (
 
 const CurrentDefinitionVersion = 1
 
+const (
+	// AutoTableConcurrency 让系统按 CPU 核数与数据库压力自动调整表级并发。
+	AutoTableConcurrency = 0
+	// DefaultTableConcurrency 是自适应并发的起步并发数。
+	DefaultTableConcurrency = 4
+	// MaxTableConcurrency 是单任务允许配置的表级并发硬上限。
+	MaxTableConcurrency = 64
+)
+
 type JobLifecycle string
 
 const (
@@ -114,6 +123,7 @@ type ExecutionOptions struct {
 	PropagateDeletes     bool        `json:"propagateDeletes,omitempty"`
 	DropTargetBeforeSync bool        `json:"dropTargetBeforeSync,omitempty"`
 	BatchSize            int         `json:"batchSize,omitempty"`
+	TableConcurrency     int         `json:"tableConcurrency,omitempty"`
 	ErrorPolicy          ErrorPolicy `json:"errorPolicy,omitempty"`
 	MaxRetries           int         `json:"maxRetries,omitempty"`
 	RetryBackoffMillis   int         `json:"retryBackoffMillis,omitempty"`

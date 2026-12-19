@@ -21,6 +21,40 @@ export interface SidebarTreeNode {
   type?: SidebarTreeNodeType;
 }
 
+// Track trees already verified to satisfy the global-key-uniqueness and
+// non-empty-children invariants so repeated dedupe/replace passes do not
+// allocate three full clones of 50k+ sidebar tree nodes.
+const canonicalSidebarTrees = new WeakSet<SidebarTreeNode[]>();
+
+const normalizeSidebarTreeKey = (key: Key | undefined | null): string => (
+  key == null ? '' : String(key).trim()
+);
+
+const isAlreadyCanonicalSidebarTree = (nodes: SidebarTreeNode[]): boolean => {
+  if (!Array.isArray(nodes)) return false;
+  if (canonicalSidebarTrees.has(nodes)) return true;
+
+  const seenKeys = new Set<string>();
+  const stack: SidebarTreeNode[][] = [nodes];
+  while (stack.length > 0) {
+    const list = stack.pop();
+    if (!list) continue;
+    for (let index = 0; index < list.length; index += 1) {
+      const node = list[index];
+      if (!node || typeof node !== 'object') return false;
+      const key = normalizeSidebarTreeKey(node.key);
+      if (seenKeys.has(key)) return false;
+      seenKeys.add(key);
+      if (node.children !== undefined) {
+        if (!Array.isArray(node.children) || node.children.length === 0) return false;
+        if (node.isLeaf === true) return false;
+        stack.push(node.children);
+      }
+    }
+  }
+  return true;
+};
+
 /**
  * Keep the tree safe for rc-tree/virtual-list consumers when a metadata
  * endpoint returns the same node more than once.  Keys are expected to be
@@ -32,6 +66,11 @@ export interface SidebarTreeNode {
 export const dedupeSidebarTreeNodesByKey = (
   nodes: SidebarTreeNode[],
 ): SidebarTreeNode[] => {
+  if (Array.isArray(nodes) && isAlreadyCanonicalSidebarTree(nodes)) {
+    canonicalSidebarTrees.add(nodes);
+    return nodes;
+  }
+
   type SidebarNodeRecord = {
     source: SidebarTreeNode;
     children: SidebarNodeRecord[];
@@ -45,9 +84,7 @@ export const dedupeSidebarTreeNodesByKey = (
   const recordsByKey = new Map<string, SidebarNodeRecord>();
   const visitedObjects = new Set<SidebarTreeNode>();
 
-  const getNodeKey = (node: SidebarTreeNode): string => (
-    node.key == null ? '' : String(node.key).trim()
-  );
+  const getNodeKey = (node: SidebarTreeNode): string => normalizeSidebarTreeKey(node.key);
 
   const getRecord = (node: SidebarTreeNode): SidebarNodeRecord => {
     const objectRecord = recordsByObject.get(node);
@@ -149,12 +186,59 @@ export const dedupeSidebarTreeNodesByKey = (
     }
   }
 
+  canonicalSidebarTrees.add(result);
   return result;
 };
+
+const collectTreeKeysExcludingSubtree = (
+  nodes: SidebarTreeNode[],
+  excludedTargetKey: string,
+): Set<string> => {
+  const keys = new Set<string>();
+  const stack: SidebarTreeNode[][] = [nodes];
+  while (stack.length > 0) {
+    const list = stack.pop();
+    if (!list) continue;
+    for (let i = 0; i < list.length; i += 1) {
+      const node = list[i];
+      if (!node || typeof node !== 'object') continue;
+      const key = normalizeSidebarTreeKey(node.key);
+      keys.add(key);
+      if (key === excludedTargetKey) continue;
+      if (Array.isArray(node.children) && node.children.length > 0) {
+        stack.push(node.children);
+      }
+    }
+  }
+  return keys;
+};
+
+const subtreeHasKeyConflict = (
+  nodes: SidebarTreeNode[],
+  forbiddenKeys: Set<string>,
+): boolean => {
+  const stack: SidebarTreeNode[][] = [nodes];
+  while (stack.length > 0) {
+    const list = stack.pop();
+    if (!list) continue;
+    for (let i = 0; i < list.length; i += 1) {
+      const node = list[i];
+      if (!node || typeof node !== 'object') continue;
+      if (forbiddenKeys.has(normalizeSidebarTreeKey(node.key))) {
+        return true;
+      }
+      if (Array.isArray(node.children) && node.children.length > 0) {
+        stack.push(node.children);
+      }
+    }
+  }
+  return false;
+};
+
 /**
  * Replaces one node's children while preserving the tree's global key
- * invariant. Canonicalize before the replacement so stale children from a
- * duplicate target cannot be merged back after a metadata refresh.
+ * invariant. Uses structural sharing along the ancestor path so updating one
+ * database does not clone tens of thousands of nodes in sibling databases.
  */
 export const replaceSidebarTreeNodeChildren = (
   nodes: SidebarTreeNode[],
@@ -163,46 +247,52 @@ export const replaceSidebarTreeNodeChildren = (
   dataRef?: unknown,
 ): SidebarTreeNode[] => {
   const canonicalTree = dedupeSidebarTreeNodesByKey(nodes);
-  const result: SidebarTreeNode[] = [];
-  const normalizedTargetKey = targetKey == null ? '' : String(targetKey).trim();
+  const normalizedTargetKey = normalizeSidebarTreeKey(targetKey);
+  const normalizedChildren = Array.isArray(children) && children.length > 0
+    ? dedupeSidebarTreeNodesByKey(children)
+    : undefined;
+
   let replaced = false;
-  type CopyFrame = {
-    source: SidebarTreeNode;
-    output: SidebarTreeNode[];
+  const replacePath = (list: SidebarTreeNode[]): SidebarTreeNode[] => {
+    for (let index = 0; index < list.length; index += 1) {
+      const node = list[index];
+      if (normalizeSidebarTreeKey(node.key) === normalizedTargetKey) {
+        replaced = true;
+        const { children: _oldChildren, ...rest } = node;
+        const nextNode: SidebarTreeNode = {
+          ...rest,
+          ...(normalizedChildren && normalizedChildren.length > 0
+            ? { children: normalizedChildren, isLeaf: false }
+            : {}),
+          ...(dataRef === undefined ? {} : { dataRef }),
+        };
+        const nextList = list.slice();
+        nextList[index] = nextNode;
+        return nextList;
+      }
+      if (!Array.isArray(node.children) || node.children.length === 0) continue;
+      const nextChildren = replacePath(node.children);
+      if (replaced) {
+        const nextList = list.slice();
+        nextList[index] = { ...node, children: nextChildren };
+        return nextList;
+      }
+    }
+    return list;
   };
-  const pending: CopyFrame[] = [];
 
-  for (let index = canonicalTree.length - 1; index >= 0; index -= 1) {
-    pending.push({ source: canonicalTree[index], output: result });
+  const updatedTree = replacePath(canonicalTree);
+  if (!replaced) {
+    return canonicalTree;
   }
-
-  while (pending.length > 0) {
-    const frame = pending.pop();
-    if (!frame) continue;
-
-    const { source, output } = frame;
-    if (!replaced && String(source.key == null ? '' : source.key).trim() === normalizedTargetKey) {
-      replaced = true;
-      output.push({
-        ...source,
-        children,
-        ...(dataRef === undefined ? {} : { dataRef }),
-      });
-      continue;
-    }
-
-    const clonedNode: SidebarTreeNode = { ...source };
-    output.push(clonedNode);
-    if (!Array.isArray(source.children) || source.children.length === 0) continue;
-
-    const childOutput: SidebarTreeNode[] = [];
-    clonedNode.children = childOutput;
-    for (let index = source.children.length - 1; index >= 0; index -= 1) {
-      pending.push({ source: source.children[index], output: childOutput });
+  if (normalizedChildren && normalizedChildren.length > 0) {
+    const outerKeys = collectTreeKeysExcludingSubtree(canonicalTree, normalizedTargetKey);
+    if (subtreeHasKeyConflict(normalizedChildren, outerKeys)) {
+      return dedupeSidebarTreeNodesByKey(updatedTree);
     }
   }
-
-  return dedupeSidebarTreeNodesByKey(result);
+  canonicalSidebarTrees.add(updatedTree);
+  return updatedTree;
 };
 
 // Keep these values aligned with the V2 explorer tree layout in v2-theme.css.

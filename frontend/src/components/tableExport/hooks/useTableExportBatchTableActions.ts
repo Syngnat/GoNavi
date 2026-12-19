@@ -70,6 +70,7 @@ export interface UseTableExportBatchTableActionsInput {
   connectionConfig: TableExportStateApi['connectionConfig'];
   activeScopeOption: TableExportStateApi['activeScopeOption'];
   loadingColumns: TableExportStateApi['loadingColumns'];
+  availableColumns: TableExportStateApi['availableColumns'];
   selectedColumns: TableExportStateApi['selectedColumns'];
   isDirectDatabaseWorkbench: TableExportStateApi['isDirectDatabaseWorkbench'];
   connectionCapabilities: TableExportStateApi['connectionCapabilities'];
@@ -89,7 +90,7 @@ export const useTableExportBatchTableActions = ({
   exportHistoryKey, isBatchDatabasesWorkbench, batchTableMode, batchDatabaseMode,
   effectiveConnectionId, addTab, effectiveDbName, availableObjects, isRunning, destructiveOperation,
   loadingDatabases, loadingObjects, databaseLoadError, objectLoadError, columnLoadError,
-  connectionConfig, activeScopeOption, loadingColumns, selectedColumns, isDirectDatabaseWorkbench,
+  connectionConfig, activeScopeOption, loadingColumns, availableColumns, selectedColumns, isDirectDatabaseWorkbench,
   connectionCapabilities, connection, setDestructiveOperation, addSqlLog, setAvailableObjects,
   setSelectedObjectNames,
 }: UseTableExportBatchTableActionsInput) => {
@@ -228,22 +229,28 @@ export const useTableExportBatchTableActions = ({
       return false;
     }
     if (isSingleWorkbench) {
+      const hasValidColumnSelection = selectedColumns.length > 0
+        || (!connectionCapabilities.contract.schema.supported && availableColumns.length === 0);
       return !!tab.tableName
         && !!scope
         && !activeScopeOption?.disabled
         && !loadingColumns
-        && selectedColumns.length > 0
+        && hasValidColumnSelection
         && (scope === 'all' || !!activeScopeQuery);
     }
     if (isBatchTablesWorkbench) {
       if (format !== 'sql') {
         const columnState = batchTableColumnStates[selectedObjectNames[0]];
+        const hasValidSelection = !!columnState && (
+          columnState.selectedColumns.length > 0
+          || (!connectionCapabilities.contract.schema.supported && columnState.availableColumns.length === 0 && !!columnState.loaded)
+        );
         return !!selectedDbName
           && selectedObjectNames.length === 1
           && !!columnState
           && !columnState.loading
           && !columnState.error
-          && columnState.selectedColumns.length > 0;
+          && hasValidSelection;
       }
       if (batchTableMode !== 'schema') {
         const columnsReady = selectedObjectNames.length > 0
@@ -278,6 +285,8 @@ export const useTableExportBatchTableActions = ({
     isConfigurationLocked,
     isSingleWorkbench,
     loadingColumns,
+    availableColumns.length,
+    connectionCapabilities.contract.schema.supported,
     scope,
     selectedDatabaseNames.length,
     selectedDbName,
@@ -542,22 +551,53 @@ export const useTableExportBatchTableActions = ({
     const succeededNames: string[] = [];
     let failed: { table: string; error: string } | null = null;
     try {
-      for (const tableName of selectedTableNames) {
-        const res = await DropTable(
-          buildRpcConnectionConfig(connectionConfig) as any,
-          selectedDbName,
-          tableName,
-        );
-        if (!res.success) {
-          failed = { table: tableName, error: res.message || t('common.unknown') };
-          break;
-        }
-        succeededNames.push(tableName);
+      const batchDropTables = typeof window !== 'undefined'
+        ? (window as any)?.go?.app?.App?.DropTables
+        : undefined;
+      const rpcConfig = buildRpcConnectionConfig(connectionConfig) as any;
+      if (typeof batchDropTables === 'function' && selectedTableNames.length > 1) {
+        const res = await batchDropTables(rpcConfig, selectedDbName, selectedTableNames);
+        const droppedList: string[] = Array.isArray(res?.data?.dropped)
+          ? res.data.dropped
+          : (res?.success ? selectedTableNames : []);
+        succeededNames.push(...droppedList);
         updateExportProgressTask(taskKey, jobId, (prev) => ({
           ...prev,
           current: succeededNames.length,
-          stage: tableName,
+          stage: droppedList[droppedList.length - 1] || prev.stage,
         }));
+        const failedList: Array<{ table?: string; error?: string }> = Array.isArray(res?.data?.failed)
+          ? res.data.failed
+          : [];
+        if (failedList.length > 0) {
+          failed = {
+            table: failedList[0].table || selectedTableNames[succeededNames.length] || selectedTableNames[0],
+            error: failedList[0].error || res?.message || t('common.unknown'),
+          };
+        } else if (!res?.success) {
+          failed = {
+            table: selectedTableNames[succeededNames.length] || selectedTableNames[0],
+            error: res?.message || t('common.unknown'),
+          };
+        }
+      } else {
+        for (const tableName of selectedTableNames) {
+          const res = await DropTable(
+            rpcConfig,
+            selectedDbName,
+            tableName,
+          );
+          if (!res.success) {
+            failed = { table: tableName, error: res.message || t('common.unknown') };
+            break;
+          }
+          succeededNames.push(tableName);
+          updateExportProgressTask(taskKey, jobId, (prev) => ({
+            ...prev,
+            current: succeededNames.length,
+            stage: tableName,
+          }));
+        }
       }
     } catch (error: any) {
       failed = {

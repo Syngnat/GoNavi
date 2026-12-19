@@ -43,6 +43,11 @@ export const isValidDataGridCustomPageSize = (value: string): boolean => {
   return Number.isSafeInteger(numericValue) && numericValue > 0;
 };
 
+export const shouldAllowDataGridCustomPageSize = (
+  pagination: unknown,
+  onPageChange: unknown,
+): boolean => Boolean(pagination && onPageChange);
+
 export interface DataGridPaginationBarProps {
   pagination?: DataGridPaginationState;
   /** Number of distinct rows selected by the grid (cell selection takes precedence). */
@@ -248,12 +253,15 @@ const DataGridPaginationBar: React.FC<DataGridPaginationBarProps> = ({
     </div>
   );
 
+  const formatPageSizeOptionLabel = (value: string) => (
+    value === '0'
+      ? translate('query_editor.max_rows.option_unlimited')
+      : translate('data_grid.pagination.page_size_option', { count: value })
+  );
   const paginationSelectValues = buildDataGridPaginationSelectValues(paginationPageSizeOptions);
   const paginationSelectOptions = paginationSelectValues.map((value) => ({
     value,
-    label: value === '0'
-        ? translate('query_editor.max_rows.option_unlimited')
-      : translate('data_grid.pagination.page_size_option', { count: value }),
+    label: formatPageSizeOptionLabel(value),
   }));
   const handlePageSizeSelect = (value: string) => {
     onPageSizeChange(value);
@@ -368,6 +376,7 @@ const DataGridPaginationBar: React.FC<DataGridPaginationBarProps> = ({
         </>
       ) : undefined}
       options={paginationSelectOptions}
+      labelRender={({ value }) => formatPageSizeOptionLabel(String(value ?? pagination.pageSize))}
       className="data-grid-pagination-size-select"
       aria-label={translate('data_grid.pagination.page_size_aria')}
     />

@@ -175,18 +175,20 @@ func (s *Store) loadFromDisk() (*Catalog, bool) {
 	if s.options.Path == "" {
 		return nil, false
 	}
-	raw, err := os.ReadFile(s.options.Path)
+	file, err := os.Open(s.options.Path)
 	if err != nil {
 		return nil, false
 	}
+	defer func() { _ = file.Close() }()
 	var envelope diskEnvelope
-	if err := json.Unmarshal(raw, &envelope); err != nil {
+	if err := json.NewDecoder(file).Decode(&envelope); err != nil {
 		return nil, false
 	}
 	if envelope.Version != cacheFileVersion || len(envelope.Payload) == 0 || envelope.FetchedAt.IsZero() {
 		return nil, false
 	}
 	catalog, err := Parse(envelope.Payload)
+	envelope.Payload = nil
 	if err != nil {
 		return nil, false
 	}

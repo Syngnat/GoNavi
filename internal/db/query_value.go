@@ -38,22 +38,62 @@ func normalizeQueryValueWithDBType(v interface{}, databaseTypeName string) inter
 	return normalizeQueryValueWithDBTypeAndDialect(v, databaseTypeName, "")
 }
 
+func isOceanBaseOracleScanDialect(dialect string) bool {
+	if len(dialect) < len(oceanBaseOracleScanDialect) {
+		return false
+	}
+	if dialect == oceanBaseOracleScanDialect {
+		return true
+	}
+	return strings.EqualFold(strings.TrimSpace(dialect), oceanBaseOracleScanDialect)
+}
+
 func normalizeQueryValueWithDBTypeAndDialect(v interface{}, databaseTypeName, dialect string) interface{} {
-	if tm, ok := v.(time.Time); ok {
-		return normalizeTemporalValueForDisplay(tm, databaseTypeName, dialect)
-	}
-	if s, ok := v.(string); ok {
-		if tm, normalizedType, ok := decodeOceanBaseOracleTemporalString(s, databaseTypeName, dialect); ok {
-			return normalizeTemporalValueForDisplay(tm, normalizedType, dialect)
+	switch typed := v.(type) {
+	case nil:
+		return nil
+	case string:
+		if isOceanBaseOracleScanDialect(dialect) {
+			if tm, normalizedType, ok := decodeOceanBaseOracleTemporalString(typed, databaseTypeName, dialect); ok {
+				return normalizeTemporalValueForDisplay(tm, normalizedType, dialect)
+			}
 		}
-	}
-	if b, ok := v.([]byte); ok {
-		if tm, normalizedType, ok := decodeOceanBaseOracleTemporalBytes(b, databaseTypeName, dialect); ok {
-			return normalizeTemporalValueForDisplay(tm, normalizedType, dialect)
+		// 返回原始 v 而非 typed，复用已有 interface 头避免逐单元格重新装箱。
+		return v
+	case []byte:
+		if isOceanBaseOracleScanDialect(dialect) {
+			if tm, normalizedType, ok := decodeOceanBaseOracleTemporalBytes(typed, databaseTypeName, dialect); ok {
+				return normalizeTemporalValueForDisplay(tm, normalizedType, dialect)
+			}
 		}
-		return bytesToDisplayValue(b, databaseTypeName)
+		return bytesToDisplayValue(typed, databaseTypeName)
+	case int64:
+		if typed > jsMaxSafeInteger || typed < jsMinSafeInteger {
+			return strconv.FormatInt(typed, 10)
+		}
+		return v
+	case int:
+		if int64(typed) > jsMaxSafeInteger || int64(typed) < jsMinSafeInteger {
+			return strconv.FormatInt(int64(typed), 10)
+		}
+		return v
+	case uint64:
+		if typed > jsMaxSafeUint {
+			return strconv.FormatUint(typed, 10)
+		}
+		return v
+	case uint:
+		if uint64(typed) > jsMaxSafeUint {
+			return strconv.FormatUint(uint64(typed), 10)
+		}
+		return v
+	case bool, float32, float64, int8, int16, int32, uint8, uint16, uint32:
+		return v
+	case time.Time:
+		return normalizeTemporalValueForDisplay(typed, databaseTypeName, dialect)
+	default:
+		return normalizeCompositeQueryValue(v)
 	}
-	return normalizeCompositeQueryValue(v)
 }
 
 func normalizeTemporalValueForDisplay(value time.Time, databaseTypeName, dialect string) interface{} {
@@ -69,15 +109,15 @@ func normalizeTemporalValueForDisplay(value time.Time, databaseTypeName, dialect
 }
 
 func isDateOnlyDatabaseTypeName(databaseTypeName string) bool {
-	typeName := strings.ToUpper(strings.TrimSpace(databaseTypeName))
-	return typeName == "DATE" || typeName == "NEWDATE"
+	if databaseTypeName == "DATE" || databaseTypeName == "NEWDATE" {
+		return true
+	}
+	trimmed := strings.TrimSpace(databaseTypeName)
+	return strings.EqualFold(trimmed, "DATE") || strings.EqualFold(trimmed, "NEWDATE")
 }
 
-func shouldDisplayTemporalValueAsDateOnly(databaseTypeName, dialect string) bool {
-	if !isDateOnlyDatabaseTypeName(databaseTypeName) {
-		return false
-	}
-	switch strings.ToLower(strings.TrimSpace(dialect)) {
+func isMySQLDateOnlyDialect(dialect string) bool {
+	switch dialect {
 	case "mysql", "mariadb", "goldendb", "greatdb", "gdb", "diros", "doris", "starrocks", "sphinx":
 		return true
 	default:
@@ -85,22 +125,35 @@ func shouldDisplayTemporalValueAsDateOnly(databaseTypeName, dialect string) bool
 	}
 }
 
+func shouldDisplayTemporalValueAsDateOnly(databaseTypeName, dialect string) bool {
+	if !isDateOnlyDatabaseTypeName(databaseTypeName) || dialect == "" {
+		return false
+	}
+	if isMySQLDateOnlyDialect(dialect) {
+		return true
+	}
+	return isMySQLDateOnlyDialect(strings.ToLower(strings.TrimSpace(dialect)))
+}
+
 func shouldDisplayOceanBaseOracleDateAsDateOnly(value time.Time, databaseTypeName, dialect string) bool {
 	if !isDateOnlyDatabaseTypeName(databaseTypeName) {
 		return false
 	}
-	if strings.ToLower(strings.TrimSpace(dialect)) != oceanBaseOracleScanDialect {
+	if !isOceanBaseOracleScanDialect(dialect) {
 		return false
 	}
 	return value.Hour() == 0 && value.Minute() == 0 && value.Second() == 0 && value.Nanosecond() == 0
 }
 
 func decodeOceanBaseOracleTemporalString(value string, databaseTypeName, dialect string) (time.Time, string, bool) {
+	if !isOceanBaseOracleScanDialect(dialect) {
+		return time.Time{}, "", false
+	}
 	return decodeOceanBaseOracleTemporalBytes([]byte(value), databaseTypeName, dialect)
 }
 
 func decodeOceanBaseOracleTemporalBytes(value []byte, databaseTypeName, dialect string) (time.Time, string, bool) {
-	if strings.ToLower(strings.TrimSpace(dialect)) != oceanBaseOracleScanDialect {
+	if !isOceanBaseOracleScanDialect(dialect) {
 		return time.Time{}, "", false
 	}
 	if !shouldAttemptOceanBaseOracleTemporalDecode(databaseTypeName, value) {
@@ -573,7 +626,7 @@ func bytesToDisplayValue(b []byte, databaseTypeName string) interface{} {
 		return ""
 	}
 
-	dbType := strings.ToUpper(strings.TrimSpace(databaseTypeName))
+	dbType := strings.TrimSpace(databaseTypeName)
 	if isSQLServerUniqueIdentifierType(dbType) {
 		var guid mssql.UniqueIdentifier
 		if err := guid.Scan(b); err == nil {
@@ -590,6 +643,9 @@ func bytesToDisplayValue(b []byte, databaseTypeName string) interface{} {
 		}
 	}
 
+	if isASCIIPrintableBytes(b) {
+		return string(b)
+	}
 	if utf8.Valid(b) {
 		s := string(b)
 		if isMostlyPrintable(s) {
@@ -616,19 +672,17 @@ func bytesToReadableString(b []byte) interface{} {
 }
 
 func isSQLServerUniqueIdentifierType(typeName string) bool {
-	return typeName == "UNIQUEIDENTIFIER"
+	return len(typeName) == len("UNIQUEIDENTIFIER") && strings.EqualFold(typeName, "UNIQUEIDENTIFIER")
 }
 
 func isBitLikeDBType(typeName string) bool {
-	if typeName == "" {
+	if len(typeName) < 3 {
 		return false
 	}
-	switch typeName {
-	case "BIT", "VARBIT":
+	if strings.EqualFold(typeName[:3], "BIT") {
 		return true
-	default:
 	}
-	return strings.HasPrefix(typeName, "BIT")
+	return len(typeName) == 6 && strings.EqualFold(typeName, "VARBIT")
 }
 
 func bytesToUint64(b []byte) (uint64, bool) {
@@ -659,6 +713,19 @@ func normalizeUnsafeIntegerForJS(rv reflect.Value, original interface{}) interfa
 	default:
 		return original
 	}
+}
+
+func isASCIIPrintableBytes(b []byte) bool {
+	for _, c := range b {
+		if c >= 0x20 && c <= 0x7e {
+			continue
+		}
+		if c == '\n' || c == '\r' || c == '\t' {
+			continue
+		}
+		return false
+	}
+	return true
 }
 
 func isMostlyPrintable(s string) bool {

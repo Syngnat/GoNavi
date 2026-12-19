@@ -292,3 +292,46 @@ func TestDataSyncJobDropTargetBeforeSync_UsesEndpointTargetSchemaWhenMappingSche
 		t.Fatalf("expected DROP TABLE \"analytics\".\"orders\", got %#v", executed)
 	}
 }
+
+func TestBuildDataSyncJobEngineConfig_CrossSchemaDropTargetEnablesNoPKInsert(t *testing.T) {
+	source := resolvedDataSyncJobEndpoint{
+		Config:   connection.ConnectionConfig{Type: "dameng", Host: "10.0.0.1", Port: 5236, User: "SYSDBA"},
+		Database: "XC_YTH",
+		Schema:   "XC_YTH",
+	}
+	target := resolvedDataSyncJobEndpoint{
+		Config:   connection.ConnectionConfig{Type: "dameng", Host: "10.0.0.2", Port: 5236, User: "SYSDBA"},
+		Database: "YTH",
+		Schema:   "YTH",
+	}
+	mapping := syncjob.TableMapping{
+		SourceSchema: "XC_YTH",
+		SourceTable:  "FC_PROJECT_ZDRY_QUERY",
+		TargetSchema: "YTH",
+		TargetTable:  "FC_PROJECT_ZDRY_QUERY",
+		Enabled:      true,
+	}
+	reconcileDef := syncjob.JobDefinition{
+		Kind:            syncjob.JobKindReconcile,
+		IncrementalMode: syncjob.IncrementalSnapshot,
+		Source:          syncjob.EndpointRef{ConnectionID: "src", Database: "XC_YTH", Schema: "XC_YTH"},
+		Target:          syncjob.EndpointRef{ConnectionID: "dst", Database: "YTH", Schema: "YTH"},
+		Mappings:        []syncjob.TableMapping{mapping},
+		Options: syncjob.ExecutionOptions{
+			Content:              "data",
+			SyncMode:             "insert_update",
+			DropTargetBeforeSync: true,
+		},
+	}
+
+	cfg, err := buildDataSyncJobEngineConfig(reconcileDef, "run-cross-schema-no-pk", source, target, mapping)
+	if err != nil {
+		t.Fatalf("buildDataSyncJobEngineConfig failed: %v", err)
+	}
+	if !cfg.ExistingTargetInsertWithoutKey {
+		t.Fatalf("expected ExistingTargetInsertWithoutKey=true for cross-schema DropTargetBeforeSync reconcile mapping, got false")
+	}
+	if !cfg.DropTargetBeforeSync {
+		t.Fatalf("expected DropTargetBeforeSync=true, got false")
+	}
+}

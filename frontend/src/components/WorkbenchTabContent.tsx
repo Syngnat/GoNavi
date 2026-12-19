@@ -20,6 +20,7 @@ const TriggerViewer = React.lazy(() => import('./TriggerViewer'));
 const DefinitionViewer = React.lazy(() => import('./DefinitionViewer'));
 const TableOverview = React.lazy(() => import('./TableOverview'));
 const ObjectOverview = React.lazy(() => import('./objectOverview/ObjectOverview'));
+const SavedQueriesOverview = React.lazy(() => import('./objectOverview/SavedQueriesOverview'));
 const DatabaseErDiagramWorkbench = React.lazy(() => import('./erDiagram/DatabaseErDiagramWorkbench'));
 const TableExportWorkbench = React.lazy(() => import('./TableExportWorkbench'));
 const DataImportWorkbench = React.lazy(() => import('./DataImportWorkbench'));
@@ -163,7 +164,9 @@ export const WorkbenchTabContent: React.FC<WorkbenchTabContentProps> = React.mem
   } else if (tab.type === 'table-overview') {
     content = <TableOverview tab={tab} />;
   } else if (tab.type === 'object-overview') {
-    content = <ObjectOverview tab={tab} />;
+    content = tab.overviewKind === 'saved-queries'
+      ? <SavedQueriesOverview tab={tab} />
+      : <ObjectOverview tab={tab} />;
   } else if (tab.type === 'er-diagram') {
     content = <DatabaseErDiagramWorkbench tab={tab} />;
   } else if (tab.type === 'table-export') {

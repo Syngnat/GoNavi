@@ -15,6 +15,10 @@ import (
 	"GoNavi-Wails/internal/hivesql"
 )
 
+// errPagedDiffFallback asks the paged diff scanner to fall back to the
+// non-paged snapshot path when it fails before committing any page.
+var errPagedDiffFallback = errors.New("paged diff fallback")
+
 type pagedDiffCounts struct {
 	Inserts int
 	Updates int
@@ -59,7 +63,7 @@ func (s *SyncEngine) tryApplyDiffInPages(config SyncConfig, res *SyncResult, tab
 		return true, pagedDiffCounts{}, fmt.Errorf("目标驱动不支持应用数据变更 (ApplyChanges)")
 	}
 
-	targetColSet, err := s.prepareDirectImportTargetColumnSet(config, res, targetDB, plan, sourceType, targetType, sourceCols, targetCols)
+	targetColSet, resolvedTargetCols, err := s.prepareDirectImportTargetColumns(config, res, targetDB, plan, sourceType, targetType, sourceCols, targetCols)
 	if err != nil {
 		return true, pagedDiffCounts{}, err
 	}
@@ -74,8 +78,8 @@ func (s *SyncEngine) tryApplyDiffInPages(config SyncConfig, res *SyncResult, tab
 	applied := pagedDiffCounts{}
 	// Inserts are source rows and stay keyed by the source column name; updates and deletes are
 	// applied to the target and carry the target-side name, so each filter reads its own side.
-	targetPKCol := pagedTargetName(pagedColumnNames(targetCols), pkCol)
-	handled, _, err := scanTableDiffInPagesContextWithBatchSize(s.context(), sourceDB, targetDB, sourceType, targetType, plan, sourceCols, targetCols, pkCol, targetColSet, opts.Delete, pageSize, func(page pagedDiffPage) error {
+	targetPKCol := pagedTargetName(pagedColumnNames(resolvedTargetCols), pkCol)
+	handled, _, err := scanTableDiffInPagesContextWithBatchSize(s.context(), sourceDB, targetDB, sourceType, targetType, plan, sourceCols, resolvedTargetCols, pkCol, targetColSet, opts.Delete, pageSize, func(page pagedDiffPage) error {
 		changeSet := connection.ChangeSet{
 			Inserts: filterRowsByPKSelection(pkCol, page.Inserts, opts.Insert, opts.SelectedInsertPKs),
 			Updates: filterPagedUpdatesByPKSelection(targetPKCol, page.Updates, opts.Update, opts.SelectedUpdatePKs),
@@ -83,6 +87,7 @@ func (s *SyncEngine) tryApplyDiffInPages(config SyncConfig, res *SyncResult, tab
 		}
 		changeSet.Inserts = filterInsertRows(changeSet.Inserts, targetColSet)
 		changeSet.Updates = filterUpdateRows(changeSet.Updates, targetColSet)
+		changeSet = remapChangeSetToTargetColumnNames(changeSet, resolvedTargetCols)
 		if len(changeSet.Inserts) == 0 && len(changeSet.Updates) == 0 && len(changeSet.Deletes) == 0 {
 			return nil
 		}
@@ -135,136 +140,31 @@ func scanTableDiffInPagesContextWithBatchSize(ctx context.Context, sourceDB db.D
 	}
 	targetNames := pagedColumnNames(targetCols)
 	targetPKCol := pagedTargetName(targetNames, pkCol)
-
-	totals := pagedDiffCounts{}
-	// Once a page has written to the target, giving up must not report handled=false: the caller
-	// would discard these counts and re-run the table through the snapshot path, reporting only
-	// the second pass while the already committed rows silently stay counted as zero.
-	applied := false
-	fallback := func(cause error) (bool, pagedDiffCounts, error) {
-		if applied {
-			if cause == nil {
-				cause = errors.New("分页差异同步在已提交部分页面后无法继续")
-			}
-			return true, totals, cause
-		}
-		return false, pagedDiffCounts{}, nil
+	pager := &tableDiffPager{
+		ctx:              ctx,
+		sourceDB:         sourceDB,
+		targetDB:         targetDB,
+		sourceType:       sourceType,
+		targetType:       targetType,
+		plan:             plan,
+		sourceReadCols:   sourceReadCols,
+		targetLookupCols: targetLookupCols,
+		targetNames:      targetNames,
+		pkCol:            pkCol,
+		targetPKCol:      targetPKCol,
+		pageSize:         pageSize,
+		useKeyset:        supportsPagedDiffKeysetSelect(sourceType),
+		consume:          consume,
 	}
-	for offset := 0; ; offset += pageSize {
-		query := buildPagedSourceTableQuery(sourceType, plan.SourceQueryTable, sourceReadCols, pkCol, pageSize, offset)
-		if strings.TrimSpace(query) == "" {
-			return fallback(nil)
-		}
-		sourceRows, _, err := querySyncDatabaseContext(ctx, sourceDB, query)
-		if err != nil {
-			return true, totals, fmt.Errorf("分页读取源表失败(offset=%d): %w", offset, err)
-		}
-		if len(sourceRows) == 0 {
-			break
-		}
-
-		pkValues := collectPKValues(sourceRows, pkCol)
-		targetRows := make([]map[string]interface{}, 0)
-		if len(pkValues) > 0 {
-			targetQuery := buildPKInSelectQuery(targetType, plan.TargetQueryTable, targetLookupCols, targetPKCol, pkValues)
-			if strings.TrimSpace(targetQuery) == "" {
-				return fallback(nil)
-			}
-			targetRows, _, err = querySyncDatabaseContext(ctx, targetDB, targetQuery)
-			if err != nil {
-				return true, totals, fmt.Errorf("按主键读取目标表失败(offset=%d): %w", offset, err)
-			}
-		}
-		// A target key that is not unique makes the derived UPDATE hit several rows at once and
-		// the Same/delete accounting wrong; the same guard exists on the source-query paging path.
-		if err := validatePagedUniqueKeys(targetRows, targetPKCol, map[string]struct{}{}, "target"); err != nil {
-			return true, totals, err
-		}
-
-		page := diffSourcePageByPK(pkCol, targetPKCol, targetNames, sourceRows, targetRows)
-		page.SourceOffset = offset
-		totals.Inserts += len(page.Inserts)
-		totals.Updates += len(page.Updates)
-		totals.Same += page.Same
-		if consume != nil {
-			if err := consume(page); err != nil {
-				return true, totals, err
-			}
-		}
-		applied = true
-		if len(sourceRows) < pageSize {
-			break
-		}
+	if err := pager.scanSourcePages(); err != nil {
+		return pager.handleError(err)
 	}
-
 	if includeDeletes {
-		// Delete rows exist only on the target, so they report their own run-wide ordinal rather
-		// than pretending to be a source row position.
-		deleteOrdinal := 0
-		lastPK, hasLastPK := interface{}(nil), false
-		targetPKCols := []connection.ColumnDefinition{{Name: targetPKCol}}
-		for {
-			query := buildKeysetPagedTableQuery(targetType, plan.TargetQueryTable, targetPKCols, targetPKCol, lastPK, hasLastPK, pageSize)
-			if strings.TrimSpace(query) == "" {
-				return fallback(nil)
-			}
-			targetRows, _, err := querySyncDatabaseContext(ctx, targetDB, query)
-			if err != nil {
-				return true, totals, fmt.Errorf("分页读取目标主键失败: %w", err)
-			}
-			if len(targetRows) == 0 {
-				break
-			}
-
-			nextLastPK, ok := lastValidPKValue(targetRows, targetPKCol)
-			if !ok {
-				break
-			}
-			lastPK, hasLastPK = nextLastPK, true
-
-			// Delete keys are applied to the target, so they carry the target-side column name;
-			// the reverse lookup into the source still uses the source-side name.
-			pkValues := collectPKValues(targetRows, targetPKCol)
-			sourcePKRows := make([]map[string]interface{}, 0)
-			if len(pkValues) > 0 {
-				sourceQuery := buildPKInSelectQuery(sourceType, plan.SourceQueryTable, targetPKCols, pkCol, pkValues)
-				if strings.TrimSpace(sourceQuery) == "" {
-					return fallback(nil)
-				}
-				sourcePKRows, _, err = querySyncDatabaseContext(ctx, sourceDB, sourceQuery)
-				if err != nil {
-					return true, totals, fmt.Errorf("按主键反查源表失败: %w", err)
-				}
-			}
-
-			sourcePKSet := buildPKSet(sourcePKRows, pkCol)
-			deletes := make([]map[string]interface{}, 0)
-			for _, row := range targetRows {
-				pkKey, ok := pkValueKey(row[targetPKCol])
-				if !ok {
-					continue
-				}
-				if _, exists := sourcePKSet[pkKey]; exists {
-					continue
-				}
-				deletes = append(deletes, map[string]interface{}{targetPKCol: row[targetPKCol]})
-			}
-			if len(deletes) > 0 {
-				totals.Deletes += len(deletes)
-				if consume != nil {
-					if err := consume(pagedDiffPage{Deletes: deletes, SourceOffset: deleteOrdinal}); err != nil {
-						return true, totals, err
-					}
-				}
-				deleteOrdinal += len(deletes)
-			}
-			if len(targetRows) < pageSize {
-				break
-			}
+		if err := pager.scanDeletes(); err != nil {
+			return pager.handleError(err)
 		}
 	}
-
-	return true, totals, nil
+	return true, pager.totals, nil
 }
 
 // pagedColumnNames maps a lower-cased source column name to the target-side name, so rows read
@@ -321,7 +221,7 @@ func diffSourcePageByPK(pkCol, targetPKCol string, targetNames map[string]string
 		changedColumns := make([]string, 0)
 		for key, value := range sourceRow {
 			targetKey := pagedTargetName(targetNames, key)
-			if fmt.Sprintf("%v", value) == fmt.Sprintf("%v", targetRow[targetKey]) {
+			if syncComparableValuesEqual(value, targetRow[targetKey]) {
 				continue
 			}
 			changes[targetKey] = value

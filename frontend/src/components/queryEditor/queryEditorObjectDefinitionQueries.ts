@@ -65,8 +65,13 @@ export const buildQueryEditorViewDefinitionQueries = (
                 ? `\`${schema.replace(/`/g, '``')}\`.\`${objectName.replace(/`/g, '``')}\``
                 : `\`${objectName.replace(/`/g, '``')}\``;
             if (dialect === 'starrocks' && viewKind === 'materialized') {
+                const safeMvSchema = escapeQueryEditorObjectEditSqlLiteral(schema || dbName);
+                const schemaPredicate = safeMvSchema
+                    ? `TABLE_SCHEMA = '${safeMvSchema}'`
+                    : 'TABLE_SCHEMA = DATABASE()';
                 return [
                     `SHOW CREATE MATERIALIZED VIEW ${viewRef}`,
+                    `SELECT MATERIALIZED_VIEW_DEFINITION AS view_definition FROM information_schema.materialized_views WHERE ${schemaPredicate} AND TABLE_NAME = '${safeName}' LIMIT 1`,
                     `SHOW CREATE TABLE ${viewRef}`,
                 ];
             }
@@ -120,13 +125,18 @@ export const extractQueryEditorViewDefinition = (dialect: string, data: any[]): 
     if (!Array.isArray(data) || data.length === 0) return '';
     const row = data[0] as Record<string, any>;
     if (dialect === 'mysql' || dialect === 'starrocks') {
-        const direct = getQueryEditorObjectEditRawValue(row, ['view_definition', 'VIEW_DEFINITION']);
+        const direct = getQueryEditorObjectEditRawValue(row, [
+            'view_definition',
+            'VIEW_DEFINITION',
+            'materialized_view_definition',
+            'MATERIALIZED_VIEW_DEFINITION',
+        ]);
         if (direct !== undefined && direct !== null && String(direct).trim()) {
             return normalizeQueryEditorMySQLViewDDL(direct);
         }
         const sqlKey = Object.keys(row).find((key) => {
             const lowerKey = key.toLowerCase();
-            return lowerKey.includes('create view') || lowerKey === 'create view' || lowerKey.includes('create table');
+            return lowerKey.includes('create materialized view') || lowerKey.includes('create view') || lowerKey === 'create view' || lowerKey.includes('create table');
         });
         if (sqlKey) {
             return normalizeQueryEditorMySQLViewDDL(row[sqlKey]);

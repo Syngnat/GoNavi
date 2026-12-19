@@ -430,25 +430,16 @@ func (a *App) dbQueryWithCancelContext(ctx context.Context, config connection.Co
 	})
 }
 
-// dbQueryMultiWithContextOptions runs the shared DBQueryMulti body with the
-// request-scoped options that the Web RPC runtime requires.
-func (a *App) dbQueryMultiWithContextOptions(
+func (a *App) webMultiQueryOptions(
 	ctx context.Context,
-	config connection.ConnectionConfig,
-	dbName string,
-	query string,
 	queryID string,
 	budgetOptions *db.RowBudgetOptions,
-) connection.QueryResult {
-	explicitQuery := strings.TrimSpace(queryID) != ""
-	source := "query_editor"
-	if !explicitQuery {
-		source = "application_api"
-	}
-	return a.dbQueryMulti(config, dbName, query, queryID, dbQueryMultiAuditOptions{
-		auditAll: explicitQuery || a.webRuntime, auditWrites: true, source: source,
-		executionContext: ctx, synchronousConnectionWait: true, ResultBudget: budgetOptions,
-	})
+) dbQueryMultiAuditOptions {
+	opts := a.multiQueryOptions(queryID)
+	opts.executionContext = ctx
+	opts.synchronousConnectionWait = true
+	opts.ResultBudget = budgetOptions
+	return opts
 }
 
 // dbQueryMultiWithOptionsContext 为 Web RPC 桌面查询绑定与服务端一致的复合结果预算。
@@ -461,18 +452,18 @@ func (a *App) dbQueryMultiWithOptionsContext(
 	options QueryResultBudgetOptions,
 ) connection.QueryResult {
 	budget := normalizeQueryResultBudgetOptions(options)
-	return a.dbQueryMultiWithContextOptions(ctx, config, dbName, query, queryID, &budget)
+	return a.dbQueryMulti(config, dbName, query, queryID, a.webMultiQueryOptions(ctx, queryID, &budget))
 }
 
 func (a *App) dbQueryMultiContext(ctx context.Context, config connection.ConnectionConfig, dbName, query, queryID string) connection.QueryResult {
-	return a.dbQueryMultiWithContextOptions(ctx, config, dbName, query, queryID, nil)
+	return a.dbQueryMulti(config, dbName, query, queryID, a.webMultiQueryOptions(ctx, queryID, nil))
 }
 
 // dbQueryMultiCompactContext mirrors dbQueryMultiContext for the compact
 // transport: identical audit, cancellation and connection-wait semantics, with
 // the result set compacted for the Web RPC payload.
 func (a *App) dbQueryMultiCompactContext(ctx context.Context, config connection.ConnectionConfig, dbName, query, queryID string) CompactQueryResult {
-	return encodeCompactQueryResult(a.dbQueryMultiWithContextOptions(ctx, config, dbName, query, queryID, nil))
+	return a.runDBQueryMulti(config, dbName, query, queryID, a.webMultiQueryOptions(ctx, queryID, nil), multiQueryCompact)
 }
 
 // dbQueryMultiWithOptionsCompactContext 是带预算的压缩传输：预算语义与
@@ -489,7 +480,8 @@ func (a *App) dbQueryMultiWithOptionsCompactContext(
 	options QueryResultBudgetOptions,
 ) CompactQueryResult {
 	budget := normalizeQueryResultBudgetOptions(options)
-	return encodeCompactQueryResult(a.dbQueryMultiWithContextOptions(ctx, config, dbName, query, queryID, &budget))
+	opts := a.webMultiQueryOptions(ctx, queryID, &budget)
+	return a.runDBQueryMulti(config, dbName, query, queryID, opts, multiQueryCompact)
 }
 
 func (a *App) dbQueryAuditedContext(ctx context.Context, config connection.ConnectionConfig, dbName, query, source string) connection.QueryResult {

@@ -49,7 +49,13 @@ const SIDEBAR_OBJECT_ICONS: Record<SidebarObjectIconKind, React.ComponentType<Gn
   nacosConfig: GnConfigFileIcon,
 };
 
+const CACHED_SIDEBAR_OBJECT_ICON_ELEMENTS: Partial<Record<SidebarObjectIconKind, React.ReactElement>> = {};
+
 export const renderSidebarObjectIcon = (kind: SidebarObjectIconKind): React.ReactElement => {
+  const cached = CACHED_SIDEBAR_OBJECT_ICON_ELEMENTS[kind];
+  if (cached) return cached;
   const Icon = SIDEBAR_OBJECT_ICONS[kind];
-  return <Icon />;
+  const element = <Icon />;
+  CACHED_SIDEBAR_OBJECT_ICON_ELEMENTS[kind] = element;
+  return element;
 };

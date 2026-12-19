@@ -96,6 +96,55 @@ func buildWatermarkChangeSet(ctx context.Context, plan watermarkRuntimePlan, tar
 }
 
 func buildWatermarkTargetLookupQuery(plan watermarkRuntimePlan, rows []map[string]interface{}) (string, error) {
+	if len(plan.targetTieColumns) == 1 {
+		column := plan.targetTieColumns[0]
+		definition, found := columnDefinitionFold(plan.targetColumns, column)
+		if !found {
+			return "", fmt.Errorf("watermark target key column %s is missing", column)
+		}
+		literals := make([]string, 0, len(rows))
+		seen := make(map[string]struct{}, len(rows))
+		for _, row := range rows {
+			key, err := watermarkCompositeRowKey(row, plan.targetTieColumns)
+			if err != nil {
+				return "", err
+			}
+			if _, duplicate := seen[key]; duplicate {
+				continue
+			}
+			seen[key] = struct{}{}
+			value, exists, ambiguous := lookupProjectionSourceValue(row, column)
+			if ambiguous || !exists || value == nil {
+				return "", fmt.Errorf("投影后源行缺少目标 tie-breaker %s", column)
+			}
+			typed, err := watermarkCursorValueForColumn(value, definition)
+			if err != nil {
+				return "", err
+			}
+			literal, err := watermarkCursorSQLLiteral(plan.targetType, typed)
+			if err != nil {
+				return "", err
+			}
+			literals = append(literals, literal)
+		}
+		if len(literals) == 0 {
+			return "", errors.New("watermark 目标主键查询为空")
+		}
+		selectList := buildColumnSelectListForSync(plan.targetType, plan.targetColumns)
+		if len(literals) == 1 {
+			return fmt.Sprintf("SELECT %s FROM %s WHERE (%s = %s)",
+				selectList,
+				quoteQualifiedIdentByType(plan.targetType, plan.targetQueryTable),
+				quoteIdentByType(plan.targetType, column),
+				literals[0]), nil
+		}
+		return fmt.Sprintf("SELECT %s FROM %s WHERE %s IN (%s)",
+			selectList,
+			quoteQualifiedIdentByType(plan.targetType, plan.targetQueryTable),
+			quoteIdentByType(plan.targetType, column),
+			strings.Join(literals, ", ")), nil
+	}
+
 	groups := make([]string, 0, len(rows))
 	seen := make(map[string]struct{}, len(rows))
 	for _, row := range rows {

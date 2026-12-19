@@ -51,6 +51,8 @@ describe('mcpClientInstallStatus helpers', () => {
       EMPTY_MCP_CLIENT_STATUSES[8],
       EMPTY_MCP_CLIENT_STATUSES[9],
       EMPTY_MCP_CLIENT_STATUSES[10],
+      EMPTY_MCP_CLIENT_STATUSES[11],
+      EMPTY_MCP_CLIENT_STATUSES[12],
     ]);
   });
 
@@ -61,6 +63,8 @@ describe('mcpClientInstallStatus helpers', () => {
       'opencode',
       'cursor',
       'antigravity',
+      'workbuddy',
+      'qoder',
       'zcode',
       'deepseek-harness',
       'kimi',
@@ -75,12 +79,14 @@ describe('mcpClientInstallStatus helpers', () => {
       'opencode',
       'cursor',
       'antigravity',
+      'workbuddy',
+      'qoder',
       'zcode',
       'deepseek-harness',
       'kimi',
       'grok-build',
     ]);
-    for (const client of ['opencode', 'cursor', 'antigravity', 'zcode', 'deepseek-harness', 'kimi', 'grok-build']) {
+    for (const client of ['opencode', 'cursor', 'antigravity', 'workbuddy', 'qoder', 'zcode', 'deepseek-harness', 'kimi', 'grok-build']) {
       const status = EMPTY_MCP_CLIENT_STATUSES.find((item) => item.client === client);
       expect(supportsAutoMCPClientInstall(status)).toBe(true);
       expect(isRemoteMCPClientStatus(status)).toBe(false);
@@ -303,7 +309,7 @@ describe('mcpClientInstallStatus helpers', () => {
     expect(guide).toContain('The cloud Agent does not need to store database passwords.');
     expect(guide).toContain('Remote access uses schema-only mode by default and does not register execute_sql');
     expect(guide).toContain('it cannot use the Windows local stdio command directly');
-    expect(guide).toContain('Claude Code / Codex / OpenCode / Cursor / Antigravity / ZCode / DeepSeek Harness / Kimi Code / Grok Build');
+    expect(guide).toContain('Claude Code / Codex / OpenCode / Cursor / Antigravity / WorkBuddy / Qoder / ZCode / DeepSeek Harness / Kimi Code / Grok Build');
     expect(guide).toContain('calling execute_sql is the confirmation');
     expect(guide).toContain('"type": "streamable-http"');
     expect(guide).toContain('"Authorization": "Bearer <random-token>"');

@@ -313,7 +313,7 @@ export const useSidebarObjectMenuActions = ({
       migratePinnedDatabaseKey,
   });
 
-  const refreshV2TableContextMenuStatsRef = useRef<(node: any) => void>(() => {});
+  const refreshV2TableContextMenuStatsRef = useRef<(node: any) => void | Promise<void>>(() => {});
 
   const {
       getConnectionNodeForAction,

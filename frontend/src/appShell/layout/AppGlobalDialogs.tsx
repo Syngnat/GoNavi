@@ -10,16 +10,18 @@ import {
 import { Button } from 'antd';
 import React from 'react';
 import Modal from '../../components/common/ResizableDraggableModal';
-import SecurityUpdateIntroModal from '../../components/SecurityUpdateIntroModal';
-import SecurityUpdateProgressModal from '../../components/SecurityUpdateProgressModal';
-import ConnectionPackagePasswordModal from '../../components/ConnectionPackagePasswordModal';
-import ConnectionImportModal from '../../components/ConnectionImportModal';
-import ConnectionHealthModal from '../../components/ConnectionHealthModal';
-import UpdateReleaseNotesModal from '../../components/UpdateReleaseNotesModal';
-import BuiltinAIAnnouncementModal from '../../components/BuiltinAIAnnouncementModal';
 import ConnectionProfileManagerHost from '../../components/connectionModal/ConnectionProfileManagerHost';
 import OnboardingGuideHost from '../../components/onboarding/OnboardingGuideHost';
 import { BrowserOpenURL } from '../../../wailsjs/runtime';
+
+// 全局按需弹窗：未打开时不加载 chunk、不挂载组件树，避免冷启动时解析 react-markdown 等重型依赖。
+const SecurityUpdateIntroModal = React.lazy(() => import('../../components/SecurityUpdateIntroModal'));
+const SecurityUpdateProgressModal = React.lazy(() => import('../../components/SecurityUpdateProgressModal'));
+const ConnectionPackagePasswordModal = React.lazy(() => import('../../components/ConnectionPackagePasswordModal'));
+const ConnectionImportModal = React.lazy(() => import('../../components/ConnectionImportModal'));
+const ConnectionHealthModal = React.lazy(() => import('../../components/ConnectionHealthModal'));
+const UpdateReleaseNotesModal = React.lazy(() => import('../../components/UpdateReleaseNotesModal'));
+const BuiltinAIAnnouncementModal = React.lazy(() => import('../../components/BuiltinAIAnnouncementModal'));
 import type { AppProxySettingsApi } from '../hooks/useAppProxySettings';
 import type { AppSecurityUpdateApi } from '../hooks/useAppSecurityUpdate';
 import type { AppCoreStateApi } from '../hooks/useAppCoreState';
@@ -148,203 +150,231 @@ export const AppGlobalDialogs = ({
       {renderDataDirectorySettings()}
     </Modal>
     )}
-    <SecurityUpdateIntroModal
-      open={isSecurityUpdateIntroOpen}
-      loading={isSecurityUpdateProgressOpen}
-      darkMode={darkMode}
-      overlayTheme={overlayTheme}
-      surfaceOpacity={effectiveOpacity}
-      onStart={handleStartSecurityUpdate}
-      onPostpone={handlePostponeSecurityUpdate}
-      onViewDetails={() => handleOpenSecurityUpdateSettings()}
-    />
-    <SecurityUpdateProgressModal
-      open={isSecurityUpdateProgressOpen}
-      zIndex={settingsChildModalZIndex}
-      stageText={securityUpdateProgressStage}
-      overlayTheme={overlayTheme}
-      surfaceOpacity={effectiveOpacity}
-    />
-    <BuiltinAIAnnouncementModal
-      open={builtinAIAnnouncement.open}
-      darkMode={darkMode}
-      overlayTheme={overlayTheme}
-      surfaceOpacity={effectiveOpacity}
-      signedIn={builtinAIAnnouncement.signedIn}
-      shortcutLabel={builtinAIAnnouncementShortcutLabel}
-      onAcknowledge={builtinAIAnnouncement.acknowledge}
-      onDismiss={builtinAIAnnouncement.dismiss}
-      onOpenPanel={builtinAIAnnouncement.openPanel}
-    />
-    <ConnectionImportModal {...connectionImportModalProps} />
-    <ConnectionPackagePasswordModal
-      open={connectionPackageDialog.open}
-      title={connectionPackageDialog.mode === 'export'
-          ? t('app.connection_package.dialog.export_title')
-          : t('app.connection_package.dialog.import_password_title')}
-      mode={connectionPackageDialog.mode}
-      exportFormat={connectionPackageDialog.exportFormat ?? 'package'}
-      includeSecrets={connectionPackageDialog.includeSecrets}
-      useFilePassword={connectionPackageDialog.useFilePassword}
-      password={connectionPackageDialog.password}
-      error={connectionPackageDialog.error}
-      confirmLoading={connectionPackageDialog.confirmLoading}
-      connectionOptions={connections.map((item) => ({ value: item.id, label: item.name || item.id }))}
-      selectedConnectionIds={connectionPackageDialog.selectedConnectionIds}
-      onSelectedConnectionIdsChange={(ids) => {
-          setConnectionPackageDialog((current) => ({
-              ...current,
-              selectedConnectionIds: ids,
-              error: '',
-          }));
-      }}
-      onExportFormatChange={(format) => {
-          setConnectionPackageDialog((current) => ({
-              ...current,
-              exportFormat: format,
-              useFilePassword: format === 'excel' ? false : current.useFilePassword,
-              password: format === 'excel' ? '' : current.password,
-              error: '',
-          }));
-      }}
-      confirmText={connectionPackageDialog.mode === 'export'
-          ? t('app.connection_package.action.start_export')
-          : t('app.connection_package.action.start_import')}
-      onIncludeSecretsChange={(value) => {
-          setConnectionPackageDialog((current) => ({
-              ...current,
-              includeSecrets: value,
-              useFilePassword: value ? current.useFilePassword : false,
-              password: value ? current.password : '',
-              error: '',
-          }));
-      }}
-      onUseFilePasswordChange={(value) => {
-          setConnectionPackageDialog((current) => ({
-              ...current,
-              useFilePassword: value,
-              password: value ? current.password : '',
-              error: '',
-          }));
-      }}
-      onPasswordChange={(value) => {
-          setConnectionPackageDialog((current) => ({
-              ...current,
-              password: value,
-              error: '',
-          }));
-      }}
-      onConfirm={() => {
-          void handleConfirmConnectionPackageDialog();
-      }}
-      onCancel={closeConnectionPackageDialog}
-    />
-    <ConnectionHealthModal
-      open={connectionHealthDialogOpen}
-      targetConnectionIds={connectionHealthTargetIds}
-      onClose={() => {
-          setConnectionHealthDialogOpen(false);
-          setConnectionHealthTargetIds([]);
-      }}
-    />
-    <UpdateReleaseNotesModal
-        open={releaseNotesModalVisible}
-        onClose={closeReleaseNotesModal}
-        onOpen={handleReleaseNotesModalOpen}
-        darkMode={darkMode}
-        version={lastUpdateInfo?.latestVersion || updateDownloadProgress.version}
-        channel={lastUpdateInfo?.channel}
-        releaseName={lastUpdateInfo?.releaseName}
-        releasePublishedAt={lastUpdateInfo?.releasePublishedAt}
-        releaseNotes={lastUpdateInfo?.releaseNotes}
-        releaseNotesUrl={lastUpdateInfo?.releaseNotesUrl || aboutInfo?.releaseUrl}
-        zIndex={settingsChildModalZIndex}
-        downloadProgress={
-            updateDownloadProgress.status === 'idle'
-                ? null
-                : {
-                    status: updateDownloadProgress.status,
-                    percent: updateDownloadProgress.percent,
-                    downloaded: updateDownloadProgress.downloaded,
-                    total: updateDownloadProgress.total,
-                    message: updateDownloadProgress.message,
-                }
-        }
-        formatBytes={formatBytes}
-        progressHint={
-            updateInstallAction === 'restart'
-                ? t('app.about.download_progress.complete_hint')
-                : t('app.about.download_progress.installer_complete_hint')
-        }
-        footerActions={[
-            lastUpdateInfo?.releaseNotesUrl || aboutInfo?.releaseUrl ? (
-                <Button
-                    key="github"
-                    onClick={() => {
-                        const url = lastUpdateInfo?.releaseNotesUrl || aboutInfo?.releaseUrl;
-                        if (!url) return;
-                        try { BrowserOpenURL(url); } catch { window.open(url, '_blank', 'noopener,noreferrer'); }
-                    }}
-                >
-                    {t('app.about.release_notes.modal.open_github')}
-                </Button>
-            ) : null,
-            (updateDownloadProgress.status === 'start' || updateDownloadProgress.status === 'downloading') ? (
-                <Button
-                    key="background"
-                    onClick={() => {
-                        markUpdateProgressDismissed();
-                        closeReleaseNotesModal();
-                    }}
-                >
-                    {t('app.about.action.hide_to_background')}
-                </Button>
-            ) : null,
-            // 网络卡住时可直接中止，不必等下完；取消后同一弹窗留着「下载更新」可以重来。
-            (updateDownloadProgress.status === 'start' || updateDownloadProgress.status === 'downloading') ? (
-                <Button
-                    key="cancel"
-                    danger
-                    onClick={() => { void cancelUpdate(); }}
-                >
-                    {t('app.about.action.cancel_update')}
-                </Button>
-            ) : null,
-            lastUpdateInfo?.hasUpdate
-                && !isLatestUpdateDownloaded
-                && updateDownloadProgress.status !== 'start'
-                && updateDownloadProgress.status !== 'downloading' ? (
-                <Button
-                    key="download"
-                    type="primary"
-                    icon={<DownloadOutlined />}
-                    onClick={handleDownloadUpdateWithNotes}
-                >
-                    {updateDownloadActionLabel}
-                </Button>
-            ) : null,
-            isLatestUpdateDownloaded || updateDownloadProgress.status === 'done' ? (
-                <Button key="open-install-directory" onClick={openDownloadedUpdateDirectory}>
-                    {t('app.about.action.open_install_directory')}
-                </Button>
-            ) : null,
-            isLatestUpdateDownloaded || updateDownloadProgress.status === 'done' ? (
-                <Button
-                    key="restart"
-                    type="primary"
-                    icon={<SyncOutlined />}
-                    onClick={() => { void handleInstallUpdateRequest(); }}
-                >
-                    {updateInstallActionLabel}
-                </Button>
-            ) : null,
-            (updateDownloadProgress.status !== 'start' && updateDownloadProgress.status !== 'downloading') ? (
-                <Button key="close" onClick={closeReleaseNotesModal}>
-                    {t('common.close')}
-                </Button>
-            ) : null,
-        ].filter(Boolean) as React.ReactNode[]}
-    />
+    {isSecurityUpdateIntroOpen && (
+      <React.Suspense fallback={null}>
+        <SecurityUpdateIntroModal
+          open={isSecurityUpdateIntroOpen}
+          loading={isSecurityUpdateProgressOpen}
+          darkMode={darkMode}
+          overlayTheme={overlayTheme}
+          surfaceOpacity={effectiveOpacity}
+          onStart={handleStartSecurityUpdate}
+          onPostpone={handlePostponeSecurityUpdate}
+          onViewDetails={() => handleOpenSecurityUpdateSettings()}
+        />
+      </React.Suspense>
+    )}
+    {isSecurityUpdateProgressOpen && (
+      <React.Suspense fallback={null}>
+        <SecurityUpdateProgressModal
+          open={isSecurityUpdateProgressOpen}
+          zIndex={settingsChildModalZIndex}
+          stageText={securityUpdateProgressStage}
+          overlayTheme={overlayTheme}
+          surfaceOpacity={effectiveOpacity}
+        />
+      </React.Suspense>
+    )}
+    {builtinAIAnnouncement.open && (
+      <React.Suspense fallback={null}>
+        <BuiltinAIAnnouncementModal
+          open={builtinAIAnnouncement.open}
+          darkMode={darkMode}
+          overlayTheme={overlayTheme}
+          surfaceOpacity={effectiveOpacity}
+          signedIn={builtinAIAnnouncement.signedIn}
+          shortcutLabel={builtinAIAnnouncementShortcutLabel}
+          onAcknowledge={builtinAIAnnouncement.acknowledge}
+          onDismiss={builtinAIAnnouncement.dismiss}
+          onOpenPanel={builtinAIAnnouncement.openPanel}
+        />
+      </React.Suspense>
+    )}
+    {connectionImportModalProps.open && (
+      <React.Suspense fallback={null}>
+        <ConnectionImportModal {...connectionImportModalProps} />
+      </React.Suspense>
+    )}
+    {connectionPackageDialog.open && (
+      <React.Suspense fallback={null}>
+        <ConnectionPackagePasswordModal
+          open={connectionPackageDialog.open}
+          title={connectionPackageDialog.mode === 'export'
+              ? t('app.connection_package.dialog.export_title')
+              : t('app.connection_package.dialog.import_password_title')}
+          mode={connectionPackageDialog.mode}
+          exportFormat={connectionPackageDialog.exportFormat ?? 'package'}
+          includeSecrets={connectionPackageDialog.includeSecrets}
+          useFilePassword={connectionPackageDialog.useFilePassword}
+          password={connectionPackageDialog.password}
+          error={connectionPackageDialog.error}
+          confirmLoading={connectionPackageDialog.confirmLoading}
+          connectionOptions={connections.map((item) => ({ value: item.id, label: item.name || item.id }))}
+          selectedConnectionIds={connectionPackageDialog.selectedConnectionIds}
+          onSelectedConnectionIdsChange={(ids) => {
+              setConnectionPackageDialog((current) => ({
+                  ...current,
+                  selectedConnectionIds: ids,
+                  error: '',
+              }));
+          }}
+          onExportFormatChange={(format) => {
+              setConnectionPackageDialog((current) => ({
+                  ...current,
+                  exportFormat: format,
+                  useFilePassword: format === 'excel' ? false : current.useFilePassword,
+                  password: format === 'excel' ? '' : current.password,
+                  error: '',
+              }));
+          }}
+          confirmText={connectionPackageDialog.mode === 'export'
+              ? t('app.connection_package.action.start_export')
+              : t('app.connection_package.action.start_import')}
+          onIncludeSecretsChange={(value) => {
+              setConnectionPackageDialog((current) => ({
+                  ...current,
+                  includeSecrets: value,
+                  useFilePassword: value ? current.useFilePassword : false,
+                  password: value ? current.password : '',
+                  error: '',
+              }));
+          }}
+          onUseFilePasswordChange={(value) => {
+              setConnectionPackageDialog((current) => ({
+                  ...current,
+                  useFilePassword: value,
+                  password: value ? current.password : '',
+                  error: '',
+              }));
+          }}
+          onPasswordChange={(value) => {
+              setConnectionPackageDialog((current) => ({
+                  ...current,
+                  password: value,
+                  error: '',
+              }));
+          }}
+          onConfirm={() => {
+              void handleConfirmConnectionPackageDialog();
+          }}
+          onCancel={closeConnectionPackageDialog}
+        />
+      </React.Suspense>
+    )}
+    {connectionHealthDialogOpen && (
+      <React.Suspense fallback={null}>
+        <ConnectionHealthModal
+          open={connectionHealthDialogOpen}
+          targetConnectionIds={connectionHealthTargetIds}
+          onClose={() => {
+              setConnectionHealthDialogOpen(false);
+              setConnectionHealthTargetIds([]);
+          }}
+        />
+      </React.Suspense>
+    )}
+    {releaseNotesModalVisible && (
+      <React.Suspense fallback={null}>
+        <UpdateReleaseNotesModal
+            open={releaseNotesModalVisible}
+            onClose={closeReleaseNotesModal}
+            onOpen={handleReleaseNotesModalOpen}
+            darkMode={darkMode}
+            version={lastUpdateInfo?.latestVersion || updateDownloadProgress.version}
+            channel={lastUpdateInfo?.channel}
+            releaseName={lastUpdateInfo?.releaseName}
+            releasePublishedAt={lastUpdateInfo?.releasePublishedAt}
+            releaseNotes={lastUpdateInfo?.releaseNotes}
+            releaseNotesUrl={lastUpdateInfo?.releaseNotesUrl || aboutInfo?.releaseUrl}
+            zIndex={settingsChildModalZIndex}
+            downloadProgress={
+                updateDownloadProgress.status === 'idle'
+                    ? null
+                    : {
+                        status: updateDownloadProgress.status,
+                        percent: updateDownloadProgress.percent,
+                        downloaded: updateDownloadProgress.downloaded,
+                        total: updateDownloadProgress.total,
+                        message: updateDownloadProgress.message,
+                    }
+            }
+            formatBytes={formatBytes}
+            progressHint={
+                updateInstallAction === 'restart'
+                    ? t('app.about.download_progress.complete_hint')
+                    : t('app.about.download_progress.installer_complete_hint')
+            }
+            footerActions={[
+                lastUpdateInfo?.releaseNotesUrl || aboutInfo?.releaseUrl ? (
+                    <Button
+                        key="github"
+                        onClick={() => {
+                            const url = lastUpdateInfo?.releaseNotesUrl || aboutInfo?.releaseUrl;
+                            if (!url) return;
+                            try { BrowserOpenURL(url); } catch { window.open(url, '_blank', 'noopener,noreferrer'); }
+                        }}
+                    >
+                        {t('app.about.release_notes.modal.open_github')}
+                    </Button>
+                ) : null,
+                (updateDownloadProgress.status === 'start' || updateDownloadProgress.status === 'downloading') ? (
+                    <Button
+                        key="background"
+                        onClick={() => {
+                            markUpdateProgressDismissed();
+                            closeReleaseNotesModal();
+                        }}
+                    >
+                        {t('app.about.action.hide_to_background')}
+                    </Button>
+                ) : null,
+                // 网络卡住时可直接中止，不必等下完；取消后同一弹窗留着「下载更新」可以重来。
+                (updateDownloadProgress.status === 'start' || updateDownloadProgress.status === 'downloading') ? (
+                    <Button
+                        key="cancel"
+                        danger
+                        onClick={() => { void cancelUpdate(); }}
+                    >
+                        {t('app.about.action.cancel_update')}
+                    </Button>
+                ) : null,
+                lastUpdateInfo?.hasUpdate
+                    && !isLatestUpdateDownloaded
+                    && updateDownloadProgress.status !== 'start'
+                    && updateDownloadProgress.status !== 'downloading' ? (
+                    <Button
+                        key="download"
+                        type="primary"
+                        icon={<DownloadOutlined />}
+                        onClick={handleDownloadUpdateWithNotes}
+                    >
+                        {updateDownloadActionLabel}
+                    </Button>
+                ) : null,
+                isLatestUpdateDownloaded || updateDownloadProgress.status === 'done' ? (
+                    <Button key="open-install-directory" onClick={openDownloadedUpdateDirectory}>
+                        {t('app.about.action.open_install_directory')}
+                    </Button>
+                ) : null,
+                isLatestUpdateDownloaded || updateDownloadProgress.status === 'done' ? (
+                    <Button
+                        key="restart"
+                        type="primary"
+                        icon={<SyncOutlined />}
+                        onClick={() => { void handleInstallUpdateRequest(); }}
+                    >
+                        {updateInstallActionLabel}
+                    </Button>
+                ) : null,
+                (updateDownloadProgress.status !== 'start' && updateDownloadProgress.status !== 'downloading') ? (
+                    <Button key="close" onClick={closeReleaseNotesModal}>
+                        {t('common.close')}
+                    </Button>
+                ) : null,
+            ].filter(Boolean) as React.ReactNode[]}
+        />
+      </React.Suspense>
+    )}
 
     {isThemeModalOpen && (
     <Modal

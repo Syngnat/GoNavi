@@ -17,6 +17,8 @@ type oracleMetadataCache struct {
 	mu sync.Mutex
 	// names 以 schema\x00对象名 为键，保存解析出的规范名对。
 	names map[string]oracleMetadataNamePair
+	// columnTypes 以 schema\x00表名 为键，缓存列类型映射，避免批量写入每次查数据字典。
+	columnTypes map[string]map[string]string
 	// identityView 记录 ALL_TAB_IDENTITY_COLS 是否可用。该视图 12c 起才有，
 	// 受限账号也可能缺权限；视图是否存在是连接期内的稳定属性，正负结果都可缓存。
 	identityView *bool
@@ -32,6 +34,11 @@ func (c *oracleMetadataCache) lookupName(key string) (oracleMetadataNamePair, bo
 	return pair, ok
 }
 
+const (
+	oracleMetadataMaxNames        = 4096
+	oracleMetadataMaxColumnTables = 512
+)
+
 func (c *oracleMetadataCache) storeName(key string, pair oracleMetadataNamePair) {
 	if c == nil {
 		return
@@ -40,6 +47,9 @@ func (c *oracleMetadataCache) storeName(key string, pair oracleMetadataNamePair)
 	defer c.mu.Unlock()
 	if c.names == nil {
 		c.names = make(map[string]oracleMetadataNamePair)
+	}
+	if _, exists := c.names[key]; !exists && len(c.names) >= oracleMetadataMaxNames {
+		c.names = make(map[string]oracleMetadataNamePair, 64)
 	}
 	c.names[key] = pair
 }
@@ -65,6 +75,31 @@ func (c *oracleMetadataCache) storeIdentitySupported(supported bool) {
 	c.identityView = &supported
 }
 
+func (c *oracleMetadataCache) lookupColumnTypes(key string) (map[string]string, bool) {
+	if c == nil {
+		return nil, false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	cols, ok := c.columnTypes[key]
+	return cols, ok
+}
+
+func (c *oracleMetadataCache) storeColumnTypes(key string, cols map[string]string) {
+	if c == nil || len(cols) == 0 {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.columnTypes == nil {
+		c.columnTypes = make(map[string]map[string]string)
+	}
+	if _, exists := c.columnTypes[key]; !exists && len(c.columnTypes) >= oracleMetadataMaxColumnTables {
+		c.columnTypes = make(map[string]map[string]string, 32)
+	}
+	c.columnTypes[key] = cols
+}
+
 // metadataCacheFor 惰性初始化连接级元数据缓存。
 //
 // 并发调用者可能同时首次进入，因此在锁内创建；缓存本身再由内部互斥保护。
@@ -83,6 +118,12 @@ func (o *OracleDB) resetOracleMetadataCache() {
 	o.metadataMu.Lock()
 	defer o.metadataMu.Unlock()
 	o.metadataCache = nil
+}
+
+// InvalidateSchemaCache clears connection-scoped Oracle schema metadata cache
+// after DDL/table recreation so subsequent batch writes refresh column types.
+func (o *OracleDB) InvalidateSchemaCache() {
+	o.resetOracleMetadataCache()
 }
 
 // oracleNameCacheKey 生成解析缓存键。大小写不敏感，与解析语义一致。

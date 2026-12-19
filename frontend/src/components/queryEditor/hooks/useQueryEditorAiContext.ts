@@ -1,5 +1,6 @@
 import { useCallback, useEffect } from 'react';
 import { buildMetadataDiscoveryScope } from '../../../utils/metadataDiscoveryScope';
+import { QUERY_EDITOR_EAGER_ALL_COLUMNS_MAX_TABLES } from '../metadata/queryEditorDatabaseMetadataFetch';
 import { message } from 'antd';
 import {
     type QueryEditorAiEditorSnapshot,
@@ -15,6 +16,7 @@ import {
 } from '../QueryEditorHelpers';
 import {
     queryEditorLazyTablesCache as boundedLazyTablesCache,
+    queryEditorColumnsCache as boundedColumnsCache,
     buildQueryEditorLazyTablesCacheKey as buildBoundedLazyTablesCacheKey,
     buildQueryEditorMetadataCacheScope,
 } from '../queryEditorMetadataCaches';
@@ -62,8 +64,17 @@ import {
     getSharedLazyTablesRevision,
     mirrorColumnsCacheIntoBoundedCache,
 } from '../queryEditorLazyTablesCache';
-import type { QueryEditorMetadataRequestSnapshot } from '../queryEditorHoverDdl';
-import { DBGetTables, DBGetAllColumns } from '../../../../wailsjs/go/app/App';
+import {
+    normalizeQueryEditorTableTargetName,
+    type QueryEditorMetadataRequestSnapshot,
+} from '../queryEditorHoverDdl';
+import { buildQueryEditorAliasMap } from '../queryEditorExecutionContext';
+import { DBGetTables, DBGetAllColumns, DBGetColumns } from '../../../../wailsjs/go/app/App';
+import {
+    getColumnDefinitionName,
+    getColumnDefinitionType,
+    getColumnDefinitionComment,
+} from '../../../utils/columnDefinition';
 import { buildRpcConnectionConfig } from '../../../utils/connectionRpcConfig';
 import {
     isTableMetadataIncomplete,
@@ -292,7 +303,27 @@ export const useQueryEditorAiContext = ({
             metadataDialect,
         );
         const lazyTablesCacheRevision = getSharedLazyTablesRevision(lazyTablesCacheKey);
-        const warmupKey = `${connectionId}\u0000${normalizedDbName}\u0000${needsTables ? 'tables' : ''}\u0000${needsColumns ? 'columns' : ''}\u0000${metadataGeneration}`;
+        const currentDbTableCountBeforeWarmup = tablesRef.current.reduce((count, table) => (
+            buildQueryEditorMetadataIdentityKey(metadataDialect, table.dbName) === normalizedDbName
+                ? count + 1
+                : count
+        ), 0);
+        const referencedTablesForLargeDb = needsColumns && currentDbTableCountBeforeWarmup > QUERY_EDITOR_EAGER_ALL_COLUMNS_MAX_TABLES
+            ? Object.values(
+                buildQueryEditorAliasMap(
+                    `${editorSnapshot.prefix || ''}\n${editorSnapshot.suffix || ''}`,
+                    dbName,
+                    metadataDialect,
+                ),
+            )
+                .filter((item) => Boolean(String(item?.tableName || '').trim()))
+                .slice(0, 5)
+            : [];
+        const referencedTablesKey = referencedTablesForLargeDb
+            .map((item) => `${buildQueryEditorMetadataIdentityKey(metadataDialect, item.dbName || dbName)}.${normalizeQueryEditorTableTargetName(item.tableName, metadataDialect)}`)
+            .sort()
+            .join(',');
+        const warmupKey = `${connectionId}\u0000${normalizedDbName}\u0000${needsTables ? 'tables' : ''}\u0000${needsColumns ? 'columns' : ''}\u0000${referencedTablesKey}\u0000${metadataGeneration}`;
         const existingWarmup = aiContextMetadataWarmupRef.current[warmupKey];
         if (existingWarmup) {
             await existingWarmup;
@@ -385,7 +416,99 @@ export const useQueryEditorAiContext = ({
                 }
             }
 
-            if (needsColumns) {
+            const currentDbTableCount = tablesRef.current.reduce((count, table) => (
+                buildQueryEditorMetadataIdentityKey(metadataDialect, table.dbName) === normalizedDbName
+                    ? count + 1
+                    : count
+            ), 0);
+            if (needsColumns && currentDbTableCount > QUERY_EDITOR_EAGER_ALL_COLUMNS_MAX_TABLES) {
+                // On large DBs skip full-database DBGetAllColumns; resolve only the few
+                // tables actually referenced in the current SQL via per-table DBGetColumns.
+                incompleteColumnMetadataDbsRef.current.add(normalizedDbName);
+                const aliasTargets = Object.values(
+                    buildQueryEditorAliasMap(
+                        `${editorSnapshot.prefix || ''}\n${editorSnapshot.suffix || ''}`,
+                        dbName,
+                        metadataDialect,
+                    ),
+                )
+                    .filter((item) => Boolean(String(item?.tableName || '').trim()))
+                    .slice(0, 5);
+                if (aliasTargets.length > 0) {
+                    const seenTargets = new Set<string>();
+                    const fetchedReferencedColumns: CompletionColumnMeta[] = [];
+                    const rpcConfig = buildRpcConnectionConfig(config) as any;
+                    for (const target of aliasTargets) {
+                        if (!isCurrentMetadataRequest()) return false;
+                        const targetDb = String(target.dbName || dbName || '').trim();
+                        const targetTable = String(target.tableName || '').trim();
+                        const targetKey = [
+                            connectionId,
+                            buildQueryEditorMetadataIdentityKey(metadataDialect, targetDb),
+                            normalizeQueryEditorTableTargetName(targetTable, metadataDialect),
+                        ].join('|');
+                        if (!targetTable || seenTargets.has(targetKey)) continue;
+                        seenTargets.add(targetKey);
+
+                        let rawCols = boundedColumnsCache.get(targetKey);
+                        if (!rawCols) {
+                            try {
+                                const res = await DBGetColumns(rpcConfig, targetDb, targetTable);
+                                if (!isCurrentMetadataRequest()) return false;
+                                if (res?.success && Array.isArray(res.data)) {
+                                    rawCols = res.data;
+                                    boundedColumnsCache.set(
+                                        targetKey,
+                                        buildQueryEditorMetadataCacheScope(connectionId, ''),
+                                        rawCols,
+                                    );
+                                }
+                            } catch {
+                                continue;
+                            }
+                        }
+                        if (Array.isArray(rawCols)) {
+                            rawCols.forEach((col) => {
+                                const name = getColumnDefinitionName(col);
+                                if (!name) return;
+                                fetchedReferencedColumns.push({
+                                    dbName: targetDb,
+                                    tableName: targetTable,
+                                    name,
+                                    type: getColumnDefinitionType(col),
+                                    comment: getColumnDefinitionComment(col),
+                                });
+                            });
+                        }
+                    }
+                    if (fetchedReferencedColumns.length > 0 && isCurrentMetadataRequest()) {
+                        const nextColumnByKey = new Map(
+                            allColumnsRef.current.map((column) => [
+                                buildCompletionColumnMetadataIdentityKey(
+                                    metadataDialect,
+                                    column.dbName,
+                                    column.tableName,
+                                    column.name,
+                                ),
+                                column,
+                            ]),
+                        );
+                        fetchedReferencedColumns.forEach((column) => {
+                            nextColumnByKey.set(
+                                buildCompletionColumnMetadataIdentityKey(
+                                    metadataDialect,
+                                    column.dbName,
+                                    column.tableName,
+                                    column.name,
+                                ),
+                                column,
+                            );
+                        });
+                        allColumnsRef.current = [...nextColumnByKey.values()];
+                        setSharedAllColumnsData(allColumnsRef.current);
+                    }
+                }
+            } else if (needsColumns) {
                 try {
                     if (!isCurrentMetadataRequest()) {
                         return false;

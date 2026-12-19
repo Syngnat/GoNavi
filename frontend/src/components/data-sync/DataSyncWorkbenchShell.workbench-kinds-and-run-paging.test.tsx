@@ -90,7 +90,7 @@ describe('DataSyncWorkbenchShell', () => {
       .map((node) => node.props['data-task-kind']);
     expect(kinds).toEqual(['backup', 'reconcile', 'querySink', 'cdc']);
     const navLabels = renderer.root
-      .findByProps({ className: 'gn-data-sync-global-nav' })
+      .findByProps({ className: 'gn-ds-command-bar__nav' })
       .findAllByType('button')
       .map((button) =>
         button.children.filter((child): child is string => typeof child === 'string').join(''),
@@ -190,17 +190,18 @@ describe('DataSyncWorkbenchShell', () => {
       await Promise.resolve();
     });
 
-    const menuLabels = renderer.root
-      .findByProps({ className: 'gn-data-sync-task-menu__panel' })
+    const primaryRunLabel = renderer.root
+      .findByProps({ 'data-studio-primary-run': 'true' })
+      .children.filter((child): child is string => typeof child === 'string')
+      .join('');
+    expect(primaryRunLabel).toBe('开始比对');
+    const allButtonLabels = renderer.root
       .findAllByType('button')
       .flatMap((button) =>
         button.children.filter((child): child is string => typeof child === 'string'),
       );
-    expect(menuLabels).toContain('开始比对');
-    expect(menuLabels).toContain('归档');
-    expect(menuLabels).toContain('删除任务');
-    expect(menuLabels).not.toContain('创建结构同步任务');
-    expect(menuLabels).not.toContain('运行预检');
+    expect(allButtonLabels).not.toContain('创建结构同步任务');
+    expect(allButtonLabels).not.toContain('运行预检');
     expect(renderer.root.findAllByProps({ 'data-data-sync-action': 'create-schema-sync' })).toHaveLength(0);
     act(() => renderer.unmount());
   });
@@ -215,29 +216,18 @@ describe('DataSyncWorkbenchShell', () => {
       await Promise.resolve();
       await Promise.resolve();
     });
-    act(() => {
-      renderer.root
-        .findAllByType('button')
-        .find((button) => button.props['data-stage'] === 'mappings')!
-        .props.onClick();
-    });
 
-    const mappingSection = renderer.root.findByProps({
-      'data-data-sync-mapping-section': 'true',
+    const targetInput = renderer.root.findByProps({
+      'data-inspector-target-table': 'true',
     });
-    const targetInput = mappingSection
-      .findAllByType('input')
-      .find((input) => input.props.value === 'ods.orders')!;
     act(() => {
       targetInput.props.onChange({ target: { value: 'ods.orders_v2' } });
     });
 
     expect(renderer.root.findByProps({ 'data-dirty': 'true' })).toBeTruthy();
     expect(
-      renderer.root
-        .findAllByType('input')
-        .some((input) => input.props.value === 'ods.orders_v2'),
-    ).toBe(true);
+      renderer.root.findByProps({ 'data-inspector-target-table': 'true' }).props.value,
+    ).toBe('ods.orders_v2');
   });
 
   it('keeps edits made while an earlier save response is pending', async () => {
@@ -257,6 +247,9 @@ describe('DataSyncWorkbenchShell', () => {
       await Promise.resolve();
     });
 
+    act(() => {
+      renderer.root.findByProps({ 'data-studio-task-trigger': 'true' }).props.onClick();
+    });
     const taskName = () =>
       renderer.root
         .findAllByType('input')
@@ -265,24 +258,12 @@ describe('DataSyncWorkbenchShell', () => {
         )!;
     act(() => taskName().props.onChange({ target: { value: 'First edit' } }));
     await act(async () => {
-      renderer.root
-        .findAllByType('button')
-        .find((button) => button.children.includes('Save draft'))!
-        .props.onClick();
+      renderer.root.findByProps({ 'data-dirty': 'true' }).props.onClick();
       await Promise.resolve();
       await Promise.resolve();
     });
     expect(saveTask).toHaveBeenCalledTimes(1);
-    expect(saveTask).toHaveBeenCalledWith(
-      expect.objectContaining({ lifecycle: 'ready' }),
-    );
 
-    act(() => {
-      renderer.root
-        .findAllByType('button')
-        .find((button) => button.props['data-stage'] === 'endpoints')!
-        .props.onClick();
-    });
     act(() => taskName().props.onChange({ target: { value: 'Latest edit' } }));
     const submitted = saveTask.mock.calls[0]![0];
     await act(async () => {
@@ -494,7 +475,7 @@ describe('DataSyncWorkbenchShell', () => {
     act(() => renderer.unmount());
   });
 
-  it('rekeys a local draft and its preflight when persistence assigns an ID', async () => {
+  it('rekeys a local draft when persistence assigns an ID', async () => {
     const task = {
       ...buildTask(),
       id: 'data-sync-local-draft-1',
@@ -518,6 +499,9 @@ describe('DataSyncWorkbenchShell', () => {
       await Promise.resolve();
       await Promise.resolve();
     });
+    act(() => {
+      renderer.root.findByProps({ 'data-studio-task-trigger': 'true' }).props.onClick();
+    });
     const taskName = renderer.root
       .findAllByType('input')
       .find((input) => input.props.value === task.name)!;
@@ -525,22 +509,7 @@ describe('DataSyncWorkbenchShell', () => {
       taskName.props.onChange({ target: { value: 'Renamed before save' } });
     });
     await act(async () => {
-      renderer.root
-        .findAllByType('button')
-        .find((button) => button.children.includes('Run preflight'))!
-        .props.onClick();
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    expect(
-      renderer.root.findByProps({ 'data-approval-required': 'false' }),
-    ).toBeTruthy();
-
-    await act(async () => {
-      renderer.root
-        .findAllByType('button')
-        .find((button) => button.children.includes('Save draft'))!
-        .props.onClick();
+      renderer.root.findByProps({ 'data-dirty': 'true' }).props.onClick();
       await Promise.resolve();
       await Promise.resolve();
     });
@@ -548,30 +517,18 @@ describe('DataSyncWorkbenchShell', () => {
     expect(
       renderer.root.findByProps({
         'data-task-id': 'persisted-task-42',
-        'data-selected': 'true',
+        'data-active': 'true',
       }),
     ).toBeTruthy();
     expect(
       renderer.root.findAllByProps({ 'data-task-id': 'data-sync-local-draft-1' }),
     ).toHaveLength(0);
-    expect(
-      renderer.root.findByProps({
-        'data-data-sync-preflight': 'true',
-        'data-preflight-task-id': 'persisted-task-42',
-        'data-status': 'warning',
-      }),
-    ).toBeTruthy();
-    expect(
-      renderer.root
-        .findAllByType('button')
-        .find((button) => button.props['data-stage'] === 'preflight')!.props.title,
-    ).toBe('1 warnings');
     expect(renderer.root.findByProps({ 'data-dirty': 'false' })).toBeTruthy();
   });
 
-  it('shows approval-required preflight state and keeps execution fail-closed', async () => {
+  it('opens approval guard and keeps execution fail-closed when production approval is required', async () => {
     const task = buildTask();
-    const gateway = createStaticDataSyncWorkbenchGateway({
+    const baseGateway = createStaticDataSyncWorkbenchGateway({
       tasks: [task],
       capabilities: {
         [task.id]: {
@@ -584,10 +541,11 @@ describe('DataSyncWorkbenchShell', () => {
       approvalRequiredByTask: { [task.id]: true },
       definitionHashByTask: { [task.id]: 'production-definition' },
     });
+    const startTask = vi.fn(baseGateway.startTask.bind(baseGateway));
     const renderer = TestRenderer.create(
       <DataSyncWorkbenchShell
         initialTasks={[task]}
-        gateway={gateway}
+        gateway={{ ...baseGateway, startTask }}
         locale="en-US"
       />,
     );
@@ -595,25 +553,17 @@ describe('DataSyncWorkbenchShell', () => {
     await act(async () => {
       await Promise.resolve();
       await Promise.resolve();
-      renderer.root
-        .findAllByType('button')
-        .find((button) => button.children.includes('Run preflight'))!
-        .props.onClick();
+      renderer.root.findByProps({ 'data-studio-primary-run': 'true' }).props.onClick();
+      await Promise.resolve();
       await Promise.resolve();
       await Promise.resolve();
     });
 
-    expect(
-      renderer.root.findAllByProps({ 'data-approval-required': 'true' }).length,
-    ).toBeGreaterThan(0);
-    expect(
-      renderer.root
-        .findAllByType('button')
-        .find((button) => button.children.includes('Run task'))!.props.disabled,
-    ).toBe(true);
+    expect(startTask).not.toHaveBeenCalled();
+    expect(renderer.root.findByProps({ 'data-studio-guard': 'approval' })).toBeTruthy();
   });
 
-  it('deletes the selected task after confirmation and selects the remaining one', async () => {
+  it('deletes the selected task from the task switcher after confirmation and selects the remaining one', async () => {
     const task = buildTask();
     const other = { ...buildTask(), id: 'other-task', name: '其他任务' };
     const deleteSpy = vi.fn(async () => {});
@@ -633,19 +583,22 @@ describe('DataSyncWorkbenchShell', () => {
       await Promise.resolve();
     });
 
-    const findDeleteButton = () =>
-      renderer.root
+    const openAndClickDelete = async () => {
+      act(() => {
+        renderer.root.findByProps({ 'data-studio-task-trigger': 'true' }).props.onClick();
+      });
+      const deleteBtn = renderer.root
         .findAllByType('button')
-        .find((button) => button.children.includes('Delete task'))!;
+        .find((button) => button.children.includes('Delete current task'))!;
+      await act(async () => {
+        deleteBtn.props.onClick();
+        await Promise.resolve();
+      });
+    };
 
-    // 取消确认时不做任何删除。
-    await act(async () => {
-      findDeleteButton().props.onClick();
-      await Promise.resolve();
-    });
-    expect(
-      latestConfirmation(),
-    ).toMatchObject({
+    // Cancel confirmation leaves task intact.
+    await openAndClickDelete();
+    expect(latestConfirmation()).toMatchObject({
       title: 'Delete task',
       okText: 'Delete task',
       centered: true,
@@ -654,10 +607,7 @@ describe('DataSyncWorkbenchShell', () => {
     });
     expect(deleteSpy).not.toHaveBeenCalled();
 
-    await act(async () => {
-      findDeleteButton().props.onClick();
-      await Promise.resolve();
-    });
+    await openAndClickDelete();
     await act(async () => {
       await latestConfirmation().onOk();
       await Promise.resolve();
@@ -665,67 +615,19 @@ describe('DataSyncWorkbenchShell', () => {
     });
 
     expect(deleteSpy).toHaveBeenCalledWith(task.id);
-    expect(
-      renderer.root.findAllByProps({ 'data-task-id': task.id }),
-    ).toHaveLength(0);
+    act(() => {
+      renderer.root.findByProps({ 'data-studio-task-trigger': 'true' }).props.onClick();
+    });
+    expect(renderer.root.findAllByProps({ 'data-task-id': task.id })).toHaveLength(0);
     expect(
       renderer.root.findByProps({
         'data-task-id': other.id,
-        'data-selected': 'true',
+        'data-active': 'true',
       }),
     ).toBeTruthy();
   });
 
-  // 回归护栏：任务面板头部的 × 曾是「收起任务栏」。宽屏（>860px 容器查询
-  // 断点）下任务栏本就常驻，「收起」不产生任何视觉变化，用户看到的是
-  // 「点了没反应」。现在该按钮删除当前选中任务，并复用同一确认流程。
-  it('deletes the selected task from the task list header', async () => {
-    const task = buildTask();
-    const other = { ...buildTask(), id: 'other-task', name: '其他任务' };
-    const deleteSpy = vi.fn(async () => {});
-    const gateway = {
-      ...createStaticDataSyncWorkbenchGateway({ tasks: [task, other] }),
-      deleteTask: deleteSpy,
-    };
-    const renderer = TestRenderer.create(
-      <DataSyncWorkbenchShell
-        initialTasks={[task, other]}
-        gateway={gateway}
-        locale="en-US"
-      />,
-    );
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-
-    // 头部 × 由 aria-label 定位；编辑区的「Delete task」按钮另有一处。
-    const headerDelete = () =>
-      renderer.root
-        .findAllByType('button')
-        .find((button) => button.props['aria-label'] === 'Delete task')!;
-    expect(headerDelete()).toBeDefined();
-
-    await act(async () => {
-      headerDelete().props.onClick();
-      await Promise.resolve();
-    });
-    expect(latestConfirmation()).toMatchObject({ title: 'Delete task' });
-    expect(deleteSpy).not.toHaveBeenCalled();
-
-    await act(async () => {
-      await latestConfirmation().onOk();
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-
-    expect(deleteSpy).toHaveBeenCalledWith(task.id);
-    expect(
-      renderer.root.findAllByProps({ 'data-task-id': task.id }),
-    ).toHaveLength(0);
-  });
-
-  it('saves a draft as ready without exposing a separate publish action', async () => {
+  it('promotes a draft to ready automatically on direct sync without a separate publish action', async () => {
     const task = buildTask();
     const baseGateway = createStaticDataSyncWorkbenchGateway({
       tasks: [task],
@@ -738,10 +640,7 @@ describe('DataSyncWorkbenchShell', () => {
         },
       },
     });
-    const saveTask = vi.fn(async (submitted: typeof task) => ({
-      ...submitted,
-      revision: submitted.revision + 1,
-    }));
+    const saveTask = vi.fn(baseGateway.saveTask.bind(baseGateway));
     const gateway = { ...baseGateway, saveTask };
     const renderer = TestRenderer.create(
       <DataSyncWorkbenchShell
@@ -755,45 +654,23 @@ describe('DataSyncWorkbenchShell', () => {
       await Promise.resolve();
     });
 
-    await act(async () => {
-      renderer.root
-        .findAllByType('button')
-        .find((button) => button.children.includes('Run preflight'))!
-        .props.onClick();
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    const saveButton = renderer.root
-      .findAllByType('button')
-      .find((button) => button.children.includes('Save draft'))!;
-    expect(saveButton.props.disabled).toBe(false);
     expect(
       renderer.root
         .findAllByType('button')
         .some((button) => button.children.includes('Publish as ready')),
     ).toBe(false);
-    expect(
-      renderer.root
-        .findAllByType('button')
-        .find((button) => button.children.includes('Run task'))!.props.title,
-    ).toBe('Save the draft as ready before running it');
+
     await act(async () => {
-      saveButton.props.onClick();
-      await Promise.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
+      renderer.root.findByProps({ 'data-studio-primary-run': 'true' }).props.onClick();
+      for (let i = 0; i < 10; i += 1) {
+        await Promise.resolve();
+      }
     });
 
     expect(saveTask).toHaveBeenCalledWith(
       expect.objectContaining({ lifecycle: 'ready' }),
     );
-    expect(
-      renderer.root.findByProps({ 'data-dirty': 'false' }),
-    ).toBeTruthy();
-    expect(renderer.root.findByProps({
-      'data-data-sync-preflight': 'true',
-      'data-status': 'passed',
-    })).toBeTruthy();
+    expect(renderer.root.findByProps({ 'data-studio-execution-view': 'true' })).toBeTruthy();
   });
 
   it('does not revive a deleted local entry task when the initial load resolves late', async () => {
@@ -815,9 +692,12 @@ describe('DataSyncWorkbenchShell', () => {
 
     await act(async () => {
       await Promise.resolve();
+      renderer.root.findByProps({ 'data-studio-task-trigger': 'true' }).props.onClick();
+    });
+    await act(async () => {
       renderer.root
         .findAllByType('button')
-        .find((button) => button.children.includes('Delete task'))!
+        .find((button) => button.children.includes('Delete current task'))!
         .props.onClick();
       await Promise.resolve();
     });
@@ -831,6 +711,9 @@ describe('DataSyncWorkbenchShell', () => {
       await Promise.resolve();
     });
 
+    act(() => {
+      renderer.root.findByProps({ 'data-studio-task-trigger': 'true' }).props.onClick();
+    });
     expect(renderer.root.findAllByProps({ 'data-task-id': localTask.id })).toHaveLength(0);
     expect(renderer.root.findByProps({ 'data-task-id': persistedTask.id })).toBeTruthy();
   });
@@ -859,9 +742,10 @@ describe('DataSyncWorkbenchShell', () => {
       await new Promise((resolve) => globalThis.setTimeout(resolve, 0));
     });
 
-    expect(renderer.root.findByProps({
-      'data-task-id': task.id,
-    })).toBeTruthy();
+    act(() => {
+      renderer.root.findByProps({ 'data-studio-task-trigger': 'true' }).props.onClick();
+    });
+    expect(renderer.root.findByProps({ 'data-task-id': task.id })).toBeTruthy();
   });
 
   it('localizes the run page-size control and reloads its first page at the selected size', async () => {

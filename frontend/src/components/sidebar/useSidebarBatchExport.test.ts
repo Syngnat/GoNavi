@@ -1,8 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { SavedConnection } from '../../types';
+import { t } from '../../i18n';
 import { showSQLExportOptionsDialog } from '../SQLExportOptionsDialog';
 import { resolveBatchConnectionIds, resolveBatchWorkbenchContext, useSidebarBatchExport } from './useSidebarBatchExport';
+
+const messageMocks = vi.hoisted(() => ({
+  warning: vi.fn(),
+  error: vi.fn(),
+}));
+
+vi.mock('antd', () => ({ message: messageMocks }));
 
 vi.mock('../SQLExportOptionsDialog', () => ({
   showSQLExportOptionsDialog: vi.fn(),
@@ -153,5 +161,88 @@ describe('useSidebarBatchExport', () => {
       tableExportInitialObjectNames: ['users'],
       tableExportLaunchKey: expect.stringMatching(/^batch-tables-/),
     }));
+  });
+
+  it('preselects every selected table for multi-table SQL backup', () => {
+    const addTab = vi.fn();
+    const { openBatchTableWorkbench } = useSidebarBatchExport({
+      connections,
+      selectedNodesRef: { current: [] },
+      addTab,
+    });
+    const selectedNodes = [
+      { type: 'table', title: 'users', dataRef: { id: 'sql-1', dbName: 'app', tableName: 'users' } },
+      { type: 'table', title: 'orders', dataRef: { id: 'sql-1', dbName: 'app', tableName: 'orders' } },
+    ];
+
+    openBatchTableWorkbench(undefined, {
+      nodes: selectedNodes,
+      contentMode: 'backup',
+      includeDropIfExists: false,
+      title: t('file.backend.dialog.export_tables_sql'),
+    });
+
+    expect(addTab).toHaveBeenCalledOnce();
+    expect(addTab).toHaveBeenCalledWith(expect.objectContaining({
+      exportWorkbenchMode: 'batch-tables',
+      connectionId: 'sql-1',
+      dbName: 'app',
+      tableExportInitialObjectNames: ['users', 'orders'],
+      tableExportContentMode: 'backup',
+      tableExportIncludeDropIfExists: false,
+      tableExportLaunchKey: expect.stringMatching(/^batch-tables-/),
+      tableExportRequestKey: undefined,
+      title: t('file.backend.dialog.export_tables_sql'),
+    }));
+  });
+
+  it('auto-starts multi-table data-only SQL export for copy-as-INSERT', () => {
+    const addTab = vi.fn();
+    const { openBatchTableWorkbench } = useSidebarBatchExport({
+      connections,
+      selectedNodesRef: { current: [] },
+      addTab,
+    });
+    const selectedNodes = [
+      { type: 'table', title: 'users', dataRef: { id: 'sql-1', dbName: 'app', tableName: 'users' } },
+      { type: 'table', title: 'orders', dataRef: { id: 'sql-1', dbName: 'app', tableName: 'orders' } },
+    ];
+
+    openBatchTableWorkbench(undefined, {
+      nodes: selectedNodes,
+      contentMode: 'dataOnly',
+      includeDropIfExists: false,
+      autoStart: true,
+      title: t('file.backend.dialog.export_tables_sql'),
+    });
+
+    expect(addTab).toHaveBeenCalledWith(expect.objectContaining({
+      tableExportInitialObjectNames: ['users', 'orders'],
+      tableExportContentMode: 'dataOnly',
+      tableExportLaunchKey: expect.stringMatching(/^batch-tables-/),
+      tableExportRequestKey: expect.stringMatching(/^batch-tables-/),
+    }));
+  });
+
+  it('rejects multi-table workbench export when selected tables span databases', () => {
+    const addTab = vi.fn();
+    const { openBatchTableWorkbench } = useSidebarBatchExport({
+      connections,
+      selectedNodesRef: { current: [] },
+      addTab,
+    });
+
+    openBatchTableWorkbench(undefined, {
+      nodes: [
+        { type: 'table', title: 'users', dataRef: { id: 'sql-1', dbName: 'app', tableName: 'users' } },
+        { type: 'table', title: 'orders', dataRef: { id: 'sql-1', dbName: 'archive', tableName: 'orders' } },
+      ],
+      contentMode: 'backup',
+    });
+
+    expect(messageMocks.warning).toHaveBeenCalledWith(
+      t('sidebar.message.export_tables_same_database_required'),
+    );
+    expect(addTab).not.toHaveBeenCalled();
   });
 });

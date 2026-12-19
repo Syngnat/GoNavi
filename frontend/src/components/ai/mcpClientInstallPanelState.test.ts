@@ -223,6 +223,8 @@ describe('mcpClientInstallPanelState', () => {
     const cases = [
       ['cursor', 'Cursor', 'cursor'],
       ['antigravity', 'Antigravity', 'agy'],
+      ['workbuddy', 'WorkBuddy', 'workbuddy'],
+      ['qoder', 'Qoder', 'qodercli'],
       ['zcode', 'ZCode', 'zcode'],
       ['deepseek-harness', 'DeepSeek Harness', 'dsh'],
       ['kimi', 'Kimi Code', 'kimi'],

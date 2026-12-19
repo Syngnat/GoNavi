@@ -72,6 +72,7 @@ export const useDataSyncWorkbenchState = ({
 
   const viewKeys = workbenchViewKeys(workbenchFamily);
   const [activeView, setActiveView] = useState<WorkbenchView>('tasks');
+  const [studioSubView, setStudioSubView] = useState<'config' | 'execution'>('config');
   const [tasks, setTasks] = useState<DataSyncTaskDefinition[]>(initialTasksRef.current);
   const tasksRef = useRef(tasks);
   tasksRef.current = tasks;
@@ -452,7 +453,8 @@ export const useDataSyncWorkbenchState = ({
   // 调度控制依赖后文的运行/预检处理器；更早声明的回调经此引用读取当前实例
   const scheduleControlRef = useRef<ReturnType<typeof useDataSyncScheduleControl> | null>(null);
   return {
-    t, taskListId, initialTasksRef, gatewayRef, viewKeys, activeView, setActiveView, tasks,
+    t, taskListId, initialTasksRef, gatewayRef, viewKeys, activeView, setActiveView,
+    studioSubView, setStudioSubView, tasks,
     setTasks, tasksRef, selectedTaskId, setSelectedTaskId, selectedTaskIdRef, activeStage,
     setActiveStage, focusMappingRef, setFocusMappingRef, search, setSearch, showKindSelector,
     setShowKindSelector, taskRailOpen, setTaskRailOpen, compactTaskRail, taskMenuOpen,

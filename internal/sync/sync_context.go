@@ -27,6 +27,16 @@ func syncDriverContextEnabled(ctx context.Context) bool {
 	return enabled
 }
 
+// syncQuerySupportsCancellation reports whether querySyncDatabaseContext will
+// dispatch to a cancellable QueryContext implementation for this source.
+func syncQuerySupportsCancellation(ctx context.Context, database db.Database) bool {
+	if database == nil || !syncDriverContextEnabled(ctx) {
+		return false
+	}
+	_, ok := database.(syncQueryContexter)
+	return ok
+}
+
 type syncQueryContexter interface {
 	QueryContext(context.Context, string) ([]map[string]interface{}, []string, error)
 }

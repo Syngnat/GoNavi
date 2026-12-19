@@ -22,7 +22,7 @@
 | 脚本工作台 | `frontend/src/components/scriptWorkbench/`、Go 执行引擎 | 部分：`docs/features/script-workbench.md` |
 | Wails v3 迁移 | `cmd/wails3app/`、`scripts/build-wails3.mjs` | 部分：`WAILS3_MIGRATION.md` |
 | Hive 支持 | `internal/db/` 的 Hive 实现、`internal/hivesql/` | 部分：`HIVE_SUPPORT.md` |
-| 数据同步 | `internal/sync/`、`frontend/src/components/data-sync/` | 部分：`DATA_SYNC_TASKS.md` |
+| 数据同步 | `internal/sync/`、`internal/syncjob/`、`frontend/src/components/data-sync/` | [data-sync.md](./data-sync.md)（运维与备份见 [DATA_SYNC_TASKS.md](../../DATA_SYNC_TASKS.md)） |
 | 会话工作台 | `internal/db/session*.go`、`internal/app/methods_db_sessions.go`、`frontend/src/components/sessionWorkbench/` | [session-workbench.md](./session-workbench.md) |
 | 应用更新与安装 | `internal/app/methods_update*.go`、`update_cleanup.go`、`frontend/src/hooks/appUpdate/` | `docs/subsystems/application-update.md` |
 | 消息队列工作台 | `frontend/src/components/MessageQueueWorkbench.tsx`、`frontend/src/components/messageQueue/`、`frontend/src/utils/messageWorkbenchPersistence.ts` | `docs/subsystems/message-workbench.md` |
@@ -33,9 +33,9 @@
 ### 侧栏对象与会话入口（当前行为）
 
 1. **职责与边界**：侧栏负责智能体会话入口、对象筛选、表/视图复制粘贴；不负责连接管理、会话内容解析和同步任务调度。
-2. **真源**：智能体节点在 `frontend/src/components/sidebar/sidebarAgentTreeNodes.tsx`；剪贴板在 `useSidebarTableClipboard.ts`；视图复制后端在 `internal/app/methods_view_copy.go`；定义页签在 `frontend/src/components/definitionViewer/`。
+2. **真源**：智能体节点在 `frontend/src/components/sidebar/sidebarAgentTreeNodes.tsx`；剪贴板在 `useSidebarTableClipboard.ts`；「表」分组刷新目标解析在 `frontend/src/components/sidebar/sidebarTableGroupRefresh.ts`；表/库/视图复制后端在 `internal/app/methods_table_copy.go`、`methods_database_copy.go`、`methods_view_copy.go`；定义页签在 `frontend/src/components/definitionViewer/`。
 3. **运行时路径**：侧栏点击/快捷键 -> `addTab` 或对象动作 -> Wails `App` 方法 -> 驱动执行 DDL/读取定义 -> `gonavi:sidebar-database-refresh` 刷新侧栏与定义页签；带 `schemaName` 且模式节点存在时只刷新对应模式，否则刷新整库；删表成功另发 `gonavi:table-tabs-dropped` 关闭对应表数据页签。
-4. **状态与不变量**：`agent-integration` 不受表/视图筛选影响；视图复制要求同一连接，目标可跨数据库或模式，目标名从 `_copy1` 递增且不覆盖；`schemaChanged=true` 时定义页签必须重读；对象编辑页签的“保存”执行整段 DDL；`DROP TABLE` 成功后关闭对应的表数据页签（批删只关实际成功的表，查询页与设计页保留）；强制刷新时必须等新元数据返回后再替换旧子树。
+4. **状态与不变量**：`agent-integration` 不受表/视图筛选影响；视图复制要求同一连接，目标可跨数据库或模式，目标名从 `_copy1` 递增且不覆盖；表/库/视图复制成功后必须调用 `invalidateMetadata` 失效服务端元数据缓存并递增连接代次防止在途旧查询回填；侧栏「表」分组右键刷新统一带 `{ ensureFresh: true }`（schema 懒加载仅刷新所属模式），且 `ensureFresh: true` 经 `metadataScope.forceRefresh` 绕过服务端 45s `DBGetTables` 缓存直查最新表；`schemaChanged=true` 时定义页签必须重读；对象编辑页签的“保存”执行整段 DDL；`DROP TABLE` 成功后关闭对应的表数据页签（批删只关实际成功的表，查询页与设计页保留）；强制刷新时必须等新元数据返回后再替换旧子树；侧栏树节点替换采用祖先路径结构共享与对象图标单例缓存，缓存库数受 `SIDEBAR_CACHED_DATABASE_TREE_LIMIT`（4）与节点预算 `SIDEBAR_CACHED_DATABASE_NODE_BUDGET`（10,000）约束，超过预算时优先裁剪已折叠的非活动库；`SidebarObjectQuickList`、`ObjectOverview` 与 `AIContextSelectorModal` 超过 80 行时启用 `useVirtualListWindow` 虚拟窗口渲染。
 5. **失败语义**：定义读取失败不保留旧对象；视图定义不可读或跨库复制时返回明确错误；DDL 失败不触发定义刷新；侧栏刷新失败或卡住时保留已加载的库/模式子树，不退化为空树。Doris INSERT 作业目录返回仅限管理员访问的特定错误时，视为对当前账号不可用；超时等其他错误仍提示。
 6. **验证**：`npx vitest run src/components/sidebar src/components/DefinitionViewer.object-edit.test.tsx`、`npx tsc --noEmit`、`go test ./internal/app ./shared/i18n`。
 

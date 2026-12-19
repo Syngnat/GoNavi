@@ -100,6 +100,8 @@ jobs:
           python3 tools/macos-file-associations.test.py
           python3 tools/generate-release-notes.test.py
           python3 tools/render-release-downloads.test.py
+          python3 tools/stage-docker-release-templates.test.py
+          python3 tools/verify-ghcr-image-tag.test.py
           python3 tools/windows-win7-release.test.py
           python3 tools/upload-github-release-assets.test.py
           python3 tools/prune-ghcr-dev-snapshots.test.py
@@ -1549,6 +1551,9 @@ jobs:
           VERSION="${{ steps.version.outputs.version }}"
           cd build/bin
           TARGET="${{ matrix.build_name }}"
+          PLATFORM="${{ matrix.platform }}"
+          WEB_ARCH="${PLATFORM##*/}"
+          WEB_TARGET="gonavi-web-server-linux-${WEB_ARCH}"
           TAR_NAME="GoNavi-$VERSION-${{ matrix.os_name }}-${{ matrix.arch_name }}${{ matrix.artifact_suffix }}.tar.gz"
           APPIMAGE_NAME="GoNavi-$VERSION-${{ matrix.os_name }}-${{ matrix.arch_name }}${{ matrix.artifact_suffix }}.AppImage"
 
@@ -1570,8 +1575,31 @@ jobs:
               awk -v b="$BEFORE_BYTES" -v a="$AFTER_BYTES" 'BEGIN { printf "ℹ️ Linux UPX 压缩完成：%.2fMB -> %.2fMB\n", b/1024/1024, a/1024/1024 }'
           fi
 
+          echo "📦 正在构建纯 Go 无头 Web Server: $WEB_TARGET ..."
+          BUILD_BIN_DIR="$(pwd)"
+          (
+              cd ../..
+              go generate ./shared/i18n
+              CGO_ENABLED=0 GOOS=linux GOARCH="$WEB_ARCH" \
+                go build -trimpath -ldflags="-s -w -X GoNavi-Wails/internal/app.AppVersion=${VERSION}" \
+                -o "${BUILD_BIN_DIR}/${WEB_TARGET}" .
+          )
+          chmod +x "$WEB_TARGET"
+
+          rm -rf docker
+          echo "📦 正在准备 Docker 部署模板..."
+          python3 ../../tools/stage-docker-release-templates.py \
+            --version "$VERSION" \
+            --output-dir docker
+          for required in "$WEB_TARGET" "$TARGET" docker/docker-compose.yml docker/.env.example docker/README.md; do
+              if [ ! -s "$required" ]; then
+                  echo "❌ 缺少打包所需文件: $required"
+                  exit 1
+              fi
+          done
+
           echo "📦 正在打包 $TAR_NAME..."
-          tar -czvf "$TAR_NAME" "$TARGET" -C ../.. LICENSE NOTICE
+          tar -czvf "$TAR_NAME" "$TARGET" "$WEB_TARGET" docker -C ../.. LICENSE NOTICE
           mv "$TAR_NAME" ../../
 
           if [ -f /tmp/skip-appimage ]; then

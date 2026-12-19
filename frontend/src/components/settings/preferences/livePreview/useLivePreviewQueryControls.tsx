@@ -1,5 +1,4 @@
-import { useRef, useState } from 'react';
-import { format } from 'sql-formatter';
+import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../../../../store';
 import { useOptionalI18n } from '../../../../i18n/provider';
 import { t as defaultTranslate } from '../../../../i18n';
@@ -19,6 +18,13 @@ export function useLivePreviewQueryControls({ value, connectionName, onChange, o
   const platform = getShortcutPlatform(typeof navigator !== 'undefined' && /Mac/.test(navigator.platform));
   const binding = (action: ShortcutAction) => resolveShortcutBinding(shortcuts, action, platform);
   const editorRef = useRef<Parameters<OnMount>[0] | null>(null);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   const [wordWrap, setWordWrap] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [resultsVisible, setResultsVisible] = useState(true);
@@ -41,9 +47,18 @@ export function useLivePreviewQueryControls({ value, connectionName, onChange, o
     if (model && editor) { editor.pushUndoStop(); editor.executeEdits('preview', [{ range: model.getFullModelRange(), text: sql }]); editor.pushUndoStop(); }
     onChange(sql);
   };
-  const formatSql = () => {
-    try { applySql(format(getSql(), { language: 'mysql', keywordCase })); }
-    catch { onStatus(t('query_editor.message.format_failed')); }
+  const formatSql = async () => {
+    try {
+      const { format } = await import('sql-formatter');
+      if (!mountedRef.current) {
+        return;
+      }
+      applySql(format(getSql(), { language: 'mysql', keywordCase }));
+    } catch {
+      if (mountedRef.current) {
+        onStatus(t('query_editor.message.format_failed'));
+      }
+    }
   };
   const save = () => { setSavedSql(getSql()); onStatus(t('settings.preview.saved_query')); };
   const connection: SavedConnection = { id: 'preview', name: connectionName, config: { type: 'mysql', host: 'demo.invalid', port: 3306, user: 'demo', database: 'sales' } };

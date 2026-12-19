@@ -19,6 +19,8 @@ type additionalMCPClientConfigPaths struct {
 	GrokBuild       string
 	Cursor          string
 	Antigravity     string
+	WorkBuddy       string
+	Qoder           string
 }
 
 func isolateAdditionalMCPClientConfigs(t *testing.T) additionalMCPClientConfigPaths {
@@ -29,6 +31,8 @@ func isolateAdditionalMCPClientConfigs(t *testing.T) additionalMCPClientConfigPa
 	originalGrokBuildConfigPathFunc := grokBuildConfigPathFunc
 	originalCursorConfigPathFunc := cursorConfigPathFunc
 	originalAntigravityConfigPathFunc := antigravityConfigPathFunc
+	originalWorkBuddyConfigPathFunc := workBuddyConfigPathFunc
+	originalQoderConfigPathFunc := qoderConfigPathFunc
 
 	tempDir := t.TempDir()
 	paths := additionalMCPClientConfigPaths{
@@ -38,6 +42,8 @@ func isolateAdditionalMCPClientConfigs(t *testing.T) additionalMCPClientConfigPa
 		GrokBuild:       filepath.Join(tempDir, "grok", "config.toml"),
 		Cursor:          filepath.Join(tempDir, "cursor", "mcp.json"),
 		Antigravity:     filepath.Join(tempDir, "antigravity", "mcp_config.json"),
+		WorkBuddy:       filepath.Join(tempDir, "workbuddy", "mcp.json"),
+		Qoder:           filepath.Join(tempDir, "qoder", "mcp.json"),
 	}
 	zCodeConfigPathFunc = func() (string, error) { return paths.ZCode, nil }
 	deepSeekHarnessConfigPathFunc = func() (string, error) { return paths.DeepSeekHarness, nil }
@@ -45,6 +51,8 @@ func isolateAdditionalMCPClientConfigs(t *testing.T) additionalMCPClientConfigPa
 	grokBuildConfigPathFunc = func() (string, error) { return paths.GrokBuild, nil }
 	cursorConfigPathFunc = func() (string, error) { return paths.Cursor, nil }
 	antigravityConfigPathFunc = func() (string, error) { return paths.Antigravity, nil }
+	workBuddyConfigPathFunc = func() (string, error) { return paths.WorkBuddy, nil }
+	qoderConfigPathFunc = func() (string, error) { return paths.Qoder, nil }
 	t.Cleanup(func() {
 		zCodeConfigPathFunc = originalZCodeConfigPathFunc
 		deepSeekHarnessConfigPathFunc = originalDeepSeekHarnessConfigPathFunc
@@ -52,6 +60,8 @@ func isolateAdditionalMCPClientConfigs(t *testing.T) additionalMCPClientConfigPa
 		grokBuildConfigPathFunc = originalGrokBuildConfigPathFunc
 		cursorConfigPathFunc = originalCursorConfigPathFunc
 		antigravityConfigPathFunc = originalAntigravityConfigPathFunc
+		workBuddyConfigPathFunc = originalWorkBuddyConfigPathFunc
+		qoderConfigPathFunc = originalQoderConfigPathFunc
 	})
 	return paths
 }
@@ -118,6 +128,20 @@ func isolateAntigravityHomeFallback(t *testing.T) {
 	t.Cleanup(func() { antigravityHomeDirFunc = originalHomeDirFunc })
 }
 
+func isolateWorkBuddyHomeFallback(t *testing.T) {
+	t.Helper()
+	originalHomeDirFunc := workBuddyHomeDirFunc
+	workBuddyHomeDirFunc = func() string { return "" }
+	t.Cleanup(func() { workBuddyHomeDirFunc = originalHomeDirFunc })
+}
+
+func isolateQoderHomeFallback(t *testing.T) {
+	t.Helper()
+	originalHomeDirFunc := qoderHomeDirFunc
+	qoderHomeDirFunc = func() string { return "" }
+	t.Cleanup(func() { qoderHomeDirFunc = originalHomeDirFunc })
+}
+
 func TestLocalMCPClientInstallersRejectUndetectedClientsWithoutWritingConfig(t *testing.T) {
 	disableLocalCLICommandShellFallback(t)
 	additionalPaths := isolateAdditionalMCPClientConfigs(t)
@@ -125,6 +149,8 @@ func TestLocalMCPClientInstallersRejectUndetectedClientsWithoutWritingConfig(t *
 	isolateZCodeHomeFallback(t)
 	isolateCursorHomeFallback(t)
 	isolateAntigravityHomeFallback(t)
+	isolateWorkBuddyHomeFallback(t)
+	isolateQoderHomeFallback(t)
 	openCodePath := isolateOpenCodeMCPConfig(t)
 	originalClaudeConfigPathFunc := claudeCodeConfigPathFunc
 	originalCodexConfigPathFunc := codexConfigPathFunc
@@ -155,6 +181,8 @@ func TestLocalMCPClientInstallersRejectUndetectedClientsWithoutWritingConfig(t *
 		{name: "OpenCode", path: openCodePath, run: func() error { _, err := service.AIInstallOpenCodeMCP(); return err }},
 		{name: "Cursor", path: additionalPaths.Cursor, run: func() error { _, err := service.AIInstallCursorMCP(); return err }},
 		{name: "Antigravity", path: additionalPaths.Antigravity, run: func() error { _, err := service.AIInstallAntigravityMCP(); return err }},
+		{name: "WorkBuddy", path: additionalPaths.WorkBuddy, run: func() error { _, err := service.AIInstallWorkBuddyMCP(); return err }},
+		{name: "Qoder", path: additionalPaths.Qoder, run: func() error { _, err := service.AIInstallQoderMCP(); return err }},
 		{name: "ZCode", path: additionalPaths.ZCode, run: func() error { _, err := service.AIInstallZCodeMCP(); return err }},
 		{name: "DeepSeek Harness", path: additionalPaths.DeepSeekHarness, run: func() error { _, err := service.AIInstallDeepSeekHarnessMCP(); return err }},
 		{name: "Kimi Code", path: additionalPaths.KimiCode, run: func() error { _, err := service.AIInstallKimiMCP(); return err }},
@@ -313,6 +341,8 @@ func TestAdditionalMCPClientInstallersWriteCurrentUserConfigs(t *testing.T) {
 		{name: "Grok Build", path: paths.GrokBuild, run: func() error { _, err := service.AIInstallGrokBuildMCP(); return err }},
 		{name: "Cursor", path: paths.Cursor, run: func() error { _, err := service.AIInstallCursorMCP(); return err }},
 		{name: "Antigravity", path: paths.Antigravity, run: func() error { _, err := service.AIInstallAntigravityMCP(); return err }},
+		{name: "WorkBuddy", path: paths.WorkBuddy, run: func() error { _, err := service.AIInstallWorkBuddyMCP(); return err }},
+		{name: "Qoder", path: paths.Qoder, run: func() error { _, err := service.AIInstallQoderMCP(); return err }},
 	}
 	for _, installer := range installers {
 		if err := installer.run(); err != nil {
@@ -428,15 +458,21 @@ func TestAdditionalMCPClientStatusesReportCurrentInstallations(t *testing.T) {
 	if _, err := service.AIInstallAntigravityMCP(); err != nil {
 		t.Fatalf("AIInstallAntigravityMCP returned error: %v", err)
 	}
+	if _, err := service.AIInstallWorkBuddyMCP(); err != nil {
+		t.Fatalf("AIInstallWorkBuddyMCP returned error: %v", err)
+	}
+	if _, err := service.AIInstallQoderMCP(); err != nil {
+		t.Fatalf("AIInstallQoderMCP returned error: %v", err)
+	}
 
 	statuses := service.AIGetMCPClientInstallStatuses()
-	if len(statuses) != 11 {
-		t.Fatalf("expected 11 MCP client statuses, got %d", len(statuses))
+	if len(statuses) != 13 {
+		t.Fatalf("expected 13 MCP client statuses, got %d", len(statuses))
 	}
 	byClient := make(map[string]bool, len(statuses))
 	for _, status := range statuses {
 		byClient[status.Client] = true
-		if status.Client == "zcode" || status.Client == "deepseek-harness" || status.Client == "kimi" || status.Client == "grok-build" || status.Client == "cursor" || status.Client == "antigravity" {
+		if status.Client == "zcode" || status.Client == "deepseek-harness" || status.Client == "kimi" || status.Client == "grok-build" || status.Client == "cursor" || status.Client == "antigravity" || status.Client == "workbuddy" || status.Client == "qoder" {
 			if !status.Installed || !status.MatchesCurrent || status.Command != executablePath || !reflect.DeepEqual(status.Args, []string{"mcp-server"}) {
 				t.Fatalf("unexpected %s status: %#v", status.Client, status)
 			}
@@ -445,7 +481,7 @@ func TestAdditionalMCPClientStatusesReportCurrentInstallations(t *testing.T) {
 			}
 		}
 	}
-	for _, client := range []string{"zcode", "deepseek-harness", "kimi", "grok-build", "cursor", "antigravity"} {
+	for _, client := range []string{"zcode", "deepseek-harness", "kimi", "grok-build", "cursor", "antigravity", "workbuddy", "qoder"} {
 		if !byClient[client] {
 			t.Fatalf("missing %s status: %#v", client, statuses)
 		}

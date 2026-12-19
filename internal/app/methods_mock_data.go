@@ -204,7 +204,9 @@ func (a *App) runMockDataWrite(ctx context.Context, table *mockDataTable, tableN
 	})
 	consumer.SetContext(ctx)
 	consumer.jobID = jobID
-	runErr := consumer.SetColumns(producer.Columns())
+	asyncConsumer := newAsyncImportFileConsumer(ctx, consumer)
+	runErr := asyncConsumer.SetColumns(producer.Columns())
+	finished := false
 	for runErr == nil {
 		row, ok, err := producer.Next()
 		if err != nil {
@@ -212,10 +214,25 @@ func (a *App) runMockDataWrite(ctx context.Context, table *mockDataTable, tableN
 			break
 		}
 		if !ok {
-			runErr = consumer.Flush()
+			runErr = asyncConsumer.Finish()
+			if runErr == nil {
+				runErr = consumer.Flush()
+			}
+			finished = true
 			break
 		}
-		runErr = consumer.ConsumeRow(row)
+		runErr = asyncConsumer.ConsumeRow(row)
+	}
+	var stopErr error
+	if !finished {
+		stopErr = asyncConsumer.Stop()
+	}
+	if stopErr != nil {
+		if runErr == nil {
+			runErr = stopErr
+		} else if !errors.Is(runErr, stopErr) {
+			runErr = errors.Join(runErr, stopErr)
+		}
 	}
 	outcome := consumer.Result()
 	payload := MockDataRunResult{
@@ -236,7 +253,7 @@ func (a *App) runMockDataWrite(ctx context.Context, table *mockDataTable, tableN
 	}
 	message := a.appText("mock_data.backend.partial", map[string]any{"success": outcome.Success, "failed": outcome.Failed})
 	var planErr *mockdata.PlanError
-	if errors.As(runErr, &planErr) {
+	if stopErr == nil && errors.As(runErr, &planErr) {
 		message = a.mockDataErrorMessage(runErr)
 	}
 	if runErr != nil {

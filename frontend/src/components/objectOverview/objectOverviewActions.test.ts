@@ -1,9 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  SAVED_QUERIES_OVERVIEW_TAB_ID,
   buildObjectOverviewTab,
   buildObjectOverviewTabId,
+  buildSavedQueriesOverviewTab,
   openObjectOverview,
+  openSavedQueriesOverview,
 } from './objectOverviewActions';
 
 vi.mock('../../i18n', () => ({
@@ -48,5 +51,24 @@ describe('objectOverviewActions', () => {
     openObjectOverview(addTab, 'routines', context);
     expect(addTab).toHaveBeenCalledTimes(1);
     expect((addTab.mock.calls[0][0] as any).overviewKind).toBe('routines');
+  });
+
+  it('opens a dedicated saved-queries overview tab even without an active database', () => {
+    const addTab = vi.fn();
+    const tabWithoutContext = buildSavedQueriesOverviewTab();
+    expect(tabWithoutContext.id).toBe(SAVED_QUERIES_OVERVIEW_TAB_ID);
+    expect(tabWithoutContext.type).toBe('object-overview');
+    expect(tabWithoutContext.overviewKind).toBe('saved-queries');
+    expect(tabWithoutContext.connectionId).toBe('');
+
+    openSavedQueriesOverview(addTab, context);
+    expect(addTab).toHaveBeenCalledWith(expect.objectContaining({
+      id: SAVED_QUERIES_OVERVIEW_TAB_ID,
+      type: 'object-overview',
+      overviewKind: 'saved-queries',
+      connectionId: 'conn-1',
+      dbName: 'shop',
+      schemaName: 'public',
+    }));
   });
 });

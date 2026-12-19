@@ -1,7 +1,7 @@
 import type { MutableRefObject } from 'react';
 import { message } from 'antd';
 
-import type { SavedConnection } from '../../types';
+import type { SavedConnection, TableExportContentMode } from '../../types';
 import { t } from '../../i18n';
 import { getDataSourceCapabilities } from '../../utils/dataSourceCapabilities';
 import {
@@ -16,6 +16,15 @@ import { showSQLExportOptionsDialog } from '../SQLExportOptionsDialog';
 const createTableExportKey = (prefix: string): string => (
   `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2)}`
 );
+
+export type OpenBatchTableWorkbenchOptions = {
+  nodes?: any[];
+  contentMode?: TableExportContentMode;
+  includeDropIfExists?: boolean;
+  initialFormat?: string;
+  autoStart?: boolean;
+  title?: string;
+};
 
 const isBatchWorkbenchConnection = (connection: SavedConnection | undefined): connection is SavedConnection => (
   !!connection && getDataSourceCapabilities(connection.config).supportsSqlQueryExport
@@ -142,19 +151,43 @@ export const useSidebarBatchExport = ({
     }));
   };
 
-  const openBatchTableWorkbench = (node?: any) => {
-    const selectedNodes = resolveBatchWorkbenchSelection(selectedNodesRef, node);
+  const openBatchTableWorkbench = (node?: any, options?: OpenBatchTableWorkbenchOptions) => {
+    const selectedNodes = Array.isArray(options?.nodes) && options.nodes.length > 0
+      ? options.nodes
+      : resolveBatchWorkbenchSelection(selectedNodesRef, node);
+    const objectNodes = selectedNodes.filter((item) => (
+      item?.type === 'table' || item?.type === 'view' || item?.type === 'materialized-view'
+    ));
+    if (objectNodes.length > 1) {
+      const firstDataRef = objectNodes[0]?.dataRef || {};
+      const firstConnectionId = String(firstDataRef.id || '').trim();
+      const firstDbName = String(firstDataRef.dbName || '').trim();
+      const mixedSources = objectNodes.some((item) => {
+        const dataRef = item?.dataRef || {};
+        return String(dataRef.id || '').trim() !== firstConnectionId
+          || String(dataRef.dbName || '').trim() !== firstDbName;
+      });
+      if (mixedSources) {
+        message.warning(t('sidebar.message.export_tables_same_database_required'));
+        return;
+      }
+    }
     const { connectionId, dbName } = resolveBatchWorkbenchContext(selectedNodes, connections);
-    const initialObjectNames = selectedNodes
-      .filter((item) => item?.type === 'table' || item?.type === 'view' || item?.type === 'materialized-view')
+    const initialObjectNames = objectNodes
       .map((item) => String(item?.dataRef?.tableName || item?.title || '').trim())
       .filter(Boolean);
+    const launchKey = createTableExportKey('batch-tables');
     addTab(buildBatchTableExportWorkbenchTab({
       connectionId,
       dbName: dbName || undefined,
       ...(initialObjectNames.length > 0 ? { initialObjectNames } : {}),
-      launchKey: createTableExportKey('batch-tables'),
-      title: t('sidebar.action.batch_tables'),
+      ...(options?.contentMode ? { contentMode: options.contentMode } : {}),
+      ...(options?.includeDropIfExists !== undefined
+        ? { includeDropIfExists: options.includeDropIfExists }
+        : {}),
+      ...(options?.initialFormat ? { initialFormat: options.initialFormat } : {}),
+      ...(options?.autoStart ? { requestKey: launchKey } : { launchKey }),
+      title: options?.title || t('sidebar.action.batch_tables'),
     }));
   };
 

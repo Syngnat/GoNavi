@@ -24,6 +24,7 @@ import {
     type MetadataQuerySpec,
 } from '../QueryEditorHelpers';
 import { buildCompletionTableMeta, fetchCompletionTableCommentMap } from '../queryEditorCompletionTables';
+import { buildSharedLazyTablesCacheKey, markSharedLazyTableCommentsAttempted } from '../queryEditorLazyTablesCache';
 import {
     collectQueryEditorSynonymMetadata,
     collectQueryEditorColumnMetadata,
@@ -47,6 +48,13 @@ export interface QueryEditorMetadataFetchContext {
     /** Login schema of an Oracle-like connection; empty for every other dialect. */
     oracleMetadataOwner: string;
 }
+
+// Large databases with hundreds or thousands of tables can easily hold 100k-500k+
+// columns. Eagerly transferring, decoding, and indexing all columns on editor open
+// causes massive Go + IPC + WebView heap spikes; above this threshold, QueryEditor
+// marks columns as incomplete and resolves only SQL-referenced tables on demand via
+// DBGetColumns.
+export const QUERY_EDITOR_EAGER_ALL_COLUMNS_MAX_TABLES = 500;
 
 export const createEmptyQueryEditorDatabaseMetadata = (): QueryEditorDatabaseMetadata => ({
     tables: [],
@@ -165,37 +173,52 @@ export const fetchQueryEditorDatabaseMetadata = async (
         });
         return tables;
     };
-    publish({ tables: buildTables(new Map<string, string>()) });
+    const initialTables = buildTables(new Map<string, string>());
+    publish({ tables: initialTables });
 
     // 表备注只是补全增强：先让表可用，再补备注。
-    const tableComments = await fetchCompletionTableCommentMap(config, dbName, metadataDialect);
+    let commentFetchSucceeded = false;
+    const tableComments = await fetchCompletionTableCommentMap(config, dbName, metadataDialect, (ok) => {
+        commentFetchSucceeded = ok;
+    });
     if (shouldStop()) return null;
+    if (commentFetchSucceeded && context.connection?.id) {
+        markSharedLazyTableCommentsAttempted(
+            buildSharedLazyTablesCacheKey(context.connection.id, dbName, metadataDialect, context.connection),
+        );
+    }
     if (tableComments.size > 0) {
         publish({ tables: buildTables(tableComments) });
     }
 
-    // 获取列 (所有数据库类型都支持 DBGetAllColumns)
-    let resCols: any = { success: false, data: [] };
-    try {
-        resCols = await DBGetAllColumns(rpcConfig, dbName);
-    } catch (error) {
-        failed = true;
+    // 大库按需加载列元数据：超过表数阈值后跳过全库 DBGetAllColumns，避免一次性拉取数十万列导致内存暴涨；
+    // 补全、悬浮与跳转会按 SQL 实际引用的表通过 DBGetColumns 惰性补齐并缓存。
+    if (initialTables.length > QUERY_EDITOR_EAGER_ALL_COLUMNS_MAX_TABLES) {
+        publish({ columns: [], columnsIncomplete: true });
+    } else {
+        // 获取列 (所有数据库类型都支持 DBGetAllColumns)
+        let resCols: any = { success: false, data: [] };
+        try {
+            resCols = await DBGetAllColumns(rpcConfig, dbName);
+        } catch (error) {
+            failed = true;
+            if (shouldStop()) return null;
+            console.warn('GoNavi query editor column metadata fetch failed', error);
+        }
         if (shouldStop()) return null;
-        console.warn('GoNavi query editor column metadata fetch failed', error);
+        const hasColumnResponse = Boolean(resCols?.success && Array.isArray(resCols.data));
+        if (!hasColumnResponse) {
+            failed = true;
+        }
+        const columns: CompletionColumnMeta[] = [];
+        const incompleteColumnMetadataDbsRef = { current: new Set<string>() };
+        collectQueryEditorColumnMetadata({
+            resCols, metadataDialect, dbName, incompleteColumnMetadataDbsRef, allColumns: columns,
+        });
+        publish(hasColumnResponse
+            ? { columns, columnsIncomplete: incompleteColumnMetadataDbsRef.current.size > 0 }
+            : { columns });
     }
-    if (shouldStop()) return null;
-    const hasColumnResponse = Boolean(resCols?.success && Array.isArray(resCols.data));
-    if (!hasColumnResponse) {
-        failed = true;
-    }
-    const columns: CompletionColumnMeta[] = [];
-    const incompleteColumnMetadataDbsRef = { current: new Set<string>() };
-    collectQueryEditorColumnMetadata({
-        resCols, metadataDialect, dbName, incompleteColumnMetadataDbsRef, allColumns: columns,
-    });
-    publish(hasColumnResponse
-        ? { columns, columnsIncomplete: incompleteColumnMetadataDbsRef.current.size > 0 }
-        : { columns });
 
     const viewSpecs = buildCompletionViewsMetadataQuerySpecs(metadataDialect, dbName, {
         includeCurrentOwnerFallback: includesCurrentOwnerFallback(context, dbName),

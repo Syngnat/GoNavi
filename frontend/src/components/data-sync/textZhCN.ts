@@ -1,11 +1,13 @@
 import { eventErrorTexts } from './textEventErrors';
 import { backupTexts } from './textBackup';
 import { dataSyncScheduleTextsZhCN, dataSyncRunEventTextsZhCN } from './textSchedules';
+import { dataSyncStudioTextsZhCN } from './textStudio';
 import { dataSyncValidationTextsZhCN } from './textValidation';
 
 export const zhCN = {
   ...backupTexts('zh-CN'),
   ...eventErrorTexts('zh-CN'),
+  ...dataSyncStudioTextsZhCN,
   'workbench.title': '数据迁移与同步',
   'workbench.title_short': '数据同步',
   'workbench.title_compare': '数据对比',
@@ -18,7 +20,7 @@ export const zhCN = {
   'workbench.subtitle_data_compare': '只读比较两端数据，不会写入目标',
   'workbench.start_compare': '开始比对',
   'workbench.service_unavailable': '数据同步服务暂未加载，请重新打开工作台或重试。',
-  'workbench.definition_changed_retry': '任务配置已发生变化，请检查后重新执行此操作。',
+  'workbench.definition_changed_retry': '本次同步未启动：任务配置在启动过程中发生变化，请直接重新点击执行。',
   'workbench.close': '关闭工作台',
   'workbench.new_task': '新建任务',
   'workbench.save': '保存草稿',
@@ -290,6 +292,8 @@ export const zhCN = {
   'delivery.error.quarantine': '隔离并允许重试',
   'delivery.error.quarantine_desc': '完整失败行会保存在本机任务数据库中，可能包含敏感数据，可在错误行列表中重试。',
   'delivery.batch_size': '批大小',
+  'delivery.table_concurrency': '表并发数',
+  'delivery.table_concurrency_help': '0 = 自动（默认，从 4 起步，按 CPU 核数和数据库压力自动升降，最高 64）；1–64 = 手动上限，1 表示强制串行。',
   'delivery.commit_every': '提交间隔（行）',
   'delivery.commit_every_note': '当前引擎按批大小提交，此值与批大小保持一致。',
   'delivery.retry_limit': '重试次数',
@@ -559,14 +563,14 @@ export const zhCN = {
   'compare.migration.title': '迁移脚本（按目标库方言生成，执行前请核对）',
   'compare.migration.copy_all': '复制全部脚本',
   'compare.migration.empty': '当前筛选范围内没有可生成的结构修复语句。',
-  'checkpoint.title': '同步进度',
-  'checkpoint.empty': '所选运行没有保存同步进度。',
+  'checkpoint.title': '增量位点（Checkpoint）',
+  'checkpoint.empty': '当前运行未记录增量位点。',
   'checkpoint.kind': '类型',
   'checkpoint.phase': '阶段',
   'checkpoint.updated_at': '更新时间',
-  'checkpoint.cursor': '进度位置',
-  'checkpoint.reset': '重置同步进度',
-  'checkpoint.reset_confirm_title': '重置同步进度',
+  'checkpoint.cursor': '当前位点',
+  'checkpoint.reset': '重置增量位点',
+  'checkpoint.reset_confirm_title': '重置增量位点',
   'checkpoint.reset_warning': '重置后不能从该位置继续；持续增量同步只能从重置之后的新变更开始。',
   'common.yes': '是',
   'common.no': '否',

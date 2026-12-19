@@ -26,6 +26,8 @@ func (s *SqlServerDB) ApplyChangesContext(ctx context.Context, tableName string,
 	}
 	transactionCommitted := false
 	defer func() { rollbackUnfinishedWriteTransaction(tx, transactionCommitted, &err) }()
+	stmtCache := newTxPreparedStmtCache(tx)
+	defer stmtCache.Close()
 
 	quoteIdent := quoteSQLServerChangeIdentifier
 
@@ -38,7 +40,8 @@ func (s *SqlServerDB) ApplyChangesContext(ctx context.Context, tableName string,
 		var wheres []string
 		var args []interface{}
 		idx := 0
-		for k, v := range pk {
+		for _, k := range sortedChangeMapKeys(pk) {
+			v := pk[k]
 			idx++
 			wheres = append(wheres, fmt.Sprintf("%s = @p%d", quoteIdent(k), idx))
 			args = append(args, sql.Named(fmt.Sprintf("p%d", idx), v))
@@ -47,7 +50,7 @@ func (s *SqlServerDB) ApplyChangesContext(ctx context.Context, tableName string,
 			continue
 		}
 		query := fmt.Sprintf("DELETE FROM %s WHERE %s", qualifiedTable, strings.Join(wheres, " AND "))
-		if _, err := tx.ExecContext(ctx, query, args...); err != nil {
+		if _, err := stmtCache.ExecContext(ctx, query, args...); err != nil {
 			return fmt.Errorf("删除失败：%v", err)
 		}
 	}
@@ -58,7 +61,8 @@ func (s *SqlServerDB) ApplyChangesContext(ctx context.Context, tableName string,
 		var args []interface{}
 		idx := 0
 
-		for k, v := range update.Values {
+		for _, k := range sortedChangeMapKeys(update.Values) {
+			v := update.Values[k]
 			idx++
 			sets = append(sets, fmt.Sprintf("%s = @p%d", quoteIdent(k), idx))
 			args = append(args, sql.Named(fmt.Sprintf("p%d", idx), v))
@@ -69,7 +73,8 @@ func (s *SqlServerDB) ApplyChangesContext(ctx context.Context, tableName string,
 		}
 
 		var wheres []string
-		for k, v := range update.Keys {
+		for _, k := range sortedChangeMapKeys(update.Keys) {
+			v := update.Keys[k]
 			idx++
 			wheres = append(wheres, fmt.Sprintf("%s = @p%d", quoteIdent(k), idx))
 			args = append(args, sql.Named(fmt.Sprintf("p%d", idx), v))
@@ -80,7 +85,7 @@ func (s *SqlServerDB) ApplyChangesContext(ctx context.Context, tableName string,
 		}
 
 		query := fmt.Sprintf("UPDATE %s SET %s WHERE %s", qualifiedTable, strings.Join(sets, ", "), strings.Join(wheres, " AND "))
-		if _, err := tx.ExecContext(ctx, query, args...); err != nil {
+		if _, err := stmtCache.ExecContext(ctx, query, args...); err != nil {
 			return fmt.Errorf("更新失败：%v", err)
 		}
 	}

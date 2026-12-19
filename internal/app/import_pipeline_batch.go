@@ -157,6 +157,127 @@ func (c *importBatchConsumer) recordError(detail string) {
 	}
 }
 
+func (c *importBatchConsumer) applyBatch(rows []map[string]interface{}) error {
+	if contextWriter, ok := c.writer.(importBatchContextWriter); ok {
+		return contextWriter.ApplyBatchContext(c.ctx, rows)
+	}
+	return c.writer.ApplyBatch(rows)
+}
+
+func (c *importBatchConsumer) flushAtomicContinueBatch(rows []map[string]interface{}, startRow int) error {
+	if len(rows) == 0 {
+		return nil
+	}
+	if err := c.contextError(); err != nil {
+		return err
+	}
+	if len(rows) == 1 {
+		return c.applySingleRow(rows[0], startRow)
+	}
+	batchErr := c.applyBatch(rows)
+	if batchErr == nil {
+		c.successCount += len(rows)
+		c.emitProgress(startRow + len(rows) - 1)
+		return c.contextError()
+	}
+	if db.IsWriteOutcomeUnknown(batchErr) {
+		detail := fmt.Sprintf("Rows %d-%d: %s", startRow, startRow+len(rows)-1, sqlaudit.RedactError(batchErr.Error()))
+		c.recordError(detail)
+		c.stoppedOnError = true
+		c.outcomeUnknown = true
+		c.currentRow = startRow + len(rows) - 1
+		c.emitProgress(startRow+len(rows)-1, true)
+		return &importStoppedOnError{detail: detail, cause: batchErr}
+	}
+	if errors.Is(batchErr, context.Canceled) {
+		c.outcomeUnknown = true
+		return batchErr
+	}
+	if err := c.contextError(); err != nil {
+		c.outcomeUnknown = true
+		return err
+	}
+	// The ACID batch transaction rolled back cleanly; binary-split the chunk so
+	// valid sub-chunks still commit in bulk while isolating exact failing rows.
+	mid := len(rows) / 2
+	if err := c.flushAtomicContinueBatch(rows[:mid], startRow); err != nil {
+		return err
+	}
+	return c.flushAtomicContinueBatch(rows[mid:], startRow+mid)
+}
+
+func (c *importBatchConsumer) applySingleRow(row map[string]interface{}, sourceRow int) error {
+	if err := c.contextError(); err != nil {
+		return err
+	}
+	if c.writer != nil {
+		outcome := importRowApplySucceeded
+		var err error
+		if contextOutcomeWriter, ok := c.writer.(importRowContextOutcomeWriter); ok {
+			outcome, err = contextOutcomeWriter.ApplyOneWithOutcomeContext(c.ctx, row)
+		} else if outcomeWriter, ok := c.writer.(importRowOutcomeWriter); ok {
+			outcome, err = outcomeWriter.ApplyOneWithOutcome(row)
+		} else if contextWriter, ok := c.writer.(importRowContextWriter); ok {
+			err = contextWriter.ApplyOneContext(c.ctx, row)
+		} else {
+			err = c.writer.ApplyOne(row)
+		}
+		if err != nil {
+			if db.IsWriteOutcomeUnknown(err) {
+				sanitizedMessage := sqlaudit.RedactError(err.Error())
+				detail := fmt.Sprintf("Row %d: %s", sourceRow, sanitizedMessage)
+				c.recordError(detail)
+				c.stoppedOnError = true
+				c.outcomeUnknown = true
+				// Only rows through the uncertain write were submitted. Rows later in
+				// this parser buffer must not inflate the processed/unknown total.
+				c.currentRow = sourceRow
+				c.emitProgress(sourceRow, true)
+				return &importStoppedOnError{detail: detail, cause: err}
+			}
+			if errors.Is(err, context.Canceled) {
+				c.outcomeUnknown = true
+				return err
+			}
+			if contextErr := c.contextError(); contextErr != nil {
+				c.outcomeUnknown = true
+				return contextErr
+			}
+			sanitizedMessage := sqlaudit.RedactError(err.Error())
+			detail := fmt.Sprintf("Row %d: %s", sourceRow, sanitizedMessage)
+			c.recordError(detail)
+			if c.onRowError != nil {
+				if persistErr := c.onRowError(ImportRowError{
+					SourceRow: int64(sourceRow),
+					Category:  "database",
+					Message:   sanitizedMessage,
+					Retryable: true,
+					Values:    row,
+				}); persistErr != nil {
+					c.stoppedOnError = true
+					c.emitProgress(sourceRow, true)
+					return persistErr
+				}
+			}
+			if !c.continueOnError {
+				c.stoppedOnError = true
+				c.emitProgress(sourceRow, true)
+				return &importStoppedOnError{detail: detail}
+			}
+		} else if outcome == importRowApplySkipped {
+			c.skippedCount++
+		} else {
+			c.successCount++
+		}
+	}
+	c.emitProgress(sourceRow)
+	if err := c.contextError(); err != nil {
+		c.emitProgress(sourceRow, true)
+		return err
+	}
+	return nil
+}
+
 func (c *importBatchConsumer) flush() error {
 	if err := c.contextError(); err != nil {
 		return err
@@ -171,12 +292,7 @@ func (c *importBatchConsumer) flush() error {
 	c.batchStartRow = 0
 
 	if c.writer != nil && c.writer.BatchEnabled() && !c.continueOnError {
-		var batchErr error
-		if contextWriter, ok := c.writer.(importBatchContextWriter); ok {
-			batchErr = contextWriter.ApplyBatchContext(c.ctx, rows)
-		} else {
-			batchErr = c.writer.ApplyBatch(rows)
-		}
+		batchErr := c.applyBatch(rows)
 		if batchErr == nil {
 			c.successCount += len(rows)
 			c.emitProgress(startRow+len(rows)-1, true)
@@ -198,75 +314,18 @@ func (c *importBatchConsumer) flush() error {
 		return &importStoppedOnError{detail: detail}
 	}
 
+	if c.writer != nil && c.continueOnError && len(rows) > 1 {
+		if atomicWriter, ok := c.writer.(importAtomicBatchWriter); ok && atomicWriter.AtomicBatchRollbackEnabled() {
+			if err := c.flushAtomicContinueBatch(rows, startRow); err != nil {
+				return err
+			}
+			c.emitProgress(startRow+len(rows)-1, true)
+			return nil
+		}
+	}
+
 	for idx, row := range rows {
-		if err := c.contextError(); err != nil {
-			return err
-		}
-		if c.writer != nil {
-			outcome := importRowApplySucceeded
-			var err error
-			if contextOutcomeWriter, ok := c.writer.(importRowContextOutcomeWriter); ok {
-				outcome, err = contextOutcomeWriter.ApplyOneWithOutcomeContext(c.ctx, row)
-			} else if outcomeWriter, ok := c.writer.(importRowOutcomeWriter); ok {
-				outcome, err = outcomeWriter.ApplyOneWithOutcome(row)
-			} else if contextWriter, ok := c.writer.(importRowContextWriter); ok {
-				err = contextWriter.ApplyOneContext(c.ctx, row)
-			} else {
-				err = c.writer.ApplyOne(row)
-			}
-			if err != nil {
-				if db.IsWriteOutcomeUnknown(err) {
-					sourceRow := startRow + idx
-					sanitizedMessage := sqlaudit.RedactError(err.Error())
-					detail := fmt.Sprintf("Row %d: %s", sourceRow, sanitizedMessage)
-					c.recordError(detail)
-					c.stoppedOnError = true
-					c.outcomeUnknown = true
-					// Only rows through the uncertain write were submitted. Rows later in
-					// this parser buffer must not inflate the processed/unknown total.
-					c.currentRow = sourceRow
-					c.emitProgress(sourceRow, true)
-					return &importStoppedOnError{detail: detail, cause: err}
-				}
-				if errors.Is(err, context.Canceled) {
-					c.outcomeUnknown = true
-					return err
-				}
-				if contextErr := c.contextError(); contextErr != nil {
-					c.outcomeUnknown = true
-					return contextErr
-				}
-				sourceRow := startRow + idx
-				sanitizedMessage := sqlaudit.RedactError(err.Error())
-				detail := fmt.Sprintf("Row %d: %s", sourceRow, sanitizedMessage)
-				c.recordError(detail)
-				if c.onRowError != nil {
-					if persistErr := c.onRowError(ImportRowError{
-						SourceRow: int64(sourceRow),
-						Category:  "database",
-						Message:   sanitizedMessage,
-						Retryable: true,
-						Values:    row,
-					}); persistErr != nil {
-						c.stoppedOnError = true
-						c.emitProgress(startRow+idx, true)
-						return persistErr
-					}
-				}
-				if !c.continueOnError {
-					c.stoppedOnError = true
-					c.emitProgress(startRow+idx, true)
-					return &importStoppedOnError{detail: detail}
-				}
-			} else if outcome == importRowApplySkipped {
-				c.skippedCount++
-			} else {
-				c.successCount++
-			}
-		}
-		c.emitProgress(startRow + idx)
-		if err := c.contextError(); err != nil {
-			c.emitProgress(startRow+idx, true)
+		if err := c.applySingleRow(row, startRow+idx); err != nil {
 			return err
 		}
 	}
@@ -279,8 +338,7 @@ func (c *importBatchConsumer) emitProgress(current int, force ...bool) {
 		return
 	}
 	forced := len(force) > 0 && force[0]
-	if !forced && current > 10 && current-c.lastProgressRow < importProgressRowInterval &&
-		!c.lastProgressAt.IsZero() && time.Since(c.lastProgressAt) < importProgressTimeInterval {
+	if !forced && !c.lastProgressAt.IsZero() && time.Since(c.lastProgressAt) < importProgressTimeInterval {
 		return
 	}
 	c.lastProgressRow = current

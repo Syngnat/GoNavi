@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { t } from '../../i18n';
 import { useStore } from '../../store';
+import { useVirtualListWindow } from '../../hooks/useVirtualListWindow';
 import { DBGetTables } from '../../../wailsjs/go/app/App';
 import { buildRpcConnectionConfig } from '../../utils/connectionRpcConfig';
 import { extractTableNameFromMetadataRow } from '../../utils/tableMetadataRows';
@@ -42,7 +43,7 @@ export const SidebarObjectQuickList: React.FC = () => {
     const isLatest = () => loadRequestIdRef.current === requestId;
     if (!contextReady || !connection) {
       setRows([]);
-      setSelectedName(String(activeContext?.tableName || ''));
+      setSelectedName('');
       return;
     }
     setLoading(true);
@@ -76,7 +77,21 @@ export const SidebarObjectQuickList: React.FC = () => {
         if (isLatest()) setLoading(false);
       }
     })();
-  }, [activeContext?.tableName, connection, contextReady, dbName, reloadNonce]);
+  }, [connection, contextReady, dbName, reloadNonce]);
+
+  useEffect(() => {
+    setSelectedName(String(activeContext?.tableName || ''));
+  }, [activeContext?.tableName]);
+
+  const virtualWindow = useVirtualListWindow({
+    itemCount: rows.length,
+    itemHeight: 24,
+    overscan: 12,
+    resetKey: `${connection?.id || ''}::${dbName}`,
+  });
+  const visibleRows = virtualWindow.isVirtualized
+    ? rows.slice(virtualWindow.startIndex, virtualWindow.endIndex)
+    : rows;
 
   const selected = selectedName || String(activeContext?.tableName || '');
   const tableIdSuffix = `${connection?.id || 'none'}-${dbName}${schemaName ? `-${schemaName}` : ''}`;
@@ -134,34 +149,46 @@ export const SidebarObjectQuickList: React.FC = () => {
           {loading ? '…' : t('object_overview.summary.count', { count: rows.length })}
         </span>
       </div>
-      <div className="gn-side-quick-list">
+      <div
+        ref={virtualWindow.containerRef}
+        className="gn-side-quick-list"
+        onScroll={virtualWindow.onScroll}
+      >
         {!contextReady ? (
           <div className="gn-side-quick-empty">{t('object_info.empty.no_table')}</div>
         ) : rows.length === 0 && !loading ? (
           <div className="gn-side-quick-empty">{t('object_overview.empty.no_matches')}</div>
-        ) : rows.map(row => (
+        ) : (
           <div
-            key={row.name}
-            className={`gn-side-quick-row${selected === row.name ? ' is-selected' : ''}`}
-            title={row.comment ? `${row.name} — ${row.comment}` : row.name}
-            onClick={() => {
-              setSelectedName(row.name);
-              if (connection) {
-                setActiveContext({ connectionId: connection.id, dbName, schemaName: schemaName || undefined, tableName: row.name });
-              }
-            }}
-            onDoubleClick={() => {
-              setSelectedName(row.name);
-              if (connection) {
-                setActiveContext({ connectionId: connection.id, dbName, schemaName: schemaName || undefined, tableName: row.name });
-              }
-              setActiveInfoTab('info');
-            }}
+            style={virtualWindow.isVirtualized
+              ? { paddingTop: virtualWindow.paddingTop, paddingBottom: virtualWindow.paddingBottom }
+              : undefined}
           >
-            <span className="gn-side-quick-row-name">{row.name}</span>
-            {row.comment && <span className="gn-side-quick-row-comment">{row.comment}</span>}
+            {visibleRows.map(row => (
+              <div
+                key={row.name}
+                className={`gn-side-quick-row${selected === row.name ? ' is-selected' : ''}`}
+                title={row.comment ? `${row.name} — ${row.comment}` : row.name}
+                onClick={() => {
+                  setSelectedName(row.name);
+                  if (connection) {
+                    setActiveContext({ connectionId: connection.id, dbName, schemaName: schemaName || undefined, tableName: row.name });
+                  }
+                }}
+                onDoubleClick={() => {
+                  setSelectedName(row.name);
+                  if (connection) {
+                    setActiveContext({ connectionId: connection.id, dbName, schemaName: schemaName || undefined, tableName: row.name });
+                  }
+                  setActiveInfoTab('info');
+                }}
+              >
+                <span className="gn-side-quick-row-name">{row.name}</span>
+                {row.comment && <span className="gn-side-quick-row-comment">{row.comment}</span>}
+              </div>
+            ))}
           </div>
-        ))}
+        )}
       </div>
     </div>
   );

@@ -84,6 +84,7 @@ func (a *App) ConfigureGlobalProxy(enabled bool, proxyConfig connection.ProxyCon
 	// 前端可能在同一配置下重复触发同步（例如严格模式或状态回放），
 	// 这里做幂等日志，避免重复刷屏。
 	if !globalProxySnapshotEqual(before, snapshot) {
+		a.invalidateDownloadSourceLatencyCache()
 		if snapshot.Enabled {
 			authState := ""
 			if strings.TrimSpace(snapshot.Proxy.User) != "" {

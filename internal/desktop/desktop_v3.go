@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"sync/atomic"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -59,9 +60,10 @@ type MessageDialogOptions struct {
 }
 
 var (
-	bindMu sync.RWMutex
-	bound  *application.App
-	main   *application.WebviewWindow
+	bindMu         sync.RWMutex
+	bound          *application.App
+	main           *application.WebviewWindow
+	quitDispatched atomic.Bool
 )
 
 // Bind records the v3 application and main window after they are created.
@@ -70,6 +72,7 @@ func Bind(app *application.App, window *application.WebviewWindow) {
 	defer bindMu.Unlock()
 	bound = app
 	main = window
+	quitDispatched.Store(false)
 }
 
 func current() (*application.App, *application.WebviewWindow, error) {
@@ -296,9 +299,36 @@ func Show(_ context.Context) {
 	}
 }
 
+// HideAllWindows hides every open Wails v3 window so Windows DWM does not show
+// a "Not Responding" ghost overlay while ServiceShutdown runs on the UI thread.
+func HideAllWindows() {
+	if app, _, err := current(); err == nil {
+		hideAllApplicationWindows(app)
+	}
+}
+
+func hideAllApplicationWindows(app *application.App) {
+	if app == nil || app.Window == nil {
+		return
+	}
+	for _, window := range app.Window.GetAll() {
+		if window != nil {
+			window.Hide()
+		}
+	}
+}
+
 func Quit(_ context.Context) {
 	if app, _, err := current(); err == nil {
-		app.Quit()
+		// Hide every visible window before teardown starts so the window disappears
+		// immediately instead of freezing on screen while ServiceShutdown runs.
+		hideAllApplicationWindows(app)
+		// Trigger app.Quit asynchronously so ForceQuitApplication can return its
+		// HTTP/IPC response and release the WebView2 request deferral before
+		// windowsApp.destroy runs synchronously on the Win32 UI thread.
+		if quitDispatched.CompareAndSwap(false, true) {
+			go app.Quit()
+		}
 	}
 }
 

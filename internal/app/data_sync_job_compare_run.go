@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"GoNavi-Wails/internal/db"
 	syncbackend "GoNavi-Wails/internal/sync"
 	"GoNavi-Wails/internal/syncjob"
 )
@@ -86,6 +87,7 @@ func (executor appDataSyncJobExecutor) enumerateCompareMappings(
 	if err != nil {
 		return nil, fmt.Errorf("读取源库表清单失败: %w", err)
 	}
+	defaultSourceSchema := firstNonEmptySyncJob(source.Schema, definition.Source.Schema)
 	targetSchema := firstNonEmptySyncJob(target.Schema, definition.Target.Schema)
 	mappings := make([]syncjob.TableMapping, 0, len(tables))
 	for _, raw := range tables {
@@ -93,12 +95,20 @@ func (executor appDataSyncJobExecutor) enumerateCompareMappings(
 		if table == "" {
 			continue
 		}
+		sourceSchema := defaultSourceSchema
+		baseTable := table
+		if parsedSchema, parsedTable := db.SplitSQLQualifiedNameForDialect(table, source.Config.Type); parsedTable != "" {
+			if parsedSchema != "" {
+				sourceSchema = parsedSchema
+			}
+			baseTable = parsedTable
+		}
 		mappings = append(mappings, syncjob.TableMapping{
 			Enabled:             true,
-			SourceSchema:        firstNonEmptySyncJob(source.Schema, definition.Source.Schema),
-			SourceTable:         table,
+			SourceSchema:        sourceSchema,
+			SourceTable:         baseTable,
 			TargetSchema:        targetSchema,
-			TargetTable:         table,
+			TargetTable:         baseTable,
 			TargetTableStrategy: "existing_only",
 		})
 	}

@@ -12,11 +12,12 @@ export const resolveObjectMetadataDialect = (connType: string, driver?: string, 
     if (name === 'oceanbase') return normalizeOceanBaseProtocol(oceanBaseProtocol) === 'oracle' ? 'oracle' : 'mysql';
     if (name === 'opengauss' || name === 'open_gauss' || name === 'open-gauss') return 'opengauss';
     if (name === 'gaussdb' || name === 'gauss_db' || name === 'gauss-db') return 'gaussdb';
+    if (name === 'dameng' || name === 'dm' || name === 'dm8') return 'dm';
     return name;
   }
   if (type === 'oceanbase' && normalizeOceanBaseProtocol(oceanBaseProtocol) === 'oracle') return 'oracle';
   if (type === 'goldendb' || type === 'mariadb' || type === 'oceanbase' || type === 'diros' || type === 'sphinx') return 'mysql';
-  if (type === 'dameng') return 'dm';
+  if (type === 'dameng' || type === 'dm' || type === 'dm8') return 'dm';
   const spec = getDataSourceSpec(type);
   if (spec) return spec.ddlDialect || spec.family || spec.dialect;
   return type;

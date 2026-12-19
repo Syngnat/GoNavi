@@ -207,28 +207,9 @@ LEFT JOIN sys.extended_properties ep ON ep.major_id = c.object_id AND ep.minor_i
 WHERE t.type = 'U'
 ORDER BY s.name, t.name, c.column_id`
 
-	data, _, err := s.Query(query)
-	if err != nil {
-		return nil, err
-	}
-
-	var cols []connection.ColumnDefinitionWithTable
-	for _, row := range data {
-		schema := fmt.Sprintf("%v", row["schema_name"])
-		table := fmt.Sprintf("%v", row["table_name"])
-		tableName := formatSQLServerTableMetadataName(schema, table)
-
-		col := connection.ColumnDefinitionWithTable{
-			TableName: tableName,
-			Name:      fmt.Sprintf("%v", row["column_name"]),
-			Type:      fmt.Sprintf("%v", row["data_type"]),
-		}
-		if v, ok := row["comment"]; ok && v != nil {
-			col.Comment = fmt.Sprintf("%v", v)
-		}
-		cols = append(cols, col)
-	}
-	return cols, nil
+	ctx, cancel := sqlServerMetadataQueryContext(s)
+	defer cancel()
+	return scanAllColumnsDirect5(ctx, s.conn, query, formatSQLServerTableMetadataName)
 }
 
 func (s *SqlServerDB) GetIndexes(dbName, tableName string) ([]connection.IndexDefinition, error) {

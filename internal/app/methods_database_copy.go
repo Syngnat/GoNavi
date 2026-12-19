@@ -107,6 +107,7 @@ func (a *App) CopyDatabase(
 			if _, copyErr := dbInst.Exec(statement); copyErr != nil {
 				dropSQL := buildDropDatabaseSQL(dbType, targetDatabase)
 				if _, cleanupErr := dbInst.Exec(dropSQL); cleanupErr != nil {
+					a.invalidateMetadata(config, targetDatabase)
 					logger.Warnf("CopyDatabase 复制失败且清理目标库失败：source=%s target=%s copyErr=%v cleanupErr=%v", sourceDatabase, targetDatabase, copyErr, cleanupErr)
 					return connection.QueryResult{
 						Success: false,
@@ -128,6 +129,7 @@ func (a *App) CopyDatabase(
 			}
 		}
 
+		a.invalidateMetadata(config, targetDatabase)
 		return connection.QueryResult{
 			Success: true,
 			Message: a.appText("db.backend.message.database_copied", map[string]any{

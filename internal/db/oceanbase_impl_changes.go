@@ -112,6 +112,8 @@ func (o *OceanBaseDB) applyOracleChangesMySQLWireContext(ctx context.Context, ta
 	}
 	transactionCommitted := false
 	defer func() { rollbackUnfinishedWriteTransaction(tx, transactionCommitted, &err) }()
+	stmtCache := newTxPreparedStmtCache(tx)
+	defer stmtCache.Close()
 
 	quoteIdent := func(name string) string {
 		n := strings.TrimSpace(name)
@@ -141,7 +143,8 @@ func (o *OceanBaseDB) applyOracleChangesMySQLWireContext(ctx context.Context, ta
 	buildWhere := func(keys map[string]interface{}) ([]string, []interface{}) {
 		var wheres []string
 		var args []interface{}
-		for k, v := range keys {
+		for _, k := range sortedChangeMapKeys(keys) {
+			v := keys[k]
 			if isOracleRowIDLocator && strings.EqualFold(strings.TrimSpace(k), "ROWID") {
 				wheres = append(wheres, "ROWID = ?")
 				args = append(args, v)
@@ -160,7 +163,7 @@ func (o *OceanBaseDB) applyOracleChangesMySQLWireContext(ctx context.Context, ta
 			continue
 		}
 		query := fmt.Sprintf("DELETE FROM %s WHERE %s", qualifiedTable, strings.Join(wheres, " AND "))
-		res, err := tx.ExecContext(ctx, query, args...)
+		res, err := stmtCache.ExecContext(ctx, query, args...)
 		if err != nil {
 			return fmt.Errorf("删除失败：%v", err)
 		}
@@ -173,7 +176,8 @@ func (o *OceanBaseDB) applyOracleChangesMySQLWireContext(ctx context.Context, ta
 		var sets []string
 		var args []interface{}
 
-		for k, v := range update.Values {
+		for _, k := range sortedChangeMapKeys(update.Values) {
+			v := update.Values[k]
 			valueExpr, valueArgs := buildOceanBaseOracleAssignment(k, v, columnTypeMap)
 			sets = append(sets, fmt.Sprintf("%s = %s", quoteIdent(k), valueExpr))
 			args = append(args, valueArgs...)
@@ -191,7 +195,7 @@ func (o *OceanBaseDB) applyOracleChangesMySQLWireContext(ctx context.Context, ta
 		}
 
 		query := fmt.Sprintf("UPDATE %s SET %s WHERE %s", qualifiedTable, strings.Join(sets, ", "), strings.Join(wheres, " AND "))
-		res, err := tx.ExecContext(ctx, query, args...)
+		res, err := stmtCache.ExecContext(ctx, query, args...)
 		if err != nil {
 			return fmt.Errorf("更新失败：%v", err)
 		}
@@ -205,7 +209,8 @@ func (o *OceanBaseDB) applyOracleChangesMySQLWireContext(ctx context.Context, ta
 		var placeholders []string
 		var args []interface{}
 
-		for k, v := range row {
+		for _, k := range sortedChangeMapKeys(row) {
+			v := row[k]
 			cols = append(cols, quoteIdent(k))
 			valueExpr, valueArgs := buildOceanBaseOracleAssignment(k, v, columnTypeMap)
 			placeholders = append(placeholders, valueExpr)
@@ -217,7 +222,7 @@ func (o *OceanBaseDB) applyOracleChangesMySQLWireContext(ctx context.Context, ta
 		}
 
 		query := fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s)", qualifiedTable, strings.Join(cols, ", "), strings.Join(placeholders, ", "))
-		res, err := tx.ExecContext(ctx, query, args...)
+		res, err := stmtCache.ExecContext(ctx, query, args...)
 		if err != nil {
 			return fmt.Errorf("插入失败：%v", err)
 		}

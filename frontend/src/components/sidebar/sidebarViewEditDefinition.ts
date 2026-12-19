@@ -53,6 +53,7 @@ export const normalizeSidebarViewDefinitionForEditing = (
   dialect: string,
   viewName: string,
   rawDefinition: unknown,
+  viewKind: 'view' | 'materialized' = 'view',
 ): string => {
   const text = String(rawDefinition || '').trim();
   if (!text) return '';
@@ -64,9 +65,9 @@ export const normalizeSidebarViewDefinitionForEditing = (
   }
 
   if (/^\s*(select|with)\b/i.test(normalized)) {
-    const createPrefix = dialect === 'sqlserver' || dialect === 'sqlite'
-      ? 'CREATE VIEW'
-      : 'CREATE OR REPLACE VIEW';
+    const createPrefix = viewKind === 'materialized'
+      ? 'CREATE MATERIALIZED VIEW'
+      : (dialect === 'sqlserver' || dialect === 'sqlite' ? 'CREATE VIEW' : 'CREATE OR REPLACE VIEW');
     return ensureStatementTerminator(`${createPrefix} ${viewName} AS\n${normalized}`);
   }
 
@@ -100,6 +101,7 @@ const runViewDefinitionQueryFallback = async (
         input.dialect,
         input.viewName,
         rawDefinition,
+        input.viewKind,
       );
       if (definition) return definition;
     } catch {
@@ -121,6 +123,7 @@ export const loadSidebarViewDefinitionForEditing = async (
       input.dialect,
       input.viewName,
       rawDefinition,
+      input.viewKind,
     );
     if (definition) {
       return { definition, source: 'driver' };

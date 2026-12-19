@@ -21,15 +21,21 @@ func getColumnsWithMetadataFallback(
 	if err != nil {
 		return nil, err
 	}
-	if len(columns) > 0 || resolveDDLDBType(config) != "oracle" {
+	if len(columns) > 0 {
 		return columns, nil
 	}
-
-	if inferred, inferErr := inferOracleColumnsFromDictionary(dbInst, schemaName, tableName, text); inferErr == nil && len(inferred) > 0 {
-		return inferred, nil
-	}
-	if inferred, inferErr := inferOracleColumnsFromEmptySelect(dbInst, schemaName, tableName, text); inferErr == nil && len(inferred) > 0 {
-		return inferred, nil
+	switch resolveDDLDBType(config) {
+	case "oracle":
+		if inferred, inferErr := inferOracleColumnsFromDictionary(dbInst, schemaName, tableName, text); inferErr == nil && len(inferred) > 0 {
+			return inferred, nil
+		}
+		if inferred, inferErr := inferOracleColumnsFromEmptySelect(dbInst, schemaName, tableName, text); inferErr == nil && len(inferred) > 0 {
+			return inferred, nil
+		}
+	case "mongodb":
+		if inferred, inferErr := inferMongoColumnsFromSampleQuery(dbInst, tableName); inferErr == nil && len(inferred) > 0 {
+			return inferred, nil
+		}
 	}
 	return columns, nil
 }
@@ -352,10 +358,7 @@ func (a *App) DBGetAllColumns(config connection.ConnectionConfig, dbName string)
 			return nil, connErr
 		}
 		fetched, fetchErr := db.DiscoverColumns(db.MetadataContext(dbInst), dbInst, effectiveConfig, dbName, scope)
-		if fetchErr != nil {
-			return append([]connection.ColumnDefinitionWithTable(nil), fetched...), fetchErr
-		}
-		return append([]connection.ColumnDefinitionWithTable(nil), fetched...), nil
+		return fetched, fetchErr
 	})
 	var cols []connection.ColumnDefinitionWithTable
 	if rawCols != nil {
@@ -364,16 +367,20 @@ func (a *App) DBGetAllColumns(config connection.ConnectionConfig, dbName string)
 	if err != nil {
 		var partialErr *db.PartialMetadataError
 		if errors.As(err, &partialErr) {
-			return connection.QueryResult{
+			result := connection.QueryResult{
 				Success:  true,
 				Message:  partialErr.Error(),
 				Data:     ensureNonNilSlice(cols),
 				Partial:  true,
 				Warnings: partialErr.Warnings(),
 			}
+			maybeReleaseQueryResultMemory(result)
+			return result
 		}
 		return connection.QueryResult{Success: false, Message: err.Error()}
 	}
 
-	return connection.QueryResult{Success: true, Data: ensureNonNilSlice(cols)}
+	result := connection.QueryResult{Success: true, Data: ensureNonNilSlice(cols)}
+	maybeReleaseQueryResultMemory(result)
+	return result
 }

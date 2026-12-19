@@ -150,6 +150,7 @@ class CLIReleaseAssetsTest(unittest.TestCase):
             ),
             "publish-release.yml": (
                 "Prepare and verify stable mirror payload",
+                "Verify web-server image manifest in GHCR",
                 "Verify public CLI release assets for npm postinstall",
                 "Publish npm CLI package",
                 "Verify npm CLI package metadata",

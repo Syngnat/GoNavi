@@ -9,7 +9,8 @@ import { t } from '../../i18n';
 export const useSidebarLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 const { Search } = Input;
-export const SIDEBAR_CACHED_DATABASE_TREE_LIMIT = 12;
+export const SIDEBAR_CACHED_DATABASE_TREE_LIMIT = 4;
+export const SIDEBAR_CACHED_DATABASE_NODE_BUDGET = 10_000;
 export const NACOS_SERVICES_CHANGED_EVENT = 'gonavi:nacos-services-changed';
 export const SIDEBAR_GROUP_HOVER_EXPAND_DELAY_MS = 500;
 export const SIDEBAR_TREE_SCROLL_IDLE_DELAY_MS = 2000;

@@ -104,9 +104,10 @@ describe('DataGrid DDL interactions', () => {
     renderer!.unmount();
   });
 
-  // 只读结果集双击普通单行文本应保持浏览器默认选中行为，不能弹查看器。
-  it('leaves plain single-line text cells to the default double-click selection', async () => {
-    const rows = [{ __gonavi_row_key__: 'row-1', payload: 'Ada' }];
+  // 只读结果集双击普通单行文本进入行内只读输入框（便于全选/部分选择复制），
+  // 不弹查看器弹窗，且禁止修改与提交。
+  it('opens a read-only inline input for plain single-line text cells on double-click', async () => {
+    const rows = [{ __gonavi_row_key__: 'row-1', payload: 'Ada Lovelace' }];
 
     let renderer: ReactTestRenderer;
     await act(async () => {
@@ -151,11 +152,35 @@ describe('DataGrid DDL interactions', () => {
       });
     });
 
-    expect(preventDefault).not.toHaveBeenCalled();
-    expect(stopPropagation).not.toHaveBeenCalled();
+    expect(preventDefault).toHaveBeenCalledTimes(1);
+    expect(stopPropagation).toHaveBeenCalledTimes(1);
     expect(renderer!.root.findAllByProps({
       'data-modal-title': t('data_grid.cell_viewer.title_with_column', { column: 'payload' }),
     })).toHaveLength(0);
+
+    const payloadColumn = testRenderState.latestTableProps.columns.find((col: any) => col.dataIndex === 'payload');
+    const renderedRecord = testRenderState.latestTableProps.dataSource[0];
+    const editingCell = create(<div>{payloadColumn.render(renderedRecord.payload, renderedRecord, 0)}</div>);
+    const readOnlyInput = editingCell.root.findByProps({
+      className: 'data-grid-inline-editor-input data-grid-inline-readonly-input',
+    });
+    expect(readOnlyInput.props.readOnly).toBe(true);
+    expect(readOnlyInput.props.value).toBe('Ada Lovelace');
+
+    // Escape 或失焦应直接关闭行内只读输入框，不触发保存或脏状态。
+    await act(async () => {
+      readOnlyInput.props.onBlur();
+    });
+    editingCell.unmount();
+
+    const refreshedColumn = testRenderState.latestTableProps.columns.find((col: any) => col.dataIndex === 'payload');
+    const refreshedRecord = testRenderState.latestTableProps.dataSource[0];
+    const afterBlurCell = create(<div>{refreshedColumn.render(refreshedRecord.payload, refreshedRecord, 0)}</div>);
+    expect(afterBlurCell.root.findAllByProps({
+      className: 'data-grid-inline-editor-input data-grid-inline-readonly-input',
+    })).toHaveLength(0);
+    expect(testRenderState.latestTableProps.dataSource[0].payload).toBe('Ada Lovelace');
+    afterBlurCell.unmount();
     renderer!.unmount();
   });
 

@@ -33,6 +33,10 @@ func (database *rowErrorImportTestDB) Exec(string) (int64, error) {
 	return 1, nil
 }
 
+// SupportsBatchApply opts out of optimistic atomic batching: this fake models
+// per-row execution and does not implement transaction rollback.
+func (*rowErrorImportTestDB) SupportsBatchApply() bool { return false }
+
 func (database *rowErrorImportTestDB) ApplyChanges(_ string, changes connection.ChangeSet) error {
 	for range changes.Inserts {
 		if _, err := database.Exec(""); err != nil {

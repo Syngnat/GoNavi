@@ -200,7 +200,7 @@ func (a *App) exportQueryWithOptionsContext(ctx context.Context, config connecti
 			sqlAuditUserActionOptions{Actor: webidentity.UsernameFromContext(ctx)},
 		)()
 	}
-	if !looksLikeSelectOrWith(query) {
+	if !isExportableQueryForDB(effectiveConfig, query) {
 		msg := a.appText("file.backend.error.select_with_query_required", nil)
 		reporter.Error(0, msg)
 		return connection.QueryResult{Success: false, Message: msg}

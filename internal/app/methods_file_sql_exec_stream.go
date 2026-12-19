@@ -140,11 +140,7 @@ func executeSQLFileSingleTransactionStream(ctx context.Context, dbInst db.Databa
 		lastProgressAt = time.Now()
 	}
 	shouldEmitProgress := func() bool {
-		total := result.Executed + result.Failed
-		if total <= 10 || total%sqlFileProgressStatementInterval == 0 {
-			return true
-		}
-		return !lastProgressAt.IsZero() && time.Since(lastProgressAt) >= sqlFileProgressTimeInterval
+		return lastProgressAt.IsZero() || time.Since(lastProgressAt) >= sqlFileProgressTimeInterval
 	}
 	recordError := func(index int, stmt string, err error) string {
 		result.Failed++
@@ -319,14 +315,7 @@ func executeSQLFileStream(ctx context.Context, dbInst db.Database, reader io.Rea
 	}
 
 	shouldEmitProgress := func() bool {
-		total := result.Executed + result.Failed
-		if total <= 10 {
-			return true
-		}
-		if total%sqlFileProgressStatementInterval == 0 {
-			return true
-		}
-		return !lastProgressAt.IsZero() && time.Since(lastProgressAt) >= sqlFileProgressTimeInterval
+		return lastProgressAt.IsZero() || time.Since(lastProgressAt) >= sqlFileProgressTimeInterval
 	}
 	appendErrorDetail := func(detail string) {
 		if len(result.Errors) < sqlFileMaxErrorDetails {

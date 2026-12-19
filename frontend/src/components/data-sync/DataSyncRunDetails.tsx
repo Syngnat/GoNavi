@@ -7,6 +7,7 @@ export function DataSyncRunDetails(props: DataSyncRunHistoryProps) {
   const { selectedRunId, runEvents, t } = props;
   const isCompareWorkbench = props.family === 'compare';
   return <>
+    <DataSyncRunCheckpoint {...props} />
     {isCompareWorkbench ? null : (
       <section className="gn-data-sync-run-events" data-data-sync-run-events="true">
         <h2>{t('events.title')}</h2>
@@ -21,7 +22,6 @@ export function DataSyncRunDetails(props: DataSyncRunHistoryProps) {
     )}
 
     <DataSyncRunCompare {...props} />
-    <DataSyncRunCheckpoint {...props} />
 
   </>;
 }

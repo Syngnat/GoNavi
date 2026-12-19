@@ -28,7 +28,7 @@ vi.mock('antd', async () => {
     'div',
     omit(props, ['current', 'pageSize', 'total', 'showSizeChanger', 'showTitle', 'size', 'itemRender', 'onChange']),
   );
-  const Select = ({ popupRender, open, ...props }: Props) => ReactModule.createElement(
+  const Select = ({ popupRender, open, labelRender: _labelRender, ...props }: Props) => ReactModule.createElement(
     'div',
     omit(props, ['size', 'placement', 'popupMatchSelectWidth', 'options', 'onChange', 'onOpenChange']),
     ReactModule.createElement(
@@ -72,6 +72,7 @@ import DataGridPaginationBar, {
   createDataGridLastPageAction,
   isValidDataGridCustomPageSize,
   resolveDataGridPaginationBoundaryTarget,
+  shouldAllowDataGridCustomPageSize,
 } from './DataGridPaginationBar';
 
 describe('DataGridPaginationBar custom page size values', () => {
@@ -171,6 +172,8 @@ describe('DataGridPaginationBar custom page size values', () => {
     const updatedSelect = renderer.root.findAllByType(Select)[0];
     expect(updatedSelect.props.value).toBe('1500');
     expect(updatedSelect.props.options.map((option: { value: string }) => option.value)).toEqual(['100', '200']);
+    expect(updatedSelect.props.labelRender({ value: '1500' })).toContain('1500');
+    expect(updatedSelect.props.labelRender({ value: '1500' })).not.toBe('1500');
     await act(async () => {
       updatedSelect.props.onOpenChange(true);
     });
@@ -535,6 +538,13 @@ describe('DataGridPaginationBar boundary navigation', () => {
     expect(action).toEqual(expect.any(Function));
     action?.();
     expect(onPageChange).toHaveBeenCalledWith(10, 10);
+  });
+
+  it('enables custom page-size input whenever pagination and onPageChange are provided', () => {
+    const onPageChange = vi.fn();
+    expect(shouldAllowDataGridCustomPageSize({ current: 1, pageSize: 100, total: 500 }, onPageChange)).toBe(true);
+    expect(shouldAllowDataGridCustomPageSize({ current: 1, pageSize: 100, total: 500 }, undefined)).toBe(false);
+    expect(shouldAllowDataGridCustomPageSize(undefined, onPageChange)).toBe(false);
   });
 
 });

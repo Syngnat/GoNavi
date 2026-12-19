@@ -145,13 +145,11 @@ func (m *MongoDB) queryWithContext(ctx context.Context, query string) ([]map[str
 	}
 
 	// 对 find 和 count 命令使用原生 driver API，避免 RunCommand 的 firstBatch 限制
-	if len(cmd) > 0 {
-		switch cmd[0].Key {
-		case "find":
-			return m.execFind(ctx, cmd)
-		case "count":
-			return m.execCount(ctx, cmd)
-		}
+	switch detectMongoCommandVerb(cmd) {
+	case "find":
+		return m.execFind(ctx, cmd)
+	case "count":
+		return m.execCount(ctx, cmd)
 	}
 
 	// 其他命令走 RunCommand
@@ -350,10 +348,21 @@ func convertBsonValue(v interface{}) interface{} {
 		}
 		return result
 	case bson.ObjectID:
-		if converted, ok := encodeMongoExtendedJSONFieldValue(val); ok {
-			return converted
+		return map[string]interface{}{"$oid": val.Hex()}
+	case bson.DateTime:
+		return map[string]interface{}{
+			"$date": map[string]interface{}{"$numberLong": strconv.FormatInt(int64(val), 10)},
 		}
-		return val.Hex()
+	case time.Time:
+		return map[string]interface{}{
+			"$date": map[string]interface{}{"$numberLong": strconv.FormatInt(val.UnixMilli(), 10)},
+		}
+	case int32:
+		return map[string]interface{}{"$numberInt": strconv.FormatInt(int64(val), 10)}
+	case int64:
+		return map[string]interface{}{"$numberLong": strconv.FormatInt(val, 10)}
+	case bson.Decimal128:
+		return map[string]interface{}{"$numberDecimal": val.String()}
 	case bson.M:
 		result := make(map[string]interface{}, len(val))
 		for k, v2 := range val {

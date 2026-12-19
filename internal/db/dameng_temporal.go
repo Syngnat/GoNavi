@@ -29,6 +29,9 @@ const (
 // happens before the write transaction so its query cannot be scheduled onto
 // the transaction's pinned connection.
 func (d *DamengDB) applyColumnMetadata(schema, table string) (map[string]struct{}, map[string]string, error) {
+	if cachedIdentity, cachedTypes, ok := d.columnMetaCache.get(schema, table); ok {
+		return cachedIdentity, cachedTypes, nil
+	}
 	columns, err := d.GetColumns(schema, table)
 	if err != nil {
 		return nil, nil, err
@@ -45,6 +48,7 @@ func (d *DamengDB) applyColumnMetadata(schema, table string) (map[string]struct{
 			identityColumns[name] = struct{}{}
 		}
 	}
+	d.columnMetaCache.set(schema, table, identityColumns, columnTypes)
 	return identityColumns, columnTypes, nil
 }
 

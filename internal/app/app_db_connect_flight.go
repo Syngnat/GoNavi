@@ -329,13 +329,8 @@ func (a *App) closeCachedDatabasesForShutdown() {
 	a.connectFailures = make(map[string]cachedConnectFailure)
 	a.mu.Unlock()
 
-	for _, target := range targets {
-		if target.inst == nil {
-			continue
-		}
-		if err := target.inst.Close(); err != nil {
-			logger.Error(err, "关闭数据库连接失败：缓存Key=%s", shortCacheKey(target.key))
-		}
+	if pending := closeCachedDatabasesWithTimeout(targets, shutdownResourceCloseTimeout); len(pending) > 0 {
+		logger.Warnf("关闭缓存数据库连接超时，交由进程退出回收：pending=%v timeout=%s", pending, shutdownResourceCloseTimeout)
 	}
 }
 

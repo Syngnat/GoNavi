@@ -191,7 +191,10 @@ func (a *App) shutdownCloudBackup() {
 		a.cloudBackupLifecycleCancel()
 	}
 	a.cloudBackupLifecycleMu.Unlock()
-	a.cloudBackupBackgroundWG.Wait()
+	if !waitGroupWithTimeout(&a.cloudBackupBackgroundWG, shutdownWaitGroupTimeout) {
+		logger.Warnf("等待后台云端备份任务停止超时（%s），继续退出流程", shutdownWaitGroupTimeout)
+		return
+	}
 	config, err := a.loadCloudBackupConfig()
 	if err != nil || !config.Enabled || config.Schedule != CloudBackupScheduleOnExit {
 		return

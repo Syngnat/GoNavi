@@ -106,7 +106,7 @@ func (a *App) DBGetTables(config connection.ConnectionConfig, dbName string) con
 	}
 	tablesMetaKey := a.buildScopedMetadataCacheKey(effectiveConfig, dbName, metadataCacheKindTables, scope)
 	var dbInst db.Database
-	rawTables, err := a.metadataCacheFetch(tablesMetaKey, func() (interface{}, error) {
+	fetchTables := func() (interface{}, error) {
 		inst, connErr := a.getMetadataDatabase(effectiveConfig)
 		if connErr != nil {
 			return nil, &metadataConnectError{err: connErr}
@@ -118,8 +118,17 @@ func (a *App) DBGetTables(config connection.ConnectionConfig, dbName string) con
 			// tableMetadataErrorResult 需要用它渲染降级提示。
 			return fetched, fetchErr
 		}
-		return append([]string(nil), fetched...), nil
-	})
+		// 写入缓存前即完成去重并生成独立副本，避免缓存命中时重复分配 seen map 与切片。
+		return dedupeMetadataTableNames(fetched), nil
+	}
+	var rawTables interface{}
+	if scope != nil && scope.ForceRefresh {
+		// 显式强制刷新时先清掉该库服务端缓存，并绕过旧缓存/旧 singleflight 直查最新表清单。
+		a.invalidateMetadata(config, dbName)
+		rawTables, err = a.metadataCacheFetchFresh(tablesMetaKey, fetchTables)
+	} else {
+		rawTables, err = a.metadataCacheFetch(tablesMetaKey, fetchTables)
+	}
 	var connErr *metadataConnectError
 	if errors.As(err, &connErr) {
 		logger.Error(connErr.err, "DBGetTables 获取连接失败：场景=读取表清单 | 操作=获取元数据通道连接 | 结果=失败 | "+
@@ -141,12 +150,17 @@ func (a *App) DBGetTables(config connection.ConnectionConfig, dbName string) con
 			}
 			dbInst = retryInst
 			tables, err = db.DiscoverTables(db.MetadataContext(retryInst), retryInst, effectiveConfig, dbName, scope)
+			if err == nil {
+				tables = dedupeMetadataTableNames(tables)
+			}
 		}
 	}
 	if err != nil {
 		return a.tableMetadataErrorResult(effectiveConfig, tables, err)
 	}
-	return a.tableListWithStats(dbInst, runConfig, effectiveConfig, dbName, dedupeMetadataTableNames(tables))
+	result := a.tableListWithStats(dbInst, runConfig, effectiveConfig, dbName, tables)
+	maybeReleaseQueryResultMemory(result)
+	return result
 }
 
 func (a *App) redisTableList(runConfig connection.ConnectionConfig) connection.QueryResult {
@@ -466,6 +480,18 @@ func normalizeTableExistsLookup(config connection.ConnectionConfig, dbName, tabl
 		// catalog result again or `order.items` would be split incorrectly.
 		if schema, table := normalizeMetadataSchemaAndTable(config, dbName, tableName); strings.TrimSpace(table) != "" {
 			return schema, table
+		}
+	}
+
+	if dbType == "dameng" || dbType == "oracle" {
+		// Dameng and Oracle GetTables always return OWNER.TABLE_NAME.
+		// Qualify bare table names with the resolved schema so exact catalog
+		// lookup matches existing tables reliably.
+		if schema, table := normalizeMetadataSchemaAndTable(config, dbName, tableName); strings.TrimSpace(table) != "" {
+			if strings.TrimSpace(schema) != "" {
+				return schema, schema + "." + table
+			}
+			return dbName, table
 		}
 	}
 

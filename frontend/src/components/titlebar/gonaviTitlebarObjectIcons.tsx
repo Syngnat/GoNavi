@@ -1,4 +1,4 @@
-// 工具条「对象类」按钮的手绘线条图标（表 / 视图 / 函数 / 事件 / 查询 / 备份 /
+// 工具条「对象类」按钮的手绘线条图标（表 / 视图 / 函数 / 事件 / 已存查询 / 备份 /
 // 打开表 / 设计表 / 导入 / 导出 / 模型）。
 //
 // 线稿对齐 Navicat 高保真原型（navicat-prototype.html 的 SVG 库）：
@@ -68,13 +68,15 @@ export function TitlebarEventIcon({ size, className, color = 'var(--gn-titlebar-
   );
 }
 
-// 查询（收藏查询）：报表页。
+// 已存查询：带书签标记的 SQL 脚本页（与「新建查询」终端框及执行日志区分）。
 export function TitlebarSavedQueryIcon({ size, className, color = 'var(--gn-titlebar-icon-saved-query, #e05a5a)' }: LineIconProps) {
   return (
     <svg {...lineSvgProps(size, className, color)}>
-      <path d="M3 1.7h6.4L13 5.3v9H3z" />
-      <path d="M9.4 1.7v3.6H13" />
-      <path d="M5.7 12V9.9M8 12V7.8M10.3 12V8.9" />
+      <rect x="2.4" y="2" width="11.2" height="12.2" rx="1.4" />
+      <path d="M8.4 2v5.1l1.6-1.15 1.6 1.15V2" />
+      <path d="M4.8 5.2h1.7" />
+      <path d="M4.8 9.2h6.4" />
+      <path d="M4.8 11.6h4.2" />
     </svg>
   );
 }

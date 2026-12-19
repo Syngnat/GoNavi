@@ -165,6 +165,24 @@ export const resolveV2SelectedDatabaseName = ({
   return String(activeContextDbName || '').trim();
 };
 
+const countSidebarSubtreeNodes = (nodes: SidebarTreeNode[] | undefined): number => {
+  if (!Array.isArray(nodes) || nodes.length === 0) return 0;
+  let total = 0;
+  const stack: SidebarTreeNode[][] = [nodes];
+  while (stack.length > 0) {
+    const list = stack.pop();
+    if (!list) continue;
+    total += list.length;
+    for (let i = 0; i < list.length; i += 1) {
+      const children = list[i]?.children;
+      if (Array.isArray(children) && children.length > 0) {
+        stack.push(children);
+      }
+    }
+  }
+  return total;
+};
+
 export const resolveSidebarDatabaseTreePruneKeys = ({
   treeData,
   expandedKeys,
@@ -172,6 +190,7 @@ export const resolveSidebarDatabaseTreePruneKeys = ({
   activeDatabaseKey,
   touchedAtByDatabaseKey,
   maxLoadedDatabases,
+  maxLoadedNodes,
 }: {
   treeData: SidebarTreeNode[];
   expandedKeys: React.Key[];
@@ -179,12 +198,16 @@ export const resolveSidebarDatabaseTreePruneKeys = ({
   activeDatabaseKey?: string;
   touchedAtByDatabaseKey?: Record<string, number>;
   maxLoadedDatabases: number;
+  maxLoadedNodes?: number;
 }): string[] => {
-  if (!Number.isFinite(maxLoadedDatabases) || maxLoadedDatabases <= 0) {
+  const hasDatabaseLimit = Number.isFinite(maxLoadedDatabases) && maxLoadedDatabases > 0;
+  const hasNodeBudget = typeof maxLoadedNodes === 'number' && Number.isFinite(maxLoadedNodes) && maxLoadedNodes > 0;
+  if (!hasDatabaseLimit && !hasNodeBudget) {
     return [];
   }
 
-  const loadedDatabaseKeys: string[] = [];
+  const loadedDatabases: Array<{ key: string; nodeCount: number }> = [];
+  let totalLoadedNodes = 0;
   const visit = (nodes: SidebarTreeNode[]) => {
     nodes.forEach((node) => {
       if (
@@ -192,7 +215,10 @@ export const resolveSidebarDatabaseTreePruneKeys = ({
         && Array.isArray(node.children)
         && node.children.length > 0
       ) {
-        loadedDatabaseKeys.push(String(node.key || '').trim());
+        const key = String(node.key || '').trim();
+        const nodeCount = countSidebarSubtreeNodes(node.children);
+        loadedDatabases.push({ key, nodeCount });
+        totalLoadedNodes += nodeCount;
         return;
       }
       if (node.children?.length) {
@@ -202,7 +228,9 @@ export const resolveSidebarDatabaseTreePruneKeys = ({
   };
   visit(treeData);
 
-  if (loadedDatabaseKeys.length <= maxLoadedDatabases) {
+  const overDatabaseLimit = hasDatabaseLimit && loadedDatabases.length > maxLoadedDatabases;
+  const overNodeBudget = hasNodeBudget && totalLoadedNodes > (maxLoadedNodes as number);
+  if (!overDatabaseLimit && !overNodeBudget) {
     return [];
   }
 
@@ -213,17 +241,29 @@ export const resolveSidebarDatabaseTreePruneKeys = ({
     protectedDatabaseKeys.add(String(activeDatabaseKey).trim());
   }
 
-  const candidates = loadedDatabaseKeys
-    .filter((key) => key && !expandedKeySet.has(key) && !selectedKeySet.has(key) && !protectedDatabaseKeys.has(key))
+  const candidates = loadedDatabases
+    .filter(({ key }) => key && !expandedKeySet.has(key) && !selectedKeySet.has(key) && !protectedDatabaseKeys.has(key))
     .sort((left, right) => {
-      const leftTouchedAt = Number(touchedAtByDatabaseKey?.[left] || 0);
-      const rightTouchedAt = Number(touchedAtByDatabaseKey?.[right] || 0);
+      const leftTouchedAt = Number(touchedAtByDatabaseKey?.[left.key] || 0);
+      const rightTouchedAt = Number(touchedAtByDatabaseKey?.[right.key] || 0);
       if (leftTouchedAt !== rightTouchedAt) {
         return leftTouchedAt - rightTouchedAt;
       }
-      return left.localeCompare(right);
+      return left.key.localeCompare(right.key);
     });
 
-  const pruneCount = loadedDatabaseKeys.length - maxLoadedDatabases;
-  return candidates.slice(0, pruneCount);
+  const keysToPrune: string[] = [];
+  let remainingDatabases = loadedDatabases.length;
+  let remainingNodes = totalLoadedNodes;
+  for (const candidate of candidates) {
+    const needDbPrune = hasDatabaseLimit && remainingDatabases > maxLoadedDatabases;
+    const needNodePrune = hasNodeBudget && remainingNodes > (maxLoadedNodes as number);
+    if (!needDbPrune && !needNodePrune) {
+      break;
+    }
+    keysToPrune.push(candidate.key);
+    remainingDatabases -= 1;
+    remainingNodes = Math.max(0, remainingNodes - candidate.nodeCount);
+  }
+  return keysToPrune;
 };

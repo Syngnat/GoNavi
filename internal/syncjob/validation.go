@@ -206,6 +206,9 @@ func ValidateDefinition(input JobDefinition) error {
 	if definition.Options.BatchSize < 1 || definition.Options.BatchSize > maxBatchSize {
 		return fmt.Errorf("batchSize must be between 1 and %d", maxBatchSize)
 	}
+	if definition.Options.TableConcurrency < AutoTableConcurrency || definition.Options.TableConcurrency > MaxTableConcurrency {
+		return fmt.Errorf("tableConcurrency must be between %d and %d (0 = auto)", AutoTableConcurrency, MaxTableConcurrency)
+	}
 	if definition.Options.MaxRetries < 0 || definition.Options.MaxRetries > maxRetries {
 		return fmt.Errorf("maxRetries must be between 0 and %d", maxRetries)
 	}

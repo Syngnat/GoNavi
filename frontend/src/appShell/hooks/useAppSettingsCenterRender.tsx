@@ -1,4 +1,3 @@
-import { PreferencePage } from '../../components/settings/preferences/PreferencePage';
 import { PREFERENCE_PAGES, isPreferencePage, preferenceTitleKey, preferenceDescriptionKey } from '../../components/settings/preferences/preferencePages';
 import {
   SettingOutlined,
@@ -16,11 +15,22 @@ import { Alert, Button, Spin } from 'antd';
 import { useSettingsCenterScrollReset } from './useSettingsCenterScrollReset';
 import AiSparkOutlined from '../../components/icons/AiSparkOutlined';
 import { AI_SETTINGS_NAV_ITEMS } from '../../components/ai/AISettingsSidebar';
-import LanguageSettingsPanel from '../../components/LanguageSettingsPanel';
-import WebAuthSettingsPanel from '../../components/WebAuthSettingsPanel';
-import ShortcutSettingsPane from '../../components/settings/ShortcutSettingsPane';
-import BrandIconPicker from '../../components/BrandIconPicker';
 import AIPanelErrorBoundary from '../../components/ai/AIPanelErrorBoundary';
+
+// 设置中心各子面板按需加载，避免冷启动时就把 PreferencePage / sql-formatter / 快捷键等重型模块打进首屏。
+const LazyPreferencePage = React.lazy(() =>
+  import('../../components/settings/preferences/PreferencePage').then((mod) => ({ default: mod.PreferencePage })),
+);
+const LazyLanguageSettingsPanel = React.lazy(() => import('../../components/LanguageSettingsPanel'));
+const LazyWebAuthSettingsPanel = React.lazy(() => import('../../components/WebAuthSettingsPanel'));
+const LazyShortcutSettingsPane = React.lazy(() => import('../../components/settings/ShortcutSettingsPane'));
+const LazyBrandIconPicker = React.lazy(() => import('../../components/BrandIconPicker'));
+
+const settingsPaneFallback = (
+  <div style={{ height: '100%', display: 'grid', placeItems: 'center' }} aria-busy="true">
+    <Spin />
+  </div>
+);
 import {
   isWailsDevNativeContextMenu,
   shouldAllowNativeContextMenu,
@@ -267,19 +277,29 @@ export const useAppSettingsCenterRender = ({
           return null;
       }
       if (isPreferencePage(activeSettingsCenterPane.key)) {
-          return <PreferencePage page={activeSettingsCenterPane.key} renderTheme={renderThemeSettingsContent}
-            metadata={renderSidebarMetadataSettingsPane} objects={renderSidebarObjectVisibilitySettingsPane} />;
+          return (
+              <React.Suspense fallback={settingsPaneFallback}>
+                  <LazyPreferencePage
+                    page={activeSettingsCenterPane.key}
+                    renderTheme={renderThemeSettingsContent}
+                    metadata={renderSidebarMetadataSettingsPane}
+                    objects={renderSidebarObjectVisibilitySettingsPane}
+                  />
+              </React.Suspense>
+          );
       }
       if (activeSettingsCenterPane.key === 'brand-icon') {
           return (
               <div style={{ padding: '16px 0 20px' }}>
-                  <BrandIconPicker
-                    value={brandIconId}
-                    darkMode={darkMode}
-                    accentColor={overlayTheme.selectedText}
-                    ariaLabel={t('app.settings.entry.brand_icon.title')}
-                    onChange={handleBrandIconChange}
-                  />
+                  <React.Suspense fallback={settingsPaneFallback}>
+                      <LazyBrandIconPicker
+                        value={brandIconId}
+                        darkMode={darkMode}
+                        accentColor={overlayTheme.selectedText}
+                        ariaLabel={t('app.settings.entry.brand_icon.title')}
+                        onChange={handleBrandIconChange}
+                      />
+                  </React.Suspense>
               </div>
           );
       }
@@ -287,28 +307,32 @@ export const useAppSettingsCenterRender = ({
           return (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 16, padding: '12px 0' }}>
                   <div style={utilityPanelStyle}>
-                      <LanguageSettingsPanel />
+                      <React.Suspense fallback={settingsPaneFallback}>
+                          <LazyLanguageSettingsPanel />
+                      </React.Suspense>
                   </div>
               </div>
           );
       }
       if (activeSettingsCenterPane.key === 'shortcut-settings') {
           return (
-              <ShortcutSettingsPane
-                  t={t}
-                  darkMode={darkMode}
-                  utilityPanelStyle={utilityPanelStyle}
-                  isMacRuntime={isMacRuntime}
-                  shortcutOptions={shortcutOptions}
-                  activeShortcutPlatform={activeShortcutPlatform}
-                  capturingShortcutAction={capturingShortcutAction}
-                  setCapturingShortcutAction={setCapturingShortcutAction}
-                  shortcutConflictMap={shortcutConflictMap}
-                  resolvedMonoFontFamily={resolvedMonoFontFamily}
-                  updateShortcut={updateShortcut}
-                  resetShortcutOptions={resetShortcutOptions}
-                  onClose={handleCancelSettingsCenterPane}
-              />
+              <React.Suspense fallback={settingsPaneFallback}>
+                  <LazyShortcutSettingsPane
+                      t={t}
+                      darkMode={darkMode}
+                      utilityPanelStyle={utilityPanelStyle}
+                      isMacRuntime={isMacRuntime}
+                      shortcutOptions={shortcutOptions}
+                      activeShortcutPlatform={activeShortcutPlatform}
+                      capturingShortcutAction={capturingShortcutAction}
+                      setCapturingShortcutAction={setCapturingShortcutAction}
+                      shortcutConflictMap={shortcutConflictMap}
+                      resolvedMonoFontFamily={resolvedMonoFontFamily}
+                      updateShortcut={updateShortcut}
+                      resetShortcutOptions={resetShortcutOptions}
+                      onClose={handleCancelSettingsCenterPane}
+                  />
+              </React.Suspense>
           );
       }
       if (activeSettingsCenterPane.key === 'theme') {
@@ -329,12 +353,14 @@ export const useAppSettingsCenterRender = ({
       }
       if (activeSettingsCenterPane.key === 'web-auth') {
           return (
-              <WebAuthSettingsPanel
-                darkMode={darkMode}
-                dividerColor={overlayTheme.divider}
-                mutedColor={String(utilityMutedTextStyle.color || overlayTheme.mutedText)}
-                titleColor={overlayTheme.titleText}
-              />
+              <React.Suspense fallback={settingsPaneFallback}>
+                  <LazyWebAuthSettingsPanel
+                    darkMode={darkMode}
+                    dividerColor={overlayTheme.divider}
+                    mutedColor={String(utilityMutedTextStyle.color || overlayTheme.mutedText)}
+                    titleColor={overlayTheme.titleText}
+                  />
+              </React.Suspense>
           );
       }
       if (activeSettingsCenterPane.key === 'ai') {

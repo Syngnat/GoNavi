@@ -3,7 +3,9 @@ package aiservice
 import (
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"GoNavi-Wails/internal/ai"
 )
@@ -35,6 +37,7 @@ func useModelCatalogServer(t *testing.T, payload string, status int) {
 	t.Cleanup(func() {
 		modelCatalogSource = previous
 		ai.SetModelContextCatalog(nil)
+		ai.SetModelContextCatalogLoader(nil)
 	})
 }
 
@@ -141,5 +144,171 @@ func TestNormalizeCatalogModelIDs(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestRegisterLazyModelCatalogLoadsOnlyOnFirstModelLookup(t *testing.T) {
+	var hits int
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		hits++
+		writer.WriteHeader(http.StatusOK)
+		_, _ = writer.Write([]byte(modelCatalogTestPayload))
+	}))
+	t.Cleanup(server.Close)
+	previous := modelCatalogSource
+	modelCatalogSource = server.URL
+	t.Cleanup(func() {
+		modelCatalogSource = previous
+		ai.SetModelContextCatalog(nil)
+		ai.SetModelContextCatalogLoader(nil)
+	})
+
+	service := newCatalogTestService(t)
+	RegisterLazyModelCatalog(service)
+	if hits != 0 {
+		t.Fatalf("RegisterLazyModelCatalog eagerly fetched catalog (%d hits)", hits)
+	}
+
+	profile := ai.ResolveModelContextProfile("claude-fable-5-1-reversed")
+	if hits != 1 {
+		t.Fatalf("expected lazy catalog fetch on first model lookup, got %d hits", hits)
+	}
+	if profile.DefaultWindow != 1000000 {
+		t.Fatalf("lazy resolved window = %d, want 1000000", profile.DefaultWindow)
+	}
+}
+
+func TestRegisterLazyModelCatalogDoesNotDeadlockWhileServiceLockHeld(t *testing.T) {
+	useModelCatalogServer(t, modelCatalogTestPayload, http.StatusOK)
+
+	service := newCatalogTestService(t)
+	service.providers = []ai.ProviderConfig{
+		{
+			ID:            "custom-provider",
+			Name:          "Custom",
+			Type:          "custom",
+			Model:         "claude-fable-5-1-reversed",
+			ContextWindow: 500_000,
+			BaseURL:       "https://example.invalid/v1",
+		},
+	}
+	RegisterLazyModelCatalog(service)
+
+	done := make(chan error, 1)
+	go func() {
+		// persistMCPHTTPServerConfig acquires service.mu.Lock() and calls saveConfig(),
+		// which invokes ai.ResolveModelContextProfile for every saved provider.
+		// Previously modelCatalogConfigDir() re-entered service.mu.RLock() and deadlocked
+		// ServiceStartup() on macOS/Windows whenever MCP HTTP server auto-restore was enabled.
+		done <- service.persistMCPHTTPServerConfig(ai.MCPHTTPServerConfig{
+			Enabled: true,
+			Addr:    "127.0.0.1:8765",
+			Path:    "/mcp",
+		})
+	}()
+
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("persistMCPHTTPServerConfig returned error: %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("deadlock: lazy model catalog lookup hung while service.mu.Lock() was held")
+	}
+}
+
+func TestConfigStoreLoadWithDefaultContextWindowDoesNotLoadLazyModelCatalog(t *testing.T) {
+	var hits atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(modelCatalogTestPayload))
+	}))
+	t.Cleanup(server.Close)
+
+	previous := modelCatalogSource
+	modelCatalogSource = server.URL
+	ai.SetModelContextCatalog(nil)
+	ai.SetModelContextCatalogLoader(nil)
+	t.Cleanup(func() {
+		modelCatalogSource = previous
+		ai.SetModelContextCatalog(nil)
+		ai.SetModelContextCatalogLoader(nil)
+	})
+
+	service := newCatalogTestService(t)
+	RegisterLazyModelCatalog(service)
+
+	store := NewProviderConfigStore(service.getConfigDir(), nil)
+	if err := store.Save(ProviderConfigStoreSnapshot{
+		Providers: []ai.ProviderConfig{
+			{
+				ID:      "default-window-provider",
+				Name:    "Default Window",
+				Type:    "custom",
+				Model:   "claude-fable-5-1-reversed",
+				BaseURL: "https://example.invalid/v1",
+			},
+		},
+		MCPHTTPServer: ai.MCPHTTPServerConfig{
+			Enabled: true,
+			Addr:    "127.0.0.1:8765",
+			Path:    "/mcp",
+		},
+	}); err != nil {
+		t.Fatalf("store.Save failed: %v", err)
+	}
+
+	if _, err := store.Load(); err != nil {
+		t.Fatalf("store.Load failed: %v", err)
+	}
+	if hits.Load() != 0 {
+		t.Fatalf("expected default ContextWindow=0 save/load to avoid eager model catalog load, got %d hits", hits.Load())
+	}
+}
+
+func TestPersistMCPHTTPServerConfigSkipsRedundantSaveWhenUnchanged(t *testing.T) {
+	var hits atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(modelCatalogTestPayload))
+	}))
+	t.Cleanup(server.Close)
+
+	previous := modelCatalogSource
+	modelCatalogSource = server.URL
+	ai.SetModelContextCatalog(nil)
+	ai.SetModelContextCatalogLoader(nil)
+	t.Cleanup(func() {
+		modelCatalogSource = previous
+		ai.SetModelContextCatalog(nil)
+		ai.SetModelContextCatalogLoader(nil)
+	})
+
+	service := newCatalogTestService(t)
+	service.providers = []ai.ProviderConfig{
+		{
+			ID:            "custom-provider",
+			Name:          "Custom",
+			Type:          "custom",
+			Model:         "claude-fable-5-1-reversed",
+			ContextWindow: 500_000,
+			BaseURL:       "https://example.invalid/v1",
+		},
+	}
+	existing := normalizeMCPHTTPServerConfig(ai.MCPHTTPServerConfig{
+		Enabled: true,
+		Addr:    "127.0.0.1:8765",
+		Path:    "/mcp",
+	})
+	service.mcpHTTPConfig = existing
+	RegisterLazyModelCatalog(service)
+
+	if err := service.persistMCPHTTPServerConfig(existing); err != nil {
+		t.Fatalf("persistMCPHTTPServerConfig failed: %v", err)
+	}
+	if hits.Load() != 0 {
+		t.Fatalf("expected unchanged MCP HTTP config not to trigger saveConfig / lazy model catalog load, got %d hits", hits.Load())
 	}
 }

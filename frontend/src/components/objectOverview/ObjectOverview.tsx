@@ -4,6 +4,7 @@ import { EyeOutlined, FunctionOutlined, ReloadOutlined, SearchOutlined, FieldTim
 
 import { noAutoCapInputProps } from '../../utils/inputAutoCap';
 import { t } from '../../i18n';
+import { useVirtualListWindow } from '../../hooks/useVirtualListWindow';
 import type { TabData } from '../../types';
 import { useObjectOverviewState } from './hooks/useObjectOverviewState';
 import './ObjectOverview.css';
@@ -21,6 +22,15 @@ const ObjectOverview: React.FC<ObjectOverviewProps> = ({ tab }) => {
     kind, filteredRows, loading, unsupported, searchText, setSearchText,
     selectedName, setSelectedName, connection, schemaName, loadData, openObject, handleCopyName,
   } = useObjectOverviewState({ tab });
+  const virtualWindow = useVirtualListWindow({
+    itemCount: filteredRows.length,
+    itemHeight: 34,
+    overscan: 12,
+    resetKey: `${tab.id}::${searchText}`,
+  });
+  const visibleRows = virtualWindow.isVirtualized
+    ? filteredRows.slice(virtualWindow.startIndex, virtualWindow.endIndex)
+    : filteredRows;
 
   if (loading) {
     return (
@@ -59,7 +69,11 @@ const ObjectOverview: React.FC<ObjectOverviewProps> = ({ tab }) => {
           <ReloadOutlined className="gn-object-overview-refresh" onClick={loadData} />
         </Tooltip>
       </div>
-      <div className="gn-object-overview-content">
+      <div
+        ref={virtualWindow.containerRef}
+        className="gn-object-overview-content"
+        onScroll={virtualWindow.onScroll}
+      >
         {unsupported ? (
           <Empty description={t('object_overview.empty.unsupported')} />
         ) : filteredRows.length === 0 ? (
@@ -69,8 +83,14 @@ const ObjectOverview: React.FC<ObjectOverviewProps> = ({ tab }) => {
               : t(kind === 'views' ? 'object_overview.empty.no_views' : kind === 'events' ? 'object_overview.empty.no_events' : 'object_overview.empty.no_routines')}
           />
         ) : (
-          <div className="gn-object-overview-list" role="list">
-            {filteredRows.map(row => (
+          <div
+            className="gn-object-overview-list"
+            role="list"
+            style={virtualWindow.isVirtualized
+              ? { paddingTop: virtualWindow.paddingTop, paddingBottom: virtualWindow.paddingBottom }
+              : undefined}
+          >
+            {visibleRows.map(row => (
               <div
                 key={`${row.name}-${row.subType || ''}`}
                 role="listitem"
@@ -92,19 +112,18 @@ const ObjectOverview: React.FC<ObjectOverviewProps> = ({ tab }) => {
                     {t(row.subType === 'PROCEDURE' ? 'sidebar.object.procedure' : 'sidebar.object.function')}
                   </span>
                 )}
-                <Tooltip title={t('object_overview.row.copy_name')}>
-                  <span
-                    role="button"
-                    aria-label={t('object_overview.row.copy_name')}
-                    className="gn-object-overview-row-copy"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      void handleCopyName(row);
-                    }}
-                  >
-                    {t('object_overview.row.copy_name')}
-                  </span>
-                </Tooltip>
+                <span
+                  role="button"
+                  aria-label={t('object_overview.row.copy_name')}
+                  title={t('object_overview.row.copy_name')}
+                  className="gn-object-overview-row-copy"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    void handleCopyName(row);
+                  }}
+                >
+                  {t('object_overview.row.copy_name')}
+                </span>
               </div>
             ))}
           </div>

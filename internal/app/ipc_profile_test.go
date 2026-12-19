@@ -125,9 +125,7 @@ func TestIpcProfileTimingsUseOmitempty(t *testing.T) {
 
 // TestIpcProfileCompactTransportOverwritesEncodeCost 锁定压缩通道的 E 值口径。
 //
-// 压缩通道上真正过桥的是 gzip + base64 载荷，不是未压缩的行键展开 JSON：
-// attachQueryTimings 先量到的那个值口径不对（它量的是未压缩结构），必须由
-// encodeCompactQueryResult 覆盖。覆盖不生效时前端会拿错误的 E 去算 B 段。
+// 压缩通道上真正过桥的是 gzip + base64 载荷，必须用这次编码和压缩的耗时覆盖旧值。
 //
 // 注意不要断言「压缩后的耗时更小」：gzip 本身可能比一次纯 marshal 更贵（本例实测
 // 约 9ms vs 8ms），E 的语义是「真实编码成本」，不是「必须更小」。这里用哨兵值
@@ -150,7 +148,7 @@ func TestIpcProfileCompactTransportOverwritesEncodeCost(t *testing.T) {
 		Data:        []connection.ResultSetData{{Columns: []string{"id", "name"}, Rows: rows}},
 	}
 
-	compact := encodeCompactQueryResult(result)
+	compact, _ := encodeCompactQueryResult(result)
 	if compact.DataEncoding != compactQueryResultEncoding {
 		t.Fatalf("期望压缩通道，实际 dataEncoding=%q", compact.DataEncoding)
 	}

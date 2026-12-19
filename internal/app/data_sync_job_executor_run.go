@@ -2,11 +2,9 @@ package app
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 
-	"GoNavi-Wails/internal/db"
 	"GoNavi-Wails/internal/syncjob"
 )
 
@@ -65,77 +63,15 @@ func (executor appDataSyncJobExecutor) Execute(ctx context.Context, request sync
 	if err != nil {
 		return syncjob.ExecutionOutcome{}, err
 	}
-	// A resume checkpoint only exists once a mapping has completed, or when this run resumed from
-	// one; without it the Resume action cannot succeed, so never advertise it.
-	hasResumeCheckpoint := func(index int) bool { return index > 0 || request.Checkpoint != nil }
-	outcome := syncjob.ExecutionOutcome{}
-	for index := startIndex; index < len(enabledMappings); index++ {
-		if err := ctx.Err(); err != nil {
-			outcome.Resumable = hasResumeCheckpoint(index)
-			return outcome, err
-		}
-		mapping := enabledMappings[index]
-		tableLabel := dataSyncJobMappingLabel(mapping)
-		if err := reporter.ReportProgress(syncjob.RunProgress{
-			Current: index,
-			Total:   len(enabledMappings),
-			Table:   tableLabel,
-			Stage:   "running",
-			Message: fmt.Sprintf("running mapping %d/%d", index+1, len(enabledMappings)),
-		}); err != nil {
-			return outcome, err
-		}
-
-		config, err := buildDataSyncJobEngineConfig(definition, request.Run.ID, source, target, mapping)
-		if err != nil {
-			outcome.Resumable = hasResumeCheckpoint(index)
-			return outcome, err
-		}
-		if definition.Kind != syncjob.JobKindCompare {
-			if err := ensureDataSyncTargetProtection(config); err != nil {
-				return outcome, err
-			}
-		}
-		if definition.Options.DropTargetBeforeSync {
-			if err := executor.prepareDataSyncDropRecreateMapping(ctx, request, definition, mapping, source, target, reporter); err != nil {
-				outcome.Resumable = hasResumeCheckpoint(index) && !db.IsWriteOutcomeUnknown(err)
-				return outcome, err
-			}
-		}
-		configureDataSyncSnapshotErrorHandling(&config, definition, mapping, reporter)
-		mappingOutcome, runErr := executor.executeMappingWithRetry(ctx, request.Run.ID, definition, config, reporter)
-		outcome.RowsInserted += mappingOutcome.RowsInserted
-		outcome.RowsUpdated += mappingOutcome.RowsUpdated
-		outcome.RowsDeleted += mappingOutcome.RowsDeleted
-		outcome.RowsFailed += mappingOutcome.RowsFailed
-		if runErr != nil {
-			outcome.Resumable = hasResumeCheckpoint(index) && dataSyncJobMappingRetrySafe(definition) && !db.IsWriteOutcomeUnknown(runErr)
-			return outcome, runErr
-		}
-
-		cursor, _ := json.Marshal(dataSyncMappingCursor{NextMapping: index + 1})
-		if err := reporter.SaveCheckpoint(syncjob.Checkpoint{
-			Version:       1,
-			Kind:          "resume",
-			Table:         tableLabel,
-			Phase:         "mapping_completed",
-			CursorType:    "mapping_index",
-			Cursor:        cursor,
-			BatchSequence: int64(index + 1),
-			SchemaHash:    definitionHash,
-		}); err != nil {
-			outcome.Resumable = true
-			return outcome, fmt.Errorf("persist mapping checkpoint: %w", err)
-		}
-		if err := reporter.ReportProgress(syncjob.RunProgress{
-			Current: index + 1,
-			Total:   len(enabledMappings),
-			Table:   tableLabel,
-			Stage:   "completed",
-		}); err != nil {
-			return outcome, err
-		}
-	}
-	outcome.Message = "data sync job completed"
-	return outcome, nil
+	return executor.executeSnapshotMappings(
+		ctx,
+		request,
+		definition,
+		enabledMappings,
+		startIndex,
+		definitionHash,
+		source,
+		target,
+		reporter,
+	)
 }

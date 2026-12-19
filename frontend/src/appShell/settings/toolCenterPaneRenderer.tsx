@@ -1,10 +1,19 @@
-import { Button } from 'antd';
+import React from 'react';
+import { Button, Spin } from 'antd';
 import { isToolCenterGroupKey } from '../settingsCenterPanes';
 import Modal from '../../components/common/ResizableDraggableModal';
-import SecurityUpdateSettingsModal from '../../components/SecurityUpdateSettingsModal';
-import DriverManagerModal from '../../components/DriverManagerModal';
-import SnippetSettingsModal from '../../components/SnippetSettingsModal';
 import type { RenderAppSettingsCenterModalInput } from './renderAppSettingsCenterModal';
+
+// 工具中心各独立面板按需加载，冷启动空载时不解析驱动管理、安全升级与代码片段模块。
+const LazySecurityUpdateSettingsModal = React.lazy(() => import('../../components/SecurityUpdateSettingsModal'));
+const LazyDriverManagerModal = React.lazy(() => import('../../components/DriverManagerModal'));
+const LazySnippetSettingsModal = React.lazy(() => import('../../components/SnippetSettingsModal'));
+
+const toolCenterPaneFallback = (
+  <div style={{ height: '100%', display: 'grid', placeItems: 'center' }} aria-busy="true">
+    <Spin />
+  </div>
+);
 
 export interface CreateToolCenterPaneRendererInput {
   activeSettingsCenterPane: RenderAppSettingsCenterModalInput['activeSettingsCenterPane'];
@@ -80,49 +89,55 @@ export const createToolCenterPaneRenderer = ({
 
     if (activeSettingsCenterPane.key === 'security-update') {
       return (
-        <SecurityUpdateSettingsModal
-          embedded
-          open
-          darkMode={darkMode}
-          overlayTheme={overlayTheme}
-          surfaceOpacity={effectiveOpacity}
-          status={securityUpdateStatus}
-          focusTarget={securityUpdateSettingsFocusTarget}
-          focusRequest={securityUpdateSettingsFocusRequest}
-          onClose={handleCancelSettingsCenterPane}
-          onStart={handleStartSecurityUpdate}
-          onRetry={handleRetrySecurityUpdate}
-          onRestart={handleRestartSecurityUpdate}
-          onIssueAction={handleSecurityUpdateIssueAction}
-        />
+        <React.Suspense fallback={toolCenterPaneFallback}>
+          <LazySecurityUpdateSettingsModal
+            embedded
+            open
+            darkMode={darkMode}
+            overlayTheme={overlayTheme}
+            surfaceOpacity={effectiveOpacity}
+            status={securityUpdateStatus}
+            focusTarget={securityUpdateSettingsFocusTarget}
+            focusRequest={securityUpdateSettingsFocusRequest}
+            onClose={handleCancelSettingsCenterPane}
+            onStart={handleStartSecurityUpdate}
+            onRetry={handleRetrySecurityUpdate}
+            onRestart={handleRestartSecurityUpdate}
+            onIssueAction={handleSecurityUpdateIssueAction}
+          />
+        </React.Suspense>
       );
     }
 
     if (activeSettingsCenterPane.key === 'drivers') {
       return (
         <div style={{ height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-          <DriverManagerModal
-            embedded
-            open
-            onClose={handleCancelSettingsCenterPane}
-            onOpenGlobalProxySettings={() => handleOpenSettingsCenterPane('services', 'proxy')}
-            onChangeDownloadSource={(source) => void handleDownloadSourceChange(source)}
-            downloadSourceSwitching={downloadSourceSaving}
-            downloadSource={downloadSource}
-          />
+          <React.Suspense fallback={toolCenterPaneFallback}>
+            <LazyDriverManagerModal
+              embedded
+              open
+              onClose={handleCancelSettingsCenterPane}
+              onOpenGlobalProxySettings={() => handleOpenSettingsCenterPane('services', 'proxy')}
+              onChangeDownloadSource={(source) => void handleDownloadSourceChange(source)}
+              downloadSourceSwitching={downloadSourceSaving}
+              downloadSource={downloadSource}
+            />
+          </React.Suspense>
         </div>
       );
     }
 
     if (activeSettingsCenterPane.key === 'snippet-settings') {
       return (
-        <SnippetSettingsModal
-          embedded
-          open
-          onClose={handleCancelSettingsCenterPane}
-          darkMode={darkMode}
-          overlayTheme={overlayTheme}
-        />
+        <React.Suspense fallback={toolCenterPaneFallback}>
+          <LazySnippetSettingsModal
+            embedded
+            open
+            onClose={handleCancelSettingsCenterPane}
+            darkMode={darkMode}
+            overlayTheme={overlayTheme}
+          />
+        </React.Suspense>
       );
     }
 

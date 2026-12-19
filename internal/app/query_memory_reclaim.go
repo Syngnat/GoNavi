@@ -13,8 +13,8 @@ const (
 	// 交互式查询受 RowBudget 约束（5 万行 / 24MB），但一次大表查询仍会让 Go
 	// 堆在高位停留：结果集释放后，Go 只按 scavenger 节奏把内存还给系统。
 	// 超过阈值的查询结束后主动回收一次，避免「关掉大表后 RSS 一直不降」。
-	queryMemoryTrimRowsThreshold  = 10000
-	queryMemoryTrimBytesThreshold = 8 << 20
+	queryMemoryTrimRowsThreshold  = 1000
+	queryMemoryTrimBytesThreshold = 4 << 20
 	queryMemoryTrimMinInterval    = 15 * time.Second
 	// 结果集在返回后还要经过 Wails JSON 序列化才真正变成垃圾；稍等片刻再回收，
 	// 回收才有效，同时避免和序列化抢 CPU。
@@ -78,8 +78,7 @@ func estimateQueryRowsBytes(rows []map[string]interface{}) int64 {
 	return total
 }
 
-// queryResultRowStats 返回结果集载荷的行数与估算字节数。Data 可能是单结果集
-// （[]map）或多语句结果（[]connection.ResultSetData）。
+// queryResultRowStats 返回结果集或大库元数据载荷的行数与估算字节数。
 func queryResultRowStats(data interface{}) (int, int64) {
 	switch typed := data.(type) {
 	case []map[string]interface{}:
@@ -92,6 +91,12 @@ func queryResultRowStats(data interface{}) (int, int64) {
 			total += estimateQueryRowsBytes(set.Rows)
 		}
 		return rows, total
+	case []connection.ColumnDefinitionWithTable:
+		return len(typed), estimateMetadataCacheValueBytes(typed)
+	case []connection.DatabaseObject:
+		return len(typed), estimateMetadataCacheValueBytes(typed)
+	case []map[string]string:
+		return len(typed), estimateMetadataCacheValueBytes(typed)
 	}
 	return 0, 0
 }

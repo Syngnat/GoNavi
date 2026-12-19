@@ -75,6 +75,16 @@ func xlsxNumericCellLiteral(text string) (string, bool) {
 	}
 	// Long integer/ID values stay text, even when float64 rounds back to the same spelling.
 	const maxExcelSignificantDigits = 15
+	if dot == 0 {
+		if len(body) > maxExcelSignificantDigits {
+			return "", false
+		}
+		if text == "-0" {
+			return "", false
+		}
+		// Any canonical integer with <= 15 digits is exact in IEEE 754 float64 (< 2^53).
+		return text, true
+	}
 	integer, fraction, _ := strings.Cut(body, ".")
 	significant := strings.TrimLeft(integer+strings.TrimRight(fraction, "0"), "0")
 	if len(integer) > maxExcelSignificantDigits || len(significant) > maxExcelSignificantDigits {

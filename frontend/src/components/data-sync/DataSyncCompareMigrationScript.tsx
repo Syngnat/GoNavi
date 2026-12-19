@@ -1,22 +1,18 @@
 import { useMemo, useState } from 'react';
 
-import { DataSyncSqlBlock } from './DataSyncSqlBlock';
+import { DataSyncMonacoSqlViewer } from './studio/DataSyncMonacoSqlViewer';
 import type { DataSyncWorkbenchTranslate } from './text';
 
 type Props = {
-  /** 由调用方按目标端方言渲染好的修复 SQL；空串表示没有可生成语句。 */
+  // Target-dialect repair SQL rendered by caller; empty string means no statements.
   sql: string;
+  dialect?: string;
   copyText: (text: string) => Promise<boolean>;
   t: DataSyncWorkbenchTranslate;
 };
 
-/**
- * 迁移脚本区：把修复 SQL 按表拆成独立块，每块可单独复制。
- *
- * 拆块按空行分（生成器在表之间插一个空行），这样不会因为 SQL 内部的换行
- * 把一张表切成两段。
- */
-export function DataSyncCompareMigrationScript({ sql, copyText, t }: Props) {
+// Migration script viewer: renders per-table SQL blocks with Monaco highlighting and copy actions.
+export function DataSyncCompareMigrationScript({ sql, dialect, copyText, t }: Props) {
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
   // 开头的说明性注释块不单独成块：它们属于整个脚本，拼进第一段可执行块里，
   // 避免出现「只有说明、没有语句」的复制按钮。
@@ -71,7 +67,13 @@ export function DataSyncCompareMigrationScript({ sql, copyText, t }: Props) {
         <div className="gn-data-sync-compare-migration__blocks">
           {blocks.map((block, index) => (
             <div key={index} className="gn-data-sync-compare-migration__item">
-              <DataSyncSqlBlock sql={block} />
+              <DataSyncMonacoSqlViewer
+                sql={block}
+                dialect={dialect}
+                height={Math.min(340, Math.max(110, block.split('\n').length * 22 + 28))}
+                t={t}
+                onCopy={copy}
+              />
               <button
                 type="button"
                 className="gn-data-sync-link-button"

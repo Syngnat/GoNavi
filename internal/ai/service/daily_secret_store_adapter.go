@@ -12,7 +12,7 @@ var aiRuntimeGOOS = func() string {
 }
 
 func (s *Service) dailySecretStore() *dailysecret.Store {
-	return dailysecret.NewStore(s.configDir)
+	return dailysecret.NewStore(s.getConfigDir())
 }
 
 // newDefaultAISecretStore intentionally does not even open the macOS

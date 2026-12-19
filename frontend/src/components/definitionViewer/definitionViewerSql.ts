@@ -77,7 +77,8 @@ export const buildEditableDefinitionSql = (
         if (/^\s*view\b/i.test(normalizedDefinition)) {
             return `${header}${ensureSqlStatementTerminator(normalizedDefinition.replace(/^\s*view\b/i, 'CREATE OR REPLACE VIEW'))}`;
         }
-        return `${header}CREATE OR REPLACE VIEW ${objectName} AS\n${ensureSqlStatementTerminator(normalizedDefinition)}`;
+        const createPrefix = tab.viewKind === 'materialized' ? 'CREATE MATERIALIZED VIEW' : 'CREATE OR REPLACE VIEW';
+        return `${header}${createPrefix} ${objectName} AS\n${ensureSqlStatementTerminator(normalizedDefinition)}`;
     }
 
     if (tab.type === 'sequence-def' && !/^\s*create\b/i.test(normalizedDefinition)) {
@@ -117,7 +118,8 @@ export const buildDisplayDefinitionSql = (
         if (/^\s*view\b/i.test(normalizedDefinition)) {
             return ensureSqlStatementTerminator(normalizedDefinition.replace(/^\s*view\b/i, 'CREATE OR REPLACE VIEW'));
         }
-        return `CREATE OR REPLACE VIEW ${objectName} AS\n${ensureSqlStatementTerminator(normalizedDefinition)}`;
+        const createPrefix = tab.viewKind === 'materialized' ? 'CREATE MATERIALIZED VIEW' : 'CREATE OR REPLACE VIEW';
+        return `${createPrefix} ${objectName} AS\n${ensureSqlStatementTerminator(normalizedDefinition)}`;
     }
 
     if (tab.type === 'sequence-def' && !/^\s*create\b/i.test(normalizedDefinition)) {

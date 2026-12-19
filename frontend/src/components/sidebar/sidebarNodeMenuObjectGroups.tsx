@@ -9,6 +9,7 @@ import Modal from '../common/ResizableDraggableModal';
 import type { SidebarNodeMenuContext } from './sidebarNodeMenuHelpers';
 import type { SavedConnection } from '../../types';
 import { openEventManagement, supportsEventManagement } from './sidebarEventManagement';
+import { resolveSidebarTableGroupRefreshTarget } from './sidebarTableGroupRefresh';
 
 export interface BuildTagNodeMenuItemsInput {
   node: any;
@@ -197,15 +198,8 @@ export const buildTablesGroupMenuItems = ({ node, context }: BuildTablesGroupMen
           label: t('sidebar.menu.refresh'),
           icon: <ReloadOutlined />,
           onClick: () => {
-              if (groupData.schemaLazy && groupData.schemaName) {
-                  void loadTables({ key: String(node.key).replace(/-tables$/, ''), type: 'object-group', dataRef: { ...groupData, groupKey: 'schema' } }, { ensureFresh: true });
-                  return;
-              }
-              const dbNode = {
-                  key: `${groupData.id}-${groupData.dbName}`,
-                  dataRef: groupData,
-              };
-              void loadTables(dbNode);
+              const targetNode = resolveSidebarTableGroupRefreshTarget(node);
+              if (targetNode) void loadTables(targetNode, { ensureFresh: true });
           },
       },
       { type: 'divider' },

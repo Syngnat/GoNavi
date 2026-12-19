@@ -1,5 +1,6 @@
 import { EmptyState } from './DataSyncOperationalViews';
 import type { DataSyncRunHistoryProps } from './dataSyncRunHistoryTypes';
+import { DataSyncErrorGuidanceCard } from './studio/DataSyncErrorGuidanceCard';
 
 export function DataSyncRunErrors(props: DataSyncRunHistoryProps) {
   const { selectedRunId, selectedRunMessage, errorRows, busyAction, t, onDiscardErrorRow, errorRowRetryAvailable, onRetryErrorRow } = props;
@@ -16,9 +17,7 @@ export function DataSyncRunErrors(props: DataSyncRunHistoryProps) {
         ) : errorRows.length === 0 ? (
           selectedRunMessage ? (
             <div className="gn-data-sync-task-failure" data-data-sync-task-failure="true">
-              <strong>{t('errors.task_failure_title')}</strong>
-              <p>{selectedRunMessage}</p>
-              <span>{t('errors.task_failure_desc')}</span>
+              <DataSyncErrorGuidanceCard message={selectedRunMessage} t={t} compact />
             </div>
           ) : (
             <EmptyState

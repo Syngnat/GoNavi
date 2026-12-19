@@ -22,6 +22,7 @@ import {
 import { DBReleaseConnection } from '../../../wailsjs/go/app/App';
 import { updateSidebarDatabasePinKeys } from '../../store';
 import { syncLoadedSidebarTablePins } from './sidebarTablePinRefresh';
+import { resolveSidebarTableGroupRefreshTarget } from './sidebarTableGroupRefresh';
 import type { SidebarTableSortPreference } from '../../utils/sidebarTreeOrder';
 import { getDbIcon } from '../DatabaseIcons';
 import { getMetadataDialect } from './sidebarMetadataLoaders';
@@ -60,7 +61,7 @@ type UseSidebarV2ActionHandlersArgs = {
   refreshConnectionResources: (node: any) => Promise<void>;
   invalidateConnectionLoads: (connectionId: string) => void;
   findTreeNodeByKeyRef: MutableRefObject<(nodes: TreeNode[], targetKey: React.Key) => TreeNode | null>;
-  refreshV2TableContextMenuStatsRef: MutableRefObject<(node: any) => void>;
+  refreshV2TableContextMenuStatsRef: MutableRefObject<(node: any) => void | Promise<void>>;
   setConnectionStates: Dispatch<SetStateAction<Record<string, SidebarConnectionState>>>;
   setExpandedKeys: Dispatch<SetStateAction<React.Key[]>>;
   setLoadedKeys: Dispatch<SetStateAction<React.Key[]>>;
@@ -384,13 +385,9 @@ export const useSidebarV2ActionHandlers = ({
   };
 
   const handleTableGroupRefreshAction = (node: any) => {
-    const groupData = node.dataRef;
-    if (!groupData?.id || !groupData?.dbName) return;
-    const dbNode = {
-      key: `${groupData.id}-${groupData.dbName}`,
-      dataRef: groupData,
-    };
-    void loadTables(dbNode);
+    const targetNode = resolveSidebarTableGroupRefreshTarget(node);
+    if (!targetNode) return;
+    void loadTables(targetNode, { ensureFresh: true });
   };
 
   const handleV2TableGroupContextMenuAction = (node: any, action: V2TableGroupContextMenuActionKey) => {

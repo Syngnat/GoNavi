@@ -185,6 +185,8 @@ var localCLICachePrewarmCommands = []string{
 	openCodeClientCommandName,
 	cursorClientCommandName,
 	antigravityClientCommandName,
+	workBuddyClientCommandName,
+	qoderClientCommandName,
 	zCodeClientCommandName,
 	kimiCodeClientCommandName,
 	deepSeekHarnessClientCommandName,

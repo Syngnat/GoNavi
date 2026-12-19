@@ -11,7 +11,6 @@ import (
 	"os"
 	"os/signal"
 	"runtime"
-	"runtime/debug"
 	"strings"
 	"sync"
 	"syscall"
@@ -108,7 +107,8 @@ func main() {
 	// Go 默认 GOGC=100 下堆翻倍才触发 GC，叠加 Windows MADV_FREE 不归还 RSS，
 	// 会导致 RSS 单调爬升到峰值后不下降。这里收紧到 50，让 GC 更早触发。
 	// 代价是 CPU 开销略增，但导出/导入场景属 I/O 密集型，GC 开销可忽略。
-	debug.SetGCPercent(50)
+	// 降低空闲与大结果集堆膨胀：用户未显式指定 GOGC 时收敛到 30%。
+	app.ConfigureDefaultGCPercent(30)
 	if err := waitForWindowsRestartParent(os.Args[1:]); err != nil {
 		logger.Errorf("等待旧 GoNavi 进程退出失败：%v", err)
 		return
@@ -198,8 +198,8 @@ func main() {
 	// OnStartup in a goroutine, so the AI panel can read the provider list before
 	// InitializeLifecycle has run and would otherwise be told nothing is configured.
 	aiservice.PreloadConfig(aiService)
-	// models.dev 公共目录在后台预热：设置页第一次打开模型区时不必等网络。
-	aiservice.WarmModelCatalog(aiService)
+	// models.dev 公共目录按需加载：冷启动空载时不解析几 MB 本地目录，首次查询时装载。
+	aiservice.RegisterLazyModelCatalog(aiService)
 	agentTools, agentToolsErr := newDesktopAgentToolCatalog(application, aiService)
 	if agentToolsErr != nil {
 		logger.Warnf("初始化 AI Agent 工具目录失败：%v", agentToolsErr)
@@ -293,6 +293,7 @@ func main() {
 				// emit gonavi:frontend-ready into an empty event bus.
 				wailsRuntime.EventsOn(ctx, startupFrontendReadyEvent, func(...interface{}) {
 					startupGate.markFrontendReady()
+					application.ScheduleStartupMemoryTrim()
 					// 市场网站唤起的冷启动链接：前端就绪后补发给插件安装面板。
 					go deepLinks.dispatchPendingLink()
 				})

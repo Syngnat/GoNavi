@@ -64,7 +64,9 @@ const loadSidebarSchemaContents = async (task: SchemaLoadTask) => {
   };
   try {
     const scoped: SchemaConnection = { ...connection, schemaLazy: true, schemaVisibilityByDatabase: { ...connection.schemaVisibilityByDatabase, [connection.dbName]: { mode: 'include', schemas: [schema] } } };
-    const rpcConfig = buildRpcConnectionConfig(connection.config, { metadataScope: buildMetadataDiscoveryScope(scoped, connection.dbName) });
+    const baseScope = buildMetadataDiscoveryScope(scoped, connection.dbName);
+    const metadataScope = options.ensureFresh ? { ...(baseScope || {}), forceRefresh: true } : baseScope;
+    const rpcConfig = buildRpcConnectionConfig(connection.config, { metadataScope });
     const result = await DBGetTables(rpcConfig, connection.dbName);
     if (!current()) return;
     if (!result.success) throw new Error(result.message);

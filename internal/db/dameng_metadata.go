@@ -318,7 +318,9 @@ func buildDamengIndexesQuery(dbName, tableName string) string {
 			WHERE c.table_name = '%s'
 			  AND c.column_name IS NOT NULL
 			  AND c.column_name NOT LIKE 'SYS_NC%%$'
-			  AND i.index_type NOT LIKE 'FUNCTION-BASED%%'
+			  AND UPPER(c.index_name) NOT LIKE 'INDEX3355%%'
+			  AND UPPER(COALESCE(i.index_type, '')) NOT LIKE 'FUNCTION-BASED%%'
+			  AND UPPER(COALESCE(i.index_type, '')) <> 'CLUSTER'
 			ORDER BY c.index_name, c.column_position`, escapedTableName)
 	}
 
@@ -329,7 +331,9 @@ func buildDamengIndexesQuery(dbName, tableName string) string {
 		  AND c.table_name = '%s'
 		  AND c.column_name IS NOT NULL
 		  AND c.column_name NOT LIKE 'SYS_NC%%$'
-		  AND i.index_type NOT LIKE 'FUNCTION-BASED%%'
+		  AND UPPER(c.index_name) NOT LIKE 'INDEX3355%%'
+		  AND UPPER(COALESCE(i.index_type, '')) NOT LIKE 'FUNCTION-BASED%%'
+		  AND UPPER(COALESCE(i.index_type, '')) <> 'CLUSTER'
 		ORDER BY c.index_name, c.column_position`, escapedDBName, escapedTableName)
 }
 
@@ -339,6 +343,10 @@ func buildDamengIndexDefinitions(data []map[string]interface{}) []connection.Ind
 		name := getDamengRowString(row, "INDEX_NAME")
 		columnName := getDamengRowString(row, "COLUMN_NAME")
 		if name == "" || columnName == "" {
+			continue
+		}
+		upperName := strings.ToUpper(name)
+		if strings.HasPrefix(upperName, "INDEX3355") {
 			continue
 		}
 

@@ -71,6 +71,9 @@ describe('object metadata dialect', () => {
   it('keeps the historical mapping for built-in and custom connections', () => {
     expect(resolveObjectMetadataDialect('mariadb')).toBe('mysql');
     expect(resolveObjectMetadataDialect('dameng')).toBe('dm');
+    expect(resolveObjectMetadataDialect('dm8')).toBe('dm');
+    expect(resolveObjectMetadataDialect('custom', 'dameng')).toBe('dm');
+    expect(resolveObjectMetadataDialect('custom', 'dm8')).toBe('dm');
     expect(resolveObjectMetadataDialect('oceanbase', '', 'oracle')).toBe('oracle');
     expect(resolveObjectMetadataDialect('custom', 'open-gauss')).toBe('opengauss');
     expect(resolveObjectMetadataDialect('postgres')).toBe('postgres');

@@ -1,7 +1,14 @@
-import { useState } from 'react';
-import { LayoutPreferencePreview } from './LayoutPreferencePreview';
-import { TablePreferencePreview } from './TablePreferencePreview';
+import React, { useState } from 'react';
 import { InputNumber, Select, Switch } from 'antd';
+
+// 布局/表格实时预览依赖 LivePreviewWorkbench（含 sql-formatter 与模拟数据表），
+// 仅在设置中心非 compact 预览区按需加载，避免标题栏 QuickPreferences 把重型预览打进冷启动首屏。
+const LazyLayoutPreferencePreview = React.lazy(() =>
+  import('./LayoutPreferencePreview').then((mod) => ({ default: mod.LayoutPreferencePreview })),
+);
+const LazyTablePreferencePreview = React.lazy(() =>
+  import('./TablePreferencePreview').then((mod) => ({ default: mod.TablePreferencePreview })),
+);
 import { useStore } from '../../../store';
 import { useOptionalI18n } from '../../../i18n/provider';
 import { t as defaultTranslate } from '../../../i18n';
@@ -56,8 +63,16 @@ export function PreferenceControls({ controls, compact = false, tablePreview, co
           </button>}
         </div>
       </div>
-      {!compact && (!collapsiblePreviews || previewOpen) && key === 'layout' && <LayoutPreferencePreview />}
-      {!compact && (!collapsiblePreviews || previewOpen) && key === lastTableControl && tablePreview !== false && <TablePreferencePreview />}
+      {!compact && (!collapsiblePreviews || previewOpen) && key === 'layout' && (
+        <React.Suspense fallback={null}>
+          <LazyLayoutPreferencePreview />
+        </React.Suspense>
+      )}
+      {!compact && (!collapsiblePreviews || previewOpen) && key === lastTableControl && tablePreview !== false && (
+        <React.Suspense fallback={null}>
+          <LazyTablePreferencePreview />
+        </React.Suspense>
+      )}
     </div>)}
   </div>;
 }

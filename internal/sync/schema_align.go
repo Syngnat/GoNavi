@@ -83,6 +83,84 @@ func filterUpdateRows(updates []connection.UpdateRow, allowedLower map[string]st
 	return out
 }
 
+// buildTargetColumnNameMap builds a lower(name) -> canonical target column name lookup
+// so case-sensitive targets (e.g. Dameng/Oracle double-quoted identifiers) always receive
+// the target table's exact column casing.
+func buildTargetColumnNameMap(targetCols []connection.ColumnDefinition) map[string]string {
+	if len(targetCols) == 0 {
+		return nil
+	}
+	names := make(map[string]string, len(targetCols))
+	for _, col := range targetCols {
+		canonical := strings.TrimSpace(col.Name)
+		if canonical == "" {
+			continue
+		}
+		lower := strings.ToLower(canonical)
+		if _, exists := names[lower]; !exists {
+			names[lower] = canonical
+		}
+	}
+	return names
+}
+
+func remapRowKeysToTargetColumns(row map[string]interface{}, canonicalByLower map[string]string) map[string]interface{} {
+	if len(row) == 0 || len(canonicalByLower) == 0 {
+		return row
+	}
+	needsRemap := false
+	for k := range row {
+		if targetName, ok := canonicalByLower[strings.ToLower(strings.TrimSpace(k))]; ok && targetName != k {
+			needsRemap = true
+			break
+		}
+	}
+	if !needsRemap {
+		return row
+	}
+	remapped := make(map[string]interface{}, len(row))
+	for k, v := range row {
+		if targetName, ok := canonicalByLower[strings.ToLower(strings.TrimSpace(k))]; ok {
+			remapped[targetName] = v
+		} else {
+			remapped[k] = v
+		}
+	}
+	return remapped
+}
+
+func remapChangeSetToTargetColumnNames(changeSet connection.ChangeSet, targetCols []connection.ColumnDefinition) connection.ChangeSet {
+	canonicalByLower := buildTargetColumnNameMap(targetCols)
+	if len(canonicalByLower) == 0 {
+		return changeSet
+	}
+	if len(changeSet.Inserts) > 0 {
+		inserts := make([]map[string]interface{}, len(changeSet.Inserts))
+		for i, row := range changeSet.Inserts {
+			inserts[i] = remapRowKeysToTargetColumns(row, canonicalByLower)
+		}
+		changeSet.Inserts = inserts
+	}
+	if len(changeSet.Updates) > 0 {
+		updates := make([]connection.UpdateRow, len(changeSet.Updates))
+		for i, u := range changeSet.Updates {
+			updates[i] = connection.UpdateRow{
+				Keys:   remapRowKeysToTargetColumns(u.Keys, canonicalByLower),
+				Values: remapRowKeysToTargetColumns(u.Values, canonicalByLower),
+			}
+		}
+		changeSet.Updates = updates
+	}
+	if len(changeSet.Deletes) > 0 {
+		deletes := make([]map[string]interface{}, len(changeSet.Deletes))
+		for i, row := range changeSet.Deletes {
+			deletes[i] = remapRowKeysToTargetColumns(row, canonicalByLower)
+		}
+		changeSet.Deletes = deletes
+	}
+	return changeSet
+}
+
 func sanitizeMySQLColumnType(t string) string {
 	tt := strings.TrimSpace(t)
 	if tt == "" {

@@ -316,6 +316,49 @@ export const useDataGridColumns = ({
                 const isVirtualInlineEditingCell = !!virtualEditingCellForRender
                     && virtualEditingCellForRender.rowKey === rowKeyText
                     && virtualEditingCellForRender.dataIndex === dataIndex;
+                if (isVirtualInlineEditingCell && !rowDeletedForRender && virtualEditingCellForRender?.readOnly) {
+                    const currentReadOnlyCell = virtualEditingCellForRender;
+                    return (
+                        <div
+                            style={VIRTUAL_EDITING_CELL_STYLE}
+                            className="data-grid-virtual-inline-editing data-grid-virtual-inline-readonly"
+                            onContextMenu={(e) => handleVirtualCellContextMenu(e, record, dataIndex)}
+                        >
+                            <Input
+                                {...noAutoCapInputProps}
+                                ref={virtualInlineInputRef}
+                                readOnly
+                                value={currentReadOnlyCell.readOnlyValue ?? ''}
+                                className="data-grid-inline-editor-input data-grid-inline-readonly-input"
+                                style={{ width: '100%', ...inputCellPadding }}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Escape') {
+                                        e.preventDefault();
+                                        e.stopPropagation();
+                                        closeVirtualInlineEditor(currentReadOnlyCell.sessionId);
+                                    }
+                                }}
+                                onPressEnter={() => { closeVirtualInlineEditor(currentReadOnlyCell.sessionId); }}
+                                onBlur={() => { closeVirtualInlineEditor(currentReadOnlyCell.sessionId); }}
+                                onFocus={(e) => {
+                                    try {
+                                        (e.target as HTMLInputElement)?.select?.();
+                                    } catch {
+                                        // ignore
+                                    }
+                                }}
+                                onDoubleClick={(e) => {
+                                    e.stopPropagation();
+                                    try {
+                                        (e.target as HTMLInputElement)?.select?.();
+                                    } catch {
+                                        // ignore
+                                    }
+                                }}
+                            />
+                        </div>
+                    );
+                }
                 if (enableVirtual && enableInlineEditableCell) {
                     const pickerType = getTemporalPickerType(columnType, dbType, currentConnConfig);
                     const isDateTimeField = !!pickerType && !(/^0{4}-0{2}-0{2}/.test(String(record?.[dataIndex] || '')));

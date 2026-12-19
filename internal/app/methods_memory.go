@@ -17,6 +17,7 @@ import (
 // 两条触发路径共用一份实现才能保证将来只改一处（例如加节流、换 API）。
 func (a *App) ReclaimMemory() connection.QueryResult {
 	logger.Infof("前端请求主动回收进程内存（元数据预热完成）")
+	a.clearMetadataCache()
 	fileTransferMemoryTrimFn()
 	return connection.QueryResult{Success: true, Message: a.appText("common.success", nil)}
 }

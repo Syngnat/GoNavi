@@ -81,4 +81,41 @@ describe('run detail modal and timeline', () => {
     expect(sequences(renderer)).toEqual(Array.from({ length: 20 }, (_, index) => index + 1));
     act(() => renderer.unmount());
   });
+
+  it('supports newest-first ordering, first/last page jumps, and direct page number jump', () => {
+    const input = events('run-1', 250);
+    let renderer!: TestRenderer.ReactTestRenderer;
+    act(() => {
+      renderer = TestRenderer.create(
+        <RunEventTimeline events={input} t={props().t} defaultOrder="desc" defaultPageSize={50} />,
+      );
+    });
+    // Live execution defaults to newest-first with 50 rows/page: #250 is on top of page 1.
+    expect(sequences(renderer)[0]).toBe(250);
+    expect(sequences(renderer)).toHaveLength(50);
+
+    // Jump directly to last page (5) in one click.
+    act(() => {
+      renderer.root.findByProps({ 'data-timeline-last': 'true' }).props.onClick();
+    });
+    expect(sequences(renderer)[0]).toBe(50);
+
+    // Jump directly to page 3 via input + Enter.
+    const jumpInput = renderer.root.findByProps({ 'data-timeline-jump-input': 'true' });
+    act(() => jumpInput.props.onChange({ target: { value: '3' } }));
+    act(() => {
+      renderer.root.findByProps({ 'data-timeline-jump-input': 'true' }).props.onKeyDown({
+        key: 'Enter',
+        preventDefault: vi.fn(),
+      });
+    });
+    expect(sequences(renderer)[0]).toBe(150);
+
+    // Flip order to oldest-first and land on page 1 (#1 at top).
+    act(() => {
+      renderer.root.findByProps({ 'data-timeline-order': 'desc' }).props.onClick();
+    });
+    expect(sequences(renderer)[0]).toBe(1);
+    act(() => renderer.unmount());
+  });
 });

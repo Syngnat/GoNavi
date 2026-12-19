@@ -339,6 +339,9 @@ describe('DataSyncWorkbenchShell', () => {
       await Promise.resolve();
     });
 
+    act(() => {
+      renderer.root.findByProps({ 'data-studio-task-trigger': 'true' }).props.onClick();
+    });
     expect(renderer.root.findByProps({
       'data-task-id': entryTask.id,
     })).toBeTruthy();
@@ -347,7 +350,7 @@ describe('DataSyncWorkbenchShell', () => {
     })).toBeTruthy();
     expect(renderer.root.findByProps({
       'data-task-id': entryTask.id,
-      'data-selected': 'true',
+      'data-active': 'true',
     })).toBeTruthy();
     const dirtyGuards = getDirtyWorkbenchTabCloseGuards([workbenchTabId]);
     act(() => renderer.unmount());
@@ -382,6 +385,9 @@ describe('DataSyncWorkbenchShell', () => {
     });
     const initialDirtyGuards = getDirtyWorkbenchTabCloseGuards([workbenchTabId]);
 
+    act(() => {
+      renderer.root.findByProps({ 'data-studio-task-trigger': 'true' }).props.onClick();
+    });
     const taskName = renderer.root
       .findAllByType('input')
       .find((input) => input.props.value === task.name)!;
@@ -406,6 +412,9 @@ describe('DataSyncWorkbenchShell', () => {
         workbenchTabId={workbenchTabId}
       />,
     );
+    act(() => {
+      renderer.root.findByProps({ 'data-studio-task-trigger': 'true' }).props.onClick();
+    });
     const taskName = renderer.root
       .findAllByType('input')
       .find((input) => input.props.value === task.name)!;
@@ -455,6 +464,9 @@ describe('DataSyncWorkbenchShell', () => {
         workbenchTabId={workbenchTabId}
       />,
     );
+    act(() => {
+      renderer.root.findByProps({ 'data-studio-task-trigger': 'true' }).props.onClick();
+    });
     const taskName = renderer.root
       .findAllByType('input')
       .find((input) => input.props.value === task.name)!;
@@ -489,6 +501,9 @@ describe('DataSyncWorkbenchShell', () => {
         workbenchTabId={workbenchTabId}
       />,
     );
+    act(() => {
+      renderer.root.findByProps({ 'data-studio-task-trigger': 'true' }).props.onClick();
+    });
     const taskName = renderer.root
       .findAllByType('input')
       .find((input) => input.props.value === task.name)!;
@@ -549,54 +564,23 @@ describe('DataSyncWorkbenchShell', () => {
     expect(mergeDataSyncInitialTasks([initialTask], [loadedTask])).toEqual([loadedTask]);
   });
 
-  it('renders a compact full-page shell without duplicating the endpoint route summary', () => {
+  it('renders a single-screen Studio shell with one command bar and zero preflight chrome', () => {
     const task = buildTask();
     const markup = renderToStaticMarkup(
       <DataSyncWorkbenchShell initialTasks={[task]} locale="zh-CN" />,
     );
 
     expect(markup).toContain('data-data-sync-workbench-shell="true"');
-    expect(markup).not.toContain('data-data-sync-route="true"');
-    expect(markup).toContain('data-data-sync-task-editor="true"');
+    expect(markup).toContain('data-studio-command-bar="true"');
+    expect(markup).toContain('data-studio-config="true"');
     expect(markup).not.toContain('data-data-sync-preflight="true"');
-    expect(markup).toContain('data-status="pending"');
+    expect(markup).not.toContain('运行预检');
     expect(markup).toContain('订单同步');
-    expect(markup).toContain('MySQL 生产库');
-    expect(markup).toContain('PostgreSQL 数仓');
-    expect((markup.match(/gn-data-sync-stage-nav/g) || []).length).toBeGreaterThan(0);
     expect(markup).not.toContain('ant-card');
     expect(markup).not.toContain('linear-gradient');
   });
 
-  it('keeps the route summary inside the stage content and returns to endpoints from it', () => {
-    const renderer = TestRenderer.create(
-      <DataSyncWorkbenchShell initialTasks={[buildTask()]} locale="zh-CN" />,
-    );
-
-    expect(renderer.root.findAllByProps({ 'data-data-sync-route': 'true' })).toHaveLength(0);
-
-    act(() => {
-      renderer.root.findByProps({ 'data-stage': 'mappings' }).props.onClick();
-    });
-
-    const route = renderer.root.findByProps({ 'data-data-sync-route': 'true' });
-    const stageContent = renderer.root.findByProps({
-      'data-data-sync-stage-content': 'true',
-    });
-    expect(stageContent.findAllByProps({ 'data-data-sync-route': 'true' })).toHaveLength(1);
-    expect(route.props['data-complete']).toBe('true');
-
-    const editRoute = route.findByProps({ className: 'gn-data-sync-route__path' });
-    expect(editRoute.props['aria-label']).toContain('MySQL 生产库');
-    expect(editRoute.props['aria-label']).toContain('PostgreSQL 数仓');
-
-    act(() => editRoute.props.onClick());
-
-    expect(renderer.root.findAllByProps({ 'data-data-sync-route': 'true' })).toHaveLength(0);
-    expect(renderer.root.findByProps({ 'data-stage': 'endpoints' }).props['data-active']).toBe('true');
-  });
-
-  it('uses the route as the only endpoint action before object selection is available', () => {
+  it('shows inline endpoint guidance and blocks direct sync when endpoints or mappings are missing', async () => {
     const task = createDataSyncTaskDraft({
       id: 'missing-endpoints-task',
       kind: 'reconcile',
@@ -606,312 +590,19 @@ describe('DataSyncWorkbenchShell', () => {
       <DataSyncWorkbenchShell initialTasks={[task]} locale="zh-CN" />,
     );
 
-    act(() => {
-      renderer.root.findByProps({ 'data-stage': 'mappings' }).props.onClick();
-    });
+    // Target card is never hidden/locked; both endpoints render side-by-side.
+    expect(renderer.root.findByProps({ 'data-endpoint-role': 'source' })).toBeTruthy();
+    expect(renderer.root.findByProps({ 'data-endpoint-role': 'target' })).toBeTruthy();
 
-    const route = renderer.root.findByProps({ 'data-data-sync-route': 'true' });
-    const mappingSection = renderer.root.findByProps({
-      'data-data-sync-mapping-section': 'true',
-    });
-    const emptyState = mappingSection.findByProps({
-      className: 'gn-data-sync-mapping-empty',
-    });
-    const actionHint = renderer.root.findByProps({
-      className: 'gn-data-sync-action-hint',
-    });
-
-    expect(route.props['data-complete']).toBe('false');
-    expect(route.findAllByType('button')).toHaveLength(1);
-    expect(emptyState.props['data-state']).toBe('prerequisite');
-    expect(emptyState.findAllByType('strong')).toHaveLength(0);
-    expect(emptyState.findByType('p').children.join('')).toContain('选择端点后');
-    expect(
-      mappingSection.findAllByProps({
-        className: 'gn-data-sync-object-status-line',
-      }),
-    ).toHaveLength(0);
-    expect(
-      mappingSection.findAllByType('button').filter((button) =>
-        button.findAll((node) => node.children.includes('选择源对象')).length > 0,
-      ),
-    ).toHaveLength(0);
-    expect(actionHint.props['data-issue-code']).toBe('source_connection_required');
-    expect(actionHint.props.title).toContain('选择源连接');
-
-    act(() => {
-      route.findByProps({ className: 'gn-data-sync-route__path' }).props.onClick();
-    });
-    expect(renderer.root.findByProps({ 'data-stage': 'endpoints' }).props['data-active']).toBe('true');
-  });
-
-  it('hides stale mappings and blocks forward progress when endpoints are cleared', () => {
-    const task = reviseDataSyncTask(
-      createDataSyncTaskDraft({
-        id: 'cleared-endpoints-task',
-        kind: 'reconcile',
-        name: '端点已清空',
-      }),
-      {
-        mappings: [
-          {
-            ...createDataSyncTableMapping('preserved-map', 'orders', 'orders'),
-            keyColumns: ['id'],
-          },
-        ],
-      },
-    );
-    const renderer = TestRenderer.create(
-      <DataSyncWorkbenchShell initialTasks={[task]} locale="zh-CN" />,
-    );
-
-    act(() => {
-      renderer.root.findByProps({ 'data-stage': 'mappings' }).props.onClick();
-    });
-
-    const mappingSection = renderer.root.findByProps({
-      'data-data-sync-mapping-section': 'true',
-    });
-    expect(mappingSection.findByProps({ className: 'gn-data-sync-mapping-empty' }).props['data-state'])
-      .toBe('prerequisite');
-    expect(mappingSection.findAllByProps({ 'data-mapping-id': 'preserved-map' }))
-      .toHaveLength(0);
-    expect(mappingSection.findAllByProps({ 'data-data-sync-object-picker': 'true' }))
-      .toHaveLength(0);
-    expect(mappingSection.findAllByProps({ className: 'gn-data-sync-object-status-line' }))
-      .toHaveLength(0);
-
-    const returnFromMappings = renderer.root.findAllByType('button').find(
-      (button) => button.children.includes('返回修复：选择源和目标'),
-    )!;
-    expect(returnFromMappings.props.disabled).toBeUndefined();
-
-    act(() => {
-      renderer.root.findByProps({ 'data-stage': 'delivery' }).props.onClick();
-    });
-    const returnFromDelivery = renderer.root.findAllByType('button').find(
-      (button) => button.children.includes('返回修复：选择源和目标'),
-    )!;
-    expect(returnFromDelivery.props.title).toContain('选择源连接');
-    act(() => returnFromDelivery.props.onClick());
-    expect(renderer.root.findByProps({ 'data-stage': 'endpoints' }).props['data-active'])
-      .toBe('true');
-  });
-
-  it('supports arrow, Home, and End navigation across task steps', () => {
-    const renderer = TestRenderer.create(
-      <DataSyncWorkbenchShell initialTasks={[buildTask()]} locale="zh-CN" />,
-    );
-    const preventDefault = vi.fn();
-
-    act(() => {
-      renderer.root.findByProps({ 'data-stage': 'endpoints' }).props.onKeyDown({
-        key: 'End',
-        preventDefault,
-      });
-    });
-    expect(renderer.root.findByProps({ 'data-stage': 'preflight' }).props['data-active'])
-      .toBe('true');
-
-    act(() => {
-      renderer.root.findByProps({ 'data-stage': 'preflight' }).props.onKeyDown({
-        key: 'ArrowLeft',
-        preventDefault,
-      });
-    });
-    expect(renderer.root.findByProps({ 'data-stage': 'trigger' }).props['data-active'])
-      .toBe('true');
-
-    act(() => {
-      renderer.root.findByProps({ 'data-stage': 'trigger' }).props.onKeyDown({
-        key: 'Home',
-        preventDefault,
-      });
-    });
-    expect(renderer.root.findByProps({ 'data-stage': 'endpoints' }).props['data-active'])
-      .toBe('true');
-    expect(preventDefault).toHaveBeenCalledTimes(3);
-  });
-
-  it('aligns the preflight hint with the visible preflight action', () => {
-    const renderer = TestRenderer.create(
-      <DataSyncWorkbenchShell initialTasks={[buildTask()]} locale="zh-CN" />,
-    );
-
-    act(() => {
-      renderer.root.findByProps({ 'data-stage': 'preflight' }).props.onClick();
-    });
-
-    const actionHint = renderer.root.findByProps({
-      className: 'gn-data-sync-action-hint',
-    });
-    expect(actionHint.props.title).toContain('尚未预检');
-    expect(actionHint.props['data-tone']).toBe('neutral');
-    expect(actionHint.props.title).not.toContain('发布');
-    expect(
-      renderer.root.findAllByType('button').some((button) =>
-        button.children.includes('运行预检'),
-      ),
-    ).toBe(true);
-  });
-
-  it('returns to an earlier blocker instead of running preflight', () => {
-    const task = createDataSyncTaskDraft({
-      id: 'blocked-preflight-task',
-      kind: 'reconcile',
-      name: '待配置任务',
-    });
-    const renderer = TestRenderer.create(
-      <DataSyncWorkbenchShell initialTasks={[task]} locale="zh-CN" />,
-    );
-
-    act(() => {
-      renderer.root.findByProps({ 'data-stage': 'preflight' }).props.onClick();
-    });
-
-    const returnToEndpoints = renderer.root
-      .findAllByType('button')
-      .find((button) => button.children.includes('返回修复：选择源和目标'))!;
-    expect(returnToEndpoints.props.disabled).toBeUndefined();
-    expect(
-      renderer.root.findAllByType('button').some(
-        (button) => button.children.includes('运行预检') && !button.props.disabled,
-      ),
-    ).toBe(false);
-
-    act(() => returnToEndpoints.props.onClick());
-    expect(renderer.root.findByProps({ 'data-stage': 'endpoints' }).props['data-active'])
-      .toBe('true');
-  });
-
-  it('describes only the missing side of a partial endpoint route', () => {
-    const draft = createDataSyncTaskDraft({
-      id: 'missing-target-task',
-      kind: 'reconcile',
-      name: '待配置目标端',
-    });
-    const task = reviseDataSyncTask(draft, {
-      source: {
-        connectionId: 'mysql-prod',
-        connectionName: 'MySQL 生产库',
-        type: 'mysql',
-        database: 'sales',
-        schema: '',
-      },
-    });
-    const renderer = TestRenderer.create(
-      <DataSyncWorkbenchShell initialTasks={[task]} locale="zh-CN" />,
-    );
-
-    act(() => {
-      renderer.root.findByProps({ 'data-stage': 'mappings' }).props.onClick();
-    });
-
-    const route = renderer.root.findByProps({ 'data-data-sync-route': 'true' });
-    const target = route.findByProps({
-      className:
-        'gn-data-sync-route__endpoint gn-data-sync-route__endpoint--target',
-    });
-    const routeAction = route.findByProps({
-      className: 'gn-data-sync-route__path',
-    });
-
-    expect(target.props['data-endpoint-ready']).toBe('false');
-    expect(target.findByProps({ className: 'gn-data-sync-route__missing-side' }).children)
-      .toContain('尚未选择目标端');
-    expect(target.findAllByType('small')).toHaveLength(0);
-    expect(routeAction.props['aria-label']).not.toContain('未选择库');
-  });
-
-  it('shows the mapping blocker after both endpoints are complete', () => {
-    const completeRouteWithoutMappings = reviseDataSyncTask(
-      createDataSyncTaskDraft({
-        id: 'missing-mapping-task',
-        kind: 'reconcile',
-        name: '待选择同步数据',
-      }),
-      {
-        source: {
-          connectionId: 'mysql-prod',
-          connectionName: 'MySQL 生产库',
-          type: 'mysql',
-          database: 'sales',
-          schema: '',
-        },
-        target: {
-          connectionId: 'postgres-warehouse',
-          connectionName: 'PostgreSQL 数仓',
-          type: 'postgres',
-          database: 'warehouse',
-          schema: 'ods',
-        },
-      },
-    );
-    const renderer = TestRenderer.create(
-      <DataSyncWorkbenchShell
-        initialTasks={[completeRouteWithoutMappings]}
-        locale="zh-CN"
-      />,
-    );
-
-    act(() => {
-      renderer.root.findByProps({ 'data-stage': 'mappings' }).props.onClick();
-    });
-
-    const actionHint = renderer.root.findByProps({
-      className: 'gn-data-sync-action-hint',
-    });
-    expect(actionHint.props['data-issue-code']).toBe('mapping_required');
-    expect(actionHint.props['data-tone']).toBe('warning');
-    expect(actionHint.props.title).toBe('至少启用一条对象映射。');
-  });
-
-  it('shows the task drawer control only on the task view and resets it on navigation', async () => {
-    const task = buildTask();
-    const renderer = TestRenderer.create(
-      <DataSyncWorkbenchShell initialTasks={[task]} locale="zh-CN" />,
-    );
     await act(async () => {
+      renderer.root.findByProps({ 'data-studio-primary-run': 'true' }).props.onClick();
       await Promise.resolve();
-      await Promise.resolve();
     });
-
-    const taskListToggle = renderer.root
-      .findAllByType('button')
-      .find((button) => button.props['aria-label'] === '任务列表')!;
-    act(() => taskListToggle.props.onClick());
-    expect(
-      renderer.root.findByProps({ className: 'gn-data-sync-workspace-grid' }).props[
-        'data-task-rail-open'
-      ],
-    ).toBe('true');
-
-    act(() => {
-      renderer.root
-        .findAllByType('button')
-        .find((button) => button.children.includes('运行记录'))!
-        .props.onClick();
-    });
-    expect(
-      renderer.root
-        .findAllByType('button')
-        .filter((button) => button.props['aria-label'] === '任务列表'),
-    ).toHaveLength(0);
-
-    act(() => {
-      renderer.root
-        .findAllByType('button')
-        .find((button) => button.children.includes('任务'))!
-        .props.onClick();
-    });
-    expect(
-      renderer.root
-        .findAllByType('button')
-        .find((button) => button.props['aria-label'] === '任务列表')!.props['aria-expanded'],
-    ).toBe(false);
+    expect(renderer.root.findByProps({ 'data-studio-guard': 'blockers' })).toBeTruthy();
+    act(() => renderer.unmount());
   });
 
-  it('hides write and run-mode stages for schema compare', async () => {
+  it('hides write strategy pills and preflight controls for schema compare', async () => {
     const compareTask = createDataSyncTaskDraft({
       id: 'schema-compare-nav',
       kind: 'compare',
@@ -930,29 +621,19 @@ describe('DataSyncWorkbenchShell', () => {
       await Promise.resolve();
       await Promise.resolve();
     });
-    const labels = renderer.root
-      .findAllByProps({ className: 'gn-data-sync-stage-nav__label-full' })
-      .map((node) =>
-        node.children.filter((child): child is string => typeof child === 'string').join(''),
-      );
-    // 对比只保留一步：选完源和目标直接开始比对，表清单在运行期按源库展开。
-    expect(labels).toEqual(['选择源和目标']);
-    expect(labels.join()).not.toContain('目标写入');
-    expect(labels.join()).not.toContain('选择同步数据');
-    const title = renderer.root.findByProps({
-      className: 'gn-data-sync-workbench__title-full',
-    });
-    expect(title.children).toContain('表结构比对');
-    // 没有第二步：不再出现指向「选择比对对象」的下一步引导，主操作是底部按钮。
-    expect(renderer.root.findAllByProps({ 'data-guide-continue': 'true' })).toHaveLength(0);
-    const footerLabels = renderer.root
+    expect(renderer.root.findAllByProps({ 'data-studio-pill': 'write-mode' })).toHaveLength(0);
+    const primaryLabel = renderer.root
+      .findByProps({ 'data-studio-primary-run': 'true' })
+      .children.filter((child): child is string => typeof child === 'string')
+      .join('');
+    expect(primaryLabel).toBe('开始比对');
+    const allLabels = renderer.root
       .findAllByType('button')
       .flatMap((button) =>
         button.children.filter((child): child is string => typeof child === 'string'),
       );
-    expect(footerLabels).toContain('开始比对');
-    expect(footerLabels).not.toContain('运行预检');
-    expect(footerLabels).not.toContain('检查并比对');
+    expect(allLabels).not.toContain('运行预检');
+    expect(allLabels).not.toContain('检查并比对');
     act(() => renderer.unmount());
   });
 
@@ -987,12 +668,11 @@ describe('DataSyncWorkbenchShell', () => {
     });
 
     expect(renderer.root.findByProps({ 'data-workbench-family': 'compare' })).toBeTruthy();
+    act(() => {
+      renderer.root.findByProps({ 'data-studio-task-trigger': 'true' }).props.onClick();
+    });
     expect(renderer.root.findByProps({ 'data-task-id': compareTask.id })).toBeTruthy();
     expect(renderer.root.findAllByProps({ 'data-task-id': syncTask.id })).toHaveLength(0);
-    const title = renderer.root.findByProps({
-      className: 'gn-data-sync-workbench__title-full',
-    });
-    expect(title.children).toContain('数据对比');
 
     act(() => {
       renderer.root.findByProps({ 'aria-label': '新建任务' }).props.onClick();
@@ -1008,7 +688,7 @@ describe('DataSyncWorkbenchShell', () => {
       { kind: 'compare', compareMode: 'data' },
     ]);
     const navLabels = renderer.root
-      .findByProps({ className: 'gn-data-sync-global-nav' })
+      .findByProps({ className: 'gn-ds-command-bar__nav' })
       .findAllByType('button')
       .map((button) =>
         button.children.filter((child): child is string => typeof child === 'string').join(''),

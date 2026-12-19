@@ -49,6 +49,14 @@ type importRowColumnValidator interface {
 	ValidateColumns(columns []string) error
 }
 
+// importAtomicBatchWriter reports whether ApplyBatch executes inside a single
+// ACID database transaction that rolls back cleanly on deterministic errors,
+// allowing continue-on-error imports to run optimistic multi-row batches and
+// bisect only failing chunks down to individual error rows.
+type importAtomicBatchWriter interface {
+	AtomicBatchRollbackEnabled() bool
+}
+
 type importColumnTypeLookup struct {
 	columnOrder               []string
 	partitionColumns          []string
@@ -227,6 +235,20 @@ func (w *importDatabaseRowWriter) SetColumns(columns []string) {
 
 func (w *importDatabaseRowWriter) BatchEnabled() bool {
 	return w.applier != nil && w.conflictPolicy == importConflictPolicyStop
+}
+
+func (w *importDatabaseRowWriter) AtomicBatchRollbackEnabled() bool {
+	if w == nil || !w.BatchEnabled() {
+		return false
+	}
+	switch normalizeSQLClassifierDBType(w.dbType) {
+	case "mysql", "mariadb", "tidb", "oceanbase",
+		"postgres", "kingbase", "highgo", "vastbase", "opengauss", "gaussdb",
+		"sqlite", "duckdb", "oracle", "dameng", "yashandb", "sqlserver":
+		return true
+	default:
+		return false
+	}
 }
 
 func (w *importDatabaseRowWriter) ApplyBatch(rows []map[string]interface{}) error {

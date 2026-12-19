@@ -14,6 +14,14 @@ type MySQLDB struct {
 	navicatTunnel       bool
 	navicatTunnelClient *navicatMySQLTunnelClient
 	sshNetworkRegistrar func(connection.SSHConfig) (string, error)
+	columnTypeCache     columnTypeMapCache
+}
+
+func (m *MySQLDB) InvalidateSchemaCache() {
+	if m == nil {
+		return
+	}
+	m.columnTypeCache.clear()
 }
 
 var _ BatchApplierContext = (*MySQLDB)(nil)

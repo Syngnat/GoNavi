@@ -215,9 +215,9 @@ export class QueryEditorSessionResource<T> {
 }
 
 export const queryEditorDatabaseMetadataSession = new QueryEditorSessionResource<QueryEditorDatabaseMetadata>({
-  maxEntries: 32,
-  maxEntriesPerConnection: 12,
-  maxBytes: 48 * 1024 * 1024,
+  maxEntries: 16,
+  maxEntriesPerConnection: 6,
+  maxBytes: 24 * 1024 * 1024,
 });
 
 export const queryEditorSynonymSession = new QueryEditorSessionResource<CompletionSynonymMeta[]>({

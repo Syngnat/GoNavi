@@ -29,7 +29,7 @@ import {
   sanitizeSidebarTreeFontSize,
 } from '../../utils/dataGridDisplay';
 import { resolveSqlEditorFontSize } from '../../utils/sqlEditorTypography';
-import { DEFAULT_QUERY_TEMPLATE } from '../../components/queryEditor/QueryEditorHelpers';
+import { DEFAULT_QUERY_TEMPLATE } from '../../utils/queryTabInitialQuery';
 import {
   resolveSidebarTableMetadataFieldOrder,
   resolveSidebarTableMetadataFields,

@@ -30,6 +30,10 @@ const initialResultRowCapacity = 256
 // they cross the Wails bridge. The streaming export path stays unbounded.
 const interactiveOracleLargeObjectPreviewBytes = 4 * 1024
 
+// maxJSONScalarBytes 是 JSON 标量字面量（nil / bool / 64 位整浮点）编码后的最大字节数
+// （如 -0.0000010000000000000002 在非科学计数法区间为 25 字节）；字段预算不小于该值时无需 json.Marshal。
+const maxJSONScalarBytes = 25
+
 // oracleInteractiveTextPreviewBytes 返回本次扫描对 Oracle 文本大对象（CLOB/LONG）
 // 的预览上限。绑定单字段预算时返回 0：由通用字段预算统一收口（桌面查询 ≤1MB），
 // 避免 LONG 承载的视图 SQL 在 4KB 处被误截断；未绑定预算的调用（查看定义、
@@ -54,12 +58,13 @@ func streamRows(rows *sql.Rows, consumer QueryStreamConsumer) error {
 }
 
 type queryRowScanner struct {
-	columns     []string
-	dbTypeNames []string
-	dialect     string
-	values      []interface{}
-	normalized  []interface{}
-	valuePtrs   []interface{}
+	columns          []string
+	dbTypeNames      []string
+	dialect          string
+	values           []interface{}
+	normalized       []interface{}
+	valuePtrs        []interface{}
+	fixedRowKeyBytes int64
 	// oracleTextPreviewBytes 是本次扫描使用的 Oracle 文本大对象预览上限，
 	// 0 表示交由通用字段预算收口。见 oracleInteractiveTextPreviewBytes。
 	oracleTextPreviewBytes int
@@ -105,6 +110,9 @@ func scanRowsForDialectWithPreview(rows *sql.Rows, dialect string, boundOracleLa
 
 func scanRowsWithScanner(rows *sql.Rows, columns []string, scanner queryRowsScanner, boundOracleLargeObjects bool, budget *RowBudget) ([]map[string]interface{}, []string, bool, error) {
 	resultData := make([]map[string]interface{}, 0, initialResultRowCapacity)
+	fastScanner, useFastScanner := scanner.(*queryRowScanner)
+	maxFieldBytes := budget.MaxFieldBytes()
+	needRowBytes := budget != nil && budget.MaxTotalBytes() > 0
 
 	var rowNumber int64
 	truncated := false
@@ -117,22 +125,34 @@ func scanRowsWithScanner(rows *sql.Rows, columns []string, scanner queryRowsScan
 		}
 		rowNumber++
 		var (
-			entry map[string]interface{}
-			err   error
+			entry          map[string]interface{}
+			fieldTruncated bool
+			rowBytes       int64
+			err            error
 		)
-		if boundOracleLargeObjects {
-			entry, err = scanner.scanCurrentPreviewRow(rows)
+		if useFastScanner {
+			entry, fieldTruncated, rowBytes, err = fastScanner.scanCurrentBudgetedRow(rows, boundOracleLargeObjects, maxFieldBytes, needRowBytes)
+			if err != nil {
+				return resultData, columns, false, newQueryRowScanError(rowNumber, columns, err)
+			}
 		} else {
-			entry, err = scanner.scanCurrentRow(rows)
+			if boundOracleLargeObjects {
+				entry, err = scanner.scanCurrentPreviewRow(rows)
+			} else {
+				entry, err = scanner.scanCurrentRow(rows)
+			}
+			if err != nil {
+				return resultData, columns, false, newQueryRowScanError(rowNumber, columns, err)
+			}
+			entry, fieldTruncated = boundQueryRowFields(entry, maxFieldBytes)
+			if needRowBytes {
+				rowBytes = estimateQueryRowBytes(entry)
+			}
 		}
-		if err != nil {
-			return resultData, columns, false, newQueryRowScanError(rowNumber, columns, err)
-		}
-		entry, fieldTruncated := boundQueryRowFields(entry, budget.MaxFieldBytes())
 		if fieldTruncated {
 			budget.MarkFieldTruncated()
 		}
-		if !budget.ConsumeRow(estimateQueryRowBytes(entry)) {
+		if budget != nil && !budget.ConsumeRow(rowBytes) {
 			truncated = true
 			break
 		}
@@ -170,6 +190,10 @@ func buildQueryFieldPreview(value interface{}, maxBytes int) (interface{}, bool)
 		return value, false
 	}
 	switch typed := value.(type) {
+	case nil, bool, int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64, float32, float64:
+		if maxBytes >= maxJSONScalarBytes {
+			return value, false
+		}
 	case string:
 		if len(typed) <= maxBytes {
 			return value, false
@@ -181,14 +205,13 @@ func buildQueryFieldPreview(value interface{}, maxBytes int) (interface{}, bool)
 			return value, false
 		}
 		return fmt.Sprintf("[BINARY preview: %d/%d bytes] 0x%x", maxBytes, len(typed), typed[:maxBytes]), true
-	default:
-		encoded, err := json.Marshal(value)
-		if err != nil || len(encoded) <= maxBytes {
-			return value, false
-		}
-		preview := truncateUTF8Prefix(string(encoded), maxBytes)
-		return fmt.Sprintf("[JSON preview: %d/%d bytes] %s", len(preview), len(encoded), preview), true
 	}
+	encoded, err := json.Marshal(value)
+	if err != nil || len(encoded) <= maxBytes {
+		return value, false
+	}
+	preview := truncateUTF8Prefix(string(encoded), maxBytes)
+	return fmt.Sprintf("[JSON preview: %d/%d bytes] %s", len(preview), len(encoded), preview), true
 }
 
 func estimateQueryRowBytes(row map[string]interface{}) int64 {
@@ -309,22 +332,23 @@ func newQueryRowScanError(rowNumber int64, columns []string, err error) error {
 func newQueryRowScanner(columns []string, colTypes []*sql.ColumnType, dialect string) *queryRowScanner {
 	values := make([]interface{}, len(columns))
 	valuePtrs := make([]interface{}, len(columns))
-	for i := range columns {
-		valuePtrs[i] = &values[i]
-	}
 	dbTypeNames := make([]string, len(columns))
-	for i := range columns {
+	var fixedRowKeyBytes int64 = 2
+	for i, col := range columns {
+		valuePtrs[i] = &values[i]
+		fixedRowKeyBytes += estimateJSONStringBytes(col) + 2
 		if colTypes != nil && i < len(colTypes) && colTypes[i] != nil {
-			dbTypeNames[i] = colTypes[i].DatabaseTypeName()
+			dbTypeNames[i] = strings.ToUpper(strings.TrimSpace(colTypes[i].DatabaseTypeName()))
 		}
 	}
 	return &queryRowScanner{
-		columns:     columns,
-		dbTypeNames: dbTypeNames,
-		dialect:     dialect,
-		values:      values,
-		normalized:  make([]interface{}, len(columns)),
-		valuePtrs:   valuePtrs,
+		columns:          columns,
+		dbTypeNames:      dbTypeNames,
+		dialect:          strings.ToLower(strings.TrimSpace(dialect)),
+		values:           values,
+		normalized:       make([]interface{}, len(columns)),
+		valuePtrs:        valuePtrs,
+		fixedRowKeyBytes: fixedRowKeyBytes,
 	}
 }
 
@@ -337,13 +361,41 @@ func (s *queryRowScanner) scanCurrentRowValuesWithPreview(rows *sql.Rows, boundO
 		return nil, err
 	}
 	for i := range s.columns {
+		typeName := s.dbTypeNames[i]
 		if boundOracleLargeObjects {
-			s.normalized[i] = normalizeInteractiveQueryValue(s.values[i], s.dbTypeNames[i], s.dialect, s.oracleTextPreviewBytes)
+			s.normalized[i] = normalizeInteractiveQueryValue(s.values[i], typeName, s.dialect, s.oracleTextPreviewBytes)
 		} else {
-			s.normalized[i] = normalizeQueryValueWithDBTypeAndDialect(s.values[i], s.dbTypeNames[i], s.dialect)
+			s.normalized[i] = normalizeQueryValueWithDBTypeAndDialect(s.values[i], typeName, s.dialect)
 		}
 	}
 	return s.normalized, nil
+}
+
+func (s *queryRowScanner) scanCurrentBudgetedRow(rows *sql.Rows, boundOracleLargeObjects bool, maxFieldBytes int, needRowBytes bool) (map[string]interface{}, bool, int64, error) {
+	normalized, err := s.scanCurrentRowValuesWithPreview(rows, boundOracleLargeObjects)
+	if err != nil {
+		return nil, false, 0, err
+	}
+	entry := make(map[string]interface{}, len(s.columns))
+	fieldTruncated := false
+	var rowBytes int64
+	if needRowBytes {
+		rowBytes = s.fixedRowKeyBytes
+	}
+	for i, col := range s.columns {
+		val := normalized[i]
+		if maxFieldBytes > 0 {
+			if preview, trunc := buildQueryFieldPreview(val, maxFieldBytes); trunc {
+				val = preview
+				fieldTruncated = true
+			}
+		}
+		entry[col] = val
+		if needRowBytes {
+			rowBytes += estimateQueryValueBytes(val)
+		}
+	}
+	return entry, fieldTruncated, rowBytes, nil
 }
 
 func normalizeInteractiveQueryValue(value interface{}, databaseTypeName, dialect string, textPreviewBytes int) interface{} {

@@ -10,9 +10,11 @@ import {
   normalizeConnectionProfileId,
   notifyConnectionProfileSwitched,
 } from "../../utils/connectionProfiles";
-import ConnectionModal from "../ConnectionModal";
-import ConnectionProfilesModal from "./ConnectionProfilesModal";
 import type { ConnectionModalProfileMode } from "./connectionProfileTypes";
+
+// 连接配置弹窗与配置方案管理弹窗仅在打开时按需加载，避免冷启动解析 20+ 数据源表单模块。
+const LazyConnectionModal = React.lazy(() => import("../ConnectionModal"));
+const LazyConnectionProfilesModal = React.lazy(() => import("./ConnectionProfilesModal"));
 
 export interface ConnectionProfileManagerHostProps {
   connections: SavedConnection[];
@@ -327,30 +329,36 @@ export const ConnectionProfileManagerHost: React.FC<
 
   return (
     <>
-      <ConnectionProfilesModal
-        open={open}
-        connection={editableConnection}
-        loading={loading}
-        busyProfileId={busyProfileId}
-        shellStyle={shellStyle}
-        modalZIndex={modalZIndex}
-        onClose={handleCloseManager}
-        onCreateProfile={handleCreateProfile}
-        onEditDefault={handleEditDefault}
-        onEditProfile={handleEditProfile}
-        onDuplicateProfile={handleDuplicateProfile}
-        onDeleteProfile={handleDeleteProfile}
-        onSwitchProfile={handleSwitchProfile}
-      />
+      {open && (
+        <React.Suspense fallback={null}>
+          <LazyConnectionProfilesModal
+            open={open}
+            connection={editableConnection}
+            loading={loading}
+            busyProfileId={busyProfileId}
+            shellStyle={shellStyle}
+            modalZIndex={modalZIndex}
+            onClose={handleCloseManager}
+            onCreateProfile={handleCreateProfile}
+            onEditDefault={handleEditDefault}
+            onEditProfile={handleEditProfile}
+            onDuplicateProfile={handleDuplicateProfile}
+            onDeleteProfile={handleDeleteProfile}
+            onSwitchProfile={handleSwitchProfile}
+          />
+        </React.Suspense>
+      )}
       {editorState.open && (
-        <ConnectionModal
-          open={editorState.open}
-          onClose={() => setEditorState(CLOSED_EDITOR_STATE)}
-          initialValues={editorState.initialValues}
-          profileMode={editorState.profileMode}
-          modalZIndex={modalZIndex + 40}
-          onSaved={handleEditorSaved}
-        />
+        <React.Suspense fallback={null}>
+          <LazyConnectionModal
+            open={editorState.open}
+            onClose={() => setEditorState(CLOSED_EDITOR_STATE)}
+            initialValues={editorState.initialValues}
+            profileMode={editorState.profileMode}
+            modalZIndex={modalZIndex + 40}
+            onSaved={handleEditorSaved}
+          />
+        </React.Suspense>
       )}
     </>
   );

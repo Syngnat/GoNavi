@@ -648,6 +648,9 @@ export const useSidebarSearchModel = ({
     return String(activeTab?.dbName || '').trim();
   }, [activeContext, activeTab?.dbName]);
   const activeConnectionTreeData = useMemo(() => {
+    // When v2ExplorerFilter is 'all', v2VisibleTreeData uses displayTreeData directly;
+    // skip cloning and deduplicating 50k+ tree nodes for an unused intermediate tree.
+    if (v2ExplorerFilter === 'all') return displayTreeData;
     const externalSQLNodes = displayTreeData.filter((node) => node.type === 'external-sql-root');
     const agentNodes = displayTreeData.filter((node) => node.type === 'agent-integration');
     if (!activeConnection) return displayTreeData;
@@ -672,7 +675,7 @@ export const useSidebarSearchModel = ({
 
     const filtered = filterTree(displayTreeData);
     return dedupeSidebarTreeNodesByKey([...filtered, ...externalSQLNodes, ...agentNodes]);
-  }, [activeConnection, displayTreeData]);
+  }, [activeConnection, displayTreeData, v2ExplorerFilter]);
   const v2VisibleTreeData = useMemo(() => {
     if (v2ExplorerFilter === 'all') {
       return displayTreeData;

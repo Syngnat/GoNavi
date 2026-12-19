@@ -5,10 +5,19 @@ package app
 /*
 #cgo CFLAGS: -x objective-c
 #cgo LDFLAGS: -framework Cocoa
+#cgo LDFLAGS: -framework ImageIO
 #import <Cocoa/Cocoa.h>
+#import <ImageIO/ImageIO.h>
 #import <dispatch/dispatch.h>
 #import <stdlib.h>
 #import <string.h>
+
+// macOS Dock / Cmd+Tab 图标逻辑尺寸为 128pt（2x Retina 为 256px）。
+// 以 512px 像素（4x 密度）+ 128pt 逻辑尺寸构造 NSImage：
+// 既保证高倍率放大清晰度，又避免历史上把 1024px 直接当作 1024pt 设置后，
+// AppKit 在 2x Retina 下额外光栅化 2048x2048 (16MB) + 原图 1024x1024 (4MB) = 20MB 常驻 CG Image。
+static const CGFloat gonaviDockIconPointSize = 128.0;
+static const int gonaviDockIconMaxPixelSize = 512;
 
 static NSImage *gonaviCurrentDockIcon = nil;
 static NSImage *gonaviAppliedDockIcon = nil;
@@ -24,29 +33,83 @@ static int gonaviIsMacOS15(void) {
 }
 
 static NSImage *gonaviNewDockImage(NSData *pngData) {
-	if (pngData == nil) {
+	if (pngData == nil || [pngData length] == 0) {
 		return nil;
 	}
+
+	CGImageSourceRef source = CGImageSourceCreateWithData((CFDataRef)pngData, NULL);
+	if (source != NULL) {
+		NSDictionary *options = @{
+			(NSString *)kCGImageSourceCreateThumbnailFromImageAlways: @YES,
+			(NSString *)kCGImageSourceCreateThumbnailWithTransform: @YES,
+			(NSString *)kCGImageSourceShouldCacheImmediately: @YES,
+			(NSString *)kCGImageSourceThumbnailMaxPixelSize: @(gonaviDockIconMaxPixelSize),
+		};
+		CGImageRef thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, (CFDictionaryRef)options);
+		CFRelease(source);
+		if (thumbnail != NULL) {
+			NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithCGImage:thumbnail];
+			CGImageRelease(thumbnail);
+			if (rep != nil) {
+				NSSize pointSize = NSMakeSize(gonaviDockIconPointSize, gonaviDockIconPointSize);
+				[rep setSize:pointSize];
+				NSImage *image = [[NSImage alloc] initWithSize:pointSize];
+				[image addRepresentation:rep];
+				[rep release];
+				[image setTemplate:NO];
+				return image;
+			}
+		}
+	}
+
 	NSImage *image = [[NSImage alloc] initWithData:pngData];
 	if (image == nil) {
 		return nil;
 	}
-	NSBitmapImageRep *bitmap = nil;
+	NSSize pointSize = NSMakeSize(gonaviDockIconPointSize, gonaviDockIconPointSize);
 	for (NSImageRep *rep in [image representations]) {
-		if ([rep isKindOfClass:[NSBitmapImageRep class]]) {
-			bitmap = (NSBitmapImageRep *)rep;
-			break;
-		}
+		[rep setSize:pointSize];
 	}
-	if (bitmap != nil && [bitmap pixelsWide] > 0 && [bitmap pixelsHigh] > 0) {
-		[image setSize:NSMakeSize([bitmap pixelsWide], [bitmap pixelsHigh])];
-		// Decode now. Sequoia snapshots the Dock tile before a lazy PNG is ready.
-		(void)[bitmap bitmapData];
-	} else if (image.size.width <= 0.0 || image.size.height <= 0.0) {
-		[image setSize:NSMakeSize(1024, 1024)];
-	}
+	[image setSize:pointSize];
 	[image setTemplate:NO];
 	return image;
+}
+
+static int gonaviInspectDockImageDimensions(const void *data, int length, double *outPointWidth, double *outPointHeight, int *outPixelWidth, int *outPixelHeight) {
+	if (data == NULL || length <= 0) {
+		return 0;
+	}
+	@autoreleasepool {
+		NSData *pngData = [NSData dataWithBytes:data length:(NSUInteger)length];
+		NSImage *image = gonaviNewDockImage(pngData);
+		if (image == nil) {
+			return 0;
+		}
+		if (outPointWidth != NULL) {
+			*outPointWidth = (double)image.size.width;
+		}
+		if (outPointHeight != NULL) {
+			*outPointHeight = (double)image.size.height;
+		}
+		int pxW = 0;
+		int pxH = 0;
+		for (NSImageRep *rep in [image representations]) {
+			if ([rep pixelsWide] > pxW) {
+				pxW = (int)[rep pixelsWide];
+			}
+			if ([rep pixelsHigh] > pxH) {
+				pxH = (int)[rep pixelsHigh];
+			}
+		}
+		if (outPixelWidth != NULL) {
+			*outPixelWidth = pxW;
+		}
+		if (outPixelHeight != NULL) {
+			*outPixelHeight = pxH;
+		}
+		[image release];
+		return 1;
+	}
 }
 
 static void gonaviApplyCurrentDockIcon(void) {
@@ -133,9 +196,8 @@ static void gonaviScheduleDockIconReapply(int generation) {
 }
 
 static void gonaviRememberDockIcon(NSImage *image, NSData *pngData) {
-	NSData *keptPNG = [pngData copy];
 	NSData *previousPNG = gonaviCurrentDockPNG;
-	gonaviCurrentDockPNG = keptPNG;
+	gonaviCurrentDockPNG = gonaviIsMacOS15() ? [pngData copy] : nil;
 	if (previousPNG != nil) {
 		[previousPNG release];
 	}
@@ -193,4 +255,23 @@ func setApplicationIconPNG(png []byte, _ string, _ context.Context) (bool, error
 		return false, errors.New("failed to create macOS application icon image")
 	}
 	return false, nil
+}
+
+func inspectMacDockImageDimensions(png []byte) (pointW, pointH float64, pixelW, pixelH int, ok bool) {
+	if len(png) == 0 {
+		return 0, 0, 0, 0, false
+	}
+	var cPointW, cPointH C.double
+	var cPixelW, cPixelH C.int
+	if C.gonaviInspectDockImageDimensions(
+		unsafe.Pointer(&png[0]),
+		C.int(len(png)),
+		&cPointW,
+		&cPointH,
+		&cPixelW,
+		&cPixelH,
+	) == 0 {
+		return 0, 0, 0, 0, false
+	}
+	return float64(cPointW), float64(cPointH), int(cPixelW), int(cPixelH), true
 }

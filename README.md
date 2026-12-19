@@ -15,6 +15,10 @@
 </p>
 
 <p align="center">
+  <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/demo/gonavi-demo-en.gif" alt="GoNavi in 14 seconds — 50+ data sources, a 20–26 MB installer, AI-drafted SQL and MCP-ready schemas" width="640" />
+</p>
+
+<p align="center">
   <a href="https://github.com/Syngnat/GoNavi/releases"><img src="https://img.shields.io/github/v/release/Syngnat/GoNavi?style=for-the-badge&color=8B5CF6" alt="Release" /></a>
   <a href="https://github.com/Syngnat/GoNavi/releases"><img src="https://img.shields.io/github/downloads/Syngnat/GoNavi/total?style=for-the-badge&color=6366F1&label=downloads" alt="Downloads" /></a>
   <a href="https://github.com/Syngnat/GoNavi/stargazers"><img src="https://img.shields.io/github/stars/Syngnat/GoNavi?style=for-the-badge&color=F59E0B" alt="Stars" /></a>
@@ -176,6 +180,22 @@ Special thanks to **[HuaLongAI](https://gonavi.hualong.online/)** for sponsoring
 
 ---
 
+## 🧭 Which download should I pick?
+
+Pick by where you want to use GoNavi — ignore the long file list until you know your case:
+
+| Your situation | What to download | How to start |
+| --- | --- | --- |
+| Windows / macOS / Linux with a desktop | The desktop package for your OS | Install and open it like a normal app |
+| **Headless Linux server (e.g. Kylin ARM64) with no desktop, no Docker, and no local build** | `GoNavi-<version>-Linux-Arm64.tar.gz` (use `-Linux-Amd64.tar.gz` on x64) | Extract and run the pure-Go `gonavi-web-server-linux-arm64`; open it in your browser. **Do not run `gonavi-build-linux-*`** |
+| Server with Docker | `ghcr.io/syngnat/gonavi-web-server`, or the `docker/` folder in the Linux archive | Inside `docker/`, run `docker compose up -d` |
+| Command-line only (SQL / export / scripts) | `gonavi-cli_<version>_<os>_<arch>` archive | Extract and run `gonavi` in a terminal |
+| Want to change code or build from source | Source code | See “Develop” / “Build” below |
+
+> **In one sentence:** `gonavi-build-linux-*` is the desktop GUI (needs GTK3 / WebKitGTK); `gonavi-web-server-linux-*` is the pure-Go headless build (no desktop libraries, no Docker, no UPX); the `gonavi` CLI is the command-line tool.
+
+---
+
 ## ✨ Key Features
 
 <table>
@@ -322,6 +342,8 @@ Elasticsearch connections reuse the query workspace as a version-aware REST cons
 
 ## 🚀 Quick Start
 
+> Just want to use GoNavi? You do not need the tools below — see “Prefer a binary?”.
+
 ### Prerequisites
 
 - [Go](https://go.dev/dl/) 1.26.10+
@@ -389,14 +411,15 @@ The build detects whether WebKitGTK 4.1 or 4.0 is installed. The frontend build 
 
 ### Prefer a binary?
 
-Grab the latest stable build from **[Releases](https://github.com/Syngnat/GoNavi/releases/latest)** (macOS AMD64/ARM64 · Windows AMD64 · Linux WebKitGTK 4.0/4.1).
+Grab the latest stable build from **[Releases](https://github.com/Syngnat/GoNavi/releases/latest)** and pick by scenario (see “Which download should I pick?” above):
 
-### Standalone CLI
+- **Windows / macOS / Linux desktop**: download the desktop installer and open it.
+- **Headless Linux server (e.g. Kylin ARM64)**: download `GoNavi-<version>-Linux-Arm64.tar.gz` (use `-Linux-Amd64.tar.gz` on x64), extract it, and run the pure-Go `gonavi-web-server-linux-arm64`; see “Headless Linux server (Web Server)” below.
+- **Server with Docker**: use the `docker/` template or the `ghcr.io/syngnat/gonavi-web-server` image.
 
-Stable and dev builds carry headless `gonavi` archives under the
-`gonavi-cli_${VERSION}_${GOOS}_${GOARCH}` namespace with a matching
-`gonavi-cli_${VERSION}_checksums.txt` file. Download the matching archive from
-the GitHub Release, verify its checksum, extract it, then run:
+### Command-line CLI (optional, for scripts / automation)
+
+If you only need SQL, exports, or batch jobs in a terminal, download `gonavi-cli_<version>_<os>_<arch>.tar.gz` (`.zip` on Windows) plus `gonavi-cli_<version>_checksums.txt`, verify the checksum, extract it, then run:
 
 ```bash
 gonavi list-connections
@@ -405,78 +428,93 @@ gonavi export --conn CONNECTION_ID --output orders.csv --sql 'SELECT * FROM orde
 gonavi batch --conn CONNECTION_ID --file migration.sql --allow-write
 ```
 
-The project does not currently publish the CLI to npm. Install it directly from
-the verified release archive instead.
-
-The stable workflow also generates and retains a checksum-driven WinGet
-manifest artifact for `Syngnat.GoNavi.CLI`; it must be accepted by the WinGet
-community repository before the package is available there. The existing
-desktop GoNavi package is separate. After acceptance, install with:
-
-```powershell
-winget install --id Syngnat.GoNavi.CLI -e
-```
-
-The CLI shares the active data root with the desktop application:
-`GONAVI_DATA_ROOT` first, then `~/.gonavi/storage_root.json`, then `~/.gonavi`.
-Use a `0600` owner-only `--connection-file` for transient credentials; secrets
-are never accepted as command-line flags. Query output defaults to JSONL, while
-diagnostics go to stderr. Mutating SQL also requires the stored AI safety level,
-connection protections, and `--allow-write`.
-
-For Linux containers, copy `docker.cli.env.example`, set the host data root and
-your host UID/GID, then run the CLI against the same mounted `/data` directory:
-
-```bash
-cp docker.cli.env.example docker.cli.env
-docker compose --env-file docker.cli.env -f docker-compose.cli.yml run --rm gonavi-cli list-connections
-```
+- The CLI shares the same data root as the desktop and headless builds: `GONAVI_DATA_ROOT` first, then `~/.gonavi/storage_root.json`, then `~/.gonavi`.
+- Query output defaults to JSONL; errors and diagnostics go to stderr.
+- Mutating SQL also needs `--allow-write`, and is still subject to the stored safety level and connection protections.
+- Never put database passwords in command-line flags; use a `0600` `--connection-file` for transient credentials.
+- Depending on availability, you can also use `npm install -g @syngnat/gonavi-cli`; on Windows, `winget install --id Syngnat.GoNavi.CLI -e` is available once the WinGet package is accepted.
+- CLI in Docker: copy `docker.cli.env.example` to `docker.cli.env`, set the data directory and UID/GID, then run `docker compose --env-file docker.cli.env -f docker-compose.cli.yml run --rm gonavi-cli list-connections`.
 
 ---
 
-## 🌐 Web Server
+## 🌐 Headless Linux server (Web Server)
 
-Same Go backend + React UI over HTTP — **not** a containerized Wails window.
+In one sentence: run GoNavi on a server and use it from the browser on your own computer. Database connections, passwords, and saved settings stay on the server; no desktop environment is needed.
+
+### Option 1: Run the bundled pure-Go headless binary (no Docker, no build)
+
+Download the Linux archive for your CPU: `GoNavi-<version>-Linux-Arm64.tar.gz` for ARM64 or `GoNavi-<version>-Linux-Amd64.tar.gz` for x64. Extract it and run the pure-Go headless build:
+
+```bash
+tar -xzf GoNavi-<version>-Linux-Arm64.tar.gz
+chmod +x gonavi-web-server-linux-arm64
+mkdir -p /var/lib/gonavi
+GONAVI_DATA_ROOT=/var/lib/gonavi \
+GONAVI_WEB_PASSWORD='change-me-at-least-6-chars' \
+./gonavi-web-server-linux-arm64 web-server --addr 127.0.0.1:34116
+```
+
+- **Do not run `gonavi-build-linux-*`**: that is the desktop GUI build and needs GTK3 / WebKitGTK; on a headless server even `web-server` mode can fail or crash while loading.
+- **Open the UI**: the server listens on `127.0.0.1:34116` only. From your own computer, open an SSH tunnel:
+  ```bash
+  ssh -L 34116:127.0.0.1:34116 user@server-ip
+  ```
+  Then open `http://127.0.0.1:34116` in your browser.
+- **Log in**: the account is `admin`. If you set `GONAVI_WEB_PASSWORD` (at least 6 characters), use that password. If no password was set, the startup log prints a `/setup?setup=...` link; open it once to create the admin password.
+- **Health check**: `curl http://127.0.0.1:34116/__gonavi/healthz`.
+- **Change port / allow other computers**: change the port in `--addr` (for example `127.0.0.1:8080`); for LAN access use `--addr 0.0.0.0:34116` and open the port in the firewall. Put HTTPS reverse proxy in front for internet-facing use; do not expose plain HTTP.
+- **Where data lives**: the `GONAVI_DATA_ROOT` directory (for example `/var/lib/gonavi`) stores connections, credentials, and login state (`connections.json`, `daily_secrets.json`, `web_auth.json`, etc.). Back up that directory. If running as a regular user, choose a writable directory such as `~/gonavi-data`.
+
+### Option 2: Docker Compose (when the server has Docker)
+
+The Linux `tar.gz` archive includes a ready-to-use `docker/` folder (`docker-compose.yml`, `.env.example`, `README.md`):
+
+```bash
+cd docker
+sudo mkdir -p /opt/gonavi/data && sudo chown -R 10001:10001 /opt/gonavi/data
+cp .env.example .env
+# set GONAVI_WEB_PASSWORD / GONAVI_WEB_BIND_IP / GONAVI_WEB_HTTP_PORT as needed
+docker compose up -d
+```
+
+- Image: `ghcr.io/syngnat/gonavi-web-server` (supports amd64 / arm64); it does not use the host's GTK/WebKit.
+- It listens on `127.0.0.1` by default (`GONAVI_WEB_BIND_IP=127.0.0.1`); set it to `0.0.0.0` and allow the port in the firewall for LAN access.
+- After changing `.env` (password, etc.), recreate the container with `docker compose up -d --force-recreate`; `docker restart` does not reload `.env`.
+- Health check: `curl http://127.0.0.1:34116/__gonavi/healthz`.
+
+### Option 3: Run from source (developers)
 
 ```powershell
 go build .
 .\GoNavi-Wails.exe web-server --addr 127.0.0.1:34116
 ```
 
-- First visit → `/setup?setup=<token>` (the token is printed in the startup log; or set `GONAVI_WEB_SETUP_TOKEN` / `GONAVI_WEB_PASSWORD`)
-- Accounts: `admin` (full access) and `viewer` (read-only; its connections are forced read-only). Viewers can be restricted to specific saved connections. TOTP and recovery codes are per account
-- Sessions persist across restarts (`web_sessions.json`); login limits apply per IP and per account
-- Bridge: `window.go.*` / `window.runtime.*` → HTTP / SSE
-- Plugins: read-only by default; set `GONAVI_WEB_PLUGIN_MANAGEMENT=1` on the server to let authenticated sessions install and enable plugins (this executes plugin code on the host)
-- Ops: `GET /__gonavi/healthz`, `GET /__gonavi/readyz` (data-root writability), authenticated `GET /__gonavi/metrics` (JSON; add `?format=prometheus` for text); tune `GONAVI_WEB_MAX_INFLIGHT[_PER_USER]`, `GONAVI_DB_MAX_OPEN_CONNS`, `GONAVI_SHUTDOWN_GRACE_SECONDS`, `GONAVI_WEB_ASSET_DIR`
-- **Single instance**: state lives in local files; a second server on the same data root logs a warning. Run one replica behind the reverse proxy
-- **Multi-replica**: `GONAVI_WEB_MULTI_REPLICA=1` lets several servers share one data root. Requirements: session affinity (`ip_hash` / sticky cookie) at the proxy, a flock-capable shared filesystem (local volume or NFSv4), and the same `web_auth.json` / `web_sessions.json` for every replica. Query/SSE events stay on the replica that served the request, so sticky sessions are mandatory; the SQLite audit store expects a filesystem with working POSIX locks
-
-#### Docker / Podman
+Docker from a source checkout:
 
 ```bash
 cp docker.web-server.env.example docker.web-server.env
 # set GONAVI_HOST_DATA_ROOT (absolute path)
+# optional: GONAVI_WEB_BIND_IP (example defaults to 127.0.0.1; 0.0.0.0 listens on all interfaces)
 # optional: GONAVI_WEB_PASSWORD (min 6 chars)
 docker compose --env-file docker.web-server.env -f docker-compose.web-server.yml up -d
 ```
 
-Open `http://127.0.0.1:34116`. Mount the active data root at `/data`  
-(`connections.json`, `daily_secrets.json`, optional `drivers/`).  
-Auth state → `web_auth.json`.
-
-> **Do not expose an unhardened web entry to the public internet.** Use reverse proxy + HTTPS in production.
-
-Health: `GET /__gonavi/healthz`  
 Local source build: add `-f docker-compose.web-server.local.yml --build`.
 
-After changing env passwords:
+<details>
+<summary><b>More operations and developer options</b></summary>
 
-```bash
-docker compose --env-file docker.web-server.env -f docker-compose.web-server.yml up -d --force-recreate
-```
+- Accounts: `admin` (full access) and `viewer` (read-only, restrictable to specific saved connections); TOTP and recovery codes are per account.
+- Sessions persist across restarts in `web_sessions.json`; login rate limits apply per IP and per account.
+- Ops endpoints: `GET /__gonavi/healthz`, `GET /__gonavi/readyz` (data root writable), authenticated `GET /__gonavi/metrics` (add `?format=prometheus` for text output).
+- Single instance: run one Web Server per data root; keep one replica behind the reverse proxy.
+- Multi-replica: `GONAVI_WEB_MULTI_REPLICA=1` lets multiple servers share one data root. It requires session affinity at the proxy (`ip_hash` or sticky cookies), a shared filesystem with working flock (local volume or NFSv4), and the same `web_auth.json` / `web_sessions.json` across replicas.
+- Plugins are read-only by default; set `GONAVI_WEB_PLUGIN_MANAGEMENT=1` to let authenticated sessions install/enable plugins (this runs plugin code on the host).
+- Tunables: `GONAVI_WEB_MAX_INFLIGHT[_PER_USER]`, `GONAVI_DB_MAX_OPEN_CONNS`, `GONAVI_SHUTDOWN_GRACE_SECONDS`, `GONAVI_WEB_ASSET_DIR`.
 
-(`docker restart` does **not** reload env files.)
+</details>
+
+> **Do not expose an unhardened web endpoint to the public internet.** Use reverse proxy + HTTPS in production.
 
 ---
 
@@ -601,8 +639,10 @@ If the desktop WebView cannot be installed yet, run the Web Server and use a nor
 .\GoNavi.exe web-server --addr 127.0.0.1:34116
 ```
 
-Open `http://127.0.0.1:34116`. See the **Web Server** section above.  
+Open `http://127.0.0.1:34116`. See “Headless Linux server (Web Server)” above.
 Do **not** expose an unhardened Web endpoint to the public internet.
+
+This is only a temporary workaround for the Windows desktop build. **Headless Linux servers (e.g. Kylin ARM64) should use the bundled pure-Go `gonavi-web-server-linux-*` binary**, not `gonavi-build-linux-*`.
 
 Tracker / discussion: [#672](https://github.com/Syngnat/GoNavi/issues/672).
 
@@ -617,6 +657,8 @@ The next stable macOS release is gated on Developer ID signing and Apple notariz
 
 <details>
 <summary><b>Linux: missing WebKitGTK</b></summary>
+
+> On a headless server (e.g. Kylin ARM64), **do not install these desktop libraries just to run GoNavi**: use the bundled pure-Go `gonavi-web-server-linux-arm64` (no GTK/WebKit needed). See “Headless Linux server (Web Server)” above. The libraries below are only for the Linux desktop GUI build.
 
 ```bash
 # Debian 13 / Ubuntu 24.04+

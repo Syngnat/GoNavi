@@ -32,6 +32,8 @@ const openCodeStatus = {
 const additionalAutoMCPClients = [
   ['cursor', 'Cursor', 'AIInstallCursorMCP'],
   ['antigravity', 'Antigravity', 'AIInstallAntigravityMCP'],
+  ['workbuddy', 'WorkBuddy', 'AIInstallWorkBuddyMCP'],
+  ['qoder', 'Qoder', 'AIInstallQoderMCP'],
   ['zcode', 'ZCode', 'AIInstallZCodeMCP'],
   ['deepseek-harness', 'DeepSeek Harness', 'AIInstallDeepSeekHarnessMCP'],
   ['kimi', 'Kimi Code', 'AIInstallKimiMCP'],
@@ -58,6 +60,26 @@ const additionalAutoMCPClientStatuses = [
     clientDetected: true,
     clientCommand: 'agy',
     message: 'No Antigravity user-level GoNavi MCP configuration was detected',
+  },
+  {
+    client: 'workbuddy',
+    displayName: 'WorkBuddy',
+    installMode: 'auto' as const,
+    installed: false,
+    matchesCurrent: false,
+    clientDetected: true,
+    clientCommand: 'workbuddy',
+    message: 'No WorkBuddy user-level GoNavi MCP configuration was detected',
+  },
+  {
+    client: 'qoder',
+    displayName: 'Qoder',
+    installMode: 'auto' as const,
+    installed: false,
+    matchesCurrent: false,
+    clientDetected: true,
+    clientCommand: 'qodercli',
+    message: 'No Qoder user-level GoNavi MCP configuration was detected',
   },
   {
     client: 'zcode',
@@ -222,6 +244,8 @@ describe('useAIMCPClientInstaller', () => {
       AIInstallOpenCodeMCP: vi.fn(async () => ({})),
       AIInstallCursorMCP: vi.fn(async () => ({ success: true })),
       AIInstallAntigravityMCP: vi.fn(async () => ({ success: true })),
+      AIInstallWorkBuddyMCP: vi.fn(async () => ({ success: true })),
+      AIInstallQoderMCP: vi.fn(async () => ({ success: true })),
       AIInstallZCodeMCP: vi.fn(async () => ({ success: true })),
       AIInstallDeepSeekHarnessMCP: vi.fn(async () => ({ success: true })),
       AIInstallKimiMCP: vi.fn(async () => ({ success: true })),
@@ -247,7 +271,7 @@ describe('useAIMCPClientInstaller', () => {
     expect(service.AIInstallClaudeCodeMCP).not.toHaveBeenCalled();
     expect(service.AIInstallCodexMCP).not.toHaveBeenCalled();
     expect(service.AIInstallOpenCodeMCP).not.toHaveBeenCalled();
-    expect(onConfigChanged).toHaveBeenCalledTimes(6);
+    expect(onConfigChanged).toHaveBeenCalledTimes(8);
   });
 
   it('does not write a local MCP config until the selected client is detected', async () => {

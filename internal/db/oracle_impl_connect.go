@@ -244,6 +244,7 @@ func (o *OracleDB) Connect(config connection.ConnectionConfig) (err error) {
 }
 
 func (o *OracleDB) Close() error {
+	o.resetOracleMetadataCache()
 	// Close SSH forwarder first if exists
 	if o.forwarder != nil {
 		if err := o.forwarder.Release(); err != nil {
@@ -337,6 +338,7 @@ func (o *OracleDB) ExecContext(ctx context.Context, query string) (int64, error)
 	if err != nil {
 		return 0, err
 	}
+	o.resetOracleMetadataCache()
 	return res.RowsAffected()
 }
 
@@ -348,6 +350,7 @@ func (o *OracleDB) Exec(query string) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
+	o.resetOracleMetadataCache()
 	return res.RowsAffected()
 }
 

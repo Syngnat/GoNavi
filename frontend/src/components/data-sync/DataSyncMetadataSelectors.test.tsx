@@ -240,11 +240,10 @@ describe('data sync metadata selectors', () => {
 
     act(() => schema.props.onBlur());
     expect(renderer.root.findByProps({ 'data-dirty': 'true' })).toBeTruthy();
-    act(() => stageButton(renderer, 'Choose data').props.onClick());
+    // Changing the source schema clears stale source-side mappings on the single-screen Studio.
     expect(
-      renderer.root.findByProps({ 'data-mapping-id': 'schema-edit-map' })
-        .findByProps({ 'data-object-side': 'source' }).props.value,
-    ).toBe('');
+      renderer.root.findAllByProps({ 'data-mapping-id': 'schema-edit-map' }),
+    ).toHaveLength(0);
   });
 
   it('ignores stale database responses and clears source-side descendants', async () => {
@@ -341,9 +340,10 @@ describe('data sync metadata selectors', () => {
         .map((option) => option.props.value),
     ).toEqual(['', 'b-db']);
 
-    act(() => stageButton(renderer, 'Choose data').props.onClick());
-    const sourceObjectInput = renderer.root.findByProps({ 'data-object-side': 'source' });
-    expect(sourceObjectInput.props.value).toBe('');
+    // Switching the source connection clears stale source-side mappings directly in Studio.
+    expect(
+      renderer.root.findAllByProps({ 'data-mapping-id': 'stale-map' }),
+    ).toHaveLength(0);
     expect(renderer.root.findByProps({ 'data-dirty': 'true' })).toBeTruthy();
   });
 
@@ -401,35 +401,19 @@ describe('data sync metadata selectors', () => {
       <DataSyncWorkbenchShell initialTasks={[task]} gateway={gateway} locale="en-US" />,
     );
     await flush();
-    act(() => stageButton(renderer, 'Choose data').props.onClick());
+
+    // Field mapping inspector is directly inline on Page 1 (no wizard step or modal).
+    const inspector = renderer.root.findByProps({ 'data-studio-inspector': 'field-map' });
+    expect(inspector).toBeTruthy();
+    act(() => stageButton(renderer, 'Auto match').props.onClick());
     await flush();
 
-    act(() => stageButton(renderer, 'Edit exception').props.onClick());
-    act(() => stageButton(renderer, 'Automatic same-name fields').props.onClick());
-    await flush();
-    const fieldMappingDialog = renderer.root.findByProps({
-      'data-data-sync-field-mapping': 'field-map',
-    });
-    expect(fieldMappingDialog.props).toEqual(
-      expect.objectContaining({ role: 'dialog', 'aria-modal': 'true' }),
-    );
-    expect(
-      renderer.root.findByProps({ 'data-data-sync-overlay': 'field-mapping' }),
-    ).toBeTruthy();
-    act(() => stageButton(renderer, 'Match same names').props.onClick());
-
-    expect(renderer.root.findAllByProps({ 'data-field-control': 'transform' })).toHaveLength(2);
-    const transform = renderer.root.findAllByProps({
-      'data-field-control': 'transform',
-    })[1];
+    const transformSelects = inspector.findAllByType('select');
+    expect(transformSelects.length).toBeGreaterThanOrEqual(2);
     act(() => {
-      transform.props.onChange({ target: { value: 'upper' } });
+      transformSelects[1]!.props.onChange({ target: { value: 'upper' } });
     });
-
-    expect(
-      renderer.root.findAllByProps({ 'data-field-control': 'transform' })[1].props.value,
-    ).toBe('upper');
-    expect(stageButton(renderer, '2 fields')).toBeTruthy();
+    expect(inspector.findAllByType('select')[1]!.props.value).toBe('upper');
   });
 
   it('surfaces metadata errors and retries without discarding the draft endpoint', async () => {

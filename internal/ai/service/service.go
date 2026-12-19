@@ -31,7 +31,8 @@ type Service struct {
 	skills             []ai.SkillConfig
 	resultMasking      ai.ResultMaskingSettings
 	guard              *safety.Guard
-	configDir          string // 配置存储目录
+	configDirMu        sync.RWMutex // leaf lock guarding configDir; never acquires s.mu or other locks
+	configDir          string       // 配置存储目录
 	secretStore        secretstore.SecretStore
 	configChanged      func()
 	localizer          *i18n.Localizer
@@ -232,6 +233,25 @@ func newServiceLocalizerForLanguage(language i18n.Language) *i18n.Localizer {
 // --- 上下文控制 ---
 
 // --- 内部方法 ---
+
+func (s *Service) getConfigDir() string {
+	if s == nil {
+		return ""
+	}
+	s.configDirMu.RLock()
+	dir := s.configDir
+	s.configDirMu.RUnlock()
+	return dir
+}
+
+func (s *Service) setConfigDir(dir string) {
+	if s == nil {
+		return
+	}
+	s.configDirMu.Lock()
+	s.configDir = dir
+	s.configDirMu.Unlock()
+}
 
 // --- 配置持久化 ---
 

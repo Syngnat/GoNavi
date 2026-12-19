@@ -264,9 +264,9 @@ func TestRunSync_BatchesLargeTableChanges(t *testing.T) {
 			"app.events": columns,
 		},
 		queryData: map[string][]map[string]interface{}{
-			"SELECT `id`, `name` FROM `app`.`events` ORDER BY `id` ASC LIMIT 1000 OFFSET 0":    sourceRows[:1000],
-			"SELECT `id`, `name` FROM `app`.`events` ORDER BY `id` ASC LIMIT 1000 OFFSET 1000": sourceRows[1000:2000],
-			"SELECT `id`, `name` FROM `app`.`events` ORDER BY `id` ASC LIMIT 1000 OFFSET 2000": sourceRows[2000:],
+			"SELECT `id`, `name` FROM `app`.`events` ORDER BY `id` ASC LIMIT 1000 OFFSET 0":             sourceRows[:1000],
+			"SELECT `id`, `name` FROM `app`.`events` WHERE `id` > 1000 ORDER BY `id` ASC LIMIT 1000":   sourceRows[1000:2000],
+			"SELECT `id`, `name` FROM `app`.`events` WHERE `id` > 2000 ORDER BY `id` ASC LIMIT 1000":   sourceRows[2000:],
 		},
 	}
 	targetDB := &fakeQuerySyncTargetDB{
@@ -333,9 +333,9 @@ func TestRunSync_UsesConfiguredBatchSizeForSnapshotReadAndApply(t *testing.T) {
 	sourceDB := &fakeMigrationDB{
 		columns: map[string][]connection.ColumnDefinition{"app.events": columns},
 		queryData: map[string][]map[string]interface{}{
-			"SELECT `id`, `name` FROM `app`.`events` ORDER BY `id` ASC LIMIT 2 OFFSET 0": sourceRows[:2],
-			"SELECT `id`, `name` FROM `app`.`events` ORDER BY `id` ASC LIMIT 2 OFFSET 2": sourceRows[2:4],
-			"SELECT `id`, `name` FROM `app`.`events` ORDER BY `id` ASC LIMIT 2 OFFSET 4": sourceRows[4:],
+			"SELECT `id`, `name` FROM `app`.`events` ORDER BY `id` ASC LIMIT 2 OFFSET 0":       sourceRows[:2],
+			"SELECT `id`, `name` FROM `app`.`events` WHERE `id` > 2 ORDER BY `id` ASC LIMIT 2": sourceRows[2:4],
+			"SELECT `id`, `name` FROM `app`.`events` WHERE `id` > 4 ORDER BY `id` ASC LIMIT 2": sourceRows[4:],
 		},
 	}
 	targetDB := &fakeQuerySyncTargetDB{fakeMigrationDB: fakeMigrationDB{columns: map[string][]connection.ColumnDefinition{"app.events": columns}}}

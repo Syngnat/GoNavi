@@ -515,7 +515,7 @@ func TestRunSyncKeepsDirectImportCountsWhenLaterPageFails(t *testing.T) {
 		firstPage[i] = map[string]interface{}{"id": i + 1}
 	}
 	firstQuery := buildPagedSourceTableQuery("mysql", "source_db.users", columns, "id", defaultSyncReadPageSize, 0)
-	secondQuery := buildPagedSourceTableQuery("mysql", "source_db.users", columns, "id", defaultSyncReadPageSize, defaultSyncReadPageSize)
+	secondQuery := buildKeysetPagedTableQuery("mysql", "source_db.users", columns, "id", defaultSyncReadPageSize, true, defaultSyncReadPageSize)
 	sourceDB := &errorMigrationDB{
 		fakeMigrationDB: fakeMigrationDB{
 			columns: map[string][]connection.ColumnDefinition{"source_db.users": columns},
@@ -566,7 +566,7 @@ func TestRunSyncKeepsPagedDiffCountsWhenLaterPageFails(t *testing.T) {
 		firstPage[i] = map[string]interface{}{"id": i + 1}
 	}
 	firstQuery := buildPagedSourceTableQuery("mysql", "source_db.users", columns, "id", defaultSyncReadPageSize, 0)
-	secondQuery := buildPagedSourceTableQuery("mysql", "source_db.users", columns, "id", defaultSyncReadPageSize, defaultSyncReadPageSize)
+	secondQuery := buildKeysetPagedTableQuery("mysql", "source_db.users", columns, "id", defaultSyncReadPageSize, true, defaultSyncReadPageSize)
 	sourceDB := &errorMigrationDB{
 		fakeMigrationDB: fakeMigrationDB{
 			columns: map[string][]connection.ColumnDefinition{"source_db.users": columns},

@@ -13,8 +13,8 @@ import {
 import {
   type ObjectOverviewKind,
   openObjectOverview,
+  openSavedQueriesOverview,
 } from '../../components/objectOverview/objectOverviewActions';
-import { SIDEBAR_LOCATE_SAVED_QUERIES_EVENT } from '../../utils/sidebarLocate';
 import { buildDatabaseExportWorkbenchTab, buildBatchTableExportWorkbenchTab } from '../../utils/tableExportTab';
 import { buildDataImportWorkbenchTab } from '../../utils/dataImportTab';
 import WorkbenchToolbarObjectActions, {
@@ -262,12 +262,14 @@ export const useWorkbenchToolbarObjectActions = (): { node: React.ReactNode } =>
         type: 'button',
         key: 'saved-queries',
         label: t('workbench.toolbar.saved_queries'),
-        title: t('workbench.toolbar.saved_queries'),
+        title: t('workbench.toolbar.saved_queries_hint'),
         icon: <TitlebarSavedQueryIcon size="100%" />,
         disabled: false,
-        onClick: () => {
-          window.dispatchEvent(new CustomEvent(SIDEBAR_LOCATE_SAVED_QUERIES_EVENT));
-        },
+        onClick: () => openSavedQueriesOverview(addTab, contextReady ? {
+          connectionId: context.connectionId,
+          dbName: context.dbName,
+          schemaName: context.schemaName,
+        } : undefined),
       },
       {
         type: 'button',

@@ -99,14 +99,23 @@ export const loadStarRocksMaterializedViews = async (
   const dbIdent = String(dbName || "")
     .replace(/`/g, "``")
     .trim();
+  const schemaPredicate = safeDbName
+    ? `TABLE_SCHEMA = '${safeDbName}'`
+    : `TABLE_SCHEMA = DATABASE()`;
+  // StarRocks 3.x reports TABLE_TYPE='VIEW' for materialized views in
+  // information_schema.tables; querying information_schema.tables first would
+  // succeed with 0 rows and short-circuit SHOW MATERIALIZED VIEWS.
   const querySpecs = normalizeMetadataQuerySpecs([
+    {
+      sql: `SELECT TABLE_SCHEMA AS schema_name, TABLE_NAME AS object_name FROM information_schema.materialized_views WHERE ${schemaPredicate} ORDER BY TABLE_NAME`,
+    },
+    { sql: dbIdent ? `SHOW MATERIALIZED VIEWS FROM \`${dbIdent}\`` : "" },
+    { sql: `SHOW MATERIALIZED VIEWS` },
     {
       sql: safeDbName
         ? `SELECT TABLE_SCHEMA AS schema_name, TABLE_NAME AS object_name FROM information_schema.tables WHERE TABLE_SCHEMA = '${safeDbName}' AND UPPER(TABLE_TYPE) LIKE '%MATERIALIZED%' ORDER BY TABLE_NAME`
         : "",
     },
-    { sql: dbIdent ? `SHOW MATERIALIZED VIEWS FROM \`${dbIdent}\`` : "" },
-    { sql: `SHOW MATERIALIZED VIEWS` },
   ]);
   const { results, hasSuccessfulQuery, failureMessage } = await queryMetadataRowsBySpecs(
     conn,
@@ -121,6 +130,7 @@ export const loadStarRocksMaterializedViews = async (
       const schemaName = getCaseInsensitiveValue(row, [
         "schema_name",
         "table_schema",
+        "database_name",
         "db",
         "database",
       ]);

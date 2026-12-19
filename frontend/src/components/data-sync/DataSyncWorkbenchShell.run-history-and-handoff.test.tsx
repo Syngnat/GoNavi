@@ -2,11 +2,11 @@ import TestRenderer, { act } from 'react-test-renderer';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createStaticDataSyncWorkbenchGateway } from './gateway';
 import {
-    createDataSyncTableMapping,
-    createDataSyncTaskDraft,
-    reviseDataSyncTask,
-    type DataSyncErrorRow,
-    type DataSyncRunRecord,
+  createDataSyncTableMapping,
+  createDataSyncTaskDraft,
+  reviseDataSyncTask,
+  type DataSyncErrorRow,
+  type DataSyncRunRecord,
 } from './model';
 import { createSyncTaskFromCompare, DataSyncWorkbenchShell } from './DataSyncWorkbenchShell';
 import { setDataSyncHandoff } from '../../utils/dataSyncHandoff';
@@ -63,14 +63,22 @@ const deferred = <T,>() => {
   return { promise, resolve };
 };
 
-describe('DataSyncWorkbenchShell', () => {
+const flush = async (ticks = 4) => {
+  await act(async () => {
+    for (let i = 0; i < ticks; i += 1) {
+      await Promise.resolve();
+    }
+  });
+};
+
+describe('DataSyncWorkbenchShell run history and handoff', () => {
   afterEach(() => {
     modalConfirm.mockReset();
     vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
-  it('reloads the authoritative first run page after starting a task', async () => {
+  it('reloads the authoritative first run page after one-click direct sync', async () => {
     const task = { ...buildTask(), lifecycle: 'ready' as const };
     const runs: DataSyncRunRecord[] = Array.from({ length: 10 }, (_, index) => ({
       id: `existing-run-${index + 1}`,
@@ -104,27 +112,25 @@ describe('DataSyncWorkbenchShell', () => {
     const renderer = TestRenderer.create(
       <DataSyncWorkbenchShell initialTasks={[task]} gateway={gateway} locale="zh-CN" />,
     );
+    await flush();
 
+    // Direct one-click sync lands in the in-tab Execution View and reloads runs.
     await act(async () => {
+      renderer.root.findByProps({ 'data-studio-primary-run': 'true' }).props.onClick();
       await Promise.resolve();
-      await Promise.resolve();
-      renderer.root
-        .findAllByType('button')
-        .find((button) => button.children.includes('运行预检'))!
-        .props.onClick();
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    await act(async () => {
-      renderer.root
-        .findAllByType('button')
-        .find((button) => button.children.includes('运行任务'))!
-        .props.onClick();
       await Promise.resolve();
       await Promise.resolve();
       await Promise.resolve();
     });
+    expect(renderer.root.findByProps({ 'data-studio-execution-view': 'true' })).toBeTruthy();
 
+    // Switching to Runs shows the authoritative reloaded page (11 total, 10 per page).
+    act(() => {
+      renderer.root
+        .findAllByType('button')
+        .find((button) => button.children.includes('运行记录'))!
+        .props.onClick();
+    });
     expect(renderer.root.findByType('tbody').findAllByType('tr')).toHaveLength(10);
     expect(renderer.root.findAllByProps({ children: '共 11 条' })).toHaveLength(1);
   });
@@ -164,15 +170,16 @@ describe('DataSyncWorkbenchShell', () => {
       tasks: [task],
       runs: [run],
       errorRowsByRun: { [run.id]: [errorRow] },
-      runEventsByRun: { [run.id]: [{ runId: run.id, sequence: 1, type: 'error_row', message: '', payload: { id: errorRow.id }, createdAt: '' }] },
+      runEventsByRun: {
+        [run.id]: [{ runId: run.id, sequence: 1, type: 'error_row', message: '', payload: { id: errorRow.id }, createdAt: '' }],
+      },
     });
     const renderer = TestRenderer.create(
       <DataSyncWorkbenchShell initialTasks={[task]} gateway={gateway} locale="en-US" />,
     );
+    await flush();
 
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
+    act(() => {
       renderer.root
         .findAllByType('button')
         .find((button) => button.children.includes('Runs'))!
@@ -203,7 +210,7 @@ describe('DataSyncWorkbenchShell', () => {
     expect(renderer.root.findAllByProps({ children: 'pending row error' })).toHaveLength(1);
   });
 
-  it('refreshes the task revision after a production run consumes approval', async () => {
+  it('refreshes the task revision after a run starts', async () => {
     const task = { ...buildTask(), lifecycle: 'ready' as const };
     const refreshedTask = { ...task, revision: task.revision + 1 };
     const baseGateway = createStaticDataSyncWorkbenchGateway({
@@ -228,22 +235,11 @@ describe('DataSyncWorkbenchShell', () => {
     const renderer = TestRenderer.create(
       <DataSyncWorkbenchShell initialTasks={[task]} gateway={gateway} locale="en-US" />,
     );
+    await flush();
 
     await act(async () => {
+      renderer.root.findByProps({ 'data-studio-primary-run': 'true' }).props.onClick();
       await Promise.resolve();
-      await Promise.resolve();
-      renderer.root
-        .findAllByType('button')
-        .find((button) => button.children.includes('Run preflight'))!
-        .props.onClick();
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    await act(async () => {
-      renderer.root
-        .findAllByType('button')
-        .find((button) => button.children.includes('Run task'))!
-        .props.onClick();
       await Promise.resolve();
       await Promise.resolve();
       await Promise.resolve();
@@ -277,28 +273,17 @@ describe('DataSyncWorkbenchShell', () => {
     const renderer = TestRenderer.create(
       <DataSyncWorkbenchShell initialTasks={[task]} gateway={gateway} locale="en-US" />,
     );
+    await flush();
 
     await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-      renderer.root
-        .findAllByType('button')
-        .find((button) => button.children.includes('Run preflight'))!
-        .props.onClick();
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    await act(async () => {
-      renderer.root
-        .findAllByType('button')
-        .find((button) => button.children.includes('Run task'))!
-        .props.onClick();
+      renderer.root.findByProps({ 'data-studio-primary-run': 'true' }).props.onClick();
       await Promise.resolve();
       await Promise.resolve();
     });
 
+    // Rename the task via the Task Switcher while post-start refresh is still pending.
     act(() => {
-      renderer.root.findByProps({ 'data-stage': 'endpoints' }).props.onClick();
+      renderer.root.findByProps({ 'data-studio-task-trigger': 'true' }).props.onClick();
     });
     const taskName = renderer.root
       .findAllByType('input')
@@ -310,12 +295,6 @@ describe('DataSyncWorkbenchShell', () => {
       await pendingRefresh.promise;
       await Promise.resolve();
       await Promise.resolve();
-    });
-    act(() => {
-      renderer.root
-        .findAllByType('button')
-        .find((button) => button.children.includes('Tasks'))!
-        .props.onClick();
     });
 
     expect(
@@ -364,10 +343,9 @@ describe('DataSyncWorkbenchShell', () => {
     const renderer = TestRenderer.create(
       <DataSyncWorkbenchShell initialTasks={[task]} gateway={gateway} locale="en-US" />,
     );
+    await flush();
 
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
+    act(() => {
       renderer.root
         .findAllByType('button')
         .find((button) => button.children.includes('Runs'))!
@@ -377,13 +355,10 @@ describe('DataSyncWorkbenchShell', () => {
       .findAllByType('button')
       .filter((button) => button.children.includes('View run details'));
     act(() => {
-      detailButtons[0].props.onClick();
-      detailButtons[1].props.onClick();
+      detailButtons[0]!.props.onClick();
+      detailButtons[1]!.props.onClick();
     });
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
+    await flush(2);
     act(() => renderer.root.findByProps({ 'data-view-event-error': 1 }).props.onClick());
     expect(renderer.root.findAllByProps({ children: '{"run":"run-b"}' })).toHaveLength(1);
 
@@ -396,13 +371,13 @@ describe('DataSyncWorkbenchShell', () => {
     expect(renderer.root.findAllByProps({ children: '{"run":"run-a"}' })).toHaveLength(0);
   });
 
-  it('keeps a blocked save-as-ready attempt as a draft without saving it', async () => {
+  it('surfaces inline blocker guard and refuses to start when silent validation is blocked', async () => {
     const task = buildTask();
     const baseGateway = createStaticDataSyncWorkbenchGateway({ tasks: [task] });
-    const saveTask = vi.fn(baseGateway.saveTask);
+    const startTask = vi.fn(baseGateway.startTask);
     const gateway = {
       ...baseGateway,
-      saveTask,
+      startTask,
       preflightTask: vi.fn(async (submitted: typeof task) => ({
         taskId: submitted.id,
         taskRevision: submitted.revision,
@@ -417,328 +392,77 @@ describe('DataSyncWorkbenchShell', () => {
             message: 'target configuration is incomplete',
           },
         ],
-        definitionHash: 'blocked-publication',
+        definitionHash: 'blocked-run',
         approvalRequired: false,
         approvalSatisfied: false,
         checkedAt: '2026-08-08T00:00:00.000Z',
       })),
     };
     const renderer = TestRenderer.create(
-      <DataSyncWorkbenchShell
-        initialTasks={[task]}
-        gateway={gateway}
-        locale="en-US"
-      />,
+      <DataSyncWorkbenchShell initialTasks={[task]} gateway={gateway} locale="en-US" />,
     );
+    await flush();
+
     await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-      renderer.root
-        .findAllByType('button')
-        .find((button) => button.children.includes('Save draft'))!
-        .props.onClick();
+      renderer.root.findByProps({ 'data-studio-primary-run': 'true' }).props.onClick();
       await Promise.resolve();
       await Promise.resolve();
     });
 
-    expect(saveTask).not.toHaveBeenCalled();
-    expect(
-      renderer.root
-        .findAllByType('button')
-        .some((button) => button.children.includes('Publish as ready')),
-    ).toBe(false);
-    expect(renderer.root.findByProps({
-      'data-data-sync-preflight': 'true',
-      'data-status': 'blocked',
-    })).toBeTruthy();
-    act(() => {
-      renderer.root
-        .findAllByType('button')
-        .find((button) => button.children.includes('Locate'))!
-        .props.onClick();
-    });
-    expect(
-      renderer.root
-        .findAllByType('button')
-        .find((button) => button.children.includes('Next: Choose data'))!.props.disabled,
-    ).toBe(true);
+    expect(startTask).not.toHaveBeenCalled();
+    expect(renderer.root.findByProps({ 'data-studio-guard': 'blockers' })).toBeTruthy();
   });
 
-  it('saves a draft as ready after the production approval countdown', async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date('2030-01-01T00:00:00.000Z'));
+  it('prompts production write confirmation modal and starts after approval', async () => {
     const task = buildTask();
     const baseGateway = createStaticDataSyncWorkbenchGateway({
       tasks: [task],
       approvalRequiredByTask: { [task.id]: true },
       definitionHashByTask: { [task.id]: 'production-definition' },
     });
-    const saveTask = vi.fn(async (submitted: typeof task) => ({
-      ...submitted,
-      revision: submitted.revision + 1,
-    }));
-    const gateway = {
-      ...baseGateway,
-      saveTask,
-      beginApproval: vi.fn(async () => ({
-        taskId: task.id,
-        definitionHash: 'production-definition',
-        notBefore: new Date(Date.now() + 10_000).toISOString(),
-        expiresAt: new Date(Date.now() + 120_000).toISOString(),
-      })),
-      approveTask: vi.fn(async () => ({
-        definitionHash: 'production-definition',
-        expiresAt: '2030-01-01T00:00:00.000Z',
-      })),
-    };
-    const renderer = TestRenderer.create(
-      <DataSyncWorkbenchShell
-        initialTasks={[task]}
-        gateway={gateway}
-        locale="en-US"
-      />,
-    );
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-      renderer.root
-        .findAllByType('button')
-        .find((button) => button.children.includes('Save draft'))!
-        .props.onClick();
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    expect(
-      renderer.root
-        .findAllByType('button')
-        .some((button) => button.children.includes('Publish as ready')),
-    ).toBe(false);
-    expect(
-      renderer.root.findAllByType('button').map((button) => button.children.join('')),
-    ).toContain('Begin server 10-second confirmation');
-    await act(async () => {
-      renderer.root
-        .findAllByType('button')
-        .find((button) => button.children.includes('Begin server 10-second confirmation'))!
-        .props.onClick();
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    expect(
-      renderer.root.findAllByType('button').map((button) => button.children.join('')),
-    ).toContain('Wait 10 seconds');
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(10_000);
-      await Promise.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-
-    expect(saveTask).toHaveBeenCalledWith(
-      expect.objectContaining({ lifecycle: 'ready' }),
-    );
-    expect(renderer.root.findByProps({ 'data-dirty': 'false' })).toBeTruthy();
-  });
-
-  it('explains that a dirty ready task must be saved after a current preflight', async () => {
-    const task = { ...buildTask(), lifecycle: 'ready' as const };
-    const gateway = createStaticDataSyncWorkbenchGateway({
-      tasks: [task],
-      capabilities: {
-        [task.id]: {
-          level: 'full',
-          canExecute: true,
-          supportsAutoCreate: true,
-          supportsCdc: false,
-        },
-      },
-    });
-    const renderer = TestRenderer.create(
-      <DataSyncWorkbenchShell
-        initialTasks={[task]}
-        gateway={gateway}
-        locale="en-US"
-      />,
-    );
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-      renderer.root
-        .findAllByType('button')
-        .find((button) => button.children.includes('Run preflight'))!
-        .props.onClick();
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-
-    await act(async () => {
-      renderer.root
-        .findAllByType('button')
-        .find((button) => button.props['data-stage'] === 'endpoints')!
-        .props.onClick();
-      await Promise.resolve();
-    });
-
-    const taskName = renderer.root
-      .findAllByType('input')
-      .find((input) => input.props.value === task.name)!;
-    act(() => {
-      taskName.props.onChange({ target: { value: 'Unsaved ready edit' } });
-    });
-    await act(async () => {
-      renderer.root
-        .findAllByType('button')
-        .find((button) => button.children.includes('Run preflight'))!
-        .props.onClick();
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-
-    const runButton = renderer.root
-      .findAllByType('button')
-      .find((button) => button.children.includes('Run task'))!;
-    expect(runButton.props.disabled).toBe(true);
-    expect(runButton.props.title).toBe('Current preflight passed; save the task first');
-  });
-
-  it('keeps a ready task runnable after saving the revision that was preflighted', async () => {
-    const task = { ...buildTask(), lifecycle: 'ready' as const };
-    const baseGateway = createStaticDataSyncWorkbenchGateway({
-      tasks: [task],
-      capabilities: {
-        [task.id]: {
-          level: 'full',
-          canExecute: true,
-          supportsAutoCreate: true,
-          supportsCdc: false,
-        },
-      },
-    });
-    const gateway = {
-      ...baseGateway,
-      async saveTask(submitted: typeof task) {
-        return {
-          ...submitted,
-          revision: submitted.revision + 1,
-        };
-      },
-    };
-    const renderer = TestRenderer.create(
-      <DataSyncWorkbenchShell
-        initialTasks={[task]}
-        gateway={gateway}
-        locale="en-US"
-      />,
-    );
-
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    const taskName = renderer.root
-      .findAllByType('input')
-      .find((input) => input.props.value === task.name)!;
-    act(() => {
-      taskName.props.onChange({ target: { value: 'Renamed ready task' } });
-    });
-    await act(async () => {
-      renderer.root
-        .findAllByType('button')
-        .find((button) => button.children.includes('Run preflight'))!
-        .props.onClick();
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    expect(
-      renderer.root.findByProps({
-        'data-data-sync-preflight': 'true',
-        'data-status': 'passed',
-      }),
-    ).toBeTruthy();
-
-    await act(async () => {
-      renderer.root
-        .findAllByType('button')
-        .find((button) => button.children.includes('Save draft'))!
-        .props.onClick();
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-
-    expect(renderer.root.findByProps({ 'data-dirty': 'false' })).toBeTruthy();
-    expect(
-      renderer.root
-        .findAllByType('button')
-        .find((button) => button.children.includes('Run task'))!.props.disabled,
-    ).toBe(false);
-  });
-
-  it('blocks starting from stale evidence while a replacement preflight is running', async () => {
-    const task = { ...buildTask(), lifecycle: 'ready' as const };
-    const baseGateway = createStaticDataSyncWorkbenchGateway({
-      tasks: [task],
-      capabilities: {
-        [task.id]: {
-          level: 'full',
-          canExecute: true,
-          supportsAutoCreate: true,
-          supportsCdc: false,
-        },
-      },
-    });
-    type Snapshot = Awaited<ReturnType<typeof baseGateway.preflightTask>>;
-    let firstSnapshot!: Snapshot;
-    let resolveReplacement!: (snapshot: Snapshot) => void;
-    const replacement = new Promise<Snapshot>((resolve) => {
-      resolveReplacement = resolve;
-    });
-    let replacementRequested = false;
-    const preflightTask = vi.fn(async (submitted: typeof task) => {
-      if (replacementRequested) return replacement;
-      firstSnapshot = await baseGateway.preflightTask(submitted);
-      return firstSnapshot;
-    });
+    let approved = false;
     const startTask = vi.fn(baseGateway.startTask.bind(baseGateway));
-    const gateway = { ...baseGateway, preflightTask, startTask };
+    const approveTask = vi.fn(async () => {
+      approved = true;
+      return {
+        definitionHash: 'production-definition',
+        expiresAt: '2099-01-01T00:00:00.000Z',
+      };
+    });
+    const preflightTask = vi.fn(async (submitted: typeof task) => {
+      const snap = await baseGateway.preflightTask(submitted);
+      return approved
+        ? { ...snap, approvalRequired: false, approvalSatisfied: true }
+        : snap;
+    });
+    const gateway = { ...baseGateway, startTask, approveTask, preflightTask };
     const renderer = TestRenderer.create(
       <DataSyncWorkbenchShell initialTasks={[task]} gateway={gateway} locale="en-US" />,
     );
+    await flush();
 
     await act(async () => {
+      renderer.root.findByProps({ 'data-studio-primary-run': 'true' }).props.onClick();
       await Promise.resolve();
-      await Promise.resolve();
-      renderer.root
-        .findAllByType('button')
-        .find((button) => button.children.includes('Run preflight'))!
-        .props.onClick();
       await Promise.resolve();
       await Promise.resolve();
     });
-    expect(
-      renderer.root
-        .findAllByType('button')
-        .find((button) => button.children.includes('Run task'))!.props.disabled,
-    ).toBe(false);
-
-    replacementRequested = true;
-    act(() => {
-      renderer.root
-        .findAllByType('button')
-        .find((button) => button.children.includes('Run preflight'))!
-        .props.onClick();
-    });
-    const runButton = renderer.root
-      .findAllByType('button')
-      .find((button) => button.children.includes('Run task'))!;
-    expect(runButton.props.disabled).toBe(true);
-    act(() => runButton.props.onClick());
     expect(startTask).not.toHaveBeenCalled();
+    expect(renderer.root.findByProps({ 'data-studio-guard': 'approval' })).toBeTruthy();
 
     await act(async () => {
-      resolveReplacement(firstSnapshot);
-      await replacement;
-      await Promise.resolve();
+      renderer.root
+        .findAllByType('button')
+        .find((button) => button.children.includes('Approve & sync now'))!
+        .props.onClick();
+      for (let i = 0; i < 10; i += 1) {
+        await Promise.resolve();
+      }
     });
+
+    expect(approveTask).toHaveBeenCalledTimes(1);
+    expect(startTask).toHaveBeenCalledTimes(1);
+    expect(renderer.root.findByProps({ 'data-studio-execution-view': 'true' })).toBeTruthy();
   });
 
   it('enables checkpoint reset only for a paused task and requires confirmation', async () => {
@@ -779,11 +503,8 @@ describe('DataSyncWorkbenchShell', () => {
     const renderer = TestRenderer.create(
       <DataSyncWorkbenchShell initialTasks={[task]} gateway={gateway} locale="en-US" />,
     );
+    await flush();
 
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
     act(() => {
       renderer.root
         .findAllByType('button')
@@ -801,18 +522,16 @@ describe('DataSyncWorkbenchShell', () => {
     const resetButton = () =>
       renderer.root
         .findAllByType('button')
-        .find((button) => button.children.includes('Reset sync progress'))!;
+        .find((button) => button.children.includes('Reset checkpoint'))!;
     expect(resetButton().props.disabled).toBe(false);
 
     await act(async () => {
       resetButton().props.onClick();
       await Promise.resolve();
     });
-    expect(
-      latestConfirmation(),
-    ).toMatchObject({
-      title: 'Reset sync progress',
-      okText: 'Reset sync progress',
+    expect(latestConfirmation()).toMatchObject({
+      title: 'Reset checkpoint',
+      okText: 'Reset checkpoint',
       centered: true,
       closable: true,
       maskClosable: true,
@@ -829,10 +548,10 @@ describe('DataSyncWorkbenchShell', () => {
       await Promise.resolve();
     });
     expect(resetCheckpoint).toHaveBeenCalledWith(task.id, task.revision);
-    expect(resetButton().props.disabled).toBe(true);
+    expect(renderer.root.findAllByProps({ 'data-data-sync-checkpoint': 'true' })).toHaveLength(0);
   });
 
-  it('opens a handed-off sync task on the mapping stage with source and target filled', async () => {
+  it('opens a handed-off sync task directly in Studio config with source, target, and object filled', async () => {
     const compareTask = reviseDataSyncTask(
       createDataSyncTaskDraft({
         id: 'compare-handoff',
@@ -886,21 +605,19 @@ describe('DataSyncWorkbenchShell', () => {
         focusRequestId="req-1"
       />,
     );
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    expect(renderer.root.findByProps({ 'data-task-id': handed!.id })).toBeTruthy();
-    expect(
-      renderer.root.findByProps({ 'data-stage': 'mappings' }).props['data-active'],
-    ).toBe('true');
-    const collect = (node: TestRenderer.ReactTestInstance): string[] =>
-      node.children.flatMap((child) =>
-        typeof child === 'string' ? [child] : collect(child),
-      );
-    const labels = collect(renderer.root);
-    expect(labels.some((label) => label.includes('开发240'))).toBe(true);
-    expect(labels.some((label) => label.includes('本地'))).toBe(true);
+    await flush();
+
+    // Task switcher displays the handed-off task and object inspector shows mkefu_env_info immediately.
+    expect(renderer.root.findByProps({ 'data-studio-config': 'true' })).toBeTruthy();
+    const triggerText = renderer.root
+      .findByProps({ 'data-studio-task-trigger': 'true' })
+      .findAll((node) => typeof node.children[0] === 'string')
+      .map((node) => node.children.join(''))
+      .join('');
+    expect(triggerText).toContain('结构比对 · 差异同步');
+    expect(renderer.root.findByProps({ 'data-inspector-target-table': 'true' }).props.value).toBe(
+      'mkefu_env_info',
+    );
     act(() => renderer.unmount());
   });
 });

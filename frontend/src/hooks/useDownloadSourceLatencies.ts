@@ -48,6 +48,7 @@ let currentSnapshot: StoreSnapshot = {
   lastCheckedAt: 0,
 };
 let inFlightProbe: Promise<void> | null = null;
+let cacheGeneration = 0;
 const listeners = new Set<() => void>();
 
 const emitSnapshot = (): void => {
@@ -56,7 +57,8 @@ const emitSnapshot = (): void => {
   }
 };
 
-export const resetDownloadSourceLatencyStoreForTest = (): void => {
+export const invalidateDownloadSourceLatencies = (): void => {
+  cacheGeneration += 1;
   currentSnapshot = {
     latencies: {},
     probing: false,
@@ -64,6 +66,10 @@ export const resetDownloadSourceLatencyStoreForTest = (): void => {
   };
   inFlightProbe = null;
   emitSnapshot();
+};
+
+export const resetDownloadSourceLatencyStoreForTest = (): void => {
+  invalidateDownloadSourceLatencies();
 };
 
 const parseLatencyMap = (items: BackendLatencyItem[] | undefined): DownloadSourceLatencyMap => {
@@ -106,12 +112,16 @@ export const probeDownloadSourceLatencies = async (force = false): Promise<void>
     return inFlightProbe;
   }
 
+  const generation = cacheGeneration;
   currentSnapshot = { ...currentSnapshot, probing: true };
   emitSnapshot();
 
-  inFlightProbe = (async () => {
+  const probePromise = (async () => {
     try {
       const report = (await backendApp.ProbeDownloadSourceLatencies(force)) as BackendLatencyReport | undefined;
+      if (generation !== cacheGeneration) {
+        return;
+      }
       const nextMap = parseLatencyMap(report?.items);
       currentSnapshot = {
         latencies: nextMap,
@@ -122,14 +132,20 @@ export const probeDownloadSourceLatencies = async (force = false): Promise<void>
         notifyDownloadSourceChanged(normalizeDownloadSource(report.activeSource));
       }
     } catch {
+      if (generation !== cacheGeneration) {
+        return;
+      }
       currentSnapshot = { ...currentSnapshot, probing: false };
     } finally {
-      inFlightProbe = null;
-      emitSnapshot();
+      if (generation === cacheGeneration) {
+        inFlightProbe = null;
+        emitSnapshot();
+      }
     }
   })();
 
-  return inFlightProbe;
+  inFlightProbe = probePromise;
+  return probePromise;
 };
 
 export const useDownloadSourceLatencies = (enabled = true) => {

@@ -1,12 +1,14 @@
 import { eventErrorTexts } from './textEventErrors';
 import { backupTexts } from './textBackup';
 import { dataSyncScheduleTextsEnUS, dataSyncRunEventTextsEnUS } from './textSchedules';
+import { dataSyncStudioTextsEnUS } from './textStudio';
 import { dataSyncValidationTextsEnUS } from './textValidation';
 import type { DataSyncWorkbenchTextKey } from './textZhCN';
 
 export const enUS: Record<DataSyncWorkbenchTextKey, string> = {
   ...backupTexts('en-US'),
   ...eventErrorTexts('en-US'),
+  ...dataSyncStudioTextsEnUS,
   'workbench.title': 'Data migration and sync',
   'workbench.title_short': 'Data sync',
   'workbench.title_compare': 'Data compare',
@@ -19,7 +21,7 @@ export const enUS: Record<DataSyncWorkbenchTextKey, string> = {
   'workbench.subtitle_data_compare': 'Read-only data comparison; the target is never written',
   'workbench.start_compare': 'Start compare',
   'workbench.service_unavailable': 'The data sync service is not loaded. Reopen the workbench or retry.',
-  'workbench.definition_changed_retry': 'The task changed during this operation. Review it and try again.',
+  'workbench.definition_changed_retry': 'Sync was not started because the task configuration changed during launch. Click Run again to start.',
   'workbench.close': 'Close workbench',
   'workbench.new_task': 'New task',
   'workbench.save': 'Save draft',
@@ -291,6 +293,8 @@ export const enUS: Record<DataSyncWorkbenchTextKey, string> = {
   'delivery.error.quarantine': 'Quarantine and retry later',
   'delivery.error.quarantine_desc': 'Store the complete failed row in the local task database. It may contain sensitive data and can be retried from the error-row list.',
   'delivery.batch_size': 'Batch size',
+  'delivery.table_concurrency': 'Table concurrency',
+  'delivery.table_concurrency_help': '0 = Auto (default: starts at 4, scales with CPU cores and database pressure up to 64); 1–64 = manual ceiling; 1 forces serial execution.',
   'delivery.commit_every': 'Commit interval (rows)',
   'delivery.commit_every_note': 'The current engine commits by batch size, so this value follows batch size.',
   'delivery.retry_limit': 'Retry limit',
@@ -561,14 +565,14 @@ export const enUS: Record<DataSyncWorkbenchTextKey, string> = {
   'compare.migration.title': 'Migration script (target dialect; review before running)',
   'compare.migration.copy_all': 'Copy all statements',
   'compare.migration.empty': 'No repairable statements in the current filter.',
-  'checkpoint.title': 'Sync progress',
-  'checkpoint.empty': 'The selected run has no saved sync progress.',
+  'checkpoint.title': 'Incremental checkpoint',
+  'checkpoint.empty': 'No incremental checkpoint is saved for this run.',
   'checkpoint.kind': 'Kind',
   'checkpoint.phase': 'Phase',
   'checkpoint.updated_at': 'Updated',
-  'checkpoint.cursor': 'Position',
-  'checkpoint.reset': 'Reset sync progress',
-  'checkpoint.reset_confirm_title': 'Reset sync progress',
+  'checkpoint.cursor': 'Cursor position',
+  'checkpoint.reset': 'Reset checkpoint',
+  'checkpoint.reset_confirm_title': 'Reset checkpoint',
   'checkpoint.reset_warning': 'Reset removes the resume position. Continuous incremental sync can then start only from new changes after the reset.',
   'common.yes': 'Yes',
   'common.no': 'No',

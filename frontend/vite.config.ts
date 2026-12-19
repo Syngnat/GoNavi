@@ -112,17 +112,9 @@ export default defineConfig({
     cssTarget: 'chrome109',
     outDir: 'dist', // Standard Wails output directory
     emptyOutDir: true,
-    rollupOptions: {
-      output: {
-        // 拆分大体积三方依赖到独立 chunk，避免主 bundle 过大
-        // reactflow + dagre 约 130KB gzipped，单独成 chunk 可按需加载
-        // recharts 用于诊断面板统计条，与执行计划图无强依赖，单独 chunk
-        manualChunks: {
-          reactflow: ['reactflow'],
-          dagre: ['dagre'],
-          charts: ['recharts'],
-        },
-      },
-    },
+    // 不对 reactflow / dagre / recharts / sql-formatter 等按需依赖做手动 manualChunks：
+    // Rollup 会把 react、react-is 与 \0commonjsHelpers.js 反向塞进 manualChunk，
+    // 反而导致主入口 main.js 冷启动静态加载这些重型依赖（合计 >1MB）。
+    // 交给 Rollup 默认按动态 import 图自动拆 chunk，即可保证重型依赖 100% 懒加载。
   }
 })

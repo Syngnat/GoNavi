@@ -11,6 +11,19 @@
 
 .gn-data-sync-run-details-body > button { align-self: flex-start; }
 .gn-data-sync-run-details-body .gn-data-sync-run-pagination { flex-wrap: wrap; }
+.gn-data-sync-run-details-body .gn-data-sync-run-pagination__jump {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--gn-fg-4, #6b7280);
+  font-size: var(--gn-font-size-sm, 12px);
+}
+.gn-data-sync-run-details-body .gn-data-sync-run-pagination__jump-input {
+  width: 60px;
+  min-height: 30px;
+  padding-block: 2px;
+  text-align: center;
+}
 .gn-data-sync-run-details-body .gn-data-sync-run-events__content { min-width: 0; overflow-wrap: anywhere; }
 
 /* 弹窗体滚动条统一为 8px 细条：轨道透明、滑块半透明、悬停加深。
