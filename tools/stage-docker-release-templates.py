@@ -21,18 +21,33 @@ HOST_DATA_ROOT_MARKER = "GONAVI_HOST_DATA_ROOT=/absolute/path/to/gonavi-data"
 HOST_DATA_ROOT_BUNDLE = "GONAVI_HOST_DATA_ROOT=/opt/gonavi/data"
 WEB_IMAGE_MARKER = f"GONAVI_WEB_IMAGE={WEB_IMAGE_REPO}:latest"
 
-README_TEMPLATE = """# GoNavi Docker 部署模板
+README_TEMPLATE = """# GoNavi 无头服务器部署说明
 
-本目录随 GoNavi Linux `tar.gz` 安装包提供，用于在无头服务器 / Docker 环境运行 Web Server。
-Linux 包内的桌面二进制是 GUI 构建（需要 GTK3 / WebKitGTK）；无头服务器直接使用本目录的 Compose 模板即可。
+本目录位于 GoNavi Linux `tar.gz` 安装包内，提供 Docker Compose 部署模板；同包根目录还附带纯 Go 无头 Web Server 二进制（`gonavi-web-server-linux-arm64` / `gonavi-web-server-linux-amd64`），**不装 Docker 也能直接运行**。
+Linux 包内的桌面二进制 `gonavi-build-linux-*` 是 GUI 构建（需要 GTK3 / WebKitGTK），无头服务器不要运行它。
 
 - GoNavi 版本：`@VERSION@`
 - 预构建镜像：`@IMAGE@`（GHCR，支持 `linux/amd64` 与 `linux/arm64`）
 - 镜像不包含在压缩包内，`docker compose` 会按需拉取。
 
-## 快速开始
+## 方式一：直接运行纯 Go 无头二进制（无需 Docker）
 
-在解压后的 GoNavi Linux 目录中执行：
+在解压后的 GoNavi Linux 根目录中执行：
+
+```bash
+chmod +x gonavi-web-server-linux-arm64   # AMD64 用 gonavi-web-server-linux-amd64
+GONAVI_DATA_ROOT=/var/lib/gonavi \
+GONAVI_WEB_PASSWORD='至少6位强密码' \
+./gonavi-web-server-linux-arm64 web-server --addr 127.0.0.1:34116
+```
+
+- 未设置密码时，首次初始化链接打印在启动输出中。
+- 健康检查：`curl http://127.0.0.1:34116/__gonavi/healthz`。
+- 远程访问推荐 SSH 隧道：`ssh -L 34116:127.0.0.1:34116 <用户>@<服务器IP>`，再打开 `http://127.0.0.1:34116`。
+
+## 方式二：Docker Compose
+
+在解压后的 GoNavi Linux 目录的 `docker/` 子目录中执行：
 
 ```bash
 cd docker

@@ -242,15 +242,24 @@ def select_linux_docker_sample(
     return sample, arm64_name
 
 
-def render_docker_section(
+def linux_headless_binary_name(archive_name: str) -> str:
+    if "-Arm64." in archive_name or archive_name.endswith("-Arm64"):
+        return "gonavi-web-server-linux-arm64"
+    return "gonavi-web-server-linux-amd64"
+
+
+def render_headless_section(
     *, version: str, archive_name: str, arm64_name: str | None
 ) -> list[str]:
     image = f"ghcr.io/syngnat/gonavi-web-server:{docker_image_tag(version)}"
+    binary = linux_headless_binary_name(archive_name)
     lines = [
         "",
-        "### 🐳 无头服务器 / Docker 部署",
+        "### 🖥️ 无头服务器（纯 Go 二进制 / Docker）",
         "",
-        "Linux `tar.gz` 安装包（Amd64 / Amd64-WebKit41 / Arm64 任一）内已附带 `docker/` 部署模板（`docker-compose.yml`、`.env.example`、`README.md`），无需单独下载部署包：",
+        "Linux `tar.gz` 安装包（Amd64 / Amd64-WebKit41 / Arm64 任一）内已附带纯 Go 无头 Web Server 二进制 `gonavi-web-server-linux-amd64` / `gonavi-web-server-linux-arm64` 与 `docker/` 部署模板：",
+        "",
+        "**方式 A：直接运行纯 Go 无头二进制（无需 Docker、无需 GTK/WebKit）**",
         "",
         "```bash",
         f"tar -xzf {archive_name}",
@@ -258,13 +267,23 @@ def render_docker_section(
     if arm64_name and arm64_name != archive_name:
         lines.append(f"# ARM64 机器请改用 {arm64_name}")
     lines += [
+        f"chmod +x {binary}",
+        "GONAVI_DATA_ROOT=/var/lib/gonavi \\",
+        "GONAVI_WEB_PASSWORD='换成至少6位强密码' \\",
+        f"./{binary} web-server --addr 127.0.0.1:34116",
+        "```",
+        "",
+        "**方式 B：Docker Compose（可选）**",
+        "",
+        "```bash",
+        f"tar -xzf {archive_name}",
         "cd docker",
         "cp .env.example .env",
         "# 按需设置 GONAVI_WEB_PASSWORD / GONAVI_WEB_BIND_IP / GONAVI_WEB_HTTP_PORT",
         "docker compose up -d",
         "```",
         "",
-        f"预构建镜像：`{image}`（`linux/amd64`、`linux/arm64`）；详细步骤见包内 `docker/README.md`。",
+        f"预构建镜像：`{image}`（`linux/amd64`、`linux/arm64`）；更多说明见包内 `docker/README.md`。",
     ]
     return lines
 
@@ -341,7 +360,7 @@ def render_download_table(
     if ("Linux", "Arm64") in gui:
         lines.append(
             "> Linux ARM64 的 `tar.gz` 是桌面 GUI 构建（需要 GTK3 / WebKitGTK 4.0）；"
-            "无头服务器可直接使用包内自带的 `docker/` 部署模板（见下方），无需运行 GUI 二进制。"
+            "无头服务器可直接使用包内自带的纯 Go 无头二进制或 `docker/` 模板（见下方），无需运行 GUI 二进制。"
         )
     if any(
         kind in {"win7_portable", "win7_offline"}
@@ -355,7 +374,7 @@ def render_download_table(
 
     docker_sample, arm64_name = select_linux_docker_sample(gui)
     if docker_sample is not None:
-        lines += render_docker_section(
+        lines += render_headless_section(
             version=version,
             archive_name=docker_sample.name,
             arm64_name=arm64_name,
