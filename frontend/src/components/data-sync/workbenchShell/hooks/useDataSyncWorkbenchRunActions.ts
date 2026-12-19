@@ -184,6 +184,7 @@ export const useDataSyncWorkbenchRunActions = ({
     let started = false;
     try {
       await gatewayRef.current!.startTask(taskToStart, preflight);
+      started = true;
       // The backend may consume a production approval and persist a new job
       // revision before creating the run. Invalidate the one-shot evidence
       // immediately, then refresh the authoritative task before the run page
@@ -243,7 +244,6 @@ export const useDataSyncWorkbenchRunActions = ({
           }
         });
       }
-      started = true;
     } catch (error) {
       setOperationError(error instanceof Error ? error.message : String(error));
     } finally {
@@ -523,13 +523,20 @@ export const useDataSyncWorkbenchRunActions = ({
     snapshot: DataSyncPreflightSnapshot,
     signal?: AbortSignal,
   ): Promise<boolean> => {
+    const failDirectSync = (taskId: string) => {
+      clearTaskEvidence(taskId);
+      setStudioGuard((current) => (current?.kind === 'approval' ? null : current));
+    };
     let taskToStart = sourceTask;
     if (
       sourceTask.lifecycle === 'draft' ||
       dirtyTaskIdsRef.current.has(sourceTask.id)
     ) {
       const saved = await saveTask(candidate, sourceTask.editEpoch, true, true);
-      if (!saved) return false;
+      if (!saved) {
+        failDirectSync(sourceTask.id);
+        return false;
+      }
       taskToStart = saved;
     }
 
@@ -542,6 +549,7 @@ export const useDataSyncWorkbenchRunActions = ({
           });
     setPreflights((current) => ({ ...current, [taskToStart.id]: startPreflight }));
     if (startPreflight.status === 'blocked') {
+      failDirectSync(taskToStart.id);
       setStudioGuard({
         kind: 'blockers',
         issues: startPreflight.issues,
@@ -553,7 +561,11 @@ export const useDataSyncWorkbenchRunActions = ({
     const started = await launchStartedTask(taskToStart, startPreflight, {
       stayInExecutionView: true,
     });
-    if (started) setStudioGuard(null);
+    if (started) {
+      setStudioGuard(null);
+    } else {
+      failDirectSync(taskToStart.id);
+    }
     return started;
   };
 
@@ -628,7 +640,11 @@ export const useDataSyncWorkbenchRunActions = ({
           const challenge = await gatewayRef.current!.beginApproval(candidate, snapshot);
           setApprovalChallenges((current) => ({ ...current, [sourceTask.id]: challenge }));
         } catch (error) {
-          setApprovalError(error instanceof Error ? error.message : String(error));
+          if (isWebRPCAbortError(error)) return;
+          const message = error instanceof Error ? error.message : String(error);
+          setApprovalError(message);
+          setOperationError(message);
+          return;
         }
         setStudioGuard({
           kind: 'approval',
@@ -660,6 +676,8 @@ export const useDataSyncWorkbenchRunActions = ({
     if (!studioGuard || approving) return;
     if (!selectedTask || !studioGuard.snapshot) {
       setApprovalError(t('workbench.definition_changed_retry'));
+      setOperationError(t('workbench.definition_changed_retry'));
+      setStudioGuard(null);
       return;
     }
     const guardSnapshot = studioGuard.snapshot;
@@ -670,18 +688,40 @@ export const useDataSyncWorkbenchRunActions = ({
         studioGuard.sourceTaskEditEpoch !== selectedTask.editEpoch) ||
       !isDataSyncPreflightCurrent(candidate, guardSnapshot)
     ) {
-      setApprovalError(t('workbench.definition_changed_retry'));
+      const message = t('workbench.definition_changed_retry');
+      setApprovalError(message);
+      setOperationError(message);
+      clearTaskEvidence(candidate.id);
+      setStudioGuard(null);
       return;
     }
     setApproving(true);
     setApprovalError('');
+    preflightAbortRef.current?.abort();
+    const controller = new AbortController();
+    preflightAbortRef.current = controller;
     try {
       const grant = await gatewayRef.current!.approveTask(candidate, guardSnapshot);
       setApprovals((current) => ({ ...current, [selectedTask.id]: grant }));
-      await launchDirectSyncAfterPreflight(selectedTask, candidate, guardSnapshot);
+      await launchDirectSyncAfterPreflight(
+        selectedTask,
+        candidate,
+        guardSnapshot,
+        controller.signal,
+      );
     } catch (error) {
-      setApprovalError(error instanceof Error ? error.message : String(error));
+      if (isWebRPCAbortError(error)) {
+        clearTaskEvidence(selectedTask.id);
+        setStudioGuard(null);
+        return;
+      }
+      const message = error instanceof Error ? error.message : String(error);
+      setApprovalError(message);
+      setOperationError(message);
+      clearTaskEvidence(selectedTask.id);
+      setStudioGuard(null);
     } finally {
+      if (preflightAbortRef.current === controller) preflightAbortRef.current = null;
       setApproving(false);
     }
   };

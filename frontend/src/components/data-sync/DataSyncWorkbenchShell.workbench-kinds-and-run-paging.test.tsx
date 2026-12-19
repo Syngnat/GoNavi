@@ -542,10 +542,15 @@ describe('DataSyncWorkbenchShell', () => {
       definitionHashByTask: { [task.id]: 'production-definition' },
     });
     const startTask = vi.fn(baseGateway.startTask.bind(baseGateway));
+    const beginApproval = vi.fn(async (_submitted: typeof task, snapshot: { definitionHash: string }) => ({
+      definitionHash: snapshot.definitionHash,
+      notBefore: '2000-01-01T00:00:00.000Z',
+      expiresAt: '2099-01-01T00:00:00.000Z',
+    }));
     const renderer = TestRenderer.create(
       <DataSyncWorkbenchShell
         initialTasks={[task]}
-        gateway={{ ...baseGateway, startTask }}
+        gateway={{ ...baseGateway, startTask, beginApproval }}
         locale="en-US"
       />,
     );
