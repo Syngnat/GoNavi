@@ -102,7 +102,7 @@ jobs:
 
       - name: Render star history chart
         if: steps.gate.outputs.should_refresh == 'true'
-        uses: narayann7/star-history-action@v1
+        uses: narayann7/star-history-action@12543ab7352b91fb7c5eb0c4fbb39772baa0c168 # v1.0.6
         with:
           repos: ${{ github.repository }}
           token: ${{ github.token }}

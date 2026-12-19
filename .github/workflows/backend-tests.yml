@@ -73,10 +73,15 @@ jobs:
   frontend-full:
     name: Full frontend suite
     # PRs run the targeted frontend checks in `frontend`; the full 1,400+
-    # Vitest files run nightly and on manual dispatch only.
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    # Vitest files run nightly, on manual dispatch, and on pushes to main and
+    # release/**, whose CI Gate release.yml reads for the tagged commit.
+    if: >-
+      github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/')))
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # Below release.yml's 45-minute CI Gate wait, so a hung suite fails the
+    # gate instead of timing the release out. The suite takes 12-18 minutes.
+    timeout-minutes: 40
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
@@ -334,16 +339,18 @@ jobs:
       - name: Require every backend job to pass
         env:
           NEEDS_JSON: ${{ toJSON(needs) }}
+          RELEASE_PUSH: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/')) }}
         shell: bash
         run: |
           set -euo pipefail
           echo "$NEEDS_JSON" | jq .
-          jq -e '
+          jq -e --arg release_push "$RELEASE_PUSH" '
             .frontend.result == "success" and
             .full.result == "success" and
             .["driver-suites"].result == "success" and
             .["marketplace-contract"].result == "success" and
             .["platform-sensitive"].result == "success" and
             .["windows-msi-lifecycle"].result == "success" and
-            (.["frontend-full"].result == "success" or .["frontend-full"].result == "skipped")
+            (.["frontend-full"].result == "success" or
+              (.["frontend-full"].result == "skipped" and $release_push != "true"))
           ' <<<"$NEEDS_JSON"
