@@ -69,6 +69,10 @@ class StageDockerReleaseTemplatesTest(unittest.TestCase):
             for expected in (
                 "1.2.7",
                 f"{WEB_IMAGE_REPO}:1.2.7",
+                "gonavi-web-server-linux-amd64",
+                "gonavi-web-server-linux-arm64",
+                "不装 Docker",
+                "方式一：直接运行纯 Go 无头二进制",
                 "cd docker",
                 "docker compose up -d",
                 "docker compose up -d --force-recreate",
@@ -155,14 +159,27 @@ class StageDockerReleaseTemplatesTest(unittest.TestCase):
                 self.assertIn("--output-dir docker", source)
                 package_step = source.index("name: Package Linux")
                 rm_index = source.index("rm -rf docker", package_step)
+                web_build_index = source.index(
+                    'echo "📦 正在构建纯 Go 无头 Web Server', package_step
+                )
                 stage_index = source.index(
                     "python3 ../../tools/stage-docker-release-templates.py",
                     package_step,
                 )
                 tar_index = source.index(
-                    'tar -czvf "$TAR_NAME" "$TARGET" docker -C ../.. LICENSE NOTICE',
+                    'tar -czvf "$TAR_NAME" "$TARGET" "$WEB_TARGET" docker -C ../.. LICENSE NOTICE',
                     stage_index,
                 )
+                self.assertIn('WEB_ARCH="${PLATFORM##*/}"', source)
+                self.assertIn('WEB_TARGET="gonavi-web-server-linux-${WEB_ARCH}"', source)
+                self.assertIn('CGO_ENABLED=0 GOOS=linux GOARCH="$WEB_ARCH"', source)
+                self.assertIn("go generate ./shared/i18n", source)
+                self.assertIn(
+                    'go build -trimpath -ldflags="-s -w -X GoNavi-Wails/internal/app.AppVersion=',
+                    source,
+                )
+                self.assertNotIn('upx --best --lzma --force "$WEB_TARGET"', source)
+                self.assertLess(web_build_index, stage_index)
                 self.assertLess(rm_index, stage_index)
                 self.assertLess(stage_index, tar_index)
                 self.assertIn(
@@ -184,7 +201,7 @@ class StageDockerReleaseTemplatesTest(unittest.TestCase):
             encoding="utf-8"
         )
         self.assertIn("Amd64 / Amd64-WebKit41 / Arm64 任一", renderer)
-        self.assertIn("内已附带 `docker/` 部署模板", renderer)
+        self.assertIn("内已附带纯 Go 无头 Web Server 二进制", renderer)
 
 
 if __name__ == "__main__":
