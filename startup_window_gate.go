@@ -33,7 +33,7 @@ func newStartupWindowGate() *startupWindowGate {
 }
 
 func shouldShowStartupWindow(iconReady, frontendReady, timedOut, showBound bool) bool {
-	return showBound && iconReady && (frontendReady || timedOut)
+	return showBound && (timedOut || (iconReady && frontendReady))
 }
 
 func (g *startupWindowGate) bindShow(show func()) {

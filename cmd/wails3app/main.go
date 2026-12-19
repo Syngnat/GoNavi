@@ -475,9 +475,9 @@ func main() {
 	if hideUntilFrontendReady {
 		// The frontend shows the window after its first paint; this fallback
 		// keeps a broken bundle visible instead of leaving an invisible app.
-		time.AfterFunc(5*time.Second, func() { mainWindow.Show() })
+		time.AfterFunc(5*time.Second, func() { presentMainWindow(mainWindow) })
 	} else {
-		mainWindow.Show()
+		presentMainWindow(mainWindow)
 	}
 
 	if err := wailsApp.Run(); err != nil {

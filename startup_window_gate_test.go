@@ -24,7 +24,7 @@ func TestShouldShowStartupWindow(t *testing.T) {
 		{name: "unbound show stays hidden", iconReady: true, frontendReady: true},
 		{name: "icon and frontend present", iconReady: true, frontendReady: true, showBound: true, want: true},
 		{name: "timeout presents after icon", iconReady: true, timedOut: true, showBound: true, want: true},
-		{name: "timeout without icon stays hidden", timedOut: true, showBound: true},
+		{name: "timeout without icon still presents", timedOut: true, showBound: true, want: true},
 	}
 
 	for _, tt := range tests {
