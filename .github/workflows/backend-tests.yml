@@ -287,6 +287,9 @@ jobs:
         run: |
           $output = Join-Path $env:RUNNER_TEMP "gonavi-msi-lifecycle\GoNavi.exe"
           New-Item -ItemType Directory -Path (Split-Path -Parent $output) -Force | Out-Null
+          New-Item -ItemType Directory -Path "frontend\dist" -Force | Out-Null
+          Set-Content -LiteralPath "frontend\dist\index.html" -Value "<!doctype html><title>GoNavi MSI lifecycle</title>" -Encoding ascii
+          Copy-Item -LiteralPath "tools\stub-dist.tar.br" -Destination "frontend\dist.tar.br" -Force
           $env:CGO_ENABLED = "0"
           go build -tags wails3 -trimpath -ldflags="-s -w" -o $output ./cmd/wails3app
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

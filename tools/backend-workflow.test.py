@@ -69,6 +69,7 @@ class BackendWorkflowTest(unittest.TestCase):
         assert block is not None
         job = block.group(1)
         self.assertIn("runs-on: windows-latest", job)
+        self.assertIn("Copy-Item -LiteralPath \"tools\\stub-dist.tar.br\" -Destination \"frontend\\dist.tar.br\" -Force", job)
         self.assertIn("go build -tags wails3 -trimpath -ldflags=\"-s -w\" -o $output ./cmd/wails3app", job)
         self.assertIn("dotnet tool install wix --tool-path $wixTools --version $wixVersion", job)
         self.assertIn("WixToolset.UI.wixext/$wixVersion", job)
