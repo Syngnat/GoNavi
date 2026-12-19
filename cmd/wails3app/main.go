@@ -270,6 +270,19 @@ func main() {
 
 	var wailsApp *application.App
 	var mainWindow *application.WebviewWindow
+	var startupWindowPresented atomic.Bool
+	showInitialWindow := func() {
+		if mainWindow != nil && startupWindowPresented.CompareAndSwap(false, true) {
+			presentMainWindow(mainWindow)
+		}
+	}
+	presentExistingWindow := func() {
+		if mainWindow == nil {
+			return
+		}
+		startupWindowPresented.Store(true)
+		presentMainWindow(mainWindow)
+	}
 	queueOrDispatchDeepLink(nil, firstDeepLinkArg(os.Args[1:]))
 	queueStartupOpenFiles(os.Args[1:], runtime.GOOS)
 	closeGuard := appcore.NewBeforeCloseHandler(backend)
@@ -309,7 +322,7 @@ func main() {
 		appOptions.SingleInstance = &application.SingleInstanceOptions{
 			UniqueID: "com.gonavi.desktop",
 			OnSecondInstanceLaunch: func(data application.SecondInstanceData) {
-				presentMainWindow(mainWindow)
+				presentExistingWindow()
 				queueOrDispatchDeepLink(wailsApp, firstDeepLinkArg(data.Args))
 				queueOrOpenFiles(wailsApp, sqlFileArgs(data.Args))
 			},
@@ -372,7 +385,7 @@ func main() {
 		// transaction still holds row locks; roll the orphaned ones back.
 		appcore.HandleFrontendDomReady(backend)
 		backend.ScheduleStartupMemoryTrim()
-		presentMainWindow(mainWindow)
+		presentExistingWindow()
 		if runtime.GOOS == "windows" {
 			brandIconOnce.Do(func() {
 				if err := appcore.InitializePersistedNativeBrandIcon(backend, context.Background()); err != nil {
@@ -385,13 +398,13 @@ func main() {
 		// macOS delivers cold-start URLs here, not through os.Args; queue until
 		// the React listeners exist.
 		if queueOrDispatchDeepLink(wailsApp, event.Context().URL()) {
-			presentMainWindow(mainWindow)
+			presentExistingWindow()
 		}
 	})
 	wailsApp.Event.OnApplicationEvent(events.Common.ApplicationOpenedWithFile, func(event *application.ApplicationEvent) {
 		eventContext := event.Context()
 		if queueOrOpenNativeFiles(wailsApp, openedFilePaths(eventContext.Filename(), eventContext.OpenedFiles()), runtime.GOOS == "windows") {
-			presentMainWindow(mainWindow)
+			presentExistingWindow()
 		}
 	})
 
@@ -475,9 +488,9 @@ func main() {
 	if hideUntilFrontendReady {
 		// The frontend shows the window after its first paint; this fallback
 		// keeps a broken bundle visible instead of leaving an invisible app.
-		time.AfterFunc(5*time.Second, func() { mainWindow.Show() })
+		time.AfterFunc(5*time.Second, showInitialWindow)
 	} else {
-		mainWindow.Show()
+		showInitialWindow()
 	}
 
 	if err := wailsApp.Run(); err != nil {

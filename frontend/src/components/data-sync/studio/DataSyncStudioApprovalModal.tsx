@@ -4,6 +4,7 @@ import Modal from '../../common/ResizableDraggableModal';
 import type {
   DataSyncApprovalChallenge,
   DataSyncPreflightSnapshot,
+  DataSyncTaskDefinition,
   DataSyncValidationIssue,
 } from '../model';
 import {
@@ -23,6 +24,8 @@ export interface DataSyncStudioGuardState {
   kind: 'blockers' | 'approval';
   issues: DataSyncValidationIssue[];
   snapshot?: DataSyncPreflightSnapshot | null;
+  task?: DataSyncTaskDefinition;
+  sourceTaskEditEpoch?: number;
 }
 
 export interface DataSyncStudioApprovalModalProps {
