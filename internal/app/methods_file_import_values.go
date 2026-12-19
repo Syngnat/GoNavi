@@ -116,13 +116,13 @@ func parseTemporalString(raw string) (time.Time, bool) {
 	return time.Time{}, false
 }
 
+// looksLikeTemporalText reports whether raw starts with a complete wall-clock
+// date-time: YYYY-MM-DD, "T" or a space, then HH:MM:SS. Date-only and time-only
+// text is a complete value on its own, and normalizeExportTemporalText must not
+// pad it into a date-time.
 func looksLikeTemporalText(raw string) bool {
 	text := strings.TrimSpace(raw)
-	if text == "" {
-		return false
-	}
-
-	if len(text) >= 10 &&
+	return len(text) >= 19 &&
 		isDigit(text[0]) &&
 		isDigit(text[1]) &&
 		isDigit(text[2]) &&
@@ -132,23 +132,16 @@ func looksLikeTemporalText(raw string) bool {
 		isDigit(text[6]) &&
 		text[7] == '-' &&
 		isDigit(text[8]) &&
-		isDigit(text[9]) {
-		return true
-	}
-
-	if len(text) >= 8 &&
-		isDigit(text[0]) &&
-		isDigit(text[1]) &&
-		text[2] == ':' &&
-		isDigit(text[3]) &&
-		isDigit(text[4]) &&
-		text[5] == ':' &&
-		isDigit(text[6]) &&
-		isDigit(text[7]) {
-		return true
-	}
-
-	return false
+		isDigit(text[9]) &&
+		(text[10] == 'T' || text[10] == ' ') &&
+		isDigit(text[11]) &&
+		isDigit(text[12]) &&
+		text[13] == ':' &&
+		isDigit(text[14]) &&
+		isDigit(text[15]) &&
+		text[16] == ':' &&
+		isDigit(text[17]) &&
+		isDigit(text[18])
 }
 
 func isDigit(ch byte) bool {
