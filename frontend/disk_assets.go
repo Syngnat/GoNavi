@@ -13,6 +13,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/andybalholm/brotli"
@@ -25,18 +26,95 @@ const (
 	assetCacheDirPrefix = "frontend-assets-"
 )
 
-// loadBundledAssets serves the frontend from a per-version directory inside the
-// user cache directory. Keeping the decompressed bundle out of the Go heap
-// saves roughly 37 MB of resident memory; browsers read the files back through
-// the OS page cache. Any extraction problem falls back to the in-memory FS.
+const assetCacheWarmDelay = 1500 * time.Millisecond
+
+// loadBundledAssets serves cached versions from disk so browsers read through
+// the OS page cache without keeping the decompressed bundle resident. When a
+// version cache is missing, it serves from memory immediately and promotes to
+// disk in the background so upgrades don't block on hundreds of file writes.
+// Any extraction problem falls back to the in-memory FS.
 func loadBundledAssets(bundle []byte) fs.FS {
+	return loadBundledAssetsWithWarmDelay(bundle, assetCacheWarmDelay)
+}
+
+// loadBundledAssetsWithWarmDelay lets tests exercise background promotion
+// without waiting for the production warm-up delay or mutating package state.
+func loadBundledAssetsWithWarmDelay(bundle []byte, warmDelay time.Duration) fs.FS {
 	cacheRoot, err := os.UserCacheDir()
 	if err == nil && strings.TrimSpace(cacheRoot) != "" {
-		if fsys, err := newDiskAssetFS(bundle, cacheRoot); err == nil {
-			return fsys
+		base, target := assetCachePaths(bundle, cacheRoot)
+		if assetDirComplete(target) {
+			go removeStaleAssetDirs(base, filepath.Base(target))
+			return os.DirFS(target)
 		}
+		// 首次解压主要耗时在串行写数百个小文件；先在内存中解析（约 0.1s）
+		// 立即提供资源，再由后台把同一份包写入下一轮可复用的磁盘缓存。
+		memoryFS := newBundleAssetFS(bundle)
+		<-memoryFS.ready
+		fsys := newPromotingAssetFS(memoryFS)
+		go func() {
+			// 首屏加载和 JS 解析优先；延迟写盘避免数百个小文件与首屏资源抢磁盘。
+			// Promotion is best-effort: memory FS remains valid if writing fails
+			// or the process exits before the cache marker is published.
+			time.Sleep(warmDelay)
+			if err := extractBundleToDir(bundle, base, target); err != nil {
+				return
+			}
+			fsys.promote(os.DirFS(target))
+			removeStaleAssetDirs(base, filepath.Base(target))
+		}()
+		return fsys
 	}
 	return newBundleAssetFS(bundle)
+}
+
+func assetCachePaths(bundle []byte, cacheRoot string) (base, target string) {
+	sum := sha256.Sum256(bundle)
+	version := hex.EncodeToString(sum[:8])
+	base = filepath.Join(cacheRoot, "GoNavi")
+	target = filepath.Join(base, assetCacheDirPrefix+version)
+	return base, target
+}
+
+// promotingAssetFS 在磁盘缓存尚未写完时从内存提供资源，写完后原子切换到
+// 磁盘目录，释放对整包内存文件的引用。每个调用先取当前目标再释放锁，避免
+// 切换瞬间阻塞或并发访问旧 FS。
+type promotingAssetFS struct {
+	mu     sync.RWMutex
+	active fs.FS
+}
+
+func newPromotingAssetFS(initial fs.FS) *promotingAssetFS {
+	return &promotingAssetFS{active: initial}
+}
+
+func (p *promotingAssetFS) promote(next fs.FS) {
+	p.mu.Lock()
+	p.active = next
+	p.mu.Unlock()
+}
+
+func (p *promotingAssetFS) current() fs.FS {
+	p.mu.RLock()
+	active := p.active
+	p.mu.RUnlock()
+	return active
+}
+
+func (p *promotingAssetFS) Open(name string) (fs.File, error) {
+	return p.current().Open(name)
+}
+
+func (p *promotingAssetFS) ReadFile(name string) ([]byte, error) {
+	return fs.ReadFile(p.current(), name)
+}
+
+func (p *promotingAssetFS) ReadDir(name string) ([]fs.DirEntry, error) {
+	return fs.ReadDir(p.current(), name)
+}
+
+func (p *promotingAssetFS) Stat(name string) (fs.FileInfo, error) {
+	return fs.Stat(p.current(), name)
 }
 
 // newDiskAssetFS extracts the bundle into <cacheRoot>/GoNavi/frontend-assets-
@@ -44,10 +122,7 @@ func loadBundledAssets(bundle []byte) fs.FS {
 // upgrades and multiple installs side-effect free: an existing directory is
 // reused without touching the files.
 func newDiskAssetFS(bundle []byte, cacheRoot string) (fs.FS, error) {
-	sum := sha256.Sum256(bundle)
-	version := hex.EncodeToString(sum[:8])
-	base := filepath.Join(cacheRoot, "GoNavi")
-	target := filepath.Join(base, assetCacheDirPrefix+version)
+	base, target := assetCachePaths(bundle, cacheRoot)
 
 	if assetDirComplete(target) {
 		go removeStaleAssetDirs(base, filepath.Base(target))

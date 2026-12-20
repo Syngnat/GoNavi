@@ -1,18 +1,57 @@
 import {
   PluginList, PluginInspect, PluginInstall, PluginReplace, PluginSetEnabled, PluginRemove,
-  PluginInvoke, PluginOpenWindow, PluginRuntimeInfo,
+  PluginInvoke, PluginOpenWindow, PluginRuntimeInfo as PluginRuntimeInfoBinding,
   PluginRemoteInspect, PluginRemoteInstall, PluginRemoteCancelInspection,
   PluginRunConnectionAction, PluginUpdateWindowPreferences,
 } from '../../wailsjs/go/app/App';
 import { pluginResult, ignoreResult } from './apiResult';
 import { decodeStatuses, decodeStatus, decodeInspection, decodeRuntime, decodeRemoteInspection } from './decode';
 import { boundedJSON } from './jsonBoundary';
-import type { JSONValue } from './types';
+import type { JSONValue, PluginRuntimeInfo, PluginStatus } from './types';
+
+let listInFlight: Promise<PluginStatus[]> | null = null;
+let runtimeInfoInFlight: Promise<PluginRuntimeInfo> | null = null;
+
+const clearAfterCurrentTask = (clear: () => void): void => {
+  if (typeof queueMicrotask === 'function') {
+    queueMicrotask(clear);
+    return;
+  }
+  Promise.resolve().then(clear);
+};
+
+const listPlugins = (): Promise<PluginStatus[]> => {
+  if (!listInFlight) {
+    const request = pluginResult(PluginList(), decodeStatuses).finally(() => {
+      if (listInFlight === request) listInFlight = null;
+    });
+    listInFlight = request;
+    // Only coalesce duplicate reads issued in the same startup task. A hung
+    // request must not block later focus refreshes or lifecycle polling.
+    clearAfterCurrentTask(() => {
+      if (listInFlight === request) listInFlight = null;
+    });
+  }
+  return listInFlight;
+};
+
+const loadRuntimeInfo = (): Promise<PluginRuntimeInfo> => {
+  if (!runtimeInfoInFlight) {
+    const request = pluginResult(PluginRuntimeInfoBinding(), decodeRuntime).finally(() => {
+      if (runtimeInfoInFlight === request) runtimeInfoInFlight = null;
+    });
+    runtimeInfoInFlight = request;
+    clearAfterCurrentTask(() => {
+      if (runtimeInfoInFlight === request) runtimeInfoInFlight = null;
+    });
+  }
+  return runtimeInfoInFlight;
+};
 
 // The generated module is the only host transport. No window.go reflection or mock production fallback.
 export const pluginAPI = {
-  list: () => pluginResult(PluginList(), decodeStatuses),
-  runtimeInfo: () => pluginResult(PluginRuntimeInfo(), decodeRuntime),
+  list: listPlugins,
+  runtimeInfo: loadRuntimeInfo,
   inspect: (path: string) => pluginResult(PluginInspect(path), decodeInspection),
   install: (path: string, digest: string, trusted: boolean) => pluginResult(PluginInstall(path, digest, trusted), decodeStatus),
   replace: (path: string, digest: string, trusted: boolean) => pluginResult(PluginReplace(path, digest, trusted), decodeStatus),

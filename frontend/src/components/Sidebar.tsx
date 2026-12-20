@@ -42,7 +42,6 @@ import { APP_POPUP_Z_INDEX } from '../utils/overlayZIndex';
 import { V2ExplorerSearchAction, V2ExplorerToolbarActions } from './sidebar/SidebarExplorerToolbar';
 		import { SavedConnection } from '../types';
 import { SidebarLazyModals } from './sidebar/SidebarLazyModals';
-import { buildRpcConnectionConfig } from '../utils/connectionRpcConfig';
 import { getDataSourceCapabilities } from '../utils/dataSourceCapabilities';
 import { t } from '../i18n';
 import { SIDEBAR_CONTEXT_MENU_FALLBACK_HEIGHT, SIDEBAR_CONTEXT_MENU_FALLBACK_WIDTH } from './sidebarCoreUtils';
@@ -694,6 +693,7 @@ const Sidebar: React.FC<SidebarProps> = React.memo(({
                     schemaCaseSensitive={capabilities.schemaIdentifierCaseSensitive}
                     saving={isSavingConnectionVisibility}
                     loadDatabases={async () => {
+                        const { buildRpcConnectionConfig } = await import('../utils/connectionRpcConfig');
                         const backendApp = (window as any).go?.app?.App;
                         const result = isRedis
                             ? await backendApp.RedisGetDatabases(buildRpcConnectionConfig(target.config))

@@ -23,6 +23,7 @@
 | Wails v3 迁移 | `cmd/wails3app/`、`scripts/build-wails3.mjs` | 部分：`WAILS3_MIGRATION.md` |
 | Hive 支持 | `internal/db/` 的 Hive 实现、`internal/hivesql/` | 部分：`HIVE_SUPPORT.md` |
 | 数据同步 | `internal/sync/`、`internal/syncjob/`、`frontend/src/components/data-sync/` | [data-sync.md](./data-sync.md)（运维与备份见 [DATA_SYNC_TASKS.md](../../DATA_SYNC_TASKS.md)） |
+| 应用启动与首屏 | `frontend/src/bootstrap.ts`、`frontend/src/utils/earlyMainWindowReveal.ts`、`frontend/src/i18n/`、`frontend/disk_assets.go` | [app-startup.md](./app-startup.md) |
 | 会话工作台 | `internal/db/session*.go`、`internal/app/methods_db_sessions.go`、`frontend/src/components/sessionWorkbench/` | [session-workbench.md](./session-workbench.md) |
 | 应用更新与安装 | `internal/app/methods_update*.go`、`update_cleanup.go`、`frontend/src/hooks/appUpdate/` | `docs/subsystems/application-update.md` |
 | 消息队列工作台 | `frontend/src/components/MessageQueueWorkbench.tsx`、`frontend/src/components/messageQueue/`、`frontend/src/utils/messageWorkbenchPersistence.ts` | `docs/subsystems/message-workbench.md` |

@@ -35,7 +35,7 @@ import { useAppSettingsCenterRender } from './appShell/hooks/useAppSettingsCente
 import { useBuiltinAIAnnouncement } from './appShell/hooks/useBuiltinAIAnnouncement';
 import { resolveShortcutDisplay } from './utils/shortcutOptions';
 import { useLateBoundCallback } from './hooks/useLateBoundCallback';
-import { renderAppSettingsCenterModal } from './appShell/settings/renderAppSettingsCenterModal';
+import { renderAppSettingsCenterModalLazy as renderAppSettingsCenterModal } from './appShell/settings/renderAppSettingsCenterModalLazy';
 import { AppTitleBar } from './appShell/layout/AppTitleBar';
 import { AppSider } from './appShell/layout/AppSider';
 import { AppContent } from './appShell/layout/AppContent';

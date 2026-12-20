@@ -7,7 +7,10 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
+	"testing/fstest"
+	"time"
 
 	"github.com/andybalholm/brotli"
 )
@@ -99,5 +102,59 @@ func TestDiskAssetFSReportsCorruptBundle(t *testing.T) {
 	_, err := newDiskAssetFS([]byte("not brotli"), t.TempDir())
 	if err == nil {
 		t.Fatal("expected an error for a corrupt bundle")
+	}
+}
+
+func TestPromotingAssetFSSwitchesActiveFilesystem(t *testing.T) {
+	first := fstest.MapFS{"index.html": &fstest.MapFile{Data: []byte("memory")}}
+	second := fstest.MapFS{"index.html": &fstest.MapFile{Data: []byte("disk")}}
+	fsys := newPromotingAssetFS(first)
+
+	data, err := fs.ReadFile(fsys, "index.html")
+	if err != nil || string(data) != "memory" {
+		t.Fatalf("initial read = %q, %v", string(data), err)
+	}
+	fsys.promote(second)
+	data, err = fs.ReadFile(fsys, "index.html")
+	if err != nil || string(data) != "disk" {
+		t.Fatalf("promoted read = %q, %v", string(data), err)
+	}
+}
+
+func TestLoadBundledAssetsServesMemoryBeforeBackgroundPromotion(t *testing.T) {
+	cacheRoot := t.TempDir()
+	switch runtime.GOOS {
+	case "windows":
+		t.Setenv("LocalAppData", cacheRoot)
+	case "darwin":
+		t.Setenv("HOME", cacheRoot)
+	default:
+		t.Setenv("XDG_CACHE_HOME", cacheRoot)
+	}
+	bundle := buildTestBundle(t, map[string]string{
+		"index.html":         "<!doctype html>",
+		"assets/main-abc.js": "console.log(1)",
+	})
+	fsys := loadBundledAssetsWithWarmDelay(bundle, time.Millisecond)
+	data, err := fs.ReadFile(fsys, "index.html")
+	if err != nil || string(data) != "<!doctype html>" {
+		t.Fatalf("immediate memory read = %q, %v", string(data), err)
+	}
+
+	cacheDir, err := os.UserCacheDir()
+	if err != nil {
+		t.Fatalf("os.UserCacheDir: %v", err)
+	}
+	_, target := assetCachePaths(bundle, cacheDir)
+	deadline := time.Now().Add(5 * time.Second)
+	for !assetDirComplete(target) && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !assetDirComplete(target) {
+		t.Fatalf("background extraction never completed at %s", target)
+	}
+	diskData, err := os.ReadFile(filepath.Join(target, "assets", "main-abc.js"))
+	if err != nil || string(diskData) != "console.log(1)" {
+		t.Fatalf("disk cache asset = %q, %v", string(diskData), err)
 	}
 }

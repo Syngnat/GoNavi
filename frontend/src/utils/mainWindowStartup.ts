@@ -45,8 +45,8 @@ export const waitForStartupWindowGeometrySettled = (
 };
 
 type MainWindowRuntime = {
-  EventsEmit?: (eventName: string, ...args: unknown[]) => void;
-  WindowShow?: () => void;
+  EventsEmit?: (eventName: string, ...args: unknown[]) => unknown;
+  WindowShow?: () => unknown;
 };
 
 const readRuntime = (): MainWindowRuntime | undefined => {
@@ -82,15 +82,21 @@ export const waitForMainWindowContentPaint = (
   });
 };
 
-export const signalMainWindowFrontendReady = (runtime: MainWindowRuntime | undefined = readRuntime()): void => {
+export const signalMainWindowFrontendReady = (
+  runtime: MainWindowRuntime | undefined = readRuntime(),
+): Promise<void> => {
   try {
     runtime?.EventsEmit?.(MAIN_WINDOW_FRONTEND_READY_EVENT);
   } catch {
     // Browser mocks and web-server mode omit the Wails event bus.
   }
   try {
-    runtime?.WindowShow?.();
+    return Promise.resolve(runtime?.WindowShow?.()).then(
+      () => undefined,
+      () => undefined,
+    );
   } catch {
     // Showing twice is idempotent; missing runtime is expected in tests.
+    return Promise.resolve();
   }
 };

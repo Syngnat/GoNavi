@@ -1,4 +1,7 @@
-import * as AppBindings from '../../../wailsjs/go/app/App';
+import {
+  CancelImportJob,
+  PreviewImportFileWithOptions,
+} from '../../../wailsjs/go/app/App';
 import type { ConnectionConfig } from '../../types';
 import { isHiveConnectionType } from '../../utils/hiveConnection';
 import {
@@ -25,16 +28,15 @@ type ImportParserOptions = Omit<DataImportPreferences, "nullToken" | "sheetName"
 };
 
 export const previewImportFileWithOptions = (
-  AppBindings as unknown as {
-    PreviewImportFileWithOptions?: (filePath: string, options: ImportParserOptions) => Promise<any>;
-  }
-).PreviewImportFileWithOptions;
+  PreviewImportFileWithOptions as unknown as (
+    filePath: string,
+    options: ImportParserOptions,
+  ) => Promise<any>
+);
 
 export const cancelImportJob = (
-  AppBindings as unknown as {
-    CancelImportJob?: (jobId: string) => Promise<any>;
-  }
-).CancelImportJob;
+  CancelImportJob as unknown as (jobId: string) => Promise<any>
+);
 
 export const buildImportParserOptions = (
   importOptions: DataImportPreferences | undefined,

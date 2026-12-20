@@ -1,5 +1,6 @@
 import { Button, Input, Alert, Spin } from 'antd';
 import { FolderOpenOutlined } from '@ant-design/icons';
+import { lazy, Suspense } from 'react';
 import {
   DataDirectoryPage,
   DirectorySectionHeading,
@@ -8,10 +9,11 @@ import {
   DirectoryChoice,
   DirectoryNote,
 } from '../../components/settings/DataDirectorySettings';
-import AgentDataSettingsPanel from '../../components/ai/AgentDataSettingsPanel';
 import type { AppCoreStateApi } from './useAppCoreState';
 import type { AppProxySettingsApi } from './useAppProxySettings';
 import type { AppSettingsNavigationApi } from './useAppSettingsNavigation';
+
+const LazyAgentDataSettingsPanel = lazy(() => import('../../components/ai/AgentDataSettingsPanel'));
 
 export interface UseAppDirectorySettingsRenderInput {
   t: AppCoreStateApi['t'];
@@ -311,9 +313,11 @@ export const useAppDirectorySettingsRender = ({
               </DataDirectoryPage>
               )}
 
-              {(section === 'all' || section === 'agent') && <AgentDataSettingsPanel
-                  readOnly={readOnly}
-              />}
+              {(section === 'all' || section === 'agent') && (
+                  <Suspense fallback={<div style={{ padding: 24, display: 'grid', placeItems: 'center' }}><Spin /></div>}>
+                      <LazyAgentDataSettingsPanel readOnly={readOnly} />
+                  </Suspense>
+              )}
 
               {(section === 'all' || section === 'saved-queries') && renderSavedQueryDirectorySettings(readOnly)}
           </div>

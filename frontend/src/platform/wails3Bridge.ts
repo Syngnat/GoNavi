@@ -26,20 +26,71 @@ const SERVICE_ALIASES: Record<string, string> = {
 
 let runtimePromise: Promise<WailsRuntime> | null = null;
 let removeFileDropListener: (() => void) | null = null;
+const WAILS_RUNTIME_CONFIG_READY_EVENT = 'wails:runtime-config-ready';
+const wailsRuntimeReadyWaiters = new Set<() => void>();
+
+function ensureWailsRuntimeWatcher(): void {
+    if (typeof window === 'undefined') return;
+    const w = window as AnyRecord & { _wails?: unknown };
+    const descriptor = Object.getOwnPropertyDescriptor(window, '_wails');
+    if (descriptor?.get && descriptor?.set) return;
+    if (w._wails || (descriptor && descriptor.configurable === false)) return;
+    try {
+        let current = w._wails;
+        Object.defineProperty(window, '_wails', {
+            configurable: true,
+            enumerable: true,
+            get: () => current,
+            set: (value: unknown) => {
+                current = value;
+                if (!value) return;
+                const waiters = Array.from(wailsRuntimeReadyWaiters);
+                wailsRuntimeReadyWaiters.clear();
+                waiters.forEach((notify) => notify());
+            },
+        });
+    } catch {
+        // Non-configurable hosts fall back to the bounded timer below.
+    }
+}
 
 function loadWails3Runtime(): Promise<WailsRuntime> {
-    if (!runtimePromise) {
-        runtimePromise = new Promise<WailsRuntime>((resolve) => {
-            const attempt = () => {
-                if ((window as AnyRecord)._wails) {
-                    void import('@wailsio/runtime').then(resolve);
-                    return;
-                }
-                window.setTimeout(attempt, 20);
-            };
-            attempt();
-        });
-    }
+    if (runtimePromise) return runtimePromise;
+    ensureWailsRuntimeWatcher();
+    runtimePromise = new Promise<WailsRuntime>((resolve, reject) => {
+        let settled = false;
+        let retryTimer: number | null = null;
+        const cleanup = () => {
+            window.removeEventListener(WAILS_RUNTIME_CONFIG_READY_EVENT, finish);
+            wailsRuntimeReadyWaiters.delete(finish);
+            if (retryTimer !== null) {
+                window.clearTimeout(retryTimer);
+                retryTimer = null;
+            }
+        };
+        const scheduleFallback = () => {
+            retryTimer = window.setTimeout(() => {
+                retryTimer = null;
+                if (!finish()) scheduleFallback();
+            }, 1000);
+        };
+        function finish(): boolean {
+            if (settled) return true;
+            if (!(window as AnyRecord)._wails) return false;
+            settled = true;
+            cleanup();
+            void import('@wailsio/runtime').then(resolve, (error) => {
+                runtimePromise = null;
+                reject(error);
+            });
+            return true;
+        }
+        window.addEventListener(WAILS_RUNTIME_CONFIG_READY_EVENT, finish);
+        if (!finish()) {
+            wailsRuntimeReadyWaiters.add(finish);
+            scheduleFallback();
+        }
+    });
     return runtimePromise;
 }
 
@@ -289,10 +340,12 @@ function createRuntimeShim(): AnyRecord {
                 rt.Window.Size().then((size) => ({ w: size.width, h: size.height })),
             ),
         WindowGetPosition: () => loadWails3Runtime().then((rt) => rt.Window.Position()),
+        // Window mutation methods return the runtime promise so startup can
+        // await InvokeSync completion instead of polling with hidden timers.
         WindowSetSize: (width: number, height: number) =>
-            whenRuntime((rt) => void rt.Window.SetSize(width, height)),
+            loadWails3Runtime().then((rt) => rt.Window.SetSize(width, height)),
         WindowSetPosition: (x: number, y: number) =>
-            whenRuntime((rt) => void rt.Window.SetPosition(x, y)),
+            loadWails3Runtime().then((rt) => rt.Window.SetPosition(x, y)),
         WindowSetTitle: (title: string) => whenRuntime((rt) => void rt.Window.SetTitle(title)),
         WindowSetMinSize: (width: number, height: number) =>
             whenRuntime((rt) => void rt.Window.SetMinSize(width, height)),
@@ -301,10 +354,10 @@ function createRuntimeShim(): AnyRecord {
         WindowSetAlwaysOnTop: (onTop: boolean) =>
             whenRuntime((rt) => void rt.Window.SetAlwaysOnTop(onTop)),
         WindowCenter: () => whenRuntime((rt) => void rt.Window.Center()),
-        WindowShow: () => whenRuntime((rt) => void rt.Window.Show()),
+        WindowShow: () => loadWails3Runtime().then((rt) => rt.Window.Show()),
         WindowHide: () => whenRuntime((rt) => void rt.Window.Hide()),
-        WindowMaximise: () => whenRuntime((rt) => void rt.Window.Maximise()),
-        WindowUnmaximise: () => whenRuntime((rt) => void rt.Window.UnMaximise()),
+        WindowMaximise: () => loadWails3Runtime().then((rt) => rt.Window.Maximise()),
+        WindowUnmaximise: () => loadWails3Runtime().then((rt) => rt.Window.UnMaximise()),
         WindowToggleMaximise: () => whenRuntime((rt) => void rt.Window.ToggleMaximise()),
         WindowMinimise: () => whenRuntime((rt) => void rt.Window.Minimise()),
         WindowUnminimise: () => whenRuntime((rt) => void rt.Window.UnMinimise()),
@@ -324,7 +377,7 @@ function createRuntimeShim(): AnyRecord {
         WindowReload: () => whenRuntime((rt) => void rt.Window.Reload()),
         WindowReloadApp: () => whenRuntime((rt) => void rt.Window.ForceReload()),
         WindowSetBackgroundColour: (r: number, g: number, b: number, a: number) =>
-            whenRuntime((rt) => void rt.Window.SetBackgroundColour(r, g, b, a)),
+            loadWails3Runtime().then((rt) => rt.Window.SetBackgroundColour(r, g, b, a)),
         WindowSetSystemDefaultTheme: () => undefined,
         WindowSetLightTheme: () => undefined,
         WindowSetDarkTheme: () => undefined,

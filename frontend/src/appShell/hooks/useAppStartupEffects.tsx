@@ -30,6 +30,10 @@ import {
 import { isWindowsPlatform } from '../../utils/appearance';
 import { MIN_MAIN_WINDOW_HEIGHT, MIN_MAIN_WINDOW_WIDTH } from '../../utils/windowMinSize';
 import { readCurrentVisibleViewport } from '../appEnvironment';
+import {
+  getEarlyMainWindowAppliedBounds,
+  waitForEarlyMainWindowReveal,
+} from '../../utils/earlyMainWindowReveal';
 import { markStartupWindowGeometrySettled } from '../../utils/mainWindowStartup';
 import { resolveWailsWindowSetPosition } from '../../utils/wailsWindowViewport';
 import type { WindowRestoreBounds } from '../../utils/windowRestoreBounds';
@@ -221,7 +225,32 @@ export const useAppStartupEffects = ({
       const startupRestoreGraceMs = 6000;
       let refreshWebViewBoundsUnavailableLogged = false;
       let refreshWebViewBoundsDisabled = false;
-      const wait = (delayMs: number) => new Promise<void>((resolve) => window.setTimeout(resolve, delayMs));
+      const wait = (delayMs: number) => new Promise<void>((resolve) => {
+          if (
+              isWindowsPlatform()
+              && typeof document !== 'undefined'
+              && document.visibilityState === 'hidden'
+              && delayMs > 0
+              && delayMs <= 50
+          ) {
+              // Hidden WebView2 pages clamp setTimeout to ~1s. Yield through a
+              // MessageChannel for short native-settle polls so it cannot stall startup.
+              const deadline = performance.now() + delayMs;
+              const channel = new MessageChannel();
+              const pump = () => {
+                  if (performance.now() >= deadline) {
+                      channel.port1.close();
+                      resolve();
+                      return;
+                  }
+                  channel.port2.postMessage(0);
+              };
+              channel.port1.onmessage = pump;
+              channel.port2.postMessage(0);
+              return;
+          }
+          window.setTimeout(resolve, delayMs);
+      });
 
       const waitForMaximisedState = (expected: boolean): Promise<boolean> => waitForWindowCondition({
           read: async () => (await WindowIsMaximised()) === expected,
@@ -400,9 +429,9 @@ export const useAppStartupEffects = ({
       const applyStartupWindowChrome = (attempt: number) => {
           if (startupWindowTimer !== null) {
               window.clearTimeout(startupWindowTimer);
+              startupWindowTimer = null;
           }
-          const delayMs = attempt <= 1 ? 0 : applyRetryDelayMs;
-          startupWindowTimer = window.setTimeout(() => {
+          const runAttempt = () => {
               if (cancelled) {
                   return;
               }
@@ -449,7 +478,12 @@ export const useAppStartupEffects = ({
                           markStartupWindowGeometrySettled();
                       }
                   });
-          }, delayMs);
+          };
+          if (attempt <= 1) {
+              runAttempt();
+              return;
+          }
+          startupWindowTimer = window.setTimeout(runAttempt, applyRetryDelayMs);
       };
 
       const applyRestoredWindowBounds = (
@@ -525,6 +559,22 @@ export const useAppStartupEffects = ({
       const applyStartupWindowState = async () => {
           const state = useStore.getState();
           const bounds = state.windowBounds;
+          const earlyApplied = await waitForEarlyMainWindowReveal();
+          if (cancelled) return;
+          if (earlyApplied) {
+              const appliedBounds = getEarlyMainWindowAppliedBounds();
+              if (appliedBounds) {
+                  state.setWindowBounds(appliedBounds);
+              }
+              const restoreMode = resolveStartupWindowRestoreMode(
+                  state.startupFullscreen,
+                  state.windowState,
+              );
+              state.setWindowState(restoreMode === 'maximised' ? 'maximized' : 'normal');
+              clearStartupWindowRestorePending();
+              markStartupWindowGeometrySettled();
+              return;
+          }
           const layout = await loadMainWindowDisplayLayout();
           if (cancelled) return;
           const restoreMode = resolveStartupWindowRestoreMode(

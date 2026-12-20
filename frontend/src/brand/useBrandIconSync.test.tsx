@@ -84,7 +84,7 @@ describe('useBrandIconSync startup asset prefetch', () => {
     ensureBrandAssetsMock.mockClear();
   });
 
-  it('prefetches startup keys and the full picker preview set on mount', async () => {
+  it('prefetches only the selected icon keys on mount and defers picker previews', async () => {
     let renderer: ReactTestRenderer | undefined;
     await act(async () => {
       renderer = create(React.createElement(Harness));
@@ -93,9 +93,7 @@ describe('useBrandIconSync startup asset prefetch', () => {
     void renderer;
 
     expect(ensureBrandAssetsMock).toHaveBeenCalledWith(['startup-keys']);
-    // 首装首次打开选择器时吉祥物必须已就绪或处于骨架态，
-    // 不能渲染深色兜底剪影——启动即后台补齐全部预览资源。
-    expect(ensureBrandAssetsMock).toHaveBeenCalledWith(['preview-keys']);
+    expect(ensureBrandAssetsMock).not.toHaveBeenCalledWith(['preview-keys']);
   });
 });
 

@@ -23,6 +23,7 @@ import {
   notifyDownloadSourceChanged,
 } from '../../utils/driverManagerTab';
 import { probeDownloadSourceLatencies } from '../../hooks/useDownloadSourceLatencies';
+import { scheduleAfterStartupPaint } from '../../utils/postStartupWork';
 import type { AppShellStateApi } from './useAppShellState';
 import type { AppCoreStateApi } from './useAppCoreState';
 
@@ -266,6 +267,7 @@ export const useAppBootstrapEffects = ({
 
   useEffect(() => {
       let cancelled = false;
+      let cancelProbe: (() => void) | null = null;
       const backendApp = (window as any).go?.app?.App;
       if (typeof backendApp?.GetDownloadSourceConfig !== 'function') {
           return () => {
@@ -276,7 +278,10 @@ export const useAppBootstrapEffects = ({
           .then((result: { source?: string } | undefined) => {
               if (!cancelled) {
                   setDownloadSource(normalizeDownloadSource(result?.source));
-                  void probeDownloadSourceLatencies(false);
+                  cancelProbe = scheduleAfterStartupPaint(() => {
+                      cancelProbe = null;
+                      if (!cancelled) void probeDownloadSourceLatencies(false);
+                  });
               }
           })
           .catch((error: unknown) => {
@@ -286,6 +291,7 @@ export const useAppBootstrapEffects = ({
           });
       return () => {
           cancelled = true;
+          cancelProbe?.();
       };
   }, []);
 

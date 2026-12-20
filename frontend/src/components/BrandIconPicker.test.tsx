@@ -2,7 +2,6 @@ import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { describe, expect, it, vi } from 'vitest';
 
-import { BRAND_ICON_FALLBACK_SRC } from '../brand/brandIcons';
 import BrandIconPicker from './BrandIconPicker';
 
 const resolveLoad = vi.hoisted(() => ({ resolvers: [] as Array<() => void> }));
@@ -29,15 +28,14 @@ describe('BrandIconPicker first-run preview loading', () => {
   it('renders pending mascot previews as skeletons instead of the dark fallback', async () => {
     const renderer = await renderPicker();
 
-    // 待加载：bundled #01 与 5 个缎带（GN 兜底与真图同为深色系）共 6 张 img，
-    // 10 个吉祥物渲染骨架，绝不出现深色兜底剪影。
+    // 待加载：只有随包内置的 #01 渲染 img，其余 15 项统一渲染骨架，
+    // 不再为了不闪剪影而在启动期或打开选择器瞬间出现深色兜底图。
     const images = renderer.root.findAll((node) => node.props.src !== undefined);
-    expect(images).toHaveLength(6);
-    expect(images.filter((node) => node.props.src === BRAND_ICON_FALLBACK_SRC)).toHaveLength(5);
+    expect(images).toHaveLength(1);
     const skeletonElements = renderer.root.findAll(
       (node) => typeof node.props.className === 'string' && node.props.className.includes('ant-skeleton'),
     );
-    expect(skeletonElements.length).toBeGreaterThanOrEqual(10);
+    expect(skeletonElements.length).toBeGreaterThanOrEqual(15);
 
     // 资源全部到达后：骨架消失，全部 16 项渲染真实资源。
     await act(async () => {
@@ -47,7 +45,6 @@ describe('BrandIconPicker first-run preview loading', () => {
 
     const loadedImages = renderer.root.findAll((node) => node.props.src !== undefined);
     expect(loadedImages).toHaveLength(16);
-    expect(loadedImages.filter((node) => node.props.src === BRAND_ICON_FALLBACK_SRC)).toHaveLength(0);
     expect(loadedImages.some((node) => node.props.src === 'data:image/webp;base64,07')).toBe(true);
   });
 });

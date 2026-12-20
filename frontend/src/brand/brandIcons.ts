@@ -232,11 +232,10 @@ export function brandAssetKeysFor(id?: unknown, previewOnly = false): string[] {
   return keys;
 }
 
-/** Startup only fetches the compact ribbon SVGs and the selected icon's assets;
- * mascot artwork for the other options waits until the picker is opened. */
+/** Startup only fetches the selected icon's required assets; picker previews
+ * for every other option wait until the picker is opened. */
 export function startupBrandAssetKeys(selectedId?: unknown): string[] {
-  const ribbons = BRAND_ICONS.filter((icon) => !icon.bundled && !icon.mascot).map((icon) => brandAssetKey(icon.id));
-  return Array.from(new Set([...ribbons, ...brandAssetKeysFor(selectedId)]));
+  return brandAssetKeysFor(selectedId);
 }
 
 export function previewBrandAssetKeys(): string[] {

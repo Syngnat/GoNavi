@@ -14,7 +14,8 @@ import {
   resolveAutoOnboardingSession,
   resolveManualOnboardingSession,
 } from '../../utils/onboardingGuideState';
-import OnboardingGuideOverlay from './OnboardingGuideOverlay';
+
+const LazyOnboardingGuideOverlay = React.lazy(() => import('./OnboardingGuideOverlay'));
 
 export interface OnboardingGuideHostProps {
   darkMode: boolean;
@@ -45,7 +46,14 @@ export const OnboardingGuideHost: React.FC<OnboardingGuideHostProps> = ({
   );
   const [session, setSession] = useState<OnboardingGuideSession | null>(null);
   const [currentIndex, setCurrentIndex] = useState(0);
+  const [overlayActivated, setOverlayActivated] = useState(false);
   const autoCheckedRef = useRef(false);
+
+  useEffect(() => {
+    if (session) {
+      setOverlayActivated(true);
+    }
+  }, [session]);
 
   useEffect(() => {
     const persistApi = (useStore as any).persist;
@@ -140,19 +148,23 @@ export const OnboardingGuideHost: React.FC<OnboardingGuideHostProps> = ({
   }, [persistActiveSession, session]);
 
   return (
-    <OnboardingGuideOverlay
-      open={Boolean(session)}
-      mode={session?.mode ?? 'full'}
-      steps={session?.steps ?? []}
-      currentIndex={currentIndex}
-      darkMode={darkMode}
-      overlayTheme={overlayTheme}
-      surfaceOpacity={surfaceOpacity}
-      zIndex={modalZIndex}
-      onStepChange={setCurrentIndex}
-      onSkip={handleSkip}
-      onComplete={handleComplete}
-    />
+    overlayActivated ? (
+      <React.Suspense fallback={null}>
+        <LazyOnboardingGuideOverlay
+          open={Boolean(session)}
+          mode={session?.mode ?? 'full'}
+          steps={session?.steps ?? []}
+          currentIndex={currentIndex}
+          darkMode={darkMode}
+          overlayTheme={overlayTheme}
+          surfaceOpacity={surfaceOpacity}
+          zIndex={modalZIndex}
+          onStepChange={setCurrentIndex}
+          onSkip={handleSkip}
+          onComplete={handleComplete}
+        />
+      </React.Suspense>
+    ) : null
   );
 };
 
