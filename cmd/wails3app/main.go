@@ -40,9 +40,15 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
-// devBuild is set by the Taskfile DEV build (-X main.devBuild=1); dev
-// instances must not claim the production single-instance id or gonavi:// handler.
+// devBuild is set by the local Taskfile DEV build (-X main.devBuild=1); local
+// development instances stay out of the production single-instance id and
+// gonavi:// handler so they can run beside an installed build.
 var devBuild = "0"
+
+// devChannelBuild is set by dev-channel release builds
+// (-X main.devChannelBuild=1). They use a dedicated single-instance id while
+// still enforcing one desktop instance within the dev channel.
+var devChannelBuild = "0"
 
 // lifecycleService receives the v3 application context before any window is
 // shown, mirroring the v2 OnStartup hook the desktop backend expects.
@@ -171,7 +177,9 @@ func main() {
 	// Match a tight idle & export memory profile: lower GC target when GOGC is unset
 	// so startup peaks and large exports return heap pages promptly instead of floating.
 	appcore.ConfigureDefaultGCPercent(30)
-	isDevRuntime := devBuild == "1" || strings.TrimSpace(os.Getenv("FRONTEND_DEVSERVER_URL")) != ""
+	isLocalDevRuntime := devBuild == "1" || strings.TrimSpace(os.Getenv("FRONTEND_DEVSERVER_URL")) != ""
+	isDevChannel := devChannelBuild == "1"
+	isDevRuntime := isLocalDevRuntime || isDevChannel
 	// The maintenance gate must run before headless dispatch: scheduled jobs and
 	// MCP clients can start during an MSI replacement and would lock the exe.
 	if executablePath, err := os.Executable(); err == nil {
@@ -318,9 +326,10 @@ func main() {
 			return shouldAllowApplicationQuit(&quitting, closeGuard)
 		},
 	}
-	if !isDevRuntime {
+	singleInstance := resolveSingleInstancePolicy(isLocalDevRuntime, isDevChannel)
+	if singleInstance.Enabled {
 		appOptions.SingleInstance = &application.SingleInstanceOptions{
-			UniqueID: "com.gonavi.desktop",
+			UniqueID: singleInstance.UniqueID,
 			OnSecondInstanceLaunch: func(data application.SecondInstanceData) {
 				presentExistingWindow()
 				queueOrDispatchDeepLink(wailsApp, firstDeepLinkArg(data.Args))

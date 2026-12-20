@@ -51,7 +51,7 @@
 - 文件与目录：`Env.OpenFileManager` 打开目录/选中文件、`Browser.OpenFile` 打开导出文件；`.sql` 关联写入 MSI 与 AppImage desktop。
 - 分离窗口：`Control.Hide/HideForAISettings` 经 `V3Manager`；文件拖放改用 `data-file-drop-target` 并转发 `DropTargetDetails`。
 - 插件窗口：子进程已从 v2 `wails.Run` 迁到 v3 `application`（Services 为空、权限全 deny、独立 WebView profile、拒绝 `/wails/`、DLL 搜索目录收紧），仍保持独立进程隔离。
-- 生命周期：`web-server`、`plugin` CLI、`--data-root` 与 `--disable-plugins` 安全模式在 v3 入口可用；dev 构建通过 `main.devBuild` 跳过单实例与 `gonavi://` 注册，避免抢占正式版。
+- 生命周期：`web-server`、`plugin` CLI、`--data-root` 与 `--disable-plugins` 安全模式在 v3 入口可用；本地 DEV 构建通过 `main.devBuild` 跳过单实例与 `gonavi://` 注册，dev 渠道构建通过 `main.devChannelBuild` 使用独立单实例 id 且不抢占正式版 `gonavi://` 处理器。
 - v3 二进制不再链接任何 `wails/v2` 包（`go list -tags wails3 -deps ./cmd/wails3app` 为 0）。
 
 ### 迁移审查修复

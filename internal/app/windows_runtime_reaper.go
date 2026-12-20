@@ -12,6 +12,7 @@ type runtimeProcess struct {
 	ImageName        string
 	CommandLine      string
 	CommandLineKnown bool
+	Exited           bool
 }
 
 func normalizePathToken(path string) string {
@@ -140,10 +141,10 @@ func isArgSuffix(value byte) bool {
 	}
 }
 
-// selectOrphanRuntimeTargets returns WebView2 processes and detached GoNavi
-// processes that no longer sit under a live host. Descendant WebView processes
-// of an orphaned detached window are included even when their own command line
-// could not be read.
+// selectOrphanRuntimeTargets returns WebView2 processes, detached GoNavi
+// processes, and already-exited host processes that no longer sit under a live
+// host. Descendant WebView processes of an orphaned tree are included even when
+// their own command line could not be read.
 func selectOrphanRuntimeTargets(nodes []runtimeProcess, webViewImage string, hostImages map[string]struct{}, markers []string) []uint32 {
 	webViewImage = strings.ToLower(strings.TrimSpace(webViewImage))
 	byPID := make(map[uint32]runtimeProcess, len(nodes))
@@ -161,6 +162,17 @@ func selectOrphanRuntimeTargets(nodes []runtimeProcess, webViewImage string, hos
 	}
 	for _, node := range nodes {
 		if _, host := hostImages[node.ImageName]; !host {
+			continue
+		}
+		if node.Exited {
+			if !hasHostAncestor(nodes, node.PID, hostImages) {
+				add(node.PID)
+			}
+			for child := range descendantSet(nodes, node.PID) {
+				if byPID[child].ImageName == webViewImage && !hasHostAncestor(nodes, child, hostImages) {
+					add(child)
+				}
+			}
 			continue
 		}
 		if !commandLineHasDetachedWindow(node.CommandLine, node.CommandLineKnown) {
@@ -204,7 +216,10 @@ func hasHostAncestor(nodes []runtimeProcess, pid uint32, hostImages map[string]s
 			return false
 		}
 		if _, host := hostImages[parent.ImageName]; host {
-			return true
+			// A process whose kernel object lingers after ExitProcess (for
+			// example while WebView2 still holds its host handle) is not a live
+			// host. Only the nearest host ancestor decides ownership.
+			return !parent.Exited
 		}
 		current = parent.PID
 	}

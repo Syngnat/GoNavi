@@ -36,9 +36,11 @@ if [ -n "${GONAVI_BUILD_VARIANT:-}" ]; then
   LDFLAGS="$LDFLAGS -X GoNavi-Wails/internal/app.AppBuildVariant=${GONAVI_BUILD_VARIANT}"
 fi
 case "$VERSION" in
+  # Local DEV builds stay isolated from both stable and dev-channel instances.
+  dev-local) LDFLAGS="$LDFLAGS -X main.devBuild=1" ;;
   # Dev-channel builds must not take over the stable app's single-instance id
-  # or the gonavi:// handler.
-  dev-*) LDFLAGS="$LDFLAGS -X main.devBuild=1" ;;
+  # or the gonavi:// handler, but they still need a single instance of their own.
+  dev-*) LDFLAGS="$LDFLAGS -X main.devChannelBuild=1" ;;
 esac
 
 # Mirror wails: darwin/linux link WebKit/GTK through cgo; Windows uses a pure-Go
