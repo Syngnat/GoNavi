@@ -6,6 +6,39 @@ import (
 	"strings"
 )
 
+type diffSide string
+
+const (
+	diffSideLeft  diffSide = "left"
+	diffSideRight diffSide = "right"
+)
+
+type unmatchedRow struct {
+	row    map[string]interface{}
+	key    string
+	hasKey bool
+}
+
+type diffRowSorter struct {
+	rows []DiffRow
+	keys []string
+}
+
+func (s *diffRowSorter) Len() int { return len(s.rows) }
+
+func (s *diffRowSorter) Less(i, j int) bool {
+	pi, pj := kindOrder(s.rows[i].Kind), kindOrder(s.rows[j].Kind)
+	if pi != pj {
+		return pi < pj
+	}
+	return s.keys[i] < s.keys[j]
+}
+
+func (s *diffRowSorter) Swap(i, j int) {
+	s.rows[i], s.rows[j] = s.rows[j], s.rows[i]
+	s.keys[i], s.keys[j] = s.keys[j], s.keys[i]
+}
+
 // ComputeDiff 对两侧已装载行做 key 对齐与字段级 diff。
 func ComputeDiff(
 	leftRows []map[string]interface{},
@@ -52,11 +85,10 @@ func ComputeDiff(
 	}
 
 	var rows []DiffRow
-	seen := make(map[string]struct{}, len(leftMap)+len(rightMap))
+	var sortKeys []string
 
 	// 先遍历 left：removed / changed / same
 	for key, leftRow := range leftMap {
-		seen[key] = struct{}{}
 		rightRow, ok := rightMap[key]
 		if !ok {
 			summary.Removed++
@@ -66,6 +98,7 @@ func ComputeDiff(
 				Left:  leftRow,
 				Right: nil,
 			})
+			sortKeys = append(sortKeys, key)
 			continue
 		}
 		changes := diffFields(leftRow, rightRow, compared, opts)
@@ -78,6 +111,7 @@ func ComputeDiff(
 					Left:  leftRow,
 					Right: rightRow,
 				})
+				sortKeys = append(sortKeys, key)
 			}
 			continue
 		}
@@ -92,11 +126,12 @@ func ComputeDiff(
 			Right:         rightRow,
 			ChangedFields: changes,
 		})
+		sortKeys = append(sortKeys, key)
 	}
 
 	// right 独有 → added
 	for key, rightRow := range rightMap {
-		if _, ok := seen[key]; ok {
+		if _, ok := leftMap[key]; ok {
 			continue
 		}
 		summary.Added++
@@ -106,37 +141,47 @@ func ComputeDiff(
 			Left:  nil,
 			Right: rightRow,
 		})
+		sortKeys = append(sortKeys, key)
 	}
 
-	for _, row := range leftUnmatched {
-		summary.Unmatched++
-		rows = append(rows, DiffRow{
-			Kind: DiffKindUnmatched,
-			Keys: pickKeys(row, keys),
-			Left: row,
-			Side: "left",
-		})
-	}
-	for _, row := range rightUnmatched {
-		summary.Unmatched++
-		rows = append(rows, DiffRow{
-			Kind:  DiffKindUnmatched,
-			Keys:  pickKeys(row, keys),
-			Right: row,
-			Side:  "right",
-		})
-	}
+	rows, sortKeys = appendUnmatchedRows(rows, sortKeys, leftUnmatched, keys, diffSideLeft, opts)
+	rows, sortKeys = appendUnmatchedRows(rows, sortKeys, rightUnmatched, keys, diffSideRight, opts)
+	summary.Unmatched = len(leftUnmatched) + len(rightUnmatched)
 
-	// 稳定排序：kind 优先级 + key 字符串
-	sort.SliceStable(rows, func(i, j int) bool {
-		pi, pj := kindOrder(rows[i].Kind), kindOrder(rows[j].Kind)
-		if pi != pj {
-			return pi < pj
-		}
-		return formatKeyMap(rows[i].Keys, keys, opts) < formatKeyMap(rows[j].Keys, keys, opts)
-	})
+	// 稳定排序：复用已计算好的 key 字符串，避免 O(N log N) 比较回调重复格式化。
+	sort.Stable(&diffRowSorter{rows: rows, keys: sortKeys})
 
 	return summary, rows, nil
+}
+
+func appendUnmatchedRows(
+	rows []DiffRow,
+	sortKeys []string,
+	unmatched []unmatchedRow,
+	keys []string,
+	side diffSide,
+	opts CompareOptions,
+) ([]DiffRow, []string) {
+	for _, item := range unmatched {
+		rowKeys := pickKeys(item.row, keys)
+		diffRow := DiffRow{
+			Kind: DiffKindUnmatched,
+			Keys: rowKeys,
+			Side: string(side),
+		}
+		if side == diffSideLeft {
+			diffRow.Left = item.row
+		} else {
+			diffRow.Right = item.row
+		}
+		sortKey := item.key
+		if !item.hasKey {
+			sortKey = formatKeyMap(rowKeys, keys, opts)
+		}
+		rows = append(rows, diffRow)
+		sortKeys = append(sortKeys, sortKey)
+	}
+	return rows, sortKeys
 }
 
 // FilterPage 按 kind / 变更列过滤并分页。
@@ -151,19 +196,29 @@ func FilterPage(all []DiffRow, kinds []string, changedColumn string, offset, lim
 		limit = MaxPageLimit
 	}
 
-	kindSet := map[string]struct{}{}
+	var kindSet map[string]struct{}
 	for _, k := range kinds {
 		k = strings.TrimSpace(strings.ToLower(k))
-		if k != "" {
-			kindSet[k] = struct{}{}
+		if k == "" {
+			continue
 		}
+		if kindSet == nil {
+			kindSet = make(map[string]struct{}, len(kinds))
+		}
+		kindSet[k] = struct{}{}
 	}
 	// 默认排除 same
 	defaultExcludeSame := len(kindSet) == 0 && !includeSame
 	changedColumn = strings.TrimSpace(changedColumn)
 
-	filtered := make([]DiffRow, 0, len(all))
-	for _, row := range all {
+	pageCap := 0
+	if offset < len(all) {
+		pageCap = min(limit, len(all)-offset)
+	}
+	pageRows := make([]DiffRow, 0, pageCap)
+	total := 0
+	for i := range all {
+		row := &all[i]
 		if defaultExcludeSame && row.Kind == DiffKindSame {
 			continue
 		}
@@ -187,22 +242,17 @@ func FilterPage(all []DiffRow, kinds []string, changedColumn string, offset, lim
 				continue
 			}
 		}
-		filtered = append(filtered, row)
+		if total >= offset && len(pageRows) < limit {
+			pageRows = append(pageRows, *row)
+		}
+		total++
 	}
 
-	total := len(filtered)
-	if offset >= total {
-		return PageResult{Total: total, Offset: offset, Limit: limit, Rows: []DiffRow{}}
-	}
-	end := offset + limit
-	if end > total {
-		end = total
-	}
 	return PageResult{
 		Total:  total,
 		Offset: offset,
 		Limit:  limit,
-		Rows:   filtered[offset:end],
+		Rows:   pageRows,
 	}
 }
 
@@ -328,18 +378,18 @@ func resolveComparedColumns(common []string, compareColumns []string, ignoreSet,
 	return out
 }
 
-func indexByKeys(rows []map[string]interface{}, keyColumns []string, opts CompareOptions) (map[string]map[string]interface{}, []map[string]interface{}) {
+func indexByKeys(rows []map[string]interface{}, keyColumns []string, opts CompareOptions) (map[string]map[string]interface{}, []unmatchedRow) {
 	indexed := make(map[string]map[string]interface{}, len(rows))
-	var unmatched []map[string]interface{}
+	var unmatched []unmatchedRow
 	for _, row := range rows {
 		key, ok := buildKey(row, keyColumns, opts)
 		if !ok {
-			unmatched = append(unmatched, row)
+			unmatched = append(unmatched, unmatchedRow{row: row})
 			continue
 		}
-		// 重复 key：保留首次，后续进 unmatched 并标记
+		// 重复 key：保留首次，后续进 unmatched 并复用已算好的 key
 		if _, exists := indexed[key]; exists {
-			unmatched = append(unmatched, row)
+			unmatched = append(unmatched, unmatchedRow{row: row, key: key, hasKey: true})
 			continue
 		}
 		indexed[key] = row
