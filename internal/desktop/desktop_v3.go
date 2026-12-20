@@ -7,6 +7,7 @@ import (
 	"errors"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -65,6 +66,8 @@ var (
 	main           *application.WebviewWindow
 	quitDispatched atomic.Bool
 )
+
+const wailsQuitResponseGrace = 150 * time.Millisecond
 
 // Bind records the v3 application and main window after they are created.
 func Bind(app *application.App, window *application.WebviewWindow) {
@@ -323,13 +326,28 @@ func Quit(_ context.Context) {
 		// Hide every visible window before teardown starts so the window disappears
 		// immediately instead of freezing on screen while ServiceShutdown runs.
 		hideAllApplicationWindows(app)
-		// Trigger app.Quit asynchronously so ForceQuitApplication can return its
+		// Run teardown asynchronously so ForceQuitApplication can return its
 		// HTTP/IPC response and release the WebView2 request deferral before
-		// windowsApp.destroy runs synchronously on the Win32 UI thread.
+		// windows begin to close.
 		if quitDispatched.CompareAndSwap(false, true) {
-			go app.Quit()
+			go quitApplication(app)
 		}
 	}
+}
+
+// quitApplication closes Wails windows through the normal window lifecycle
+// before invoking App.Quit. Wails v3's cleanup only enqueues WindowClosing and
+// returns immediately, which can let the process reach ExitProcess while a
+// WebView2 host window is still alive and leave a half-exited process holding
+// the single-instance lock.
+func quitApplication(app *application.App) {
+	// Let the binding call return its HTTP/IPC response before windows close;
+	// tearing the page down mid-request leaves the frontend promise unsettled.
+	time.Sleep(wailsQuitResponseGrace)
+	if closeApplicationWindowsForQuit(app) {
+		return
+	}
+	app.Quit()
 }
 
 func ClipboardGetText(_ context.Context) (string, error) {

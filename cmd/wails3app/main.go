@@ -325,6 +325,7 @@ func main() {
 			// the handler's allow flag, so the retried quit passes through.
 			return shouldAllowApplicationQuit(&quitting, closeGuard)
 		},
+		PostShutdown: desktop.DestroyRemainingWindowsForExit,
 	}
 	singleInstance := resolveSingleInstancePolicy(isLocalDevRuntime, isDevChannel)
 	if singleInstance.Enabled {
