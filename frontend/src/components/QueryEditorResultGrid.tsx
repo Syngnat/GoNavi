@@ -5,6 +5,7 @@ import { buildQueryResultColumnPinScope } from '../utils/queryResultColumnPinSco
 import DataGrid from './DataGrid';
 import type { QueryEditorResultSet, QueryEditorResultViewState } from './QueryEditorResultsPanel';
 import { FLUSH_QUERY_EDITOR_RESULT_VIEW_STATE_EVENT } from './queryEditor/queryEditorResultViewStateEvents';
+import QueryEditorTruncatedResultBannerHost from './queryEditor/QueryEditorTruncatedResultBannerHost';
 
 const QUERY_EDITOR_RESULT_SCROLL_SNAPSHOT_PERSIST_DELAY_MS = 200;
 const QUERY_EDITOR_RESULT_CELL_SELECTION_PERSIST_DELAY_MS = 200;
@@ -53,6 +54,7 @@ const QueryEditorResultGrid: React.FC<QueryEditorResultGridProps> = ({
     : result.columns;
   const isElasticsearch = variant === 'elasticsearch';
   const resultTableName = result.tableName;
+  const showTruncatedBanner = !isElasticsearch && result.truncated === true;
   const updateViewState = React.useCallback((patch: Partial<QueryEditorResultViewState>) => {
     onResultViewStateChange?.(result.key, patch);
   }, [onResultViewStateChange, result.key]);
@@ -142,7 +144,7 @@ const QueryEditorResultGrid: React.FC<QueryEditorResultGridProps> = ({
     );
   }, [flushScrollSnapshot, flushSelectedCellKeys, workbenchTabId]);
 
-  return (
+  const dataGridNode = (
     <DataGrid
       workbenchTabId={workbenchTabId}
       data={result.rows}
@@ -215,6 +217,22 @@ const QueryEditorResultGrid: React.FC<QueryEditorResultGridProps> = ({
         },
       }}
     />
+  );
+
+  if (!showTruncatedBanner) {
+    return dataGridNode;
+  }
+
+  return (
+    <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+      <QueryEditorTruncatedResultBannerHost
+        result={result}
+        connectionId={result.executionConnectionId || currentConnectionId}
+        currentDb={currentDb}
+        visibleColumns={resolvedColumns}
+      />
+      {dataGridNode}
+    </div>
   );
 };
 

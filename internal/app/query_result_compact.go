@@ -1,8 +1,6 @@
 package app
 
 import (
-	"bytes"
-	"compress/gzip"
 	"encoding/base64"
 	"encoding/json"
 	"time"
@@ -70,28 +68,34 @@ func encodeCompactQueryResult(result connection.QueryResult) (CompactQueryResult
 	result = compactQueryResult(result)
 	result.EncodeMs = 0
 	startedAt := time.Now()
+	compactSets, isCompactSets := result.Data.([]compactResultSetData)
+	if isCompactSets && compactQueryResultMaxRows > 0 {
+		if trimmedSets, trimmed := trimCompactResultSetsByRowLimit(compactSets, compactQueryResultMaxRows); trimmed {
+			compactSets = trimmedSets
+			result.Data = compactSets
+		}
+	}
 	encoded, err := json.Marshal(result.Data)
 	if err != nil {
 		return CompactQueryResult{QueryResult: result}, 0
 	}
-	// 不采用 gzip 时只记录 JSON 耗时，保持关闭埋点和超大结果跳过测量的语义。
-	if profileJSON {
-		result.EncodeMs = time.Since(startedAt).Microseconds()
-	}
-	if _, ok := result.Data.([]compactResultSetData); !ok || len(encoded) < compactQueryResultCompressionThreshold {
+	if !isCompactSets {
+		if profileJSON {
+			result.EncodeMs = time.Since(startedAt).Microseconds()
+		}
 		return CompactQueryResult{QueryResult: result}, len(encoded)
 	}
 
-	var compressed bytes.Buffer
-	writer, err := gzip.NewWriterLevel(&compressed, gzip.BestSpeed)
-	if err != nil {
-		return CompactQueryResult{QueryResult: result}, len(encoded)
+	compressed, useGzip := compressCompactQueryJSON(encoded)
+	if compactPayloadExceedsIPCLimits(encoded, compressed, useGzip) {
+		compactSets, encoded, compressed, useGzip = trimCompactResultSetsToIPCLimits(compactSets)
+		result.Data = compactSets
 	}
-	if _, err = writer.Write(encoded); err != nil {
-		_ = writer.Close()
-		return CompactQueryResult{QueryResult: result}, len(encoded)
-	}
-	if err = writer.Close(); err != nil || compressed.Len()*4 >= len(encoded)*3 {
+	if !useGzip {
+		// 不采用 gzip 时只记录 JSON 耗时，保持关闭埋点和超大结果跳过测量的语义。
+		if profileJSON {
+			result.EncodeMs = time.Since(startedAt).Microseconds()
+		}
 		return CompactQueryResult{QueryResult: result}, len(encoded)
 	}
 
@@ -102,7 +106,7 @@ func encodeCompactQueryResult(result connection.QueryResult) (CompactQueryResult
 	return CompactQueryResult{
 		QueryResult:  result,
 		DataEncoding: compactQueryResultEncoding,
-		EncodedData:  compressed.Bytes(),
+		EncodedData:  compressed,
 	}, len(encoded)
 }
 

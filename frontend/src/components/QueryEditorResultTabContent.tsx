@@ -8,6 +8,7 @@ import { t as defaultTranslate } from '../i18n';
 import { useOptionalI18n } from '../i18n/provider';
 import DataGrid from './DataGrid';
 import QueryEditorStatementSummaryTable from './queryEditor/QueryEditorStatementSummaryTable';
+import QueryEditorTruncatedResultBannerHost from './queryEditor/QueryEditorTruncatedResultBannerHost';
 import {
     isQueryEditorRowCountMeaninglessStatement, isQueryEditorStatementSummary,
 } from './queryEditor/run/queryEditorRunStatementSummary';
@@ -309,6 +310,15 @@ const QueryEditorResultTabContent: React.FC<{
     const resultTableName = rs.tableName;
     return (
         <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+            {rs.truncated ? (
+                <QueryEditorTruncatedResultBannerHost
+                    result={rs}
+                    connectionId={rs.executionConnectionId || currentConnectionId}
+                    currentDb={currentDb}
+                    visibleColumns={visibleColumns}
+                    darkMode={darkMode}
+                />
+            ) : null}
             {Array.isArray(rs.messages) && rs.messages.length > 0 ? (
                 <div style={{ flex: '0 0 auto', margin: '8px 8px 0' }}>
                     {renderMessageBlock({

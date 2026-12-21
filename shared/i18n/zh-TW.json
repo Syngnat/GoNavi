@@ -14749,5 +14749,15 @@
   "message_queue_workbench.action.export.format_csv": "匯出為 CSV（適合 Excel）",
   "message_queue_workbench.action.export.confirm_title": "將匯出 {{count}} 筆訊息",
   "message_queue_workbench.action.export.confirm_content": "需要逐筆回查這 {{count}} 筆訊息的完整內容，資料量大時會比較慢，期間請勿重複點擊匯出。",
-  "message_queue_workbench.filter.time_local_hint": "此時間篩選只過濾已拉取的訊息；若要依時間重新讀取，請在「消費」彈窗設定訊息時間範圍"
+  "message_queue_workbench.filter.time_local_hint": "此時間篩選只過濾已拉取的訊息；若要依時間重新讀取，請在「消費」彈窗設定訊息時間範圍",
+  "query_editor.sql_error.rule.result_transport_failed.label": "查詢結果傳輸或解析失敗",
+  "query_editor.sql_error.rule.result_transport_failed.explanation": "資料庫查詢可能已完成，但結果集過大或回應在用戶端 IPC/網路傳輸中被截斷，未能完成 JSON 解析（並非資料庫本身報錯）。",
+  "query_editor.sql_error.rule.result_transport_failed.suggestion": "請為查詢加上 LIMIT 縮小結果集，或直接使用「串流匯出查詢資料」功能（由後端串流寫入檔案，不經過前端記憶體與 IPC）。",
+  "query_editor.action.export_query_result": "串流匯出查詢資料…",
+  "query_editor.export.scope.streaming_all": "全部查詢結果（後端串流匯出）",
+  "query_editor.export.scope.streaming_all_description": "由後端直接串流讀取資料庫並寫入檔案，不經過前端記憶體與 IPC，適合百萬級大資料量匯出。",
+  "query_editor.export.message.select_required": "目前僅支援對單條 SELECT / WITH 查詢語句執行串流匯出。",
+  "query_editor.export.message.params_unresolved": "目前 SQL 包含查詢參數佔位符，串流匯出暫不支援參數繫結，請先替換為具體值後再匯出。",
+  "query_editor.results_panel.truncated_banner.message": "結果集超出互動預覽安全上限，目前僅顯示前 {{count}} 列（未改寫原始 SQL）。",
+  "query_editor.results_panel.truncated_banner.export_action": "串流匯出全部結果"
 }

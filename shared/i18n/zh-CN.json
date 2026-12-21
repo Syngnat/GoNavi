@@ -14749,5 +14749,15 @@
   "message_queue_workbench.action.export.format_csv": "导出为 CSV（适合 Excel）",
   "message_queue_workbench.action.export.confirm_title": "将导出 {{count}} 条消息",
   "message_queue_workbench.action.export.confirm_content": "需要逐条回查这 {{count}} 条消息的完整内容，数据量大时会比较慢，期间请勿重复点击导出。",
-  "message_queue_workbench.filter.time_local_hint": "本时间筛选只过滤已拉取的消息；要按时间重新读取，请在「消费」弹窗里设置消息时间范围"
+  "message_queue_workbench.filter.time_local_hint": "本时间筛选只过滤已拉取的消息；要按时间重新读取，请在「消费」弹窗里设置消息时间范围",
+  "query_editor.sql_error.rule.result_transport_failed.label": "查询结果传输或解析失败",
+  "query_editor.sql_error.rule.result_transport_failed.explanation": "数据库查询可能已完成，但结果集过大或响应在客户端 IPC/网络传输中被截断，未能完成 JSON 解析（并非数据库本身报错）。",
+  "query_editor.sql_error.rule.result_transport_failed.suggestion": "请为查询添加 LIMIT 缩小结果集，或直接使用「流式导出查询数据」功能（由后端流式写入文件，不经过前端内存与 IPC）。",
+  "query_editor.action.export_query_result": "流式导出查询数据…",
+  "query_editor.export.scope.streaming_all": "全部查询结果（后端流式导出）",
+  "query_editor.export.scope.streaming_all_description": "由后端直接流式读取数据库并写入文件，不经过前端内存与 IPC，适合百万级大数据量导出。",
+  "query_editor.export.message.select_required": "当前仅支持对单条 SELECT / WITH 查询语句执行流式导出。",
+  "query_editor.export.message.params_unresolved": "当前 SQL 包含查询参数占位符，流式导出暂不支持参数绑定，请先替换为具体值后再导出。",
+  "query_editor.results_panel.truncated_banner.message": "结果集超出交互预览安全上限，当前仅展示前 {{count}} 行（未改写原始 SQL）。",
+  "query_editor.results_panel.truncated_banner.export_action": "流式导出全部结果"
 }
