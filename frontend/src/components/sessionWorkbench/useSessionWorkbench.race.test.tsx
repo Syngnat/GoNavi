@@ -5,6 +5,7 @@ import { useSessionWorkbench } from './useSessionWorkbench';
 
 const sessionRpc = vi.hoisted(() => ({
   list: vi.fn(),
+  databases: vi.fn(),
   action: vi.fn(),
   batch: vi.fn(),
   state: { connections: [] as any[] },
@@ -16,6 +17,7 @@ vi.mock('../../store', () => ({
 
 vi.mock('./sessionWorkbenchRpc', () => ({
   listDatabaseSessions: sessionRpc.list,
+  listSessionDatabases: sessionRpc.databases,
   executeDatabaseSessionAction: sessionRpc.action,
   executeDatabaseSessionActions: sessionRpc.batch,
 }));
@@ -76,6 +78,8 @@ describe('useSessionWorkbench request scope', () => {
   beforeEach(() => {
     sessionRpc.state.connections = connections;
     sessionRpc.list.mockReset();
+    sessionRpc.databases.mockReset();
+    sessionRpc.databases.mockResolvedValue(['db_a', 'db_b']);
     sessionRpc.action.mockReset();
     sessionRpc.batch.mockReset();
     renderer = null;
@@ -219,5 +223,55 @@ describe('useSessionWorkbench request scope', () => {
       'connection-a',
       'connection-b',
     ]);
+  });
+
+  it('starts in all-databases mode instead of auto-filtering by connection default database', async () => {
+    sessionRpc.list.mockResolvedValue(response('row-a'));
+    sessionRpc.databases.mockResolvedValue(['db_a', 'db_other']);
+
+    await render();
+
+    // Even though connection-a defines config.database = 'db_a', opening the
+    // workbench must show all server sessions (including DB = NULL / other DBs)
+    // until the user explicitly chooses a database filter.
+    expect(latest.databaseName).toBe('');
+    expect(sessionRpc.list).toHaveBeenCalledWith(connections[0].config, '');
+    expect(latest.databases).toEqual(['db_a', 'db_other']);
+  });
+
+  it('retains the server database catalog when a database filter is selected and drops stale catalogs on connection switch', async () => {
+    sessionRpc.list.mockResolvedValue(response('row-a'));
+    const catalogA = deferred<string[]>();
+    const lateCatalogA = deferred<string[]>();
+    const catalogB = deferred<string[]>();
+    sessionRpc.databases
+      .mockReturnValueOnce(catalogA.promise)
+      .mockReturnValueOnce(lateCatalogA.promise)
+      .mockReturnValueOnce(catalogB.promise);
+
+    await render();
+
+    act(() => latest.selectDatabase('db_a'));
+    await act(async () => {});
+    await act(async () => {
+      catalogA.resolve(['db_a', 'db_extra']);
+    });
+    // Selecting a database or running a session refresh must not discard the
+    // per-connection database catalog.
+    expect(latest.databaseName).toBe('db_a');
+    expect(latest.databases).toEqual(['db_a', 'db_extra']);
+
+    const catalogBeforeSwitch = latest.loadDatabases();
+    act(() => latest.setSelectedConnectionId('connection-b'));
+    await act(async () => {});
+    await act(async () => {
+      catalogB.resolve(['db_b']);
+      lateCatalogA.resolve(['db_a_stale']);
+      await catalogBeforeSwitch;
+    });
+
+    expect(latest.selectedConnectionId).toBe('connection-b');
+    expect(latest.databaseName).toBe('');
+    expect(latest.databases).toEqual(['db_b']);
   });
 });

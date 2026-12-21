@@ -10,10 +10,19 @@ import { useSidebarWorkbenchLaunchers, type SidebarWorkbenchLaunchers } from './
 const mysql = { id: 'm1', name: 'mysql', config: { type: 'mysql', host: 'h', port: 3306, user: 'root' } } as unknown as SavedConnection;
 const sqlite = { id: 's1', name: 'sqlite', config: { type: 'sqlite', host: '', port: 0, user: '' } } as unknown as SavedConnection;
 
-const renderLaunchers = (activeConnection: SavedConnection | null, addTab: (tab: TabData) => void) => {
+const renderLaunchers = (
+  activeConnection: SavedConnection | null,
+  addTab: (tab: TabData) => void,
+  activeTab: TabData | null = null,
+) => {
   let captured: SidebarWorkbenchLaunchers | null = null;
   const Probe = () => {
-    captured = useSidebarWorkbenchLaunchers({ activeTab: null, activeTabHasConnection: false, activeConnection, addTab });
+    captured = useSidebarWorkbenchLaunchers({
+      activeTab,
+      activeTabHasConnection: Boolean(activeTab?.connectionId),
+      activeConnection,
+      addTab,
+    });
     return null;
   };
   const container = document.createElement('div');
@@ -45,6 +54,26 @@ describe('useSidebarWorkbenchLaunchers user management action', () => {
       id: 'session-workbench-center',
       connectionId: 'm1',
     }));
+  });
+
+  it('opens the session workbench in all-databases mode even when the active query tab targets one database', () => {
+    const addTab = vi.fn();
+    const activeQueryTab = {
+      id: 'query-1',
+      title: 'Query 1',
+      type: 'query',
+      connectionId: 'm1',
+      dbName: 'orders',
+    } as TabData;
+
+    renderLaunchers(mysql, addTab, activeQueryTab).sessionWorkbenchAction.onClick?.();
+
+    const openedTab = addTab.mock.calls[0]?.[0] as TabData;
+    expect(openedTab).toMatchObject({
+      id: 'session-workbench-center',
+      connectionId: 'm1',
+    });
+    expect(openedTab.dbName).toBeUndefined();
   });
 
   it('opens the session workbench without preselecting Redis', () => {

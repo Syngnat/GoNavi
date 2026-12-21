@@ -33,18 +33,10 @@ export interface SessionWorkbenchScope {
 
 const normalized = (value: unknown): string => String(value ?? '').trim();
 
-const connectionDatabase = (
-  connections: SavedConnection[],
-  connectionId: string,
-): string => normalized(
-  connections.find((connection) => connection.id === connectionId)?.config.database,
-);
-
-const resolveScopeDatabase = (
-  connections: SavedConnection[],
-  connectionId: string,
-  preferred: string,
-): string => normalized(preferred) || connectionDatabase(connections, connectionId);
+// 会话工作台默认展示当前连接的全部可见会话（「全部数据库」）；
+// 不借用 connection.config.database 自动作为库过滤条件，否则会把 DB 为 NULL
+// 或跨库执行的会话全部筛空。建连所需的默认库由后端 normalizeRunConfig 保留。
+const resolveScopeDatabase = (preferred: string): string => normalized(preferred);
 
 export const useSessionWorkbenchScope = (
   options: SessionWorkbenchScopeOptions,
@@ -58,11 +50,7 @@ export const useSessionWorkbenchScope = (
   const initialSelectedConnectionId = requestedConnectionId && requestedConnectionAvailable
     ? requestedConnectionId
     : connections[0]?.id || '';
-  const initialResolvedDatabaseName = resolveScopeDatabase(
-    connections,
-    initialSelectedConnectionId,
-    requestedDatabaseName,
-  );
+  const initialResolvedDatabaseName = resolveScopeDatabase(requestedDatabaseName);
   const [selectedConnectionId, setSelectedConnectionIdState] = useState(
     initialSelectedConnectionId,
   );
@@ -114,11 +102,7 @@ export const useSessionWorkbenchScope = (
   useEffect(() => {
     const previous = initialTabRef.current;
     const connectionChanged = previous.connectionId !== requestedConnectionId;
-    const nextDbName = resolveScopeDatabase(
-      connections,
-      requestedConnectionId || selectedConnectionId,
-      requestedDatabaseName,
-    );
+    const nextDbName = resolveScopeDatabase(requestedDatabaseName);
     const dbChanged = previous.dbName !== nextDbName;
     initialTabRef.current = {
       connectionId: requestedConnectionId,
@@ -171,9 +155,10 @@ export const useSessionWorkbenchScope = (
       && requestedConnectionId
       && connections.some((connection) => connection.id === requestedConnectionId);
     if (requestedConnectionIsAvailable && selectedConnectionId !== requestedConnectionId) {
+      const nextDbName = resolveScopeDatabase(requestedDatabaseName);
       setSelectedConnectionIdState(requestedConnectionId);
-      setDbName(resolveScopeDatabase(connections, requestedConnectionId, requestedDatabaseName));
-      setDatabaseName(resolveScopeDatabase(connections, requestedConnectionId, requestedDatabaseName));
+      setDbName(nextDbName);
+      setDatabaseName(nextDbName);
       initialConnectionPendingRef.current = false;
       markScopeChanged(true);
       return;
@@ -182,10 +167,9 @@ export const useSessionWorkbenchScope = (
 
     const fallback = connections[0]?.id || '';
     if (fallback !== selectedConnectionId) {
-      const fallbackDatabaseName = connectionDatabase(connections, fallback);
       setSelectedConnectionIdState(fallback);
-      setDbName(fallbackDatabaseName);
-      setDatabaseName(fallbackDatabaseName);
+      setDbName('');
+      setDatabaseName('');
       markScopeChanged(true);
     }
   }, [

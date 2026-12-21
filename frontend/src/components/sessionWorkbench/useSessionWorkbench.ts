@@ -107,6 +107,7 @@ export const useSessionWorkbench = (
   const selectedConnectionIdRef = useRef(selectedConnectionId);
   const appliedDatabaseNameRef = useRef(databaseName);
   const requestRevision = useRef(0);
+  const databasesRequestRevision = useRef(0);
   const scopeRevisionRef = useRef(renderedScopeRevision);
   connectionsRef.current = connections;
   selectedConnectionIdRef.current = selectedConnectionId;
@@ -214,26 +215,39 @@ export const useSessionWorkbench = (
       (candidate) => candidate.id === connectionId,
     );
     if (!connection) {
+      databasesRequestRevision.current += 1;
       setDatabases([]);
+      setDatabasesLoading(false);
       return;
     }
-    const revision = scopeRevisionRef.current;
+    const requestId = ++databasesRequestRevision.current;
     setDatabasesLoading(true);
     try {
       const names = await listSessionDatabases(
         connection.config,
         appliedDatabaseNameRef.current,
       );
-      // A catalog for the previous scope must not repopulate the picker.
-      if (!isScopeCurrent({ connectionId, databaseName: '', revision })) return;
+      // 库目录按连接独立防竞态，仅在连接切换或有更新的目录请求时丢弃，
+      // 避免刷新会话列表或选中某个库筛选时误丢弃当前连接的库目录。
+      if (
+        databasesRequestRevision.current !== requestId
+        || selectedConnectionIdRef.current !== connectionId
+      ) {
+        return;
+      }
       setDatabases(names);
     } catch {
-      if (!isScopeCurrent({ connectionId, databaseName: '', revision })) return;
+      if (
+        databasesRequestRevision.current !== requestId
+        || selectedConnectionIdRef.current !== connectionId
+      ) {
+        return;
+      }
       setDatabases([]);
     } finally {
-      if (scopeRevisionRef.current === revision) setDatabasesLoading(false);
+      if (databasesRequestRevision.current === requestId) setDatabasesLoading(false);
     }
-  }, [isScopeCurrent]);
+  }, []);
 
   // The catalog is fetched per connection scope, not per refresh: it changes
   // only when the connection does, and a refresh must stay a single round trip.
@@ -249,13 +263,12 @@ export const useSessionWorkbench = (
     const nextConnectionId = normalized(connectionId);
     if (nextConnectionId === selectedConnectionIdRef.current) return;
     invalidateCurrentScope();
+    databasesRequestRevision.current += 1;
     setSelectedConnectionIdState(nextConnectionId);
-    // The scope hook re-resolves the database from the new connection; clearing
-    // it here only stops the previous connection's database from being reused
-    // for a request that has not been re-scoped yet.
     setDatabaseName('');
     setPayload(null);
     setDatabases([]);
+    setDatabasesLoading(false);
     setError('');
     setFilter('');
     setRunningOnly(false);

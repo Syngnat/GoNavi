@@ -55,13 +55,13 @@ export const useSidebarWorkbenchLaunchers = ({
   }, [addTab]);
 
   const openSessionWorkbench = useCallback(() => {
+    // 默认以「全部数据库」打开会话工作台，避免继承无关查询页签的 dbName 把无默认库或跨库会话筛空。
     addTab(buildSessionWorkbenchTab({
       connectionId: activeConnection && !isRedisConnection(activeConnection)
         ? activeConnection.id
         : '',
-      dbName: activeTab?.dbName,
     }));
-  }, [activeConnection, activeTab?.dbName, addTab]);
+  }, [activeConnection, addTab]);
 
   const sessionWorkbenchAction = useMemo<TitleBarQuickAction>(() => ({
     key: 'session-workbench',
