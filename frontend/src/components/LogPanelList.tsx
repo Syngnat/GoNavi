@@ -21,6 +21,21 @@ const previewSql = (sql: string): string => (
   sql.length <= SQL_PREVIEW_CHARS ? sql : `${sql.slice(0, SQL_PREVIEW_CHARS)}…`
 );
 
+const padTimestampPart = (value: number, width = 2): string => (
+  String(value).padStart(width, '0')
+);
+
+// 按本地时间输出完整年月日时分秒，避免跨天排查 SQL 日志时无法区分日期。
+export const formatSqlLogTimestamp = (timestamp: number): string => {
+  if (!Number.isFinite(timestamp)) return '';
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) return '';
+  return [
+    `${padTimestampPart(date.getFullYear(), 4)}-${padTimestampPart(date.getMonth() + 1)}-${padTimestampPart(date.getDate())}`,
+    `${padTimestampPart(date.getHours())}:${padTimestampPart(date.getMinutes())}:${padTimestampPart(date.getSeconds())}`,
+  ].join(' ');
+};
+
 const LogPanelRow = React.memo(function LogPanelRow({
   log,
   darkMode,
@@ -37,7 +52,7 @@ const LogPanelRow = React.memo(function LogPanelRow({
 
   return (
     <div className="log-panel-row">
-      <span className="log-panel-row-time" style={{ color: mutedColor }}>{new Date(log.timestamp).toLocaleTimeString()}</span>
+      <span className="log-panel-row-time" style={{ color: mutedColor }}>{formatSqlLogTimestamp(log.timestamp)}</span>
       <span className={`log-panel-row-status${log.status === 'success' ? ' is-ok' : ' is-err'}`}>
         {log.status === 'success' ? 'OK' : 'ERR'}
       </span>
