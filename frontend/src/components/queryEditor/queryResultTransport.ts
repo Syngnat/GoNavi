@@ -31,6 +31,29 @@ const decodeCompactResultData = (result: Record<string, unknown>): Record<string
   return { ...rest, data };
 };
 
+const materializeCompactRow = (
+  columns: string[],
+  rawValues: unknown,
+  hasProtoColumn: boolean,
+): Record<string, unknown> => {
+  const values = Array.isArray(rawValues) ? rawValues : [];
+  const row: Record<string, unknown> = {};
+  for (let index = 0; index < columns.length; index += 1) {
+    const column = columns[index];
+    if (hasProtoColumn && column === '__proto__') {
+      Object.defineProperty(row, '__proto__', {
+        value: values[index],
+        enumerable: true,
+        configurable: true,
+        writable: true,
+      });
+    } else {
+      row[column] = values[index];
+    }
+  }
+  return row;
+};
+
 export const expandCompactQueryResult = <T>(result: T): T => {
   if (!result || typeof result !== 'object') return result;
   const raw = result as Record<string, unknown>;
@@ -45,10 +68,8 @@ export const expandCompactQueryResult = <T>(result: T): T => {
     const resultSet = rawResultSet as CompactResultSet;
     if (!Array.isArray(resultSet.rowValues) || !Array.isArray(resultSet.columns)) return rawResultSet;
     const columns = resultSet.columns.map((column) => String(column));
-    const rows = resultSet.rowValues.map((rawValues) => {
-      const values = Array.isArray(rawValues) ? rawValues : [];
-      return Object.fromEntries(columns.map((column, index) => [column, values[index]]));
-    });
+    const hasProtoColumn = columns.includes('__proto__');
+    const rows = resultSet.rowValues.map((rawValues) => materializeCompactRow(columns, rawValues, hasProtoColumn));
     const { rowValues: _rowValues, ...rest } = resultSet;
     changed = true;
     return { ...rest, columns, rows };

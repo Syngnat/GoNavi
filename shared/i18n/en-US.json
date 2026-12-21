@@ -14749,5 +14749,15 @@
   "message_queue_workbench.action.export.format_csv": "Export as CSV (Excel friendly)",
   "message_queue_workbench.action.export.confirm_title": "Export {{count}} messages",
   "message_queue_workbench.action.export.confirm_content": "Each of the {{count}} messages is fetched individually, so large exports take a while. Do not click export again meanwhile.",
-  "message_queue_workbench.filter.time_local_hint": "This filter only narrows the messages already fetched. To re-read by time, set the time range in the Consume dialog."
+  "message_queue_workbench.filter.time_local_hint": "This filter only narrows the messages already fetched. To re-read by time, set the time range in the Consume dialog.",
+  "query_editor.sql_error.rule.result_transport_failed.label": "Query result transfer or parse failed",
+  "query_editor.sql_error.rule.result_transport_failed.explanation": "The database query may have finished, but the result set was too large or the response was truncated during IPC/network transfer before JSON parsing completed (this is not a database error).",
+  "query_editor.sql_error.rule.result_transport_failed.suggestion": "Add a LIMIT clause to narrow the preview result, or use \"Stream export query data\" so the backend streams rows directly to a file without crossing frontend memory or IPC.",
+  "query_editor.action.export_query_result": "Stream export query data...",
+  "query_editor.export.scope.streaming_all": "All query results (backend streaming export)",
+  "query_editor.export.scope.streaming_all_description": "Streams rows directly from the database to a file in the backend without crossing frontend memory or IPC, suitable for multi-million-row exports.",
+  "query_editor.export.message.select_required": "Streaming export only supports a single SELECT or WITH query statement.",
+  "query_editor.export.message.params_unresolved": "This query contains parameter placeholders. Streaming export does not support parameter binding yet; replace placeholders with concrete values first.",
+  "query_editor.results_panel.truncated_banner.message": "Result set exceeded the interactive preview safety limit. Showing the first {{count}} rows without rewriting your SQL.",
+  "query_editor.results_panel.truncated_banner.export_action": "Stream export all"
 }

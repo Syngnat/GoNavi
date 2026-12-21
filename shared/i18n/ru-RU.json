@@ -14749,5 +14749,15 @@
   "message_queue_workbench.action.export.format_csv": "Экспорт в CSV (для Excel)",
   "message_queue_workbench.action.export.confirm_title": "Экспортировать {{count}} сообщений",
   "message_queue_workbench.action.export.confirm_content": "Содержимое всех {{count}} сообщений загружается по одному, при большом объёме это долго. Не нажимайте экспорт повторно.",
-  "message_queue_workbench.filter.time_local_hint": "Этот фильтр по времени сужает только уже загруженные сообщения. Чтобы перечитать по времени, задайте диапазон в диалоге «Чтение»."
+  "message_queue_workbench.filter.time_local_hint": "Этот фильтр по времени сужает только уже загруженные сообщения. Чтобы перечитать по времени, задайте диапазон в диалоге «Чтение».",
+  "query_editor.sql_error.rule.result_transport_failed.label": "Ошибка передачи или разбора результата запроса",
+  "query_editor.sql_error.rule.result_transport_failed.explanation": "Запрос к базе данных мог завершиться, но набор результатов оказался слишком большим или ответ был оборван при передаче через IPC/сеть до завершения разбора JSON (это не ошибка самой СУБД).",
+  "query_editor.sql_error.rule.result_transport_failed.suggestion": "Добавьте LIMIT для уменьшения предпросмотра или используйте «Потоковый экспорт данных запроса», чтобы бэкенд записывал строки напрямую в файл в обход памяти фронтенда и IPC.",
+  "query_editor.action.export_query_result": "Потоковый экспорт данных запроса...",
+  "query_editor.export.scope.streaming_all": "Все результаты запроса (серверный потоковый экспорт)",
+  "query_editor.export.scope.streaming_all_description": "Сервер потоково читает строки из БД и сразу записывает их в файл без передачи через память фронтенда и IPC — подходит для экспорта миллионов строк.",
+  "query_editor.export.message.select_required": "Потоковый экспорт поддерживает только один запрос SELECT или WITH.",
+  "query_editor.export.message.params_unresolved": "Этот запрос содержит заполнители параметров. Потоковый экспорт пока не поддерживает привязку параметров; сначала замените их конкретными значениями.",
+  "query_editor.results_panel.truncated_banner.message": "Набор результатов превысил безопасный лимит предпросмотра. Показаны первые {{count}} строк без изменения исходного SQL.",
+  "query_editor.results_panel.truncated_banner.export_action": "Потоковый экспорт всех строк"
 }

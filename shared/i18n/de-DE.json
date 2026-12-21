@@ -14749,5 +14749,15 @@
   "message_queue_workbench.action.export.format_csv": "Als CSV exportieren (Excel-freundlich)",
   "message_queue_workbench.action.export.confirm_title": "{{count}} Nachrichten exportieren",
   "message_queue_workbench.action.export.confirm_content": "Für alle {{count}} Nachrichten wird der Inhalt einzeln nachgeladen. Bei großen Mengen dauert das lange; bitte nicht erneut klicken.",
-  "message_queue_workbench.filter.time_local_hint": "Dieser Zeitfilter grenzt nur bereits geladene Nachrichten ein. Um nach Zeit neu zu lesen, den Zeitraum im Konsum-Dialog setzen."
+  "message_queue_workbench.filter.time_local_hint": "Dieser Zeitfilter grenzt nur bereits geladene Nachrichten ein. Um nach Zeit neu zu lesen, den Zeitraum im Konsum-Dialog setzen.",
+  "query_editor.sql_error.rule.result_transport_failed.label": "Übertragung oder Parsen des Abfrageergebnisses fehlgeschlagen",
+  "query_editor.sql_error.rule.result_transport_failed.explanation": "Die Datenbankabfrage wurde möglicherweise abgeschlossen, aber die Ergebnismenge war zu groß oder die Antwort wurde während der IPC-/Netzwerkübertragung vor Abschluss des JSON-Parsens abgeschnitten (kein Datenbankfehler).",
+  "query_editor.sql_error.rule.result_transport_failed.suggestion": "Begrenzen Sie die Vorschau mit LIMIT oder nutzen Sie „Abfragedaten per Streaming exportieren“, um die Daten direkt im Backend ohne Frontend-Speicher und IPC zu exportieren.",
+  "query_editor.action.export_query_result": "Abfragedaten per Streaming exportieren...",
+  "query_editor.export.scope.streaming_all": "Alle Abfrageergebnisse (Backend-Stream-Export)",
+  "query_editor.export.scope.streaming_all_description": "Liest Zeilen im Backend direkt per Stream aus der Datenbank in eine Datei ohne Frontend-Speicher oder IPC – geeignet für Exporte mit Millionen Zeilen.",
+  "query_editor.export.message.select_required": "Der Stream-Export unterstützt nur eine einzelne SELECT- oder WITH-Abfrage.",
+  "query_editor.export.message.params_unresolved": "Diese Abfrage enthält Parameter-Platzhalter. Der Streaming-Export unterstützt noch keine Parameterbindung; ersetzen Sie die Platzhalter zuerst durch konkrete Werte.",
+  "query_editor.results_panel.truncated_banner.message": "Die Ergebnismenge überschreitet das Sicherheitslimit für die Vorschau. Es werden die ersten {{count}} Zeilen angezeigt (Original-SQL unverändert).",
+  "query_editor.results_panel.truncated_banner.export_action": "Alle per Stream exportieren"
 }

@@ -287,3 +287,20 @@ describe('列默认值无效错误语义', () => {
     expect(formatted).toContain('SUG:DEFAULT_SUGGESTION');
   });
 });
+
+describe('结果传输与 JSON 解析失败错误语义', () => {
+  it('把超大结果截断产生的 JSON/字符串长度错误归为 result_transport_failed 而非数据库执行错误', () => {
+    for (const raw of [
+      'Unexpected end of JSON input',
+      'JSON Parse error: Unexpected EOF',
+      'Cannot create a string longer than 0x1fffffe8 characters',
+      'RangeError: Invalid string length',
+    ]) {
+      const formatted = formatSqlExecutionError(raw);
+      expect(formatted).toContain('Semantic meaning: Query result transfer or parse failed');
+      expect(formatted).toContain('Stream export query data');
+      expect(formatted).toContain(`Raw error: ${raw}`);
+      expect(formatted).not.toContain('Semantic meaning: Database execution error');
+    }
+  });
+});
