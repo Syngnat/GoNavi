@@ -1,6 +1,8 @@
 package db
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -258,5 +260,92 @@ func TestSessionSpecsPreserveExecutionContextForYashanDBAndSQLServer(t *testing.
 	}
 	if strings.Contains(sqlServerQuery, "query_id") {
 		t.Fatalf("SQL Server session query must not pollute query_id column:\n%s", sqlServerQuery)
+	}
+}
+
+func TestMySQLSessionSpecUsesShowFullProcesslistWithInformationSchemaFallback(t *testing.T) {
+	t.Parallel()
+
+	for _, engine := range []string{"mysql", "mariadb", "goldendb"} {
+		engine := engine
+		t.Run(engine, func(t *testing.T) {
+			t.Parallel()
+			spec := sessionSpecFor(connection.ConnectionConfig{Type: engine})
+			if spec.listQuery != "SHOW FULL PROCESSLIST" {
+				t.Fatalf("%s listQuery = %q, want SHOW FULL PROCESSLIST", engine, spec.listQuery)
+			}
+			if len(spec.fallbackListQueries) == 0 || !strings.Contains(spec.fallbackListQueries[0], "INFORMATION_SCHEMA.PROCESSLIST") {
+				t.Fatalf("%s fallbackListQueries = %q, want INFORMATION_SCHEMA.PROCESSLIST fallback", engine, spec.fallbackListQueries)
+			}
+			if spec.durationUnit != sessionDurationSeconds {
+				t.Fatalf("%s durationUnit = %d, want seconds (%d)", engine, spec.durationUnit, sessionDurationSeconds)
+			}
+		})
+	}
+
+	var executed []string
+	database := &sessionActionTestDatabase{
+		query: func(_ context.Context, query string) ([]map[string]interface{}, []string, error) {
+			executed = append(executed, query)
+			return []map[string]interface{}{
+				{"Id": 10, "User": "root", "db": nil, "Command": "Query", "Time": 0, "State": "executing", "Info": "SHOW   FULL\nPROCESSLIST;"},
+				{"Id": 11, "User": "app", "db": nil, "Command": "Query", "Time": 2, "State": "Sending data", "Info": "SELECT * FROM orders"},
+				{"Id": 12, "User": "bi", "db": "analytics", "Command": "Query", "Time": 15, "Time_ms": "15250.5", "State": "Sending data", "Info": "SELECT COUNT(*) FROM events"},
+				{"Id": 13, "User": "root", "db": "shop", "Command": "Sleep", "Time": 5, "State": "", "Info": nil},
+			}, nil, nil
+		},
+	}
+
+	payload, err := NewSessionOperator(database, connection.ConnectionConfig{Type: "mysql", Database: "shop"}).ListSessions(context.Background())
+	if err != nil {
+		t.Fatalf("ListSessions: %v", err)
+	}
+	if len(executed) != 1 || executed[0] != "SHOW FULL PROCESSLIST" {
+		t.Fatalf("executed queries = %q, want [SHOW FULL PROCESSLIST]", executed)
+	}
+	if len(payload.Sessions) != 3 {
+		t.Fatalf("sessions count = %d, want 3 (excluding self SHOW FULL PROCESSLIST): %+v", len(payload.Sessions), payload.Sessions)
+	}
+	if payload.Sessions[0].SessionID != "12" || payload.Sessions[0].DurationMs != 15250 {
+		t.Fatalf("first session = %+v, want id=12 durationMs=15250", payload.Sessions[0])
+	}
+	if payload.Sessions[1].SessionID != "13" || payload.Sessions[1].DurationMs != 5000 {
+		t.Fatalf("second session = %+v, want id=13 durationMs=5000", payload.Sessions[1])
+	}
+	if payload.Sessions[2].SessionID != "11" || payload.Sessions[2].DatabaseOrTenant != "" || payload.Sessions[2].DurationMs != 2000 {
+		t.Fatalf("third session = %+v, want id=11 empty db durationMs=2000", payload.Sessions[2])
+	}
+}
+
+func TestMySQLSessionListFallsBackToInformationSchemaWhenShowProcesslistFails(t *testing.T) {
+	t.Parallel()
+
+	var executed []string
+	database := &sessionActionTestDatabase{
+		query: func(_ context.Context, query string) ([]map[string]interface{}, []string, error) {
+			executed = append(executed, query)
+			if query == "SHOW FULL PROCESSLIST" {
+				return nil, nil, errors.New("command denied")
+			}
+			return []map[string]interface{}{{
+				"session_id":         21,
+				"database_or_tenant": "orders",
+				"user_name":          "app",
+				"state":              "Query",
+				"duration_ms":        int64(4000),
+				"statement":          "SELECT 1",
+			}}, nil, nil
+		},
+	}
+
+	payload, err := NewSessionOperator(database, connection.ConnectionConfig{Type: "mysql"}).ListSessions(context.Background())
+	if err != nil {
+		t.Fatalf("ListSessions fallback: %v", err)
+	}
+	if len(executed) != 2 || executed[0] != "SHOW FULL PROCESSLIST" || !strings.Contains(executed[1], "INFORMATION_SCHEMA.PROCESSLIST") {
+		t.Fatalf("executed queries = %q", executed)
+	}
+	if len(payload.Sessions) != 1 || payload.Sessions[0].SessionID != "21" || payload.Sessions[0].DurationMs != 4000 {
+		t.Fatalf("fallback sessions = %+v", payload.Sessions)
 	}
 }

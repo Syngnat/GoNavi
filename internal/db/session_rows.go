@@ -2,6 +2,7 @@ package db
 
 import (
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -16,6 +17,9 @@ func normalizeSessionRows(
 	fallbackDatabase string,
 ) []connection.DatabaseSession {
 	sessions := make([]connection.DatabaseSession, 0, len(rows))
+	selfIndex := -1
+	selfExplicit := false
+	var selfDurationMs int64
 	for index, row := range rows {
 		values := normalizedSessionRow(row)
 		session := connection.DatabaseSession{
@@ -43,9 +47,43 @@ func normalizeSessionRows(
 		}
 		session.DurationMs = sessionDuration(values, spec.durationUnit)
 		session.Key = buildDatabaseSessionKey(spec.engine, session, index)
+		if spec.excludeSelfProcesslist {
+			if explicitCurrent, isSelf := matchSelfProcesslistSession(values, session); isSelf {
+				if explicitCurrent || (!selfExplicit && (selfIndex < 0 || session.DurationMs < selfDurationMs)) {
+					selfIndex = len(sessions)
+					selfExplicit = explicitCurrent
+					selfDurationMs = session.DurationMs
+				}
+			}
+		}
 		sessions = append(sessions, session)
 	}
+	if spec.excludeSelfProcesslist && selfIndex >= 0 {
+		sessions = append(sessions[:selfIndex], sessions[selfIndex+1:]...)
+	}
+	if spec.sortByDurationDesc && len(sessions) > 1 {
+		sort.SliceStable(sessions, func(left, right int) bool {
+			return sessions[left].DurationMs > sessions[right].DurationMs
+		})
+	}
 	return sessions
+}
+
+func matchSelfProcesslistSession(values map[string]interface{}, session connection.DatabaseSession) (explicitCurrent bool, matched bool) {
+	if strings.EqualFold(sessionString(values, "currentconnected"), "yes") {
+		return true, true
+	}
+	if !strings.EqualFold(strings.TrimSpace(session.State), "query") {
+		return false, false
+	}
+	statement := strings.TrimRight(strings.TrimSpace(session.Statement), "; \t\r\n")
+	tokens := strings.Fields(statement)
+	if len(tokens) != 3 {
+		return false, false
+	}
+	return false, strings.EqualFold(tokens[0], "show") &&
+		strings.EqualFold(tokens[1], "full") &&
+		strings.EqualFold(tokens[2], "processlist")
 }
 
 func normalizedSessionRow(row map[string]interface{}) map[string]interface{} {
@@ -104,6 +142,9 @@ func sessionValueString(value interface{}) string {
 func sessionDuration(values map[string]interface{}, unit sessionDurationUnit) int64 {
 	if duration, ok := sessionInt64(values, "durationms", "elapsedms", "totalelapsedtime", "elapsedtime"); ok {
 		return maxSessionDuration(duration)
+	}
+	if duration, ok := sessionFloat64(values, "timems"); ok {
+		return maxSessionDuration(int64(duration))
 	}
 	if duration, ok := sessionFloat64(values, "time", "elapsed", "duration", "execseconds"); ok {
 		return maxSessionDuration(int64(duration * float64(unit)))

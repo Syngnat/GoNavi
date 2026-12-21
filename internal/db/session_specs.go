@@ -32,6 +32,12 @@ type sessionSpec struct {
 	// and must stay empty instead of borrowing the connection's default
 	// database, which would present the session as belonging to it.
 	rowDatabaseAuthoritative bool
+	// excludeSelfProcesslist drops at most one transient listing row emitted by
+	// SHOW FULL PROCESSLIST for the session workbench's own isolated connection.
+	excludeSelfProcesslist bool
+	// sortByDurationDesc orders normalized rows longest-first when the server
+	// command itself (such as SHOW FULL PROCESSLIST) has no ORDER BY clause.
+	sortByDurationDesc bool
 }
 
 // SessionCapabilityFor returns the normalized engine name and its server-side
@@ -97,17 +103,27 @@ func supportedSessionCapability(
 	}
 }
 
-func mysqlSessionSpec(engine string) sessionSpec {
-	return sessionSpec{
-		engine:     engine,
-		capability: supportedSessionCapability(true, connection.SessionActionTargetSessionID, true, connection.SessionActionTargetSessionID),
-		listQuery: `SELECT ID AS session_id, DB AS database_or_tenant,
+const mysqlInformationSchemaProcesslistQuery = `SELECT ID AS session_id, DB AS database_or_tenant,
 USER AS user_name, COMMAND AS state, TIME * 1000 AS duration_ms, INFO AS statement
 FROM INFORMATION_SCHEMA.PROCESSLIST
 WHERE ID <> CONNECTION_ID()
-ORDER BY TIME DESC`,
-		durationUnit:             sessionDurationMilliseconds,
+ORDER BY TIME DESC`
+
+// mysqlSessionSpec uses SHOW FULL PROCESSLIST as the primary command because
+// read-write splitting proxies (e.g. PolarDB/RDS Proxy/ProxySQL) often route
+// SELECT ... FROM INFORMATION_SCHEMA.PROCESSLIST to a single read-only node or
+// return incomplete rows, and MySQL 8.0/8.4 deprecates INFORMATION_SCHEMA.PROCESSLIST.
+// INFORMATION_SCHEMA.PROCESSLIST stays as a fallback when SHOW is restricted.
+func mysqlSessionSpec(engine string) sessionSpec {
+	return sessionSpec{
+		engine:                   engine,
+		capability:               supportedSessionCapability(true, connection.SessionActionTargetSessionID, true, connection.SessionActionTargetSessionID),
+		listQuery:                "SHOW FULL PROCESSLIST",
+		fallbackListQueries:      []string{mysqlInformationSchemaProcesslistQuery},
+		durationUnit:             sessionDurationSeconds,
 		rowDatabaseAuthoritative: true,
+		excludeSelfProcesslist:   true,
+		sortByDurationDesc:       true,
 	}
 }
 
@@ -119,6 +135,8 @@ func mysqlCompatibleAnalyticsSessionSpec(engine string) sessionSpec {
 		durationUnit: sessionDurationSeconds,
 		// SHOW FULL PROCESSLIST reports Db per session.
 		rowDatabaseAuthoritative: true,
+		excludeSelfProcesslist:   true,
+		sortByDurationDesc:       true,
 	}
 }
 

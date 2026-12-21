@@ -18,7 +18,9 @@ USER AS user_name, COMMAND AS state, TIME * 1000 AS duration_ms, INFO AS stateme
 FROM oceanbase.GV$OB_PROCESSLIST
 WHERE ID <> CONNECTION_ID()
 ORDER BY TIME DESC`
-	spec.fallbackListQueries = []string{mysqlSessionSpec("oceanbase-mysql").listQuery}
+	spec.fallbackListQueries = []string{mysqlInformationSchemaProcesslistQuery}
+	spec.excludeSelfProcesslist = false
+	spec.sortByDurationDesc = false
 	return spec
 }
 
@@ -42,5 +44,6 @@ ORDER BY TIME DESC`,
 		fallbackListQueries:      []string{"SHOW FULL PROCESSLIST"},
 		durationUnit:             sessionDurationSeconds,
 		rowDatabaseAuthoritative: true,
+		excludeSelfProcesslist:   true,
 	}
 }
