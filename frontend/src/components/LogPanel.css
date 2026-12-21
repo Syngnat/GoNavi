@@ -27,7 +27,7 @@
 
 .log-panel-row {
   display: grid;
-  grid-template-columns: 80px 56px 64px minmax(0, 1fr);
+  grid-template-columns: 144px 56px 64px minmax(0, 1fr);
   gap: 8px;
   align-items: start;
   padding: 8px 10px;
@@ -40,6 +40,11 @@
 .log-panel-row-duration {
   font-size: 12px;
   line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+
+.log-panel-row-time {
+  white-space: nowrap;
 }
 
 .log-panel-row-status {

@@ -1,4 +1,6 @@
 import React from "react";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
@@ -302,5 +304,44 @@ describe("LogPanel i18n", () => {
     expect(embeddedTableCss).toContain(
       "background: var(--gn-query-workbench-bg, var(--gn-bg-panel-2)) !important;",
     );
+  });
+
+  it("formats log timestamps with full local date and time and keeps the column on one line", () => {
+    storeState.sqlLogs = [
+      {
+        id: "log-date-1",
+        timestamp: new Date(2026, 11, 21, 8, 38, 30).getTime(),
+        sql: "SELECT 1",
+        status: "success",
+        duration: 6,
+      },
+      {
+        id: "log-date-2",
+        timestamp: new Date(2026, 0, 5, 9, 4, 7).getTime(),
+        sql: "SELECT 2",
+        status: "error",
+        duration: 3,
+      },
+      {
+        id: "log-date-invalid",
+        timestamp: Number.NaN,
+        sql: "SELECT 3",
+        status: "success",
+        duration: 1,
+      },
+    ];
+
+    const renderer = renderLogPanel({ variant: "embedded" });
+    const timeNodes = renderer.root.findAll((node) => node.props?.className === "log-panel-row-time");
+    const logPanelCss = readFileSync(fileURLToPath(new URL("./LogPanel.css", import.meta.url)), "utf8");
+
+    expect(timeNodes.map((node) => textContent(node))).toEqual([
+      "2026-12-21 08:38:30",
+      "2026-01-05 09:04:07",
+      "",
+    ]);
+    expect(logPanelCss).toContain("grid-template-columns: 144px 56px 64px minmax(0, 1fr);");
+    expect(logPanelCss).toContain("font-variant-numeric: tabular-nums;");
+    expect(logPanelCss).toContain("white-space: nowrap;");
   });
 });
