@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  # Nightly full runs must not queue PR checks behind a 60-minute suite.
+  # Nightly full runs must not queue PR checks behind a 40-minute suite.
   group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   # main / release/** 与夜间全量任务不取消以保障发版门禁；dev 与 PR 连续推送立即取消过期运行。
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/heads/release/') && github.event_name != 'schedule' }}

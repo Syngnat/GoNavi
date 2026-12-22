@@ -93,20 +93,29 @@ jobs:
 
           deadline=$((SECONDS + 2700))
           while (( SECONDS < deadline )); do
-            json="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${SHA}/check-runs?per_page=100")"
+            json="$(gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/commits/${SHA}/check-runs?per_page=100")"
             line="$(
               jq -r '
-                [.check_runs[] | select(.name == "CI Gate")]
-                | sort_by(.started_at // "")
+                (if type == "array" then [.[].check_runs[]] else .check_runs end)
+                | [ .[] | select(.name == "CI Gate" or .name == "Full frontend suite") ]
+                | group_by(.check_suite.id)
+                | map({
+                    gate: ([.[] | select(.name == "CI Gate")] | sort_by(.id) | last),
+                    fe_full: ([.[] | select(.name == "Full frontend suite")] | sort_by(.id) | last)
+                  })
+                | map(select(.fe_full != null and .fe_full.conclusion != "skipped"))
+                | sort_by([(.gate.id // 0), (.fe_full.id // 0)] | max)
                 | last
                 | if . == null then "missing\t"
-                  else "\(.status)\t\(.conclusion // "")"
+                  elif .fe_full.status != "completed" or .gate == null or .gate.id < .fe_full.id then "in_progress\t"
+                  elif .gate.status == "completed" and .gate.conclusion == "success" and .fe_full.conclusion != "success" then "completed\tfailure"
+                  else "\(.gate.status)\t\(.gate.conclusion // "")"
                   end
               ' <<<"$json"
             )"
             status="${line%%$'\t'*}"
             conclusion="${line#*$'\t'}"
-            echo "CI Gate: status=${status} conclusion=${conclusion:-<empty>}"
+            echo "CI Gate (with Full frontend suite): status=${status} conclusion=${conclusion:-<empty>}"
 
             if [[ "${status}" == "completed" && "${conclusion}" == "success" ]]; then
               echo "CI Gate passed for ${SHA}."
@@ -202,7 +211,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: frontend/node_modules
-          key: ${{ runner.os }}-node20-frontend-${{ hashFiles('frontend/package-lock.json', 'frontend/patches/*.patch') }}
+          key: ${{ runner.os }}-node24-frontend-${{ hashFiles('frontend/package-lock.json', 'frontend/patches/*.patch') }}
 
       - name: Install Wails
         run: go install -v github.com/wailsapp/wails/v2/cmd/wails@v2.15.0
