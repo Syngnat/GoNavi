@@ -259,19 +259,19 @@ public static class GoNaviBrandCleanupShellNotification
     private const uint SHCNE_ASSOCCHANGED = 0x08000000;
     private const uint SHCNF_IDLIST = 0x0000;
     private const uint SHCNF_PATHW = 0x0005;
-    private const uint SHCNF_FLUSH = 0x1000;
+    private const uint SHCNF_FLUSHNOWAIT = 0x2000;
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     private static extern void SHChangeNotify(uint eventId, uint flags, string item1, IntPtr item2);
 
     public static void NotifyDirectoryUpdated(string path)
     {
-        SHChangeNotify(SHCNE_UPDATEDIR, SHCNF_PATHW | SHCNF_FLUSH, path, IntPtr.Zero);
+        SHChangeNotify(SHCNE_UPDATEDIR, SHCNF_PATHW | SHCNF_FLUSHNOWAIT, path, IntPtr.Zero);
     }
 
     public static void NotifyAssociationsChanged()
     {
-        SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, null, IntPtr.Zero);
+        SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST | SHCNF_FLUSHNOWAIT, null, IntPtr.Zero);
     }
 }
 '@

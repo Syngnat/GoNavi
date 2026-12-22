@@ -1,11 +1,19 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"os/exec"
 	"strings"
+	"time"
+)
+
+const (
+	windowsInstallerBrandIconTimeout   = 45 * time.Second
+	windowsInstallerBrandIconWaitDelay = 5 * time.Second
 )
 
 // windowsInstallerBrandIconModeArg selects the MSI helper entry point. The
@@ -118,4 +126,39 @@ func buildWindowsInstallerBrandIconPowerShellArgs(options windowsInstallerBrandI
 		args = append(args, "-EnsureDesktopShortcut")
 	}
 	return args
+}
+
+// runWindowsInstallerBrandIconCommand executes the MSI brand-icon PowerShell
+// script under a strict deadline and pipe WaitDelay so a stalled Shell/COM call
+// inside Session 0 never hangs msiexec indefinitely.
+func runWindowsInstallerBrandIconCommand(
+	parent context.Context,
+	timeout time.Duration,
+	waitDelay time.Duration,
+	commandPath string,
+	args []string,
+	configure func(*exec.Cmd),
+) ([]byte, error) {
+	if parent == nil {
+		parent = context.Background()
+	}
+	if timeout <= 0 {
+		timeout = windowsInstallerBrandIconTimeout
+	}
+	if waitDelay <= 0 {
+		waitDelay = windowsInstallerBrandIconWaitDelay
+	}
+	ctx, cancel := context.WithTimeout(parent, timeout)
+	defer cancel()
+
+	cmd := exec.CommandContext(ctx, commandPath, args...)
+	cmd.WaitDelay = waitDelay
+	if configure != nil {
+		configure(cmd)
+	}
+	output, err := cmd.CombinedOutput()
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return output, fmt.Errorf("installer brand icon command timed out after %s: %w", timeout, ctx.Err())
+	}
+	return output, err
 }

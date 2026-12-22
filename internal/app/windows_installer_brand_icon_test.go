@@ -231,3 +231,21 @@ func TestWindowsInstallerBrandIconScriptRefreshesShellAssociations(t *testing.T)
 		t.Fatalf("Invoke-GoNaviShellAssocRefresh must run in install flow before early exits:\n%s", script)
 	}
 }
+
+func TestWindowsInstallerBrandIconScriptUsesNonBlockingShellNotifications(t *testing.T) {
+	script := readWindowsInstallerBrandIconScript(t)
+	if !strings.Contains(script, "SHCNF_FLUSHNOWAIT = 0x2000") {
+		t.Fatalf("installer brand icon script must define async SHCNF_FLUSHNOWAIT (0x2000) to avoid hanging Session 0 / SYSTEM msiexec custom actions:\n%s", script)
+	}
+	if strings.Contains(script, "SHCNF_FLUSH =") || strings.Contains(script, "| SHCNF_FLUSH)") || strings.Contains(script, "| SHCNF_FLUSH,") {
+		t.Fatalf("installer brand icon script must not use synchronous blocking SHCNF_FLUSH inside msiexec:\n%s", script)
+	}
+	for _, token := range []string{
+		"SHCNF_PATHW | SHCNF_FLUSHNOWAIT",
+		"SHCNF_IDLIST | SHCNF_FLUSHNOWAIT",
+	} {
+		if !strings.Contains(script, token) {
+			t.Fatalf("installer brand icon script missing async Shell notification %q", token)
+		}
+	}
+}
