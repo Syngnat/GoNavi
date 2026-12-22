@@ -38,7 +38,7 @@ func classifyConnectFailureForLog(err error) connectFailureLogInfo {
 		return connectFailureLogInfo{stage: "未知", judgment: "没有收到错误详情", advice: "检查调用链是否丢失了原始错误"}
 	}
 
-	text := strings.ToLower(logger.ErrorChain(err))
+	text := stripConnectPlanLabelHints(strings.ToLower(logger.ErrorChain(err)))
 	switch {
 	case containsAnyConnectFailureHint(text, "navicat http 隧道", "navicat http tunnel"):
 		return connectFailureLogInfo{
@@ -76,12 +76,6 @@ func classifyConnectFailureForLog(err error) connectFailureLogInfo {
 			judgment: "目标数据库不存在或当前账号无权访问",
 			advice:   "检查数据库名和账号权限，或先不指定数据库再连接",
 		}
-	case containsAnyConnectFailureHint(text, "multistatements", "allowmultiqueries", "error 1064", "parametric information is abnormal", "charset"):
-		return connectFailureLogInfo{
-			stage:    "MySQL参数兼容",
-			judgment: "连接参数或服务端兼容性校验失败",
-			advice:   "检查 multiStatements、charset、连接参数和服务端版本兼容性",
-		}
 	case containsAnyConnectFailureHint(text, "i/o timeout", "connection timed out", "connect timeout", "deadline exceeded"):
 		return connectFailureLogInfo{
 			stage:    "TCP建连",
@@ -112,6 +106,12 @@ func classifyConnectFailureForLog(err error) connectFailureLogInfo {
 			judgment: "连接建立后被服务端或中间网络中断",
 			advice:   "检查服务端连接限制、空闲超时、代理超时和网络稳定性",
 		}
+	case containsAnyConnectFailureHint(text, "multistatements", "allowmultiqueries", "error 1064", "parametric information is abnormal", "charset"):
+		return connectFailureLogInfo{
+			stage:    "MySQL参数兼容",
+			judgment: "连接参数或服务端兼容性校验失败",
+			advice:   "检查 multiStatements、charset、连接参数和服务端版本兼容性",
+		}
 	default:
 		return connectFailureLogInfo{
 			stage:    "连接初始化",
@@ -119,6 +119,20 @@ func classifyConnectFailureForLog(err error) connectFailureLogInfo {
 			advice:   "结合错误链和详细日志继续排查",
 		}
 	}
+}
+
+var connectPlanLabelReplacer = strings.NewReplacer(
+	"[默认方案（multistatements=true）]", "",
+	"[默认方案(multistatements=true)]", "",
+	"[兼容回退方案（multistatements=false）]", "",
+	"[兼容回退方案(multistatements=false)]", "",
+)
+
+// stripConnectPlanLabelHints 剥离 MySQL 建连方案的包装标签（如
+// `[默认方案（multiStatements=true）]`），避免其中的 `multiStatements` 字样
+// 把底层网络错误或未知错误误判为 MySQL 参数兼容失败。
+func stripConnectPlanLabelHints(text string) string {
+	return connectPlanLabelReplacer.Replace(text)
 }
 
 func formatConnectFailureLogFields(info connectFailureLogInfo) string {
