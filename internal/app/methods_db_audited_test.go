@@ -419,6 +419,10 @@ func (database *mcpContextCancellationDatabase) QueryContext(ctx context.Context
 	return nil, nil, ctx.Err()
 }
 
+func (database *mcpContextCancellationDatabase) QueryReadOnlyContext(ctx context.Context, query string) ([]map[string]interface{}, []string, error) {
+	return database.QueryContext(ctx, query)
+}
+
 func TestMCPQueryExecutorCancelsUnderlyingQueryWithRequestContext(t *testing.T) {
 	originalNewDatabaseFunc := newDatabaseFunc
 	t.Cleanup(func() { newDatabaseFunc = originalNewDatabaseFunc })
@@ -461,6 +465,10 @@ func (database *mcpRowBudgetCaptureDatabase) QueryContext(ctx context.Context, _
 	defer database.mu.Unlock()
 	database.ctxs = append(database.ctxs, ctx)
 	return database.rows, database.columns, database.queryErr
+}
+
+func (database *mcpRowBudgetCaptureDatabase) QueryReadOnlyContext(ctx context.Context, query string) ([]map[string]interface{}, []string, error) {
+	return database.QueryContext(ctx, query)
 }
 
 func TestMCPQueryExecutorPassesRowBudgetThroughQueryContext(t *testing.T) {

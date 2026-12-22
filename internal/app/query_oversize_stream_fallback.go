@@ -243,6 +243,7 @@ type perStatementReadFinalizeInput struct {
 	stmtIndex             int
 	totalStatements       int
 	isReadStmt            bool
+	enforceReadOnlyTx     bool
 	rowBudget             *db.RowBudget
 	sessionExecTarget     db.StatementExecer
 	dbInst                db.Database
@@ -278,7 +279,7 @@ func finalizePerStatementReadQuery(in perStatementReadFinalizeInput) perStatemen
 		statementResultSets = nil
 		data, columns, messages, err = in.runStatementQuery()
 	}
-	if err != nil && in.isReadStmt && errors.Is(err, db.ErrOptionalDriverAgentJSONLineTooLarge) {
+	if err != nil && in.isReadStmt && !in.enforceReadOnlyTx && errors.Is(err, db.ErrOptionalDriverAgentJSONLineTooLarge) {
 		var streamTarget any = in.dbInst
 		if in.sessionExecTarget != nil {
 			streamTarget = in.sessionExecTarget

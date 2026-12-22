@@ -147,11 +147,12 @@ func (h *scriptWorkbenchHost) query(ctx context.Context, request scriptWorkbench
 		MaxFieldBytes:    8 << 20,
 	}
 	options := dbQueryMultiAuditOptions{
-		auditAll:         true,
-		auditWrites:      true,
-		source:           "script",
-		executionContext: ctx,
-		ResultBudget:     &budget,
+		auditAll:                   true,
+		auditWrites:                true,
+		source:                     "script",
+		executionContext:           ctx,
+		enforceReadOnlyTransaction: true,
+		ResultBudget:               &budget,
 	}
 	var result connection.QueryResult
 	if len(bindings) > 0 {

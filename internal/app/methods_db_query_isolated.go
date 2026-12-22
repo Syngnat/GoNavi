@@ -23,7 +23,10 @@ func (a *App) dbQueryIsolatedContext(parent context.Context, config connection.C
 	if err := parent.Err(); err != nil {
 		return connection.QueryResult{Success: false, Message: err.Error(), Data: map[string]any{"cancelled": true}}
 	}
-	runConfig := normalizeRunConfig(config, dbName)
+	config, runConfig, policyErr := a.resolveQueryPolicyConfig(parent, config, dbName)
+	if policyErr != nil {
+		return connection.QueryResult{Success: false, Message: policyErr.Error()}
+	}
 
 	query = sanitizeSQLForPgLike(resolveDDLDBType(config), query)
 	if err := a.ensureDataSourceQueryCapability(config); err != nil {
@@ -50,8 +53,14 @@ func (a *App) dbQueryIsolatedContext(parent context.Context, config connection.C
 	ctx, cancel := newQueryExecutionContextWithParent(parent, runConfig)
 	defer cancel()
 
-	isReadQuery := isReadOnlySQLQuery(runConfig.Type, query)
-	tryQueryFirst := shouldTryQueryResultFirst(runConfig.Type, query)
+	enforceReadOnlyTx := shouldEnforceReadOnlyTransaction(config, runConfig, false, "")
+	if enforceReadOnlyTx {
+		if err := validateEnforcedReadOnlyStatement(resolveDDLDBType(runConfig), query, a.appText); err != nil {
+			return connection.QueryResult{Success: false, Message: err.Error()}
+		}
+	}
+	isReadQuery := enforceReadOnlyTx || isReadOnlySQLQuery(runConfig.Type, query)
+	tryQueryFirst := !enforceReadOnlyTx && shouldTryQueryResultFirst(runConfig.Type, query)
 
 	if isReadQuery || tryQueryFirst {
 		var (
@@ -59,7 +68,9 @@ func (a *App) dbQueryIsolatedContext(parent context.Context, config connection.C
 			columns  []string
 			messages []string
 		)
-		if q, ok := dbInst.(db.QueryMessageExecer); ok {
+		if enforceReadOnlyTx {
+			data, columns, err = executeEnforcedReadOnlyQuery(ctx, resolveDDLDBType(runConfig), dbInst, query)
+		} else if q, ok := dbInst.(db.QueryMessageExecer); ok {
 			data, columns, messages, err = q.QueryContextWithMessages(ctx, query)
 		} else if q, ok := dbInst.(interface {
 			QueryContext(context.Context, string) ([]map[string]interface{}, []string, error)
@@ -76,7 +87,7 @@ func (a *App) dbQueryIsolatedContext(parent context.Context, config connection.C
 				}, err)
 			}
 		}
-		if err != nil && isReadQuery {
+		if err != nil && isReadQuery && !enforceReadOnlyTx {
 			streamRows, streamColumns, recovered, streamErr := fallbackReadQueryToStreamOnOversize(
 				ctx, runConfig, query, nil, err, dbInst,
 			)

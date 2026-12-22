@@ -197,6 +197,18 @@ func (f *scriptWorkbenchQueryDB) QueryContextWithArgs(
 	return rows, columns, nil
 }
 
+func (f *scriptWorkbenchQueryDB) QueryReadOnlyContext(ctx context.Context, query string) ([]map[string]any, []string, error) {
+	return f.QueryContext(ctx, query)
+}
+
+func (f *scriptWorkbenchQueryDB) QueryReadOnlyContextWithArgs(
+	ctx context.Context,
+	query string,
+	args []any,
+) ([]map[string]any, []string, error) {
+	return f.QueryContextWithArgs(ctx, query, args)
+}
+
 func (f *scriptWorkbenchQueryDB) ExecContext(ctx context.Context, query string) (int64, error) {
 	f.mu.Lock()
 	f.lastExecCtx = ctx

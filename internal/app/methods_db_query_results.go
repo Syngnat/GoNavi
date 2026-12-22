@@ -36,22 +36,24 @@ func (a *App) MySQLShowCreateTable(config connection.ConnectionConfig, dbName st
 }
 
 type dbQueryAuditOptions struct {
-	trackHistory              bool
-	auditAll                  bool
-	auditWrites               bool
-	source                    string
-	executionContext          context.Context
-	synchronousConnectionWait bool
-	classifyConnectionErrors  bool
+	trackHistory               bool
+	auditAll                   bool
+	auditWrites                bool
+	source                     string
+	executionContext           context.Context
+	synchronousConnectionWait  bool
+	classifyConnectionErrors   bool
+	enforceReadOnlyTransaction bool
 }
 
 type dbQueryMultiAuditOptions struct {
-	auditAll                  bool
-	auditWrites               bool
-	source                    string
-	executionContext          context.Context
-	synchronousConnectionWait bool
-	classifyConnectionErrors  bool
+	auditAll                   bool
+	auditWrites                bool
+	source                     string
+	executionContext           context.Context
+	synchronousConnectionWait  bool
+	classifyConnectionErrors   bool
+	enforceReadOnlyTransaction bool
 	// RowBudget 为每个结果集的物化行数上限，0 表示不限制。
 	// 保留给只按行限制的无界面调用方（如 MCP）。
 	RowBudget int

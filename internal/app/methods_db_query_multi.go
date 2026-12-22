@@ -24,6 +24,10 @@ func (a *App) executeDBQueryMulti(
 	requestTrace := requesttrace.FromContext(traceContext)
 	requestTrace.AddEvent("query.accepted", nil)
 
+	config, runConfig, policyErr := a.resolveQueryPolicyConfig(traceContext, config, dbName)
+	if policyErr != nil {
+		return buildQueryConnectionFailure(policyErr, queryID, auditOptions.classifyConnectionErrors)
+	}
 	resolvedDBType := resolveDDLDBType(runConfig)
 	trackSQLAudit := auditOptions.auditAll || (auditOptions.auditWrites && containsSQLAuditWrite(resolvedDBType, query))
 	auditSource := normalizeSQLAuditSource(auditOptions.source)
@@ -195,15 +199,27 @@ func (a *App) executeDBQueryMulti(
 			break
 		}
 	}
+	enforceReadOnlyTx := shouldEnforceReadOnlyTransaction(config, runConfig, auditOptions.enforceReadOnlyTransaction, auditOptions.source)
+	if enforceReadOnlyTx && !allReadOnly {
+		return connection.QueryResult{
+			Success: false,
+			Message: readOnlyConnectionQueryBlockedMessageWithText(a.appText),
+			QueryID: queryID,
+		}
+	}
 	supportsStatementBatch := func(inst db.Database) bool {
 		querier, ok := inst.(db.StatementBatchMultiResultQuerierContext)
 		return ok && querier.SupportsStatementBatchMultiResult()
 	}
-	useNativeMultiResult := (shouldUseNativeMultiResultBatch(resolvedDBType, statements, allReadOnly) || supportsStatementBatch(dbInst)) &&
+	useNativeMultiResult := !enforceReadOnlyTx &&
+		(shouldUseNativeMultiResultBatch(resolvedDBType, statements, allReadOnly) || supportsStatementBatch(dbInst)) &&
 		// 含 GO 的 SQL Server 批次不能下发原文（服务端不认 GO），退回逐条执行。
 		!sqlServerBatchTextNeedsPerStatement(resolvedDBType, query)
 
 	runMultiQuery := func(inst db.Database) ([]connection.ResultSetData, []string, error) {
+		if enforceReadOnlyTx {
+			return nil, nil, nil
+		}
 		if q, ok := inst.(db.StatementBatchMultiResultQuerierContext); ok && q.SupportsStatementBatchMultiResult() &&
 			!sqlServerBatchTextNeedsPerStatement(resolvedDBType, query) {
 			setRunningQueryCancellable(true)
@@ -392,31 +408,33 @@ func (a *App) executeDBQueryMulti(
 	var sessionExecTarget db.StatementExecer
 	var sessionBatchTarget db.BatchWriteExecer
 	closeExecTarget := func() {}
-	if provider, ok := dbInst.(db.SessionExecerProvider); ok && runtimeSupportsSessionExecer(dbInst) {
-		setRunningQueryCancellable(true)
-		sessionExecer, sessionErr := provider.OpenSessionExecer(ctx)
-		if sessionErr != nil {
-			logger.Warnf("DBQueryMulti 打开会话级执行器失败，将回退共享连接：%s SQL片段=%q err=%v", formatConnSummary(runConfig), sqlSnippet(query), sessionErr)
-		} else {
-			if statementQueryExecer, ok := sessionExecer.(db.StatementQueryExecer); ok {
-				sessionQueryTarget = statementQueryExecer
-			}
-			if statementQueryMessageExecer, ok := sessionExecer.(db.StatementQueryMessageExecer); ok {
-				sessionQueryMessageTarget = statementQueryMessageExecer
-			}
-			if statementMultiResultQueryExecer, ok := sessionExecer.(db.StatementMultiResultQueryExecer); ok {
-				sessionMultiQueryTarget = statementMultiResultQueryExecer
-			}
-			if statementMultiResultQueryMessageExecer, ok := sessionExecer.(db.StatementMultiResultQueryMessageExecer); ok {
-				sessionMultiQueryMessageTarget = statementMultiResultQueryMessageExecer
-			}
-			sessionExecTarget = sessionExecer
-			if batcher, ok := sessionExecer.(db.BatchWriteExecer); ok {
-				sessionBatchTarget = batcher
-			}
-			closeExecTarget = func() {
-				if err := sessionExecer.Close(); err != nil {
-					logger.Warnf("DBQueryMulti 关闭会话级执行器失败：%v", err)
+	if !enforceReadOnlyTx {
+		if provider, ok := dbInst.(db.SessionExecerProvider); ok && runtimeSupportsSessionExecer(dbInst) {
+			setRunningQueryCancellable(true)
+			sessionExecer, sessionErr := provider.OpenSessionExecer(ctx)
+			if sessionErr != nil {
+				logger.Warnf("DBQueryMulti 打开会话级执行器失败，将回退共享连接：%s SQL片段=%q err=%v", formatConnSummary(runConfig), sqlSnippet(query), sessionErr)
+			} else {
+				if statementQueryExecer, ok := sessionExecer.(db.StatementQueryExecer); ok {
+					sessionQueryTarget = statementQueryExecer
+				}
+				if statementQueryMessageExecer, ok := sessionExecer.(db.StatementQueryMessageExecer); ok {
+					sessionQueryMessageTarget = statementQueryMessageExecer
+				}
+				if statementMultiResultQueryExecer, ok := sessionExecer.(db.StatementMultiResultQueryExecer); ok {
+					sessionMultiQueryTarget = statementMultiResultQueryExecer
+				}
+				if statementMultiResultQueryMessageExecer, ok := sessionExecer.(db.StatementMultiResultQueryMessageExecer); ok {
+					sessionMultiQueryMessageTarget = statementMultiResultQueryMessageExecer
+				}
+				sessionExecTarget = sessionExecer
+				if batcher, ok := sessionExecer.(db.BatchWriteExecer); ok {
+					sessionBatchTarget = batcher
+				}
+				closeExecTarget = func() {
+					if err := sessionExecer.Close(); err != nil {
+						logger.Warnf("DBQueryMulti 关闭会话级执行器失败：%v", err)
+					}
 				}
 			}
 		}
@@ -515,9 +533,9 @@ func (a *App) executeDBQueryMulti(
 		summaryCommitMode = statementCommitMode
 
 		isReadStmt := isReadOnlySQLQuery(runConfig.Type, stmt)
-		tryQueryStmtFirst := shouldTryQueryResultFirst(runConfig.Type, stmt)
-		if isReadStmt || tryQueryStmtFirst {
-			preferPlainReadQuery := isReadStmt && shouldPreferPlainReadQueryResult(resolvedDBType)
+		tryQueryStmtFirst := !enforceReadOnlyTx && shouldTryQueryResultFirst(runConfig.Type, stmt)
+		if enforceReadOnlyTx || isReadStmt || tryQueryStmtFirst {
+			preferPlainReadQuery := enforceReadOnlyTx || (isReadStmt && shouldPreferPlainReadQueryResult(resolvedDBType))
 			var (
 				data                []map[string]interface{}
 				columns             []string
@@ -533,7 +551,10 @@ func (a *App) executeDBQueryMulti(
 					qErr      error
 				)
 				measureQueryExecution(func() {
-					if sessionQueryMessageTarget != nil {
+					if enforceReadOnlyTx {
+						setRunningQueryCancellable(true)
+						qData, qColumns, qErr = executeEnforcedReadOnlyQuery(ctx, resolvedDBType, dbInst, stmt)
+					} else if sessionQueryMessageTarget != nil {
 						setRunningQueryCancellable(true)
 						qData, qColumns, qMessages, qErr = sessionQueryMessageTarget.QueryContextWithMessages(ctx, stmt)
 					} else if sessionQueryTarget != nil {
@@ -627,7 +648,7 @@ func (a *App) executeDBQueryMulti(
 			}
 			finalized := finalizePerStatementReadQuery(perStatementReadFinalizeInput{
 				ctx: ctx, runConfig: runConfig, stmt: stmt, stmtIndex: idx, totalStatements: len(statements),
-				isReadStmt: isReadStmt, rowBudget: rowBudget, sessionExecTarget: sessionExecTarget, dbInst: dbInst,
+				isReadStmt: isReadStmt, enforceReadOnlyTx: enforceReadOnlyTx, rowBudget: rowBudget, sessionExecTarget: sessionExecTarget, dbInst: dbInst,
 				usedMultiResult: usedMultiResult, statementResultSets: statementResultSets,
 				data: data, columns: columns, messages: messages, err: err,
 				runStatementQuery: runStatementQuery, measureQueryExecution: measureQueryExecution,
