@@ -43,6 +43,14 @@ const pruneTableMetadataRequests = (now: number) => {
   }
 };
 
+const isFailedMetadataResult = (value: unknown): boolean => (
+  Boolean(value) && typeof value === 'object' && (value as { success?: unknown }).success === false
+);
+
+export const invalidateTableMetadataRequest = (key: TableMetadataRequestKey): void => {
+  tableMetadataRequests.delete(serializeTableMetadataRequestKey(key));
+};
+
 export const requestTableMetadata = <T>(
   key: TableMetadataRequestKey,
   loader: () => Promise<T>,
@@ -71,10 +79,15 @@ export const requestTableMetadata = <T>(
   const entry: TableMetadataRequestEntry<T> = { promise };
   tableMetadataRequests.set(serializedKey, entry);
   void promise.then(
-    () => {
-      if (tableMetadataRequests.get(serializedKey) === entry) {
-        entry.settledAt = Date.now();
+    (result) => {
+      if (tableMetadataRequests.get(serializedKey) !== entry) {
+        return;
       }
+      if (isFailedMetadataResult(result)) {
+        tableMetadataRequests.delete(serializedKey);
+        return;
+      }
+      entry.settledAt = Date.now();
     },
     () => {
       if (tableMetadataRequests.get(serializedKey) === entry) {

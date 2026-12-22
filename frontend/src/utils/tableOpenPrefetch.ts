@@ -34,7 +34,12 @@ export const prefetchTableOpenMetadata = (input: {
         useSSH: connectionConfig.useSSH || false,
         ssh: connectionConfig.ssh || { host: '', port: 22, user: '', password: '', keyPath: '' },
     } as any) as any;
-    const key = { connectionId: input.connectionId, dbName, tableName };
+    const key = {
+        connectionId: input.connectionId,
+        dbName,
+        tableName,
+        connectionParams: String(connectionConfig.connectionParams || ''),
+    };
     void requestTableMetadata({ ...key, kind: 'columns' }, () => DBGetColumns(rpcConfig, dbName, tableName))
         .catch(() => undefined);
     if (input.view === 'data') {
