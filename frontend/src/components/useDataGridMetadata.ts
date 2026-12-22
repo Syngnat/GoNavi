@@ -11,6 +11,7 @@ import {
   type DataGridColumnIndexKey,
 } from './dataGridColumnTypeMarker';
 import { resolveUniqueKeyGroupsFromIndexes } from './dataGridCopyInsert';
+import { isTableMetadataConnectionFailure } from '../utils/tableMetadataConnectionFailure';
 
 type UseDataGridMetadataContext = Record<string, any>;
 
@@ -101,7 +102,7 @@ export const useDataGridMetadata = (ctx: UseDataGridMetadataContext) => {
 
     const conn = connections.find((item: any) => item.id === connectionId);
     if (!conn) {
-      setColumnMetaMap({});
+      setColumnMetaMap(current => Object.keys(current).length ? {} : current);
       return;
     }
 
@@ -132,6 +133,9 @@ export const useDataGridMetadata = (ctx: UseDataGridMetadataContext) => {
           );
           if (seq !== columnMetaSeqRef.current) return;
           if (!res.success || !Array.isArray(res.data)) {
+            if (isTableMetadataConnectionFailure(res?.message)) {
+              break;
+            }
             continue;
           }
           const candidateMap = applyIndexColumnKeysToColumnMetaMap(
@@ -143,8 +147,11 @@ export const useDataGridMetadata = (ctx: UseDataGridMetadataContext) => {
           }
           nextMap = candidateMap;
           break;
-        } catch {
+        } catch (error) {
           if (seq !== columnMetaSeqRef.current) return;
+          if (isTableMetadataConnectionFailure(error instanceof Error ? error.message : error)) {
+            break;
+          }
         }
       }
 
@@ -154,7 +161,7 @@ export const useDataGridMetadata = (ctx: UseDataGridMetadataContext) => {
         setColumnMetaMap(nextMap);
         return;
       }
-      setColumnMetaMap({});
+      setColumnMetaMap(current => Object.keys(current).length ? {} : current);
     };
 
     void loadColumnMeta();
@@ -181,7 +188,7 @@ export const useDataGridMetadata = (ctx: UseDataGridMetadataContext) => {
 
     const conn = connections.find((item: any) => item.id === connectionId);
     if (!conn) {
-      setForeignKeyMap({});
+      setForeignKeyMap(current => Object.keys(current).length ? {} : current);
       return;
     }
 
@@ -209,7 +216,7 @@ export const useDataGridMetadata = (ctx: UseDataGridMetadataContext) => {
       .then((res) => {
         if (seq !== foreignKeySeqRef.current) return;
         if (!res.success || !Array.isArray(res.data)) {
-          setForeignKeyMap({});
+          setForeignKeyMap(current => Object.keys(current).length ? {} : current);
           return;
         }
         const nextMap: Record<string, any> = {};
@@ -229,7 +236,7 @@ export const useDataGridMetadata = (ctx: UseDataGridMetadataContext) => {
       })
       .catch(() => {
         if (seq !== foreignKeySeqRef.current) return;
-        setForeignKeyMap({});
+        setForeignKeyMap(current => Object.keys(current).length ? {} : current);
       });
   }, [
     connections,
@@ -253,7 +260,7 @@ export const useDataGridMetadata = (ctx: UseDataGridMetadataContext) => {
 
     const conn = connections.find((item: any) => item.id === connectionId);
     if (!conn) {
-      setUniqueKeyGroups([]);
+      setUniqueKeyGroups(current => current.length ? [] : current);
       return;
     }
 
@@ -275,31 +282,34 @@ export const useDataGridMetadata = (ctx: UseDataGridMetadataContext) => {
         kind: 'indexes',
         connectionParams: metadataConnectionParams,
       },
-      () => DBGetIndexes(config as any, normalizedDbName, normalizedTableName),
+      () => DBGetIndexes(buildRpcConnectionConfig(config) as any, normalizedDbName, normalizedTableName),
       { force: metadataReloadVersion > 0 },
     )
       .then((res) => {
         if (seq !== uniqueKeyGroupsSeqRef.current) return;
         if (!res.success || !Array.isArray(res.data)) {
-          setUniqueKeyGroups([]);
+          setUniqueKeyGroups(current => current.length ? [] : current);
           return;
         }
         const nextGroups = resolveUniqueKeyGroupsFromIndexes(res.data as any[]);
         uniqueKeyGroupsCacheRef.current[cacheKey] = nextGroups;
-        setUniqueKeyGroups(nextGroups);
+        setUniqueKeyGroups((current) => (
+          nextGroups.length === 0 && current.length === 0 ? current : nextGroups
+        ));
         const nextIndexKeys = resolveIndexColumnKeys(res.data as any[]);
         indexColumnKeysRef.current[cacheKey] = nextIndexKeys;
-        setColumnMetaMap((prev) => {
-          const merged = applyIndexColumnKeysToColumnMetaMap(prev, nextIndexKeys);
-          if (Object.keys(prev).length > 0) {
+        if (Object.keys(nextIndexKeys).length > 0) {
+          setColumnMetaMap((prev) => {
+            if (Object.keys(prev).length === 0) return prev;
+            const merged = applyIndexColumnKeysToColumnMetaMap(prev, nextIndexKeys);
             columnMetaCacheRef.current[cacheKey] = merged;
-          }
-          return merged;
-        });
+            return merged;
+          });
+        }
       })
       .catch(() => {
         if (seq !== uniqueKeyGroupsSeqRef.current) return;
-        setUniqueKeyGroups([]);
+        setUniqueKeyGroups(current => current.length ? [] : current);
       });
   }, [
     connections,

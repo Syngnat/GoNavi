@@ -12,6 +12,8 @@ import (
 )
 
 func (a *App) DBGetDatabases(config connection.ConnectionConfig) connection.QueryResult {
+	scope := config.MetadataScope
+	config.MetadataScope = nil
 	runConfig := normalizeRunConfig(config, "")
 	configuredMongoDatabase := resolveConfiguredMongoDatabase(runConfig)
 	if strings.EqualFold(strings.TrimSpace(runConfig.Type), "redis") {
@@ -31,6 +33,9 @@ func (a *App) DBGetDatabases(config connection.ConnectionConfig) connection.Quer
 			resData = append(resData, map[string]string{"Database": strconv.Itoa(item.Index)})
 		}
 		return connection.QueryResult{Success: true, Data: resData}
+	}
+	if scope != nil && scope.ForceRefresh {
+		a.clearConnectFailureCooldownsForRunConfig(runConfig)
 	}
 	dbInst, err := a.getDatabase(runConfig)
 	if err != nil {
@@ -123,8 +128,9 @@ func (a *App) DBGetTables(config connection.ConnectionConfig, dbName string) con
 	}
 	var rawTables interface{}
 	if scope != nil && scope.ForceRefresh {
-		// 显式强制刷新时先清掉该库服务端缓存，并绕过旧缓存/旧 singleflight 直查最新表清单。
+		// 显式强制刷新时先清掉该库服务端缓存与失败冷却，并绕过旧缓存/旧 singleflight 直查最新表清单。
 		a.invalidateMetadata(config, dbName)
+		a.clearConnectFailureCooldownsForEffectiveConfig(effectiveConfig)
 		rawTables, err = a.metadataCacheFetchFresh(tablesMetaKey, fetchTables)
 	} else {
 		rawTables, err = a.metadataCacheFetch(tablesMetaKey, fetchTables)
