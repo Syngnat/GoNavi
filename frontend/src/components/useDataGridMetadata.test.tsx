@@ -224,4 +224,55 @@ describe('useDataGridMetadata execution context', () => {
     expect(snapshots[0].columnMetaMap).toBe(columns);
     expect(backendApp.DBGetColumns).not.toHaveBeenCalled();
   });
+
+  it('passes normalized RPC config to DBGetIndexes', async () => {
+    const OceanBaseHarness = () => {
+      controller = useDataGridMetadata({
+        connections: [{
+          id: 'conn-ob',
+          config: {
+            type: 'oceanbase',
+            oceanBaseProtocol: 'oracle',
+            host: '127.0.0.1',
+            port: '2881',
+            user: 'dev',
+            password: '',
+            database: 'ORCL',
+          },
+        }],
+        connectionId: 'conn-ob',
+        dbName: 'ORCL',
+        tableName: 'USERS',
+        exportScope: 'table',
+        visibleColumnNames: ['ID'],
+        loading: false,
+      });
+      return null;
+    };
+
+    await act(async () => {
+      renderer = create(<OceanBaseHarness />);
+    });
+
+    expect(backendApp.DBGetIndexes).toHaveBeenCalledTimes(1);
+    const [indexRpcConfig] = backendApp.DBGetIndexes.mock.calls[0];
+    expect(indexRpcConfig?.oceanBaseProtocol).toBeUndefined();
+    expect(String(indexRpcConfig?.connectionParams || '')).toContain('protocol=oracle');
+    expect(indexRpcConfig?.port).toBe(2881);
+    expect(indexRpcConfig?.protection).toBeDefined();
+  });
+
+  it('stops retrying DBGetColumns immediately on connection timeout errors', async () => {
+    backendApp.DBGetColumns.mockResolvedValue({
+      success: false,
+      message: '数据库连接超时：mysql db.example:3306/app：dial tcp 198.51.100.10:3306: i/o timeout',
+    });
+
+    await act(async () => {
+      renderer = create(<Harness connectionParamsOverride="search_path=public" />);
+    });
+
+    expect(backendApp.DBGetColumns).toHaveBeenCalledTimes(1);
+    expect(controller?.columnMetaMap).toEqual({});
+  });
 });
