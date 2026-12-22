@@ -160,13 +160,35 @@ export const normalizeSessionDatabaseNames = (value: unknown): string[] => {
   return names;
 };
 
+const deduplicateSessionKeys = (sessions: DatabaseSession[]): DatabaseSession[] => {
+  if (sessions.length <= 1) return sessions;
+  const seen = new Set<string>();
+  const nextSeq = new Map<string, number>();
+  return sessions.map((session, index) => {
+    const base = text(session.key) || `session-row-${index}`;
+    let candidate = base;
+    if (seen.has(candidate)) {
+      let seq = Math.max(2, nextSeq.get(base) ?? 2);
+      while (seen.has(`${base}#${seq}`)) {
+        seq += 1;
+      }
+      candidate = `${base}#${seq}`;
+      nextSeq.set(base, seq + 1);
+    } else {
+      nextSeq.set(base, 2);
+    }
+    seen.add(candidate);
+    return candidate === session.key ? session : { ...session, key: candidate };
+  });
+};
+
 export const normalizeSessionPayload = (value: unknown): SessionListPayload => {
   const source = record(value);
   const rawSessions = Array.isArray(source.sessions) ? source.sessions : [];
   return {
     engine: text(source.engine),
     capability: normalizeSessionCapability(source.capability),
-    sessions: rawSessions.map(normalizeDatabaseSession),
+    sessions: deduplicateSessionKeys(rawSessions.map(normalizeDatabaseSession)),
     scopedDatabase: text(source.scopedDatabase),
   };
 };
@@ -229,12 +251,35 @@ export const availableSessionActions = (
   session: DatabaseSession,
 ): SessionAction[] => SESSION_ACTIONS.filter((action) => canRunSessionAction(capability, action, session));
 
+const sessionActionTargetIdentity = (
+  capability: SessionCapability,
+  action: SessionAction,
+  session: DatabaseSession,
+): string => {
+  const target = resolveSessionActionTarget(capability, action, session);
+  if (!target) return '';
+  if (action === 'terminateSession' && capability.terminateRequiresInstanceAndSerial) {
+    return `${text(session.instanceId)}\u0000${target}\u0000${text(session.serialNumber)}`;
+  }
+  if (capability.requiresSerial) {
+    return `${target}\u0000${text(session.serialNumber)}`;
+  }
+  return target;
+};
+
 export const terminableSessions = (
   capability: SessionCapability,
   sessions: DatabaseSession[],
-): DatabaseSession[] => sessions.filter((session) => (
-  canRunSessionAction(capability, 'terminateSession', session)
-));
+): DatabaseSession[] => {
+  const seenTargets = new Set<string>();
+  return sessions.filter((session) => {
+    if (!canRunSessionAction(capability, 'terminateSession', session)) return false;
+    const identity = sessionActionTargetIdentity(capability, 'terminateSession', session);
+    if (identity && seenTargets.has(identity)) return false;
+    if (identity) seenTargets.add(identity);
+    return true;
+  });
+};
 
 export const normalizeSessionBatchActionResult = (
   value: unknown,

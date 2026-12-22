@@ -34,7 +34,8 @@
   3. `hasExecutingSessionPayload(session)` 为真：存在非权限占位且非流复制握手命令（`START_REPLICATION`）的 `statement`，或存在 `queryId`（含 Oracle/崖山 `SQL_ID`），或属于权限占位符且有明确 `databaseOrTenant`（SQL Server 活动请求若无 SQL 文本则由后端回退 `r.command`；过滤掉既无库又无语句的系统空连接）。
 - 切换连接或数据库会递增作用域修订号并重置筛选与“只看执行中”，过期响应与批量动作立即标记 `stale` 中止。
 - 默认作用域为“全部数据库”（`databaseName = ''`）：从标题栏打开会话工作台或切换连接时，不继承无关查询/表页签的 `dbName`，也不自动借用 `connection.config.database` 过滤会话行，确保 `DB = NULL` 与跨库会话全部可见（建连所需默认库由后端 `normalizeRunConfig` 保留）。库目录 `loadDatabases` 按连接独立版本防竞态，不因会话刷新或已选库而丢弃。
-- MySQL / MariaDB / GoldenDB 主查询统一使用 `SHOW FULL PROCESSLIST`（兼顾 PolarDB/RDS 读写分离代理与 MySQL 8.0/8.4 弃用 `INFORMATION_SCHEMA.PROCESSLIST`），并将 `INFORMATION_SCHEMA.PROCESSLIST` 作为回退；后端归一化阶段仅剔除当前隔离连接自身的 `SHOW FULL PROCESSLIST` 行并按 `durationMs` 降序排列，同时支持 MariaDB `Time_ms`。
+- MySQL / MariaDB / GoldenDB 主查询统一使用 `SHOW FULL PROCESSLIST`（兼顾 PolarDB/RDS 读写分离代理与 MySQL 8.0/8.4 弃用 `INFORMATION_SCHEMA.PROCESSLIST`），并将 `INFORMATION_SCHEMA.PROCESSLIST` 作为回退；后端归一化阶段会剔除当前隔离连接自身的全部 `SHOW FULL PROCESSLIST` 行（含 PolarDB/PolarProxy 多节点广播下同一代理连接 ID 的全部副本与空闲影子行）并按 `durationMs` 降序排列，同时支持 MariaDB `Time_ms`。
+- 会话行键 `key` 在后端归一化（`ensureUniqueSessionKeys`）与前端载荷归一化（`deduplicateSessionKeys`）两层强制保证唯一，避免多节点代理返回相同 `sessionId` 导致 React 表格复用/卸载异常而残留已过滤的「空闲」行或历史刷新行；批量终止按服务端目标标识去重（`terminableSessions`）且 `skippedCount` 仅统计真正不可终止的会话。
 - 批量终止必须先输入筛选条件或勾选“只看执行中”，且单批上限 1000 条，服务端按单连接顺序执行。
 
 ## 失败语义

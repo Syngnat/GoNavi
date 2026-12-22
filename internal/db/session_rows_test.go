@@ -146,3 +146,50 @@ func TestNormalizeSessionRowsKeepsEmptyDatabaseForAuthoritativeEngines(t *testin
 		t.Fatalf("fallback database = %q", got)
 	}
 }
+
+func TestNormalizeSessionRowsDisambiguatesDuplicateClusterKeys(t *testing.T) {
+	t.Parallel()
+
+	// PolarDB / PolarProxy aggregates SHOW FULL PROCESSLIST across RW + RO nodes,
+	// returning multiple rows with the same proxy Id and no instance column.
+	// Every normalized row must still carry a unique Key so React table
+	// reconciliation never leaks stale DOM rows across filter/refresh updates.
+	rows := []map[string]interface{}{
+		{"Id": 613786648, "User": "app", "db": "shop", "Command": "Sleep", "Time": 30, "Info": nil},
+		{"Id": 613786648, "User": "app", "db": "shop", "Command": "Sleep", "Time": 20, "Info": nil},
+		{"Id": 613786648, "User": "app", "db": "shop", "Command": "Sleep", "Time": 10, "Info": nil},
+		{"Id": 1150750368, "User": "app", "db": "shop", "Command": "Sleep", "Time": 5, "Info": nil},
+		{"Id": 1150750368, "User": "app", "db": "shop", "Command": "Sleep", "Time": 2, "Info": nil},
+	}
+
+	sessions := normalizeSessionRows(
+		sessionSpec{
+			engine:                   "mysql",
+			durationUnit:             sessionDurationSeconds,
+			rowDatabaseAuthoritative: true,
+			sortByDurationDesc:       true,
+		},
+		rows,
+		"",
+	)
+	if len(sessions) != 5 {
+		t.Fatalf("sessions = %d, want 5", len(sessions))
+	}
+	seen := make(map[string]struct{}, len(sessions))
+	for i, session := range sessions {
+		if session.Key == "" {
+			t.Fatalf("session[%d] has empty key", i)
+		}
+		if _, dup := seen[session.Key]; dup {
+			t.Fatalf("duplicate session key %q across cluster rows: %+v", session.Key, sessions)
+		}
+		seen[session.Key] = struct{}{}
+	}
+	// First occurrence keeps the canonical key; duplicates get deterministic suffixes.
+	if sessions[0].Key != "mysql::613786648::" {
+		t.Fatalf("first key = %q, want %q", sessions[0].Key, "mysql::613786648::")
+	}
+	if sessions[1].Key != "mysql::613786648::#2" || sessions[2].Key != "mysql::613786648::#3" {
+		t.Fatalf("duplicate keys = [%q, %q], want [#2, #3]", sessions[1].Key, sessions[2].Key)
+	}
+}

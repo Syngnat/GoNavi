@@ -466,6 +466,39 @@ describe('SessionWorkbench running-only shortcut', () => {
     expect(harness.toolbarProps.batchTerminateDisabled).toBe(true);
     expect(harness.toolbarProps.batchTerminateHint).toBe('session_workbench.batch.requires_filter');
   });
+
+  it('deduplicates multi-node rows in batch termination without counting duplicates as skipped', () => {
+    harness.workbench = buildWorkbench(false, {
+      filter: 'shop',
+      payload: {
+        engine: 'mysql',
+        capability: {
+          supported: true,
+          canCancelQuery: true,
+          canTerminateSession: true,
+          terminateTarget: 'sessionId',
+        },
+        sessions: [
+          { key: 'mysql::613786648::', sessionId: '613786648', state: 'Sleep', databaseOrTenant: 'shop', user: 'app' },
+          { key: 'mysql::613786648::#2', sessionId: '613786648', state: 'Sleep', databaseOrTenant: 'shop', user: 'app' },
+          { key: 'mysql::613798199::', sessionId: '613798199', state: 'Query', statement: 'UPDATE t SET a=1', databaseOrTenant: 'shop', user: 'app' },
+          { key: 'mysql::5::', sessionId: '5', state: 'Daemon', databaseOrTenant: 'shop', user: 'event_scheduler' },
+        ],
+      },
+    });
+    render();
+
+    expect(harness.toolbarProps.batchTerminateCount).toBe(2);
+    harness.toolbarProps.onBatchTerminate();
+    expect(harness.batchOpen).toHaveBeenCalledWith({
+      sessions: [
+        expect.objectContaining({ sessionId: '613786648' }),
+        expect.objectContaining({ sessionId: '613798199' }),
+      ],
+      skippedCount: 1,
+      totalVisible: 4,
+    });
+  });
 });
 
 describe('SessionWorkbench lock-wait view', () => {
