@@ -14759,5 +14759,6 @@
   "query_editor.export.message.select_required": "ストリーム出力は単一の SELECT / WITH クエリ文のみサポートしています。",
   "query_editor.export.message.params_unresolved": "この SQL にはパラメーターのプレースホルダーが含まれています。ストリーミングエクスポートはパラメーターバインドに未対応のため、具体的な値に置き換えてから実行してください。",
   "query_editor.results_panel.truncated_banner.message": "結果セットが対話プレビューの安全上限を超えたため、元の SQL を書き換えずに先頭 {{count}} 行のみ表示しています。",
-  "query_editor.results_panel.truncated_banner.export_action": "全件ストリーム出力"
+  "query_editor.results_panel.truncated_banner.export_action": "全件ストリーム出力",
+  "data_sync.cdc.adapter_unavailable": "現在のビルドではソース種別 {{sourceType}} の継続的増分同期（CDC）に対応していません。対応ソース: {{supported}}。その他のデータソースではスケジュール差分同期またはウォーターマーク増分同期をご利用ください。"
 }

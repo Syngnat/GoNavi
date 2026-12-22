@@ -14759,5 +14759,6 @@
   "query_editor.export.message.select_required": "Streaming export only supports a single SELECT or WITH query statement.",
   "query_editor.export.message.params_unresolved": "This query contains parameter placeholders. Streaming export does not support parameter binding yet; replace placeholders with concrete values first.",
   "query_editor.results_panel.truncated_banner.message": "Result set exceeded the interactive preview safety limit. Showing the first {{count}} rows without rewriting your SQL.",
-  "query_editor.results_panel.truncated_banner.export_action": "Stream export all"
+  "query_editor.results_panel.truncated_banner.export_action": "Stream export all",
+  "data_sync.cdc.adapter_unavailable": "Source type {{sourceType}} does not support continuous CDC sync in this build. Supported sources: {{supported}}. For other sources, use scheduled reconcile or watermark incremental sync."
 }

@@ -43,10 +43,12 @@ type Transaction struct {
 }
 
 type Request struct {
-	Config   connection.ConnectionConfig `json:"-"`
-	Objects  []ObjectRef                 `json:"objects"`
-	Database string                      `json:"database,omitempty"`
-	Schema   string                      `json:"schema,omitempty"`
+	Config          connection.ConnectionConfig `json:"-"`
+	Objects         []ObjectRef                 `json:"objects"`
+	Database        string                      `json:"database,omitempty"`
+	Schema          string                      `json:"schema,omitempty"`
+	SlotName        string                      `json:"slotName,omitempty"`
+	PublicationName string                      `json:"publicationName,omitempty"`
 }
 
 type Capability struct {

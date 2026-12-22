@@ -26,18 +26,32 @@ func (a testAdapter) Open(context.Context, Request, Position) (Stream, error) { 
 
 func TestRegistryNormalizesSourceFamiliesAndRejectsDuplicates(t *testing.T) {
 	registry := NewRegistry()
-	if err := registry.Register(testAdapter{name: "postgres-logical", sources: []string{"postgres"}}); err != nil {
-		t.Fatalf("register adapter: %v", err)
+	for _, pgSource := range []string{"postgres", "postgresql", "timescaledb", "kingbase", "highgo", "vastbase", "openGauss", "gaussdb", "gbase8c"} {
+		adapter, err := registry.ResolveSource(pgSource)
+		if err != nil {
+			t.Fatalf("resolve postgres family %q: %v", pgSource, err)
+		}
+		if adapter.Name() != postgresAdapterName {
+			t.Fatalf("resolved adapter for %q = %q, want %q", pgSource, adapter.Name(), postgresAdapterName)
+		}
 	}
-	adapter, err := registry.ResolveSource("openGauss")
-	if err != nil {
-		t.Fatalf("resolve postgres family: %v", err)
-	}
-	if adapter.Name() != "postgres-logical" {
-		t.Fatalf("resolved adapter = %q", adapter.Name())
+	for _, mssqlSource := range []string{"sqlserver", "mssql"} {
+		adapter, err := registry.ResolveSource(mssqlSource)
+		if err != nil {
+			t.Fatalf("resolve sqlserver family %q: %v", mssqlSource, err)
+		}
+		if adapter.Name() != sqlServerAdapterName {
+			t.Fatalf("resolved adapter for %q = %q, want %q", mssqlSource, adapter.Name(), sqlServerAdapterName)
+		}
 	}
 	if err := registry.Register(testAdapter{name: "other", sources: []string{"postgresql"}}); err == nil {
 		t.Fatal("duplicate normalized source type must be rejected")
+	}
+	if err := registry.Register(testAdapter{name: "custom-cdc", sources: []string{"custom-source"}}); err != nil {
+		t.Fatalf("register custom adapter: %v", err)
+	}
+	if err := registry.Register(testAdapter{name: "custom-cdc-dup", sources: []string{"custom-source"}}); err == nil {
+		t.Fatal("duplicate custom source type must be rejected")
 	}
 	if _, err := registry.ResolveSource("oracle"); !errors.Is(err, ErrAdapterNotRegistered) {
 		t.Fatalf("missing adapter error = %v", err)

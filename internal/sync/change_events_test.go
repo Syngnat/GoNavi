@@ -420,3 +420,53 @@ func TestChangeEventSessionCloseCancelsActiveApplyAndIsIdempotent(t *testing.T) 
 		t.Fatalf("target close count = %d", closes)
 	}
 }
+
+func TestBuildChangeEventTableRuntimeNormalizesQualifiedPostgresAndSQLServerTargets(t *testing.T) {
+	columns := []connection.ColumnDefinition{{Name: "id", Type: "bigint", Nullable: "NO", Key: "PRI"}}
+
+	pgTarget := &watermarkTestDatabase{
+		fakeMigrationDB: fakeMigrationDB{columns: map[string][]connection.ColumnDefinition{"dst_cdc.orders": columns}},
+	}
+	pgConfig := SyncConfig{
+		SourceConfig:   connection.ConnectionConfig{Type: "postgres"},
+		TargetConfig:   connection.ConnectionConfig{Type: "postgres"},
+		SourceDatabase: "postgres",
+		TargetDatabase: "postgres",
+		Mappings: []SyncObjectMapping{{
+			Source:     SyncObjectRef{Name: "src_cdc.orders"},
+			Target:     SyncObjectRef{Name: "dst_cdc.orders"},
+			KeyColumns: []string{"id"},
+			Columns:    []SyncColumnMapping{{Source: "id", Target: "id"}},
+		}},
+	}
+	pgRuntime, err := buildChangeEventTableRuntime(pgConfig, pgTarget, "src_cdc.orders")
+	if err != nil {
+		t.Fatalf("buildChangeEventTableRuntime(postgres): %v", err)
+	}
+	if pgRuntime.targetQueryTable != "dst_cdc.orders" || pgRuntime.targetTable != "dst_cdc.orders" {
+		t.Fatalf("postgres target tables = (%q, %q), want dst_cdc.orders", pgRuntime.targetQueryTable, pgRuntime.targetTable)
+	}
+
+	mssqlTarget := &watermarkTestDatabase{
+		fakeMigrationDB: fakeMigrationDB{columns: map[string][]connection.ColumnDefinition{"sales.dbo.orders": columns}},
+	}
+	mssqlConfig := SyncConfig{
+		SourceConfig:   connection.ConnectionConfig{Type: "sqlserver"},
+		TargetConfig:   connection.ConnectionConfig{Type: "sqlserver"},
+		SourceDatabase: "sales",
+		TargetDatabase: "sales",
+		Mappings: []SyncObjectMapping{{
+			Source:     SyncObjectRef{Name: "dbo.orders"},
+			Target:     SyncObjectRef{Name: "dbo.orders"},
+			KeyColumns: []string{"id"},
+			Columns:    []SyncColumnMapping{{Source: "id", Target: "id"}},
+		}},
+	}
+	mssqlRuntime, err := buildChangeEventTableRuntime(mssqlConfig, mssqlTarget, "dbo.orders")
+	if err != nil {
+		t.Fatalf("buildChangeEventTableRuntime(sqlserver): %v", err)
+	}
+	if mssqlRuntime.targetQueryTable != "dbo.orders" || mssqlRuntime.targetTable != "dbo.orders" {
+		t.Fatalf("sqlserver target tables = (%q, %q), want dbo.orders", mssqlRuntime.targetQueryTable, mssqlRuntime.targetTable)
+	}
+}

@@ -14759,5 +14759,6 @@
   "query_editor.export.message.select_required": "当前仅支持对单条 SELECT / WITH 查询语句执行流式导出。",
   "query_editor.export.message.params_unresolved": "当前 SQL 包含查询参数占位符，流式导出暂不支持参数绑定，请先替换为具体值后再导出。",
   "query_editor.results_panel.truncated_banner.message": "结果集超出交互预览安全上限，当前仅展示前 {{count}} 行（未改写原始 SQL）。",
-  "query_editor.results_panel.truncated_banner.export_action": "流式导出全部结果"
+  "query_editor.results_panel.truncated_banner.export_action": "流式导出全部结果",
+  "data_sync.cdc.adapter_unavailable": "当前版本暂不支持 {{sourceType}} 作为持续增量同步（CDC）源；目前仅支持 {{supported}}，其他数据源请改用定时差异同步或水位线增量同步。"
 }

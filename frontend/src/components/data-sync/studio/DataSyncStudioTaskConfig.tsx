@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 
 import { isWebRPCAbortError } from '../../../utils/webRpc';
+import { formatDataSyncCdcReason } from '../dataSyncCdcDiagnostics';
 import { repairCompareTargetObjects } from '../dataSyncCompareTargets';
 import type { DataSyncWorkbenchGateway } from '../gateway';
 import {
@@ -308,6 +309,23 @@ export const DataSyncStudioTaskConfig: React.FC<DataSyncStudioTaskConfigProps> =
   );
   const patchDelivery = (patch: Partial<DataSyncDeliveryPolicy>) =>
     onPatch({ delivery: { ...task.delivery, ...patch } });
+  const showCdcBanner =
+    task.kind === 'cdc' &&
+    Boolean(task.source.connectionId.trim()) &&
+    capability.level !== 'unknown' &&
+    (!capability.supportsCdc || capability.cdcProbeReady === false);
+  const cdcBannerReason = showCdcBanner
+    ? formatDataSyncCdcReason(
+        capability.cdcProbeReason || '',
+        task.source.type || task.source.connectionName,
+        t,
+      ) ||
+      (!capability.supportsCdc
+        ? t('cdc.reason.unsupported_source', {
+            sourceType: task.source.type || task.source.connectionName || 'unknown',
+          })
+        : t('validation.cdc_adapter_not_ready'))
+    : '';
 
   return (
     <div className="gn-ds-studio-config" data-data-sync-task-editor="true" data-studio-config="true">
@@ -319,6 +337,22 @@ export const DataSyncStudioTaskConfig: React.FC<DataSyncStudioTaskConfigProps> =
         t={t}
         onPatch={onPatch}
       />
+
+      {showCdcBanner ? (
+        <div
+          className="gn-ds-cdc-banner"
+          data-studio-cdc-banner="true"
+          data-state={capability.supportsCdc ? 'not-ready' : 'unsupported'}
+          role="alert"
+        >
+          <span className="gn-ds-badge gn-ds-badge--warning">
+            {capability.supportsCdc
+              ? t('validation.cdc_adapter_not_ready')
+              : t('cdc.status.unsupported')}
+          </span>
+          <span>{cdcBannerReason}</span>
+        </div>
+      ) : null}
 
       {task.kind === 'querySink' ? (
         <div className="gn-ds-querysink-body">

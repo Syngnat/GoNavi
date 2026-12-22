@@ -30,6 +30,7 @@ import {
   boolean,
   optionalMetadataNumber,
 } from './wailsDtoPrimitives';
+import { isUnregisteredCdcAdapterError } from './dataSyncCdcDiagnostics';
 import {
   ATTRIBUTE_DIFF_KINDS,
   COLUMN_STRUCTURE_DIFF_KINDS,
@@ -457,9 +458,12 @@ export type DataSyncCDCProbe = {
 
 export const decodeCDCProbe = (value: unknown): DataSyncCDCProbe => {
   const capability = record(value, 'DataSyncCDCProbe.data');
+  const supported = boolean(capability.supported, 'DataSyncCDCProbe.data.supported');
   return {
-    adapter: string(capability.adapter, 'DataSyncCDCProbe.data.adapter', false),
-    supported: boolean(capability.supported, 'DataSyncCDCProbe.data.supported'),
+    adapter: supported
+      ? string(capability.adapter, 'DataSyncCDCProbe.data.adapter', false)
+      : optionalString(capability.adapter, 'DataSyncCDCProbe.data.adapter'),
+    supported,
     ready: boolean(capability.ready, 'DataSyncCDCProbe.data.ready'),
     reason: optionalString(capability.reason, 'DataSyncCDCProbe.data.reason'),
   };
@@ -473,7 +477,9 @@ export const cdcSourceFromProbe = (
 ): DataSyncCdcSourceStatus => {
   const adapter = probe?.adapter || (task.incremental.mode === 'cdc' ? task.incremental.adapter : '');
   const status: DataSyncCdcSourceStatus['status'] = !probe
-    ? 'unknown'
+    ? isUnregisteredCdcAdapterError(reason)
+      ? 'unsupported'
+      : 'unknown'
     : !probe.supported
       ? 'unsupported'
       : probe.ready

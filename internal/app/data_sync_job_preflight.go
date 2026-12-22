@@ -89,13 +89,8 @@ func (a *App) preflightDataSyncJobContext(ctx context.Context, input syncjob.Job
 	definition.Target.ConnectionName = target.View.Name
 	definition.Target.ConnectionType = target.Config.Type
 	definition.Target.Fingerprint = target.Fingerprint
-	if definition.IncrementalMode == syncjob.IncrementalCDC && definition.CDC != nil {
-		adapter, adapterErr := a.resolveDataSyncCDCAdapter(source.Config)
-		if adapterErr != nil {
-			result.Issues = append(result.Issues, preflightIssue("cdc_adapter_unavailable", DataSyncJobPreflightBlocker, "trigger", adapterErr.Error(), ""))
-		} else {
-			definition.CDC.Adapter = adapter.Name()
-		}
+	if issue := a.resolvePreflightCDCAdapter(source, &definition); issue != nil {
+		result.Issues = append(result.Issues, *issue)
 	}
 	result.Definition = definition
 	result.SourceFingerprint = source.Fingerprint
@@ -268,65 +263,8 @@ func (a *App) preflightDataSyncJobContext(ctx context.Context, input syncjob.Job
 		))
 	}
 	if definition.IncrementalMode == syncjob.IncrementalCDC {
-		if definition.CDC != nil && strings.TrimSpace(definition.CDC.Adapter) != "" {
-			cdcCapability, probeErr := a.probeDataSyncCDCContext(ctx, dataSyncCDCProbeConfig(source), "")
-			if stopIfCancelled("trigger") {
-				return finishDataSyncJobPreflight(result)
-			}
-			if probeErr != nil {
-				result.Issues = append(result.Issues, preflightIssue("cdc_probe_failed", DataSyncJobPreflightBlocker, "trigger", probeErr.Error(), ""))
-			} else {
-				result.CDCCapability = &cdcCapability
-				if !cdcCapability.Supported || !cdcCapability.Ready {
-					message := strings.TrimSpace(cdcCapability.Reason)
-					if message == "" {
-						message = "the automatically selected CDC adapter is not ready for this source"
-					}
-					result.Issues = append(result.Issues, preflightIssue("cdc_adapter_not_ready", DataSyncJobPreflightBlocker, "trigger", message, ""))
-				}
-			}
-		}
-		if definition.Options.TargetTableStrategy != "existing_only" {
-			result.Issues = append(result.Issues, preflightIssue("cdc_existing_target_required", DataSyncJobPreflightBlocker, "delivery", "CDC tasks currently require existing target tables", ""))
-		}
-		if !strings.EqualFold(definition.Options.SyncMode, "insert_update") {
-			result.Issues = append(result.Issues, preflightIssue("cdc_upsert_required", DataSyncJobPreflightBlocker, "delivery", "CDC currently requires insert_update delivery; append mode would not be replay-safe", ""))
-		}
-		if !sync.SupportsAtomicChangeEventTarget(result.Capability.TargetType) {
-			result.Issues = append(result.Issues, preflightIssue("cdc_target_non_atomic", DataSyncJobPreflightBlocker, "delivery", "CDC row isolation and checkpoint ordering require an atomic relational target", ""))
-		}
-		for _, mapping := range definition.Mappings {
-			if mapping.Enabled && len(mapping.Columns) == 0 {
-				result.Issues = append(result.Issues, preflightIssue("cdc_authoritative_columns_required", DataSyncJobPreflightBlocker, "mappings", "CDC requires explicit source-to-target columns so removed document fields are cleared instead of leaving stale target values", dataSyncJobMappingKey(mapping)))
-			}
-		}
-		if definition.CDC.InitialSnapshot {
-			result.Issues = append(result.Issues, preflightIssue(
-				"cdc_initial_snapshot_handoff_unsupported",
-				DataSyncJobPreflightBlocker,
-				"trigger",
-				"the current snapshot reader cannot enforce the MongoDB CDC barrier across every read; disable initial snapshot to avoid claiming a gap-free handoff",
-				"",
-			))
-		}
-		switch definition.CDC.StartPosition {
-		case "earliest":
-			result.Issues = append(result.Issues, preflightIssue("cdc_earliest_unsupported", DataSyncJobPreflightBlocker, "trigger", "the selected CDC adapter cannot start from an unbounded earliest position", ""))
-		case "checkpoint":
-			manager, managerErr := a.ensureDataSyncJobManager()
-			if managerErr != nil {
-				result.Issues = append(result.Issues, preflightIssue("cdc_checkpoint_unavailable", DataSyncJobPreflightBlocker, "trigger", managerErr.Error(), ""))
-			} else {
-				checkpoint, checkpointErr := manager.GetCheckpoint(ctx, definition.ID)
-				if stopIfCancelled("trigger") {
-					return finishDataSyncJobPreflight(result)
-				}
-				if checkpointErr != nil {
-					result.Issues = append(result.Issues, preflightIssue("cdc_checkpoint_required", DataSyncJobPreflightBlocker, "trigger", "start position checkpoint requires a durable checkpoint from this task", ""))
-				} else if planHash, hashErr := dataSyncJobDefinitionHash(definition); checkpoint.Kind != "cdc" || hashErr != nil || !secureTextEqual(checkpoint.SchemaHash, planHash) {
-					result.Issues = append(result.Issues, preflightIssue("cdc_checkpoint_incompatible", DataSyncJobPreflightBlocker, "trigger", "the durable checkpoint belongs to a different task revision or incremental mode; reset it explicitly", ""))
-				}
-			}
+		if a.preflightDataSyncCDC(ctx, definition, source, &result, stopIfCancelled) {
+			return finishDataSyncJobPreflight(result)
 		}
 	}
 	if stopIfCancelled("preflight") {
