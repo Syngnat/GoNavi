@@ -10,7 +10,8 @@
 - 入口与语言包：`frontend/src/bootstrap.ts`、`frontend/src/i18n/catalog.ts`、`frontend/src/i18n/provider.tsx`、`frontend/scripts/startup-catalog-plugin.mjs`
 - 窗口与首屏：`frontend/src/utils/earlyMainWindowReveal.ts`、`frontend/src/utils/mainWindowRuntime.ts`、`frontend/src/utils/mainWindowStartup.ts`、`frontend/src/main.tsx`、`cmd/wails3app/main.go`
 - Wails v3 兼容层：`frontend/src/platform/wails3Bridge.ts`
-- 启动期资源缓存：`frontend/disk_assets.go`、`frontend/bundle.go`
+- 启动期资源缓存：`frontend/disk_assets.go`、`frontend/resilient_disk_assets.go`、`frontend/disk_assets_lock_*.go`、`frontend/bundle.go`
+- 懒加载页签预加载恢复：`frontend/src/utils/lazyWithPreloadRetry.ts`、`frontend/src/components/WorkbenchTabContent.tsx`
 - 首帧后调度：`frontend/src/utils/postStartupWork.ts`
 - 持久化读取：`frontend/src/store/persistIdentity.ts`、`frontend/src/store/storeConstants.ts`
 
@@ -32,7 +33,8 @@ index.html 内联主题/启动遮罩
 - `_wails` 就绪通过值监听、`wails:runtime-config-ready` 事件和有限定时兜底共同驱动，不能用隐藏页面的定时器忙轮询。
 - 启动遮罩撤除前必须完成窗口几何 settle 和可见后的内容绘制；主窗口显示前必须设置与主题匹配的原生背景色。
 - 启动语言包只包含初始包实际引用的键；完整语言包在首屏绘制后加载并触发一次翻译刷新。
-- 启动资源缓存使用内容哈希目录、临时目录写入和 `.complete` 标记原子发布；后台写盘失败时继续使用内存 FS。
+- 启动资源缓存使用内容哈希目录、临时目录写入和 `.complete` 标记原子发布；磁盘缓存读盘缺失或被外部清理时自动回退内置 `tar.br` 并后台自愈重建，重建完成后释放临时内存副本。
+- 旧版本缓存目录清理前先尝试对 `.complete` 获取独占锁，避免 macOS/Linux 上多实例或升级重叠期间误删正在运行实例的磁盘缓存。
 - 非关键启动工作通过 `scheduleAfterStartupPaint` 延后，不能阻塞首屏；窗口隐藏时由有界定时器兜底。
 - 解析持久化状态时同时兼容 Zustand `{ state, version }` 包装和旧版裸状态对象。
 
@@ -40,7 +42,8 @@ index.html 内联主题/启动遮罩
 
 - 早期显示窗口失败：`earlyMainWindowReveal` 返回 `false`，由 `useAppStartupEffects` 和 `main.tsx` 的常规握手继续恢复窗口。
 - 启动语言包请求失败：回退到完整语言包加载；主包入口失败时保留启动遮罩并展示错误。
-- 首次解压失败：继续使用内存 FS，不阻断资源访问；下一次启动可重试磁盘缓存。
+- 磁盘缓存运行中被删或损坏：按需回退内置包提供资源并触发后台重建；若磁盘持续不可写则按冷却时间退避，期间继续由内存回退包服务，不向前端返回 404。
+- 懒加载页签 CSS/JS 预加载瞬时失败：清理失效 `<link>` 后重试一次；仍失败时交由页签 ErrorBoundary 展示，且下次重开页签时重建 lazy 实例避免永久卡在失败态。
 - Wails 运行时尚未注入：通过属性监听或事件唤醒，最长 1 秒轮询兜底；窗口侧由 Go 的 5 秒显示兜底避免永久不可见。
 - 首帧后任务失败：仅影响各自功能（完整语言包、字体、测速或插件发现），不撤销已经完成的首屏。
 
