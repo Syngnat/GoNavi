@@ -14759,5 +14759,6 @@
   "query_editor.export.message.select_required": "目前僅支援對單條 SELECT / WITH 查詢語句執行串流匯出。",
   "query_editor.export.message.params_unresolved": "目前 SQL 包含查詢參數佔位符，串流匯出暫不支援參數繫結，請先替換為具體值後再匯出。",
   "query_editor.results_panel.truncated_banner.message": "結果集超出互動預覽安全上限，目前僅顯示前 {{count}} 列（未改寫原始 SQL）。",
-  "query_editor.results_panel.truncated_banner.export_action": "串流匯出全部結果"
+  "query_editor.results_panel.truncated_banner.export_action": "串流匯出全部結果",
+  "data_sync.cdc.adapter_unavailable": "目前版本暫不支援 {{sourceType}} 作為持續增量同步（CDC）來源；目前僅支援 {{supported}}，其他資料來源請改用排程差異同步或水位線增量同步。"
 }

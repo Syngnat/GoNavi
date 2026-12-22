@@ -14759,5 +14759,6 @@
   "query_editor.export.message.select_required": "Потоковый экспорт поддерживает только один запрос SELECT или WITH.",
   "query_editor.export.message.params_unresolved": "Этот запрос содержит заполнители параметров. Потоковый экспорт пока не поддерживает привязку параметров; сначала замените их конкретными значениями.",
   "query_editor.results_panel.truncated_banner.message": "Набор результатов превысил безопасный лимит предпросмотра. Показаны первые {{count}} строк без изменения исходного SQL.",
-  "query_editor.results_panel.truncated_banner.export_action": "Потоковый экспорт всех строк"
+  "query_editor.results_panel.truncated_banner.export_action": "Потоковый экспорт всех строк",
+  "data_sync.cdc.adapter_unavailable": "Тип источника {{sourceType}} не поддерживает непрерывную CDC-синхронизацию в этой сборке. Поддерживаемые источники: {{supported}}. Для других источников используйте синхронизацию по расписанию или инкрементальную синхронизацию по водяному знаку."
 }

@@ -41,7 +41,7 @@ func (executor appDataSyncJobExecutor) executeCDCJob(
 		return syncjob.ExecutionOutcome{}, err
 	}
 	definition.CDC.Adapter = adapter.Name()
-	cdcRequest := buildDataSyncCDCRequest(source, mappings)
+	cdcRequest := buildDataSyncCDCRequest(source, definition, mappings)
 	definitionHash, err := dataSyncJobDefinitionHash(definition)
 	if err != nil {
 		return syncjob.ExecutionOutcome{}, err
@@ -225,7 +225,7 @@ func (executor appDataSyncJobExecutor) resolveDataSyncCDCPosition(
 	}
 }
 
-func buildDataSyncCDCRequest(source resolvedDataSyncJobEndpoint, mappings []syncjob.TableMapping) synccdc.Request {
+func buildDataSyncCDCRequest(source resolvedDataSyncJobEndpoint, definition syncjob.JobDefinition, mappings []syncjob.TableMapping) synccdc.Request {
 	objects := make([]synccdc.ObjectRef, 0, len(mappings))
 	for _, mapping := range mappings {
 		objects = append(objects, synccdc.ObjectRef{
@@ -234,7 +234,20 @@ func buildDataSyncCDCRequest(source resolvedDataSyncJobEndpoint, mappings []sync
 			Name:     mapping.SourceTable,
 		})
 	}
-	return synccdc.Request{Config: source.Config, Objects: objects, Database: source.Database, Schema: source.Schema}
+	slotName := ""
+	publicationName := ""
+	if definition.CDC != nil {
+		slotName = strings.TrimSpace(definition.CDC.SlotName)
+		publicationName = strings.TrimSpace(definition.CDC.PublicationName)
+	}
+	return synccdc.Request{
+		Config:          source.Config,
+		Objects:         objects,
+		Database:        source.Database,
+		Schema:          source.Schema,
+		SlotName:        slotName,
+		PublicationName: publicationName,
+	}
 }
 
 func buildDataSyncCDCChangeConfig(definition syncjob.JobDefinition, runID string, source, target resolvedDataSyncJobEndpoint, mappings []syncjob.TableMapping) (syncbackend.SyncConfig, error) {
@@ -303,17 +316,115 @@ func buildDataSyncChangeEvents(definition syncjob.JobDefinition, mappings []sync
 }
 
 func dataSyncMappingForSource(mappings []syncjob.TableMapping, schema, table string) (syncjob.TableMapping, bool) {
-	for _, mapping := range mappings {
-		if !strings.EqualFold(strings.TrimSpace(mapping.SourceTable), strings.TrimSpace(table)) {
+	targetSchema := strings.TrimSpace(schema)
+	targetTable := strings.TrimSpace(table)
+	var fallback *syncjob.TableMapping
+	for index := range mappings {
+		mapping := mappings[index]
+		mapSchema, mapTable := splitDataSyncMappingSource(mapping.SourceSchema, mapping.SourceTable)
+		if !strings.EqualFold(mapTable, targetTable) {
 			continue
 		}
-		if strings.TrimSpace(schema) != "" && strings.TrimSpace(mapping.SourceSchema) != "" &&
-			!strings.EqualFold(strings.TrimSpace(mapping.SourceSchema), strings.TrimSpace(schema)) {
+		if mapSchema != "" && targetSchema != "" {
+			if strings.EqualFold(mapSchema, targetSchema) {
+				return mapping, true
+			}
 			continue
 		}
-		return mapping, true
+		if mapSchema == "" && targetSchema == "" {
+			return mapping, true
+		}
+		if fallback == nil {
+			fallback = &mappings[index]
+		}
+	}
+	if fallback != nil {
+		return *fallback, true
 	}
 	return syncjob.TableMapping{}, false
+}
+
+func splitDataSyncMappingSource(explicitSchema, rawTable string) (string, string) {
+	schema := strings.TrimSpace(explicitSchema)
+	table := strings.TrimSpace(rawTable)
+	if schema != "" || table == "" {
+		return schema, table
+	}
+	if strings.ContainsRune(table, '[') {
+		if parts, ok := splitCDCDelimitedParts(table, '[', ']'); ok {
+			if len(parts) == 2 && parts[0] != "" && parts[1] != "" {
+				return parts[0], parts[1]
+			}
+			if len(parts) == 1 && parts[0] != "" {
+				return "", parts[0]
+			}
+		}
+	}
+	if strings.ContainsRune(table, '"') {
+		if parts, ok := splitCDCDelimitedParts(table, '"', '"'); ok {
+			if len(parts) == 2 && parts[0] != "" && parts[1] != "" {
+				return parts[0], parts[1]
+			}
+			if len(parts) == 1 && parts[0] != "" {
+				return "", parts[0]
+			}
+		}
+	}
+	if idx := strings.IndexByte(table, '.'); idx > 0 && idx < len(table)-1 {
+		return strings.TrimSpace(table[:idx]), strings.TrimSpace(table[idx+1:])
+	}
+	return "", table
+}
+
+func splitCDCDelimitedParts(raw string, open, closeChar byte) ([]string, bool) {
+	var parts []string
+	rest := strings.TrimSpace(raw)
+	for rest != "" {
+		if rest[0] == open {
+			var b strings.Builder
+			i := 1
+			closed := false
+			for i < len(rest) {
+				if rest[i] == closeChar {
+					if i+1 < len(rest) && rest[i+1] == closeChar {
+						b.WriteByte(closeChar)
+						i += 2
+						continue
+					}
+					closed = true
+					i++
+					break
+				}
+				b.WriteByte(rest[i])
+				i++
+			}
+			if !closed {
+				return nil, false
+			}
+			parts = append(parts, b.String())
+			rest = rest[i:]
+		} else {
+			dot := strings.IndexByte(rest, '.')
+			if dot < 0 {
+				parts = append(parts, strings.TrimSpace(rest))
+				rest = ""
+			} else {
+				parts = append(parts, strings.TrimSpace(rest[:dot]))
+				rest = rest[dot:]
+			}
+		}
+		if rest == "" {
+			break
+		}
+		if rest[0] != '.' {
+			return nil, false
+		}
+		rest = rest[1:]
+		if rest == "" {
+			return nil, false
+		}
+	}
+	return parts, len(parts) > 0
 }
 
 func dataSyncMaterializeAuthoritativeRow(row map[string]interface{}, mapping syncjob.TableMapping) map[string]interface{} {
@@ -361,8 +472,8 @@ func appendDataSyncCDCErrorRow(ctx context.Context, reporter syncjob.RunReporter
 	}
 	sum := sha256.Sum256(encodedEvent)
 	return reporter.AppendErrorRow(syncjob.ErrorRow{
-		SourceTable:   event.Object.Name,
-		TargetTable:   dataSyncTargetTableForSource(mappings, event.Object.Name),
+		SourceTable:   qualifyDataSyncJobObject(event.Object.Schema, event.Object.Name),
+		TargetTable:   dataSyncTargetTableForSource(mappings, event.Object.Schema, event.Object.Name),
 		Operation:     strings.ToLower(strings.TrimSpace(event.Operation)),
 		SourceKey:     encodedKey,
 		Payload:       payload,
@@ -376,11 +487,9 @@ func appendDataSyncCDCErrorRow(ctx context.Context, reporter syncjob.RunReporter
 	})
 }
 
-func dataSyncTargetTableForSource(mappings []syncjob.TableMapping, sourceTable string) string {
-	for _, mapping := range mappings {
-		if strings.EqualFold(strings.TrimSpace(mapping.SourceTable), strings.TrimSpace(sourceTable)) {
-			return qualifyDataSyncJobObject(mapping.TargetSchema, mapping.TargetTable)
-		}
+func dataSyncTargetTableForSource(mappings []syncjob.TableMapping, schema, sourceTable string) string {
+	if mapping, ok := dataSyncMappingForSource(mappings, schema, sourceTable); ok {
+		return qualifyDataSyncJobObject(mapping.TargetSchema, mapping.TargetTable)
 	}
 	return ""
 }

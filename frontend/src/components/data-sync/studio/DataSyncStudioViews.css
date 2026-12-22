@@ -647,6 +647,19 @@
   font-size: 12px;
 }
 
+.gn-ds-cdc-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--gn-studio-warning);
+  background: var(--gn-studio-warning-soft);
+  color: var(--gn-studio-warning);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
 /* Guard / approval modal */
 .gn-ds-guard-body {
   display: flex;

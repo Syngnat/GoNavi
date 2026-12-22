@@ -2,13 +2,22 @@ package app
 
 import (
 	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
 	"io"
+	"os"
+	"strconv"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"GoNavi-Wails/internal/connection"
 	"GoNavi-Wails/internal/synccdc"
 	"GoNavi-Wails/internal/syncjob"
+	mysqldrv "github.com/go-sql-driver/mysql"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 type appTestCDCAdapter struct{}
@@ -147,4 +156,460 @@ func TestDataSyncJobPreflightProbesSelectedCDCSourceDatabase(t *testing.T) {
 	if adapter.database != "selected_db" {
 		t.Fatalf("preflight probed database = %q, want selected_db", adapter.database)
 	}
+}
+
+func TestDefaultDataSyncCDCRegistryIncludesAllBuiltInAdapters(t *testing.T) {
+	names := NewApp().dataSyncCDCAdapters().Names()
+	present := make(map[string]bool, len(names))
+	for _, name := range names {
+		present[name] = true
+	}
+	for _, want := range []string{"mongodb-change-stream", "mysql-binlog", "postgres-logical", "sqlserver-cdc"} {
+		if !present[want] {
+			t.Fatalf("default CDC adapters = %#v, missing %q", names, want)
+		}
+	}
+}
+
+func TestDataSyncCDCProbeReturnsLocalizedUnsupportedCapabilityForUnregisteredSource(t *testing.T) {
+	application := NewAppWithSecretStore(newFakeAppSecretStore())
+	application.configDir = t.TempDir()
+	if _, err := application.SaveConnection(connection.SavedConnectionInput{
+		ID: "oracle-source", Name: "oracle-prod", Config: connection.ConnectionConfig{ID: "oracle-source", Type: "oracle", Database: "ORCL"},
+	}); err != nil {
+		t.Fatalf("save oracle connection: %v", err)
+	}
+
+	desktopResult := application.DataSyncCDCProbe("oracle-source", "ORCL", "", "")
+	if !desktopResult.Success {
+		t.Fatalf("DataSyncCDCProbe returned failure: %s", desktopResult.Message)
+	}
+	desktopCap, ok := desktopResult.Data.(synccdc.Capability)
+	if !ok {
+		t.Fatalf("DataSyncCDCProbe data type = %T, want synccdc.Capability", desktopResult.Data)
+	}
+	if desktopCap.Supported || desktopCap.Ready {
+		t.Fatalf("expected unsupported capability, got %+v", desktopCap)
+	}
+	if strings.Contains(desktopCap.Reason, "CDC adapter is not registered") {
+		t.Fatalf("reason leaked raw English sentinel: %q", desktopCap.Reason)
+	}
+	if !strings.Contains(desktopCap.Reason, "oracle") || !strings.Contains(desktopCap.Reason, "MySQL") {
+		t.Fatalf("reason missing sourceType or supported hint: %q", desktopCap.Reason)
+	}
+
+	webResult := application.dataSyncCDCProbeContext(context.Background(), "oracle-source", "ORCL", "", "")
+	if !webResult.Success {
+		t.Fatalf("dataSyncCDCProbeContext returned failure: %s", webResult.Message)
+	}
+	webCap, ok := webResult.Data.(synccdc.Capability)
+	if !ok || webCap.Supported || webCap.Reason != desktopCap.Reason {
+		t.Fatalf("web capability mismatch: got %+v, want %+v", webCap, desktopCap)
+	}
+}
+
+func TestExecuteMySQLCDCJobRealEndToEnd(t *testing.T) {
+	portText := strings.TrimSpace(os.Getenv("GONAVI_TEST_MYSQL_CDC_PORT"))
+	if portText == "" {
+		t.Skip("set GONAVI_TEST_MYSQL_CDC_PORT to run real MySQL CDC full-stack test")
+	}
+	port, err := strconv.Atoi(portText)
+	if err != nil || port <= 0 {
+		t.Fatalf("invalid GONAVI_TEST_MYSQL_CDC_PORT=%q", portText)
+	}
+	host := strings.TrimSpace(os.Getenv("GONAVI_TEST_MYSQL_CDC_HOST"))
+	if host == "" {
+		host = "127.0.0.1"
+	}
+	user := strings.TrimSpace(os.Getenv("GONAVI_TEST_MYSQL_CDC_USER"))
+	if user == "" {
+		user = "root"
+	}
+	password := os.Getenv("GONAVI_TEST_MYSQL_CDC_PASSWORD")
+
+	dsnCfg := mysqldrv.NewConfig()
+	dsnCfg.User = user
+	dsnCfg.Passwd = password
+	dsnCfg.Net = "tcp"
+	dsnCfg.Addr = fmt.Sprintf("%s:%d", host, port)
+	dsnCfg.TLSConfig = "false"
+	dsnCfg.AllowNativePasswords = true
+	sqlDB, err := sql.Open("mysql", dsnCfg.FormatDSN())
+	if err != nil {
+		t.Fatalf("open sql db: %v", err)
+	}
+	defer func() { _ = sqlDB.Close() }()
+
+	setupCtx, setupCancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer setupCancel()
+	for _, stmt := range []string{
+		"DROP DATABASE IF EXISTS cdc_src",
+		"DROP DATABASE IF EXISTS cdc_dst",
+		"CREATE DATABASE cdc_src CHARACTER SET utf8mb4",
+		"CREATE DATABASE cdc_dst CHARACTER SET utf8mb4",
+		"CREATE TABLE cdc_src.orders (id BIGINT UNSIGNED NOT NULL PRIMARY KEY, title VARCHAR(100) NOT NULL, amount DECIMAL(10,2) NOT NULL) ENGINE=InnoDB",
+		"CREATE TABLE cdc_dst.orders (id BIGINT UNSIGNED NOT NULL PRIMARY KEY, title VARCHAR(100) NOT NULL, amount DECIMAL(10,2) NOT NULL) ENGINE=InnoDB",
+	} {
+		if _, execErr := sqlDB.ExecContext(setupCtx, stmt); execErr != nil {
+			t.Fatalf("setup SQL %q: %v", stmt, execErr)
+		}
+	}
+
+	application := NewAppWithSecretStore(newFakeAppSecretStore())
+	application.configDir = t.TempDir()
+	baseCfg := connection.ConnectionConfig{Type: "mysql", Host: host, Port: port, User: user, Password: password}
+	srcCfg := baseCfg
+	srcCfg.ID = "mysql-src"
+	srcCfg.Database = "cdc_src"
+	dstCfg := baseCfg
+	dstCfg.ID = "mysql-dst"
+	dstCfg.Database = "cdc_dst"
+	if _, err := application.SaveConnection(connection.SavedConnectionInput{ID: srcCfg.ID, Name: "mysql-src", Config: srcCfg}); err != nil {
+		t.Fatalf("save src connection: %v", err)
+	}
+	if _, err := application.SaveConnection(connection.SavedConnectionInput{ID: dstCfg.ID, Name: "mysql-dst", Config: dstCfg}); err != nil {
+		t.Fatalf("save dst connection: %v", err)
+	}
+
+	probe := application.DataSyncCDCProbe(srcCfg.ID, "cdc_src", "", "")
+	if !probe.Success {
+		t.Fatalf("DataSyncCDCProbe failed: %s", probe.Message)
+	}
+	probeCap, ok := probe.Data.(synccdc.Capability)
+	if !ok || !probeCap.Supported || !probeCap.Ready || probeCap.Adapter != "mysql-binlog" {
+		t.Fatalf("unexpected DataSyncCDCProbe capability: %+v", probe.Data)
+	}
+
+	definition := syncjob.JobDefinition{
+		ID:              "mysql-cdc-e2e",
+		Name:            "MySQL CDC E2E",
+		Lifecycle:       syncjob.JobLifecycleReady,
+		Kind:            syncjob.JobKindReconcile,
+		IncrementalMode: syncjob.IncrementalCDC,
+		Source:          syncjob.EndpointRef{ConnectionID: srcCfg.ID, Database: "cdc_src"},
+		Target:          syncjob.EndpointRef{ConnectionID: dstCfg.ID, Database: "cdc_dst"},
+		Mappings: []syncjob.TableMapping{{
+			SourceTable: "orders",
+			TargetTable: "orders",
+			Enabled:     true,
+			KeyColumns:  []string{"id"},
+			Columns: []syncjob.ColumnMapping{
+				{Source: "id", Target: "id"},
+				{Source: "title", Target: "title"},
+				{Source: "amount", Target: "amount"},
+			},
+		}},
+		Options: syncjob.ExecutionOptions{
+			Content:             "data",
+			SyncMode:            "insert_update",
+			TargetTableStrategy: "existing_only",
+			PropagateDeletes:    true,
+			BatchSize:           100,
+			ErrorPolicy:         syncjob.ErrorPolicyStop,
+			RetryBackoffMillis:  500,
+		},
+		Schedule: syncjob.ScheduleSpec{Kind: syncjob.ScheduleContinuous},
+		CDC:      &syncjob.CDCSpec{StartPosition: "latest"},
+	}
+
+	preflight := application.preflightDataSyncJob(definition, time.Now())
+	if !preflight.Success {
+		t.Fatalf("preflight blocked: %+v", preflight.Issues)
+	}
+	if preflight.Definition.CDC == nil || preflight.Definition.CDC.Adapter != "mysql-binlog" {
+		t.Fatalf("preflight resolved adapter = %+v, want mysql-binlog", preflight.Definition.CDC)
+	}
+
+	srcEndpoint, err := application.resolveDataSyncJobEndpoint(srcCfg.ID, "cdc_src", "")
+	if err != nil {
+		t.Fatalf("resolve source: %v", err)
+	}
+	dstEndpoint, err := application.resolveDataSyncJobEndpoint(dstCfg.ID, "cdc_dst", "")
+	if err != nil {
+		t.Fatalf("resolve target: %v", err)
+	}
+
+	runCtx, runCancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer runCancel()
+	var checkpointCount atomic.Int64
+	reporter := &syncCDCRaceSafeReporter{onCheckpoint: func() { checkpointCount.Add(1) }}
+	executor := appDataSyncJobExecutor{app: application}
+
+	execDone := make(chan struct {
+		outcome syncjob.ExecutionOutcome
+		err     error
+	}, 1)
+	go func() {
+		outcome, execErr := executor.executeCDCJob(
+			runCtx,
+			syncjob.ExecutionRequest{Run: syncjob.RunRecord{ID: "run-mysql-cdc-e2e"}},
+			preflight.Definition,
+			preflight.Definition.Mappings,
+			srcEndpoint,
+			dstEndpoint,
+			reporter,
+		)
+		execDone <- struct {
+			outcome syncjob.ExecutionOutcome
+			err     error
+		}{outcome: outcome, err: execErr}
+	}()
+
+	// Wait briefly for bootstrap checkpoint and binlog streamer to attach.
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if checkpointCount.Load() > 0 {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if checkpointCount.Load() == 0 {
+		runCancel()
+		t.Fatal("CDC bootstrap checkpoint was not saved")
+	}
+
+	// Execute real INSERT, UPDATE, and DELETE on source.
+	for _, stmt := range []string{
+		"INSERT INTO cdc_src.orders (id, title, amount) VALUES (1, 'first', 10.50), (2, 'second', 20.00)",
+		"UPDATE cdc_src.orders SET title = 'first-updated', amount = 15.75 WHERE id = 1",
+		"DELETE FROM cdc_src.orders WHERE id = 2",
+	} {
+		if _, execErr := sqlDB.ExecContext(setupCtx, stmt); execErr != nil {
+			runCancel()
+			t.Fatalf("source mutation %q: %v", stmt, execErr)
+		}
+	}
+
+	// Poll target table until all 3 transactions converge.
+	converged := false
+	waitDeadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(waitDeadline) {
+		var count int
+		var title, amount string
+		if err := sqlDB.QueryRowContext(setupCtx, "SELECT COUNT(*) FROM cdc_dst.orders").Scan(&count); err == nil && count == 1 {
+			if err := sqlDB.QueryRowContext(setupCtx, "SELECT title, CAST(amount AS CHAR) FROM cdc_dst.orders WHERE id = 1").Scan(&title, &amount); err == nil {
+				if title == "first-updated" && amount == "15.75" {
+					converged = true
+					break
+				}
+			}
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	runCancel()
+	result := <-execDone
+	if !converged {
+		t.Fatalf("target cdc_dst.orders did not converge (outcome=%+v, err=%v)", result.outcome, result.err)
+	}
+}
+
+func TestExecutePostgresCDCJobRealEndToEnd(t *testing.T) {
+	portText := strings.TrimSpace(os.Getenv("GONAVI_TEST_PG_CDC_PORT"))
+	if portText == "" {
+		t.Skip("set GONAVI_TEST_PG_CDC_PORT to run real PostgreSQL CDC full-stack test")
+	}
+	port, err := strconv.Atoi(portText)
+	if err != nil || port <= 0 {
+		t.Fatalf("invalid GONAVI_TEST_PG_CDC_PORT=%q", portText)
+	}
+	host := strings.TrimSpace(os.Getenv("GONAVI_TEST_PG_CDC_HOST"))
+	if host == "" {
+		host = "127.0.0.1"
+	}
+	user := strings.TrimSpace(os.Getenv("GONAVI_TEST_PG_CDC_USER"))
+	if user == "" {
+		user = "postgres"
+	}
+	password := os.Getenv("GONAVI_TEST_PG_CDC_PASSWORD")
+	database := strings.TrimSpace(os.Getenv("GONAVI_TEST_PG_CDC_DB"))
+	if database == "" {
+		database = "postgres"
+	}
+
+	setupCtx, setupCancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer setupCancel()
+	pgCfg, err := pgconn.ParseConfig(fmt.Sprintf("host=%s port=%d user=%s dbname=%s sslmode=disable", host, port, user, database))
+	if err != nil {
+		t.Fatalf("parse pg config: %v", err)
+	}
+	pgCfg.Password = password
+	adminConn, err := pgconn.ConnectConfig(setupCtx, pgCfg)
+	if err != nil {
+		t.Fatalf("connect pg admin: %v", err)
+	}
+	defer func() { _ = adminConn.Close(context.Background()) }()
+
+	for _, stmt := range []string{
+		"DROP SCHEMA IF EXISTS src_cdc CASCADE",
+		"DROP SCHEMA IF EXISTS dst_cdc CASCADE",
+		"CREATE SCHEMA src_cdc",
+		"CREATE SCHEMA dst_cdc",
+		"CREATE TABLE src_cdc.orders (id BIGINT PRIMARY KEY, title TEXT NOT NULL, amount NUMERIC(10,2) NOT NULL)",
+		"CREATE TABLE dst_cdc.orders (id BIGINT PRIMARY KEY, title TEXT NOT NULL, amount NUMERIC(10,2) NOT NULL)",
+	} {
+		if _, execErr := adminConn.Exec(setupCtx, stmt).ReadAll(); execErr != nil {
+			t.Fatalf("setup SQL %q: %v", stmt, execErr)
+		}
+	}
+
+	application := NewAppWithSecretStore(newFakeAppSecretStore())
+	application.configDir = t.TempDir()
+	baseCfg := connection.ConnectionConfig{Type: "postgres", Host: host, Port: port, User: user, Password: password, Database: database}
+	srcCfg := baseCfg
+	srcCfg.ID = "pg-src"
+	dstCfg := baseCfg
+	dstCfg.ID = "pg-dst"
+	if _, err := application.SaveConnection(connection.SavedConnectionInput{ID: srcCfg.ID, Name: "pg-src", Config: srcCfg}); err != nil {
+		t.Fatalf("save src connection: %v", err)
+	}
+	if _, err := application.SaveConnection(connection.SavedConnectionInput{ID: dstCfg.ID, Name: "pg-dst", Config: dstCfg}); err != nil {
+		t.Fatalf("save dst connection: %v", err)
+	}
+
+	probe := application.DataSyncCDCProbe(srcCfg.ID, database, "", "")
+	if !probe.Success {
+		t.Fatalf("DataSyncCDCProbe failed: %s", probe.Message)
+	}
+	probeCap, ok := probe.Data.(synccdc.Capability)
+	if !ok || !probeCap.Supported || !probeCap.Ready || probeCap.Adapter != "postgres-logical" {
+		t.Fatalf("unexpected DataSyncCDCProbe capability: %+v", probe.Data)
+	}
+
+	// Use GoNavi UI's real schema-qualified table names (SourceSchema="" + SourceTable="src_cdc.orders")
+	// to verify end-to-end matching across synccdc, executor, and ChangeEventSession.
+	definition := syncjob.JobDefinition{
+		ID:              "pg-cdc-e2e",
+		Name:            "PostgreSQL CDC E2E",
+		Lifecycle:       syncjob.JobLifecycleReady,
+		Kind:            syncjob.JobKindReconcile,
+		IncrementalMode: syncjob.IncrementalCDC,
+		Source:          syncjob.EndpointRef{ConnectionID: srcCfg.ID, Database: database},
+		Target:          syncjob.EndpointRef{ConnectionID: dstCfg.ID, Database: database},
+		Mappings: []syncjob.TableMapping{{
+			SourceTable: "src_cdc.orders",
+			TargetTable: "dst_cdc.orders",
+			Enabled:     true,
+			KeyColumns:  []string{"id"},
+			Columns: []syncjob.ColumnMapping{
+				{Source: "id", Target: "id"},
+				{Source: "title", Target: "title"},
+				{Source: "amount", Target: "amount"},
+			},
+		}},
+		Options: syncjob.ExecutionOptions{
+			Content:             "data",
+			SyncMode:            "insert_update",
+			TargetTableStrategy: "existing_only",
+			PropagateDeletes:    true,
+			BatchSize:           100,
+			ErrorPolicy:         syncjob.ErrorPolicyStop,
+			RetryBackoffMillis:  500,
+		},
+		Schedule: syncjob.ScheduleSpec{Kind: syncjob.ScheduleContinuous},
+		CDC:      &syncjob.CDCSpec{StartPosition: "latest"},
+	}
+
+	preflight := application.preflightDataSyncJob(definition, time.Now())
+	if !preflight.Success {
+		t.Fatalf("preflight blocked: %+v", preflight.Issues)
+	}
+	if preflight.Definition.CDC == nil || preflight.Definition.CDC.Adapter != "postgres-logical" {
+		t.Fatalf("preflight resolved adapter = %+v, want postgres-logical", preflight.Definition.CDC)
+	}
+
+	srcEndpoint, err := application.resolveDataSyncJobEndpoint(srcCfg.ID, database, "")
+	if err != nil {
+		t.Fatalf("resolve source: %v", err)
+	}
+	dstEndpoint, err := application.resolveDataSyncJobEndpoint(dstCfg.ID, database, "")
+	if err != nil {
+		t.Fatalf("resolve target: %v", err)
+	}
+
+	runCtx, runCancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer runCancel()
+	var checkpointCount atomic.Int64
+	reporter := &syncCDCRaceSafeReporter{onCheckpoint: func() { checkpointCount.Add(1) }}
+	executor := appDataSyncJobExecutor{app: application}
+
+	execDone := make(chan struct {
+		outcome syncjob.ExecutionOutcome
+		err     error
+	}, 1)
+	go func() {
+		outcome, execErr := executor.executeCDCJob(
+			runCtx,
+			syncjob.ExecutionRequest{Run: syncjob.RunRecord{ID: "run-pg-cdc-e2e"}},
+			preflight.Definition,
+			preflight.Definition.Mappings,
+			srcEndpoint,
+			dstEndpoint,
+			reporter,
+		)
+		execDone <- struct {
+			outcome syncjob.ExecutionOutcome
+			err     error
+		}{outcome: outcome, err: execErr}
+	}()
+
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if checkpointCount.Load() > 0 {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if checkpointCount.Load() == 0 {
+		runCancel()
+		result := <-execDone
+		t.Fatalf("PG CDC bootstrap checkpoint was not saved (outcome=%+v, err=%v)", result.outcome, result.err)
+	}
+
+	for _, stmt := range []string{
+		"INSERT INTO src_cdc.orders (id, title, amount) VALUES (1, 'pg-first', 10.50), (2, 'pg-second', 20.00)",
+		"UPDATE src_cdc.orders SET title = 'pg-updated', amount = 15.75 WHERE id = 1",
+		"DELETE FROM src_cdc.orders WHERE id = 2",
+	} {
+		if _, execErr := adminConn.Exec(setupCtx, stmt).ReadAll(); execErr != nil {
+			runCancel()
+			t.Fatalf("source mutation %q: %v", stmt, execErr)
+		}
+	}
+
+	converged := false
+	waitDeadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(waitDeadline) {
+		res, qErr := adminConn.Exec(setupCtx, "SELECT COUNT(*), COALESCE(MAX(title), ''), COALESCE(MAX(amount::text), '') FROM dst_cdc.orders").ReadAll()
+		if qErr == nil && len(res) == 1 && len(res[0].Rows) == 1 && len(res[0].Rows[0]) == 3 {
+			cnt := string(res[0].Rows[0][0])
+			title := string(res[0].Rows[0][1])
+			amount := string(res[0].Rows[0][2])
+			if cnt == "1" && title == "pg-updated" && amount == "15.75" {
+				converged = true
+				break
+			}
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	runCancel()
+	result := <-execDone
+	if !converged {
+		t.Fatalf("target dst_cdc.orders did not converge (outcome=%+v, err=%v)", result.outcome, result.err)
+	}
+}
+
+type syncCDCRaceSafeReporter struct {
+	onCheckpoint func()
+}
+
+func (r *syncCDCRaceSafeReporter) ReportProgress(syncjob.RunProgress) error { return nil }
+func (r *syncCDCRaceSafeReporter) SaveCheckpoint(syncjob.Checkpoint) error {
+	if r.onCheckpoint != nil {
+		r.onCheckpoint()
+	}
+	return nil
+}
+func (r *syncCDCRaceSafeReporter) AppendErrorRow(syncjob.ErrorRow) error { return nil }
+func (r *syncCDCRaceSafeReporter) Emit(syncjob.RunEventType, string, json.RawMessage) error {
+	return nil
 }

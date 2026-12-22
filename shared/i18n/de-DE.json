@@ -14759,5 +14759,6 @@
   "query_editor.export.message.select_required": "Der Stream-Export unterstützt nur eine einzelne SELECT- oder WITH-Abfrage.",
   "query_editor.export.message.params_unresolved": "Diese Abfrage enthält Parameter-Platzhalter. Der Streaming-Export unterstützt noch keine Parameterbindung; ersetzen Sie die Platzhalter zuerst durch konkrete Werte.",
   "query_editor.results_panel.truncated_banner.message": "Die Ergebnismenge überschreitet das Sicherheitslimit für die Vorschau. Es werden die ersten {{count}} Zeilen angezeigt (Original-SQL unverändert).",
-  "query_editor.results_panel.truncated_banner.export_action": "Alle per Stream exportieren"
+  "query_editor.results_panel.truncated_banner.export_action": "Alle per Stream exportieren",
+  "data_sync.cdc.adapter_unavailable": "Der Quelltyp {{sourceType}} unterstützt in diesem Build keine kontinuierliche CDC-Synchronisierung. Unterstützte Quellen: {{supported}}. Verwenden Sie für andere Quellen eine geplante Differenz- oder Wasserzeichen-Synchronisierung."
 }

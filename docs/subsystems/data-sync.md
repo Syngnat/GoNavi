@@ -12,6 +12,7 @@
 - 持久化：`internal/syncjob` 的任务 SQLite 存储（任务定义 JSON、运行记录、检查点、错误行）；运行状态由 `syncjob.Manager` 维护。
 - 执行配置真源：`internal/app/data_sync_job_executor_parallel.go` 的 `resolveDataSyncTableConcurrency` / `dataSyncCPUCeiling`；自适应升降、压力识别在 `internal/app/data_sync_job_concurrency.go`；表级池和持久化批处理在 `internal/app/data_sync_job_executor_pool.go`；事件节流在 `internal/app/data_sync_job_events.go`。
 - 公共批量流水线：`internal/pipeline/ordered.go` 的 `RunOrdered`（单生产者、单消费者、有界有序预取）与 `internal/pipeline/batch.go` 的 `BatchProcessor`（单 worker 异步批次消费）。单表分页同步、Hive 流式同步、文件导入、导出、模拟数据写入和失败行重试共用同一套排队、背压、取消和等待退出实现。
+- 持续增量同步（CDC）：`internal/synccdc` 的 `Registry` 内置四类原生结构化 CDC 适配器：`mongodb-change-stream`（MongoDB 副本集/分片集群）、`mysql-binlog`（MySQL 5.7+/8.0+/8.4+/9.x、MariaDB、OceanBase MySQL 模式、GoldenDB 等兼容行级 binlog 源）、`postgres-logical`（PostgreSQL 10+ 及 TimescaleDB、Kingbase、HighGo、Vastbase、openGauss、GaussDB、GBase 8c 等兼容 `pgoutput` 逻辑复制源）与 `sqlserver-cdc`（SQL Server 2008+ 原生 Change Data Capture）。全部支持直连、TLS、SSH 隧道与代理（HTTP 隧道对长连接复制流不支持并明确拒绝）；`internal/app/data_sync_job_cdc.go` 与 `data_sync_web_context.go` 统一提供桌面端与 Web RPC 的 `DataSyncCDCProbe` / `DataSyncCDCAdapterList`；前端 `frontend/src/components/data-sync/dataSyncCdcDiagnostics.ts` 负责 CDC 状态归一与中英文诊断提示。
 
 ## 运行时路径
 
@@ -56,13 +57,18 @@
 - 单表流水线错误传播：源读取失败时，先消费完失败前已成功产出的队列项再返回读取错误；目标写入失败时取消并等待源预取退出；不支持 `QueryContext` 的源改为串行处理，避免在飞查询无法取消。导入解析失败使用 `Stop` 语义，仅让 worker 已取出的当前整批完成，丢弃其余队列/缓冲并合并 `Stop` 写库错误，不把批次中途打断成结果未知。导出读取/写盘失败会通过 processor context 取消源查询、等待 worker 退出，写盘错误不被取消错误覆盖，再由外层 abort 临时文件。
 - 降级/回退：压力降级不会跳过多张表的连续检查点；失败的映射按现有规则决定是否可恢复。`insert_only`/追加写入不自动重试，写结果未知时标记不可恢复。
 - 事件/进度写入失败会终止池并保留可恢复语义；最终 flush 仍会尽量保存最新连续检查点，避免已完成的表全部丢失。
+- CDC 能力探测与未支持源：`DataSyncCDCProbe` 遇到未注册 CDC 适配器的源类型（`synccdc.ErrAdapterNotRegistered`）时，返回 `Success: true` 与 `Capability{Supported: false, Ready: false}` 及 `shared/i18n` 本地化原因（键 `data_sync.cdc.adapter_unavailable`），前端将其显示为「不支持」并在 Studio 配置页与「持续同步」诊断页给出引导文案，不再暴露裸英文错误；`preflightDataSyncJobContext` 与 `executeCDCJob` 仍以 `cdc_adapter_unavailable` 阻断启用与运行。
+  - **MySQL Binlog（`mysql-binlog`）**：要求 `log_bin = ON`、`binlog_format = ROW`、`binlog_row_image = FULL`、非零 `server_id`、无 `PARTIAL_JSON` 以及 `REPLICATION SLAVE` / `REPLICATION CLIENT`（或 `BINLOG MONITOR`）权限；兼容 MySQL 8.4+/9.x 的 `SHOW BINARY LOG STATUS` 与旧版 `SHOW MASTER STATUS`，在事务提交（`XID` / `COMMIT`）边界推进位点，主键变更拆分为同事务内 `delete` + `insert`，遇到 `server_uuid` 漂移或 binlog 已被 purge 时要求显式重置检查点。
+  - **PostgreSQL 逻辑复制（`postgres-logical`）**：要求 PostgreSQL 10+、`wal_level = logical`、`max_replication_slots >= 1`、`max_wal_senders >= 1`、`REPLICATION` 角色权限与 `pg_hba.conf` 复制连接放行；采用原生 `pgoutput` 协议，支持用户指定或自动管理 `gonavi_pub_*` / `gonavi_cdc_*` publication 与 slot，在客户端检查点落盘后通过 `StandbyStatusUpdate` 推进服务端 slot `confirmed_flush_lsn`，遇未发送的 unchanged TOAST 列显式报错提示配置 `REPLICA IDENTITY FULL` 而不静默覆盖为 `NULL`，遇 slot 丢失或 `system_id` 漂移要求重置检查点。
+  - **SQL Server 原生 CDC（`sqlserver-cdc`）**：要求目标库已启用 `sys.sp_cdc_enable_db`、所选表已启用 `sys.sp_cdc_enable_table` 且 SQL Server Agent 捕获作业正在运行；通过 `sys.fn_cdc_get_max_lsn` 建立位点并通过 `cdc.fn_cdc_get_all_changes_<capture_instance>` 按 `__$start_lsn` 事务边界有序消费（含 `all update old` 用于主键变更拆分），若检查点 LSN 早于捕获表 `min_lsn` 则要求重置检查点。
+  - **暂不支持原生 CDC 的源**：Oracle / 达梦（LogMiner 仅提供 SQL 文本 `SQL_REDO` 且需独立补充日志与归档解析，当前无实机验证环境）、SQLite / DuckDB（本地嵌入式无服务端复制日志）、ClickHouse / Doris / StarRocks / Hive / Presto / Trino / 时序与非关系型引擎（请使用定时对账/水位线增量同步）。
 
 ## 验证
 
 ```bash
-go test ./internal/pipeline ./internal/syncjob ./internal/sync
+go test ./internal/pipeline ./internal/syncjob ./internal/sync ./internal/synccdc ./shared/i18n
 go test ./internal/app -run 'DataSync|TableConcurrency|SnapshotMappings|Concurrency|Retry|Paged|Pipeline|AsyncImport|ExportPipeline|MockData'
-go vet ./internal/pipeline ./internal/sync ./internal/app
+go vet ./internal/pipeline ./internal/sync ./internal/synccdc ./internal/app
 npm --prefix frontend test -- --run src/components/data-sync
 node frontend/node_modules/typescript/bin/tsc --noEmit -p frontend/tsconfig.json
 ```
