@@ -38,10 +38,10 @@ SSH 隧道会按目标、用户、认证材料、known_hosts/指纹和运行时�
 - `ssh.keyPassphrase` 与 `ssh.password` 同级隔离存储在 `secretstore`（通过 `HasSSHKeyPassphrase` / `ClearSSHKeyPassphrase` 管理），不落入连接元数据、日志或明文前端状态；`sshAuthFingerprint` 纳入 `KeyPassphrase`，避免修改口令后误复用旧 SSH 客户端缓存。
 - `parseSSHPrivateKey` 先尝试无口令解析 `ssh.ParsePrivateKey`，仅在遇到 `*ssh.PassphraseMissingError` 时使用 `ssh.ParsePrivateKeyWithPassphrase` 解密；加密私钥缺失或口令错误时返回英文错误且不泄露口令原文。
 - `ssh.execFallback` 默认关闭；只有用户显式开启后才允许在 `direct-tcpip` 被策略拒绝时使用 SSH exec 通道。`storeConnectionConfig.ts`（含多 Profile 归一化）、`getNacosClientCacheKey`、`getXxlJobClientCacheKey`、`pluginTunnelLeaseKey` 与 `DialThroughSSH` 均必须保留或尊重 `execFallback`，避免测试连接生效但保存后建连退回 `false` 或复用旧转发租约；`sshExecConn` 必须实现 `CloseWrite()` 以保证 `LocalForwarder` 半关闭 EOF 正常传递。
-- `classifyConnectFailureForLog` 将 `ssh: rejected`、`ssh execution-channel`、`ssh exec` 与 `ssh: exec` 归类为 `SSH隧道`，`shouldRetryMySQLCompatibilityPlan` 对 SSH 隧道/转发/exec/握手/主机指纹错误直接返回 `false`，避免无意义重连 `multiStatements=false` 或被包装文案误判为 `MySQL参数兼容`。
+- `classifyConnectFailureForLog` 会先剥离 MySQL 建连方案包装标签（`[默认方案（multiStatements=true）]` / `[兼容回退方案（multiStatements=false）]`），并优先按 SSH 隧道、代理、TLS、认证、选库、TCP 超时/拒绝、网络路由与连接中断归类，最后再匹配 `MySQL参数兼容`，避免网络错误或未知错误被包装文案误判为 `MySQL参数兼容`；`shouldRetryMySQLCompatibilityPlan` 对 SSH 隧道/转发/exec/握手/主机指纹错误直接返回 `false`，避免无意义重连 `multiStatements=false`。
 - exec 回退只支持 `tcp/tcp4` 的安全主机名或 IPv4 字面量，主机不能以 `-` 开头，目标端口必须是 1-65535。
 - exec 回退命令只执行 `nc`、`ncat` 或 `busybox nc`，不得拼接用户可控的任意 shell 片段。
-- 建连失败冷却按最终 effective config 和通道后缀缓存；SSH/代理改写后的 key 不能丢后缀。
+- 建连失败冷却按最终 effective config 和通道后缀缓存；SSH/代理改写后的 key 不能丢后缀。`DBGetDatabases` / `DBGetTables` 收到 `MetadataScope.ForceRefresh` 时会按同实例匹配键清理 `connectFailures`（不关闭 `dbCache` 中的健康连接），左侧栏 Host 展开、双击、刷新与可见性弹窗拉库统一携带 `metadataScope.forceRefresh`，避免人工刷新持续命中陈旧冷却而只有错误提示里的“重试”能连上。
 - 数据库连接缓存与 SSH client/forwarder 缓存必须在 App 关闭或明确释放时回收。
 
 ## 失败语义

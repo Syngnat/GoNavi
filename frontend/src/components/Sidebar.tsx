@@ -697,7 +697,7 @@ const Sidebar: React.FC<SidebarProps> = React.memo(({
                         const backendApp = (window as any).go?.app?.App;
                         const result = isRedis
                             ? await backendApp.RedisGetDatabases(buildRpcConnectionConfig(target.config))
-                            : await backendApp.DBGetDatabases(buildRpcConnectionConfig(target.config));
+                            : await backendApp.DBGetDatabases(buildRpcConnectionConfig(target.config, { id: target.id, metadataScope: { forceRefresh: true } }));
                         if (!result?.success) {
                             throw new Error(result?.message || t('sidebar.database_schema_visibility.message.load_failed_fallback'));
                         }
