@@ -4,9 +4,11 @@ package frontend
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"time"
 
 	"golang.org/x/sys/windows"
 )
@@ -51,14 +53,15 @@ func acquireAssetDirLock(target string) io.Closer {
 }
 
 // removeStaleAssetDirIfUnused checks that no live process holds a shared lock on
-// .complete before removing dir. Windows requires closing our own handle first;
-// if another instance races in afterward, Windows sharing rules reject removal.
+// .complete before removing dir. After releasing our probe handle, it atomically
+// renames dir aside before deleting so a concurrent instance opening any file in
+// dir makes the rename fail cleanly instead of half-deleting assets.
 func removeStaleAssetDirIfUnused(dir string) {
 	markerPath := filepath.Join(dir, assetCacheMarker)
 	file, err := os.OpenFile(markerPath, os.O_RDWR, 0)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			_ = os.RemoveAll(dir)
+			removeDirViaAtomicRename(dir)
 		}
 		return
 	}
@@ -77,5 +80,16 @@ func removeStaleAssetDirIfUnused(dir string) {
 	}
 	_ = windows.UnlockFileEx(windows.Handle(file.Fd()), 0, 1, 0, &ov)
 	_ = file.Close()
-	_ = os.RemoveAll(dir)
+	removeDirViaAtomicRename(dir)
+}
+
+func removeDirViaAtomicRename(dir string) {
+	stale := filepath.Join(
+		filepath.Dir(dir),
+		fmt.Sprintf("%s%s-%d-%d", assetCacheStaleGlob, filepath.Base(dir), os.Getpid(), time.Now().UnixNano()),
+	)
+	if err := os.Rename(dir, stale); err != nil {
+		return
+	}
+	_ = os.RemoveAll(stale)
 }

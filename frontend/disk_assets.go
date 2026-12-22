@@ -97,6 +97,7 @@ type promotingAssetFS struct {
 	active    fs.FS
 	closed    bool
 	closeOnce sync.Once
+	closeErr  error
 	closedCh  chan struct{}
 	promoteWG sync.WaitGroup
 }
@@ -122,16 +123,16 @@ func (p *promotingAssetFS) promote(next fs.FS) bool {
 func (p *promotingAssetFS) Close() error {
 	p.closeOnce.Do(func() {
 		close(p.closedCh)
+		p.mu.Lock()
+		p.closed = true
+		active := p.active
+		p.mu.Unlock()
+		p.promoteWG.Wait()
+		if closer, ok := active.(io.Closer); ok {
+			p.closeErr = closer.Close()
+		}
 	})
-	p.mu.Lock()
-	p.closed = true
-	active := p.active
-	p.mu.Unlock()
-	p.promoteWG.Wait()
-	if closer, ok := active.(io.Closer); ok {
-		return closer.Close()
-	}
-	return nil
+	return p.closeErr
 }
 
 func (p *promotingAssetFS) current() fs.FS {
