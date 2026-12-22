@@ -4,7 +4,9 @@ param(
     [string]$SourceExe,
     [string]$Wix = "wix",
     [string]$WixUiExtension = "WixToolset.UI.wixext/6.0.2",
-    [string]$WorkDirectory = ""
+    [string]$WorkDirectory = "",
+    [int]$MsiTimeoutSeconds = 120,
+    [int]$MsiMaxAttempts = 2
 )
 
 $ErrorActionPreference = "Stop"
@@ -192,18 +194,73 @@ function Quote-NativeArgument {
     return $Value
 }
 
+function Write-MsiLogTail {
+    param(
+        [string]$LogPath,
+        [int]$TailLines = 60
+    )
+    if (-not [string]::IsNullOrWhiteSpace($LogPath) -and (Test-Path -LiteralPath $LogPath -PathType Leaf)) {
+        Write-Host ("--- tail of " + $LogPath + " ---")
+        Get-Content -LiteralPath $LogPath -Tail $TailLines | ForEach-Object { Write-Host $_ }
+    }
+}
+
+function Stop-HungMsiProcessTree {
+    param([int]$ProcessId)
+    try {
+        & taskkill.exe /PID $ProcessId /T /F 2>&1 | Out-Null
+    } catch {
+    }
+    try {
+        Stop-Process -Id $ProcessId -Force -ErrorAction SilentlyContinue
+    } catch {
+    }
+}
+
 function Invoke-MsiExec {
     param(
         [string[]]$Arguments,
-        [int[]]$AllowedExitCodes = @(0, 3010, 1641)
+        [int[]]$AllowedExitCodes = @(0, 3010, 1641),
+        [string]$LogPath = ""
     )
     $argumentLine = ($Arguments | ForEach-Object { Quote-NativeArgument $_ }) -join " "
-    $process = Start-Process -FilePath "msiexec.exe" -ArgumentList $argumentLine -Wait -PassThru -NoNewWindow
-    $code = $process.ExitCode
-    if ($AllowedExitCodes -notcontains $code) {
-        throw "msiexec failed with exit code $code; arguments: $argumentLine"
+    $maxAttempts = [Math]::Max(1, $MsiMaxAttempts)
+    $timeoutMs = [Math]::Max(10, $MsiTimeoutSeconds) * 1000
+    $maxBusyRetries = 3
+
+    for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
+        for ($busyAttempt = 0; $busyAttempt -le $maxBusyRetries; $busyAttempt++) {
+            $sw = [Diagnostics.Stopwatch]::StartNew()
+            $process = Start-Process -FilePath "msiexec.exe" -ArgumentList $argumentLine -PassThru -NoNewWindow
+            # Cache Handle before waiting so Windows PowerShell 5.1 always populates ExitCode.
+            $null = $process.Handle
+            $exited = $process.WaitForExit($timeoutMs)
+            $sw.Stop()
+
+            if (-not $exited) {
+                Write-Host ("WARNING: msiexec timed out after " + $MsiTimeoutSeconds + "s (attempt " + $attempt + "/" + $maxAttempts + "): " + $argumentLine) -ForegroundColor Yellow
+                Stop-HungMsiProcessTree -ProcessId $process.Id
+                Write-MsiLogTail -LogPath $LogPath -TailLines 60
+                if ($attempt -lt $maxAttempts) {
+                    Start-Sleep -Seconds 5
+                    break
+                }
+                throw ("msiexec timed out after " + $MsiTimeoutSeconds + "s on final attempt (" + $attempt + "/" + $maxAttempts + "); arguments: " + $argumentLine)
+            }
+
+            $code = $process.ExitCode
+            if ($code -eq 1618 -and $busyAttempt -lt $maxBusyRetries) {
+                Write-Host ("WARNING: msiexec reported 1618 (another install in progress), retrying in 5s (" + ($busyAttempt + 1) + "/" + $maxBusyRetries + "): " + $argumentLine) -ForegroundColor Yellow
+                Start-Sleep -Seconds 5
+                continue
+            }
+            if ($AllowedExitCodes -notcontains $code) {
+                throw "msiexec failed with exit code $code (elapsed $([Math]::Round($sw.Elapsed.TotalSeconds, 1))s); arguments: $argumentLine"
+            }
+            return $code
+        }
     }
-    return $code
+    throw "msiexec exhausted all attempts; arguments: $argumentLine"
 }
 
 function Install-TestMsi {
@@ -219,7 +276,7 @@ function Install-TestMsi {
         "/i", $MsiPath, "/qn", "/norestart", "/L*v", $logPath,
         ("INSTALLFOLDER=" + $InstallDirectory),
         ("INSTALLDESKTOPSHORTCUT=" + $InstallDesktopShortcut)
-    ))
+    ) -LogPath $logPath)
     $script:InstalledMsiPath = $MsiPath
 }
 
@@ -236,7 +293,7 @@ function Uninstall-TestMsi {
     }
     [void](Invoke-MsiExec -Arguments @(
         "/x", $script:InstalledMsiPath, "/qn", "/norestart", "/L*v", $logPath
-    ) -AllowedExitCodes $allowed)
+    ) -AllowedExitCodes $allowed -LogPath $logPath)
     $script:InstalledMsiPath = $null
 }
 

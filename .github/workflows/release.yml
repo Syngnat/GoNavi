@@ -619,6 +619,7 @@ jobs:
       - driver_agents
       - driver_revision_maps
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     env:
       RELEASE_TAG: ${{ needs.validate_release_tag.outputs.tag }}
       RELEASE_SHA: ${{ needs.validate_release_tag.outputs.sha }}
@@ -626,7 +627,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
+          - os: macos-15-intel
             platform: darwin/amd64
             os_name: MacOS
             arch_name: Amd64
@@ -637,7 +638,7 @@ jobs:
             driver_revision_variant: ""
             build_optional_agents: true
             linux_webkit: ""
-          - os: macos-latest
+          - os: macos-15
             platform: darwin/arm64
             os_name: MacOS
             arch_name: Arm64

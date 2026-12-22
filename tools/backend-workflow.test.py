@@ -134,14 +134,15 @@ class BackendWorkflowTest(unittest.TestCase):
     def test_backend_gate_requires_full_frontend_suite_on_release_push(self):
         workflow = (ROOT / ".github/workflows/backend-tests.yml").read_text(encoding="utf-8")
         match = re.search(
-            r"(?ms)^  gate:\n.*?jq -e --arg release_push \"\$RELEASE_PUSH\" '\n(.*?)\n\s*' <<<\"\$NEEDS_JSON\"",
+            r"(?ms)^  gate:\n.*?jq -e \\\n.*?--arg run_platform_sensitive \"\$RUN_PLATFORM_SENSITIVE\" '\n(.*?)\n\s*' <<<\"\$NEEDS_JSON\"",
             workflow,
         )
-        self.assertIsNotNone(match, "missing gate jq check with RELEASE_PUSH")
+        self.assertIsNotNone(match, "missing gate jq check with scope args")
         assert match is not None
         expr = match.group(1)
 
         base_needs = {
+            "changes": {"result": "success"},
             "frontend": {"result": "success"},
             "full": {"result": "success"},
             "driver-suites": {"result": "success"},
@@ -150,28 +151,33 @@ class BackendWorkflowTest(unittest.TestCase):
             "windows-msi-lifecycle": {"result": "success"},
             "frontend-full": {"result": "skipped"},
         }
-        self.assertNotEqual(run_jq_exit(expr, base_needs, "--arg", "release_push", "true"), 0)
-        self.assertEqual(run_jq_exit(expr, base_needs, "--arg", "release_push", "false"), 0)
-        self.assertEqual(
-            run_jq_exit(
+
+        def run_gate(needs: dict, *, release_push: str = "false", is_pr: str = "false", run_msi: str = "true", run_platform: str = "true") -> int:
+            return run_jq_exit(
                 expr,
-                {**base_needs, "frontend-full": {"result": "success"}},
-                "--arg",
-                "release_push",
-                "true",
-            ),
-            0,
-        )
-        self.assertNotEqual(
-            run_jq_exit(
-                expr,
-                {**base_needs, "windows-msi-lifecycle": {"result": "skipped"}},
-                "--arg",
-                "release_push",
-                "false",
-            ),
-            0,
-        )
+                needs,
+                "--arg", "release_push", release_push,
+                "--arg", "is_pr", is_pr,
+                "--arg", "run_windows_msi", run_msi,
+                "--arg", "run_platform_sensitive", run_platform,
+            )
+
+        # Release push (main / release/**) requires frontend-full to succeed.
+        self.assertNotEqual(run_gate(base_needs, release_push="true"), 0)
+        self.assertEqual(run_gate(base_needs, release_push="false"), 0)
+        self.assertEqual(run_gate({**base_needs, "frontend-full": {"result": "success"}}, release_push="true"), 0)
+
+        # Non-PR pushes/schedules must NEVER accept skipped windows-msi-lifecycle or platform-sensitive.
+        self.assertNotEqual(run_gate({**base_needs, "windows-msi-lifecycle": {"result": "skipped"}}, is_pr="false", run_msi="false"), 0)
+        self.assertNotEqual(run_gate({**base_needs, "platform-sensitive": {"result": "skipped"}}, is_pr="false", run_platform="false"), 0)
+
+        # PRs may skip heavy jobs ONLY when scope detector explicitly marked them false.
+        self.assertEqual(run_gate({**base_needs, "windows-msi-lifecycle": {"result": "skipped"}}, is_pr="true", run_msi="false"), 0)
+        self.assertNotEqual(run_gate({**base_needs, "windows-msi-lifecycle": {"result": "skipped"}}, is_pr="true", run_msi="true"), 0)
+        self.assertNotEqual(run_gate({**base_needs, "windows-msi-lifecycle": {"result": "skipped"}}, is_pr="true", run_msi=""), 0)
+        self.assertEqual(run_gate({**base_needs, "platform-sensitive": {"result": "skipped"}}, is_pr="true", run_platform="false"), 0)
+        self.assertNotEqual(run_gate({**base_needs, "platform-sensitive": {"result": "skipped"}}, is_pr="true", run_platform="true"), 0)
+        self.assertNotEqual(run_gate({**base_needs, "changes": {"result": "failure"}}, is_pr="true", run_msi="false"), 0)
 
     def test_release_verify_ci_requires_non_skipped_full_frontend_suite(self):
         workflow = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
@@ -397,6 +403,96 @@ class BackendWorkflowTest(unittest.TestCase):
                 cache_match.group(1),
                 f"{rel_path} caches frontend/node_modules with stale key {cache_match.group(1)!r} while Setup Node uses {node_major}",
             )
+
+    def test_backend_tests_scopes_heavy_pr_jobs_and_avoids_congested_macos_arm64(self):
+        workflow = (ROOT / ".github/workflows/backend-tests.yml").read_text(encoding="utf-8")
+        changes = re.search(r"(?ms)^  changes:\n(.*?)(?=^  [\w-]+:|\Z)", workflow)
+        self.assertIsNotNone(changes, "missing changes job in backend-tests.yml")
+        assert changes is not None
+        self.assertIn("tools/ci-detect-backend-scope.py", changes.group(1))
+        self.assertIn("run_windows_msi", changes.group(1))
+        self.assertIn("run_platform_sensitive", changes.group(1))
+
+        platform = re.search(r"(?ms)^  platform-sensitive:\n(.*?)(?=^  [\w-]+:|\Z)", workflow)
+        self.assertIsNotNone(platform, "missing platform-sensitive job")
+        assert platform is not None
+        self.assertIn("macos-15-intel", platform.group(1))
+        self.assertNotIn("macos-latest", platform.group(1))
+        self.assertIn("timeout-minutes: 25", platform.group(1))
+        self.assertIn("needs.changes.outputs.run_platform_sensitive == 'true'", platform.group(1))
+
+        msi = re.search(r"(?ms)^  windows-msi-lifecycle:\n(.*?)(?=^  [\w-]+:|\Z)", workflow)
+        self.assertIsNotNone(msi, "missing windows-msi-lifecycle job")
+        assert msi is not None
+        self.assertIn("timeout-minutes: 15", msi.group(1))
+        self.assertIn("needs.changes.outputs.run_windows_msi == 'true'", msi.group(1))
+
+    def test_release_and_dev_build_split_macos_runners_off_macos_latest(self):
+        for rel_path in (".github/workflows/dev-build.yml", ".github/workflows/release.yml"):
+            workflow = (ROOT / rel_path).read_text(encoding="utf-8")
+            build = re.search(r"(?ms)^  build:\n(.*?)(?=^  [\w-]+:|\Z)", workflow)
+            self.assertIsNotNone(build, f"missing build job in {rel_path}")
+            assert build is not None
+            block = build.group(1)
+            self.assertIn("timeout-minutes: 60", block)
+            self.assertRegex(block, r"- os:\s*macos-15-intel\s*\n\s*platform:\s*darwin/amd64")
+            self.assertRegex(block, r"- os:\s*macos-15\s*\n\s*platform:\s*darwin/arm64")
+            self.assertNotIn("os: macos-latest", block)
+
+    def test_detect_backend_scope_script_rules(self):
+        script = ROOT / "tools" / "ci-detect-backend-scope.py"
+        self.assertTrue(script.is_file(), f"missing scope detector script: {script}")
+
+        def detect(event: str, files: list[str] | None) -> dict[str, str]:
+            cmd = ["python3", str(script), "--event", event, "--format", "json"]
+            if files is None:
+                cmd.append("--fail-open")
+            proc = subprocess.run(
+                cmd,
+                input="\n".join(files or []),
+                text=True,
+                capture_output=True,
+                check=True,
+            )
+            return json.loads(proc.stdout)
+
+        # Non-PR events must always run both heavy jobs.
+        self.assertEqual(detect("push", ["README.md"]), {"run_windows_msi": "true", "run_platform_sensitive": "true"})
+        self.assertEqual(detect("schedule", []), {"run_windows_msi": "true", "run_platform_sensitive": "true"})
+        self.assertEqual(detect("workflow_dispatch", []), {"run_windows_msi": "true", "run_platform_sensitive": "true"})
+
+        # Empty diff or explicit fail-open on PR must fail open (run both).
+        self.assertEqual(detect("pull_request", []), {"run_windows_msi": "true", "run_platform_sensitive": "true"})
+        self.assertEqual(detect("pull_request", None), {"run_windows_msi": "true", "run_platform_sensitive": "true"})
+
+        # Pure frontend/docs PRs skip both Windows MSI lifecycle and platform-sensitive matrix.
+        self.assertEqual(
+            detect("pull_request", ["frontend/src/components/QueryEditor.tsx", "docs/subsystems/query-editor.md"]),
+            {"run_windows_msi": "false", "run_platform_sensitive": "false"},
+        )
+
+        # Typical backend DB/session PR runs platform-sensitive but skips Windows MSI lifecycle.
+        self.assertEqual(
+            detect("pull_request", ["internal/db/session_rows.go", "frontend/src/components/sessionWorkbench/SessionWorkbench.tsx"]),
+            {"run_windows_msi": "false", "run_platform_sensitive": "true"},
+        )
+
+        # Windows installer / desktop startup / go.mod / workflow changes run both.
+        for critical_path in (
+            "build/windows/installer.wxs",
+            "build/windows/apply-brand-icon.ps1",
+            "tools/windows-msi-lifecycle/run.ps1",
+            "cmd/wails3app/main.go",
+            "internal/app/windows_installer_brand_icon_mode_windows.go",
+            "internal/fileassoc/register_windows.go",
+            ".github/workflows/backend-tests.yml",
+            "go.mod",
+        ):
+            with self.subTest(path=critical_path):
+                self.assertEqual(
+                    detect("pull_request", [critical_path]),
+                    {"run_windows_msi": "true", "run_platform_sensitive": "true"},
+                )
 
 
 if __name__ == "__main__":

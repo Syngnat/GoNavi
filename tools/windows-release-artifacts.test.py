@@ -695,6 +695,23 @@ class WindowsReleaseArtifactsTest(unittest.TestCase):
             legacy_desktop.find("wix:RegistryValue[@Name='DesktopShortcutInstalled']", ns)
         )
 
+    def test_windows_msi_lifecycle_harness_bounds_msiexec_waits(self) -> None:
+        runner = ROOT / "tools" / "windows-msi-lifecycle" / "run.ps1"
+        runner_bytes = runner.read_bytes()
+        self.assertTrue(all(byte < 128 for byte in runner_bytes), "run.ps1 must stay ASCII-only for Windows PowerShell 5.1")
+        source = runner_bytes.decode("ascii")
+        # Blocking forever with Start-Process -Wait turns transient runner/msiexec
+        # hangs into 35-minute timeouts with missing logs.
+        self.assertNotIn('Start-Process -FilePath "msiexec.exe" -ArgumentList $argumentLine -Wait', source)
+        for token in (
+            "[int]$MsiTimeoutSeconds",
+            "WaitForExit(",
+            "taskkill.exe",
+            "1618",
+            "timed out after",
+        ):
+            self.assertIn(token, source)
+
 
 if __name__ == "__main__":
     unittest.main()

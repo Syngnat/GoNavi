@@ -26,8 +26,38 @@ concurrency:
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
+  changes:
+    name: Detect PR scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run_windows_msi: ${{ steps.scope.outputs.run_windows_msi }}
+      run_platform_sensitive: ${{ steps.scope.outputs.run_platform_sensitive }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+      - name: Detect changed scope
+        id: scope
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.event_name }}" != "pull_request" || -z "${PR_NUMBER}" ]]; then
+            python3 tools/ci-detect-backend-scope.py --event "${{ github.event_name }}" | tee -a "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if files="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/files" --jq '.[].filename')"; then
+            printf '%s\n' "$files" | python3 tools/ci-detect-backend-scope.py --event pull_request | tee -a "$GITHUB_OUTPUT"
+          else
+            echo "::warning title=PR scope detection failed::falling back to full heavy job matrix"
+            python3 tools/ci-detect-backend-scope.py --event pull_request --fail-open | tee -a "$GITHUB_OUTPUT"
+          fi
+
   frontend:
     name: Frontend clean build
     runs-on: ubuntu-latest
@@ -225,11 +255,15 @@ jobs:
 
   platform-sensitive:
     name: Platform-sensitive tests (${{ matrix.os }})
+    needs:
+      - changes
+    if: needs.changes.outputs.run_platform_sensitive == 'true'
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
         os:
-          - macos-latest
+          - macos-15-intel
           - windows-latest
     runs-on: ${{ matrix.os }}
     steps:
@@ -276,8 +310,11 @@ jobs:
 
   windows-msi-lifecycle:
     name: Windows MSI lifecycle
+    needs:
+      - changes
+    if: needs.changes.outputs.run_windows_msi == 'true'
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
@@ -326,6 +363,7 @@ jobs:
     # 这是 PR Review 与分支保护读取的权威检查。它本身不跑测试，
     # 只把上面的必过 job 汇总成一个稳定名字，避免调用方绑定矩阵 job 名。
     needs:
+      - changes
       - frontend
       - full
       - driver-suites
@@ -340,17 +378,27 @@ jobs:
         env:
           NEEDS_JSON: ${{ toJSON(needs) }}
           RELEASE_PUSH: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/')) }}
+          IS_PR: ${{ github.event_name == 'pull_request' }}
+          RUN_WINDOWS_MSI: ${{ needs.changes.outputs.run_windows_msi }}
+          RUN_PLATFORM_SENSITIVE: ${{ needs.changes.outputs.run_platform_sensitive }}
         shell: bash
         run: |
           set -euo pipefail
           echo "$NEEDS_JSON" | jq .
-          jq -e --arg release_push "$RELEASE_PUSH" '
+          jq -e \
+            --arg release_push "$RELEASE_PUSH" \
+            --arg is_pr "$IS_PR" \
+            --arg run_windows_msi "$RUN_WINDOWS_MSI" \
+            --arg run_platform_sensitive "$RUN_PLATFORM_SENSITIVE" '
+            .changes.result == "success" and
             .frontend.result == "success" and
             .full.result == "success" and
             .["driver-suites"].result == "success" and
             .["marketplace-contract"].result == "success" and
-            .["platform-sensitive"].result == "success" and
-            .["windows-msi-lifecycle"].result == "success" and
+            (.["platform-sensitive"].result == "success" or
+              (.["platform-sensitive"].result == "skipped" and $is_pr == "true" and $run_platform_sensitive == "false")) and
+            (.["windows-msi-lifecycle"].result == "success" or
+              (.["windows-msi-lifecycle"].result == "skipped" and $is_pr == "true" and $run_windows_msi == "false")) and
             (.["frontend-full"].result == "success" or
               (.["frontend-full"].result == "skipped" and $release_push != "true"))
           ' <<<"$NEEDS_JSON"
