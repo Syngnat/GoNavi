@@ -129,7 +129,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: frontend/node_modules
-          key: ${{ runner.os }}-node20-frontend-${{ hashFiles('frontend/package-lock.json', 'frontend/patches/*.patch') }}
+          key: ${{ runner.os }}-node24-frontend-${{ hashFiles('frontend/package-lock.json', 'frontend/patches/*.patch') }}
 
       - name: Resolve Go bin path
         id: go_bin

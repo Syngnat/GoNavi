@@ -1,11 +1,45 @@
 #!/usr/bin/env python3
 """Keep Linux Wails test builds on the WebKit ABI installed by CI."""
 from pathlib import Path
+import json
 import re
 import shlex
+import subprocess
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def extract_verify_ci_jq(workflow: str) -> str:
+    match = re.search(
+        r"(?ms)^  verify_ci:\n.*?jq -r '\n(.*?)\n\s*' <<<\"\$json\"",
+        workflow,
+    )
+    if match is None:
+        raise ValueError("missing verify_ci jq filter in release.yml")
+    return match.group(1)
+
+
+def run_jq_raw(expr: str, payload: object) -> str:
+    result = subprocess.run(
+        ["jq", "-r", expr],
+        input=json.dumps(payload),
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+    return result.stdout.rstrip("\n")
+
+
+def run_jq_exit(expr: str, payload: object, *extra_args: str) -> int:
+    result = subprocess.run(
+        ["jq", "-e", *extra_args, expr],
+        input=json.dumps(payload),
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    return result.returncode
 
 
 def missing_webkit_tag(workflow: str) -> list[str]:
@@ -96,6 +130,273 @@ class BackendWorkflowTest(unittest.TestCase):
     def test_other_platform_jobs_are_outside_linux_policy(self):
         workflow = "  full:\n    run: go test -tags=webkit2_41 ./...\n  platform-sensitive:\n    run: go test ./internal/app/\n"
         self.assertEqual(missing_webkit_tag(workflow), [])
+
+    def test_backend_gate_requires_full_frontend_suite_on_release_push(self):
+        workflow = (ROOT / ".github/workflows/backend-tests.yml").read_text(encoding="utf-8")
+        match = re.search(
+            r"(?ms)^  gate:\n.*?jq -e --arg release_push \"\$RELEASE_PUSH\" '\n(.*?)\n\s*' <<<\"\$NEEDS_JSON\"",
+            workflow,
+        )
+        self.assertIsNotNone(match, "missing gate jq check with RELEASE_PUSH")
+        assert match is not None
+        expr = match.group(1)
+
+        base_needs = {
+            "frontend": {"result": "success"},
+            "full": {"result": "success"},
+            "driver-suites": {"result": "success"},
+            "marketplace-contract": {"result": "success"},
+            "platform-sensitive": {"result": "success"},
+            "windows-msi-lifecycle": {"result": "success"},
+            "frontend-full": {"result": "skipped"},
+        }
+        self.assertNotEqual(run_jq_exit(expr, base_needs, "--arg", "release_push", "true"), 0)
+        self.assertEqual(run_jq_exit(expr, base_needs, "--arg", "release_push", "false"), 0)
+        self.assertEqual(
+            run_jq_exit(
+                expr,
+                {**base_needs, "frontend-full": {"result": "success"}},
+                "--arg",
+                "release_push",
+                "true",
+            ),
+            0,
+        )
+        self.assertNotEqual(
+            run_jq_exit(
+                expr,
+                {**base_needs, "windows-msi-lifecycle": {"result": "skipped"}},
+                "--arg",
+                "release_push",
+                "false",
+            ),
+            0,
+        )
+
+    def test_release_verify_ci_requires_non_skipped_full_frontend_suite(self):
+        workflow = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
+        verify_block = re.search(r"(?ms)^  verify_ci:\n(.*?)(?=^  [\w-]+:|\Z)", workflow)
+        self.assertIsNotNone(verify_block, "missing verify_ci job in release.yml")
+        assert verify_block is not None
+        expr = extract_verify_ci_jq(workflow)
+
+        # Case A (v1.2.7 / PR #1698 race): PR run on same SHA skips frontend-full
+        # and finishes CI Gate first while main push frontend-full is still running.
+        race_payload = {
+            "check_runs": [
+                {
+                    "id": 210,
+                    "name": "CI Gate",
+                    "check_suite": {"id": 2},
+                    "status": "completed",
+                    "conclusion": "success",
+                    "started_at": "2026-12-13T15:03:14Z",
+                },
+                {
+                    "id": 200,
+                    "name": "Full frontend suite",
+                    "check_suite": {"id": 2},
+                    "status": "completed",
+                    "conclusion": "skipped",
+                    "started_at": "2026-12-13T14:56:30Z",
+                },
+                {
+                    "id": 100,
+                    "name": "Full frontend suite",
+                    "check_suite": {"id": 1},
+                    "status": "in_progress",
+                    "conclusion": None,
+                    "started_at": "2026-12-13T14:47:53Z",
+                },
+            ]
+        }
+        self.assertEqual(run_jq_raw(expr, race_payload), "in_progress\t")
+
+        # Case B: main push failed frontend-full, then a later PR on the same SHA
+        # produced a passing CI Gate with frontend-full skipped.
+        overwrite_payload = {
+            "check_runs": [
+                {
+                    "id": 100,
+                    "name": "Full frontend suite",
+                    "check_suite": {"id": 1},
+                    "status": "completed",
+                    "conclusion": "failure",
+                    "started_at": "2026-12-13T14:47:53Z",
+                },
+                {
+                    "id": 110,
+                    "name": "CI Gate",
+                    "check_suite": {"id": 1},
+                    "status": "completed",
+                    "conclusion": "failure",
+                    "started_at": "2026-12-13T15:02:00Z",
+                },
+                {
+                    "id": 200,
+                    "name": "Full frontend suite",
+                    "check_suite": {"id": 2},
+                    "status": "completed",
+                    "conclusion": "skipped",
+                    "started_at": "2026-12-13T15:04:00Z",
+                },
+                {
+                    "id": 210,
+                    "name": "CI Gate",
+                    "check_suite": {"id": 2},
+                    "status": "completed",
+                    "conclusion": "success",
+                    "started_at": "2026-12-13T15:10:00Z",
+                },
+            ]
+        }
+        self.assertEqual(run_jq_raw(expr, overwrite_payload), "completed\tfailure")
+
+        # Case C: only a skipped-frontend-full suite exists (e.g. dev push or PR).
+        skipped_only_payload = {
+            "check_runs": [
+                {
+                    "id": 100,
+                    "name": "Full frontend suite",
+                    "check_suite": {"id": 1},
+                    "status": "completed",
+                    "conclusion": "skipped",
+                    "started_at": "2026-12-21T09:38:00Z",
+                },
+                {
+                    "id": 110,
+                    "name": "CI Gate",
+                    "check_suite": {"id": 1},
+                    "status": "completed",
+                    "conclusion": "success",
+                    "started_at": "2026-12-21T09:54:08Z",
+                },
+            ]
+        }
+        self.assertEqual(run_jq_raw(expr, skipped_only_payload), "missing\t")
+
+        # Case D: paginated response where main push succeeded alongside a later PR suite.
+        self.assertIn("gh api --paginate --slurp", verify_block.group(1))
+        paginated_pass_payload = [
+            {
+                "check_runs": [
+                    {
+                        "id": 210,
+                        "name": "CI Gate",
+                        "check_suite": {"id": 2},
+                        "status": "completed",
+                        "conclusion": "success",
+                        "started_at": "2026-12-13T15:10:00Z",
+                    },
+                    {
+                        "id": 110,
+                        "name": "CI Gate",
+                        "check_suite": {"id": 1},
+                        "status": "completed",
+                        "conclusion": "success",
+                        "started_at": "2026-12-13T15:02:00Z",
+                    },
+                ]
+            },
+            {
+                "check_runs": [
+                    {
+                        "id": 200,
+                        "name": "Full frontend suite",
+                        "check_suite": {"id": 2},
+                        "status": "completed",
+                        "conclusion": "skipped",
+                        "started_at": "2026-12-13T15:04:00Z",
+                    },
+                    {
+                        "id": 100,
+                        "name": "Full frontend suite",
+                        "check_suite": {"id": 1},
+                        "status": "completed",
+                        "conclusion": "success",
+                        "started_at": "2026-12-13T14:47:53Z",
+                    },
+                ]
+            },
+        ]
+        self.assertEqual(run_jq_raw(expr, paginated_pass_payload), "completed\tsuccess")
+
+        # Case E: in-place rerun of failed Full frontend suite must wait, not fail on old CI Gate.
+        in_place_rerun_payload = {
+            "check_runs": [
+                {
+                    "id": 100,
+                    "name": "Full frontend suite",
+                    "check_suite": {"id": 1},
+                    "status": "completed",
+                    "conclusion": "failure",
+                    "started_at": "2026-12-13T14:47:53Z",
+                },
+                {
+                    "id": 110,
+                    "name": "CI Gate",
+                    "check_suite": {"id": 1},
+                    "status": "completed",
+                    "conclusion": "failure",
+                    "started_at": "2026-12-13T15:02:00Z",
+                },
+                {
+                    "id": 200,
+                    "name": "Full frontend suite",
+                    "check_suite": {"id": 1},
+                    "status": "in_progress",
+                    "conclusion": None,
+                    "started_at": "2026-12-13T15:12:00Z",
+                },
+            ]
+        }
+        self.assertEqual(run_jq_raw(expr, in_place_rerun_payload), "in_progress\t")
+
+        # Case F: defense-in-depth if CI Gate reported success despite failed Full frontend suite.
+        inconsistent_payload = {
+            "check_runs": [
+                {
+                    "id": 100,
+                    "name": "Full frontend suite",
+                    "check_suite": {"id": 1},
+                    "status": "completed",
+                    "conclusion": "failure",
+                    "started_at": "2026-12-13T14:47:53Z",
+                },
+                {
+                    "id": 110,
+                    "name": "CI Gate",
+                    "check_suite": {"id": 1},
+                    "status": "completed",
+                    "conclusion": "success",
+                    "started_at": "2026-12-13T15:02:00Z",
+                },
+            ]
+        }
+        self.assertEqual(run_jq_raw(expr, inconsistent_payload), "completed\tfailure")
+
+    def test_frontend_build_node_modules_cache_key_matches_node_version(self):
+        for rel_path in (".github/workflows/release.yml", ".github/workflows/dev-build.yml"):
+            workflow = (ROOT / rel_path).read_text(encoding="utf-8")
+            frontend = re.search(r"(?ms)^  frontend:\n(.*?)(?=^  [\w-]+:|\Z)", workflow)
+            self.assertIsNotNone(frontend, f"missing frontend job in {rel_path}")
+            assert frontend is not None
+            block = frontend.group(1)
+            version_match = re.search(r"node-version:\s*'(\d+)'", block)
+            self.assertIsNotNone(version_match, f"missing Setup Node version in {rel_path}")
+            assert version_match is not None
+            node_major = version_match.group(1)
+            cache_match = re.search(
+                r"(?ms)- name: Cache frontend node_modules\n.*?key:\s*([^\n]+)",
+                block,
+            )
+            self.assertIsNotNone(cache_match, f"missing node_modules cache key in {rel_path}")
+            assert cache_match is not None
+            self.assertIn(
+                f"-node{node_major}-frontend-",
+                cache_match.group(1),
+                f"{rel_path} caches frontend/node_modules with stale key {cache_match.group(1)!r} while Setup Node uses {node_major}",
+            )
 
 
 if __name__ == "__main__":
