@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -42,6 +43,12 @@ func (database *sqlAuditTestDatabase) Close() error { return nil }
 func (database *sqlAuditTestDatabase) Ping() error  { return nil }
 func (database *sqlAuditTestDatabase) Query(string) ([]map[string]interface{}, []string, error) {
 	return database.rows, database.columns, database.queryErr
+}
+func (database *sqlAuditTestDatabase) QueryReadOnlyContext(ctx context.Context, query string) ([]map[string]interface{}, []string, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, nil, err
+	}
+	return database.Query(query)
 }
 func (database *sqlAuditTestDatabase) Exec(string) (int64, error) {
 	return database.affected, database.queryErr

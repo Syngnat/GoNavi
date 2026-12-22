@@ -11,6 +11,7 @@
 - 表单归一化：`frontend/src/components/connectionModal/connectionModalBuildConfig.ts`
 - RPC 归一化：`frontend/src/utils/connectionRpcConfig.ts`
 - 建连与缓存：`internal/app/app_db_connect.go`、`internal/app/db_proxy.go`
+- 只读 SQL 静态拦截与数据库事务级强制：`internal/app/sql_readonly.go`、`internal/app/sql_readonly_side_effects.go`、`internal/app/query_readonly_enforcement.go`、`internal/db/query_readonly.go`
 - SSH 会话、认证与本地转发：`internal/ssh/ssh.go`、`internal/ssh/ssh_exec_fallback.go`
 - MySQL SSH 自定义 network：`internal/db/mysql_impl_uri.go`
 
@@ -43,6 +44,7 @@ SSH 隧道会按目标、用户、认证材料、known_hosts/指纹和运行时�
 - exec 回退命令只执行 `nc`、`ncat` 或 `busybox nc`，不得拼接用户可控的任意 shell 片段。
 - 建连失败冷却按最终 effective config 和通道后缀缓存；SSH/代理改写后的 key 不能丢后缀。`DBGetDatabases` / `DBGetTables` 收到 `MetadataScope.ForceRefresh` 时会按同实例匹配键清理 `connectFailures`（不关闭 `dbCache` 中的健康连接），左侧栏 Host 展开、双击、刷新与可见性弹窗拉库统一携带 `metadataScope.forceRefresh`，避免人工刷新持续命中陈旧冷却而只有错误提示里的“重试”能连上。
 - 数据库连接缓存与 SSH client/forwarder 缓存必须在 App 关闭或明确释放时回收。
+- 只读连接（`ReadOnly` / `RestrictScriptExecution`）以及 AI/MCP/CLI 只读安全边界（`PermissionReadOnly` 或未授权写操作）采用双层纵深防御：Layer 1 由 `isReadOnlySQLQuery` / `sqlHasSideEffectFunctionCall` 在进入驱动前拦截已知副作用函数（序列修改、会话与配置控制、服务端文件/adminpack/大对象、动态 SQL 包装函数、`dblink*` 等，含无空格引号、注释、PostgreSQL `U&"..."` Unicode 转义与 `E'...'`/反斜杠转义混淆）；Layer 2 由 `shouldEnforceReadOnlyTransaction` 对 PostgreSQL 系、MySQL/MariaDB 事务系、SQLite 及对应 `custom` 驱动强制通过 `db.ReadOnlyQueryContexter` / `db.ReadOnlyQueryArgsContexter` 在数据库只读事务（`BEGIN READ ONLY`、`START TRANSACTION READ ONLY`、`PRAGMA query_only = ON`）内执行并回滚，并在派发前做单语句与非事务控制校验、缺少接口时 fail-closed；同时 PostgreSQL/Kingbase/HighGo/Vastbase/GaussDB/GBase8c 只读连接 DSN 强制写入 `default_transaction_read_only=on` 并清除 `options` 中的冲突覆盖。
 
 ## 失败语义
 
@@ -56,8 +58,10 @@ SSH 隧道会按目标、用户、认证材料、known_hosts/指纹和运行时�
 
 ```bash
 go test ./internal/ssh -run 'TestSSHExec|TestBuildSSHExec|TestSSHNetworkName|TestDialThroughSSH|Test.*Passphrase' -count=1
-go test ./internal/db -run 'TestShouldRetryMySQLCompatibilityPlan' -count=1
-go test ./internal/app -run 'Test.*Connect|Test.*SSHKeyPassphrase|Test.*SSHExecFallback|TestClassifyConnectFailureForLog|TestPluginTunnel' -count=1
+go test ./internal/db -run 'TestShouldRetryMySQLCompatibilityPlan|TestPostgresDSNEnforcesDefaultTransactionReadOnly|TestReadOnlyQuery|TestPostgresReadOnlyQuery|TestMySQLReadOnlyQuery' -count=1
+go test -tags 'gonavi_mariadb_driver,gonavi_sqlite_driver' ./internal/db -run 'TestMariaDBReadOnlyQuery|TestSQLiteReadOnlyQuery' -count=1
+go test ./internal/app -run 'Test.*Connect|Test.*SSHKeyPassphrase|Test.*SSHExecFallback|TestClassifyConnectFailureForLog|TestPluginTunnel|TestInspectSQLBlocksSideEffectFunctions|TestReadOnlyConnectionsEnforceReadOnlyTransactionsForUDFs' -count=1
+go test ./internal/mcpserver -run 'TestMCPExecuteSQLBlocksSideEffectFunctionsOnReadOnlyConnection' -count=1
 cd frontend
 npx vitest run src/store/storeConnectionConfig.sshExecFallback.test.ts src/components/connectionModal/connectionModalConfig.sshExecFallback.test.ts src/components/connectionModal/useConnectionModalTypeSelect.sshExecFallback.test.ts src/components/connectionModal/connectionModalConfig.sshKeyPassphrase.test.ts src/components/connectionModal/ConnectionModalNetworkSecuritySection.redis-ssh.test.tsx src/utils/connectionRpcConfig.test.ts
 npx tsc --noEmit

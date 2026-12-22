@@ -116,6 +116,7 @@ func (k *KingbaseDB) getDSN(config connection.ConnectionConfig) string {
 	applyPostgresSSLPathParams(params, config)
 	params.Set("connect_timeout", strconv.Itoa(getConnectTimeoutSeconds(config)))
 	mergeConnectionParamsFromConfigWithAllowlist(params, config, kingbaseConnectionParamNames, "kingbase", "postgres", "postgresql")
+	enforcePostgresReadOnlyDSNParams(params, config)
 	if strings.TrimSpace(params.Get("dbname")) == "" {
 		params.Set("dbname", dbname)
 	}

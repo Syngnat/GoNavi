@@ -311,12 +311,22 @@ func ensureConnectionAllowsQueryWithText(config connection.ConnectionConfig, que
 		return nil
 	}
 	dbType := resolveDDLDBType(config)
-	for _, statement := range splitSQLStatementsForDialect(dbType, query) {
-		if trimmed := strings.TrimSpace(statement); trimmed != "" && !isReadOnlySQLQuery(dbType, trimmed) {
-			return errors.New(readOnlyConnectionQueryBlockedMessageWithText(text))
-		}
+	if !ensureSplitStatementsReadOnlyMode(dbType, query, false) {
+		return errors.New(readOnlyConnectionQueryBlockedMessageWithText(text))
+	}
+	if strings.ContainsRune(query, '\\') && !ensureSplitStatementsReadOnlyMode(dbType, query, true) {
+		return errors.New(readOnlyConnectionQueryBlockedMessageWithText(text))
 	}
 	return nil
+}
+
+func ensureSplitStatementsReadOnlyMode(dbType string, query string, backslashEscapes bool) bool {
+	for _, statement := range splitSQLStatementsForDialectMode(dbType, query, backslashEscapes) {
+		if trimmed := strings.TrimSpace(statement); trimmed != "" && !isReadOnlySQLQuery(dbType, trimmed) {
+			return false
+		}
+	}
+	return true
 }
 
 func ensureConnectionAllowsQuery(config connection.ConnectionConfig, query string) error {

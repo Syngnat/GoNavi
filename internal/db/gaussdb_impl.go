@@ -109,6 +109,7 @@ func (g *GaussDB) getDSN(config connection.ConnectionConfig) string {
 	applyPostgresSSLPathParams(q, runConfig)
 	q.Set("connect_timeout", strconv.Itoa(getConnectTimeoutSeconds(runConfig)))
 	mergeConnectionParamsFromConfigWithAllowlist(q, runConfig, postgresConnectionParamNames, "gaussdb", "postgres", "postgresql")
+	enforcePostgresReadOnlyDSNParams(q, runConfig)
 	u.RawQuery = q.Encode()
 
 	return u.String()

@@ -65,6 +65,44 @@ func TestReadOnlyRequestFailsClosed(t *testing.T) {
 		t.Fatalf("unsupported response = %+v", response)
 	}
 }
+
+type readOnlyArgsAgentDB struct {
+	readOnlyAgentDB
+	argsCalled bool
+	lastArgs   []any
+}
+
+func (d *readOnlyArgsAgentDB) QueryReadOnlyContextWithArgs(ctx context.Context, query string, args []any) ([]map[string]interface{}, []string, error) {
+	d.argsCalled = true
+	d.lastArgs = append([]any(nil), args...)
+	return d.QueryReadOnlyContext(ctx, query)
+}
+
+func TestReadOnlyParameterizedRequestRoutesAndFailsClosed(t *testing.T) {
+	fake := &readOnlyArgsAgentDB{}
+	response := handleRequest(&agentRuntime{inst: fake}, agentRequest{
+		ID:     74,
+		Method: "query_read_only",
+		Query:  "SELECT protected",
+		Args:   []any{42, "ok"},
+	})
+	if !response.Success || !fake.argsCalled || len(fake.lastArgs) != 2 {
+		t.Fatalf("parameterized read-only RPC failed: resp=%+v argsCalled=%v args=%v", response, fake.argsCalled, fake.lastArgs)
+	}
+
+	// Driver with QueryReadOnlyContext but without QueryReadOnlyContextWithArgs must fail closed.
+	plainRO := &readOnlyAgentDB{}
+	denied := handleRequest(&agentRuntime{inst: plainRO}, agentRequest{
+		ID:     75,
+		Method: "query_read_only",
+		Query:  "SELECT protected",
+		Args:   []any{42},
+	})
+	if denied.Success || !strings.Contains(denied.Error, "parameterized read-only") {
+		t.Fatalf("expected fail-closed error for missing ReadOnlyQueryArgsContexter, got %+v", denied)
+	}
+}
+
 func TestReadOnlyRequestPreservesErrorsAndCancellation(t *testing.T) {
 	for _, tc := range []struct {
 		name    string

@@ -84,9 +84,28 @@ func TestPluginReadOnlySourceNeverFallsBackToExec(t *testing.T) {
 func TestPluginPageReadRejectsPostgresDriverWithoutReadOnlyTransactions(t *testing.T) {
 	database := &fakeBatchWriteDB{}
 	a, id := pluginReadOnlyQueryTestApp(t, database)
-	result := a.PluginPageCall(id, "overview", "query.read", `{"connectionId":"enforced-read","sql":"SELECT pg_catalog.lo_create(0)"}`)
+	result := a.PluginPageCall(id, "overview", "query.read", `{"connectionId":"enforced-read","sql":"SELECT public.purge_orders()"}`)
 	if result.Success || database.queryCalls != 0 || database.execCalls != 0 {
 		t.Fatalf("unprotected read reached ordinary execution: success=%t query=%d exec=%d", result.Success, database.queryCalls, database.execCalls)
+	}
+}
+
+func TestPluginPageReadBlocksKnownSideEffectFunctionsBeforeDriver(t *testing.T) {
+	for _, sql := range []string{
+		"SELECT pg_catalog.lo_create(0)",
+		"SELECT pg_catalog.lo_unlink(42)",
+		"SELECT setval('orders_id_seq', 999)",
+		"SELECT dblink_exec('dbname=app', 'DELETE FROM orders')",
+	} {
+		t.Run(sql, func(t *testing.T) {
+			database := &pluginReadOnlyQueryDatabase{fakeBatchWriteDB: &fakeBatchWriteDB{}}
+			a, id := pluginReadOnlyQueryTestApp(t, database)
+			args := `{"connectionId":"enforced-read","sql":"` + sql + `"}`
+			result := a.PluginPageCall(id, "overview", "query.read", args)
+			if result.Success || database.readOnlyCalls != 0 || database.queryCalls != 0 || database.execCalls != 0 {
+				t.Fatalf("known side-effect function reached driver: success=%t readonly=%d ordinary=%d exec=%d", result.Success, database.readOnlyCalls, database.queryCalls, database.execCalls)
+			}
+		})
 	}
 }
 
@@ -96,8 +115,7 @@ func TestPluginPageReadUsesReadOnlyTransactionAndPreservesAudit(t *testing.T) {
 		failure   bool
 	}{
 		{name: "read", sql: "SELECT 1"},
-		{name: "create large object", sql: "SELECT pg_catalog.lo_create(0)", failure: true},
-		{name: "delete large object", sql: "SELECT pg_catalog.lo_unlink(42)", failure: true},
+		{name: "user-defined write function", sql: "SELECT public.purge_orders()", failure: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			database := &pluginReadOnlyQueryDatabase{fakeBatchWriteDB: &fakeBatchWriteDB{}}

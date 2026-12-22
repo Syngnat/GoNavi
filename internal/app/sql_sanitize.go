@@ -3,8 +3,6 @@ package app
 import (
 	"strings"
 	"unicode"
-
-	"GoNavi-Wails/internal/sqlparam"
 )
 
 func leadingSQLKeyword(query string) string {
@@ -273,84 +271,6 @@ func skipBalancedSQLParens(text string, start int, dbTypes ...string) int {
 	return -1
 }
 
-func skipSQLQuotedOrComment(text string, start int, dbTypes ...string) (int, bool) {
-	dbType := optionalSQLDialect(dbTypes)
-	if start >= len(text) {
-		return start, false
-	}
-	switch {
-	case strings.HasPrefix(text[start:], "--"):
-		next := strings.IndexByte(text[start:], '\n')
-		if next < 0 {
-			return len(text), true
-		}
-		return start + next + 1, true
-	case strings.HasPrefix(text[start:], "#"):
-		next := strings.IndexByte(text[start:], '\n')
-		if next < 0 {
-			return len(text), true
-		}
-		return start + next + 1, true
-	case strings.HasPrefix(text[start:], "/*"):
-		end := strings.Index(text[start+2:], "*/")
-		if end < 0 {
-			return len(text), true
-		}
-		return start + end + 4, true
-	case text[start] == '\'' || text[start] == '"' || text[start] == '`':
-		return skipSQLDelimited(text, start, text[start]), true
-	case text[start] == '[' && supportsSQLBracketIdentifier(dbType):
-		return skipSQLBracketIdentifier(text, start), true
-	case isOracleLikeDBType(dbType) &&
-		(text[start] == 'q' || text[start] == 'Q' || text[start] == 'n' || text[start] == 'N'):
-		// Oracle 替代引号 q'X...X'：内容整体是字面量，其中的撇号不是字符串
-		// 边界。不认它会让 q'[it's]' 之后的 DELETE 进入幻影字符串被漏判
-		// （只读守卫放行）。找不到闭合时按普通词法继续，不吞后续文本。
-		if end, ok := sqlparam.OracleAlternativeQuoteEnd(text, start); ok {
-			return end, true
-		}
-		return start, false
-	default:
-		if tag, ok := sqlDollarQuoteTag(text, start); ok {
-			end := strings.Index(text[start+len(tag):], tag)
-			if end < 0 {
-				return len(text), true
-			}
-			return start + len(tag) + end + len(tag), true
-		}
-		return start, false
-	}
-}
-
-func skipSQLDelimited(text string, start int, delimiter byte) int {
-	pos := start + 1
-	for pos < len(text) {
-		if text[pos] == delimiter {
-			if pos+1 < len(text) && text[pos+1] == delimiter {
-				pos += 2
-				continue
-			}
-			return pos + 1
-		}
-		pos++
-	}
-	return len(text)
-}
-
-func sqlDollarQuoteTag(text string, start int) (string, bool) {
-	if start >= len(text) || text[start] != '$' {
-		return "", false
-	}
-	end := start + 1
-	for end < len(text) && (isSQLKeywordByte(text[end]) || text[end] == '-') {
-		end++
-	}
-	if end < len(text) && text[end] == '$' {
-		return text[start : end+1], true
-	}
-	return "", false
-}
-
 func isSQLKeywordByte(ch byte) bool {
 	return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_'
 }
@@ -409,6 +329,12 @@ func sqlContainsKeyword(text string, want string, dbTypes ...string) bool {
 func sqlWriteStatementReturnsRows(dbType string, query string) bool {
 	keyword, withHasWrite := sqlDataOperationInfo(query, dbType)
 	if withHasWrite && keyword == "select" {
+		return true
+	}
+	if (keyword == "select" || keyword == "values") &&
+		!isSQLSelectIntoStatement(query, dbType) &&
+		!containsEmbeddedWriteStatement(dbType, query) &&
+		(sqlHasSideEffectFunctionCall(query, dbType) || hasDatabaseJobMutationSQL(dbType, query)) {
 		return true
 	}
 	if !isSQLDataWriteKeyword(keyword) {
