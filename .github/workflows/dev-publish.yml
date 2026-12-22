@@ -727,7 +727,7 @@ jobs:
             }
 
       - name: Create Dev Pre-release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           tag_name: dev-latest
           name: "🧪 Dev Build (${{ steps.version.outputs.version }})"

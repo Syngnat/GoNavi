@@ -608,7 +608,7 @@ jobs:
         if: ${{ env.PUBLISH_NPM == 'true' }}
         uses: actions/setup-node@v5
         with:
-          node-version: '20'
+          node-version: '24'
           registry-url: https://registry.npmjs.org
 
       - name: Publish npm CLI package

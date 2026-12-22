@@ -3,7 +3,7 @@
 # GoNavi Web Server（浏览器访问版）镜像。
 # 复用主程序 web-server 模式 + 嵌入 frontend/dist，不依赖桌面 WebView/CGO。
 
-FROM --platform=$BUILDPLATFORM node:20-bookworm AS frontend
+FROM --platform=$BUILDPLATFORM node:24-bookworm AS frontend
 
 # 使用 monorepo 布局：frontend 源码通过相对路径 ../../../shared/i18n 引用仓库 shared/
 # （见 frontend/src/i18n/catalog.ts、shared/i18n/messages.ts、shared/i18n/translate.ts）。
