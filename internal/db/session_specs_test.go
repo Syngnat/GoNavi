@@ -349,3 +349,52 @@ func TestMySQLSessionListFallsBackToInformationSchemaWhenShowProcesslistFails(t 
 		t.Fatalf("fallback sessions = %+v", payload.Sessions)
 	}
 }
+
+func TestMySQLSessionListExcludesAllFannedOutSelfProcesslistRows(t *testing.T) {
+	t.Parallel()
+
+	// PolarDB / PolarProxy broadcasts SHOW FULL PROCESSLIST to RW + RO nodes
+	// under the same proxy connection Id, so our own isolated listing session
+	// appears once per cluster node (including occasional Sleep shadows).
+	database := &sessionActionTestDatabase{
+		query: func(_ context.Context, _ string) ([]map[string]interface{}, []string, error) {
+			return []map[string]interface{}{
+				{"Id": 1150752796, "User": "admin", "db": nil, "Command": "Query", "Time": 0, "State": "executing", "Info": "SHOW FULL PROCESSLIST"},
+				{"Id": 1150752796, "User": "admin", "db": nil, "Command": "Query", "Time": 0, "State": "init", "Info": "SHOW FULL PROCESSLIST"},
+				{"Id": 1150752796, "User": "admin", "db": nil, "Command": "Query", "Time": 1, "State": "executing", "Info": "SHOW FULL PROCESSLIST"},
+				{"Id": 1150752796, "User": "admin", "db": nil, "Command": "Sleep", "Time": 0, "State": "", "Info": nil},
+				// Another user/connection running SHOW FULL PROCESSLIST must stay visible.
+				{"Id": 999999, "User": "dba", "db": nil, "Command": "Query", "Time": 3, "State": "executing", "Info": "SHOW FULL PROCESSLIST"},
+				// Regular cluster sessions (including multi-node Sleep rows with the same Id).
+				{"Id": 613798199, "User": "app", "db": "shop", "Command": "Query", "Time": 2, "State": "updating", "Info": "UPDATE store_equipment_info SET version = '1'"},
+				{"Id": 613786648, "User": "app", "db": "shop", "Command": "Sleep", "Time": 15, "State": "", "Info": nil},
+				{"Id": 613786648, "User": "app", "db": "shop", "Command": "Sleep", "Time": 12, "State": "", "Info": nil},
+			}, nil, nil
+		},
+	}
+
+	payload, err := NewSessionOperator(database, connection.ConnectionConfig{Type: "mysql"}).ListSessions(context.Background())
+	if err != nil {
+		t.Fatalf("ListSessions: %v", err)
+	}
+	if len(payload.Sessions) != 4 {
+		t.Fatalf("sessions count = %d, want 4 (all self 1150752796 rows excluded): %+v", len(payload.Sessions), payload.Sessions)
+	}
+	seenKeys := make(map[string]struct{}, len(payload.Sessions))
+	hasOtherProcesslist := false
+	for _, s := range payload.Sessions {
+		if s.SessionID == "1150752796" {
+			t.Fatalf("self fanned-out session 1150752796 leaked into result: %+v", s)
+		}
+		if s.SessionID == "999999" {
+			hasOtherProcesslist = true
+		}
+		if _, dup := seenKeys[s.Key]; dup {
+			t.Fatalf("duplicate session key %q in payload: %+v", s.Key, payload.Sessions)
+		}
+		seenKeys[s.Key] = struct{}{}
+	}
+	if !hasOtherProcesslist {
+		t.Fatalf("unrelated SHOW FULL PROCESSLIST session 999999 was wrongly dropped: %+v", payload.Sessions)
+	}
+}

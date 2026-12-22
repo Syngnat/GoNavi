@@ -15,6 +15,7 @@ import SessionToolbar from './SessionToolbar';
 import { displaySessionState } from './sessionStateLabel';
 import { filterSessionsByDatabase, sessionDatabaseOptions } from './sessionDatabaseFilter';
 import {
+  canRunSessionAction,
   filterSessions,
   isExecutingSession,
   terminableSessions,
@@ -88,6 +89,13 @@ export default function SessionWorkbench({ tab, isActive }: SessionWorkbenchProp
   };
   const terminableFilteredSessions = useMemo(
     () => terminableSessions(capability, filteredSessions),
+    [capability, filteredSessions],
+  );
+  const nonTerminableFilteredCount = useMemo(
+    () => filteredSessions.reduce(
+      (count, session) => count + (canRunSessionAction(capability, 'terminateSession', session) ? 0 : 1),
+      0,
+    ),
     [capability, filteredSessions],
   );
   const hasActiveSessionFilter = Boolean(workbench.filter.trim()) || workbench.runningOnly;
@@ -187,7 +195,7 @@ export default function SessionWorkbench({ tab, isActive }: SessionWorkbenchProp
         onBatchTerminate={() => {
           batchTermination.open({
             sessions: terminableFilteredSessions,
-            skippedCount: filteredSessions.length - terminableFilteredSessions.length,
+            skippedCount: nonTerminableFilteredCount,
             totalVisible: filteredSessions.length,
           });
         }}

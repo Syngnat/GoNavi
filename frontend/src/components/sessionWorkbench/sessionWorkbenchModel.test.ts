@@ -433,4 +433,63 @@ describe('sessionWorkbenchModel', () => {
     expect(formatSessionDuration(1500, translate)).toContain('session_workbench.duration.seconds');
     expect(formatSessionDuration(undefined, translate)).toContain('session_workbench.value.empty');
   });
+
+  it('disambiguates duplicate keys in normalizeSessionPayload so table reconciliation never leaks stale rows', () => {
+    const payload = normalizeSessionPayload({
+      engine: 'mysql',
+      capability: {
+        supported: true,
+        canCancelQuery: true,
+        canTerminateSession: true,
+        cancelTarget: 'sessionId',
+        terminateTarget: 'sessionId',
+      },
+      sessions: [
+        { key: 'mysql::613786648::', sessionId: '613786648', state: 'Sleep' },
+        { key: 'mysql::613786648::', sessionId: '613786648', state: 'Sleep' },
+        { key: 'mysql::613786648::', sessionId: '613786648', state: 'Sleep' },
+        { key: 'mysql::613786648::#2', sessionId: '613786648', state: 'Query', statement: 'SELECT 1' },
+      ],
+    });
+
+    const keys = payload.sessions.map((item) => item.key);
+    expect(new Set(keys).size).toBe(payload.sessions.length);
+    expect(keys[0]).toBe('mysql::613786648::');
+  });
+
+  it('deduplicates multi-node rows sharing the same termination target in terminableSessions', () => {
+    const mysqlCapability: SessionCapability = {
+      supported: true,
+      canCancelQuery: true,
+      canTerminateSession: true,
+      cancelTarget: 'sessionId',
+      terminateTarget: 'sessionId',
+    };
+    const candidates: DatabaseSession[] = [
+      { key: 'mysql::613786648::', sessionId: '613786648', state: 'Sleep', user: 'app' },
+      { key: 'mysql::613786648::#2', sessionId: '613786648', state: 'Sleep', user: 'app' },
+      { key: 'mysql::613798199::', sessionId: '613798199', state: 'Query', statement: 'UPDATE t SET a=1', user: 'app' },
+    ];
+    expect(terminableSessions(mysqlCapability, candidates).map((item) => item.sessionId)).toEqual([
+      '613786648',
+      '613798199',
+    ]);
+
+    const oracleCapability: SessionCapability = {
+      supported: true,
+      canCancelQuery: false,
+      canTerminateSession: true,
+      terminateTarget: 'sessionId',
+      terminateRequiresInstanceAndSerial: true,
+    };
+    const oracleCandidates: DatabaseSession[] = [
+      { key: 'oracle:1:42:7:', sessionId: '42', instanceId: '1', serialNumber: '7', state: 'ACTIVE', user: 'app' },
+      { key: 'oracle:2:42:7:', sessionId: '42', instanceId: '2', serialNumber: '7', state: 'ACTIVE', user: 'app' },
+      { key: 'oracle:1:42:7:#2', sessionId: '42', instanceId: '1', serialNumber: '7', state: 'ACTIVE', user: 'app' },
+    ];
+    expect(terminableSessions(oracleCapability, oracleCandidates).map((item) => `${item.instanceId}:${item.sessionId}`)).toEqual([
+      '1:42',
+      '2:42',
+    ]);
+  });
 });

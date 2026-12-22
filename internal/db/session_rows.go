@@ -17,9 +17,10 @@ func normalizeSessionRows(
 	fallbackDatabase string,
 ) []connection.DatabaseSession {
 	sessions := make([]connection.DatabaseSession, 0, len(rows))
-	selfIndex := -1
-	selfExplicit := false
-	var selfDurationMs int64
+	var explicitSelf []bool
+	if spec.excludeSelfProcesslist {
+		explicitSelf = make([]bool, 0, len(rows))
+	}
 	for index, row := range rows {
 		values := normalizedSessionRow(row)
 		session := connection.DatabaseSession{
@@ -48,42 +49,171 @@ func normalizeSessionRows(
 		session.DurationMs = sessionDuration(values, spec.durationUnit)
 		session.Key = buildDatabaseSessionKey(spec.engine, session, index)
 		if spec.excludeSelfProcesslist {
-			if explicitCurrent, isSelf := matchSelfProcesslistSession(values, session); isSelf {
-				if explicitCurrent || (!selfExplicit && (selfIndex < 0 || session.DurationMs < selfDurationMs)) {
-					selfIndex = len(sessions)
-					selfExplicit = explicitCurrent
-					selfDurationMs = session.DurationMs
-				}
-			}
+			explicitSelf = append(explicitSelf, strings.EqualFold(sessionString(values, "currentconnected"), "yes"))
 		}
 		sessions = append(sessions, session)
 	}
-	if spec.excludeSelfProcesslist && selfIndex >= 0 {
-		sessions = append(sessions[:selfIndex], sessions[selfIndex+1:]...)
+	if spec.excludeSelfProcesslist {
+		sessions = excludeSelfProcesslistSessions(sessions, explicitSelf)
 	}
 	if spec.sortByDurationDesc && len(sessions) > 1 {
 		sort.SliceStable(sessions, func(left, right int) bool {
 			return sessions[left].DurationMs > sessions[right].DurationMs
 		})
 	}
+	ensureUniqueSessionKeys(sessions)
 	return sessions
 }
 
-func matchSelfProcesslistSession(values map[string]interface{}, session connection.DatabaseSession) (explicitCurrent bool, matched bool) {
-	if strings.EqualFold(sessionString(values, "currentconnected"), "yes") {
-		return true, true
+type selfProcesslistAnchor struct {
+	sessionID  string
+	instanceID string
+	user       string
+}
+
+// excludeSelfProcesslistSessions removes the workbench's own isolated listing
+// session, including all fanned-out rows emitted under the same proxy session
+// ID on multi-node clusters such as PolarDB / PolarProxy.
+func excludeSelfProcesslistSessions(
+	sessions []connection.DatabaseSession,
+	explicitSelf []bool,
+) []connection.DatabaseSession {
+	var anchors []selfProcesslistAnchor
+	excluded := make([]bool, len(sessions))
+	hasExplicit := false
+	for i, isExplicit := range explicitSelf {
+		if !isExplicit {
+			continue
+		}
+		hasExplicit = true
+		excluded[i] = true
+		if sessions[i].SessionID != "" {
+			anchors = append(anchors, selfProcesslistAnchor{
+				sessionID:  sessions[i].SessionID,
+				instanceID: sessions[i].InstanceID,
+				user:       sessions[i].User,
+			})
+		}
 	}
+	if !hasExplicit {
+		bestIndex := -1
+		var bestDurationMs int64
+		for i, session := range sessions {
+			if !isSelfProcesslistQuery(session) {
+				continue
+			}
+			if bestIndex < 0 || session.DurationMs < bestDurationMs {
+				bestIndex = i
+				bestDurationMs = session.DurationMs
+			}
+		}
+		if bestIndex < 0 {
+			return sessions
+		}
+		excluded[bestIndex] = true
+		if sessions[bestIndex].SessionID != "" {
+			anchors = append(anchors, selfProcesslistAnchor{
+				sessionID:  sessions[bestIndex].SessionID,
+				instanceID: sessions[bestIndex].InstanceID,
+				user:       sessions[bestIndex].User,
+			})
+		}
+	}
+	if len(anchors) > 0 {
+		for i, session := range sessions {
+			if excluded[i] {
+				continue
+			}
+			if matchesSelfProcesslistAnchor(session, anchors) {
+				excluded[i] = true
+			}
+		}
+	}
+	filtered := make([]connection.DatabaseSession, 0, len(sessions))
+	for i, session := range sessions {
+		if !excluded[i] {
+			filtered = append(filtered, session)
+		}
+	}
+	return filtered
+}
+
+func matchesSelfProcesslistAnchor(
+	session connection.DatabaseSession,
+	anchors []selfProcesslistAnchor,
+) bool {
+	if !isSelfProcesslistQuery(session) && !isIdleSelfProcesslistShadow(session) {
+		return false
+	}
+	for _, anchor := range anchors {
+		if session.SessionID != anchor.sessionID {
+			continue
+		}
+		if anchor.instanceID != "" && session.InstanceID != anchor.instanceID {
+			continue
+		}
+		if anchor.user != "" && !strings.EqualFold(session.User, anchor.user) {
+			continue
+		}
+		return true
+	}
+	return false
+}
+
+func isSelfProcesslistQuery(session connection.DatabaseSession) bool {
 	if !strings.EqualFold(strings.TrimSpace(session.State), "query") {
-		return false, false
+		return false
 	}
 	statement := strings.TrimRight(strings.TrimSpace(session.Statement), "; \t\r\n")
 	tokens := strings.Fields(statement)
 	if len(tokens) != 3 {
-		return false, false
+		return false
 	}
-	return false, strings.EqualFold(tokens[0], "show") &&
+	return strings.EqualFold(tokens[0], "show") &&
 		strings.EqualFold(tokens[1], "full") &&
 		strings.EqualFold(tokens[2], "processlist")
+}
+
+func isIdleSelfProcesslistShadow(session connection.DatabaseSession) bool {
+	return strings.TrimSpace(session.Statement) == "" &&
+		strings.EqualFold(strings.TrimSpace(session.State), "sleep")
+}
+
+// ensureUniqueSessionKeys guarantees every row in a payload carries a unique
+// Key. Multi-node proxies (e.g. PolarDB) may return several rows sharing the
+// same SessionID without an instance column; duplicate React table keys corrupt
+// row reconciliation and leave stale rows mounted across filters and refreshes.
+func ensureUniqueSessionKeys(sessions []connection.DatabaseSession) {
+	if len(sessions) <= 1 {
+		return
+	}
+	seen := make(map[string]struct{}, len(sessions))
+	nextSeq := make(map[string]int, len(sessions))
+	for i := range sessions {
+		base := strings.TrimSpace(sessions[i].Key)
+		if base == "" {
+			base = fmt.Sprintf("session:row:%d", i)
+		}
+		candidate := base
+		if _, exists := seen[candidate]; exists {
+			seq := nextSeq[base]
+			if seq < 2 {
+				seq = 2
+			}
+			for {
+				candidate = fmt.Sprintf("%s#%d", base, seq)
+				if _, taken := seen[candidate]; !taken {
+					nextSeq[base] = seq + 1
+					break
+				}
+				seq++
+			}
+		} else {
+			nextSeq[base] = 2
+		}
+		seen[candidate] = struct{}{}
+		sessions[i].Key = candidate
+	}
 }
 
 func normalizedSessionRow(row map[string]interface{}) map[string]interface{} {
