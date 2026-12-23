@@ -435,6 +435,29 @@ export const buildWhereSQL = (dbType: string, conditions: FilterCondition[]) => 
     const valueSelection = cond?.valueSelection;
     if (valueSelection) {
       const selectedValues = Array.from(new Set((valueSelection.values || []).map((item) => String(item))));
+      if (op === 'NOT_IN') {
+        const exclusionParts: string[] = [];
+        if (selectedValues.length > 0) {
+          const quotedList = selectedValues.map((item) => `'${escapeLiteral(item)}'`).join(', ');
+          // SQL 中 NULL NOT IN (...) 为 UNKNOWN；未勾选排除 NULL 时需显式保留 NULL 行。
+          exclusionParts.push(
+            valueSelection.includeNull
+              ? `${col} NOT IN (${quotedList})`
+              : `(${col} IS NULL OR ${col} NOT IN (${quotedList}))`,
+          );
+        }
+        if (valueSelection.includeNull) exclusionParts.push(`${col} IS NOT NULL`);
+        if (valueSelection.includeEmpty) {
+          exclusionParts.push(
+            valueSelection.includeNull
+              ? `${col} <> ''`
+              : `(${col} IS NULL OR ${col} <> '')`,
+          );
+        }
+        if (exclusionParts.length === 0) return;
+        appendWherePart(exclusionParts.length === 1 ? exclusionParts[0] : `(${exclusionParts.join(' AND ')})`);
+        return;
+      }
       const selectionParts: string[] = [];
       if (selectedValues.length > 0) {
         selectionParts.push(`${col} IN (${selectedValues.map((item) => `'${escapeLiteral(item)}'`).join(', ')})`);

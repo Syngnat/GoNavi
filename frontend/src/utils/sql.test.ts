@@ -31,6 +31,20 @@ describe('buildWhereSQL', () => {
       valueSelection: { values: ['active', 'waiting,review'], includeNull: true, includeEmpty: true },
     }])).toBe("WHERE ((`status` IN ('active', 'waiting,review') OR `status` IS NULL OR `status` = ''))");
   });
+
+  it('builds exclusion SQL for NOT_IN value selection with and without NULL exclusion', () => {
+    expect(buildWhereSQL('mysql', [{
+      column: 'info',
+      op: 'NOT_IN',
+      valueSelection: { values: ['show full processlist'], includeNull: true },
+    }])).toBe("WHERE ((`info` NOT IN ('show full processlist') AND `info` IS NOT NULL))");
+
+    expect(buildWhereSQL('mysql', [{
+      column: 'info',
+      op: 'NOT_IN',
+      valueSelection: { values: ['show full processlist'] },
+    }])).toBe("WHERE ((`info` IS NULL OR `info` NOT IN ('show full processlist')))");
+  });
 });
 
 describe('buildPaginatedSelectSQL', () => {

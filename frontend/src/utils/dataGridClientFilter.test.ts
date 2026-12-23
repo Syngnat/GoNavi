@@ -107,6 +107,21 @@ describe('filterRowsByGridConditions', () => {
     }]).map((row) => row.id)).toEqual([1, 3, 4]);
   });
 
+  it('excludes selected values and null when valueSelection uses NOT_IN', () => {
+    const rowsWithProcesslist = [
+      { id: 1, info: null },
+      { id: 2, info: 'show full processlist' },
+      { id: 3, info: 'SELECT * FROM orders' },
+      { id: 4, info: '' },
+    ];
+    expect(filterRowsByGridConditions(rowsWithProcesslist, [{
+      column: 'info',
+      op: 'NOT_IN',
+      valueSelection: { values: ['show full processlist'], includeNull: true },
+      enabled: true,
+    }]).map((row) => row.id)).toEqual([3, 4]);
+  });
+
   it('supports null checks and OR logic', () => {
     expect(filterRowsByGridConditions(rows, [
       { column: 'status', op: 'IS_NULL', enabled: true },

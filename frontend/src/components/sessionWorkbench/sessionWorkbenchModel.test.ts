@@ -4,7 +4,9 @@ import {
   buildSessionActionRequest,
   filterSessions,
   formatSessionDuration,
+  getSessionAnomalyKind,
   hasExecutingSessionPayload,
+  isAbnormalSession,
   isExecutingSession,
   isSessionExecuting,
   isRedisConnection,
@@ -389,6 +391,19 @@ describe('sessionWorkbenchModel', () => {
     }
   });
 
+  it('classifies slow SQL, uncommitted transactions, and lock waits as abnormal sessions with configurable threshold', () => {
+    const slow = { key: '1', state: 'Query', statement: 'SELECT SLEEP(8)', durationMs: 8_000, user: 'app' };
+    const uncommitted = { key: '2', state: 'idle in transaction', statement: 'BEGIN', durationMs: 1_000, user: 'app' };
+    const lockWait = { key: '3', state: 'Query', detailState: 'Waiting for table metadata lock', statement: 'ALTER TABLE t ADD c INT', durationMs: 300, user: 'dba' };
+    const daemon = { key: '4', state: 'Daemon', durationMs: 500_000, user: 'event_scheduler' };
+
+    expect(getSessionAnomalyKind(slow, 5_000)).toBe('slow_sql');
+    expect(isAbnormalSession(slow, 10_000)).toBe(false);
+    expect(getSessionAnomalyKind(uncommitted, 10_000)).toBe('uncommitted_tx');
+    expect(getSessionAnomalyKind(lockWait, 10_000)).toBe('lock_wait');
+    expect(isAbnormalSession(daemon, 1_000)).toBe(false);
+  });
+
   it('filters Redis out of the shared session connection selector', () => {
     const mysql = { id: 'mysql', name: 'MySQL', config: { type: 'mysql' } } as any;
     const redis = { id: 'redis', name: 'Redis', config: { type: 'redis' } } as any;
@@ -421,8 +436,12 @@ describe('sessionWorkbenchModel', () => {
       queryId: 'query-43',
       statement: 'SELECT 1',
       user: 'reader',
+      clientHost: '172.29.214.15:51743',
+      detailState: 'Sending data',
     };
     expect(filterSessions([session, other], 'ORDERS')).toEqual([session]);
+    expect(filterSessions([session, other], '172.29.214.15')).toEqual([other]);
+    expect(filterSessions([session, other], 'sending data')).toEqual([other]);
     expect(filterSessions([{ ...session, serialNumber: '99' }], '99')).toHaveLength(1);
     // SQL 语句常带换行/多空格/Tab："UPDATE\n  orders\nSET ..." 用规范化的
     // "update orders" 搜，原始 includes 匹配不到，必须按空白折叠后的文本匹配。

@@ -274,4 +274,48 @@ describe('useSessionWorkbench request scope', () => {
     expect(latest.databaseName).toBe('');
     expect(latest.databases).toEqual(['db_b']);
   });
+
+  it('refreshes the session list when the server reports the target session already ended (rejected)', async () => {
+    sessionRpc.list
+      .mockResolvedValueOnce(response('row-101'))
+      .mockResolvedValueOnce(response('row-alive'));
+    sessionRpc.action.mockResolvedValue({
+      success: false,
+      message: 'target session already ended',
+      data: { rejected: true },
+    });
+
+    await render();
+    expect(latest.payload?.sessions[0]?.key).toBe('row-101');
+
+    let actionResult: Awaited<ReturnType<typeof latest.executeAction>> | undefined;
+    await act(async () => {
+      actionResult = await latest.executeAction({
+        action: 'cancelQuery',
+        sessionId: '101',
+      });
+    });
+
+    expect(actionResult?.success).toBe(false);
+    expect(sessionRpc.list).toHaveBeenCalledTimes(2);
+    expect(latest.payload?.sessions[0]?.key).toBe('row-alive');
+  });
+
+  it('defers database catalog loading until the initial session snapshot finishes', async () => {
+    const initialList = deferred<RpcResult>();
+    sessionRpc.list.mockReturnValueOnce(initialList.promise);
+    sessionRpc.databases.mockResolvedValue(['db_a', 'db_b']);
+
+    await render();
+    expect(sessionRpc.list).toHaveBeenCalledTimes(1);
+    expect(sessionRpc.databases).not.toHaveBeenCalled();
+
+    await act(async () => {
+      initialList.resolve(response('row-a'));
+    });
+    await act(async () => {});
+
+    expect(sessionRpc.databases).toHaveBeenCalledTimes(1);
+    expect(latest.databases).toEqual(['db_a', 'db_b']);
+  });
 });

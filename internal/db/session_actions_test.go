@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"GoNavi-Wails/internal/connection"
+
+	mysql "github.com/go-sql-driver/mysql"
 )
 
 type sessionActionTestDatabase struct {
@@ -182,6 +184,43 @@ func TestExecuteSessionActionStatementChecksServerBoolean(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "rejected") {
 		t.Fatalf("error = %v", err)
 	}
+}
+
+func TestExecuteSessionActionStatementClassifiesMySQLUnknownThreadAsRejected(t *testing.T) {
+	t.Parallel()
+
+	t.Run("errno 1094 maps to ErrSessionActionRejected", func(t *testing.T) {
+		t.Parallel()
+		database := &sessionActionTestDatabase{
+			exec: func(_ context.Context, query string) (int64, error) {
+				if query != "KILL QUERY 101" {
+					t.Fatalf("query = %q", query)
+				}
+				return 0, &mysql.MySQLError{Number: 1094, Message: "Unknown thread id: 101"}
+			},
+		}
+		err := executeSessionActionStatement(context.Background(), database, sessionActionStatement{
+			sql: "KILL QUERY 101",
+		})
+		if !errors.Is(err, ErrSessionActionRejected) {
+			t.Fatalf("error = %v, want ErrSessionActionRejected", err)
+		}
+	})
+
+	t.Run("errno 1095 permission error stays a real failure", func(t *testing.T) {
+		t.Parallel()
+		database := &sessionActionTestDatabase{
+			exec: func(_ context.Context, _ string) (int64, error) {
+				return 0, &mysql.MySQLError{Number: 1095, Message: "You are not owner of thread 101"}
+			},
+		}
+		err := executeSessionActionStatement(context.Background(), database, sessionActionStatement{
+			sql: "KILL QUERY 101",
+		})
+		if err == nil || errors.Is(err, ErrSessionActionRejected) {
+			t.Fatalf("error = %v, want raw permission error without ErrSessionActionRejected", err)
+		}
+	})
 }
 
 func actionRequest(action connection.SessionAction, sessionID, queryID string) connection.SessionActionRequest {

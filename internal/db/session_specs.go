@@ -104,7 +104,7 @@ func supportedSessionCapability(
 }
 
 const mysqlInformationSchemaProcesslistQuery = `SELECT ID AS session_id, DB AS database_or_tenant,
-USER AS user_name, COMMAND AS state, TIME * 1000 AS duration_ms, INFO AS statement
+USER AS user_name, HOST AS client_host, COMMAND AS state, STATE AS detail_state, TIME * 1000 AS duration_ms, INFO AS statement
 FROM INFORMATION_SCHEMA.PROCESSLIST
 WHERE ID <> CONNECTION_ID()
 ORDER BY TIME DESC`

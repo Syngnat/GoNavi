@@ -1,12 +1,17 @@
 export interface SessionExecutionCandidate {
   state?: string;
+  detailState?: string;
   user?: string;
   statement?: string;
   queryId?: string;
   databaseOrTenant?: string;
+  durationMs?: number;
 }
 
 export type SessionStateTone = 'idle' | 'active' | 'busy' | 'danger' | 'neutral';
+export type SessionAnomalyKind = 'lock_wait' | 'uncommitted_tx' | 'slow_sql' | null;
+
+export const SLOW_SESSION_THRESHOLD_MS = 5_000;
 
 const text = (value: unknown): string => String(value ?? '').trim();
 
@@ -139,3 +144,62 @@ export const isExecutingSession = (session: SessionExecutionCandidate): boolean 
   if (text(session.state) !== '' && !isSessionExecuting(session.state)) return false;
   return hasExecutingSessionPayload(session);
 };
+
+const LOCK_WAIT_STATE_TOKENS = [
+  'lock',
+  'locked',
+  'blocked',
+  'blocking',
+  'suspended',
+  'waiting_for_resources',
+  'waiting on',
+] as const;
+
+const LOCK_WAIT_DETAIL_TOKENS = [
+  'lock',
+  'blocked',
+  'deadlock',
+  'waiting for table flush',
+] as const;
+
+/**
+ * Classifies sessions that require DBA triage: stalled uncommitted
+ * transactions (idle in transaction), lock-wait/blocked threads, and slow
+ * executing SQL (>= 5s). Server-internal daemons are always excluded.
+ */
+export const getSessionAnomalyKind = (
+  session: SessionExecutionCandidate,
+  slowThresholdMs: number = SLOW_SESSION_THRESHOLD_MS,
+): SessionAnomalyKind => {
+  if (isServerInternalSession(session)) return null;
+  if (text(session.user).toLowerCase() === 'unauthenticated user') return null;
+
+  const stateLower = text(session.state).toLowerCase();
+  const detailLower = text(session.detailState).toLowerCase();
+  if (stateLower.includes('idle in transaction')) {
+    return 'uncommitted_tx';
+  }
+  if (
+    stateIncludes(stateLower, LOCK_WAIT_STATE_TOKENS)
+    || stateIncludes(detailLower, LOCK_WAIT_DETAIL_TOKENS)
+  ) {
+    return 'lock_wait';
+  }
+  const threshold = Number.isFinite(slowThresholdMs) && slowThresholdMs > 0
+    ? slowThresholdMs
+    : SLOW_SESSION_THRESHOLD_MS;
+  if (
+    isExecutingSession(session)
+    && session.durationMs !== undefined
+    && Number.isFinite(session.durationMs)
+    && session.durationMs >= threshold
+  ) {
+    return 'slow_sql';
+  }
+  return null;
+};
+
+export const isAbnormalSession = (
+  session: SessionExecutionCandidate,
+  slowThresholdMs: number = SLOW_SESSION_THRESHOLD_MS,
+): boolean => getSessionAnomalyKind(session, slowThresholdMs) !== null;

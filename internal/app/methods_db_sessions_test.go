@@ -12,6 +12,8 @@ import (
 	"GoNavi-Wails/internal/db"
 	"GoNavi-Wails/internal/sqlaudit"
 	"GoNavi-Wails/shared/i18n"
+
+	mysql "github.com/go-sql-driver/mysql"
 )
 
 type sessionWorkbenchRecordingDB struct {
@@ -413,8 +415,39 @@ func TestDBExecuteSessionActionExplainsServerRejection(t *testing.T) {
 	if !strings.Contains(result.Message, "已经结束") && !strings.Contains(result.Message, "already ended") {
 		t.Fatalf("message does not explain the likely cause: %q", result.Message)
 	}
+	if payload, ok := result.Data.(map[string]any); !ok || payload["rejected"] != true {
+		t.Fatalf("result.Data = %#v, want rejected=true", result.Data)
+	}
 	if got := database.closeCalls.Load(); got != 1 {
 		t.Fatalf("Close calls = %d, want 1", got)
+	}
+}
+
+func TestDBExecuteSessionActionMapsMySQLUnknownThreadToRejected(t *testing.T) {
+	database := &sessionWorkbenchRecordingDB{
+		exec: func(_ context.Context, query string) (int64, error) {
+			if query != "KILL QUERY 101" {
+				return 0, errors.New("unexpected session action SQL")
+			}
+			return 0, &mysql.MySQLError{Number: 1094, Message: "Unknown thread id: 101"}
+		},
+	}
+	app := sessionWorkbenchTestApp(t, database)
+	result := app.DBExecuteSessionAction(sessionWorkbenchConfig("mysql"), "", connection.SessionActionRequest{
+		Action:    connection.SessionActionCancelQuery,
+		SessionID: "101",
+	})
+	if result.Success {
+		t.Fatal("ended thread must not report success")
+	}
+	if strings.Contains(result.Message, "Unknown thread id") {
+		t.Fatalf("message leaks raw MySQL error: %q", result.Message)
+	}
+	if !strings.Contains(result.Message, "已经结束") && !strings.Contains(result.Message, "already ended") {
+		t.Fatalf("message does not explain the ended session: %q", result.Message)
+	}
+	if payload, ok := result.Data.(map[string]any); !ok || payload["rejected"] != true {
+		t.Fatalf("result.Data = %#v, want rejected=true", result.Data)
 	}
 }
 

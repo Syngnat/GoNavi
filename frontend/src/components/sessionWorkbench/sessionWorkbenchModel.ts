@@ -1,21 +1,29 @@
 import type { SavedConnection } from '../../types';
 import type { I18nParams } from '../../i18n/types';
 import {
+  SLOW_SESSION_THRESHOLD_MS,
+  getSessionAnomalyKind,
   hasExecutingSessionPayload,
+  isAbnormalSession,
   isExecutingSession,
   isServerInternalSession,
   isSessionExecuting,
   sessionStateTone,
+  type SessionAnomalyKind,
   type SessionExecutionCandidate,
   type SessionStateTone,
 } from './sessionExecutionFilter';
 
 export {
+  SLOW_SESSION_THRESHOLD_MS,
+  getSessionAnomalyKind,
   hasExecutingSessionPayload,
+  isAbnormalSession,
   isExecutingSession,
   isServerInternalSession,
   isSessionExecuting,
   sessionStateTone,
+  type SessionAnomalyKind,
   type SessionExecutionCandidate,
   type SessionStateTone,
 };
@@ -46,8 +54,10 @@ export interface DatabaseSession {
   serialNumber?: string;
   statement?: string;
   state?: string;
+  detailState?: string;
   durationMs?: number;
   user?: string;
+  clientHost?: string;
 }
 
 export interface SessionListPayload {
@@ -73,6 +83,15 @@ export interface SessionQueryResult {
   /** The server call completed for a previous connection/database scope. */
   stale?: boolean;
 }
+
+/** True when the server reported that the target session already ended or rejected the action. */
+export const isSessionActionRejectedResult = (
+  result: SessionQueryResult | null | undefined,
+): boolean => Boolean(
+  result?.data
+  && typeof result.data === 'object'
+  && (result.data as { rejected?: unknown }).rejected === true,
+);
 
 export interface SessionBatchActionItemResult {
   index: number;
@@ -140,8 +159,10 @@ export const normalizeDatabaseSession = (value: unknown, index: number): Databas
     serialNumber: text(source.serialNumber) || undefined,
     statement: text(source.statement) || undefined,
     state: text(source.state) || undefined,
+    detailState: text(source.detailState) || undefined,
     durationMs: numberValue(source.durationMs),
     user: text(source.user) || undefined,
+    clientHost: text(source.clientHost) || undefined,
   };
 };
 
@@ -319,6 +340,10 @@ export const buildSessionActionRequest = (
   };
 };
 
+export const hasSessionStatement = (
+  session: Pick<DatabaseSession, 'statement'>,
+): boolean => text(session.statement) !== '';
+
 export const filterSessions = (
   sessions: DatabaseSession[],
   filter: string,
@@ -337,7 +362,9 @@ export const filterSessions = (
     session.serialNumber,
     session.statement,
     session.state,
+    session.detailState,
     session.user,
+    session.clientHost,
   ].some((value) => {
     const raw = text(value).toLowerCase();
     // SQL 里换行/多空格/Tab 很常见：语句是 "UPDATE\n  orders\nSET ..." 时，

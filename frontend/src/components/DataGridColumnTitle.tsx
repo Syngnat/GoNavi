@@ -67,6 +67,7 @@ export interface DataGridColumnTitleProps {
   // 左侧钉住列：表头显示固定图标。
   pinnedLeft?: boolean;
   translate?: DataGridColumnTitleTranslate;
+  titleTooltip?: string;
   onOpenForeignKey?: () => void;
   currentValueCounts?: DataGridColumnValueCount[];
   loadCurrentValueCounts?: () => DataGridColumnValueCount[] | undefined;
@@ -96,6 +97,7 @@ const DataGridColumnTitle: React.FC<DataGridColumnTitleProps> = ({
   highlighted = false,
   pinnedLeft = false,
   translate = defaultTranslate,
+  titleTooltip,
   onOpenForeignKey,
   currentValueCounts,
   loadCurrentValueCounts,
@@ -154,6 +156,7 @@ const DataGridColumnTitle: React.FC<DataGridColumnTitleProps> = ({
   ]);
 
   const hoverLines: string[] = [];
+  if (titleTooltip) hoverLines.push(titleTooltip);
   if (columnType) hoverLines.push(translate('data_grid.column.type_tooltip', { type: columnType }));
   if (columnTypeRole !== 'none' && columnTypeRole !== 'fk') {
     hoverLines.push(translate(DATA_GRID_COLUMN_TYPE_ROLE_TOOLTIP_KEY[columnTypeRole]));
@@ -371,12 +374,15 @@ const DataGridColumnTitle: React.FC<DataGridColumnTitleProps> = ({
       };
     });
   };
+  const supportsExcludeValueSelection = columnFilter.operatorOptions.some((option) => option.value === 'NOT_IN');
+  const isExcludeValueSelection = supportsExcludeValueSelection && draftFilterOperator === 'NOT_IN';
   const submitColumnFilter = (event?: React.SyntheticEvent<HTMLElement>) => {
     event?.preventDefault();
     event?.stopPropagation();
     const appliesValueSelection = selectedValueCount > 0;
+    const valueSelectionOp = isExcludeValueSelection ? 'NOT_IN' : 'IN';
     const applied = columnFilter.onApply({
-      op: appliesValueSelection ? 'IN' : draftFilterOperator,
+      op: appliesValueSelection ? valueSelectionOp : draftFilterOperator,
       value: appliesValueSelection ? '' : draftFilterValue,
       value2: appliesValueSelection ? '' : draftFilterValue2,
       valueSelection: appliesValueSelection ? draftValueSelection : undefined,
@@ -529,8 +535,77 @@ const DataGridColumnTitle: React.FC<DataGridColumnTitleProps> = ({
       )}
       {valueCounts && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minHeight: 0 }}>
-          <div style={{ fontSize: 12, fontWeight: 600, color: darkMode ? 'rgba(255,255,255,0.72)' : 'rgba(15,23,42,0.68)' }}>
-            {translate('data_grid.filter.value_counts.title')}
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+            <div style={{ fontSize: 12, fontWeight: 600, color: darkMode ? 'rgba(255,255,255,0.72)' : 'rgba(15,23,42,0.68)' }}>
+              {translate('data_grid.filter.value_counts.title')}
+            </div>
+            {supportsExcludeValueSelection && (
+              <div
+                role="group"
+                aria-label={translate('data_grid.filter.value_counts.title')}
+                style={{
+                  display: 'inline-flex',
+                  borderRadius: 5,
+                  border: `1px solid ${darkMode ? 'rgba(255,255,255,0.16)' : 'rgba(15,23,42,0.14)'}`,
+                  overflow: 'hidden',
+                  flex: 'none',
+                }}
+              >
+                <button
+                  type="button"
+                  data-grid-column-value-selection-mode="include"
+                  aria-pressed={!isExcludeValueSelection}
+                  onClick={() => {
+                    if (draftFilterOperator === 'NOT_IN') {
+                      setDraftFilterOperator('IN');
+                    }
+                  }}
+                  style={{
+                    border: 0,
+                    padding: '1px 6px',
+                    fontSize: 11,
+                    lineHeight: '18px',
+                    cursor: 'pointer',
+                    background: !isExcludeValueSelection
+                      ? (darkMode ? 'rgba(34, 197, 94, 0.22)' : 'rgba(22, 163, 74, 0.14)')
+                      : 'transparent',
+                    color: !isExcludeValueSelection
+                      ? activeColor
+                      : (darkMode ? 'rgba(255,255,255,0.62)' : 'rgba(15,23,42,0.62)'),
+                    fontWeight: !isExcludeValueSelection ? 600 : 400,
+                  }}
+                >
+                  {translate('data_grid.filter.value_counts.mode_include')}
+                </button>
+                <button
+                  type="button"
+                  data-grid-column-value-selection-mode="exclude"
+                  aria-pressed={isExcludeValueSelection}
+                  onClick={() => {
+                    setDraftFilterOperator('NOT_IN');
+                    setDraftFilterValue('');
+                    setDraftFilterValue2('');
+                  }}
+                  style={{
+                    border: 0,
+                    borderLeft: `1px solid ${darkMode ? 'rgba(255,255,255,0.14)' : 'rgba(15,23,42,0.12)'}`,
+                    padding: '1px 6px',
+                    fontSize: 11,
+                    lineHeight: '18px',
+                    cursor: 'pointer',
+                    background: isExcludeValueSelection
+                      ? (darkMode ? 'rgba(248, 113, 113, 0.22)' : 'rgba(220, 38, 38, 0.12)')
+                      : 'transparent',
+                    color: isExcludeValueSelection
+                      ? (darkMode ? '#fca5a5' : '#dc2626')
+                      : (darkMode ? 'rgba(255,255,255,0.62)' : 'rgba(15,23,42,0.62)'),
+                    fontWeight: isExcludeValueSelection ? 600 : 400,
+                  }}
+                >
+                  {translate('data_grid.filter.value_counts.mode_exclude')}
+                </button>
+              </div>
+            )}
           </div>
           <Input
             size="small"
