@@ -74,3 +74,4 @@ npx tsc --noEmit
 - exec fallback 不支持 IPv6 目标；避免不同 `nc` 实现的参数差异。
 - 是否允许 exec 回退属于服务器策略；GoNavi 不自动绕过，默认关闭并由用户显式开启。
 - 本次 Issue #1673 的外部服务器未提供可复用的测试凭据，因此以本地 SSH 服务端集成测试验证“拒绝转发但允许 exec”的完整链路。
+- 数据库级只读事务（`BEGIN READ ONLY` / `START TRANSACTION READ ONLY` / `PRAGMA query_only = ON`）与静态 SQL 扫描无法约束**服务端预先存在、且在当前只读事务之外产生副作用的用户自定义函数（UDF）**，例如内部包裹 `dblink` / `dblink_exec` 另开读写连接的函数，或内部包裹 `pg_terminate_backend` 中断其他会话的函数。生产环境及 MCP/AI 只读连接必须配合**最小权限数据库角色**使用（不授予 `SUPERUSER`、`pg_signal_backend` 以及 `dblink*` / `adminpack` / 大对象等高风险扩展与函数的 `EXECUTE` 权限；详见根目录 `SECURITY.md`）。
