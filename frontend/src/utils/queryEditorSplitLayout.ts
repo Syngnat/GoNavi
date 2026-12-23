@@ -65,9 +65,10 @@ export const resolveQueryEditorEditorHeightRatio = (
   return sanitizeQueryEditorEditorHeightRatio(rawEditorHeight / rawAvailableHeight);
 };
 
+const MAX_QUERY_EDITOR_TAB_SPLIT_RATIOS = 64;
 const queryEditorTabSplitRatios = new Map<string, number>();
 
-/** 每个查询标签页自己的编辑区/结果区比例。没拖过的标签页回退到全局默认值。 */
+// 每个查询标签页自己的编辑区/结果区比例。没拖过的标签页回退到全局默认值。
 export const resolveQueryEditorTabSplitRatio = (tabId: string, fallback: unknown): number => {
   const stored = queryEditorTabSplitRatios.get(String(tabId || '').trim());
   if (stored === undefined) {
@@ -81,7 +82,21 @@ export const setQueryEditorTabSplitRatio = (tabId: string, ratio: number): void 
   if (!id) {
     return;
   }
+  if (queryEditorTabSplitRatios.has(id)) {
+    queryEditorTabSplitRatios.delete(id);
+  }
   queryEditorTabSplitRatios.set(id, sanitizeQueryEditorEditorHeightRatio(ratio));
+  while (queryEditorTabSplitRatios.size > MAX_QUERY_EDITOR_TAB_SPLIT_RATIOS) {
+    const oldestKey = queryEditorTabSplitRatios.keys().next().value;
+    if (oldestKey === undefined) break;
+    queryEditorTabSplitRatios.delete(oldestKey);
+  }
+};
+
+export const clearQueryEditorTabSplitRatio = (tabId: string): void => {
+  const id = String(tabId || '').trim();
+  if (!id) return;
+  queryEditorTabSplitRatios.delete(id);
 };
 
 export const resetQueryEditorTabSplitRatiosForTests = (): void => {

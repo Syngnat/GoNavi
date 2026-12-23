@@ -99,6 +99,17 @@ export const requestTableMetadata = <T>(
   return promise;
 };
 
+export const pruneExpiredTableMetadataRequests = (now = Date.now()): number => {
+  let removed = 0;
+  tableMetadataRequests.forEach((entry, key) => {
+    if (entry.settledAt !== undefined && now - entry.settledAt > TABLE_METADATA_RESULT_TTL_MS) {
+      tableMetadataRequests.delete(key);
+      removed += 1;
+    }
+  });
+  return removed;
+};
+
 export const resetTableMetadataRequestCacheForTests = () => {
   tableMetadataRequests.clear();
 };

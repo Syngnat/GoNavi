@@ -15,6 +15,7 @@ import { resolveJVMModeMeta } from "../utils/jvmRuntimePresentation";
 import JVMMonitoringCharts from "./jvm/JVMMonitoringCharts";
 import JVMMonitoringDetailPanel from "./jvm/JVMMonitoringDetailPanel";
 import JVMMonitoringStatusCards from "./jvm/JVMMonitoringStatusCards";
+import { isDocumentHidden, subscribeDocumentVisibility } from "../utils/documentVisibilityPause";
 
 const { Paragraph, Text, Title } = Typography;
 
@@ -113,13 +114,23 @@ const JVMMonitoringDashboard: React.FC<JVMMonitoringDashboardProps> = ({ tab }) 
 
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
+    let lastRunning = false;
     const backendApp = resolveBackendApp();
 
-    const poll = async () => {
+    const clearTimer = () => {
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+    };
+
+    const poll = async (showLoading = false) => {
       if (cancelled) {
         return;
       }
-      setLoading(true);
+      if (showLoading) {
+        setLoading(true);
+      }
 
       if (typeof backendApp?.JVMGetMonitoringHistory !== "function") {
         setError(t("jvm_monitoring_dashboard.error.history_unavailable"));
@@ -142,6 +153,7 @@ const JVMMonitoringDashboard: React.FC<JVMMonitoringDashboardProps> = ({ tab }) 
             result?.message || t("jvm_monitoring_dashboard.error.history_load_failed"),
           );
           if (isMonitoringSessionMissing(message)) {
+            lastRunning = false;
             setSession(createEmptySession(tab.connectionId, providerMode));
             setError("");
             setLoading(false);
@@ -155,12 +167,17 @@ const JVMMonitoringDashboard: React.FC<JVMMonitoringDashboardProps> = ({ tab }) 
           tab.connectionId,
           providerMode,
         );
+        lastRunning = nextSession.running;
         setSession(nextSession);
         setError("");
         setLoading(false);
 
-        if (nextSession.running) {
-          timer = setTimeout(poll, POLL_INTERVAL_MS);
+        if (nextSession.running && !isDocumentHidden()) {
+          clearTimer();
+          timer = setTimeout(() => {
+            timer = null;
+            void poll(false);
+          }, POLL_INTERVAL_MS);
         }
       } catch (fetchError: any) {
         if (!cancelled) {
@@ -173,13 +190,23 @@ const JVMMonitoringDashboard: React.FC<JVMMonitoringDashboardProps> = ({ tab }) 
       }
     };
 
-    void poll();
+    void poll(true);
+
+    const unsubscribeVisibility = subscribeDocumentVisibility((hidden) => {
+      if (cancelled) return;
+      if (hidden) {
+        clearTimer();
+        return;
+      }
+      if (lastRunning) {
+        void poll(false);
+      }
+    });
 
     return () => {
       cancelled = true;
-      if (timer) {
-        clearTimeout(timer);
-      }
+      clearTimer();
+      unsubscribeVisibility();
     };
   }, [connection, providerMode, rpcConnectionConfig, tab.connectionId, pollSeed, t]);
 

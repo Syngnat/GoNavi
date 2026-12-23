@@ -126,7 +126,9 @@ export const bindQueryEditorEditorEvents = ({
         },
     });
 
-    editor.onDidChangeCursorPosition?.((event: any) => {
+    const editorDisposables: Array<{ dispose?: () => void } | null | undefined> = [];
+
+    editorDisposables.push(editor.onDidChangeCursorPosition?.((event: any) => {
         const position = normalizeEditorPosition(event?.position);
         if (position) {
             lastEditorCursorPositionRef.current = position;
@@ -140,9 +142,9 @@ export const bindQueryEditorEditorEvents = ({
         ) {
             clearAiInlineGhost();
         }
-    });
+    }));
 
-    bindQueryEditorSelectionPublisher(editor, () => ({
+    const disposeSelectionPublisher = bindQueryEditorSelectionPublisher(editor, () => ({
         tabId: tab.id,
         tabTitle: tab.title,
         connectionId: currentConnectionIdRef.current || tab.connectionId,
@@ -265,7 +267,7 @@ export const bindQueryEditorEditorEvents = ({
         return true;
     };
 
-    editor.onDidChangeModelContent?.((event: any) => {
+    editorDisposables.push(editor.onDidChangeModelContent?.((event: any) => {
         objectDecorationsDirtyRef.current = true;
         cancelPendingObjectDecorationRefresh();
         cancelPendingSqlReferencedMetadataRefresh();
@@ -361,7 +363,7 @@ export const bindQueryEditorEditorEvents = ({
         if (!aiInlineGhostAcceptingRef.current) {
             scheduleAiInlineGhost();
         }
-    });
+    }));
 
     // 滚动/布局事件可达每帧多次，rAF 合并避免高频 DOM 重排。
     let repositionAiInlineGhostRafId: number | null = null;
@@ -378,23 +380,23 @@ export const bindQueryEditorEditorEvents = ({
         });
     };
 
-    editor.onDidScrollChange?.(() => {
+    editorDisposables.push(editor.onDidScrollChange?.(() => {
         scheduleRepositionAiInlineGhost();
-    });
-    editor.onDidLayoutChange?.(() => {
+    }));
+    editorDisposables.push(editor.onDidLayoutChange?.(() => {
         scheduleRepositionAiInlineGhost();
-    });
+    }));
 
-    editor.onMouseMove?.((event: any) => {
+    editorDisposables.push(editor.onMouseMove?.((event: any) => {
         syncModifierState(event?.event || null);
         applyNavigationHoverState(event);
-    });
-    editor.onMouseLeave?.(() => {
+    }));
+    editorDisposables.push(editor.onMouseLeave?.(() => {
         lastHoverTargetPositionRef.current = null;
         clearQueryEditorLinkDecorations(editor, linkDecorationIdsRef);
         editor.updateOptions?.({ mouseStyle: 'text' });
         setQueryEditorMouseCursor(editor, '');
-    });
+    }));
 
     // 非激活 tab 副作用瘦身：window 级监听随激活挂/拆。
     // 为什么走模块级激活通道而不是新增入参：本文件是纯函数、拿不到 isActive，而调用方
@@ -436,17 +438,34 @@ export const bindQueryEditorEditorEvents = ({
     const unsubscribeActivation = subscribeQueryEditorTabActivation(tab.id, syncWindowListenerActivation);
     // 订阅后立刻对齐一次：bind 发生在挂载时，此前的激活翻转不会再回调到订阅方。
     syncWindowListenerActivation();
-    const disposeLastLineMouseEvents = bindQueryEditorLastLineMouseEvents(editor, monaco, editorDomNode);
-    editor.onDidDispose?.(() => {
-        unsubscribeActivation();
-        detachWindowListeners(false);
-        disposeLastLineMouseEvents();
-    });
-
     editorDomNode?.addEventListener('beforeinput', handleImeBeforeInput, true);
     editorDomNode?.addEventListener('compositionstart', handleImeCompositionStart, true);
     editorDomNode?.addEventListener('compositionend', handleImeCompositionEnd, true);
     editorDomNode?.addEventListener('dragover', handleEditorDragOver, true);
     editorDomNode?.addEventListener('dragleave', handleEditorDragLeave, true);
     editorDomNode?.addEventListener('drop', handleEditorDrop, true);
+
+    const disposeLastLineMouseEvents = bindQueryEditorLastLineMouseEvents(editor, monaco, editorDomNode);
+    editor.onDidDispose?.(() => {
+        unsubscribeActivation();
+        detachWindowListeners(false);
+        disposeLastLineMouseEvents();
+        disposeSelectionPublisher();
+        if (repositionAiInlineGhostRafId !== null) {
+            window.cancelAnimationFrame(repositionAiInlineGhostRafId);
+            repositionAiInlineGhostRafId = null;
+        }
+        objectHoverActionRef.current?.dispose?.();
+        objectHoverActionRef.current = null;
+        for (const disposable of editorDisposables) {
+            disposable?.dispose?.();
+        }
+        editorDisposables.length = 0;
+        editorDomNode?.removeEventListener('beforeinput', handleImeBeforeInput, true);
+        editorDomNode?.removeEventListener('compositionstart', handleImeCompositionStart, true);
+        editorDomNode?.removeEventListener('compositionend', handleImeCompositionEnd, true);
+        editorDomNode?.removeEventListener('dragover', handleEditorDragOver, true);
+        editorDomNode?.removeEventListener('dragleave', handleEditorDragLeave, true);
+        editorDomNode?.removeEventListener('drop', handleEditorDrop, true);
+    });
 };

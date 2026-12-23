@@ -9,6 +9,8 @@ import (
 	"sync"
 	"time"
 
+	"GoNavi-Wails/internal/desktop"
+
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 )
@@ -108,7 +110,19 @@ func (m *V3Manager) Open(request OpenRequest) OperationResult {
 		readyCh:       make(chan struct{}),
 	}
 	window.RegisterHook(events.Common.WindowClosing, func(event *application.WindowEvent) {
+		desktop.ReportWindowFocused(entry.id, false)
 		m.handleWindowClosing(entry, event)
+	})
+	window.OnWindowEvent(events.Common.WindowFocus, func(*application.WindowEvent) {
+		desktop.ReportWindowFocused(entry.id, true)
+	})
+	for _, eventType := range []events.WindowEventType{desktop.WindowLostFocusEvent(), events.Common.WindowHide, events.Common.WindowMinimise} {
+		window.OnWindowEvent(eventType, func(*application.WindowEvent) {
+			desktop.ReportWindowFocused(entry.id, false)
+		})
+	}
+	window.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) {
+		desktop.TuneWebViewDevToolsMemory()
 	})
 	window.OnWindowEvent(events.Common.WindowFilesDropped, func(event *application.WindowEvent) {
 		m.forwardFileDrop(entry, event)
@@ -609,9 +623,11 @@ func (m *V3Manager) Action(id string, action string, payload any) (OperationResu
 	})
 
 	if hideWindow {
+		desktop.ReportWindowFocused(id, false)
 		entry.window.Hide()
 	}
 	if closeWindow {
+		desktop.ReportWindowFocused(id, false)
 		entry.window.Close()
 	}
 	if action == "open-ai-settings" {

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SavedConnection } from '../../types';
 import { normalizeLockWaitPayload, type LockWaitPayload } from './lockWaitModel';
 import { listDatabaseLockWaits } from './sessionWorkbenchRpc';
+import { isDocumentHidden, subscribeDocumentVisibility } from '../../utils/documentVisibilityPause';
 
 export const LOCK_WAIT_AUTO_REFRESH_MS = 5_000;
 
@@ -98,11 +99,34 @@ export const useLockWaits = ({
 
   useEffect(() => {
     if (!enabled || !active || !autoRefresh) return undefined;
-    const timer = setInterval(() => {
-      // Never stack polls behind a slow server.
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const start = () => {
+      if (timer === undefined && !isDocumentHidden()) {
+        timer = setInterval(() => {
+          // Never stack polls behind a slow server.
+          if (!inFlightRef.current && !isDocumentHidden()) void refresh();
+        }, LOCK_WAIT_AUTO_REFRESH_MS);
+      }
+    };
+    const stop = () => {
+      if (timer !== undefined) {
+        clearInterval(timer);
+        timer = undefined;
+      }
+    };
+    start();
+    const unsubscribeVisibility = subscribeDocumentVisibility((hidden) => {
+      if (hidden) {
+        stop();
+        return;
+      }
       if (!inFlightRef.current) void refresh();
-    }, LOCK_WAIT_AUTO_REFRESH_MS);
-    return () => clearInterval(timer);
+      start();
+    });
+    return () => {
+      stop();
+      unsubscribeVisibility();
+    };
   }, [active, autoRefresh, enabled, refresh]);
 
   return { payload, loading, error, autoRefresh, setAutoRefresh, refresh };

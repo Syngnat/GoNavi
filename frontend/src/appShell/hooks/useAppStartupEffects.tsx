@@ -175,7 +175,7 @@ export const useAppStartupEffects = ({
                   placement: 'bottomRight',
               });
           },
-          refreshIntervalMs: 2_000,
+          refreshIntervalMs: 60_000,
       });
       connectionSidebarLayoutCoordinatorRef.current = coordinator;
       const flushConnectionSidebarLayout = () => {

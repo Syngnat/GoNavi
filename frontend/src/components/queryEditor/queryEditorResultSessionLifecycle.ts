@@ -1,10 +1,19 @@
-import { useEffect, useLayoutEffect, type MutableRefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, type MutableRefObject } from 'react';
 
 import { useStore } from '../../store';
 import {
+  registerLiveQueryEditorResultSessionParticipant,
   saveQueryEditorResultSessionForOpenTab,
   type QueryEditorResultSessionSnapshot,
 } from '../../utils/queryEditorResultSessionCache';
+import {
+  clearNotedQueryEditorViewState,
+  noteQueryEditorViewState,
+  peekNotedQueryEditorViewState,
+  takeNotedQueryEditorViewState,
+} from './queryEditorViewStateCache';
+
+export { clearNotedQueryEditorViewState, noteQueryEditorViewState };
 
 type QueryEditorResultSessionRefs = {
   resultSetsRef: MutableRefObject<QueryEditorResultSessionSnapshot['resultSets']>;
@@ -38,14 +47,6 @@ export const restoreQueryEditorViewState = (
   }
 };
 
-const notedViewStates = new Map<string, unknown>();
-
-export const noteQueryEditorViewState = (tabId: string, state: unknown): void => {
-  const id = String(tabId || '').trim();
-  if (!id || state == null) return;
-  notedViewStates.set(id, state);
-};
-
 // A hidden tab pane is display:none before it unmounts. Monaco then lays out
 // at zero height and reports a top scroll position. That report must not
 // replace the position the user actually left.
@@ -67,8 +68,9 @@ const resolveQueryEditorViewState = (
   consumeNote: boolean,
 ): unknown => {
   const id = String(tabId || '').trim();
-  const noted = id ? notedViewStates.get(id) : undefined;
-  if (consumeNote && id) notedViewStates.delete(id);
+  const noted = id
+    ? (consumeNote ? takeNotedQueryEditorViewState(id) : peekNotedQueryEditorViewState(id))
+    : undefined;
   // The note is the last position captured while the editor was still visible.
   // Unmount often runs after the pane is hidden, when Monaco reports the top.
   if (consumeNote && noted != null) return noted;
@@ -157,43 +159,109 @@ const applyRememberedQueryEditorScroll = (
 };
 
 const HOLD_QUERY_EDITOR_SCROLL_MS = 800;
+const activeScrollHolds = new WeakMap<object, () => void>();
 
-const peekNotedQueryEditorViewState = (tabId: string): unknown => {
-  const id = String(tabId || '').trim();
-  return id ? notedViewStates.get(id) : undefined;
+type DisposableLike = { dispose?: () => void };
+
+const disposeQuietly = (disposable: unknown): void => {
+  const dispose = (disposable as DisposableLike | null | undefined)?.dispose;
+  if (typeof dispose === 'function') {
+    try {
+      dispose.call(disposable);
+    } catch {
+      // Ignore errors from already-disposed editors.
+    }
+  }
 };
 
 // Monaco often accepts setScrollTop and then clamps it back to 0 on the next
-// layout. Keep applying the saved position until that layout has settled.
+// layout. Keep applying the saved position until that layout has settled, and
+// always dispose the layout listener + rAF loop once the hold ends or the
+// editor disposes so repeated tab switches cannot accumulate listeners.
 export const holdQueryEditorScroll = (
   editor: unknown,
   remembered: unknown,
   now: () => number = Date.now,
-): void => {
+): (() => void) => {
   const target = readRememberedQueryEditorScroll(remembered);
-  if (target.scrollTop == null && target.viewState == null) return;
+  if (target.scrollTop == null && target.viewState == null) {
+    return () => undefined;
+  }
+  const editorKey = editor && typeof editor === 'object' ? (editor as object) : null;
+  if (editorKey) {
+    activeScrollHolds.get(editorKey)?.();
+  }
+
+  let finished = false;
+  let rafId: number | null = null;
+  let deadlineTimer: ReturnType<typeof setTimeout> | null = null;
+  let layoutDisposable: unknown = null;
+  let editorDisposeDisposable: unknown = null;
   const deadline = now() + HOLD_QUERY_EDITOR_SCROLL_MS;
+
+  const stop = () => {
+    if (finished) return;
+    finished = true;
+    if (editorKey && activeScrollHolds.get(editorKey) === stop) {
+      activeScrollHolds.delete(editorKey);
+    }
+    if (rafId !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+    if (deadlineTimer !== null) {
+      clearTimeout(deadlineTimer);
+      deadlineTimer = null;
+    }
+    disposeQuietly(layoutDisposable);
+    layoutDisposable = null;
+    disposeQuietly(editorDisposeDisposable);
+    editorDisposeDisposable = null;
+  };
+
+  if (editorKey) {
+    activeScrollHolds.set(editorKey, stop);
+  }
+
   const apply = () => {
-    if (now() > deadline || !queryEditorViewStateIsStable(editor)) return;
+    if (finished) return;
+    if (now() > deadline) {
+      stop();
+      return;
+    }
+    if (!queryEditorViewStateIsStable(editor)) return;
     applyRememberedQueryEditorScroll(editor, target);
   };
   apply();
   const onDidLayoutChange = (editor as { onDidLayoutChange?: unknown } | null)?.onDidLayoutChange;
-  if (typeof onDidLayoutChange === 'function') {
-    onDidLayoutChange.call(editor, apply);
+  if (!finished && typeof onDidLayoutChange === 'function') {
+    layoutDisposable = onDidLayoutChange.call(editor, apply);
+  }
+  const onDidDispose = (editor as { onDidDispose?: unknown } | null)?.onDidDispose;
+  if (!finished && typeof onDidDispose === 'function') {
+    editorDisposeDisposable = onDidDispose.call(editor, stop);
+  }
+  if (!finished) {
+    deadlineTimer = setTimeout(stop, HOLD_QUERY_EDITOR_SCROLL_MS + 50);
   }
   let frames = 0;
   const pump = () => {
+    rafId = null;
+    if (finished) return;
     apply();
-    if (now() > deadline || frames >= 48) return;
+    if (finished || now() > deadline || frames >= 48) {
+      stop();
+      return;
+    }
     frames += 1;
     if (typeof requestAnimationFrame === 'function') {
-      requestAnimationFrame(pump);
+      rafId = requestAnimationFrame(pump);
     }
   };
-  if (typeof requestAnimationFrame === 'function') {
-    requestAnimationFrame(pump);
+  if (!finished && typeof requestAnimationFrame === 'function') {
+    rafId = requestAnimationFrame(pump);
   }
+  return stop;
 };
 
 // Hidden query tabs are unmounted. Restore once the editor exists, then again
@@ -220,8 +288,8 @@ export const installQueryEditorViewStateMemory = (
   tabId: string,
   editor: unknown,
   remembered: unknown,
-): void => {
-  holdQueryEditorScroll(editor, remembered);
+): (() => void) => {
+  const stopHold = holdQueryEditorScroll(editor, remembered);
   const remember = () => {
     const readScroll = (editor as { getScrollTop?: unknown }).getScrollTop;
     if (typeof readScroll === 'function') {
@@ -231,14 +299,30 @@ export const installQueryEditorViewStateMemory = (
     }
     captureQueryEditorViewState(tabId, editor);
   };
+  const disposables: unknown[] = [];
   const onDidScrollChange = (editor as { onDidScrollChange?: unknown } | null)?.onDidScrollChange;
   if (typeof onDidScrollChange === 'function') {
-    onDidScrollChange.call(editor, remember);
+    disposables.push(onDidScrollChange.call(editor, remember));
   }
   const onDidChangeCursorPosition = (editor as { onDidChangeCursorPosition?: unknown } | null)?.onDidChangeCursorPosition;
   if (typeof onDidChangeCursorPosition === 'function') {
-    onDidChangeCursorPosition.call(editor, remember);
+    disposables.push(onDidChangeCursorPosition.call(editor, remember));
   }
+  let cleaned = false;
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    stopHold();
+    for (const disposable of disposables) {
+      disposeQuietly(disposable);
+    }
+    disposables.length = 0;
+  };
+  const onDidDispose = (editor as { onDidDispose?: unknown } | null)?.onDidDispose;
+  if (typeof onDidDispose === 'function') {
+    disposables.push(onDidDispose.call(editor, cleanup));
+  }
+  return cleanup;
 };
 
 export const useQueryEditorResultSessionLifecycle = ({
@@ -250,6 +334,7 @@ export const useQueryEditorResultSessionLifecycle = ({
   resultSetsRef,
   activeResultKeyRef,
   isResultPanelVisibleRef,
+  setIsResultPanelVisible,
   editorRef,
   isActive = true,
 }: QueryEditorResultSessionRefs & {
@@ -258,8 +343,29 @@ export const useQueryEditorResultSessionLifecycle = ({
   activeResultKey: string;
   isResultPanelVisible: boolean;
   publishesDetachedResultSession: boolean;
+  setIsResultPanelVisible?: (visible: boolean) => void;
   isActive?: boolean;
 }): void => {
+  const isActiveRef = useRef(isActive);
+  isActiveRef.current = isActive;
+
+  useEffect(() => {
+    if (publishesDetachedResultSession || !setIsResultPanelVisible) return undefined;
+    return registerLiveQueryEditorResultSessionParticipant(tabId, {
+      hideResultPanel: () => {
+        const state = useStore.getState();
+        if (publishesDetachedResultSession || isActiveRef.current || state.activeTabId === tabId) {
+          return;
+        }
+        isResultPanelVisibleRef.current = false;
+        setIsResultPanelVisible(false);
+        const tabRecord = state.tabs?.find((item) => item?.id === tabId && item.type === 'query');
+        if (tabRecord?.resultPanelVisible === true) {
+          state.updateQueryTabDraft?.(tabId, { resultPanelVisible: false });
+        }
+      },
+    });
+  }, [isResultPanelVisibleRef, publishesDetachedResultSession, setIsResultPanelVisible, tabId]);
   useEffect(() => {
     return useStore.subscribe((state, previous) => {
       if (state.activeTabId === previous.activeTabId) return;

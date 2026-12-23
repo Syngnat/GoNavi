@@ -63,6 +63,13 @@ export const resetDatabaseServerVersionCache = (): void => {
   inflight.clear();
 };
 
+export const clearDatabaseServerVersion = (connectionId?: string | null): void => {
+  const id = String(connectionId || '').trim();
+  if (!id) return;
+  versions.delete(id);
+  inflight.delete(id);
+};
+
 export const ensureDatabaseServerVersion = async (
   connection?: {
     id?: string;

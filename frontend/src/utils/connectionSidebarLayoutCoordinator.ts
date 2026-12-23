@@ -4,6 +4,15 @@ import type {
   SaveConnectionSidebarLayoutInput,
   SaveConnectionSidebarLayoutResult,
 } from '../types';
+import {
+  isDocumentHidden,
+  isUserIdle,
+  markUserActivity,
+  subscribeDocumentVisibility,
+  subscribeUserActivity,
+} from './documentVisibilityPause';
+
+const SIDEBAR_LAYOUT_IDLE_SUSPEND_MS = 120_000;
 
 export interface ConnectionSidebarLayoutBackend {
   BootstrapConnectionSidebarLayout?: (
@@ -85,6 +94,9 @@ export const createConnectionSidebarLayoutCoordinator = (
   let inFlightSave: Promise<void> | null = null;
   let refreshTimer: ReturnType<typeof setTimeout> | null = null;
   let refreshInFlight: Promise<void> | null = null;
+  let unsubscribeVisibility: (() => void) | null = null;
+  let unsubscribeActivity: (() => void) | null = null;
+  let suspendedWhileIdle = false;
   let unresolvedConflict: {
     localLayout: ConnectionSidebarLayoutInput;
     remoteLayout: ConnectionSidebarLayout;
@@ -311,6 +323,7 @@ export const createConnectionSidebarLayoutCoordinator = (
       disposed
       || refreshIntervalMs <= 0
       || refreshTimer !== null
+      || isDocumentHidden()
       || (
         typeof args.backend?.LoadConnectionSidebarLayout !== 'function'
         && typeof args.backend?.BootstrapConnectionSidebarLayout !== 'function'
@@ -318,16 +331,56 @@ export const createConnectionSidebarLayoutCoordinator = (
     ) {
       return;
     }
+    if (isUserIdle(SIDEBAR_LAYOUT_IDLE_SUSPEND_MS)) {
+      suspendedWhileIdle = true;
+      return;
+    }
+    suspendedWhileIdle = false;
     refreshTimer = setTimeout(() => {
       refreshTimer = null;
+      if (disposed || isDocumentHidden()) {
+        return;
+      }
+      if (isUserIdle(SIDEBAR_LAYOUT_IDLE_SUSPEND_MS)) {
+        suspendedWhileIdle = true;
+        return;
+      }
       void refresh()
         .catch(() => undefined)
         .finally(scheduleRefresh);
     }, refreshIntervalMs);
   };
 
+  const ensureVisibilityAndActivityHooks = () => {
+    if (refreshIntervalMs <= 0) return;
+    if (!unsubscribeVisibility) {
+      unsubscribeVisibility = subscribeDocumentVisibility((hidden) => {
+        if (disposed) return;
+        if (hidden) {
+          clearRefreshTimer();
+          return;
+        }
+        if (bootstrapSettled) {
+          suspendedWhileIdle = false;
+          scheduleRefresh();
+        }
+      });
+    }
+    if (!unsubscribeActivity) {
+      unsubscribeActivity = subscribeUserActivity(() => {
+        if (disposed || !suspendedWhileIdle || isDocumentHidden() || !bootstrapSettled) return;
+        suspendedWhileIdle = false;
+        void refresh()
+          .catch(() => undefined)
+          .finally(scheduleRefresh);
+      });
+    }
+  };
+
   const bootstrap = (): Promise<ConnectionSidebarLayoutBootstrapResult> => {
     if (bootstrapPromise) return bootstrapPromise;
+    markUserActivity();
+    ensureVisibilityAndActivityHooks();
     bootstrapPromise = (async () => {
       const bootstrapLayout = args.backend?.BootstrapConnectionSidebarLayout;
       if (typeof bootstrapLayout !== 'function') {
@@ -374,6 +427,10 @@ export const createConnectionSidebarLayoutCoordinator = (
       clearRefreshTimer();
       unsubscribe?.();
       unsubscribe = null;
+      unsubscribeVisibility?.();
+      unsubscribeVisibility = null;
+      unsubscribeActivity?.();
+      unsubscribeActivity = null;
     },
   };
 };

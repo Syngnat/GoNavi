@@ -15,6 +15,7 @@ import { SavedConnection } from '../types';
 import { buildRpcConnectionConfig } from '../utils/connectionRpcConfig';
 import { t, type I18nParams } from '../i18n';
 import { useOptionalI18n } from '../i18n/provider';
+import { isDocumentHidden, subscribeDocumentVisibility } from '../utils/documentVisibilityPause';
 import { RedisGetServerInfo } from '../../wailsjs/go/app/App';
 
 const { Title, Text } = Typography;
@@ -184,6 +185,7 @@ const RedisMonitor: React.FC<RedisMonitorProps> = ({ connectionId, redisDB, isAc
         mountedRef.current
         && monitorActiveRef.current
         && autoRefreshEnabledRef.current
+        && !isDocumentHidden()
         && generation === pollingGenerationRef.current
       ) {
         nextPollTimerRef.current = setTimeout(() => {
@@ -213,9 +215,21 @@ const RedisMonitor: React.FC<RedisMonitorProps> = ({ connectionId, redisDB, isAc
     const monitorActive = isActive && Boolean(connection);
     monitorActiveRef.current = monitorActive;
     autoRefreshEnabledRef.current = monitorActive && isRunning;
-    if (autoRefreshEnabledRef.current) void requestMetricsRef.current(generation);
+    if (autoRefreshEnabledRef.current && !isDocumentHidden()) void requestMetricsRef.current(generation);
+
+    const unsubscribeVisibility = subscribeDocumentVisibility((hidden) => {
+      if (pollingGenerationRef.current !== generation) return;
+      if (hidden) {
+        clearNextPollTimer();
+        return;
+      }
+      if (autoRefreshEnabledRef.current) {
+        void requestMetricsRef.current(generation);
+      }
+    });
 
     return () => {
+      unsubscribeVisibility();
       if (pollingGenerationRef.current !== generation) return;
       pollingGenerationRef.current += 1;
       monitorActiveRef.current = false;

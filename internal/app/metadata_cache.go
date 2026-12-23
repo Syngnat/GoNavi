@@ -779,6 +779,30 @@ func dropMetadataEntriesByPrefix(store *metadataCacheStore, prefix string) {
 	}
 }
 
+// PruneExpired 删除所有已超过 metadataCacheTTL 的缓存条目，避免空闲期间长期滞留内存。
+func (s *metadataCacheStore) PruneExpired(now time.Time) int {
+	if s == nil {
+		return 0
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	removed := 0
+	for key, entry := range s.entries {
+		if entry.fetchedAt.IsZero() || now.Sub(entry.fetchedAt) >= metadataCacheTTL {
+			s.deleteEntryLocked(key)
+			removed++
+		}
+	}
+	return removed
+}
+
+func (a *App) pruneExpiredMetadataCache(now time.Time) int {
+	if a == nil || a.metadataCache == nil {
+		return 0
+	}
+	return a.metadataCache.PruneExpired(now)
+}
+
 // metadataSessionContextErr 返回当前元数据请求的取消状态。只有会话 App（MCP/Web
 // 元数据请求）持有 ctx；普通 Wails 调用没有会话，恒为 nil。
 func (a *App) metadataSessionContextErr() error {

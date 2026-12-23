@@ -4,6 +4,7 @@ import { fetchPluginAIProviders } from './api';
 import { pluginAIProviderSnapshotKey } from './decode';
 import { subscribePluginAIInvalidation } from './invalidation';
 import type { PluginAIProviderView } from './types';
+import { startVisibilityAndIdlePolling } from '../../utils/documentVisibilityPause';
 
 export interface PluginAIProviderPin { type: string; snapshot: string; epoch: number }
 const EMPTY: readonly PluginAIProviderView[] = Object.freeze([]);
@@ -42,9 +43,13 @@ export function usePluginAIProviderCatalog(active: boolean) {
   useEffect(() => {
     epoch.current++;
     if (!active) { commit(EMPTY); latest.current.loaded = false; setLoaded(false); setLoading(false); setError(''); return; }
-    void refresh(); const interval = setInterval(() => void refresh(true), 5000);
+    void refresh();
+    const stopPolling = startVisibilityAndIdlePolling({
+      intervalMs: 5000,
+      onTick: () => void refresh(true),
+    });
     const unsubscribe = subscribePluginAIInvalidation((event) => { revoke(event.reason, event.pluginId); });
-    return () => { epoch.current++; cancel.current?.(); clearInterval(interval); unsubscribe(); };
+    return () => { epoch.current++; cancel.current?.(); stopPolling(); unsubscribe(); };
   }, [active, commit, refresh, revoke]);
   const find = useCallback((type: string) => latest.current.items.find((item) => item.type === type), []);
   const capture = useCallback((type: string): PluginAIProviderPin | null => {

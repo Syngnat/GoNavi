@@ -19,6 +19,11 @@ func TestDefaultWindowsWebView2MemoryTuning(t *testing.T) {
 	for _, want := range []string{
 		"--disable-background-networking",
 		"--disable-component-update",
+		"--renderer-process-limit=2",
+		"--disable-gpu-shader-disk-cache",
+		"--disable-extensions",
+		"--disable-default-apps",
+		"--disable-client-side-phishing-detection",
 		"--disk-cache-size=16777216",
 		"--media-cache-size=4194304",
 	} {

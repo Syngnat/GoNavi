@@ -9,8 +9,19 @@ export type QueryEditorResultSessionSnapshot = {
   editorViewState?: unknown;
 };
 
+export type LiveQueryEditorResultSessionReclaimOutcome = {
+  reclaimedRows: number;
+  clearedAllResults: boolean;
+};
+
+export type LiveQueryEditorResultSessionParticipant = {
+  reclaim?: () => LiveQueryEditorResultSessionReclaimOutcome;
+  hideResultPanel?: () => void;
+};
+
 const cache = new Map<string, QueryEditorResultSessionSnapshot>();
 const listeners = new Map<string, Set<(snapshot: QueryEditorResultSessionSnapshot | null) => void>>();
+const liveParticipants = new Map<string, Set<LiveQueryEditorResultSessionParticipant>>();
 
 // 会话缓存上限：限制常驻的结果集会话数量，防止 detach/attach 或反复挂载时大量结果集
 // （含大行数 rows）堆积在内存中拖垮低配机。
@@ -142,6 +153,82 @@ export const clearQueryEditorResultSession = (tabId: string): void => {
   if (!id) return;
   cache.delete(id);
   notifyQueryEditorResultSession(id, null);
+};
+
+// Reclaim heavy cached result sets from background/cold query sessions during
+// extended idle while preserving active/detached sessions, dirty edits, and editor viewState.
+export const trimQueryEditorResultSessionsOnIdle = (
+  keepTabIds: ReadonlySet<string> = new Set(),
+): number => {
+  let reclaimedRows = 0;
+  for (const [tabId, snapshot] of cache.entries()) {
+    if (keepTabIds.has(tabId)) continue;
+    if (snapshot.resultSets.some((set) => set?.hasPendingChanges === true)) continue;
+    const rows = countSnapshotRows(snapshot);
+    if (rows === 0) continue;
+    reclaimedRows += rows;
+    if (snapshot.editorViewState !== undefined) {
+      cache.set(tabId, {
+        resultSets: [],
+        activeResultKey: '',
+        isResultPanelVisible: false,
+        editorViewState: snapshot.editorViewState,
+      });
+    } else {
+      cache.delete(tabId);
+    }
+    notifyQueryEditorResultSession(tabId, null);
+  }
+  return reclaimedRows;
+};
+
+// Register a mounted QueryEditor instance so deep idle reclaim can drop clean
+// hidden result-set rows directly from live React state (since hidden workbench
+// tabs stay mounted) without losing editorViewState or unsaved edits.
+export const registerLiveQueryEditorResultSessionParticipant = (
+  tabId: string,
+  participant: LiveQueryEditorResultSessionParticipant,
+): (() => void) => {
+  const id = String(tabId || '').trim();
+  if (!id) return () => undefined;
+  const set = liveParticipants.get(id) || new Set<LiveQueryEditorResultSessionParticipant>();
+  set.add(participant);
+  liveParticipants.set(id, set);
+  return () => {
+    const current = liveParticipants.get(id);
+    if (!current) return;
+    current.delete(participant);
+    if (current.size === 0) {
+      liveParticipants.delete(id);
+    }
+  };
+};
+
+// Reclaim live result-set rows from clean, mounted hidden QueryEditor tabs
+// during deep idle. Active, detached, executing, dirty, and pending-transaction
+// tabs are excluded by keepTabIds and by each mounted participant's own guards.
+export const reclaimLiveQueryEditorResultSessionsOnIdle = (
+  keepTabIds: ReadonlySet<string> = new Set(),
+): number => {
+  let reclaimedRows = 0;
+  for (const [tabId, participants] of Array.from(liveParticipants.entries())) {
+    if (keepTabIds.has(tabId)) continue;
+    let clearedAllForTab = false;
+    for (const participant of Array.from(participants)) {
+      if (!participant.reclaim) continue;
+      const outcome = participant.reclaim();
+      reclaimedRows += Math.max(0, Number(outcome.reclaimedRows || 0));
+      if (outcome.clearedAllResults) {
+        clearedAllForTab = true;
+      }
+    }
+    if (clearedAllForTab) {
+      for (const participant of Array.from(participants)) {
+        participant.hideResultPanel?.();
+      }
+    }
+  }
+  return reclaimedRows;
 };
 
 export const subscribeQueryEditorResultSession = (

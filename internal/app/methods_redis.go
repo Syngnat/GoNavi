@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"time"
 	"unicode"
 
 	"GoNavi-Wails/internal/connection"
@@ -17,6 +18,7 @@ import (
 var (
 	redisCache         = make(map[string]redis.RedisClient)
 	redisCacheConfigs  = make(map[string]connection.ConnectionConfig)
+	redisCacheLastUsed = make(map[string]time.Time)
 	redisCacheMu       sync.Mutex
 	newRedisClientFunc = redis.NewRedisClient
 )

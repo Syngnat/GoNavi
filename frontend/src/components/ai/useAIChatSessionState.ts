@@ -10,6 +10,36 @@ import {
   toAIChatMessages,
 } from './aiRunHarnessClient';
 import { AI_AGENT_DATA_CLEARED_EVENT } from './aiAgentDataEvents';
+import { hasActiveProjectedAIRun } from './runEvents/aiRunProjectionState';
+import {
+  DEFAULT_BACKGROUND_POLL_IDLE_SUSPEND_MS,
+  isDocumentHidden,
+  isUserIdle,
+  markUserActivity,
+  subscribeDocumentVisibility,
+  subscribeUserActivity,
+} from '../../utils/documentVisibilityPause';
+
+const areAIChatSessionsEqual = (
+  left: Array<{ id: string; title: string; updatedAt: number; revision?: number; generation?: number }>,
+  right: Array<{ id: string; title: string; updatedAt: number; revision?: number; generation?: number }>,
+): boolean => {
+  if (left.length !== right.length) return false;
+  for (let index = 0; index < left.length; index += 1) {
+    const a = left[index];
+    const b = right[index];
+    if (
+      a.id !== b.id
+      || a.title !== b.title
+      || a.updatedAt !== b.updatedAt
+      || a.revision !== b.revision
+      || a.generation !== b.generation
+    ) {
+      return false;
+    }
+  }
+  return true;
+};
 
 interface UseAIChatSessionStateOptions {
   aiActiveSessionId: string | null;
@@ -64,6 +94,11 @@ export const useAIChatSessionState = ({
     }
 
     let disposed = false;
+    let suspendedWhileIdle = false;
+    markUserActivity();
+    const shouldSuspendOnIdle = () => (
+      !hasActiveProjectedAIRun() && isUserIdle(DEFAULT_BACKGROUND_POLL_IDLE_SUSPEND_MS)
+    );
     const clearRefreshTimer = () => {
       if (sessionsRefreshTimerRef.current !== null) {
         clearTimeout(sessionsRefreshTimerRef.current);
@@ -71,10 +106,21 @@ export const useAIChatSessionState = ({
       }
     };
     const scheduleRefresh = (delay: number) => {
-      if (disposed) return;
+      if (disposed || isDocumentHidden()) return;
+      if (shouldSuspendOnIdle()) {
+        suspendedWhileIdle = true;
+        clearRefreshTimer();
+        return;
+      }
+      suspendedWhileIdle = false;
       clearRefreshTimer();
       sessionsRefreshTimerRef.current = setTimeout(() => {
         sessionsRefreshTimerRef.current = null;
+        if (disposed || isDocumentHidden()) return;
+        if (shouldSuspendOnIdle()) {
+          suspendedWhileIdle = true;
+          return;
+        }
         void refreshSessions();
       }, Math.max(0, delay));
     };
@@ -112,7 +158,10 @@ export const useAIChatSessionState = ({
           };
         }).filter((session) => Boolean(session.id) && !session.archived)
           .map(({ archived: _archived, ...session }) => session);
-        useStore.setState({ aiChatSessions: sessions });
+        const currentSessions = useStore.getState().aiChatSessions;
+        if (!areAIChatSessionsEqual(currentSessions, sessions)) {
+          useStore.setState({ aiChatSessions: sessions });
+        }
         sessionsLoadedRef.current = true;
         sessionsRetryAttemptRef.current = 0;
         scheduleRefresh(AI_SESSION_REFRESH_INTERVAL_MS);
@@ -133,9 +182,25 @@ export const useAIChatSessionState = ({
     // Opening the panel always refreshes immediately, even when an earlier
     // visibility cycle already loaded a projection.
     void refreshSessions();
+    const unsubscribeVisibility = subscribeDocumentVisibility((hidden) => {
+      if (disposed) return;
+      if (hidden) {
+        clearRefreshTimer();
+        return;
+      }
+      suspendedWhileIdle = false;
+      void refreshSessions();
+    });
+    const unsubscribeActivity = subscribeUserActivity(() => {
+      if (disposed || !suspendedWhileIdle || isDocumentHidden()) return;
+      suspendedWhileIdle = false;
+      void refreshSessions();
+    });
     return () => {
       disposed = true;
       clearRefreshTimer();
+      unsubscribeVisibility();
+      unsubscribeActivity();
     };
   }, [agentDataRevision, aiPanelVisible]);
 
