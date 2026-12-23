@@ -303,6 +303,12 @@ func TestDataSyncRollbackSkipsResumeCompareBackupAndEmptyDatabase(t *testing.T) 
 	if dataSyncRunShouldSnapshot(syncjob.ExecutionRequest{Checkpoint: &syncjob.Checkpoint{}, Run: syncjob.RunRecord{Trigger: syncjob.RunTriggerManual}}) {
 		t.Fatal("checkpoint resume must keep the original snapshot")
 	}
+	if dataSyncRunShouldSnapshot(syncjob.ExecutionRequest{
+		Definition: syncjob.JobDefinition{Kind: syncjob.JobKindReconcile, IncrementalMode: syncjob.IncrementalCDC},
+		Run:        syncjob.RunRecord{Trigger: syncjob.RunTriggerManual},
+	}) {
+		t.Fatal("continuous CDC jobs must not create pre-task rollback SQL dumps")
+	}
 
 	app := NewApp()
 	err := app.captureDataSyncRollback(context.Background(), syncjob.ExecutionRequest{

@@ -23,6 +23,9 @@ func dataSyncKindNeedsRollback(kind syncjob.JobKind) bool {
 }
 
 func dataSyncRunShouldSnapshot(request syncjob.ExecutionRequest) bool {
+	if request.Definition.IncrementalMode == syncjob.IncrementalCDC {
+		return false
+	}
 	if request.Checkpoint != nil {
 		return false
 	}

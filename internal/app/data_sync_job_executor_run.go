@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"GoNavi-Wails/internal/syncjob"
 )
@@ -32,8 +33,12 @@ func (executor appDataSyncJobExecutor) Execute(ctx context.Context, request sync
 			return syncjob.ExecutionOutcome{}, err
 		}
 	}
+	prepareDef := definition
+	if strings.TrimSpace(prepareDef.Source.ConnectionType) == "" {
+		prepareDef.Source.ConnectionType = source.Config.Type
+	}
 	// 建库必须先于回滚快照：快照要连到目标库，库不存在时会直接失败。
-	if err := executor.app.ensureDataSyncTargetDatabase(ctx, definition, target); err != nil {
+	if err := executor.app.ensureDataSyncTargetDatabase(ctx, prepareDef, target); err != nil {
 		return syncjob.ExecutionOutcome{}, err
 	}
 	enabledMappings := enabledDataSyncTableMappings(definition)
@@ -44,7 +49,7 @@ func (executor appDataSyncJobExecutor) Execute(ctx context.Context, request sync
 	if err := executor.app.captureDataSyncRollback(ctx, request, target, enabledMappings); err != nil {
 		return syncjob.ExecutionOutcome{}, err
 	}
-	if err := executor.prepareDataSyncTargetTables(ctx, request, definition, enabledMappings, source, target, reporter); err != nil {
+	if err := executor.prepareDataSyncTargetTables(ctx, request, prepareDef, enabledMappings, source, target, reporter); err != nil {
 		// "Resumable" is only honest when a resume checkpoint actually exists; otherwise the UI
 		// offers a Resume entry that manager_runs.go rejects with ErrRunNotResumable.
 		return syncjob.ExecutionOutcome{Resumable: request.Checkpoint != nil}, err
