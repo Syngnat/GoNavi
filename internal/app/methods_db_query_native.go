@@ -216,7 +216,12 @@ func shouldTryQueryResultFirst(dbType string, query string) bool {
 	switch keyword {
 	case "explain", "pragma":
 		return true
-	case "exec", "execute", "call":
+	case "exec", "execute":
+		if isSQLServer {
+			return sqlServerBatchMayReturnRows(query)
+		}
+		return true
+	case "call":
 		return true
 	case "set", "print":
 		return isSQLServer || (normalizeSQLClassifierDBType(dbType) == "hive" && isHiveSettingReadQuery(query))

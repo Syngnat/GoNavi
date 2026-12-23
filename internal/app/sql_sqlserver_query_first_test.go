@@ -159,6 +159,51 @@ func TestShouldTryQueryResultFirst_SQLServerMultiStatementBatches(t *testing.T) 
 			want:  false,
 		},
 		{
+			name:  "use db followed by create procedure containing select",
+			query: "USE LeYanERP;\nCREATE PROCEDURE dbo.usp_orders AS BEGIN SELECT id FROM dbo.Orders END",
+			want:  false,
+		},
+		{
+			name:  "execute as context switch without query",
+			query: "EXECUTE AS USER = 'app_reader';",
+			want:  false,
+		},
+		{
+			name:  "execute as context switch followed by select",
+			query: "EXECUTE AS USER = 'app_reader';\nSELECT USER_NAME();",
+			want:  true,
+		},
+		{
+			name:  "grant select permission without query",
+			query: "GRANT SELECT, INSERT ON dbo.Orders TO app_reader;",
+			want:  false,
+		},
+		{
+			name:  "revoke and deny select permission without query",
+			query: "REVOKE SELECT ON dbo.Orders FROM app_reader;\nDENY EXECUTE ON dbo.usp_orders TO app_reader;",
+			want:  false,
+		},
+		{
+			name:  "declare cursor for select without fetch",
+			query: "DECLARE cur CURSOR LOCAL FAST_FORWARD FOR SELECT id FROM dbo.Orders; CLOSE cur; DEALLOCATE cur;",
+			want:  false,
+		},
+		{
+			name:  "update output into table variable without client rows",
+			query: "UPDATE dbo.Orders SET status = 1 OUTPUT inserted.id INTO @ids WHERE id = 1;",
+			want:  false,
+		},
+		{
+			name:  "update output into table variable followed by select",
+			query: "UPDATE dbo.Orders SET status = 1 OUTPUT inserted.id INTO @ids WHERE id = 1;\nSELECT id FROM @ids;",
+			want:  true,
+		},
+		{
+			name:  "compound assignment to output variable",
+			query: "UPDATE dbo.Orders SET output += 1 WHERE id = 1;",
+			want:  false,
+		},
+		{
 			name:  "plain insert select",
 			query: "INSERT INTO dbo.Orders (id) SELECT id FROM dbo.Staging",
 			want:  false,
@@ -201,6 +246,18 @@ func TestShouldTryQueryResultFirst_SQLServerMultiStatementBatches(t *testing.T) 
 				t.Fatalf("shouldTryQueryResultFirst(sqlserver, %q) = %v, want %v", tc.name, got, tc.want)
 			}
 		})
+	}
+}
+
+func TestSQLServerBatchMayReturnRows_MidBatchDDLAndOutputInto(t *testing.T) {
+	if sqlServerBatchMayReturnRows("SET NOCOUNT ON;\nCREATE OR ALTER VIEW dbo.v_orders AS SELECT id FROM dbo.Orders") {
+		t.Fatal("expected mid-batch CREATE VIEW to return false")
+	}
+	if sqlServerBatchMayReturnRows("DECLARE @ids TABLE (id INT);\nUPDATE dbo.Orders SET status = 1 OUTPUT inserted.id INTO @ids WHERE id = 1;") {
+		t.Fatal("expected OUTPUT ... INTO @ids without trailing SELECT to return false")
+	}
+	if !sqlServerBatchMayReturnRows("DECLARE @ids TABLE (id INT);\nUPDATE dbo.Orders SET status = 1 OUTPUT inserted.id INTO @ids WHERE id = 1;\nSELECT id FROM @ids;") {
+		t.Fatal("expected OUTPUT ... INTO @ids followed by SELECT to return true")
 	}
 }
 
