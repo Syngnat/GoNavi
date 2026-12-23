@@ -3,13 +3,11 @@ package app
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -257,6 +255,7 @@ func TestExecuteMySQLCDCJobRealEndToEnd(t *testing.T) {
 
 	application := NewAppWithSecretStore(newFakeAppSecretStore())
 	application.configDir = t.TempDir()
+	t.Cleanup(application.shutdownDataSyncJobs)
 	baseCfg := connection.ConnectionConfig{Type: "mysql", Host: host, Port: port, User: user, Password: password}
 	srcCfg := baseCfg
 	srcCfg.ID = "mysql-src"
@@ -320,16 +319,8 @@ func TestExecuteMySQLCDCJobRealEndToEnd(t *testing.T) {
 		t.Fatalf("preflight resolved adapter = %+v, want mysql-binlog", preflight.Definition.CDC)
 	}
 
-	srcEndpoint, err := application.resolveDataSyncJobEndpoint(srcCfg.ID, "cdc_src", "")
-	if err != nil {
-		t.Fatalf("resolve source: %v", err)
-	}
-	dstEndpoint, err := application.resolveDataSyncJobEndpoint(dstCfg.ID, "cdc_dst", "")
-	if err != nil {
-		t.Fatalf("resolve target: %v", err)
-	}
-
-	// Also test brand-new missing target table auto-creation with empty Columns (zero manual config!).
+	// Also test brand-new missing target table auto-creation with empty Columns (zero manual config!),
+	// executing through the REAL DataSyncJobSave -> DataSyncRunStart -> syncjob.Manager -> SQLite Store lifecycle.
 	if _, execErr := sqlDB.ExecContext(setupCtx, "DROP TABLE IF EXISTS cdc_dst.orders"); execErr != nil {
 		t.Fatalf("drop target table for auto-create test: %v", execErr)
 	}
@@ -341,49 +332,22 @@ func TestExecuteMySQLCDCJobRealEndToEnd(t *testing.T) {
 		Enabled:     true,
 		KeyColumns:  []string{"id"},
 	}}
-	autoPreflight := application.preflightDataSyncJob(autoDef, time.Now())
-	if !autoPreflight.Success {
-		t.Fatalf("auto-create MySQL CDC preflight blocked: %+v", autoPreflight.Issues)
+	saveRes := application.DataSyncJobSave(autoDef, "")
+	if !saveRes.Success {
+		t.Fatalf("auto-create MySQL CDC DataSyncJobSave failed: %s (%+v)", saveRes.Message, saveRes.Data)
 	}
-
-	runCtx, runCancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer runCancel()
-	var checkpointCount atomic.Int64
-	reporter := &syncCDCRaceSafeReporter{onCheckpoint: func() { checkpointCount.Add(1) }}
-	executor := appDataSyncJobExecutor{app: application}
-
-	execDone := make(chan struct {
-		outcome syncjob.ExecutionOutcome
-		err     error
-	}, 1)
-	go func() {
-		outcome, execErr := executor.executeCDCJob(
-			runCtx,
-			syncjob.ExecutionRequest{Run: syncjob.RunRecord{ID: "run-mysql-cdc-e2e"}},
-			autoPreflight.Definition,
-			autoPreflight.Definition.Mappings,
-			srcEndpoint,
-			dstEndpoint,
-			reporter,
-		)
-		execDone <- struct {
-			outcome syncjob.ExecutionOutcome
-			err     error
-		}{outcome: outcome, err: execErr}
+	savedJob := saveRes.Data.(syncjob.JobDefinition)
+	startRes := application.DataSyncRunStart(savedJob.ID, savedJob.Revision, "")
+	if !startRes.Success {
+		t.Fatalf("DataSyncRunStart failed: %s", startRes.Message)
+	}
+	run1 := startRes.Data.(syncjob.RunRecord)
+	defer func() {
+		_ = application.DataSyncRunCancel(run1.ID)
 	}()
 
-	// Wait briefly for bootstrap checkpoint and binlog streamer to attach.
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		if checkpointCount.Load() > 0 {
-			break
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	if checkpointCount.Load() == 0 {
-		runCancel()
-		t.Fatal("CDC bootstrap checkpoint was not saved")
-	}
+	// Wait for bootstrap checkpoint to be persisted into the real SQLite store.
+	waitForRealCDCCheckpoint(t, application, savedJob.ID, run1.ID, 0)
 
 	// Execute real INSERT, UPDATE, and DELETE on source.
 	for _, stmt := range []string{
@@ -392,7 +356,6 @@ func TestExecuteMySQLCDCJobRealEndToEnd(t *testing.T) {
 		"DELETE FROM cdc_src.orders WHERE id = 2",
 	} {
 		if _, execErr := sqlDB.ExecContext(setupCtx, stmt); execErr != nil {
-			runCancel()
 			t.Fatalf("source mutation %q: %v", stmt, execErr)
 		}
 	}
@@ -401,6 +364,11 @@ func TestExecuteMySQLCDCJobRealEndToEnd(t *testing.T) {
 	converged := false
 	waitDeadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(waitDeadline) {
+		if runRes := application.DataSyncRunGet(run1.ID); runRes.Success {
+			if cur := runRes.Data.(syncjob.RunRecord); cur.Status == syncjob.RunStatusFailed {
+				t.Fatalf("MySQL CDC run1 failed: %s", cur.Message)
+			}
+		}
 		var count int
 		var title, amount string
 		if err := sqlDB.QueryRowContext(setupCtx, "SELECT COUNT(*) FROM cdc_dst.orders").Scan(&count); err == nil && count == 1 {
@@ -413,10 +381,36 @@ func TestExecuteMySQLCDCJobRealEndToEnd(t *testing.T) {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	runCancel()
-	result := <-execDone
 	if !converged {
-		t.Fatalf("target cdc_dst.orders did not converge (outcome=%+v, err=%v)", result.outcome, result.err)
+		t.Fatalf("target cdc_dst.orders did not converge (run=%+v)", application.DataSyncRunGet(run1.ID).Data)
+	}
+
+	// Cancel run1 cleanly, insert while stopped, then resume from durable SQLite checkpoint.
+	cancelAndWaitRun(t, application, run1.ID)
+	if _, execErr := sqlDB.ExecContext(setupCtx, "INSERT INTO cdc_src.orders (id, title, amount) VALUES (3, 'after-resume', 30.00)"); execErr != nil {
+		t.Fatalf("source insert while stopped: %v", execErr)
+	}
+	resumeRes := application.DataSyncRunResume(run1.ID)
+	if !resumeRes.Success {
+		t.Fatalf("DataSyncRunResume failed: %s", resumeRes.Message)
+	}
+	run2 := resumeRes.Data.(syncjob.RunRecord)
+	resumedConverged := false
+	waitDeadline = time.Now().Add(10 * time.Second)
+	for time.Now().Before(waitDeadline) {
+		var title string
+		if err := sqlDB.QueryRowContext(setupCtx, "SELECT title FROM cdc_dst.orders WHERE id = 3").Scan(&title); err == nil && title == "after-resume" {
+			resumedConverged = true
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	cancelAndWaitRun(t, application, run2.ID)
+	if !resumedConverged {
+		t.Fatalf("target cdc_dst.orders did not receive resumed row id=3 (run2=%+v)", application.DataSyncRunGet(run2.ID).Data)
+	}
+	if delRes := application.DataSyncJobDelete(savedJob.ID); !delRes.Success {
+		t.Fatalf("DataSyncJobDelete failed: %s", delRes.Message)
 	}
 }
 
@@ -471,6 +465,7 @@ func TestExecutePostgresCDCJobRealEndToEnd(t *testing.T) {
 
 	application := NewAppWithSecretStore(newFakeAppSecretStore())
 	application.configDir = t.TempDir()
+	t.Cleanup(application.shutdownDataSyncJobs)
 	baseCfg := connection.ConnectionConfig{Type: "postgres", Host: host, Port: port, User: user, Password: password, Database: database}
 	srcCfg := baseCfg
 	srcCfg.ID = "pg-src"
@@ -534,16 +529,8 @@ func TestExecutePostgresCDCJobRealEndToEnd(t *testing.T) {
 		t.Fatalf("preflight resolved adapter = %+v, want postgres-logical", preflight.Definition.CDC)
 	}
 
-	srcEndpoint, err := application.resolveDataSyncJobEndpoint(srcCfg.ID, database, "")
-	if err != nil {
-		t.Fatalf("resolve source: %v", err)
-	}
-	dstEndpoint, err := application.resolveDataSyncJobEndpoint(dstCfg.ID, database, "")
-	if err != nil {
-		t.Fatalf("resolve target: %v", err)
-	}
-
-	// Also verify auto-creating a missing PostgreSQL target table with empty Columns.
+	// Also verify auto-creating a missing PostgreSQL target table with empty Columns
+	// through the REAL DataSyncJobSave -> DataSyncRunStart -> syncjob.Manager -> SQLite Store lifecycle.
 	if _, execErr := adminConn.Exec(setupCtx, "DROP TABLE IF EXISTS dst_cdc.orders").ReadAll(); execErr != nil {
 		t.Fatalf("drop dst_cdc.orders: %v", execErr)
 	}
@@ -555,49 +542,21 @@ func TestExecutePostgresCDCJobRealEndToEnd(t *testing.T) {
 		Enabled:     true,
 		KeyColumns:  []string{"id"},
 	}}
-	autoPreflight := application.preflightDataSyncJob(autoDef, time.Now())
-	if !autoPreflight.Success {
-		t.Fatalf("auto-create PG CDC preflight blocked: %+v", autoPreflight.Issues)
+	saveRes := application.DataSyncJobSave(autoDef, "")
+	if !saveRes.Success {
+		t.Fatalf("auto-create PG CDC DataSyncJobSave failed: %s (%+v)", saveRes.Message, saveRes.Data)
 	}
-
-	runCtx, runCancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer runCancel()
-	var checkpointCount atomic.Int64
-	reporter := &syncCDCRaceSafeReporter{onCheckpoint: func() { checkpointCount.Add(1) }}
-	executor := appDataSyncJobExecutor{app: application}
-
-	execDone := make(chan struct {
-		outcome syncjob.ExecutionOutcome
-		err     error
-	}, 1)
-	go func() {
-		outcome, execErr := executor.executeCDCJob(
-			runCtx,
-			syncjob.ExecutionRequest{Run: syncjob.RunRecord{ID: "run-pg-cdc-e2e"}},
-			autoPreflight.Definition,
-			autoPreflight.Definition.Mappings,
-			srcEndpoint,
-			dstEndpoint,
-			reporter,
-		)
-		execDone <- struct {
-			outcome syncjob.ExecutionOutcome
-			err     error
-		}{outcome: outcome, err: execErr}
+	savedJob := saveRes.Data.(syncjob.JobDefinition)
+	startRes := application.DataSyncRunStart(savedJob.ID, savedJob.Revision, "")
+	if !startRes.Success {
+		t.Fatalf("PG DataSyncRunStart failed: %s", startRes.Message)
+	}
+	run1 := startRes.Data.(syncjob.RunRecord)
+	defer func() {
+		_ = application.DataSyncRunCancel(run1.ID)
 	}()
 
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		if checkpointCount.Load() > 0 {
-			break
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	if checkpointCount.Load() == 0 {
-		runCancel()
-		result := <-execDone
-		t.Fatalf("PG CDC bootstrap checkpoint was not saved (outcome=%+v, err=%v)", result.outcome, result.err)
-	}
+	waitForRealCDCCheckpoint(t, application, savedJob.ID, run1.ID, 0)
 
 	for _, stmt := range []string{
 		"INSERT INTO src_cdc.orders (id, title, amount) VALUES (1, 'pg-first', 10.50), (2, 'pg-second', 20.00)",
@@ -605,7 +564,6 @@ func TestExecutePostgresCDCJobRealEndToEnd(t *testing.T) {
 		"DELETE FROM src_cdc.orders WHERE id = 2",
 	} {
 		if _, execErr := adminConn.Exec(setupCtx, stmt).ReadAll(); execErr != nil {
-			runCancel()
 			t.Fatalf("source mutation %q: %v", stmt, execErr)
 		}
 	}
@@ -613,6 +571,11 @@ func TestExecutePostgresCDCJobRealEndToEnd(t *testing.T) {
 	converged := false
 	waitDeadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(waitDeadline) {
+		if runRes := application.DataSyncRunGet(run1.ID); runRes.Success {
+			if cur := runRes.Data.(syncjob.RunRecord); cur.Status == syncjob.RunStatusFailed {
+				t.Fatalf("PG CDC run1 failed: %s", cur.Message)
+			}
+		}
 		res, qErr := adminConn.Exec(setupCtx, "SELECT COUNT(*), COALESCE(MAX(title), ''), COALESCE(MAX(amount::text), '') FROM dst_cdc.orders").ReadAll()
 		if qErr == nil && len(res) == 1 && len(res[0].Rows) == 1 && len(res[0].Rows[0]) == 3 {
 			cnt := string(res[0].Rows[0][0])
@@ -625,27 +588,50 @@ func TestExecutePostgresCDCJobRealEndToEnd(t *testing.T) {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	runCancel()
-	result := <-execDone
+	cancelAndWaitRun(t, application, run1.ID)
 	if !converged {
-		t.Fatalf("target dst_cdc.orders did not converge (outcome=%+v, err=%v)", result.outcome, result.err)
+		t.Fatalf("target dst_cdc.orders did not converge (run1=%+v)", application.DataSyncRunGet(run1.ID).Data)
+	}
+	if delRes := application.DataSyncJobDelete(savedJob.ID); !delRes.Success {
+		t.Fatalf("PG DataSyncJobDelete failed: %s", delRes.Message)
 	}
 }
 
-type syncCDCRaceSafeReporter struct {
-	onCheckpoint func()
+func waitForRealCDCCheckpoint(t *testing.T, application *App, jobID, runID string, minSequence int64) syncjob.Checkpoint {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		if runRes := application.DataSyncRunGet(runID); runRes.Success {
+			if cur := runRes.Data.(syncjob.RunRecord); cur.Status == syncjob.RunStatusFailed {
+				t.Fatalf("CDC run %s failed while waiting for checkpoint: %s", runID, cur.Message)
+			}
+		}
+		if cpRes := application.DataSyncCheckpointGet(jobID); cpRes.Success {
+			cp := cpRes.Data.(syncjob.Checkpoint)
+			if cp.BatchSequence >= minSequence && strings.TrimSpace(cp.Table) != "" {
+				return cp
+			}
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatalf("CDC checkpoint was not persisted in real SQLite store (run=%+v)", application.DataSyncRunGet(runID).Data)
+	return syncjob.Checkpoint{}
 }
 
-func (r *syncCDCRaceSafeReporter) ReportProgress(syncjob.RunProgress) error { return nil }
-func (r *syncCDCRaceSafeReporter) SaveCheckpoint(syncjob.Checkpoint) error {
-	if r.onCheckpoint != nil {
-		r.onCheckpoint()
+func cancelAndWaitRun(t *testing.T, application *App, runID string) {
+	t.Helper()
+	_ = application.DataSyncRunCancel(runID)
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if runRes := application.DataSyncRunGet(runID); runRes.Success {
+			cur := runRes.Data.(syncjob.RunRecord)
+			switch cur.Status {
+			case syncjob.RunStatusCanceled, syncjob.RunStatusFailed, syncjob.RunStatusSucceeded, syncjob.RunStatusInterrupted:
+				return
+			}
+		}
+		time.Sleep(50 * time.Millisecond)
 	}
-	return nil
-}
-func (r *syncCDCRaceSafeReporter) AppendErrorRow(syncjob.ErrorRow) error { return nil }
-func (r *syncCDCRaceSafeReporter) Emit(syncjob.RunEventType, string, json.RawMessage) error {
-	return nil
 }
 
 type appValidatingCleanupCDCAdapter struct {

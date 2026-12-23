@@ -64,6 +64,7 @@ func (executor appDataSyncJobExecutor) executeCDCJob(
 	if err != nil {
 		return syncjob.ExecutionOutcome{Resumable: request.Checkpoint != nil}, err
 	}
+	bootstrapTable := dataSyncCDCCheckpointTable(effectiveMappings, nil)
 	if request.Checkpoint == nil {
 		cursor, marshalErr := json.Marshal(position)
 		if marshalErr != nil {
@@ -72,6 +73,7 @@ func (executor appDataSyncJobExecutor) executeCDCJob(
 		if saveErr := reporter.SaveCheckpoint(syncjob.Checkpoint{
 			Version:       dataSyncCDCCheckpointVersion,
 			Kind:          "cdc",
+			Table:         bootstrapTable,
 			Phase:         "stream_initialized",
 			CursorType:    "synccdc_position",
 			Cursor:        cursor,
@@ -86,6 +88,11 @@ func (executor appDataSyncJobExecutor) executeCDCJob(
 		return syncjob.ExecutionOutcome{Resumable: true}, fmt.Errorf("open CDC stream: %w", err)
 	}
 	defer func() { _ = stream.Close() }()
+	_ = reporter.Emit(
+		syncjob.RunEventLog,
+		fmt.Sprintf("CDC stream connected (%s); listening for live changes", adapter.Name()),
+		mustJSON(map[string]interface{}{"adapter": adapter.Name(), "table": bootstrapTable, "stage": "streaming"}),
+	)
 
 	config, err := buildDataSyncCDCChangeConfig(definition, request.Run.ID, source, target, effectiveMappings)
 	if err != nil {
@@ -165,10 +172,12 @@ func (executor appDataSyncJobExecutor) executeCDCJob(
 		if err != nil {
 			return outcome, fmt.Errorf("encode CDC checkpoint: %w", err)
 		}
+		txTable := dataSyncCDCCheckpointTable(effectiveMappings, transaction.Events)
 		sequence++
 		if err := reporter.SaveCheckpoint(syncjob.Checkpoint{
 			Version:       dataSyncCDCCheckpointVersion,
 			Kind:          "cdc",
+			Table:         txTable,
 			Phase:         "transaction_committed",
 			CursorType:    "synccdc_position",
 			Cursor:        cursor,
@@ -183,6 +192,7 @@ func (executor appDataSyncJobExecutor) executeCDCJob(
 		if err := reporter.ReportProgress(syncjob.RunProgress{
 			Current: int(sequence),
 			Total:   0,
+			Table:   txTable,
 			Stage:   "streaming",
 			Message: fmt.Sprintf("CDC transaction %d committed", sequence),
 		}); err != nil {
@@ -506,6 +516,28 @@ func dataSyncTargetTableForSource(mappings []syncjob.TableMapping, schema, sourc
 		return qualifyDataSyncJobObject(mapping.TargetSchema, mapping.TargetTable)
 	}
 	return ""
+}
+
+// dataSyncCDCCheckpointTable produces a non-empty table label required by
+// syncjob.Store.PutCheckpointOwned for both bootstrap (stream_initialized) and
+// transaction-level CDC checkpoints.
+func dataSyncCDCCheckpointTable(mappings []syncjob.TableMapping, events []synccdc.Event) string {
+	for i := len(events) - 1; i >= 0; i-- {
+		if name := qualifyDataSyncJobObject(events[i].Object.Schema, events[i].Object.Name); name != "" {
+			return name
+		}
+	}
+	if len(mappings) == 1 {
+		if label := strings.TrimSpace(dataSyncJobMappingLabel(mappings[0])); label != "" {
+			return label
+		}
+	}
+	if len(mappings) > 1 {
+		if label := strings.TrimSpace(dataSyncJobMappingLabel(mappings[0])); label != "" {
+			return fmt.Sprintf("%s (+%d)", label, len(mappings)-1)
+		}
+	}
+	return "cdc_stream"
 }
 
 // hydrateRelationalCDCMappings fills in authoritative 1:1 column mappings (and
