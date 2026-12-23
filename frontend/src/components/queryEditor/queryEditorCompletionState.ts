@@ -41,6 +41,18 @@ export const sharedQueryEditorMetadataReloadRequestListeners = new Set<
     (request: SidebarDatabaseRefreshRequest) => void
 >();
 
+export const sharedQueryEditorMetadataGenerationListeners = new Set<() => void>();
+
+const notifySharedQueryEditorContextListeners = () => {
+    sharedQueryEditorMetadataGenerationListeners.forEach((listener) => {
+        try {
+            listener();
+        } catch {
+            // Ignore listener errors during unmount.
+        }
+    });
+};
+
 export const setSqlCompletionRegistered = (value: typeof sqlCompletionRegistered) => {
     sqlCompletionRegistered = value;
 };
@@ -48,10 +60,14 @@ export const setSqlCompletionDisposables = (value: typeof sqlCompletionDisposabl
     sqlCompletionDisposables = value;
 };
 export const setSharedCurrentDb = (value: typeof sharedCurrentDb) => {
+    const changed = sharedCurrentDb !== value;
     sharedCurrentDb = value;
+    if (changed) notifySharedQueryEditorContextListeners();
 };
 export const setSharedCurrentConnectionId = (value: typeof sharedCurrentConnectionId) => {
+    const changed = sharedCurrentConnectionId !== value;
     sharedCurrentConnectionId = value;
+    if (changed) notifySharedQueryEditorContextListeners();
 };
 export const setSharedCurrentSchema = (value: typeof sharedCurrentSchema) => {
     sharedCurrentSchema = value;
@@ -67,6 +83,7 @@ export const setSharedAllColumnsData = (value: typeof sharedAllColumnsData) => {
 };
 export const setSharedQueryEditorMetadataGeneration = (value: typeof sharedQueryEditorMetadataGeneration) => {
     sharedQueryEditorMetadataGeneration = value;
+    notifySharedQueryEditorContextListeners();
 };
 export const setSharedQueryEditorMetadataContextKey = (value: typeof sharedQueryEditorMetadataContextKey) => {
     sharedQueryEditorMetadataContextKey = value;

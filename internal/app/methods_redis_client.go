@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"GoNavi-Wails/internal/connection"
 	"GoNavi-Wails/internal/logger"
@@ -47,6 +48,7 @@ func (a *App) getRedisClient(config connection.ConnectionConfig) (redis.RedisCli
 	if client, ok := redisCache[key]; ok {
 		logger.Infof("命中 Redis 连接缓存，开始检测可用性：缓存Key=%s", shortKey)
 		if err := client.Ping(); err == nil {
+			redisCacheLastUsed[key] = time.Now()
 			logger.Infof("缓存 Redis 连接可用：缓存Key=%s", shortKey)
 			return client, nil
 		} else {
@@ -55,6 +57,7 @@ func (a *App) getRedisClient(config connection.ConnectionConfig) (redis.RedisCli
 		client.Close()
 		delete(redisCache, key)
 		delete(redisCacheConfigs, key)
+		delete(redisCacheLastUsed, key)
 	}
 
 	logger.Infof("创建 Redis 客户端实例：缓存Key=%s", shortKey)
@@ -67,6 +70,7 @@ func (a *App) getRedisClient(config connection.ConnectionConfig) (redis.RedisCli
 
 	redisCache[key] = client
 	redisCacheConfigs[key] = normalizeCacheKeyConfig(connectedConfig)
+	redisCacheLastUsed[key] = time.Now()
 	logger.Infof("Redis 连接成功并写入缓存：%s 缓存Key=%s", formatRedisConnSummary(connectedConfig), shortKey)
 	return client, nil
 }
@@ -187,6 +191,7 @@ func (a *App) releaseRedisClientsForConfig(config connection.ConnectionConfig) (
 		}
 		delete(redisCache, key)
 		delete(redisCacheConfigs, key)
+		delete(redisCacheLastUsed, key)
 		closed++
 	}
 	return closed, nil
@@ -254,4 +259,45 @@ func CloseAllRedisClients() {
 	}
 	redisCache = make(map[string]redis.RedisClient)
 	redisCacheConfigs = make(map[string]connection.ConnectionConfig)
+	redisCacheLastUsed = make(map[string]time.Time)
+}
+
+func evictIdleRedisClients(now time.Time, ttl time.Duration) int {
+	if ttl <= 0 {
+		return 0
+	}
+	type staleRedis struct {
+		key    string
+		client redis.RedisClient
+	}
+	var stale []staleRedis
+
+	redisCacheMu.Lock()
+	for key, client := range redisCache {
+		if client == nil {
+			delete(redisCache, key)
+			delete(redisCacheConfigs, key)
+			delete(redisCacheLastUsed, key)
+			continue
+		}
+		lastUsed := redisCacheLastUsed[key]
+		if lastUsed.IsZero() {
+			redisCacheLastUsed[key] = now
+			continue
+		}
+		if now.Sub(lastUsed) < ttl {
+			continue
+		}
+		delete(redisCache, key)
+		delete(redisCacheConfigs, key)
+		delete(redisCacheLastUsed, key)
+		stale = append(stale, staleRedis{key: key, client: client})
+	}
+	redisCacheMu.Unlock()
+
+	for _, item := range stale {
+		item.client.Close()
+		logger.Infof("[idle-evict] 已回收空闲 Redis 连接：缓存Key=%s", shortCacheKey(item.key))
+	}
+	return len(stale)
 }

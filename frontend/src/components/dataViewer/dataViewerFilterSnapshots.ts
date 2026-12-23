@@ -48,6 +48,12 @@ export const setViewerFilterSnapshot = (
   trimViewerFilterSnapshots();
 };
 
+export const clearViewerFilterSnapshot = (tabId: string): void => {
+  const normalizedTabId = String(tabId || '').trim();
+  if (!normalizedTabId) return;
+  viewerFilterSnapshotsByTab.delete(normalizedTabId);
+};
+
 export const normalizeViewerFilterConditions = (conditions: FilterCondition[] | undefined): FilterCondition[] => {
   if (!Array.isArray(conditions)) return [];
   return conditions.map((cond) => ({

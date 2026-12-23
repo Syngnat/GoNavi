@@ -11,6 +11,7 @@
 | 数据源契约与驱动 | `internal/db/`、`docs/driver-manifest.json` | 待补 |
 | 连接、凭据与生产保护 | `internal/app/`、`internal/connection/`、`internal/ssh/`、`internal/secretstore/`、`internal/sqlaudit/` | [connection.md](./connection.md) |
 | Query Editor | `frontend/src/components/queryEditor/`、`QueryEditor.tsx` | `docs/subsystems/query-editor.md` |
+| 嵌入式 SQL 语言服务（SQL LSP） | `internal/sqllsp/`、`internal/app/methods_sql_lsp.go`、`frontend/src/components/queryEditor/sqlLsp/` | [sql-lsp.md](./sql-lsp.md) |
 | DataGrid | `frontend/src/components/DataGrid*.tsx`、`frontend/src/components/dataGrid/` | `docs/subsystems/data-grid.md` |
 | 表概览 | `frontend/src/components/TableOverview.tsx`、`frontend/src/components/tableOverview/` | `docs/subsystems/table-overview.md` |
 | 整库 / 多表 ER 图 | `internal/app/methods_db_er.go`、`frontend/src/components/erDiagram/` | [er-diagram.md](./er-diagram.md) |

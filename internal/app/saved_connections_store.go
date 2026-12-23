@@ -99,6 +99,7 @@ func (r *savedConnectionRepository) withWriteLockContext(ctx context.Context, op
 	if operation == nil {
 		return nil
 	}
+	defer invalidateConnectionSidebarLayoutCache(r.configDir)
 	return operation()
 }
 

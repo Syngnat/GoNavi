@@ -5,6 +5,7 @@ import { isWebRuntime } from '../../utils/browserFileTransfer';
 import { fetchPluginExporters } from './api';
 import { exporterSnapshotKey } from './decode';
 import type { PluginExporterCatalog } from './types';
+import { startVisibilityAndIdlePolling } from '../../utils/documentVisibilityPause';
 const EMPTY: PluginExporterCatalog = Object.freeze({ items: Object.freeze([]), truncated: false });
 export interface ExporterChoice { readonly format: string; readonly snapshotKey: string; readonly epoch: number }
 export function usePluginExporterCatalog(enabled: boolean) {
@@ -36,9 +37,13 @@ export function usePluginExporterCatalog(enabled: boolean) {
   useEffect(() => {
     current.current.epoch++; setEpoch(current.current.epoch);
     if (!active) { cancelWait.current?.(); commit(EMPTY); setLoading(false); setLoaded(false); current.current.loaded = false; return; }
-    void refresh(); const timer = setInterval(() => void refresh(true), 5000);
+    void refresh();
+    const stopPolling = startVisibilityAndIdlePolling({
+      intervalMs: 5000,
+      onTick: () => void refresh(true),
+    });
     const unsubscribe = subscribePluginContributionInvalidation((event) => invalidate(event.reason === 'root' ? undefined : event.pluginId));
-    return () => { current.current.epoch++; cancelWait.current?.(); clearInterval(timer); unsubscribe(); };
+    return () => { current.current.epoch++; cancelWait.current?.(); stopPolling(); unsubscribe(); };
   }, [active, commit, invalidate, refresh]);
   const choose = useCallback((format: string): ExporterChoice | null => {
     const item = current.current.catalog.items.find((entry) => entry.format === format);

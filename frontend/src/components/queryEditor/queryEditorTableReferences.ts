@@ -45,6 +45,7 @@ const QUERY_EDITOR_SQL_TABLE_ALIAS_RESERVED_WORDS = new Set([
     'use', 'force', 'ignore', 'index', 'indexed', 'pivot', 'unpivot',
 ]);
 const QUERY_EDITOR_SQL_TABLE_SOURCE_MODIFIERS = new Set(['only', 'lateral']);
+const QUERY_EDITOR_SQL_SELECT_TYPOS = new Set(['selec', 'slect', 'selct', 'seelct', 'selet', 'selcet']);
 
 const buildQueryEditorSqlIdentifierPattern = (dbType = ''): string => {
     if (supportsQueryEditorBracketIdentifier(dbType)) {
@@ -288,7 +289,7 @@ export const analyzeQueryEditorTableReferences = (source: string, dbType = ''): 
             continue;
         }
 
-        if (keyword === 'select') {
+        if (keyword === 'select' || (!state.statementKind && QUERY_EDITOR_SQL_SELECT_TYPOS.has(keyword))) {
             state.queryStatementActive = true;
             state.fromSeen = false;
             // INSERT/REPLACE ... SELECT 会切换到内部查询；已识别的其它语句
@@ -319,7 +320,11 @@ export const analyzeQueryEditorTableReferences = (source: string, dbType = ''): 
             }
             continue;
         }
-        if (keyword === 'from' && state.queryStatementActive) {
+        if (
+            keyword === 'from'
+            && (state.queryStatementActive || (depth === 0 && normalizedDialect === 'duckdb' && !state.statementKind))
+        ) {
+            state.queryStatementActive = true;
             state.fromListActive = true;
             state.fromSeen = true;
             state.expectsSource = 'from';

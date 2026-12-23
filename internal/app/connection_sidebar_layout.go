@@ -75,6 +75,7 @@ func captureConnectionSidebarLayoutSnapshotUnlocked(
 func (snapshot connectionSidebarLayoutSnapshot) restoreUnlocked(
 	repository *connectionSidebarLayoutRepository,
 ) error {
+	defer invalidateConnectionSidebarLayoutCache(repository.configDir)
 	if !snapshot.exists {
 		if err := os.Remove(repository.layoutPath()); err != nil && !os.IsNotExist(err) {
 			return err
@@ -638,14 +639,23 @@ func (r *connectionSidebarLayoutRepository) Bootstrap(
 				current.RootSortMode = normalized.RootSortMode
 				current.RootConnectionSortMode = normalized.RootConnectionSortMode
 				if err := r.saveUnlocked(current); err != nil {
+					invalidateConnectionSidebarLayoutCache(r.configDir)
 					return err
 				}
 				mutated = true
 			}
 			result = current
+			if layoutStat, connStat, ok := r.captureStatFingerprintsUnlocked(); ok {
+				r.storeCacheSnapshotWithStats(result, layoutStat, connStat)
+			} else if mutated {
+				invalidateConnectionSidebarLayoutCache(r.configDir)
+			}
 			return nil
 		}
 		if len(candidate.ConnectionTags) == 0 {
+			if layoutStat, connStat, ok := r.captureStatFingerprintsUnlocked(); ok {
+				r.storeCacheSnapshotWithStats(result, layoutStat, connStat)
+			}
 			return nil
 		}
 		normalized, err := r.normalizeUnlocked(candidate)
@@ -653,6 +663,9 @@ func (r *connectionSidebarLayoutRepository) Bootstrap(
 			return err
 		}
 		if len(normalized.ConnectionTags) == 0 {
+			if layoutStat, connStat, ok := r.captureStatFingerprintsUnlocked(); ok {
+				r.storeCacheSnapshotWithStats(result, layoutStat, connStat)
+			}
 			return nil
 		}
 		result = connection.ConnectionSidebarLayout{
@@ -664,9 +677,15 @@ func (r *connectionSidebarLayoutRepository) Bootstrap(
 			RootConnectionSortMode: normalized.RootConnectionSortMode,
 		}
 		if err := r.saveUnlocked(result); err != nil {
+			invalidateConnectionSidebarLayoutCache(r.configDir)
 			return err
 		}
 		mutated = true
+		if layoutStat, connStat, ok := r.captureStatFingerprintsUnlocked(); ok {
+			r.storeCacheSnapshotWithStats(result, layoutStat, connStat)
+		} else {
+			invalidateConnectionSidebarLayoutCache(r.configDir)
+		}
 		return nil
 	})
 	return result, mutated, err
@@ -679,12 +698,19 @@ func (r *connectionSidebarLayoutRepository) Bootstrap(
 func (r *connectionSidebarLayoutRepository) Load() (connection.ConnectionSidebarLayout, error) {
 	result := emptyConnectionSidebarLayout()
 	err := r.withLock(func() error {
+		if cached, ok := r.loadCachedIfUnchanged(); ok {
+			result = cached
+			return nil
+		}
 		current, err := r.loadUnlocked()
 		if err != nil {
 			return err
 		}
 		if !current.Initialized {
 			result = current
+			if layoutStat, connStat, ok := r.captureStatFingerprintsUnlocked(); ok {
+				r.storeCacheSnapshotWithStats(result, layoutStat, connStat)
+			}
 			return nil
 		}
 		normalized, err := r.normalizeUnlocked(connection.ConnectionSidebarLayoutInput{
@@ -701,6 +727,9 @@ func (r *connectionSidebarLayoutRepository) Load() (connection.ConnectionSidebar
 		current.RootSortMode = normalized.RootSortMode
 		current.RootConnectionSortMode = normalized.RootConnectionSortMode
 		result = current
+		if layoutStat, connStat, ok := r.captureStatFingerprintsUnlocked(); ok {
+			r.storeCacheSnapshotWithStats(result, layoutStat, connStat)
+		}
 		return nil
 	})
 	return result, err
@@ -755,7 +784,19 @@ func (r *connectionSidebarLayoutRepository) Save(
 			RootSortMode:           normalized.RootSortMode,
 			RootConnectionSortMode: normalized.RootConnectionSortMode,
 		}
-		return r.saveUnlocked(result.Layout)
+		if err := r.saveUnlocked(result.Layout); err != nil {
+			invalidateConnectionSidebarLayoutCache(r.configDir)
+			return err
+		}
+		if layoutStat, connStat, ok := r.captureStatFingerprintsUnlocked(); ok {
+			r.storeCacheSnapshotWithStats(result.Layout, layoutStat, connStat)
+		} else {
+			invalidateConnectionSidebarLayoutCache(r.configDir)
+		}
+		return nil
 	})
+	if err != nil || result.Conflict {
+		invalidateConnectionSidebarLayoutCache(r.configDir)
+	}
 	return result, err
 }

@@ -13,6 +13,7 @@ import {
   unwrapSQLAuditResult,
   type SQLAuditBackend,
 } from './sqlAuditRpc';
+import { startVisibilityAndIdlePolling } from '../../utils/documentVisibilityPause';
 
 import './SqlAuditHealthAlert.css';
 
@@ -75,9 +76,12 @@ export default function SqlAuditHealthAlert({ backend: backendOverride, refreshK
         });
     };
     loadHealth(true);
-    const pollTimer = globalThis.setInterval(() => loadHealth(false), SQL_AUDIT_HEALTH_POLL_INTERVAL_MS);
+    const stopPolling = startVisibilityAndIdlePolling({
+      intervalMs: SQL_AUDIT_HEALTH_POLL_INTERVAL_MS,
+      onTick: () => loadHealth(false),
+    });
     return () => {
-      globalThis.clearInterval(pollTimer);
+      stopPolling();
       requestSequenceRef.current += 1;
     };
   }, [backend, isActive, refreshKey]);

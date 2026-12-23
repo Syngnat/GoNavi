@@ -135,6 +135,11 @@ const MonacoEditor: React.FC<MonacoEditorProps> = ({
     };
   }, [MONACO_CLIPBOARD_HANDLER_REVISION, replaceClipboardPasteHandler]);
 
+  useEffect(() => () => {
+    clipboardEditorRef.current = null;
+    clipboardMonacoRef.current = null;
+  }, []);
+
   const handleMount: OnMount = useCallback((editor, monaco) => {
     clipboardEditorRef.current = editor;
     clipboardMonacoRef.current = monaco;

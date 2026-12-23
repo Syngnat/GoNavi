@@ -394,6 +394,8 @@ func main() {
 		// A reload drops the editor's in-memory transaction IDs while the backend
 		// transaction still holds row locks; roll the orphaned ones back.
 		appcore.HandleFrontendDomReady(backend)
+		appcore.SetFrontendIdleForMemoryTrim(backend, false)
+		desktop.TuneWebViewDevToolsMemory()
 		backend.ScheduleStartupMemoryTrim()
 		presentExistingWindow()
 		if runtime.GOOS == "windows" {
@@ -402,6 +404,17 @@ func main() {
 					log.Printf("apply persisted brand icon failed: %v", err)
 				}
 			})
+		}
+	})
+	wailsApp.Event.On(appcore.FrontendIdleStateEvent, func(event *application.CustomEvent) {
+		if event == nil {
+			return
+		}
+		if event.Sender != "" && mainWindow != nil && event.Sender != mainWindow.Name() {
+			return
+		}
+		if idle, ok := appcore.ParseFrontendIdleEventData(event.Data); ok {
+			appcore.SetFrontendIdleForMemoryTrim(backend, idle)
 		}
 	})
 	wailsApp.Event.OnApplicationEvent(events.Common.ApplicationLaunchedWithUrl, func(event *application.ApplicationEvent) {
@@ -454,22 +467,32 @@ func main() {
 	})
 	// Hidden or minimised windows hand idle Go heap back to the OS after a
 	// delay; the trim skips while queries, imports or exports are running.
+	desktop.SetWindowFocusChangedHandler(backend.SetWindowFocusedForMemoryTrim)
 	for _, eventType := range []events.WindowEventType{events.Common.WindowHide, events.Common.WindowMinimise} {
 		mainWindow.OnWindowEvent(eventType, func(*application.WindowEvent) {
+			desktop.ReportWindowFocused(desktop.MainWindowFocusID, false)
 			backend.SetWindowHiddenForMemoryTrim(true)
 		})
 	}
-	for _, eventType := range []events.WindowEventType{events.Common.WindowRestore, events.Common.WindowUnMinimise} {
+	for _, eventType := range []events.WindowEventType{events.Common.WindowRestore, events.Common.WindowUnMinimise, events.Common.WindowShow} {
 		mainWindow.OnWindowEvent(eventType, func(*application.WindowEvent) {
 			backend.SetWindowHiddenForMemoryTrim(false)
 		})
 	}
+	mainWindow.OnWindowEvent(desktop.WindowLostFocusEvent(), func(*application.WindowEvent) {
+		desktop.ReportWindowFocused(desktop.MainWindowFocusID, false)
+	})
+	mainWindow.OnWindowEvent(events.Common.WindowFocus, func(*application.WindowEvent) {
+		desktop.ReportWindowFocused(desktop.MainWindowFocusID, true)
+	})
 	// Every navigation (including Ctrl+R) re-creates the frontend while backend
 	// transactions survive; roll back the orphaned ones before the new UI runs.
 	mainWindow.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) {
 		// Every navigation recreates the frontend. Queue file/deep-link events
 		// again until the new document registers its listeners.
 		markFrontendNotReady()
+		appcore.SetFrontendIdleForMemoryTrim(backend, false)
+		desktop.TuneWebViewDevToolsMemory()
 		appcore.HandleFrontendDomReady(backend)
 	})
 	// v3 reports native drops as a window event; the frontend keeps its v2

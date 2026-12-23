@@ -22,9 +22,10 @@ import (
 const defaultXxlJobOperationTimeoutSeconds = 30
 
 var (
-	xxlJobCache        = make(map[string]*xxljob.Client)
-	xxlJobCacheMu      sync.Mutex
-	xxlJobConnectGroup singleflight.Group
+	xxlJobCache         = make(map[string]*xxljob.Client)
+	xxlJobCacheLastUsed = make(map[string]time.Time)
+	xxlJobCacheMu       sync.Mutex
+	xxlJobConnectGroup  singleflight.Group
 )
 
 var errXxlJobCacheInvalidated = errors.New("XXL-JOB 连接缓存已关闭")
@@ -182,6 +183,9 @@ func (a *App) getXxlJobClientWithContext(
 
 	xxlJobCacheMu.Lock()
 	cached := xxlJobCache[key]
+	if cached != nil {
+		xxlJobCacheLastUsed[key] = time.Now()
+	}
 	xxlJobCacheMu.Unlock()
 	if cached != nil {
 		return cached, nil
@@ -191,6 +195,9 @@ func (a *App) getXxlJobClientWithContext(
 	opened, err, _ := xxlJobConnectGroup.Do(flightKey, func() (any, error) {
 		xxlJobCacheMu.Lock()
 		published := xxlJobCache[key]
+		if published != nil {
+			xxlJobCacheLastUsed[key] = time.Now()
+		}
 		xxlJobCacheMu.Unlock()
 		if published != nil {
 			return published, nil
@@ -204,11 +211,13 @@ func (a *App) getXxlJobClientWithContext(
 		// Re-check under the lock: another flight may have published while this
 		// one was connecting, and two live sessions would both hold cookies.
 		if existing := xxlJobCache[key]; existing != nil {
+			xxlJobCacheLastUsed[key] = time.Now()
 			xxlJobCacheMu.Unlock()
 			_ = client.Close()
 			return existing, nil
 		}
 		xxlJobCache[key] = client
+		xxlJobCacheLastUsed[key] = time.Now()
 		xxlJobCacheMu.Unlock()
 		return client, nil
 	})
@@ -230,6 +239,7 @@ func CloseAllXxlJobClients() {
 	xxlJobCacheMu.Lock()
 	clients := xxlJobCache
 	xxlJobCache = make(map[string]*xxljob.Client)
+	xxlJobCacheLastUsed = make(map[string]time.Time)
 	xxlJobCacheMu.Unlock()
 
 	closed := 0
@@ -242,6 +252,42 @@ func CloseAllXxlJobClients() {
 	if closed > 0 {
 		logger.Infof("已关闭 %d 个 XXL-JOB 连接", closed)
 	}
+}
+
+func evictIdleXxlJobClients(now time.Time, ttl time.Duration) int {
+	if ttl <= 0 {
+		return 0
+	}
+	var stale []*xxljob.Client
+
+	xxlJobCacheMu.Lock()
+	for key, client := range xxlJobCache {
+		if client == nil {
+			delete(xxlJobCache, key)
+			delete(xxlJobCacheLastUsed, key)
+			continue
+		}
+		lastUsed := xxlJobCacheLastUsed[key]
+		if lastUsed.IsZero() {
+			xxlJobCacheLastUsed[key] = now
+			continue
+		}
+		if now.Sub(lastUsed) < ttl {
+			continue
+		}
+		delete(xxlJobCache, key)
+		delete(xxlJobCacheLastUsed, key)
+		stale = append(stale, client)
+	}
+	xxlJobCacheMu.Unlock()
+
+	for _, client := range stale {
+		_ = client.Close()
+	}
+	if len(stale) > 0 {
+		logger.Infof("[idle-evict] 已回收 %d 个空闲 XXL-JOB 连接", len(stale))
+	}
+	return len(stale)
 }
 
 // XxlJobTestConnection validates credentials without publishing the client to the
@@ -328,6 +374,7 @@ func (a *App) releaseXxlJobClientsForConfig(config connection.ConnectionConfig) 
 	var victims []*xxljob.Client
 	if client := xxlJobCache[targetKey]; client != nil {
 		delete(xxlJobCache, targetKey)
+		delete(xxlJobCacheLastUsed, targetKey)
 		victims = append(victims, client)
 	}
 	xxlJobCacheMu.Unlock()
