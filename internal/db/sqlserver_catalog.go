@@ -4,7 +4,10 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 )
+
+const defaultSQLServerMetadataQueryTimeout = 60 * time.Second
 
 // formatSQLServerTableMetadataName keeps native and scoped catalog names round-trippable.
 func formatSQLServerTableMetadataName(schema, table string) string {
@@ -36,7 +39,7 @@ FROM sys.columns c
 JOIN sys.tables t ON c.object_id = t.object_id
 JOIN sys.schemas s ON t.schema_id = s.schema_id
 JOIN sys.types tp ON c.user_type_id = tp.user_type_id
-LEFT JOIN sys.extended_properties ep ON ep.major_id = c.object_id AND ep.minor_id = c.column_id AND ep.name = 'MS_Description'
+LEFT JOIN sys.extended_properties ep ON ep.class = 1 AND ep.major_id = c.object_id AND ep.minor_id = c.column_id AND ep.name = 'MS_Description'
 WHERE t.type = 'U'
 ORDER BY s.name, t.name, c.column_id`
 }

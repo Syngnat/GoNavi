@@ -55,6 +55,7 @@ func (a *App) dbQueryWithCancel(
 	if queryID == "" {
 		queryID = generateQueryID()
 	}
+	requestedMetadataLane := auditOptions.source == "application_api" && config.MetadataScope != nil
 	config, runConfig, policyErr := a.resolveQueryPolicyConfig(auditOptions.executionContext, config, dbName)
 	if policyErr != nil {
 		return buildQueryConnectionFailure(policyErr, queryID, auditOptions.classifyConnectionErrors)
@@ -126,7 +127,8 @@ func (a *App) dbQueryWithCancel(
 		return connection.QueryResult{Success: false, Message: err.Error(), QueryID: queryID}
 	}
 
-	ctx, cancel := newQueryExecutionContextWithParent(auditOptions.executionContext, runConfig)
+	useMetadataLane := requestedMetadataLane && isReadOnlySQLQuery(runConfig.Type, query)
+	ctx, cancel := newQueryExecutionContextForLane(auditOptions.executionContext, runConfig, useMetadataLane)
 	if deadline, ok := ctx.Deadline(); ok {
 		requestTrace.SetRequestMetadata("", "", deadline)
 	}
@@ -146,8 +148,9 @@ func (a *App) dbQueryWithCancel(
 	defer a.localizeQueryResultNotices(&result)
 
 	dbInst, waitMs, err := a.acquireQueryConnection(ctx, queryConnectionRequest{
-		config:      runConfig,
-		synchronous: auditOptions.synchronousConnectionWait,
+		config:       runConfig,
+		synchronous:  auditOptions.synchronousConnectionWait,
+		metadataLane: useMetadataLane,
 	})
 	connWaitMs += waitMs
 	if err != nil {
@@ -234,16 +237,17 @@ func (a *App) dbQueryWithCancel(
 			}, err)
 		}
 		if err != nil && isReadQuery && shouldRefreshCachedConnection(err) {
-			if a.invalidateCachedDatabase(runConfig, err) {
+			if a.invalidateQueryConnectionLane(runConfig, err, useMetadataLane) {
 				requestTrace.MarkRetry("cached connection refresh")
 				setRunningQueryCancellable(true)
 				lifecycle.markConnecting()
 				// 重建连接的开销同样归入取连接等待：它是这次查询真实付出的链路成本，
 				// 漏掉就会让「其余」一段凭空变大。
 				retryInst, retryWaitMs, retryErr := a.acquireQueryConnection(ctx, queryConnectionRequest{
-					config:      runConfig,
-					synchronous: auditOptions.synchronousConnectionWait,
-					forcePing:   true,
+					config:       runConfig,
+					synchronous:  auditOptions.synchronousConnectionWait,
+					forcePing:    true,
+					metadataLane: useMetadataLane,
 				})
 				connWaitMs += retryWaitMs
 				if retryErr != nil {

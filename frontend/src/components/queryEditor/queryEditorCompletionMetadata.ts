@@ -54,7 +54,7 @@ export const buildCompletionTableCommentSQL = (dialect: string, dbName: string):
         case 'gaussdb':
             return `SELECT n.nspname || '.' || c.relname AS table_name, obj_description(c.oid, 'pg_class') AS table_comment FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind IN ('r', 'p') AND n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'pg|_%' ESCAPE '|' ORDER BY n.nspname, c.relname`;
         case 'sqlserver':
-            return `SELECT s.name + '.' + t.name AS table_name, CONVERT(nvarchar(4000), ep.value) AS table_comment FROM sys.tables t JOIN sys.schemas s ON t.schema_id = s.schema_id LEFT JOIN sys.extended_properties ep ON ep.major_id = t.object_id AND ep.minor_id = 0 AND ep.name = 'MS_Description' WHERE t.type = 'U' ORDER BY s.name, t.name`;
+            return `SELECT s.name + '.' + t.name AS table_name, CONVERT(nvarchar(4000), ep.value) AS table_comment FROM sys.tables t JOIN sys.schemas s ON t.schema_id = s.schema_id LEFT JOIN sys.extended_properties ep ON ep.class = 1 AND ep.major_id = t.object_id AND ep.minor_id = 0 AND ep.name = 'MS_Description' WHERE t.type = 'U' ORDER BY s.name, t.name`;
         case 'clickhouse':
             return `SELECT name AS table_name, comment AS table_comment FROM system.tables WHERE database = '${escapedDb}' AND engine NOT IN ('View', 'MaterializedView') ORDER BY name`;
         case 'oracle': {
@@ -512,7 +512,7 @@ export const queryCompletionMetadataRowsBySpecs = async (
     // fallbacks. The same SSH tunnel/driver connection is often the shared
     // bottleneck, so serialise requests to avoid queueing and contention while
     // retaining every successful result in declaration order.
-    const rpcConfig = buildRpcConnectionConfig(config) as any;
+    const rpcConfig = buildRpcConnectionConfig(config, { metadataScope: config.metadataScope || {} }) as any;
     const results: MetadataQueryResult[] = [];
     for (const spec of normalizedSpecs) {
         try {

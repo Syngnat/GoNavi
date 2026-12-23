@@ -61,7 +61,17 @@ func metadataLikeLiteral(value string) string {
 	return strings.NewReplacer("|", "||", "%", "|%", "_", "|_").Replace(value)
 }
 
-func queryScopedMetadata(ctx context.Context, inst Database, query string) ([]map[string]interface{}, error) {
+func queryScopedMetadata(ctx context.Context, inst Database, dialect, query string) ([]map[string]interface{}, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if dialect == "sqlserver" {
+		if _, hasDeadline := ctx.Deadline(); !hasDeadline {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithTimeout(ctx, defaultSQLServerMetadataQueryTimeout)
+			defer cancel()
+		}
+	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -97,14 +107,14 @@ func DiscoverTables(ctx context.Context, inst Database, config connection.Connec
 		predicate += " AND " + hidden
 	}
 	query = strings.Replace(query, "ORDER BY", "AND "+predicate+" ORDER BY", 1)
-	rows, err := queryScopedMetadata(ctx, inst, query)
+	rows, err := queryScopedMetadata(ctx, inst, dialect, query)
 	if err != nil && legacyFallback && ctx.Err() == nil {
 		fallbackPredicate := metadataSchemaPredicate("schemaname", scope.Schemas, dialect)
 		if hidden := registryDiscoverySchemaPredicate(config, "schemaname"); hidden != "" {
 			fallbackPredicate += " AND " + hidden
 		}
 		fallback := strings.Replace(buildPostgresLegacyTablesQuery(), "ORDER BY", "AND "+fallbackPredicate+" ORDER BY", 1)
-		rows, err = queryScopedMetadata(ctx, inst, fallback)
+		rows, err = queryScopedMetadata(ctx, inst, dialect, fallback)
 	}
 	if err != nil {
 		return nil, err
@@ -140,7 +150,7 @@ func DiscoverColumns(ctx context.Context, inst Database, config connection.Conne
 		predicate += " AND " + hidden
 	}
 	query = strings.Replace(query, "ORDER BY", "AND "+predicate+" ORDER BY", 1)
-	rows, err := queryScopedMetadata(ctx, inst, query)
+	rows, err := queryScopedMetadata(ctx, inst, dialect, query)
 	if err != nil {
 		return nil, err
 	}
