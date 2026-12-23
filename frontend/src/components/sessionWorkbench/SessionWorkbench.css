@@ -70,21 +70,8 @@ body[data-ui-version="v2"] .gn-session-workbench .ant-pagination {
 .gn-session-workbench-brand {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   flex: none;
-}
-
-.gn-session-workbench-title-icon {
-  display: grid;
-  width: 26px;
-  height: 26px;
-  flex: none;
-  place-items: center;
-  border-radius: 7px;
-  background: var(--gn-accent-strong, var(--gn-accent));
-  color: var(--gn-ant-on-primary, var(--gn-on-accent, #fff));
-  font-size: 13px;
-  box-shadow: var(--gn-shadow-sm);
 }
 
 .gn-session-workbench-header .gn-session-workbench-title.ant-typography {

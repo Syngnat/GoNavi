@@ -1,4 +1,3 @@
-import { CodeOutlined } from '@ant-design/icons';
 import { Tag, Typography } from 'antd';
 import type { ReactNode } from 'react';
 import { useI18n } from '../../i18n/provider';
@@ -18,9 +17,6 @@ export default function SessionHeader({ engine, leftExtra, extra }: SessionHeade
     <div className="gn-session-workbench-header">
       <div className="gn-session-workbench-header-left">
         <div className="gn-session-workbench-brand">
-          <span className="gn-session-workbench-title-icon" aria-hidden="true">
-            <CodeOutlined />
-          </span>
           <Typography.Title level={5} className="gn-session-workbench-title">
             {t('session_workbench.title')}
           </Typography.Title>
