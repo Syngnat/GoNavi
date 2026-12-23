@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import type { BeforeMount, OnMount } from '../../MonacoEditor';
 import { installQueryEditorViewStateMemory } from '../queryEditorResultSessionLifecycle';
 import { installQueryEditorSuggestWidgetWidth } from '../queryEditorSuggestionLayout';
@@ -20,6 +20,9 @@ import { bindQueryEditorCjkSuggestionRetrigger } from '../monaco/queryEditorCjkS
 import { bindQueryEditorMouseAndDispose } from '../monaco/queryEditorMouseAndDisposeBindings';
 import { registerQueryEditorKeyBindings } from '../monaco/queryEditorKeyBindings';
 import { registerQueryEditorSqlLanguageProviders } from '../monaco/queryEditorSqlLanguageProviders';
+import { registerQueryEditorSqlLspProviders } from '../sqlLsp/sqlLspProviders';
+import { attachQueryEditorSqlLspDiagnostics } from '../sqlLsp/sqlLspDiagnostics';
+import { bindQueryEditorSqlClauseSuggestTrigger } from '../sqlLsp/sqlLspClauseSuggestTrigger';
 import { bindQueryEditorSlashCommands } from '../monaco/queryEditorSlashCommandBinding';
 import type { QueryEditorCoreStateApi } from './useQueryEditorCoreState';
 import type { QueryEditorConnectionContextApi } from './useQueryEditorConnectionContext';
@@ -191,6 +194,7 @@ export const useQueryEditorMonacoMount = ({
     toggleQueryResultsPanelShortcutBinding, toggleQueryResultsPanelActionRef,
     toggleResultPanelVisibility, currentDb, getCurrentQuery,
 }: UseQueryEditorMonacoMountInput) => {
+    const [mountedEditorVersion, setMountedEditorVersion] = useState(0);
     const notifyEditorMounted = useQueryEditorViewportStabilizer({
         isActive,
         editorRef,
@@ -395,11 +399,21 @@ export const useQueryEditorMonacoMount = ({
             monaco, currentDbRef, currentDb, tab, currentConnectionIdRef,
             useStructuredCompletionLabel,
         });
+        registerQueryEditorSqlLspProviders(monaco);
+        attachQueryEditorSqlLspDiagnostics(editor, monaco);
+        setMountedEditorVersion((prev) => prev + 1);
         bindQueryEditorSlashCommands({
             editor, connectionsRef, currentConnectionIdRef, getCurrentQuery, currentDbRef,
         });
         notifyEditorMounted();
     };
+    useEffect(() => {
+        const editor = editorRef.current;
+        if (!editor) return;
+        const binding = bindQueryEditorSqlClauseSuggestTrigger(editor);
+        return () => binding.dispose();
+    }, [editorRef, mountedEditorVersion]);
+
     useEffect(() => {
         applyQueryEditorAutomaticLayout(editorRef.current, isActive);
     }, [editorRef, isActive]);

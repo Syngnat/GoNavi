@@ -15,6 +15,91 @@
  */
 
 import { findSqlStatementRanges } from '../../utils/sqlStatementSelection';
+import { maskQueryEditorSqlLiteralsAndComments } from './queryEditorSqlScan';
+
+const ADJACENT_DML_STARTERS = new Set([
+    'select', 'with', 'insert', 'update', 'delete', 'merge', 'replace',
+    'selec', 'slect', 'selct', 'seelct', 'selet', 'selcet',
+]);
+const BODY_CLAUSE_WORDS = new Set(['from', 'where', 'group', 'order', 'limit', 'fetch', 'values', 'set']);
+const NON_SPLIT_PREDECESSORS = new Set(['union', 'all', 'intersect', 'except', 'minus', 'as', 'into', 'explain']);
+
+// Isolates back-to-back DML statements lacking both semicolons and blank lines
+// (e.g. `SELECT * FROM users b\nSELECT * FROM orders a\nWHERE b.`) without
+// splitting CTEs, UNION branches, subqueries, or `INSERT INTO ... SELECT`.
+const narrowToAdjacentDmlStatement = (
+    statementText: string,
+    cursorInStatement: number,
+    dbType: string,
+): { start: number; end: number } => {
+    const masked = maskQueryEditorSqlLiteralsAndComments(statementText, dbType);
+    const splitPoints: number[] = [0];
+    let depth = 0;
+    let seenBodyClause = false;
+    let prevTopWord = '';
+    let atLineStart = true;
+
+    for (let i = 0; i < masked.length; i += 1) {
+        const ch = masked[i];
+        if (ch === '\n') {
+            atLineStart = true;
+            continue;
+        }
+        if (ch === ' ' || ch === '\t' || ch === '\r') {
+            continue;
+        }
+        if (ch === '(') {
+            depth += 1;
+            atLineStart = false;
+            continue;
+        }
+        if (ch === ')') {
+            depth = Math.max(0, depth - 1);
+            atLineStart = false;
+            continue;
+        }
+        if (/[A-Za-z_]/.test(ch)) {
+            const start = i;
+            while (i + 1 < masked.length && /[A-Za-z0-9_$]/.test(masked[i + 1])) {
+                i += 1;
+            }
+            const word = masked.slice(start, i + 1).toLowerCase();
+            if (depth === 0) {
+                if (
+                    atLineStart
+                    && seenBodyClause
+                    && ADJACENT_DML_STARTERS.has(word)
+                    && !NON_SPLIT_PREDECESSORS.has(prevTopWord)
+                ) {
+                    splitPoints.push(start);
+                    seenBodyClause = false;
+                } else if (BODY_CLAUSE_WORDS.has(word)) {
+                    seenBodyClause = true;
+                }
+                prevTopWord = word;
+            }
+            atLineStart = false;
+            continue;
+        }
+        atLineStart = false;
+    }
+
+    if (splitPoints.length <= 1) {
+        return { start: 0, end: statementText.length };
+    }
+    let sliceStart = 0;
+    let sliceEnd = statementText.length;
+    for (let s = 0; s < splitPoints.length; s += 1) {
+        const start = splitPoints[s];
+        const end = s + 1 < splitPoints.length ? splitPoints[s + 1] : statementText.length;
+        if (cursorInStatement >= start && cursorInStatement <= end) {
+            sliceStart = start;
+            sliceEnd = end;
+            break;
+        }
+    }
+    return { start: sliceStart, end: sliceEnd };
+};
 
 // 补全/hover 的「有界语句上下文」窗口上限：
 // 向上最多回看 200 行、向下最多前瞻 100 行，遇空行即视为语句硬边界。
@@ -99,8 +184,16 @@ export const resolveBoundedSqlStatementContext = (
         || ranges.find((item) => cursorInWindow < item.start)
         || ranges[ranges.length - 1];
 
-    const prefixText = windowText.slice(range.start, cursorInWindow);
-    const statementText = range.text || '';
+    const rawStatementText = range.text || '';
+    const cursorInRange = Math.max(0, Math.min(rawStatementText.length, cursorInWindow - range.start));
+    const slice = narrowToAdjacentDmlStatement(rawStatementText, cursorInRange, dbType);
+    const statementStartInWindow = range.start + slice.start;
+    const statementEndInWindow = range.start + slice.end;
+    const statementText = rawStatementText.slice(slice.start, slice.end);
+    const prefixEndInWindow = slice.end === rawStatementText.length
+        ? Math.max(statementStartInWindow, cursorInWindow)
+        : Math.max(statementStartInWindow, Math.min(statementEndInWindow, cursorInWindow));
+    const prefixText = windowText.slice(statementStartInWindow, prefixEndInWindow);
     return {
         prefixText,
         statementText,
