@@ -46,6 +46,12 @@ const QUERY_EDITOR_SQL_TABLE_ALIAS_RESERVED_WORDS = new Set([
 ]);
 const QUERY_EDITOR_SQL_TABLE_SOURCE_MODIFIERS = new Set(['only', 'lateral']);
 const QUERY_EDITOR_SQL_SELECT_TYPOS = new Set(['selec', 'slect', 'selct', 'seelct', 'selet', 'selcet']);
+const QUERY_EDITOR_TSQL_TABLE_HINT_WORDS = new Set([
+    'nolock', 'readuncommitted', 'readcommitted', 'readcommittedlock', 'readpast',
+    'repeatableread', 'serializable', 'snapshot', 'updlock', 'holdlock', 'rowlock',
+    'paglock', 'tablock', 'tablockx', 'xlock', 'nowait', 'forcescan', 'forceseek',
+    'index', 'fastfirstrow', 'noexpand',
+]);
 
 const buildQueryEditorSqlIdentifierPattern = (dbType = ''): string => {
     if (supportsQueryEditorBracketIdentifier(dbType)) {
@@ -210,21 +216,37 @@ export const analyzeQueryEditorTableReferences = (source: string, dbType = ''): 
 
             const pathTokens = [token.raw];
             let pathEnd = index;
-            while (
-                pathTokens.length < maxPathTokens
-                && tokens[pathEnd + 1]?.raw === '.'
-                && isQueryEditorSqlIdentifierToken(tokens[pathEnd + 2])
-            ) {
-                pathTokens.push(tokens[pathEnd + 2].raw);
-                pathEnd += 2;
+            while (pathTokens.length < maxPathTokens && tokens[pathEnd + 1]?.raw === '.') {
+                if (isQueryEditorSqlIdentifierToken(tokens[pathEnd + 2])) {
+                    pathTokens.push(tokens[pathEnd + 2].raw);
+                    pathEnd += 2;
+                    continue;
+                }
+                // SQL Server supports omitting default schema with `..` (e.g. `LeYanERP..Tb_DictionaryType`).
+                if (
+                    normalizedDialect === 'sqlserver'
+                    && tokens[pathEnd + 2]?.raw === '.'
+                    && isQueryEditorSqlIdentifierToken(tokens[pathEnd + 3])
+                ) {
+                    pathTokens.push(tokens[pathEnd + 3].raw);
+                    pathEnd += 3;
+                    continue;
+                }
+                break;
             }
             const sourceKind = state.expectsSource;
             state.expectsSource = undefined;
 
             // FROM generate_series(...) and similar expressions are not
-            // physical table metadata targets.
+            // physical table metadata targets; exclude SQL Server bare table hints like `FROM tbl (nolock)`.
+            const isSqlServerBareHint = normalizedDialect === 'sqlserver'
+                && tokens[pathEnd + 1]?.raw === '('
+                && isQueryEditorSqlIdentifierToken(tokens[pathEnd + 2])
+                && !tokens[pathEnd + 2].quoted
+                && QUERY_EDITOR_TSQL_TABLE_HINT_WORDS.has(stripCompletionIdentifierQuotes(tokens[pathEnd + 2].raw).toLowerCase());
             if (
                 tokens[pathEnd + 1]?.raw === '('
+                && !isSqlServerBareHint
                 && (sourceKind === 'from' || sourceKind === 'join' || sourceKind === 'comma')
             ) {
                 state.sourceContextActive = false;

@@ -117,7 +117,11 @@ func SplitStatements(sql string, tokens []Token, profile DialectProfile) []State
 			continue
 		}
 		if i > curStart && depth == 0 && procDepth == 0 && caseDepth == 0 {
-			if shouldSplitWithoutSemicolon(tokens[i-1], tok, tokens[curStart:i], hasBodyClause, inCTEDef, profile) {
+			var nextTok *Token
+			if i+1 < len(tokens) {
+				nextTok = &tokens[i+1]
+			}
+			if shouldSplitWithoutSemicolon(tokens[i-1], tok, nextTok, tokens[curStart:i], hasBodyClause, inCTEDef, profile) {
 				flush(i, false)
 				resetState(i)
 			}
@@ -151,7 +155,11 @@ func advanceSplitterState(
 		}
 		switch tok.Lower {
 		case "begin":
-			if (i == curStart && !isTransactionBegin(tokens, i)) || (i > curStart && isProceduralBegin(tokens[curStart:i])) {
+			var nextTok *Token
+			if i+1 < len(tokens) {
+				nextTok = &tokens[i+1]
+			}
+			if (i == curStart && !isTransactionBegin(tokens, i)) || (i > curStart && isProceduralBegin(tokens[curStart:i], nextTok)) {
 				*procDepth++
 				*isProc = true
 			}
@@ -215,26 +223,36 @@ func isTransactionBegin(tokens []Token, idx int) bool {
 	return false
 }
 
-func isProceduralBegin(prefix []Token) bool {
+func isProceduralBegin(prefix []Token, next *Token) bool {
 	if len(prefix) == 0 {
+		return true
+	}
+	if next != nil && next.Kind == TokenIdent && (next.Lower == "try" || next.Lower == "catch") {
 		return true
 	}
 	last := prefix[len(prefix)-1]
 	if last.Kind == TokenIdent {
 		switch last.Lower {
-		case "as", "is", "then", "loop", "declare":
+		case "as", "is", "then", "else", "loop", "declare":
 			return true
 		}
 	}
-	// CREATE PROCEDURE/FUNCTION/TRIGGER ... BEGIN
-	if prefix[0].Kind == TokenIdent && (prefix[0].Lower == "create" || prefix[0].Lower == "declare") {
-		return true
+	// CREATE PROCEDURE/FUNCTION/TRIGGER ... BEGIN, or T-SQL IF/WHILE/ELSE ... BEGIN ... END
+	if prefix[0].Kind == TokenIdent {
+		switch prefix[0].Lower {
+		case "create", "declare", "if", "while", "else":
+			return true
+		}
 	}
 	return false
 }
 
-func shouldSplitWithoutSemicolon(prev, curr Token, curTokens []Token, hasBodyClause, inCTEDef bool, profile DialectProfile) bool {
+func shouldSplitWithoutSemicolon(prev, curr Token, next *Token, curTokens []Token, hasBodyClause, inCTEDef bool, profile DialectProfile) bool {
 	if curr.Kind != TokenIdent {
+		return false
+	}
+	// SQL Server table/query hints (`FROM tbl t1\nWITH (NOLOCK)`) start with `WITH (` and must never split the query.
+	if curr.Lower == "with" && next != nil && next.Kind == TokenLParen {
 		return false
 	}
 	// Must start on a new line.
@@ -243,6 +261,9 @@ func shouldSplitWithoutSemicolon(prev, curr Token, curTokens []Token, hasBodyCla
 	}
 	_, isStarter := topLevelStarters[curr.Lower]
 	_, isTypoStarter := knownStatementTypoMap[curr.Lower]
+	if !isStarter && profile.Family == FamilySQLServer && (curr.Lower == "if" || curr.Lower == "while" || curr.Lower == "print") {
+		isStarter = true
+	}
 	if !isStarter && !isTypoStarter {
 		// DuckDB FROM-first query separated by a blank line.
 		if profile.AllowFromFirst && curr.Lower == "from" && curr.Range.StartLine-prev.Range.EndLine >= 2 && hasBodyClause {

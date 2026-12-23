@@ -481,6 +481,134 @@ func TestCodeReviewRegressions(t *testing.T) {
 			t.Fatalf("expected structured hover Name='b', got %+v", hov)
 		}
 	})
+
+	t.Run("SQL Server db..table, WITH (NOLOCK), and SELECT INTO produce zero false positives and resolve alias columns", func(t *testing.T) {
+		cat := CatalogSnapshot{
+			CurrentDatabase: "OtherDB",
+			CurrentSchema:   "dbo",
+			VisibleDBs:      []string{"OtherDB", "LeYanERP"},
+			TablesLoaded:    true,
+			Tables: []CatalogTable{
+				{
+					Database:      "LeYanERP",
+					Schema:        "dbo",
+					Name:          "Tb_DictionaryType",
+					Kind:          "table",
+					ColumnsLoaded: true,
+					Columns: []CatalogColumn{
+						{Name: "ID", Type: "int"},
+						{Name: "Dictionary_key", Type: "nvarchar(64)"},
+						{Name: "Dictionary_value", Type: "nvarchar(128)"},
+						{Name: "Dictionary_Code", Type: "nvarchar(64)"},
+						{Name: "Is_enable", Type: "bit"},
+					},
+				},
+			},
+		}
+		sql := strings.Join([]string{
+			"WITH tempDictionary AS (",
+			"  SELECT",
+			"    t1.Dictionary_value,",
+			"    t1.Dictionary_Code,",
+			"    t1.ID",
+			"  FROM",
+			"    LeYanERP..Tb_DictionaryType t1",
+			"  WITH",
+			"    (nolock)",
+			"    LEFT JOIN LeYanERP..Tb_DictionaryType t2",
+			"  WITH",
+			"    (nolock) ON t1.Dictionary_key = t2.ID",
+			"  WHERE",
+			"    t2.Dictionary_value = '发货条件'",
+			"    AND t1.Is_enable = 1",
+			"    AND t2.Is_enable = 1",
+			")",
+			"SELECT DISTINCT",
+			"  Catalog_No,",
+			"  DeliveryConditionAbroad",
+			"INTO dbo.TempExportResult",
+			"FROM tempDictionary",
+		}, "\n")
+
+		resp := svc.Analyze(context.Background(), AnalyzeRequest{
+			SQL:     sql,
+			Dialect: "sqlserver",
+			Catalog: cat,
+		})
+		if len(resp.Diagnostics) != 0 {
+			t.Fatalf("expected zero diagnostics for valid SQL Server db..table + WITH (nolock) + SELECT INTO query, got %+v", resp.Diagnostics)
+		}
+
+		// Also verify top-level (depth=0) query with line-leading `WITH (nolock)` does not split statement and completes t1./t2.
+		topLevel := strings.Join([]string{
+			"SELECT t1.ID",
+			"FROM LeYanERP..Tb_DictionaryType t1",
+			"WITH (nolock)",
+			"LEFT JOIN LeYanERP..Tb_DictionaryType (nolock) t2 ON t1.Dictionary_key = t2.ID",
+			"WHERE t1.",
+		}, "\n")
+		comp := svc.Complete(context.Background(), CompleteRequest{
+			SQL:     topLevel,
+			Line:    5,
+			Column:  len("WHERE t1.") + 1,
+			Dialect: "sqlserver",
+			Catalog: cat,
+		})
+		labels := itemLabels(comp.Items)
+		if !containsStr(labels, "Dictionary_value") || !containsStr(labels, "Is_enable") {
+			t.Fatalf("expected t1. columns from LeYanERP..Tb_DictionaryType, got %v", labels)
+		}
+
+		// Verify multi-statement T-SQL script with IF...BEGIN...END, #temp table, @tableVar, UPDATE alias FROM, and db..fn(...).
+		tsqlScript := strings.Join([]string{
+			"IF OBJECT_ID('tempdb..#tempProductAbroad') IS NOT NULL",
+			"BEGIN",
+			"  DROP TABLE #tempProductAbroad",
+			"END",
+			"",
+			"SELECT DISTINCT t1.ID, LeYanERP..fn_GetVal(t1.ID) AS Val",
+			"INTO #tempProductAbroad",
+			"FROM LeYanERP..Tb_DictionaryType t1 WITH (nolock)",
+			"",
+			"SELECT a.ID, c.Val",
+			"FROM LeYanERP..Tb_DictionaryType a WITH (nolock)",
+			"LEFT JOIN #tempProductAbroad c ON a.ID = c.ID",
+			"LEFT JOIN @tmpVar v ON a.ID = v.ID",
+			"WHERE a.Is_enable = 1",
+			"",
+			"UPDATE a",
+			"SET a.Is_enable = 0",
+			"FROM LeYanERP..Tb_DictionaryType a",
+			"WHERE a.ID = 1",
+		}, "\n")
+		scriptResp := svc.Analyze(context.Background(), AnalyzeRequest{
+			SQL:     tsqlScript,
+			Dialect: "sqlserver",
+			Catalog: cat,
+		})
+		if len(scriptResp.Diagnostics) != 0 {
+			t.Fatalf("expected zero diagnostics for valid T-SQL temp table / table var / IF BEGIN END / UPDATE alias script, got %+v", scriptResp.Diagnostics)
+		}
+
+		// Verify schema-prefixed catalog entry (`dbo.SalesOrderDetail` in Name) also matches bare `SalesOrderDetail`.
+		prefixedCat := CatalogSnapshot{
+			CurrentDatabase: "LeYanERP",
+			CurrentSchema:   "dbo",
+			TablesLoaded:    true,
+			Tables: []CatalogTable{
+				{Database: "LeYanERP", Name: "dbo.SplitTask", Kind: "table"},
+				{Database: "LeYanERP", Name: "dbo.SalesOrderDetail", Kind: "table"},
+			},
+		}
+		prefixedResp := svc.Analyze(context.Background(), AnalyzeRequest{
+			SQL:     "SELECT a.ID FROM SplitTask a WITH (nolock) LEFT JOIN SalesOrderDetail b WITH (nolock) ON a.ID = b.ID",
+			Dialect: "sqlserver",
+			Catalog: prefixedCat,
+		})
+		if len(prefixedResp.Diagnostics) != 0 {
+			t.Fatalf("expected zero diagnostics when catalog carries dbo-prefixed names, got %+v", prefixedResp.Diagnostics)
+		}
+	})
 }
 
 func itemLabels(items []CompletionItem) []string {
