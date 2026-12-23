@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"GoNavi-Wails/internal/connection"
+	"GoNavi-Wails/internal/logger"
 	"GoNavi-Wails/internal/sync"
 	"GoNavi-Wails/internal/synccdc"
 	"GoNavi-Wails/internal/syncjob"
@@ -145,6 +146,7 @@ func (a *App) preflightDataSyncCDC(
 	result *DataSyncJobPreflightResult,
 	stopIfCancelled func(string) bool,
 ) bool {
+	relationalSource := synccdc.IsRelationalSource(source.Config.Type)
 	if definition.CDC != nil && strings.TrimSpace(definition.CDC.Adapter) != "" {
 		cdcCapability, probeErr := a.probeDataSyncCDCContext(ctx, dataSyncCDCProbeConfig(source), "")
 		if stopIfCancelled("trigger") {
@@ -160,10 +162,22 @@ func (a *App) preflightDataSyncCDC(
 					message = "the automatically selected CDC adapter is not ready for this source"
 				}
 				result.Issues = append(result.Issues, preflightIssue("cdc_adapter_not_ready", DataSyncJobPreflightBlocker, "trigger", message, ""))
+			} else if enabledMappings := enabledDataSyncTableMappings(definition); len(enabledMappings) > 0 {
+				if adapter, resolveErr := a.resolveDataSyncCDCAdapter(source.Config); resolveErr == nil {
+					if validator, ok := adapter.(synccdc.PreflightValidator); ok {
+						if valErr := validator.ValidateObjects(ctx, buildDataSyncCDCRequest(source, definition, enabledMappings)); valErr != nil {
+							if stopIfCancelled("trigger") {
+								return true
+							}
+							result.Issues = append(result.Issues, preflightIssue("cdc_adapter_not_ready", DataSyncJobPreflightBlocker, "trigger", valErr.Error(), ""))
+						}
+					}
+				}
 			}
 		}
 	}
-	if definition.Options.TargetTableStrategy != "existing_only" {
+	allowAutoCreate := relationalSource && resultSupportsAutoCreate(result.Capability) && !definition.Options.DropTargetBeforeSync
+	if definition.Options.TargetTableStrategy != "existing_only" && !allowAutoCreate {
 		result.Issues = append(result.Issues, preflightIssue("cdc_existing_target_required", DataSyncJobPreflightBlocker, "delivery", "CDC tasks currently require existing target tables", ""))
 	}
 	if !strings.EqualFold(definition.Options.SyncMode, "insert_update") {
@@ -172,9 +186,11 @@ func (a *App) preflightDataSyncCDC(
 	if !sync.SupportsAtomicChangeEventTarget(result.Capability.TargetType) {
 		result.Issues = append(result.Issues, preflightIssue("cdc_target_non_atomic", DataSyncJobPreflightBlocker, "delivery", "CDC row isolation and checkpoint ordering require an atomic relational target", ""))
 	}
-	for _, mapping := range definition.Mappings {
-		if mapping.Enabled && len(mapping.Columns) == 0 {
-			result.Issues = append(result.Issues, preflightIssue("cdc_authoritative_columns_required", DataSyncJobPreflightBlocker, "mappings", "CDC requires explicit source-to-target columns so removed document fields are cleared instead of leaving stale target values", dataSyncJobMappingKey(mapping)))
+	if !relationalSource {
+		for _, mapping := range definition.Mappings {
+			if mapping.Enabled && len(mapping.Columns) == 0 {
+				result.Issues = append(result.Issues, preflightIssue("cdc_authoritative_columns_required", DataSyncJobPreflightBlocker, "mappings", "CDC requires explicit source-to-target columns so removed document fields are cleared instead of leaving stale target values", dataSyncJobMappingKey(mapping)))
+			}
 		}
 	}
 	if definition.CDC != nil && definition.CDC.InitialSnapshot {
@@ -209,4 +225,35 @@ func (a *App) preflightDataSyncCDC(
 		}
 	}
 	return false
+}
+
+// cleanupDataSyncCDCResources releases GoNavi auto-managed server-side CDC
+// resources (such as PostgreSQL gonavi_cdc_* slots / gonavi_pub_* publications)
+// on task deletion or checkpoint reset. Cleanup is best-effort and never blocks
+// local job deletion if the remote source database is temporarily unreachable.
+func (a *App) cleanupDataSyncCDCResources(ctx context.Context, definition syncjob.JobDefinition, dropPublication bool) {
+	if a == nil || definition.IncrementalMode != syncjob.IncrementalCDC || definition.CDC == nil {
+		return
+	}
+	enabledMappings := enabledDataSyncTableMappings(definition)
+	if len(enabledMappings) == 0 {
+		return
+	}
+	source, err := a.resolveDataSyncJobEndpoint(definition.Source.ConnectionID, definition.Source.Database, definition.Source.Schema)
+	if err != nil {
+		return
+	}
+	adapter, err := a.resolveDataSyncCDCAdapter(source.Config)
+	if err != nil {
+		return
+	}
+	cleaner, ok := adapter.(synccdc.ResourceCleaner)
+	if !ok {
+		return
+	}
+	cleanupCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	if err := cleaner.Cleanup(cleanupCtx, buildDataSyncCDCRequest(source, definition, enabledMappings), dropPublication); err != nil {
+		logger.Warnf("清理 CDC 任务 %s 的源端托管资源失败（已忽略，不影响本地操作）：%v", definition.ID, err)
+	}
 }

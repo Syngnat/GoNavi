@@ -81,6 +81,20 @@ type Adapter interface {
 	Open(context.Context, Request, Position) (Stream, error)
 }
 
+// PreflightValidator is optionally implemented by adapters that can verify
+// object-level prerequisites (for example SQL Server per-table capture
+// instances or user-managed PostgreSQL publications) during task preflight.
+type PreflightValidator interface {
+	ValidateObjects(ctx context.Context, request Request) error
+}
+
+// ResourceCleaner is optionally implemented by adapters that auto-manage
+// server-side replication objects (such as PostgreSQL slots and publications)
+// and should release them when a task is deleted or its checkpoint reset.
+type ResourceCleaner interface {
+	Cleanup(ctx context.Context, request Request, dropPublication bool) error
+}
+
 var ErrAdapterNotRegistered = errors.New("CDC adapter is not registered in this build")
 
 func ValidatePosition(position Position, adapterName string) error {

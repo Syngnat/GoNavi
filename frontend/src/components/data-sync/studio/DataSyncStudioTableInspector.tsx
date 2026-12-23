@@ -10,7 +10,7 @@ import {
   type DataSyncTableMapping,
   type DataSyncTaskDefinition,
 } from '../model';
-import { taskKindCanCreateTarget } from '../modelTaskKinds';
+import { taskCanCreateTargetForSource } from '../modelTaskKinds';
 import { normalizeName } from '../mappingTable/dataSyncMappingStatus';
 import type { DataSyncWorkbenchTranslate } from '../text';
 import { useDataSyncFields, type DataSyncMetadataResult } from '../useDataSyncMetadata';
@@ -249,7 +249,7 @@ export const DataSyncStudioTableInspector: React.FC<DataSyncStudioTableInspector
     onChangeMapping({ ...mapping, keyColumns: nextKeys });
   };
 
-  const canCreate = taskKindCanCreateTarget(task.kind);
+  const canCreate = taskCanCreateTargetForSource(task.kind, task.source.type);
   const qualifiedSource = formatQualifiedStudioObject(sourceNamespace, mapping.sourceObject);
   const qualifiedTarget = formatQualifiedStudioObject(targetNamespace, mapping.targetObject);
 
@@ -403,24 +403,26 @@ export const DataSyncStudioTableInspector: React.FC<DataSyncStudioTableInspector
                 }
               />
             </label>
-            <div className="gn-ds-policy-panel__toggles">
-              <label className="gn-ds-check-row">
-                <input
-                  type="checkbox"
-                  checked={Boolean(task.delivery.autoAddColumns)}
-                  onChange={(event) => onPatchDelivery({ autoAddColumns: event.target.checked })}
-                />
-                <span>{t('studio.inspector.policy_auto_add')}</span>
-              </label>
-              <label className="gn-ds-check-row">
-                <input
-                  type="checkbox"
-                  checked={Boolean(task.delivery.createIndexes)}
-                  onChange={(event) => onPatchDelivery({ createIndexes: event.target.checked })}
-                />
-                <span>{t('studio.inspector.policy_indexes')}</span>
-              </label>
-            </div>
+            {task.kind !== 'cdc' ? (
+              <div className="gn-ds-policy-panel__toggles">
+                <label className="gn-ds-check-row">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(task.delivery.autoAddColumns)}
+                    onChange={(event) => onPatchDelivery({ autoAddColumns: event.target.checked })}
+                  />
+                  <span>{t('studio.inspector.policy_auto_add')}</span>
+                </label>
+                <label className="gn-ds-check-row">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(task.delivery.createIndexes)}
+                    onChange={(event) => onPatchDelivery({ createIndexes: event.target.checked })}
+                  />
+                  <span>{t('studio.inspector.policy_indexes')}</span>
+                </label>
+              </div>
+            ) : null}
           </div>
         )}
       </div>

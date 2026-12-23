@@ -45,6 +45,7 @@ type postgresServerStatus struct {
 
 type postgresSlotState struct {
 	Exists            bool
+	Active            bool
 	Plugin            string
 	Database          string
 	ConfirmedFlushLSN pglogrepl.LSN
@@ -56,6 +57,8 @@ type postgresAdminConn interface {
 	VerifyTablesExist(context.Context, []postgresTableRef) error
 	EnsurePublication(context.Context, string, bool, []postgresTableRef) error
 	InspectSlot(context.Context, string) (postgresSlotState, error)
+	DropSlotIfExists(context.Context, string) error
+	DropPublicationIfExists(context.Context, string) error
 	Close(context.Context) error
 }
 
@@ -259,7 +262,7 @@ func (c *realPostgresAdminConn) InspectSlot(ctx context.Context, slotName string
 		return postgresSlotState{}, errors.New("PostgreSQL CDC admin connection is closed")
 	}
 	query := fmt.Sprintf(
-		"SELECT COALESCE(plugin, ''), COALESCE(database, ''), COALESCE(confirmed_flush_lsn::text, ''), COALESCE(restart_lsn::text, '') FROM pg_replication_slots WHERE slot_name = %s",
+		"SELECT COALESCE(plugin, ''), COALESCE(database, ''), COALESCE(confirmed_flush_lsn::text, ''), COALESCE(restart_lsn::text, ''), COALESCE(active, false) FROM pg_replication_slots WHERE slot_name = %s",
 		quotePGLiteral(slotName),
 	)
 	rows, err := execPGSimpleQuery(ctx, c.conn, query)
@@ -274,6 +277,9 @@ func (c *realPostgresAdminConn) InspectSlot(ctx context.Context, slotName string
 		Plugin:   strings.TrimSpace(rows[0][0]),
 		Database: strings.TrimSpace(rows[0][1]),
 	}
+	if len(rows[0]) >= 5 {
+		state.Active = strings.EqualFold(strings.TrimSpace(rows[0][4]), "t") || strings.EqualFold(strings.TrimSpace(rows[0][4]), "true")
+	}
 	if raw := strings.TrimSpace(rows[0][2]); raw != "" {
 		if parsed, parseErr := pglogrepl.ParseLSN(raw); parseErr == nil {
 			state.ConfirmedFlushLSN = parsed
@@ -285,6 +291,35 @@ func (c *realPostgresAdminConn) InspectSlot(ctx context.Context, slotName string
 		}
 	}
 	return state, nil
+}
+
+func (c *realPostgresAdminConn) DropSlotIfExists(ctx context.Context, slotName string) error {
+	if c == nil || c.conn == nil {
+		return errors.New("PostgreSQL CDC admin connection is closed")
+	}
+	state, err := c.InspectSlot(ctx, slotName)
+	if err != nil {
+		return err
+	}
+	if !state.Exists || state.Active {
+		return nil
+	}
+	query := fmt.Sprintf("SELECT pg_drop_replication_slot(%s)", quotePGLiteral(slotName))
+	if _, err := execPGSimpleQuery(ctx, c.conn, query); err != nil {
+		return fmt.Errorf("drop PostgreSQL replication slot %q: %w", slotName, err)
+	}
+	return nil
+}
+
+func (c *realPostgresAdminConn) DropPublicationIfExists(ctx context.Context, pubName string) error {
+	if c == nil || c.conn == nil {
+		return errors.New("PostgreSQL CDC admin connection is closed")
+	}
+	stmt := fmt.Sprintf("DROP PUBLICATION IF EXISTS %s", quotePGIdent(pubName))
+	if _, err := execPGSimpleQuery(ctx, c.conn, stmt); err != nil {
+		return fmt.Errorf("drop PostgreSQL publication %q: %w", pubName, err)
+	}
+	return nil
 }
 
 func (c *realPostgresAdminConn) Close(ctx context.Context) error {

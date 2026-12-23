@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 
 import Modal from '../../common/ResizableDraggableModal';
+import { formatDataSyncCdcReason } from '../dataSyncCdcDiagnostics';
+import { buildDataSyncCdcFixSnippet } from '../dataSyncCdcFixSnippets';
 import type {
   DataSyncApprovalChallenge,
   DataSyncPreflightSnapshot,
@@ -18,7 +20,18 @@ const GUARD_ISSUE_HINT_KEYS: Partial<Record<string, DataSyncStudioTextKey>> = {
   target_column_missing: 'studio.guard.hint.target_column_missing',
   key_columns_required: 'studio.guard.hint.key_columns_required',
   target_table_missing: 'studio.guard.hint.target_table_missing',
+  cdc_adapter_not_ready: 'studio.guard.hint.cdc_adapter_not_ready',
+  cdc_existing_target_required: 'studio.guard.hint.cdc_existing_target_required',
+  cdc_authoritative_columns_required: 'studio.guard.hint.cdc_authoritative_columns_required',
+  cdc_target_non_atomic: 'studio.guard.hint.cdc_target_non_atomic',
+  cdc_checkpoint_incompatible: 'studio.guard.hint.cdc_checkpoint_incompatible',
 };
+
+const CDC_LOCALIZED_ISSUE_CODES = new Set([
+  'cdc_adapter_not_ready',
+  'cdc_adapter_unavailable',
+  'cdc_probe_failed',
+]);
 
 export interface DataSyncStudioGuardState {
   kind: 'blockers' | 'approval';
@@ -123,10 +136,22 @@ export const DataSyncStudioApprovalModal: React.FC<DataSyncStudioApprovalModalPr
             {sortedIssues.map((issue, index) => {
               const localizedText = dataSyncValidationIssueText(issue, t);
               const rawDetail = String(issue.message || '').trim();
+              const sourceType = guard.task?.source.type || guard.task?.source.connectionName || '';
+              const displayDetail =
+                rawDetail && CDC_LOCALIZED_ISSUE_CODES.has(issue.code)
+                  ? formatDataSyncCdcReason(rawDetail, sourceType, t)
+                  : rawDetail;
+              const fixSnippet =
+                rawDetail && CDC_LOCALIZED_ISSUE_CODES.has(issue.code)
+                  ? buildDataSyncCdcFixSnippet(rawDetail, sourceType, {
+                      database: guard.task?.source.database,
+                      table: issue.mappingId || guard.task?.mappings[0]?.sourceObject,
+                    })
+                  : null;
               const showDetail = Boolean(
-                rawDetail &&
-                  rawDetail !== localizedText &&
-                  !localizedText.includes(rawDetail),
+                displayDetail &&
+                  displayDetail !== localizedText &&
+                  !localizedText.includes(displayDetail),
               );
               return (
                 <li key={`${issue.code}-${issue.mappingId || index}-${index}`} data-severity={issue.severity}>
@@ -144,8 +169,13 @@ export const DataSyncStudioApprovalModal: React.FC<DataSyncStudioApprovalModalPr
                     </div>
                     {showDetail ? (
                       <code className="gn-ds-guard-issue-detail gn-ds-mono" data-guard-issue-detail="true">
-                        {rawDetail}
+                        {displayDetail}
                       </code>
+                    ) : null}
+                    {fixSnippet ? (
+                      <pre className="gn-ds-cdc-banner__code gn-ds-mono" data-guard-issue-fix="true">
+                        <code>{fixSnippet.code}</code>
+                      </pre>
                     ) : null}
                   </div>
                 </li>

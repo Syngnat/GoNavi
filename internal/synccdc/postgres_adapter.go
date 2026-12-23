@@ -517,4 +517,72 @@ func closePGRepl(conn postgresReplConn) {
 	cancel()
 }
 
-var _ Adapter = (*PostgresAdapter)(nil)
+func (a *PostgresAdapter) ValidateObjects(ctx context.Context, request Request) error {
+	ctx = postgresContext(ctx)
+	effectiveConfig, tables, _, _, pubName, userManagedPub, err := validatePostgresRequest(request)
+	if err != nil {
+		return err
+	}
+	if a == nil || a.connector == nil {
+		return errors.New("PostgreSQL CDC connector is not configured")
+	}
+	admin, err := a.connector.ConnectAdmin(ctx, effectiveConfig)
+	if err != nil {
+		return err
+	}
+	defer closePGAdmin(admin)
+	if err := admin.VerifyTablesExist(ctx, tables); err != nil {
+		return err
+	}
+	// Only validate user-managed publications during preflight; auto-managed
+	// publications are created lazily when the replication stream initializes.
+	if userManagedPub {
+		if err := admin.EnsurePublication(ctx, pubName, true, tables); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Cleanup drops GoNavi auto-managed replication slots (and optionally
+// auto-managed publications) when a CDC task is deleted or its checkpoint is
+// reset. User-supplied slotName and publicationName values are never dropped.
+func (a *PostgresAdapter) Cleanup(ctx context.Context, request Request, dropPublication bool) error {
+	ctx = postgresContext(ctx)
+	effectiveConfig, _, _, slotName, pubName, userManagedPub, err := validatePostgresRequest(request)
+	if err != nil {
+		return err
+	}
+	userManagedSlot := strings.TrimSpace(request.SlotName) != ""
+	shouldDropSlot := !userManagedSlot && strings.HasPrefix(slotName, "gonavi_cdc_")
+	shouldDropPub := dropPublication && !userManagedPub && strings.HasPrefix(pubName, "gonavi_pub_")
+	if !shouldDropSlot && !shouldDropPub {
+		return nil
+	}
+	if a == nil || a.connector == nil {
+		return errors.New("PostgreSQL CDC connector is not configured")
+	}
+	admin, err := a.connector.ConnectAdmin(ctx, effectiveConfig)
+	if err != nil {
+		return err
+	}
+	defer closePGAdmin(admin)
+	var errs []error
+	if shouldDropSlot {
+		if dropErr := admin.DropSlotIfExists(ctx, slotName); dropErr != nil {
+			errs = append(errs, dropErr)
+		}
+	}
+	if shouldDropPub {
+		if dropErr := admin.DropPublicationIfExists(ctx, pubName); dropErr != nil {
+			errs = append(errs, dropErr)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+var (
+	_ Adapter            = (*PostgresAdapter)(nil)
+	_ PreflightValidator = (*PostgresAdapter)(nil)
+	_ ResourceCleaner    = (*PostgresAdapter)(nil)
+)

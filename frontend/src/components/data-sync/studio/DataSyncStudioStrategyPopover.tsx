@@ -1,6 +1,7 @@
 import React from 'react';
 
 import { DataSyncCronTriggerFields } from '../DataSyncCronTriggerFields';
+import { isPostgresCdcSourceType } from '../dataSyncCdcFixSnippets';
 import {
   canUseDataSyncRowErrorIsolation,
   type DataSyncDeliveryPolicy,
@@ -29,6 +30,9 @@ export const DataSyncStudioStrategyPopover: React.FC<DataSyncStudioStrategyPopov
 }) => {
   const rowIsolationAvailable = canUseDataSyncRowErrorIsolation(task);
   const canConfigureWatermark = task.kind === 'reconcile';
+  const isCdc = task.kind === 'cdc';
+  const showPgCdcOptions =
+    isCdc && task.incremental.mode === 'cdc' && isPostgresCdcSourceType(task.source.type);
 
   const patchIncrementalMode = (mode: 'snapshot' | 'watermark') => {
     const nextIncremental: DataSyncIncrementalPolicy =
@@ -76,26 +80,28 @@ export const DataSyncStudioStrategyPopover: React.FC<DataSyncStudioStrategyPopov
           />
         </label>
 
-        <label className="gn-ds-form-row" title={t('studio.strategy.table_concurrency_hint')}>
-          <span>{t('studio.strategy.table_concurrency')}</span>
-          <input
-            type="number"
-            min={0}
-            max={64}
-            step={1}
-            className="gn-ds-input gn-ds-mono"
-            data-strategy-control="table-concurrency"
-            aria-label={t('studio.strategy.table_concurrency')}
-            value={task.delivery.tableConcurrency}
-            onChange={(event) => {
-              const parsed = Number(event.target.value);
-              const tableConcurrency = Number.isFinite(parsed)
-                ? Math.min(64, Math.max(0, Math.trunc(parsed || 0)))
-                : 0;
-              onPatchDelivery({ tableConcurrency });
-            }}
-          />
-        </label>
+        {!isCdc ? (
+          <label className="gn-ds-form-row" title={t('studio.strategy.table_concurrency_hint')}>
+            <span>{t('studio.strategy.table_concurrency')}</span>
+            <input
+              type="number"
+              min={0}
+              max={64}
+              step={1}
+              className="gn-ds-input gn-ds-mono"
+              data-strategy-control="table-concurrency"
+              aria-label={t('studio.strategy.table_concurrency')}
+              value={task.delivery.tableConcurrency}
+              onChange={(event) => {
+                const parsed = Number(event.target.value);
+                const tableConcurrency = Number.isFinite(parsed)
+                  ? Math.min(64, Math.max(0, Math.trunc(parsed || 0)))
+                  : 0;
+                onPatchDelivery({ tableConcurrency });
+              }}
+            />
+          </label>
+        ) : null}
 
         <label className="gn-ds-form-row">
           <span>{t('studio.strategy.error_policy')}</span>
@@ -138,31 +144,44 @@ export const DataSyncStudioStrategyPopover: React.FC<DataSyncStudioStrategyPopov
           </label>
         ) : null}
 
-        <label className="gn-ds-form-row">
-          <span>{t('studio.strategy.trigger_mode')}</span>
-          <select
-            className="gn-ds-select"
-            value={task.trigger.mode}
-            onChange={(event) => {
-              const mode = event.target.value as DataSyncTriggerPolicy['mode'];
-              if (mode === 'manual') onPatchTrigger({ mode: 'manual' });
-              else if (mode === 'interval') {
-                onPatchTrigger({ mode: 'interval', intervalSeconds: 300, timezone: 'Asia/Shanghai' });
-              } else {
-                onPatchTrigger({
-                  mode: 'cron',
-                  expression: '0 */15 * * * *',
-                  timezone: 'Asia/Shanghai',
-                  overlap: 'skip',
-                });
-              }
-            }}
-          >
-            <option value="manual">{t('trigger.manual')}</option>
-            <option value="interval">{t('trigger.interval')}</option>
-            <option value="cron">{t('trigger.cron')}</option>
-          </select>
-        </label>
+        {isCdc ? (
+          <label className="gn-ds-form-row">
+            <span>{t('studio.strategy.trigger_mode')}</span>
+            <input
+              type="text"
+              readOnly
+              className="gn-ds-input"
+              data-strategy-control="cdc-trigger-readonly"
+              value={t('studio.strategy.cdc_continuous_note')}
+            />
+          </label>
+        ) : (
+          <label className="gn-ds-form-row">
+            <span>{t('studio.strategy.trigger_mode')}</span>
+            <select
+              className="gn-ds-select"
+              value={task.trigger.mode}
+              onChange={(event) => {
+                const mode = event.target.value as DataSyncTriggerPolicy['mode'];
+                if (mode === 'manual') onPatchTrigger({ mode: 'manual' });
+                else if (mode === 'interval') {
+                  onPatchTrigger({ mode: 'interval', intervalSeconds: 300, timezone: 'Asia/Shanghai' });
+                } else {
+                  onPatchTrigger({
+                    mode: 'cron',
+                    expression: '0 */15 * * * *',
+                    timezone: 'Asia/Shanghai',
+                    overlap: 'skip',
+                  });
+                }
+              }}
+            >
+              <option value="manual">{t('trigger.manual')}</option>
+              <option value="interval">{t('trigger.interval')}</option>
+              <option value="cron">{t('trigger.cron')}</option>
+            </select>
+          </label>
+        )}
 
         {task.trigger.mode === 'interval' ? (
           <label className="gn-ds-form-row">
@@ -235,42 +254,89 @@ export const DataSyncStudioStrategyPopover: React.FC<DataSyncStudioStrategyPopov
         </div>
       ) : null}
 
+      {showPgCdcOptions && task.incremental.mode === 'cdc' ? (
+        <div className="gn-ds-strategy-popover__grid" data-strategy-control="pg-cdc-options">
+          <label className="gn-ds-form-row">
+            <span>{t('studio.strategy.cdc_slot_name')}</span>
+            <input
+              type="text"
+              className="gn-ds-input gn-ds-mono"
+              data-strategy-control="cdc-slot-name"
+              value={task.incremental.slotName || ''}
+              placeholder={t('studio.strategy.cdc_slot_placeholder')}
+              onChange={(event) => {
+                if (task.incremental.mode !== 'cdc') return;
+                onPatch({
+                  incremental: {
+                    ...task.incremental,
+                    slotName: event.target.value,
+                  },
+                });
+              }}
+            />
+          </label>
+          <label className="gn-ds-form-row">
+            <span>{t('studio.strategy.cdc_pub_name')}</span>
+            <input
+              type="text"
+              className="gn-ds-input gn-ds-mono"
+              data-strategy-control="cdc-publication-name"
+              value={task.incremental.publicationName || ''}
+              placeholder={t('studio.strategy.cdc_pub_placeholder')}
+              onChange={(event) => {
+                if (task.incremental.mode !== 'cdc') return;
+                onPatch({
+                  incremental: {
+                    ...task.incremental,
+                    publicationName: event.target.value,
+                  },
+                });
+              }}
+            />
+          </label>
+        </div>
+      ) : null}
+
       <div className="gn-ds-strategy-popover__checks">
-        <label className="gn-ds-check-row">
-          <input
-            type="checkbox"
-            checked={Boolean(task.delivery.createIndexes)}
-            onChange={(event) =>
-              onPatchDelivery({
-                createIndexes: event.target.checked,
-                ...(event.target.checked
-                  ? { errorPolicy: 'stop' as const, captureErrorPayload: false }
-                  : {}),
-              })
-            }
-          />
-          <span>{t('studio.strategy.create_indexes')}</span>
-        </label>
-        <label className="gn-ds-check-row gn-ds-check-row--danger">
-          <input
-            type="checkbox"
-            checked={Boolean(task.delivery.dropTargetBeforeSync)}
-            onChange={(event) =>
-              onPatchDelivery({
-                dropTargetBeforeSync: event.target.checked,
-                ...(event.target.checked
-                  ? {
-                      errorPolicy: 'stop' as const,
-                      captureErrorPayload: false,
-                      propagateDeletes: false,
-                      autoAddColumns: false,
-                    }
-                  : {}),
-              })
-            }
-          />
-          <span>{t('studio.strategy.drop_before_sync')}</span>
-        </label>
+        {!isCdc ? (
+          <>
+            <label className="gn-ds-check-row">
+              <input
+                type="checkbox"
+                checked={Boolean(task.delivery.createIndexes)}
+                onChange={(event) =>
+                  onPatchDelivery({
+                    createIndexes: event.target.checked,
+                    ...(event.target.checked
+                      ? { errorPolicy: 'stop' as const, captureErrorPayload: false }
+                      : {}),
+                  })
+                }
+              />
+              <span>{t('studio.strategy.create_indexes')}</span>
+            </label>
+            <label className="gn-ds-check-row gn-ds-check-row--danger">
+              <input
+                type="checkbox"
+                checked={Boolean(task.delivery.dropTargetBeforeSync)}
+                onChange={(event) =>
+                  onPatchDelivery({
+                    dropTargetBeforeSync: event.target.checked,
+                    ...(event.target.checked
+                      ? {
+                          errorPolicy: 'stop' as const,
+                          captureErrorPayload: false,
+                          propagateDeletes: false,
+                          autoAddColumns: false,
+                        }
+                      : {}),
+                  })
+                }
+              />
+              <span>{t('studio.strategy.drop_before_sync')}</span>
+            </label>
+          </>
+        ) : null}
         <label className="gn-ds-check-row gn-ds-check-row--danger">
           <input
             type="checkbox"

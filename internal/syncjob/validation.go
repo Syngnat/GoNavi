@@ -199,8 +199,13 @@ func ValidateDefinition(input JobDefinition) error {
 		default:
 			return fmt.Errorf("unsupported CDC start position %q", definition.CDC.StartPosition)
 		}
-		if definition.Options.TargetTableStrategy != "existing_only" {
-			return errors.New("CDC jobs require existing target tables")
+		switch definition.Options.TargetTableStrategy {
+		case "existing_only", "auto_create_if_missing", "smart":
+		default:
+			return fmt.Errorf("unsupported CDC targetTableStrategy %q", definition.Options.TargetTableStrategy)
+		}
+		if definition.Options.DropTargetBeforeSync {
+			return errors.New("CDC jobs do not support dropTargetBeforeSync")
 		}
 	}
 	if definition.Options.BatchSize < 1 || definition.Options.BatchSize > maxBatchSize {

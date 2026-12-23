@@ -2,6 +2,7 @@ import type { DataSyncStudioTextKey } from '../textStudio';
 
 export type DataSyncErrorCategory =
   | 'config_changed'
+  | 'cdc'
   | 'index_failed'
   | 'ddl_failed'
   | 'permission'
@@ -44,6 +45,8 @@ const extractErrorCode = (raw: string): string => {
 // i18n-scan: allow-raw backend error sentinel matchers
 const CONFIG_CHANGED_PATTERN = /(任务配置|configuration changed during launch|task changed during this operation|preflight is not current|definition_changed)/i;
 // i18n-scan: allow-raw backend error sentinel matchers
+const CDC_ERROR_PATTERN = /(replica identity full|sp_cdc_enable_db|sp_cdc_enable_table|wal_level\s*=\s*logical|binlog_format|binlog_row_image|binlog history|replication slot|min_lsn|server_uuid changed|system_id changed|cdc checkpoint is incompatible|no apply-safe row|partial_json|cdc adapter is not registered)/i;
+// i18n-scan: allow-raw backend error sentinel matchers
 const INDEX_FAILED_PATTERN = /(创建索引失败|create unique index|create index|无效的索引名|-7021|duplicate key name)/i;
 // i18n-scan: allow-raw backend error sentinel matchers
 const PERMISSION_PATTERN = /(permission denied|access denied|read-only|readonly|只读|权限不足|insufficient privileges|无权)/i;
@@ -56,6 +59,7 @@ const CONNECTION_PATTERN = /(connection refused|timed out|timeout|broken pipe|di
 
 const classifyErrorCategory = (raw: string): DataSyncErrorCategory => {
   if (CONFIG_CHANGED_PATTERN.test(raw)) return 'config_changed';
+  if (CDC_ERROR_PATTERN.test(raw)) return 'cdc';
   if (INDEX_FAILED_PATTERN.test(raw)) return 'index_failed';
   if (PERMISSION_PATTERN.test(raw)) return 'permission';
   if (DDL_FAILED_PATTERN.test(raw)) return 'ddl_failed';
@@ -68,6 +72,11 @@ const CATEGORY_STEP_KEYS: Record<DataSyncErrorCategory, DataSyncStudioTextKey[]>
   config_changed: [
     'studio.error_guide.config_changed.step_1',
     'studio.error_guide.config_changed.step_2',
+  ],
+  cdc: [
+    'studio.error_guide.cdc.step_1',
+    'studio.error_guide.cdc.step_2',
+    'studio.error_guide.cdc.step_3',
   ],
   index_failed: [
     'studio.error_guide.index_failed.step_1',
