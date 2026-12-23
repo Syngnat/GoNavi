@@ -32,7 +32,10 @@ import { useDriverManagerDetailView } from './driverManager/useDriverManagerDeta
 import { buildDriverManagerNetworkSummary } from './driverManager/driverManagerNetworkSummary';
 import { DriverManagerNetworkNotice } from './driverManager/DriverManagerNetworkNotice';
 import { DriverManagerBulkBar } from './driverManager/DriverManagerBulkBar';
+import { DriverManagerHeader } from './driverManager/DriverManagerHeader';
 import { DriverManagerColumns } from './driverManager/DriverManagerColumns';
+import './driverManager/DriverManagerSchemeA.css';
+import './driverManager/DriverManagerSchemeADetail.css';
 export { resolveDriverErrorMessageText } from './driverManager/driverManagerMessages';
 
 export interface DriverManagerModalProps {
@@ -45,6 +48,8 @@ export interface DriverManagerModalProps {
   downloadSourceSwitching?: boolean;
   downloadSource?: string;
   embedded?: boolean;
+  /** Optional mirror selector element injected into the unified workbench header. */
+  headerMirrorControl?: React.ReactNode;
 }
 
 const DriverManagerModal: React.FC<DriverManagerModalProps> = ({
@@ -56,6 +61,7 @@ const DriverManagerModal: React.FC<DriverManagerModalProps> = ({
   downloadSourceSwitching = false,
   downloadSource,
   embedded = false,
+  headerMirrorControl,
 }) => {
   const {
     darkMode,
@@ -251,7 +257,12 @@ const DriverManagerModal: React.FC<DriverManagerModalProps> = ({
     optionalUpdateDismissedRevisions,
   });
 
-  const { renderVersionControl, renderDriverActions } = useDriverManagerRowControls({
+  const {
+    dismissOptionalUpdate,
+    renderVersionControl,
+    renderDriverActions,
+    renderEmbeddedSummaryActions,
+  } = useDriverManagerRowControls({
     versionMap,
     selectedVersionMap,
     setSelectedVersionMap,
@@ -321,6 +332,15 @@ const DriverManagerModal: React.FC<DriverManagerModalProps> = ({
     optionalUpdateDismissedRevisions,
   });
 
+  const clearOperationLogs = React.useCallback((driverType: string) => {
+    setOperationLogMap((prev) => {
+      if (!prev[driverType]?.length) return prev;
+      const next = { ...prev };
+      delete next[driverType];
+      return next;
+    });
+  }, [setOperationLogMap]);
+
   const { renderDriverListItem, renderDriverDetail, renderDriverLogSection } = useDriverManagerDetailView({
     selectedRow,
     progressMap,
@@ -335,8 +355,12 @@ const DriverManagerModal: React.FC<DriverManagerModalProps> = ({
     isDriverVersionSwitchPending,
     requestInstallDriver,
     renderDriverActions,
+    renderEmbeddedSummaryActions,
+    dismissOptionalUpdate,
     renderVersionControl,
+    openDriverDirectory,
     operationLogMap,
+    onClearOperationLogs: clearOperationLogs,
   });
 
   const {
@@ -360,6 +384,39 @@ const DriverManagerModal: React.FC<DriverManagerModalProps> = ({
         style={embedded ? undefined : { display: 'contents' }}
       >
         <div className={`driver-manager-shell${embedded ? ' is-embedded' : ''}`} data-driver-theme={driverManagerTheme.isDark ? 'dark' : 'light'}>
+        {embedded ? (
+          <DriverManagerHeader
+            initialStatusLoading={initialStatusLoading}
+            headerMirrorControl={headerMirrorControl}
+            onChangeDownloadSource={onChangeDownloadSource}
+            downloadSource={downloadSource}
+            downloadSourceSwitching={downloadSourceSwitching}
+            darkMode={darkMode}
+            networkTooltipTitle={networkTooltipTitle}
+            networkDotTone={networkDotTone}
+            networkChecking={networkChecking}
+            checkNetworkStatus={checkNetworkStatus}
+            refreshStatus={refreshStatus}
+            loading={loading}
+            driverBatchOperationBusy={driverBatchOperationBusy}
+            batchAction={batchAction}
+            installableRows={installableRows}
+            reinstallableRows={reinstallableRows}
+            removableRows={removableRows}
+            installAllDrivers={installAllDrivers}
+            reinstallNeededDrivers={reinstallNeededDrivers}
+            removeAllDrivers={removeAllDrivers}
+            openDriverDirectory={openDriverDirectory}
+            batchDirectoryImporting={batchDirectoryImporting}
+            requestInstallDriversFromDirectory={requestInstallDriversFromDirectory}
+            driverPackageExporting={driverPackageExporting}
+            packageTransferDisabled={packageTransferDisabled}
+            installedDriverCount={installedDriverCount}
+            requestExportDriverPackage={requestExportDriverPackage}
+            driverPackageInspecting={driverPackageInspecting}
+            requestImportDriverPackage={requestImportDriverPackage}
+          />
+        ) : null}
         {!embedded ? (
           <div className="driver-manager-page-sub">
             {t('driver.modal.header.description.install')}
@@ -485,6 +542,7 @@ const DriverManagerModal: React.FC<DriverManagerModalProps> = ({
         </div>
         ) : null}
 
+        {!embedded ? (
         <DriverManagerBulkBar
           embedded={embedded}
           driverBatchOperationBusy={driverBatchOperationBusy}
@@ -507,6 +565,7 @@ const DriverManagerModal: React.FC<DriverManagerModalProps> = ({
           driverPackageInspecting={driverPackageInspecting}
           requestImportDriverPackage={requestImportDriverPackage}
         />
+        ) : null}
         {batchProgress ? (
           <DriverBatchProgressBar
             icon={<DownloadOutlined />}
