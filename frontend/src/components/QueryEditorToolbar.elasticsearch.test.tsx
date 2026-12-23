@@ -290,6 +290,69 @@ describe('QueryEditorToolbar Elasticsearch mode', () => {
     });
   });
 
+  it('renders a split chevron dropdown beside the format button when formatOptionsMenu is provided', () => {
+    act(() => {
+      renderer = create(<QueryEditorToolbar {...buildProps({
+        formatOptionsMenu: [
+          {
+            type: 'group',
+            key: 'format-style',
+            children: [
+              { key: 'style:datagrip', label: 'DataGrip' },
+              { key: 'style:standard', label: 'Standard' },
+            ],
+          },
+          {
+            type: 'group',
+            key: 'format-actions',
+            children: [
+              { key: 'upper', label: 'upper' },
+              { key: 'lower', label: 'lower' },
+            ],
+          },
+        ],
+        formatSettingsMenu: [
+          {
+            type: 'group',
+            key: 'format-settings',
+            children: [
+              { key: 'snippet-settings', label: 'snippets' },
+            ],
+          },
+        ],
+        formatSettingsSelectedKeys: ['style:datagrip', 'upper'],
+      })} />);
+    });
+
+    const splitContainer = renderer?.root.findAllByType('div').filter(
+      (node) => typeof node.props.className === 'string' && node.props.className.includes('gn-v2-query-toolbar-format-split'),
+    ) ?? [];
+    expect(splitContainer).toHaveLength(1);
+
+    const toggleButtons = antdState.buttonProps.filter(
+      (props) => typeof props.className === 'string' && props.className.includes('gn-v2-query-toolbar-format-toggle'),
+    );
+    expect(toggleButtons).toHaveLength(1);
+
+    const formatOptionsDropdown = antdState.dropdownProps.find((props) =>
+      Array.isArray(props.menu?.items)
+      && props.menu.items.some((item: { key?: string }) => item?.key === 'style:datagrip'),
+    );
+    expect(formatOptionsDropdown).toBeDefined();
+    expect(formatOptionsDropdown?.menu).toMatchObject({
+      selectable: true,
+      multiple: true,
+      selectedKeys: ['style:datagrip', 'upper'],
+    });
+
+    const settingsDropdown = antdState.dropdownProps.find((props) =>
+      Array.isArray(props.menu?.items)
+      && props.menu.items.some((item: { key?: string }) => item?.key === 'snippet-settings'),
+    );
+    expect(settingsDropdown).toBeDefined();
+    expect(settingsDropdown?.menu.selectedKeys).toBeUndefined();
+  });
+
   it('shows a searchable schema selector for PostgreSQL query contexts', () => {
     const onSchemaChange = vi.fn();
 

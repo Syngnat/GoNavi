@@ -104,6 +104,8 @@ export const PREFERENCES_SEARCH_ENTRIES: ReadonlyArray<SettingsCenterSearchEntry
   ]),
 
   ...page('editor-settings', 'editor-settings', [
+    ['settings.sql_format.title', 'settings.sql_format.description'],
+    ['settings.sql_format.style.label', 'settings.sql_format.style.hint'],
     ['settings.toolbar_customization.query.title', 'settings.toolbar_customization.query.description'],
   ]),
 ];

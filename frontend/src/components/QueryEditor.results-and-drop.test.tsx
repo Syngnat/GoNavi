@@ -221,19 +221,19 @@ describe('QueryEditor external SQL save', () => {
     renderer.unmount();
   });
 
-  it('passes the current keyword case to the format menu selection', async () => {
+  it('passes the current format style and keyword case to the format menu selection', async () => {
     let renderer!: ReactTestRenderer;
     await act(async () => {
       renderer = create(<QueryEditor tab={createTab()} />);
     });
 
-    expect(renderer.root.findByType(QueryEditorToolbar).props.formatSettingsSelectedKeys).toEqual(['upper']);
+    expect(renderer.root.findByType(QueryEditorToolbar).props.formatSettingsSelectedKeys).toEqual(['style:datagrip', 'upper']);
 
     await act(async () => {
-      storeState.sqlFormatOptions = { keywordCase: 'lower' };
+      storeState.sqlFormatOptions = { keywordCase: 'lower', style: 'standard' };
       notifyStoreSubscribers();
     });
-    expect(renderer.root.findByType(QueryEditorToolbar).props.formatSettingsSelectedKeys).toEqual(['lower']);
+    expect(renderer.root.findByType(QueryEditorToolbar).props.formatSettingsSelectedKeys).toEqual(['style:standard', 'lower']);
     renderer.unmount();
   });
 

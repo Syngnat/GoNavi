@@ -10,7 +10,6 @@ import { renderV2ActionMenuPopup } from "../common/V2ActionMenuPopup";
 import AiSparkOutlined from "../icons/AiSparkOutlined";
 import {
   GnChevronDownIcon,
-  GnFormatIcon,
   GnMoreIcon,
   GnSaveIcon,
   GnSettingsIcon,
@@ -24,9 +23,10 @@ import {
 } from "../../utils/toolbarButtonConfig";
 import { QueryToolbarButton } from "./QueryToolbarButton";
 import { QueryEditorToolbarAnalysisAction } from "./QueryEditorToolbarAnalysisAction";
+import { QueryEditorToolbarFormatAction } from "./QueryEditorToolbarFormatAction";
 import { QueryEditorToolbarLogAction } from "./QueryEditorToolbarLogAction";
 
-export type QueryToolbarMenuKey = "ai" | "more" | "format" | "templates" | "analysis";
+export type QueryToolbarMenuKey = "ai" | "more" | "format" | "format-options" | "templates" | "analysis";
 
 export type QueryEditorToolbarActionsProps = {
   isElasticsearchMode: boolean;
@@ -58,6 +58,8 @@ export type QueryEditorToolbarActionsProps = {
   onToggleWordWrap: () => void;
   formatSqlTitle: string;
   onFormat: () => void;
+  formatOptionsTitle?: string;
+  formatOptionsActionMenuItems?: MenuProps["items"];
   formatSettingsTitle: string;
   formatActionMenuItems: MenuProps["items"];
   formatSettingsSelectedKeys: string[];
@@ -96,6 +98,8 @@ export const QueryEditorToolbarActions: React.FC<QueryEditorToolbarActionsProps>
   onToggleWordWrap,
   formatSqlTitle,
   onFormat,
+  formatOptionsTitle,
+  formatOptionsActionMenuItems,
   formatSettingsTitle,
   formatActionMenuItems,
   formatSettingsSelectedKeys,
@@ -283,21 +287,32 @@ export const QueryEditorToolbarActions: React.FC<QueryEditorToolbarActionsProps>
             />
           </Tooltip>
         );
-      case "format":
+      case "format": {
+        const showFormatOptionsDropdown =
+          !isElasticsearchMode
+          && Array.isArray(formatOptionsActionMenuItems)
+          && formatOptionsActionMenuItems.length > 0;
         return (
-          <Tooltip title={formatSqlTitle}>
-            <QueryToolbarButton
-              aria-label={t(isElasticsearchMode
-                ? "query_editor.elasticsearch.action.format"
-                : "query_editor.action.format_sql")}
-              className="gn-v2-query-toolbar-icon-action"
-              icon={<GnFormatIcon />}
-              onClick={onFormat}
-            />
-          </Tooltip>
+          <QueryEditorToolbarFormatAction
+            formatAriaLabel={t(isElasticsearchMode
+              ? "query_editor.elasticsearch.action.format"
+              : "query_editor.action.format_sql")}
+            formatTooltip={formatSqlTitle}
+            onFormat={onFormat}
+            showOptionsDropdown={showFormatOptionsDropdown}
+            optionsTooltip={formatOptionsTitle || t("query_editor.format.options_tooltip")}
+            optionsMenuItems={formatOptionsActionMenuItems}
+            optionsSelectedKeys={formatSettingsSelectedKeys}
+            optionsOpen={openToolbarMenu === "format-options"}
+            onOptionsOpenChange={(open) => onUpdateToolbarMenuOpen("format-options", open)}
+          />
         );
-      case "format-settings":
+      }
+      case "format-settings": {
         if (isElasticsearchMode) return null;
+        const hasFormatOptionsInSplit =
+          Array.isArray(formatOptionsActionMenuItems)
+          && formatOptionsActionMenuItems.length > 0;
         return (
           <Tooltip
             title={formatSettingsTitle}
@@ -305,11 +320,14 @@ export const QueryEditorToolbarActions: React.FC<QueryEditorToolbarActionsProps>
           >
             <span className="gn-v2-query-toolbar-menu-trigger">
               <V2Dropdown
-                menu={{
-                  items: formatActionMenuItems,
-                  selectable: true,
-                  selectedKeys: formatSettingsSelectedKeys,
-                }}
+                menu={hasFormatOptionsInSplit
+                  ? { items: formatActionMenuItems }
+                  : {
+                      items: formatActionMenuItems,
+                      selectable: true,
+                      multiple: true,
+                      selectedKeys: formatSettingsSelectedKeys,
+                    }}
                 placement="bottomRight"
                 trigger={["click"]}
                 rootClassName="gn-v2-titlebar-quick-dropdown gn-v2-action-menu-popup-host"
@@ -331,6 +349,7 @@ export const QueryEditorToolbarActions: React.FC<QueryEditorToolbarActionsProps>
             </span>
           </Tooltip>
         );
+      }
       case "fullscreen":
         return editorFullscreenAction ?? null;
       default:

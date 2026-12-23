@@ -10612,6 +10612,10 @@
   "query_editor.format.keyword_lower": "Ключевые слова в нижнем регистре",
   "query_editor.format.keyword_upper": "Ключевые слова в верхнем регистре",
   "query_editor.format.restore_last_format": "Вернуть состояние до последнего форматирования",
+  "query_editor.format.options_tooltip": "Параметры форматирования",
+  "query_editor.format.style_datagrip": "Стиль DataGrip",
+  "query_editor.format.style_group": "Стиль форматирования",
+  "query_editor.format.style_standard": "Стандартный стиль",
   "query_editor.format.shortcut_settings": "Настройки сочетаний клавиш...",
   "query_editor.format.snippet_settings": "Настройки сниппетов...",
   "query_editor.hover.locate_table_with_shortcut": "{{shortcut}} + щелчок, чтобы найти эту таблицу в левом дереве схем",
@@ -14844,5 +14848,11 @@
   "sql_lsp.hover.alias_title": "Псевдоним {{alias}} → {{target}} (запрос #{{statement}})",
   "sql_lsp.hover.columns_label": "Столбцы",
   "sql_lsp.hover.cte_title": "CTE {{name}} (запрос #{{statement}})",
-  "sql_lsp.hover.derived_title": "Производная таблица {{name}} (запрос #{{statement}})"
+  "sql_lsp.hover.derived_title": "Производная таблица {{name}} (запрос #{{statement}})",
+  "settings.sql_format.description": "Настройте стиль форматирования SQL-запросов и хранимых процедур, а также регистр ключевых слов в редакторе запросов.",
+  "settings.sql_format.keyword_case.hint": "Выберите, будут ли ключевые слова SQL форматироваться в верхнем или нижнем регистре.",
+  "settings.sql_format.keyword_case.label": "Регистр ключевых слов",
+  "settings.sql_format.style.hint": "Стиль DataGrip использует 4-пробельные отступы, компактные заголовки предложений и структуру хранимых процедур; стандартный стиль сохраняет классическую 2-пробельную разметку.",
+  "settings.sql_format.style.label": "Стиль форматирования",
+  "settings.sql_format.title": "Форматирование SQL"
 }

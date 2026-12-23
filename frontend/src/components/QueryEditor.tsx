@@ -326,7 +326,7 @@ const QueryEditor: React.FC<QueryEditorProps> = ({ tab, isActive = true }) => {
       toggleResultPanelVisibility, currentDb, getCurrentQuery,
   });
 
-  const { handleFormat, handleFormatRef, handleAIAction, formatSettingsMenu } = useQueryEditorFormatting({
+  const { handleFormat, handleFormatRef, handleAIAction, formatOptionsMenu, formatSettingsMenu } = useQueryEditorFormatting({
       tab, isElasticsearchMode, editorRef, monacoRef, getCurrentQuery, updateQueryTabDraft,
       applyQueryState, syncQueryToEditor, currentConnectionIdRef, connectionsRef, sqlFormatOptions,
       refreshObjectDecorations, isActive, shortcutOptions, activeShortcutPlatform, connections,
@@ -516,7 +516,7 @@ const QueryEditor: React.FC<QueryEditorProps> = ({ tab, isActive = true }) => {
         toggleQueryResultsPanelShortcutBinding={toggleQueryResultsPanelShortcutBinding}
         isResultPanelVisible={isResultPanelVisible} wordWrapEnabled={wordWrapEnabled}
         saveMoreMenuItems={saveMoreMenuItems} analysisMenuItems={analysisMenuItems}
-        formatSettingsMenu={formatSettingsMenu} sqlFormatOptions={sqlFormatOptions}
+        formatOptionsMenu={formatOptionsMenu} formatSettingsMenu={formatSettingsMenu} sqlFormatOptions={sqlFormatOptions}
         elasticsearchTemplateMenuItems={elasticsearchTemplateMenuItems}
         switchQueryContext={switchQueryContext} handleDatabaseChange={handleDatabaseChange}
         setQueryOptions={setQueryOptions}

@@ -10612,6 +10612,10 @@
   "query_editor.format.keyword_lower": "Lowercase keywords",
   "query_editor.format.keyword_upper": "Uppercase keywords",
   "query_editor.format.restore_last_format": "Restore last format",
+  "query_editor.format.options_tooltip": "Formatting options",
+  "query_editor.format.style_datagrip": "DataGrip style",
+  "query_editor.format.style_group": "Formatting style",
+  "query_editor.format.style_standard": "Standard style",
   "query_editor.format.shortcut_settings": "Shortcut settings...",
   "query_editor.format.snippet_settings": "Snippet settings...",
   "query_editor.hover.locate_table_with_shortcut": "{{shortcut}} + click to locate this table in the left schema tree",
@@ -14844,5 +14848,11 @@
   "sql_lsp.hover.alias_title": "Alias {{alias}} → {{target}} (Statement #{{statement}})",
   "sql_lsp.hover.columns_label": "Columns",
   "sql_lsp.hover.cte_title": "CTE {{name}} (Statement #{{statement}})",
-  "sql_lsp.hover.derived_title": "Derived table {{name}} (Statement #{{statement}})"
+  "sql_lsp.hover.derived_title": "Derived table {{name}} (Statement #{{statement}})",
+  "settings.sql_format.description": "Configure SQL query and stored procedure formatting style and keyword casing in the query editor.",
+  "settings.sql_format.keyword_case.hint": "Choose whether SQL keywords are formatted in uppercase or lowercase.",
+  "settings.sql_format.keyword_case.label": "Keyword case",
+  "settings.sql_format.style.hint": "DataGrip style uses 4-space indentation, compact clause headers, and structured stored procedure blocks; Standard style keeps the classic 2-space clause-break layout.",
+  "settings.sql_format.style.label": "Formatting style",
+  "settings.sql_format.title": "SQL Formatting"
 }

@@ -33,6 +33,9 @@ const LazyDataTableSettingsFields = React.lazy(() =>
 const LazyQueryToolbarCustomizationSection = React.lazy(() =>
   import('../../components/settings/QueryToolbarCustomizationSection'),
 );
+const LazySqlFormatSettingsSection = React.lazy(() =>
+  import('../../components/settings/SqlFormatSettingsSection'),
+);
 
 const themeSectionFallback = (
   <div style={{ padding: 24, display: 'grid', placeItems: 'center' }} aria-busy="true">
@@ -320,6 +323,13 @@ export const useAppThemeSettingsRender = ({
                                     sidebarTreeFontSizeFollowsGlobal={sidebarTreeFontSizeFollowsGlobal}
                                     effectiveSidebarTreeFontSize={effectiveSidebarTreeFontSize}
                                   />,
+                              )}
+                              {renderThemeSettingsSection(
+                                  t('settings.sql_format.title'),
+                                  <LazySqlFormatSettingsSection
+                                    renderThemeSettingsRow={renderThemeSettingsRow}
+                                  />,
+                                  t('settings.sql_format.description'),
                               )}
                               {renderThemeSettingsSection(
                                   t('settings.toolbar_customization.query.title'),

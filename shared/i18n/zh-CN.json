@@ -10612,6 +10612,10 @@
   "query_editor.format.keyword_lower": "关键字小写",
   "query_editor.format.keyword_upper": "关键字大写",
   "query_editor.format.restore_last_format": "还原上次美化",
+  "query_editor.format.options_tooltip": "格式化设置",
+  "query_editor.format.style_datagrip": "DataGrip 风格",
+  "query_editor.format.style_group": "格式化风格",
+  "query_editor.format.style_standard": "标准风格",
   "query_editor.format.shortcut_settings": "快捷键管理...",
   "query_editor.format.snippet_settings": "代码片段管理...",
   "query_editor.hover.locate_table_with_shortcut": "{{shortcut}} + 点击在左侧库表树中定位该表",
@@ -14844,5 +14848,11 @@
   "sql_lsp.hover.alias_title": "别名 {{alias}} → {{target}}（第 {{statement}} 条语句）",
   "sql_lsp.hover.columns_label": "字段",
   "sql_lsp.hover.cte_title": "CTE {{name}}（第 {{statement}} 条语句）",
-  "sql_lsp.hover.derived_title": "派生表 {{name}}（第 {{statement}} 条语句）"
+  "sql_lsp.hover.derived_title": "派生表 {{name}}（第 {{statement}} 条语句）",
+  "settings.sql_format.description": "控制查询编辑器中 SQL 语句与存储过程的美化排版风格及关键字大小写。",
+  "settings.sql_format.keyword_case.hint": "控制 SQL 格式化时关键字的大小写样式。",
+  "settings.sql_format.keyword_case.label": "关键字大小写",
+  "settings.sql_format.style.hint": "DataGrip 风格采用 4 空格缩进、紧凑子句头并优化存储过程结构；标准风格保留原 2 空格子句换行排版。",
+  "settings.sql_format.style.label": "格式化风格",
+  "settings.sql_format.title": "SQL 格式化"
 }

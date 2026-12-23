@@ -4,6 +4,7 @@ import { ExportOutlined } from '@ant-design/icons';
 import QueryEditorToolbar from '../QueryEditorToolbar';
 import { QueryEditorToolbarFullscreenAction } from './QueryEditorToolbarFullscreenAction';
 import { isViewEditSql, resolveViewNameForVerify } from '../../utils/resultDiff/viewDataVerify';
+import { DEFAULT_SQL_FORMAT_STYLE } from '../../utils/sqlFormatter/types';
 import { t as translate } from '../../i18n';
 import Editor from '../MonacoEditor';
 import { canUseQueryEditorDatabaseContext } from './queryEditorLazyTablesCache';
@@ -81,6 +82,7 @@ export interface QueryEditorEditorPaneProps {
   wordWrapEnabled: QueryEditorCoreStateApi['wordWrapEnabled'];
   saveMoreMenuItems: QueryEditorToolbarMenusApi['saveMoreMenuItems'];
   analysisMenuItems: QueryEditorToolbarMenusApi['analysisMenuItems'];
+  formatOptionsMenu: QueryEditorFormattingApi['formatOptionsMenu'];
   formatSettingsMenu: QueryEditorFormattingApi['formatSettingsMenu'];
   sqlFormatOptions: QueryEditorConnectionContextApi['sqlFormatOptions'];
   elasticsearchTemplateMenuItems: QueryEditorToolbarMenusApi['elasticsearchTemplateMenuItems'];
@@ -132,7 +134,7 @@ export const QueryEditorEditorPane = ({
   sqlEditorAutoCommitDelayMs, sqlEditorTransactionToolbar, runQueryShortcutBinding,
   saveQueryShortcutBinding, formatSqlShortcutBinding, triggerSqlAiCompletionShortcutBinding,
   toggleQueryResultsPanelShortcutBinding, isResultPanelVisible, wordWrapEnabled, saveMoreMenuItems,
-  analysisMenuItems, formatSettingsMenu, sqlFormatOptions, elasticsearchTemplateMenuItems,
+  analysisMenuItems, formatOptionsMenu, formatSettingsMenu, sqlFormatOptions, elasticsearchTemplateMenuItems,
   switchQueryContext, handleDatabaseChange, setQueryOptions, setSqlEditorTransactionOptions,
   captureEditorCursorPosition, handleRun, handleElasticsearchRun, handleCancel, handleQuickSave,
   handleOpenEditorFind, handleFormat, triggerAiInlineCompletionRef, toggleResultPanelVisibility,
@@ -310,8 +312,12 @@ export const QueryEditorEditorPane = ({
     runDisabled={canSelectQuerySchema && schemaLoading}
     saveMoreMenuItems={mergedSaveMoreMenuItems}
     analysisMenuItems={analysisMenuItems}
+    formatOptionsMenu={formatOptionsMenu}
     formatSettingsMenu={formatSettingsMenu}
-    formatSettingsSelectedKeys={[sqlFormatOptions.keywordCase]}
+    formatSettingsSelectedKeys={[
+      `style:${sqlFormatOptions.style ?? DEFAULT_SQL_FORMAT_STYLE}`,
+      sqlFormatOptions.keywordCase,
+    ]}
     templateMenuItems={elasticsearchTemplateMenuItems}
     onConnectionChange={(val) => {
         void switchQueryContext(val, '');

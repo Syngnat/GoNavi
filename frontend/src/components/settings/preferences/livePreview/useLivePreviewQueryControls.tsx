@@ -9,6 +9,10 @@ import { buildQueryEditorAnalysisMenuItems } from '../../../queryEditor/queryEdi
 import { getShortcutPlatform, resolveShortcutBinding, type ShortcutAction } from '../../../../utils/shortcuts';
 import type { SqlEditorCommitMode } from '../../../QueryEditorTransactionSettings';
 import type { SavedConnection } from '../../../../types';
+import {
+  DEFAULT_SQL_FORMAT_STYLE,
+  type SqlFormatStyle,
+} from '../../../../utils/sqlFormatter/types';
 
 type Props = { value: string; connectionName: string; onChange: (sql: string) => void; onRun: (sql: string) => void; onStatus: (status: string) => void };
 export function useLivePreviewQueryControls({ value, connectionName, onChange, onRun, onStatus }: Props) {
@@ -31,6 +35,9 @@ export function useLivePreviewQueryControls({ value, connectionName, onChange, o
   const [commitMode, setCommitMode] = useState<SqlEditorCommitMode>('manual');
   const [commitDelay, setCommitDelay] = useState(0);
   const [keywordCase, setKeywordCase] = useState(formatOptions.keywordCase);
+  const [formatStyle, setFormatStyle] = useState<SqlFormatStyle>(
+    formatOptions.style ?? DEFAULT_SQL_FORMAT_STYLE,
+  );
   const [savedSql, setSavedSql] = useState(value);
   const localOnly = () => onStatus(t('settings.preview.local_only'));
   const getSql = () => editorRef.current?.getValue() ?? value;
@@ -49,11 +56,11 @@ export function useLivePreviewQueryControls({ value, connectionName, onChange, o
   };
   const formatSql = async () => {
     try {
-      const { format } = await import('sql-formatter');
+      const { formatSql: runFormatSql } = await import('../../../../utils/sqlFormatter/formatSql');
       if (!mountedRef.current) {
         return;
       }
-      applySql(format(getSql(), { language: 'mysql', keywordCase }));
+      applySql(runFormatSql(getSql(), { language: 'mysql', keywordCase, style: formatStyle }));
     } catch {
       if (mountedRef.current) {
         onStatus(t('query_editor.message.format_failed'));
@@ -73,10 +80,30 @@ export function useLivePreviewQueryControls({ value, connectionName, onChange, o
     saveMoreMenuItems: [{ key: 'restore-preview', label: t('settings.preview.restore_saved_query'), onClick: () => applySql(savedSql) }],
     analysisMenuItems: buildQueryEditorAnalysisMenuItems({ translate: t, activeShortcutPlatform: platform, supportsExplainDiagnosis: true,
       onOpenQueryHistory: localOnly, onDiagnoseQuery: localOnly, onOpenSlowQueries: localOnly }),
+    formatOptionsMenu: [
+      {
+        type: 'group',
+        key: 'format-style',
+        label: t('query_editor.format.style_group'),
+        children: [
+          { key: 'style:datagrip', label: t('query_editor.format.style_datagrip'), onClick: () => setFormatStyle('datagrip') },
+          { key: 'style:standard', label: t('query_editor.format.style_standard'), onClick: () => setFormatStyle('standard') },
+        ],
+      },
+      {
+        type: 'group',
+        key: 'format-actions',
+        label: t('query_editor.action.format_sql'),
+        children: [
+          { key: 'upper', label: t('query_editor.format.keyword_upper'), onClick: () => setKeywordCase('upper') },
+          { key: 'lower', label: t('query_editor.format.keyword_lower'), onClick: () => setKeywordCase('lower') },
+        ],
+      },
+    ],
     formatSettingsMenu: [
-      { key: 'upper', label: t('query_editor.format.keyword_upper'), onClick: () => setKeywordCase('upper') },
-      { key: 'lower', label: t('query_editor.format.keyword_lower'), onClick: () => setKeywordCase('lower') },
-    ], formatSettingsSelectedKeys: [keywordCase],
+      { key: 'snippet-settings', label: t('query_editor.format.snippet_settings'), onClick: localOnly },
+      { key: 'shortcut-settings', label: t('query_editor.format.shortcut_settings'), onClick: localOnly },
+    ], formatSettingsSelectedKeys: [`style:${formatStyle}`, keywordCase],
     onConnectionChange: localOnly, onDatabaseChange: localOnly,
     onCommitModeChange: setCommitMode, onAutoCommitDelayMsChange: setCommitDelay,
     onCaptureEditorCursorPosition: () => undefined, onRun: run, onCancel: localOnly, onQuickSave: save,

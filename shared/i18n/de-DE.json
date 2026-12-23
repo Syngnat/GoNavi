@@ -10612,6 +10612,10 @@
   "query_editor.format.keyword_lower": "Schlüsselwörter kleinschreiben",
   "query_editor.format.keyword_upper": "Schlüsselwörter großschreiben",
   "query_editor.format.restore_last_format": "Letzte Formatierung zurücknehmen",
+  "query_editor.format.options_tooltip": "Formatierungsoptionen",
+  "query_editor.format.style_datagrip": "DataGrip-Stil",
+  "query_editor.format.style_group": "Formatierungsstil",
+  "query_editor.format.style_standard": "Standardstil",
   "query_editor.format.shortcut_settings": "Tastenkürzel-Einstellungen...",
   "query_editor.format.snippet_settings": "Snippet-Einstellungen...",
   "query_editor.hover.locate_table_with_shortcut": "{{shortcut}} + klicken, um diese Tabelle im linken Schemasbaum zu suchen",
@@ -14844,5 +14848,11 @@
   "sql_lsp.hover.alias_title": "Alias {{alias}} → {{target}} (Anweisung #{{statement}})",
   "sql_lsp.hover.columns_label": "Spalten",
   "sql_lsp.hover.cte_title": "CTE {{name}} (Anweisung #{{statement}})",
-  "sql_lsp.hover.derived_title": "Abgeleitete Tabelle {{name}} (Anweisung #{{statement}})"
+  "sql_lsp.hover.derived_title": "Abgeleitete Tabelle {{name}} (Anweisung #{{statement}})",
+  "settings.sql_format.description": "Formatierungsstil und Schlüsselwort-Schreibweise für SQL-Abfragen und gespeicherte Prozeduren im Abfrage-Editor festlegen.",
+  "settings.sql_format.keyword_case.hint": "Legt fest, ob SQL-Schlüsselwörter beim Formatieren groß- oder kleingeschrieben werden.",
+  "settings.sql_format.keyword_case.label": "Schlüsselwort-Schreibweise",
+  "settings.sql_format.style.hint": "Der DataGrip-Stil nutzt 4 Leerzeichen Einrückung, kompakte Klauselköpfe und strukturierte Prozedurblöcke; der Standardstil behält das klassische 2-Leerzeichen-Layout bei.",
+  "settings.sql_format.style.label": "Formatierungsstil",
+  "settings.sql_format.title": "SQL-Formatierung"
 }
