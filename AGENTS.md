@@ -54,7 +54,7 @@ GoNavi 官方插件（作者自己把宿主能力拆出来做的插件）**一�
 
 PR 必须使用 [`.github/pull_request_template.md`](./.github/pull_request_template.md)：
 写清旧代码失败证据、新代码通过证据、跑过的测试、未运行项，以及是否涉及生产库/凭据。
-没有证据的 PR 不进入 review；Agent 生成的 PR 只能先开 Draft，合并与发版由维护者决定。
+没有证据的 PR 不进入 review；Agent 受命创建的 PR 默认直接设为 Ready（非 Draft）并开启自动合并（`gh pr merge <pr> --auto --merge`，等待 `CI Gate` 通过后按 Merge commit 合入，禁止绕过门禁）；发版与打 tag 仍由维护者决定。
 
 常驻 loop 模板见 [`docs/agents/loops.md`](./docs/agents/loops.md)；
 分支保护见 [`docs/branch-protection.md`](./docs/branch-protection.md)。
