@@ -8,6 +8,7 @@ import {
   sanitizeAutoCheckForUpdatesIntervalMinutes,
   sanitizeGlobalProxy,
   readPersistedShortcutOptions,
+  sanitizeSqlFormatOptions,
   sanitizeQueryOptions,
   sanitizeDataEditTransactionOptions,
   sanitizeSqlEditorTransactionOptions,
@@ -120,7 +121,13 @@ export const createPreferenceSlice = (set: StoreSet, _get: StoreGet): Preference
       }),
       shortcutOptions: readPersistedShortcutOptions() ?? state.shortcutOptions,
     })),
-  setSqlFormatOptions: (options) => set({ sqlFormatOptions: options }),
+  setSqlFormatOptions: (options) =>
+    set((state) => ({
+      sqlFormatOptions: sanitizeSqlFormatOptions({
+        ...state.sqlFormatOptions,
+        ...options,
+      }),
+    })),
   setQueryOptions: (options) =>
     set((state) => ({
       queryOptions: sanitizeQueryOptions({

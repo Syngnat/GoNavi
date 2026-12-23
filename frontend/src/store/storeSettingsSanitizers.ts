@@ -274,12 +274,15 @@ export const sanitizeLanguagePreference = (value: unknown): LanguagePreference =
 
 export const sanitizeSqlFormatOptions = (
   value: unknown,
-): { keywordCase: "upper" | "lower" } => {
+): { keywordCase: "upper" | "lower"; style: "datagrip" | "standard" } => {
   const raw =
     value && typeof value === "object"
       ? (value as Record<string, unknown>)
       : {};
-  return { keywordCase: raw.keywordCase === "lower" ? "lower" : "upper" };
+  return {
+    keywordCase: raw.keywordCase === "lower" ? "lower" : "upper",
+    style: raw.style === "standard" ? "standard" : "datagrip",
+  };
 };
 
 export const sanitizeQueryOptions = (value: unknown): QueryOptions => {

@@ -489,3 +489,52 @@ body[data-ui-version="v2"] .gn-v2-query-toolbar-run-action.ant-btn {
   font-weight: 650 !important;
 }
 
+body[data-ui-version="v2"] .gn-v2-query-toolbar-format-split {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+body[data-ui-version="v2"] .gn-v2-query-toolbar-format-split .gn-v2-query-toolbar-format-main.ant-btn {
+  width: 30px !important;
+  min-width: 30px !important;
+  flex: 0 0 30px;
+  border-top-right-radius: 0 !important;
+  border-bottom-right-radius: 0 !important;
+}
+
+body[data-ui-version="v2"] .gn-v2-query-toolbar-format-toggle-host {
+  display: inline-flex;
+  flex: 0 0 auto;
+  margin-left: -1px;
+}
+
+body[data-ui-version="v2"] .gn-v2-query-toolbar-format-toggle.ant-btn {
+  width: 20px !important;
+  min-width: 20px !important;
+  padding: 0 !important;
+  flex: 0 0 20px;
+  border-top-left-radius: 0 !important;
+  border-bottom-left-radius: 0 !important;
+}
+
+body[data-ui-version="v2"] .gn-v2-query-toolbar-format-split .ant-btn:hover,
+body[data-ui-version="v2"] .gn-v2-query-toolbar-format-split .ant-btn:focus-visible,
+body[data-ui-version="v2"] .gn-v2-query-toolbar-format-split .ant-btn[aria-expanded="true"] {
+  position: relative;
+  z-index: 1;
+}
+
+body[data-ui-version="v2"] .gn-v2-query-toolbar-format-toggle .gn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  line-height: 1;
+  transition: transform 160ms ease;
+}
+
+body[data-ui-version="v2"] .gn-v2-query-toolbar-format-toggle[aria-expanded="true"] .gn-icon {
+  transform: rotate(180deg);
+}
+

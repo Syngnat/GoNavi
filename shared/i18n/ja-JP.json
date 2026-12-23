@@ -10612,6 +10612,10 @@
   "query_editor.format.keyword_lower": "キーワードを小文字にする",
   "query_editor.format.keyword_upper": "キーワードを大文字にする",
   "query_editor.format.restore_last_format": "前回の整形を元に戻す",
+  "query_editor.format.options_tooltip": "フォーマット設定",
+  "query_editor.format.style_datagrip": "DataGrip スタイル",
+  "query_editor.format.style_group": "フォーマットスタイル",
+  "query_editor.format.style_standard": "標準スタイル",
   "query_editor.format.shortcut_settings": "ショートカット設定...",
   "query_editor.format.snippet_settings": "スニペット設定...",
   "query_editor.hover.locate_table_with_shortcut": "{{shortcut}} + クリックで左側のスキーマツリーにこのテーブルを表示",
@@ -14844,5 +14848,11 @@
   "sql_lsp.hover.alias_title": "別名 {{alias}} → {{target}}（ステートメント #{{statement}}）",
   "sql_lsp.hover.columns_label": "列",
   "sql_lsp.hover.cte_title": "CTE {{name}}（ステートメント #{{statement}}）",
-  "sql_lsp.hover.derived_title": "派生テーブル {{name}}（ステートメント #{{statement}}）"
+  "sql_lsp.hover.derived_title": "派生テーブル {{name}}（ステートメント #{{statement}}）",
+  "settings.sql_format.description": "クエリエディタでの SQL クエリおよびストアドプロシージャの整形スタイルとキーワード大文字・小文字を設定します。",
+  "settings.sql_format.keyword_case.hint": "SQL 整形時のキーワードを大文字にするか小文字にするかを選択します。",
+  "settings.sql_format.keyword_case.label": "キーワードの大文字・小文字",
+  "settings.sql_format.style.hint": "DataGrip スタイルは 4 スペースインデント、コンパクトな句見出し、ストアドプロシージャ構造に対応します。標準スタイルは従来の 2 スペース句改行レイアウトを維持します。",
+  "settings.sql_format.style.label": "フォーマットスタイル",
+  "settings.sql_format.title": "SQL フォーマット"
 }

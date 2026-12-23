@@ -79,6 +79,7 @@ export type QueryEditorToolbarProps = {
   saveMoreMenuItems: MenuProps["items"];
   /** 「历史与诊断」入口菜单项；缺省时不渲染该入口 */
   analysisMenuItems?: MenuProps["items"];
+  formatOptionsMenu?: MenuProps["items"];
   formatSettingsMenu: MenuProps["items"];
   formatSettingsSelectedKeys?: string[];
   templateMenuItems?: MenuProps["items"];
@@ -197,6 +198,7 @@ const QueryEditorToolbar: React.FC<QueryEditorToolbarProps> = ({
   runDisabled = false,
   saveMoreMenuItems,
   analysisMenuItems,
+  formatOptionsMenu,
   formatSettingsMenu,
   formatSettingsSelectedKeys = [],
   templateMenuItems,
@@ -392,7 +394,13 @@ const QueryEditorToolbar: React.FC<QueryEditorToolbarProps> = ({
       extra: selectedFormatKeys.has(String(item.key)) ? <CheckOutlined aria-label="selected" /> : undefined,
     };
   });
-  const formatMenuItemsWithSelection = markSelectedFormatItems(formatSettingsMenu);
+  const hasSeparateFormatOptionsMenu = Array.isArray(formatOptionsMenu) && formatOptionsMenu.length > 0;
+  const formatOptionsActionMenuItems = hasSeparateFormatOptionsMenu
+    ? normalizeV2ActionMenuItems(markSelectedFormatItems(formatOptionsMenu), <GnFormatIcon />)
+    : undefined;
+  const formatMenuItemsWithSelection = hasSeparateFormatOptionsMenu
+    ? formatSettingsMenu
+    : markSelectedFormatItems(formatSettingsMenu);
   const formatActionMenuItems = normalizeV2ActionMenuItems(formatMenuItemsWithSelection, <GnFormatIcon />);
   const selects = (
     <div
@@ -557,6 +565,8 @@ const QueryEditorToolbar: React.FC<QueryEditorToolbarProps> = ({
       onToggleWordWrap={onToggleWordWrap}
       formatSqlTitle={formatSqlTitle}
       onFormat={onFormat}
+      formatOptionsTitle={t("query_editor.format.options_tooltip")}
+      formatOptionsActionMenuItems={formatOptionsActionMenuItems}
       formatSettingsTitle={formatSettingsTitle}
       formatActionMenuItems={formatActionMenuItems}
       formatSettingsSelectedKeys={formatSettingsSelectedKeys}

@@ -43,6 +43,13 @@ import type { LanguagePreference } from "../i18n";
 import type { TabDisplaySettings } from "../utils/tabDisplay";
 import type { RedisDbAliasMap } from "../utils/redisDbAlias";
 import type { SidebarTableMetadataField } from "../utils/sidebarTableMetadata";
+import type { SqlFormatOptions } from "../utils/sqlFormatter/types";
+
+export type {
+  SqlFormatKeywordCase,
+  SqlFormatOptions,
+  SqlFormatStyle,
+} from "../utils/sqlFormatter/types";
 import type { SidebarObjectGroupKey } from "../utils/sidebarObjectVisibility";
 import type { ToolbarButtonColorOverrides } from "../utils/toolbarAppearance";
 import type { ToolbarCustomization } from "../utils/toolbarButtonConfig";
@@ -233,7 +240,7 @@ export interface AppState {
   // 自动检查更新间隔（分钟），默认 30
   autoCheckForUpdatesIntervalMinutes: number;
   globalProxy: GlobalProxyConfig;
-  sqlFormatOptions: { keywordCase: "upper" | "lower" };
+  sqlFormatOptions: SqlFormatOptions;
   queryOptions: QueryOptions;
   dataEditTransactionOptions: DataEditTransactionOptions;
   sqlEditorTransactionOptions: SqlEditorTransactionOptions;
@@ -442,7 +449,7 @@ export interface AppState {
   setAutoCheckForUpdatesIntervalMinutes: (minutes: number) => void;
   setGlobalProxy: (proxy: Partial<GlobalProxyConfig>) => void;
   replaceGlobalProxy: (proxy: Partial<GlobalProxyConfig>) => void;
-  setSqlFormatOptions: (options: { keywordCase: "upper" | "lower" }) => void;
+  setSqlFormatOptions: (options: Partial<SqlFormatOptions>) => void;
   setQueryOptions: (options: Partial<QueryOptions>) => void;
   setDataEditTransactionOptions: (
     options: Partial<DataEditTransactionOptions>,

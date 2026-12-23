@@ -10612,6 +10612,10 @@
   "query_editor.format.keyword_lower": "關鍵字小寫",
   "query_editor.format.keyword_upper": "關鍵字大寫",
   "query_editor.format.restore_last_format": "還原上次美化",
+  "query_editor.format.options_tooltip": "格式化設定",
+  "query_editor.format.style_datagrip": "DataGrip 風格",
+  "query_editor.format.style_group": "格式化風格",
+  "query_editor.format.style_standard": "標準風格",
   "query_editor.format.shortcut_settings": "快捷鍵設定...",
   "query_editor.format.snippet_settings": "程式碼片段管理...",
   "query_editor.hover.locate_table_with_shortcut": "{{shortcut}} + 點擊在左側庫表樹中定位該資料表",
@@ -14844,5 +14848,11 @@
   "sql_lsp.hover.alias_title": "別名 {{alias}} → {{target}}（第 {{statement}} 條語句）",
   "sql_lsp.hover.columns_label": "欄位",
   "sql_lsp.hover.cte_title": "CTE {{name}}（第 {{statement}} 條語句）",
-  "sql_lsp.hover.derived_title": "衍生表 {{name}}（第 {{statement}} 條語句）"
+  "sql_lsp.hover.derived_title": "衍生表 {{name}}（第 {{statement}} 條語句）",
+  "settings.sql_format.description": "控制查詢編輯器中 SQL 語句與預存程序的美化排版風格及關鍵字大小寫。",
+  "settings.sql_format.keyword_case.hint": "控制 SQL 格式化時關鍵字的大小寫樣式。",
+  "settings.sql_format.keyword_case.label": "關鍵字大小寫",
+  "settings.sql_format.style.hint": "DataGrip 風格採用 4 空格縮排、緊湊子句頭並最佳化預存程序結構；標準風格保留原 2 空格子句換行排版。",
+  "settings.sql_format.style.label": "格式化風格",
+  "settings.sql_format.title": "SQL 格式化"
 }

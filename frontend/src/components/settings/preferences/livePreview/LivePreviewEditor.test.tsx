@@ -28,6 +28,7 @@ it('uses the full query toolbar with sample connection, database, transaction an
     expect(toolbar.currentDb).toBe('sales');
     expect(toolbar.sqlEditorCommitMode).toBe('manual');
     expect(toolbar.analysisMenuItems).toHaveLength(3);
+    expect(toolbar.formatOptionsMenu).toHaveLength(2);
     expect(toolbar.formatSettingsMenu).toHaveLength(2);
     expect(toolbar.editorFullscreenAction.type).toBe(QueryEditorToolbarFullscreenAction);
     expect(view.root.findByType('section').props.className).toContain('gn-v2-query-editor');
@@ -42,7 +43,7 @@ it('runs, formats and saves only the sample query without changing application p
     act(() => view.root.findByType(QueryEditorToolbar).props.onRun());
     expect(onRun).toHaveBeenCalledWith('select * from orders');
     await act(async () => { await view.root.findByType(QueryEditorToolbar).props.onFormat(); });
-    expect(onChange).toHaveBeenLastCalledWith('SELECT\n  *\nFROM\n  orders');
+    expect(onChange).toHaveBeenLastCalledWith('SELECT *\nFROM orders');
     act(() => view.root.findByType(QueryEditorToolbar).props.onQuickSave());
     expect(onStatus).toHaveBeenLastCalledWith(t('settings.preview.saved_query'));
     act(() => view.root.findByType(QueryEditorToolbar).props.saveMoreMenuItems![0]!.onClick());

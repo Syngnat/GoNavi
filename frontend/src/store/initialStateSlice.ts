@@ -13,6 +13,7 @@ import { DEFAULT_TABLE_OVERVIEW_COMPACT_COLUMNS } from "../utils/tableOverviewCo
 import { DEFAULT_SIDEBAR_TABLE_METADATA_FIELDS } from "../utils/sidebarTableMetadata";
 import { DEFAULT_QUERY_EDITOR_EDITOR_HEIGHT_RATIO } from "../utils/queryEditorSplitLayout";
 import { DEFAULT_QUERY_RESULT_TAB_RETENTION } from "../utils/queryResultTabRetention";
+import { DEFAULT_SQL_FORMAT_OPTIONS } from "../utils/sqlFormatter/types";
 import { cloneShortcutOptions, DEFAULT_SHORTCUT_OPTIONS } from "../utils/shortcuts";
 import { DEFAULT_SQL_SNIPPETS } from "../utils/sqlSnippetDefaults";
 import { DEFAULT_AI_PANEL_WIDTH } from "../utils/aiPanelLayout";
@@ -123,7 +124,7 @@ export const createInitialStateSlice = (_set: StoreSet, _get: StoreGet): Initial
   autoCheckForUpdatesIntervalMinutes:
     DEFAULT_AUTO_CHECK_FOR_UPDATES_INTERVAL_MINUTES,
   globalProxy: { ...DEFAULT_GLOBAL_PROXY },
-  sqlFormatOptions: { keywordCase: "upper" },
+  sqlFormatOptions: { ...DEFAULT_SQL_FORMAT_OPTIONS },
   queryOptions: {
     wordWrap: false,
     resultTabRetention: DEFAULT_QUERY_RESULT_TAB_RETENTION,
