@@ -232,6 +232,9 @@ func shouldTryQueryResultFirst(dbType string, query string) bool {
 			if sqlServerControlFlowMayReturnMessages(query) {
 				return true
 			}
+			if sqlServerBatchMayReturnRows(query) {
+				return true
+			}
 			return looksLikeSQLServerProcedureInvocation(query)
 		}
 		return false

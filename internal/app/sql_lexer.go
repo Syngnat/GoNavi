@@ -21,7 +21,7 @@ func skipSQLQuotedOrCommentMode(text string, start int, dbType string, backslash
 			return len(text), true
 		}
 		return start + next + 1, true
-	case strings.HasPrefix(text[start:], "#"):
+	case strings.HasPrefix(text[start:], "#") && supportsSQLHashLineComment(dbType):
 		next := strings.IndexByte(text[start:], '\n')
 		if next < 0 {
 			return len(text), true

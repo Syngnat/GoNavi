@@ -74,4 +74,54 @@ describe('collectQueryEditorRunResultSets', () => {
 
     expect(nextResultSets).toHaveLength(0);
   });
+
+  it('shows only the concrete SELECT grid for a SQL Server temp-table batch with leading/trailing affectedRows', () => {
+    const batchSql = [
+      'WITH tempDictionary AS (SELECT 1 AS ID)',
+      'SELECT ID INTO #tempProductAbroad FROM tempDictionary',
+      "SELECT '蓝冰' AS DeliveryCondition FROM #tempProductAbroad",
+      'TRUNCATE TABLE #tempProductAbroad',
+      'DROP TABLE #tempProductAbroad',
+    ].join('\n');
+    const { nextResultSets } = collectQueryEditorRunResultSets({
+      res: {
+        data: [
+          affected(1, 360258),
+          {
+            rows: [{ DeliveryCondition: '蓝冰' }],
+            columns: ['DeliveryCondition'],
+            statementIndex: 1,
+          },
+          affected(1, 1),
+        ],
+      },
+      queryOptions: {} as any,
+      normalizedDbType: 'sqlserver',
+      sourceStatements: [batchSql],
+      hasConcreteQueryResultSetData: (result: any, messages: string[]) => (
+        Boolean(result)
+        && !(Array.isArray(result.columns) && result.columns.length === 1 && result.columns[0] === 'affectedRows')
+        && (messages.length > 0 || (Array.isArray(result.columns) && result.columns.length > 0))
+      ),
+      executablePlans: [{ originalSql: batchSql, executedSql: batchSql }] as any,
+      isAffectedRowsResultSetData: (result?: any) => (
+        Array.isArray(result?.columns)
+        && result.columns.length === 1
+        && result.columns[0] === 'affectedRows'
+      ),
+      anyLimitApplied: false,
+      driver: '',
+      currentConnectionId: 'conn-1',
+      executionDbName: 'LeYanERP',
+      executionConnectionParams: undefined,
+      paramBindings: undefined,
+      quotedPlaceholders: false,
+      forceReadOnlyResult: true,
+    });
+
+    expect(nextResultSets).toHaveLength(1);
+    expect(nextResultSets[0].columns).toEqual(['DeliveryCondition']);
+    expect(nextResultSets[0].rows).toHaveLength(1);
+    expect(nextResultSets[0].rows[0].DeliveryCondition).toBe('蓝冰');
+  });
 });

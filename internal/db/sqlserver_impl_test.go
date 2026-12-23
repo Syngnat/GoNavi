@@ -351,6 +351,29 @@ func TestScanSQLServerRowsWithMessagesPreservesRowsFromMsgNext(t *testing.T) {
 	}
 }
 
+func TestSelectSQLServerPrimaryResultSetPrefersTabularRowsOverLeadingAffectedRows(t *testing.T) {
+	resultSets := []connection.ResultSetData{
+		{
+			Rows:    []map[string]interface{}{{"affectedRows": int64(360258)}},
+			Columns: []string{"affectedRows"},
+		},
+		{
+			Rows:    []map[string]interface{}{{"DeliveryCondition": "蓝冰"}},
+			Columns: []string{"DeliveryCondition"},
+		},
+		{
+			Rows:    []map[string]interface{}{{"affectedRows": int64(1)}},
+			Columns: []string{"affectedRows"},
+		},
+	}
+	primary := selectSQLServerPrimaryResultSet(resultSets)
+	if !reflect.DeepEqual(primary.Columns, []string{"DeliveryCondition"}) ||
+		len(primary.Rows) != 1 ||
+		primary.Rows[0]["DeliveryCondition"] != "蓝冰" {
+		t.Fatalf("expected tabular result set over leading affectedRows, got %#v", primary)
+	}
+}
+
 func TestSQLServerQueryMultiWithMessagesPreservesPrintsAfterEmptyResultBoundaries(t *testing.T) {
 	registerSQLServerPrintOnlyDriver.Do(func() {
 		sql.Register(sqlServerPrintOnlyDriverName, sqlServerPrintOnlyDriver{})
