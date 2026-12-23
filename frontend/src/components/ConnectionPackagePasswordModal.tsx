@@ -239,7 +239,7 @@ export default function ConnectionPackagePasswordModal({
     <Modal
       open={open}
       embedded={embedded}
-      rootClassName={embedded && isExportMode ? 'gn-conn-tool-embed' : undefined}
+      rootClassName={isExportMode ? (embedded ? 'gn-conn-tool-embed' : 'gn-conn-tool-modal') : undefined}
       title={embedded ? null : (
         <span style={{ minWidth: 0 }}>{title}</span>
       )}

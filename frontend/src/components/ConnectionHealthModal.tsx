@@ -335,7 +335,7 @@ const ConnectionHealthModal: React.FC<ConnectionHealthModalProps> = ({
   return (
     <Modal
       embedded={embedded}
-      rootClassName={embedded ? 'gn-conn-tool-embed' : undefined}
+      rootClassName={embedded ? 'gn-conn-tool-embed' : 'gn-conn-tool-modal'}
       title={embedded ? null : (
         <Space size={10}>
           <SafetyCertificateOutlined />
