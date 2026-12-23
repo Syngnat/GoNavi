@@ -343,7 +343,7 @@ func sqlWriteStatementReturnsRows(dbType string, query string) bool {
 	if !isOracleLikeDBType(dbType) && findTopLevelSQLKeyword(query, 0, "returning", dbType) >= 0 {
 		return true
 	}
-	if isSQLServerDBType(dbType) && findTopLevelSQLKeyword(query, 0, "output", dbType) >= 0 {
+	if isSQLServerDBType(dbType) && hasSQLServerTopLevelOutputClause(query) {
 		return true
 	}
 	return false
