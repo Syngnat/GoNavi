@@ -40,8 +40,11 @@ func normalizeSessionRows(
 			// and State for the current phase, e.g. Query + "User sleep".
 			State: sessionString(values,
 				"command", "state", "status", "substatus"),
+			DetailState: sessionDetailState(values),
 			User: sessionString(values,
 				"username", "loginname", "usename", "user"),
+			ClientHost: sessionString(values,
+				"clienthost", "host", "clientaddr", "machine", "hostname"),
 		}
 		if session.DatabaseOrTenant == "" && !spec.rowDatabaseAuthoritative {
 			session.DatabaseOrTenant = strings.TrimSpace(fallbackDatabase)
@@ -238,6 +241,23 @@ func normalizeSessionColumnName(value string) string {
 		}
 	}
 	return builder.String()
+}
+
+func sessionDetailState(values map[string]interface{}) string {
+	if explicit := sessionString(values, "detailstate", "waitevent", "waittype", "phase"); explicit != "" {
+		return explicit
+	}
+	// SHOW FULL PROCESSLIST exposes both Command (mapped to State) and State
+	// (current execution stage like "Sending data" or "Waiting for table metadata lock").
+	command := sessionString(values, "command")
+	if command == "" {
+		return ""
+	}
+	phase := sessionString(values, "state")
+	if phase == "" || strings.EqualFold(phase, command) {
+		return ""
+	}
+	return phase
 }
 
 func sessionString(values map[string]interface{}, aliases ...string) string {

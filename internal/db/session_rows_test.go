@@ -56,6 +56,7 @@ func TestNormalizeSessionRowsPrefersProcesslistCommandOverPhase(t *testing.T) {
 			"Id":      573,
 			"db":      "shop",
 			"User":    "root",
+			"Host":    "172.29.214.15:51743",
 			"Command": "Query",
 			"Time":    3,
 			"State":   "User sleep",
@@ -74,11 +75,17 @@ func TestNormalizeSessionRowsPrefersProcesslistCommandOverPhase(t *testing.T) {
 	if sessions[0].State != "Query" {
 		t.Fatalf("state = %q, want processlist command %q", sessions[0].State, "Query")
 	}
+	if sessions[0].DetailState != "User sleep" {
+		t.Fatalf("detailState = %q, want %q", sessions[0].DetailState, "User sleep")
+	}
+	if sessions[0].ClientHost != "172.29.214.15:51743" {
+		t.Fatalf("clientHost = %q, want %q", sessions[0].ClientHost, "172.29.214.15:51743")
+	}
 	if sessions[0].DurationMs != 3000 {
 		t.Fatalf("duration = %d, want 3000", sessions[0].DurationMs)
 	}
 
-	// Engines that only report a state keep using it as the fallback.
+	// Engines that only report a state keep using it as the fallback without duplicating DetailState.
 	fallback := normalizeSessionRows(
 		sessionSpec{engine: "test"},
 		[]map[string]interface{}{{"state": "Sending data"}},
@@ -86,6 +93,9 @@ func TestNormalizeSessionRowsPrefersProcesslistCommandOverPhase(t *testing.T) {
 	)
 	if fallback[0].State != "Sending data" {
 		t.Fatalf("fallback state = %q", fallback[0].State)
+	}
+	if fallback[0].DetailState != "" {
+		t.Fatalf("fallback detailState = %q, want empty", fallback[0].DetailState)
 	}
 }
 
