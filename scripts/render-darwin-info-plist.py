@@ -6,6 +6,8 @@ build/config.yml, attaches explicit UTI declarations for known file types, and
 validates the generated XML with plistlib before writing.
 """
 
+from __future__ import annotations
+
 import argparse
 from html import escape
 from pathlib import Path
