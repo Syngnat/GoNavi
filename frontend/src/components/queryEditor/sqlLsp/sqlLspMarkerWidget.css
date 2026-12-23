@@ -1,0 +1,70 @@
+/* Compact card styling for Monaco's inline marker navigation (Peek Problem) widget inside QueryEditor. */
+.gn-query-monaco-stage .monaco-editor .zone-widget:has(.marker-widget) {
+    pointer-events: none;
+}
+
+.gn-query-monaco-stage .monaco-editor .zone-widget:has(.marker-widget) > .zone-widget-container.peekview-widget {
+    pointer-events: auto;
+    width: fit-content;
+    min-width: 280px;
+    max-width: min(540px, calc(100% - 32px));
+    margin-left: var(--gn-sql-marker-left, 16px);
+    border-left-width: 1px;
+    border-right-width: 1px;
+    border-left-style: solid;
+    border-right-style: solid;
+    border-left-color: var(--vscode-editorError-foreground, #e51400);
+    border-right-color: var(--vscode-editorError-foreground, #e51400);
+    border-radius: 8px;
+    box-shadow: 0 6px 20px rgba(15, 23, 42, 0.12);
+}
+
+.gn-query-monaco-stage .monaco-editor .zone-widget:has(.marker-widget) > .zone-widget-container.peekview-widget:has(.codicon-warning) {
+    border-left-color: var(--vscode-editorWarning-foreground, #bf8803);
+    border-right-color: var(--vscode-editorWarning-foreground, #bf8803);
+}
+
+.gn-query-monaco-stage .monaco-editor .zone-widget:has(.marker-widget) > .zone-widget-container.peekview-widget:has(.codicon-info) {
+    border-left-color: var(--vscode-editorInfo-foreground, #1a85ff);
+    border-right-color: var(--vscode-editorInfo-foreground, #1a85ff);
+}
+
+.gn-query-monaco-stage .monaco-editor .zone-widget:has(.marker-widget) .peekview-widget .head {
+    padding: 0 4px 0 10px;
+    gap: 12px;
+}
+
+.gn-query-monaco-stage .monaco-editor .zone-widget:has(.marker-widget) .peekview-widget .head .peekview-title {
+    margin-left: 0;
+    font-size: 12px;
+    align-items: center;
+}
+
+/* Hide synthetic in-memory model filename (e.g. "1") and leading dash separator. */
+.gn-query-monaco-stage .monaco-editor .zone-widget:has(.marker-widget) .peekview-widget .head .peekview-title .filename,
+.gn-query-monaco-stage .monaco-editor .zone-widget:has(.marker-widget) .peekview-widget .head .peekview-title .meta::before {
+    display: none;
+}
+
+.gn-query-monaco-stage .monaco-editor .zone-widget:has(.marker-widget) .peekview-widget .head .peekview-actions {
+    flex: 0 0 auto;
+    padding-right: 2px;
+}
+
+.gn-query-monaco-stage .monaco-editor .zone-widget:has(.marker-widget) .marker-widget .monaco-scrollable-element {
+    width: auto !important;
+    min-width: 100%;
+}
+
+.gn-query-monaco-stage .monaco-editor .zone-widget:has(.marker-widget) .marker-widget .descriptioncontainer {
+    position: relative;
+    left: 0 !important;
+    box-sizing: border-box;
+    padding: 6px 14px 8px 12px;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.gn-query-monaco-stage .monaco-editor .zone-widget:has(.marker-widget) .marker-widget .descriptioncontainer .message .details {
+    display: none;
+}
