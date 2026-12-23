@@ -53,6 +53,8 @@ type fakePostgresAdminConn struct {
 	inspectSlotErr  error
 	ensuredPubName  string
 	userManagedPub  bool
+	droppedSlots    []string
+	droppedPubs     []string
 	closed          bool
 }
 
@@ -78,6 +80,16 @@ func (c *fakePostgresAdminConn) InspectSlot(context.Context, string) (postgresSl
 		return postgresSlotState{}, c.inspectSlotErr
 	}
 	return c.slotState, nil
+}
+
+func (c *fakePostgresAdminConn) DropSlotIfExists(_ context.Context, slotName string) error {
+	c.droppedSlots = append(c.droppedSlots, slotName)
+	return nil
+}
+
+func (c *fakePostgresAdminConn) DropPublicationIfExists(_ context.Context, pubName string) error {
+	c.droppedPubs = append(c.droppedPubs, pubName)
+	return nil
 }
 
 func (c *fakePostgresAdminConn) Close(context.Context) error {
@@ -538,5 +550,40 @@ func TestPostgresAdapterOverridesRequestDatabaseAndAckRollbackOnError(t *testing
 	}
 	if len(repl.standbyUpdates) != 1 || repl.standbyUpdates[0].WALFlushPosition != 0x3040 {
 		t.Fatalf("standbyUpdates = %+v, want WALFlushPosition=0x3040", repl.standbyUpdates)
+	}
+}
+
+func TestPostgresAdapterCleanupRespectsUserManagedResources(t *testing.T) {
+	admin := &fakePostgresAdminConn{status: healthyPGStatus()}
+	adapter := newPostgresAdapterWithConnector(&fakePostgresConnector{admin: admin})
+
+	// Auto-managed slot & publication are both dropped on task delete.
+	autoReq := Request{
+		Config:   testPGConfig(),
+		Database: "appdb",
+		Schema:   "public",
+		Objects:  []ObjectRef{{Schema: "public", Name: "orders"}},
+	}
+	if err := adapter.Cleanup(context.Background(), autoReq, true); err != nil {
+		t.Fatalf("Cleanup(auto, dropPub=true): %v", err)
+	}
+	if len(admin.droppedSlots) != 1 || !strings.HasPrefix(admin.droppedSlots[0], "gonavi_cdc_") {
+		t.Fatalf("droppedSlots = %v, want single gonavi_cdc_* slot", admin.droppedSlots)
+	}
+	if len(admin.droppedPubs) != 1 || !strings.HasPrefix(admin.droppedPubs[0], "gonavi_pub_") {
+		t.Fatalf("droppedPubs = %v, want single gonavi_pub_* publication", admin.droppedPubs)
+	}
+
+	// User-supplied custom slot and publication are NEVER dropped.
+	admin.droppedSlots = nil
+	admin.droppedPubs = nil
+	customReq := autoReq
+	customReq.SlotName = "dba_slot"
+	customReq.PublicationName = "dba_pub"
+	if err := adapter.Cleanup(context.Background(), customReq, true); err != nil {
+		t.Fatalf("Cleanup(custom): %v", err)
+	}
+	if len(admin.droppedSlots) != 0 || len(admin.droppedPubs) != 0 {
+		t.Fatalf("custom resources must never be dropped: slots=%v pubs=%v", admin.droppedSlots, admin.droppedPubs)
 	}
 }

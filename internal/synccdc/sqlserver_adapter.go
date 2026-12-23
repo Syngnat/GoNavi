@@ -344,4 +344,31 @@ func sqlServerContext(ctx context.Context) context.Context {
 	return ctx
 }
 
-var _ Adapter = (*SQLServerAdapter)(nil)
+func (a *SQLServerAdapter) ValidateObjects(ctx context.Context, request Request) error {
+	ctx = sqlServerContext(ctx)
+	tables, database, _, err := validateSQLServerRequest(request)
+	if err != nil {
+		return err
+	}
+	if a == nil || a.connector == nil {
+		return errors.New("SQL Server CDC connector is not configured")
+	}
+	cfg := request.Config
+	cfg.Database = database
+	conn, err := a.connector.Connect(ctx, cfg)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = conn.Close() }()
+	for _, ref := range tables {
+		if _, resolveErr := conn.ResolveCaptureTable(ctx, ref.Schema, ref.Table); resolveErr != nil {
+			return resolveErr
+		}
+	}
+	return nil
+}
+
+var (
+	_ Adapter            = (*SQLServerAdapter)(nil)
+	_ PreflightValidator = (*SQLServerAdapter)(nil)
+)

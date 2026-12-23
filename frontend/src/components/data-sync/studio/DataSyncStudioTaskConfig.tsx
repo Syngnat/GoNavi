@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 
 import { isWebRPCAbortError } from '../../../utils/webRpc';
-import { formatDataSyncCdcReason } from '../dataSyncCdcDiagnostics';
 import { repairCompareTargetObjects } from '../dataSyncCompareTargets';
 import type { DataSyncWorkbenchGateway } from '../gateway';
 import {
@@ -22,6 +21,7 @@ import { normalizeName } from '../mappingTable/dataSyncMappingStatus';
 import { type TaskPatchUpdater, updateMapping } from '../taskEditor/taskEditorModel';
 import type { DataSyncWorkbenchTranslate } from '../text';
 import { useDataSyncObjects } from '../useDataSyncMetadata';
+import { DataSyncCdcReadinessBanner } from './DataSyncCdcReadinessBanner';
 import { DataSyncStudioObjectList } from './DataSyncStudioObjectList';
 import { DataSyncStudioPipelineBar } from './DataSyncStudioPipelineBar';
 import { DataSyncStudioTableInspector } from './DataSyncStudioTableInspector';
@@ -35,6 +35,8 @@ export interface DataSyncStudioTaskConfigProps {
   t: DataSyncWorkbenchTranslate;
   onPatch: (patch: TaskPatchUpdater) => void;
   onCopySql?: (sql: string) => Promise<boolean> | void;
+  onReprobeCapability?: () => void;
+  onCreateHistorySync?: () => void;
 }
 
 const MAPPING_PROBE_CONCURRENCY = 6;
@@ -49,6 +51,8 @@ export const DataSyncStudioTaskConfig: React.FC<DataSyncStudioTaskConfigProps> =
   t,
   onPatch,
   onCopySql,
+  onReprobeCapability,
+  onCreateHistorySync,
 }) => {
   const sourceObjects = useDataSyncObjects(gateway, task.source, task.kind !== 'querySink');
   const targetObjects = useDataSyncObjects(gateway, task.target, true);
@@ -123,6 +127,7 @@ export const DataSyncStudioTaskConfig: React.FC<DataSyncStudioTaskConfigProps> =
     targetObjects.items,
     targetObjects.status === 'ready',
     userSelectedTargetModeIdsRef.current,
+    task.source.type,
   );
   useEffect(() => {
     if (syncStartingRef.current) return;
@@ -149,29 +154,10 @@ export const DataSyncStudioTaskConfig: React.FC<DataSyncStudioTaskConfigProps> =
     onPatch({ mappings: updateMapping(task, mapping) });
   };
 
-  const addSelectedObjects = (sourceNames: string[]) => {
-    const requestTask = task;
-    const mappings = buildDataSyncMappingsFromSelection({
-      taskId: requestTask.id,
-      taskKind: requestTask.kind,
-      sourceNames,
-      targetObjects: targetObjects.items,
-      existingMappings: requestTask.mappings,
-      allowTargetCreate: migrationAllowTargetCreate(requestTask.kind, capability),
-    });
-    onPatch({ mappings });
-    const newest = mappings[mappings.length - 1];
-    if (newest && !selectedMappingId) setSelectedMappingId(newest.id);
-    if (requestTask.kind !== 'reconcile' && requestTask.kind !== 'cdc') return;
-
-    const selectedSet = new Set(sourceNames.map(normalizeName).filter(Boolean));
-    const added = mappings.filter((mapping) => {
-      if (!selectedSet.has(normalizeName(mapping.sourceObject))) return false;
-      if (requestTask.kind === 'cdc') {
-        return mapping.keyColumns.length === 0 || mapping.fields.length === 0;
-      }
-      return mapping.keyColumns.length === 0;
-    });
+  const hydrateSelectedMappings = (
+    requestTask: DataSyncTaskDefinition,
+    added: DataSyncTableMapping[],
+  ) => {
     if (added.length === 0 || syncStartingRef.current) return;
 
     const probeEpoch = ++mappingProbeEpochRef.current;
@@ -196,7 +182,7 @@ export const DataSyncStudioTaskConfig: React.FC<DataSyncStudioTaskConfigProps> =
               signal: controller.signal,
             });
             let targetFields: DataSyncFieldMetadata[] = [];
-            if (requestTask.kind === 'cdc' && mapping.targetObject.trim()) {
+            if (requestTask.kind === 'cdc' && requestTask.target.connectionId.trim() && mapping.targetObject.trim()) {
               targetFields = await gateway
                 .listFields(requestTask.target, mapping.targetObject, { signal: controller.signal })
                 .catch(() => []);
@@ -254,6 +240,61 @@ export const DataSyncStudioTaskConfig: React.FC<DataSyncStudioTaskConfigProps> =
     })();
   };
 
+  // Auto-hydrate CDC keyColumns and explicit fields once target objects become ready
+  // (for example, when the user selected source tables before choosing a target DB).
+  const cdcAutoHydratedKeyRef = useRef('');
+  useEffect(() => {
+    if (
+      task.kind !== 'cdc' ||
+      syncStartingRef.current ||
+      !task.source.connectionId.trim() ||
+      !task.target.connectionId.trim() ||
+      targetObjects.status !== 'ready'
+    ) {
+      return;
+    }
+    const targetNameSet = new Set(targetObjects.items.map((item) => normalizeName(item.name)));
+    const needingHydration = task.mappings.filter((mapping) => {
+      if (!mapping.enabled) return false;
+      const hasExistingTarget = targetNameSet.has(normalizeName(mapping.targetObject));
+      return (
+        mapping.keyColumns.length === 0 ||
+        (hasExistingTarget && mapping.fields.length === 0)
+      );
+    });
+    if (needingHydration.length === 0) return;
+    const signature = `${endpointScope}|${needingHydration.map((m) => `${m.id}:${m.targetObject}`).join(',')}`;
+    if (cdcAutoHydratedKeyRef.current === signature) return;
+    cdcAutoHydratedKeyRef.current = signature;
+    hydrateSelectedMappings(task, needingHydration);
+  }, [endpointScope, targetObjects.items, targetObjects.status, task]);
+
+  const addSelectedObjects = (sourceNames: string[]) => {
+    const requestTask = task;
+    const mappings = buildDataSyncMappingsFromSelection({
+      taskId: requestTask.id,
+      taskKind: requestTask.kind,
+      sourceNames,
+      targetObjects: targetObjects.items,
+      existingMappings: requestTask.mappings,
+      allowTargetCreate: migrationAllowTargetCreate(requestTask.kind, capability, requestTask.source.type),
+    });
+    onPatch({ mappings });
+    const newest = mappings[mappings.length - 1];
+    if (newest && !selectedMappingId) setSelectedMappingId(newest.id);
+    if (requestTask.kind !== 'reconcile' && requestTask.kind !== 'cdc') return;
+
+    const selectedSet = new Set(sourceNames.map(normalizeName).filter(Boolean));
+    const added = mappings.filter((mapping) => {
+      if (!selectedSet.has(normalizeName(mapping.sourceObject))) return false;
+      if (requestTask.kind === 'cdc') {
+        return mapping.keyColumns.length === 0 || mapping.fields.length === 0;
+      }
+      return mapping.keyColumns.length === 0;
+    });
+    hydrateSelectedMappings(requestTask, added);
+  };
+
   const handleToggleSourceObject = (sourceName: string, checked: boolean) => {
     const key = normalizeName(sourceName);
     const existing = task.mappings.find((m) => normalizeName(m.sourceObject) === key);
@@ -309,23 +350,21 @@ export const DataSyncStudioTaskConfig: React.FC<DataSyncStudioTaskConfigProps> =
   );
   const patchDelivery = (patch: Partial<DataSyncDeliveryPolicy>) =>
     onPatch({ delivery: { ...task.delivery, ...patch } });
-  const showCdcBanner =
-    task.kind === 'cdc' &&
-    Boolean(task.source.connectionId.trim()) &&
-    capability.level !== 'unknown' &&
-    (!capability.supportsCdc || capability.cdcProbeReady === false);
-  const cdcBannerReason = showCdcBanner
-    ? formatDataSyncCdcReason(
-        capability.cdcProbeReason || '',
-        task.source.type || task.source.connectionName,
-        t,
-      ) ||
-      (!capability.supportsCdc
-        ? t('cdc.reason.unsupported_source', {
-            sourceType: task.source.type || task.source.connectionName || 'unknown',
-          })
-        : t('validation.cdc_adapter_not_ready'))
-    : '';
+  const targetNameSet = new Set(targetObjects.items.map((item) => normalizeName(item.name)));
+  const missingTargetCount =
+    targetObjects.status === 'ready'
+      ? task.mappings.filter(
+          (mapping) => mapping.enabled && !targetNameSet.has(normalizeName(mapping.targetObject)),
+        ).length
+      : 0;
+  const handleSwitchCdcToReconcile = () => {
+    onPatch({
+      kind: 'reconcile',
+      incremental: { mode: 'snapshot' },
+      trigger: { mode: 'manual' },
+      content: 'data',
+    });
+  };
 
   return (
     <div className="gn-ds-studio-config" data-data-sync-task-editor="true" data-studio-config="true">
@@ -338,21 +377,16 @@ export const DataSyncStudioTaskConfig: React.FC<DataSyncStudioTaskConfigProps> =
         onPatch={onPatch}
       />
 
-      {showCdcBanner ? (
-        <div
-          className="gn-ds-cdc-banner"
-          data-studio-cdc-banner="true"
-          data-state={capability.supportsCdc ? 'not-ready' : 'unsupported'}
-          role="alert"
-        >
-          <span className="gn-ds-badge gn-ds-badge--warning">
-            {capability.supportsCdc
-              ? t('validation.cdc_adapter_not_ready')
-              : t('cdc.status.unsupported')}
-          </span>
-          <span>{cdcBannerReason}</span>
-        </div>
-      ) : null}
+      <DataSyncCdcReadinessBanner
+        task={task}
+        capability={capability}
+        missingTargetCount={missingTargetCount}
+        t={t}
+        onReprobe={onReprobeCapability}
+        onCopySql={onCopySql}
+        onSwitchToReconcile={handleSwitchCdcToReconcile}
+        onCreateHistorySync={onCreateHistorySync}
+      />
 
       {task.kind === 'querySink' ? (
         <div className="gn-ds-querysink-body">
@@ -388,6 +422,7 @@ export const DataSyncStudioTaskConfig: React.FC<DataSyncStudioTaskConfigProps> =
         <div className="gn-ds-studio-split">
           <DataSyncStudioObjectList
             taskKind={task.kind}
+            sourceType={task.source.type}
             mappings={task.mappings}
             selectedMappingId={selectedMapping?.id || ''}
             sourceObjects={sourceObjects}

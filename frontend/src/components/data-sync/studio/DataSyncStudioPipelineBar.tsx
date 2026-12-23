@@ -13,7 +13,7 @@ import {
   type DataSyncTaskDefinition,
   type DataSyncTriggerPolicy,
 } from '../model';
-import { taskKindCanCreateTarget } from '../modelTaskKinds';
+import { taskCanCreateTargetForSource } from '../modelTaskKinds';
 import { clearEndpointMappings, type TaskPatchUpdater } from '../taskEditor/taskEditorModel';
 import type { DataSyncWorkbenchTranslate } from '../text';
 import { useDataSyncDatabases, useDataSyncSavedConnections } from '../useDataSyncMetadata';
@@ -279,7 +279,10 @@ export const DataSyncStudioPipelineBar: React.FC<DataSyncStudioPipelineBarProps>
   const patchTrigger = (trigger: DataSyncTriggerPolicy) => onPatch({ trigger });
 
   const isCompare = task.kind === 'compare';
-  const canCreateTable = taskKindCanCreateTarget(task.kind);
+  const isCdc = task.kind === 'cdc';
+  const canCreateTable =
+    taskCanCreateTargetForSource(task.kind, task.source.type) &&
+    (!isCdc || capability.supportsAutoCreate !== false);
   const contentValue = task.content || (task.kind === 'reconcile' ? 'data' : 'both');
   const schemaOnly = contentValue === 'schema';
   const allAutoCreate =
@@ -300,7 +303,7 @@ export const DataSyncStudioPipelineBar: React.FC<DataSyncStudioPipelineBarProps>
 
   const toggleWriteMode = () => {
     const appendOnly = capability.level !== 'unknown' && capability.supportsMutations === false;
-    if (appendOnly) return;
+    if (appendOnly || isCdc) return;
     if (task.incremental.mode === 'watermark') return;
     const nextWriteMode: DataSyncDeliveryPolicy['writeMode'] =
       task.delivery.writeMode === 'upsert' ? 'append' : 'upsert';
@@ -377,7 +380,8 @@ export const DataSyncStudioPipelineBar: React.FC<DataSyncStudioPipelineBarProps>
                 type="button"
                 className="gn-ds-pill"
                 data-studio-pill="write-mode"
-                disabled={task.incremental.mode === 'watermark'}
+                disabled={task.incremental.mode === 'watermark' || isCdc}
+                title={isCdc ? t('studio.strategy.cdc_upsert_locked_hint') : undefined}
                 onClick={toggleWriteMode}
               >
                 {t('studio.strategy.write_prefix')}:{' '}
@@ -401,24 +405,26 @@ export const DataSyncStudioPipelineBar: React.FC<DataSyncStudioPipelineBarProps>
                 </strong>
               </button>
             ) : null}
-            <button
-              type="button"
-              className="gn-ds-pill"
-              data-active={task.delivery.autoAddColumns ? 'true' : 'false'}
-              data-studio-pill="auto-add-columns"
-              onClick={() =>
-                patchDelivery({
-                  autoAddColumns: !task.delivery.autoAddColumns,
-                  ...(!task.delivery.autoAddColumns
-                    ? { errorPolicy: 'stop' as const, captureErrorPayload: false }
-                    : {}),
-                })
-              }
-            >
-              {task.delivery.autoAddColumns
-                ? t('studio.strategy.column_add')
-                : t('studio.strategy.column_keep')}
-            </button>
+            {!isCdc ? (
+              <button
+                type="button"
+                className="gn-ds-pill"
+                data-active={task.delivery.autoAddColumns ? 'true' : 'false'}
+                data-studio-pill="auto-add-columns"
+                onClick={() =>
+                  patchDelivery({
+                    autoAddColumns: !task.delivery.autoAddColumns,
+                    ...(!task.delivery.autoAddColumns
+                      ? { errorPolicy: 'stop' as const, captureErrorPayload: false }
+                      : {}),
+                  })
+                }
+              >
+                {task.delivery.autoAddColumns
+                  ? t('studio.strategy.column_add')
+                  : t('studio.strategy.column_keep')}
+              </button>
+            ) : null}
             <div ref={moreRef} className="gn-ds-popover-anchor">
               <button
                 type="button"

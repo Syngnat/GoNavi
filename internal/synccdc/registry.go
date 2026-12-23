@@ -144,3 +144,15 @@ func normalizeSourceType(value string) string {
 		return normalize(value)
 	}
 }
+
+// IsRelationalSource reports whether sourceType belongs to a structured
+// relational CDC source family (MySQL, PostgreSQL, or SQL Server) as opposed
+// to a schemaless document source such as MongoDB.
+func IsRelationalSource(sourceType string) bool {
+	switch normalizeSourceType(sourceType) {
+	case "mysql", "postgres", "sqlserver":
+		return true
+	default:
+		return false
+	}
+}

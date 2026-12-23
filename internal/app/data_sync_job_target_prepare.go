@@ -9,6 +9,7 @@ import (
 	"GoNavi-Wails/internal/connection"
 	"GoNavi-Wails/internal/db"
 	syncbackend "GoNavi-Wails/internal/sync"
+	"GoNavi-Wails/internal/synccdc"
 	"GoNavi-Wails/internal/syncjob"
 )
 
@@ -20,13 +21,17 @@ import (
 
 // dataSyncJobCreatesTargets 报告任务能否在运行时补建目标库与目标表。
 //
-// CDC 的检查点语义要求目标表事先存在；查询写入与对比只碰已有对象。
+// 关系型 CDC（MySQL/PostgreSQL/SQL Server）可在建立位点前按源表结构补建缺失目标表；
+// 无模式文档源（MongoDB）的 CDC 与查询写入/对比仍要求目标对象事先存在。
 func dataSyncJobCreatesTargets(definition syncjob.JobDefinition) bool {
 	switch definition.Kind {
 	case syncjob.JobKindMigration:
 		return true
 	case syncjob.JobKindReconcile:
-		return definition.IncrementalMode != syncjob.IncrementalCDC
+		if definition.IncrementalMode != syncjob.IncrementalCDC {
+			return true
+		}
+		return synccdc.IsRelationalSource(definition.Source.ConnectionType)
 	default:
 		return false
 	}

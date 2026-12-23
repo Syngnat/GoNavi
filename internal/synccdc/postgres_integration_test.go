@@ -160,4 +160,24 @@ func TestPostgresAdapterRealLogicalReplicationEndToEnd(t *testing.T) {
 	if len(tx3.Events) != 1 || tx3.Events[0].Operation != "insert" || tx3.Events[0].After["id"] != int64(99) {
 		t.Fatalf("tx3 resumed events = %+v, want single insert id=99", tx3.Events)
 	}
+	if err := stream2.Close(); err != nil {
+		t.Fatalf("Close stream2: %v", err)
+	}
+
+	// 5. Verify auto-managed slot & publication cleanup on task delete.
+	if err := adapter.Cleanup(ctx, req, true); err != nil {
+		t.Fatalf("Cleanup(dropPub=true): %v", err)
+	}
+	payload, _, err := decodePostgresPosition(barrier.Position)
+	if err != nil {
+		t.Fatalf("decodePostgresPosition: %v", err)
+	}
+	slotCheck, err := adminConn.Exec(ctx, fmt.Sprintf("SELECT COUNT(*) FROM pg_replication_slots WHERE slot_name = %s", quotePGLiteral(payload.SlotName))).ReadAll()
+	if err != nil || len(slotCheck) != 1 || string(slotCheck[0].Rows[0][0]) != "0" {
+		t.Fatalf("expected auto-managed slot %q to be dropped, check=%v err=%v", payload.SlotName, slotCheck, err)
+	}
+	pubCheck, err := adminConn.Exec(ctx, fmt.Sprintf("SELECT COUNT(*) FROM pg_publication WHERE pubname = %s", quotePGLiteral(payload.PublicationName))).ReadAll()
+	if err != nil || len(pubCheck) != 1 || string(pubCheck[0].Rows[0][0]) != "0" {
+		t.Fatalf("expected auto-managed publication %q to be dropped, check=%v err=%v", payload.PublicationName, pubCheck, err)
+	}
 }

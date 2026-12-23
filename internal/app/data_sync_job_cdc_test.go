@@ -329,6 +329,23 @@ func TestExecuteMySQLCDCJobRealEndToEnd(t *testing.T) {
 		t.Fatalf("resolve target: %v", err)
 	}
 
+	// Also test brand-new missing target table auto-creation with empty Columns (zero manual config!).
+	if _, execErr := sqlDB.ExecContext(setupCtx, "DROP TABLE IF EXISTS cdc_dst.orders"); execErr != nil {
+		t.Fatalf("drop target table for auto-create test: %v", execErr)
+	}
+	autoDef := definition
+	autoDef.Options.TargetTableStrategy = "smart"
+	autoDef.Mappings = []syncjob.TableMapping{{
+		SourceTable: "orders",
+		TargetTable: "orders",
+		Enabled:     true,
+		KeyColumns:  []string{"id"},
+	}}
+	autoPreflight := application.preflightDataSyncJob(autoDef, time.Now())
+	if !autoPreflight.Success {
+		t.Fatalf("auto-create MySQL CDC preflight blocked: %+v", autoPreflight.Issues)
+	}
+
 	runCtx, runCancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer runCancel()
 	var checkpointCount atomic.Int64
@@ -343,8 +360,8 @@ func TestExecuteMySQLCDCJobRealEndToEnd(t *testing.T) {
 		outcome, execErr := executor.executeCDCJob(
 			runCtx,
 			syncjob.ExecutionRequest{Run: syncjob.RunRecord{ID: "run-mysql-cdc-e2e"}},
-			preflight.Definition,
-			preflight.Definition.Mappings,
+			autoPreflight.Definition,
+			autoPreflight.Definition.Mappings,
 			srcEndpoint,
 			dstEndpoint,
 			reporter,
@@ -526,6 +543,23 @@ func TestExecutePostgresCDCJobRealEndToEnd(t *testing.T) {
 		t.Fatalf("resolve target: %v", err)
 	}
 
+	// Also verify auto-creating a missing PostgreSQL target table with empty Columns.
+	if _, execErr := adminConn.Exec(setupCtx, "DROP TABLE IF EXISTS dst_cdc.orders").ReadAll(); execErr != nil {
+		t.Fatalf("drop dst_cdc.orders: %v", execErr)
+	}
+	autoDef := definition
+	autoDef.Options.TargetTableStrategy = "smart"
+	autoDef.Mappings = []syncjob.TableMapping{{
+		SourceTable: "src_cdc.orders",
+		TargetTable: "dst_cdc.orders",
+		Enabled:     true,
+		KeyColumns:  []string{"id"},
+	}}
+	autoPreflight := application.preflightDataSyncJob(autoDef, time.Now())
+	if !autoPreflight.Success {
+		t.Fatalf("auto-create PG CDC preflight blocked: %+v", autoPreflight.Issues)
+	}
+
 	runCtx, runCancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer runCancel()
 	var checkpointCount atomic.Int64
@@ -540,8 +574,8 @@ func TestExecutePostgresCDCJobRealEndToEnd(t *testing.T) {
 		outcome, execErr := executor.executeCDCJob(
 			runCtx,
 			syncjob.ExecutionRequest{Run: syncjob.RunRecord{ID: "run-pg-cdc-e2e"}},
-			preflight.Definition,
-			preflight.Definition.Mappings,
+			autoPreflight.Definition,
+			autoPreflight.Definition.Mappings,
 			srcEndpoint,
 			dstEndpoint,
 			reporter,
@@ -612,4 +646,96 @@ func (r *syncCDCRaceSafeReporter) SaveCheckpoint(syncjob.Checkpoint) error {
 func (r *syncCDCRaceSafeReporter) AppendErrorRow(syncjob.ErrorRow) error { return nil }
 func (r *syncCDCRaceSafeReporter) Emit(syncjob.RunEventType, string, json.RawMessage) error {
 	return nil
+}
+
+type appValidatingCleanupCDCAdapter struct {
+	validateErr  error
+	cleanupCalls []bool
+}
+
+func (a *appValidatingCleanupCDCAdapter) Name() string { return "validating-cleanup-cdc" }
+func (a *appValidatingCleanupCDCAdapter) SourceTypes() []string {
+	return []string{"validating-cdc-src"}
+}
+func (a *appValidatingCleanupCDCAdapter) Probe(context.Context, connection.ConnectionConfig) (synccdc.Capability, error) {
+	return synccdc.Capability{Adapter: a.Name(), Supported: true, Ready: true}, nil
+}
+func (a *appValidatingCleanupCDCAdapter) BeginSnapshot(context.Context, synccdc.Request) (synccdc.Barrier, error) {
+	return synccdc.Barrier{}, nil
+}
+func (a *appValidatingCleanupCDCAdapter) Open(context.Context, synccdc.Request, synccdc.Position) (synccdc.Stream, error) {
+	return nil, io.EOF
+}
+func (a *appValidatingCleanupCDCAdapter) ValidateObjects(context.Context, synccdc.Request) error {
+	return a.validateErr
+}
+func (a *appValidatingCleanupCDCAdapter) Cleanup(_ context.Context, _ synccdc.Request, dropPublication bool) error {
+	a.cleanupCalls = append(a.cleanupCalls, dropPublication)
+	return nil
+}
+
+func TestDataSyncCDCPreflightValidatorAndCleanupLifecycle(t *testing.T) {
+	application := NewAppWithSecretStore(newFakeAppSecretStore())
+	application.configDir = t.TempDir()
+	if _, err := application.SaveConnection(connection.SavedConnectionInput{
+		ID: "val-src", Name: "val-src", Config: connection.ConnectionConfig{ID: "val-src", Type: "validating-cdc-src", Database: "appdb"},
+	}); err != nil {
+		t.Fatalf("save source connection: %v", err)
+	}
+	if _, err := application.SaveConnection(connection.SavedConnectionInput{
+		ID: "val-dst", Name: "val-dst", Config: connection.ConnectionConfig{ID: "val-dst", Type: "mysql", Database: "dst"},
+	}); err != nil {
+		t.Fatalf("save target connection: %v", err)
+	}
+	adapter := &appValidatingCleanupCDCAdapter{validateErr: fmt.Errorf("EXEC sys.sp_cdc_enable_table missing for dbo.orders")}
+	registry := synccdc.NewRegistry()
+	if err := registry.Register(adapter); err != nil {
+		t.Fatalf("register adapter: %v", err)
+	}
+	application.dataSyncCDCRegistry = registry
+
+	definition := syncjob.JobDefinition{
+		ID:              "cdc-val-job",
+		Name:            "CDC validate",
+		Lifecycle:       syncjob.JobLifecycleReady,
+		Kind:            syncjob.JobKindReconcile,
+		IncrementalMode: syncjob.IncrementalCDC,
+		Source:          syncjob.EndpointRef{ConnectionID: "val-src", Database: "appdb"},
+		Target:          syncjob.EndpointRef{ConnectionID: "val-dst", Database: "dst"},
+		Mappings: []syncjob.TableMapping{{
+			SourceTable: "orders", TargetTable: "orders", Enabled: true,
+			KeyColumns: []string{"id"}, Columns: []syncjob.ColumnMapping{{Source: "id", Target: "id"}},
+		}},
+		Options:  syncjob.ExecutionOptions{Content: "data", SyncMode: "insert_update", TargetTableStrategy: "existing_only", BatchSize: 100, ErrorPolicy: syncjob.ErrorPolicyStop, RetryBackoffMillis: 500},
+		Schedule: syncjob.ScheduleSpec{Kind: syncjob.ScheduleContinuous},
+		CDC:      &syncjob.CDCSpec{Adapter: adapter.Name()},
+	}
+	preflight := application.preflightDataSyncJob(definition, time.Now())
+	foundValidatorIssue := false
+	for _, issue := range preflight.Issues {
+		if issue.Code == "cdc_adapter_not_ready" && strings.Contains(issue.Message, "sp_cdc_enable_table") {
+			foundValidatorIssue = true
+		}
+	}
+	if !foundValidatorIssue {
+		t.Fatalf("expected object-level validator blocker in preflight, got issues=%+v", preflight.Issues)
+	}
+
+	// Verify cleanup hook passes dropPublication=false on checkpoint reset and true on delete.
+	application.cleanupDataSyncCDCResources(context.Background(), definition, false)
+	application.cleanupDataSyncCDCResources(context.Background(), definition, true)
+	if len(adapter.cleanupCalls) != 2 || adapter.cleanupCalls[0] != false || adapter.cleanupCalls[1] != true {
+		t.Fatalf("cleanupCalls = %v, want [false true]", adapter.cleanupCalls)
+	}
+
+	// Verify relational CDC allows target creation while MongoDB CDC still requires existing targets.
+	mysqlCDC := syncjob.JobDefinition{Kind: syncjob.JobKindReconcile, IncrementalMode: syncjob.IncrementalCDC, Source: syncjob.EndpointRef{ConnectionType: "mysql"}}
+	pgCDC := syncjob.JobDefinition{Kind: syncjob.JobKindReconcile, IncrementalMode: syncjob.IncrementalCDC, Source: syncjob.EndpointRef{ConnectionType: "postgres"}}
+	mongoCDC := syncjob.JobDefinition{Kind: syncjob.JobKindReconcile, IncrementalMode: syncjob.IncrementalCDC, Source: syncjob.EndpointRef{ConnectionType: "mongodb"}}
+	if !dataSyncJobCreatesTargets(mysqlCDC) || !dataSyncJobCreatesTargets(pgCDC) {
+		t.Fatal("relational CDC sources must allow target auto-creation")
+	}
+	if dataSyncJobCreatesTargets(mongoCDC) {
+		t.Fatal("MongoDB CDC must continue requiring existing targets")
+	}
 }

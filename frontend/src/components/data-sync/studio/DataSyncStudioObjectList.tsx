@@ -5,7 +5,7 @@ import type {
   DataSyncTableMapping,
   DataSyncTaskKind,
 } from '../model';
-import { taskKindCanCreateTarget } from '../modelTaskKinds';
+import { taskCanCreateTargetForSource } from '../modelTaskKinds';
 import { normalizeName, targetStatus } from '../mappingTable/dataSyncMappingStatus';
 import type { DataSyncWorkbenchTranslate } from '../text';
 import type { DataSyncMetadataResult } from '../useDataSyncMetadata';
@@ -14,6 +14,7 @@ type ObjectFilter = 'all' | 'selected' | 'create' | 'existing';
 
 export interface DataSyncStudioObjectListProps {
   taskKind: DataSyncTaskKind;
+  sourceType?: string;
   mappings: DataSyncTableMapping[];
   selectedMappingId: string;
   sourceObjects: DataSyncMetadataResult<DataSyncObjectMetadata>;
@@ -41,6 +42,7 @@ type UnifiedObjectRow = {
 // Left 38% full-height object catalog + selection pane for Page 1 Task Config.
 export const DataSyncStudioObjectList: React.FC<DataSyncStudioObjectListProps> = ({
   taskKind,
+  sourceType,
   mappings,
   selectedMappingId,
   sourceObjects,
@@ -56,7 +58,7 @@ export const DataSyncStudioObjectList: React.FC<DataSyncStudioObjectListProps> =
 }) => {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<ObjectFilter>('all');
-  const canCreate = taskKindCanCreateTarget(taskKind);
+  const canCreate = taskCanCreateTargetForSource(taskKind, sourceType);
 
   const targetReady = targetObjects.status === 'ready';
   const targetNameSet = useMemo(
