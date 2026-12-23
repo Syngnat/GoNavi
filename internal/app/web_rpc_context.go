@@ -53,14 +53,15 @@ var requiredIssue1098WebRPCContextMethods = []string{
 // Web RPC lifetime is request-scoped. Callers receive a copy so the contract
 // cannot be mutated after server construction.
 func RequiredIssue1098WebRPCContextMethods() []string {
-	return append(append([]string(nil), requiredIssue1098WebRPCContextMethods...), pluginContextMethodNames...)
+	methods := append(append([]string(nil), requiredIssue1098WebRPCContextMethods...), pluginContextMethodNames...)
+	return append(methods, sqlLSPWebRPCMethodNames...)
 }
 
 // WebRPCContextHandlers keeps context injection outside App's exported Wails
 // method set. Every handler has the original public signature prefixed by a
 // context.Context; the Web server validates the complete map at construction.
 func WebRPCContextHandlers(a *App) map[string]any {
-	return withPluginContextHandlers(a, withFontGalleryContextHandlers(a, withBackgroundGalleryContextHandlers(a, map[string]any{
+	return withSQLLSPContextHandlers(a, withPluginContextHandlers(a, withFontGalleryContextHandlers(a, withBackgroundGalleryContextHandlers(a, map[string]any{
 		"DBQueryMultiTransactional": func(ctx context.Context, config connection.ConnectionConfig, dbName, query, queryID string) connection.QueryResult {
 			return a.dbQueryMultiTransactionalWithBindingsSource(ctx, config, dbName, query, queryID, nil, true, nil, "query_editor")
 		},
@@ -402,7 +403,7 @@ func WebRPCContextHandlers(a *App) map[string]any {
 		"GetScriptWorkbenchOutput": func(ctx context.Context, runID string, outputIndex int, page int, pageSize int) connection.QueryResult {
 			return a.getScriptWorkbenchOutputContext(ctx, runID, outputIndex, page, pageSize)
 		},
-	})))
+	}))))
 }
 
 func (a *App) dbQueryContext(ctx context.Context, config connection.ConnectionConfig, dbName, query string) connection.QueryResult {
