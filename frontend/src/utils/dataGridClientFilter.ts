@@ -136,9 +136,10 @@ const matchSingleCondition = (row: Record<string, any>, condition: FilterConditi
 
   const valueSelection = condition?.valueSelection;
   if (valueSelection) {
-    return (valueSelection.values || []).some((item) => cellText === String(item))
+    const matched = (valueSelection.values || []).some((item) => cellText === String(item))
       || (!!valueSelection.includeNull && isNullishCell(cell))
       || (!!valueSelection.includeEmpty && !isNullishCell(cell) && isEmptyCell(cell));
+    return op === 'NOT_IN' ? !matched : matched;
   }
 
   switch (op) {
