@@ -660,4 +660,62 @@ describe('SQL LSP bridge, catalog builder, diagnostics, and Monaco providers', (
     expect(css).toMatch(/\.monaco-editor\s*>\s*\.context-view:has\(>\s*\.action-widget\)\s*\{[^}]*position:\s*fixed\s*!important;/);
     expect(css).toMatch(/\.monaco-editor\s*>\s*\.context-view\s*>\s*\.action-widget\s*\{[^}]*box-sizing:\s*content-box\s*!important;/);
   });
+
+  it('parses SQL Server db..table and does not split on line-leading WITH (nolock) in local fallback', () => {
+    const sql = [
+      'SELECT t1.ID',
+      'FROM LeYanERP..Tb_DictionaryType t1',
+      'WITH (nolock)',
+      'LEFT JOIN LeYanERP..Tb_DictionaryType t2',
+      'WITH (nolock) ON t1.Dictionary_key = t2.ID',
+      'WHERE t1.',
+    ].join('\n');
+    const ctx = resolveBoundedSqlStatementContext(sql, sql.length, 'sqlserver');
+    expect(ctx.statementText).toContain('FROM LeYanERP..Tb_DictionaryType t1');
+    expect(ctx.statementText).toContain('LEFT JOIN LeYanERP..Tb_DictionaryType t2');
+    const refs = analyzeQueryEditorTableReferences(ctx.referenceText, 'sqlserver').references;
+    expect(refs.map((r) => ({ table: r.tableIdent, alias: r.alias }))).toEqual([
+      { table: 'LeYanERP.Tb_DictionaryType', alias: 't1' },
+      { table: 'LeYanERP.Tb_DictionaryType', alias: 't2' },
+    ]);
+
+    const bareHintRefs = analyzeQueryEditorTableReferences(
+      'SELECT * FROM LeYanERP..Tb_DictionaryType (nolock) WHERE ID = 1',
+      'sqlserver',
+    ).references;
+    expect(bareHintRefs.map((r) => r.tableIdent)).toEqual(['LeYanERP.Tb_DictionaryType']);
+  });
+
+  it('always includes SQL-referenced tables in LSP snapshot even when database has >2000 tables', () => {
+    setSharedCurrentDb('LeYanERP');
+    setSharedCurrentSchema('dbo');
+    const largeTables = Array.from({ length: 2400 }, (_, idx) => ({
+      dbName: 'LeYanERP',
+      tableName: `dbo.A_${String(idx).padStart(4, '0')}_Table`,
+    }));
+    largeTables.push(
+      { dbName: 'LeYanERP', tableName: 'dbo.SplitTask' },
+      { dbName: 'LeYanERP', tableName: 'dbo.SalesOrderDetail' },
+    );
+    setSharedTablesData(largeTables as any);
+    setSharedAllColumnsData([
+      { dbName: 'LeYanERP', tableName: 'dbo.SalesOrderDetail', name: 'SCBZ', type: 'int' },
+    ] as any);
+
+    const sql = [
+      'SELECT b.SCBZ',
+      'FROM SplitTask a WITH (nolock)',
+      'LEFT JOIN SalesOrderDetail b WITH (nolock) ON a.ID = b.ID',
+    ].join('\n');
+
+    const snapshot = buildSqlLspCatalogSnapshot(sql, 'sqlserver');
+    const tables = snapshot.tables || [];
+    const names = tables.map((t) => t.name);
+    expect(names).toContain('SplitTask');
+    expect(names).toContain('SalesOrderDetail');
+    const detail = tables.find((t) => t.name === 'SalesOrderDetail');
+    expect(detail?.schema).toBe('dbo');
+    expect(detail?.columnsLoaded).toBe(true);
+    expect(detail?.columns?.map((c) => c.name)).toContain('SCBZ');
+  });
 });

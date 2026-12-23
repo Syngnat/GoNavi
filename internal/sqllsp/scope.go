@@ -130,12 +130,14 @@ type scopeParseState struct {
 	start, end     int
 	scope          *Scope
 	profile        DialectProfile
-	inFromList     bool
-	expectsSource  bool
-	inSelectOrExpr bool
-	seenFrom       bool
-	seenAliases    map[string]struct{}
-	orderCounter   int
+	inFromList        bool
+	expectsSource     bool
+	expectsIntoTarget bool
+	inSelectOrExpr    bool
+	seenSelect        bool
+	seenFrom          bool
+	seenAliases       map[string]struct{}
+	orderCounter      int
 }
 
 func (p *scopeParseState) registerBinding(b TableBinding) {
@@ -176,7 +178,9 @@ func (p *scopeParseState) consumeParenthesized(i int) int {
 		return closeIdx
 	}
 	cols, starAliases := inferSelectColumns(p.tokens, innerStart, innerEnd)
-	alias, aliasQuoted, aliasRange, nextIdx := parseOptionalAlias(p.tokens, closeIdx+1, p.end)
+	aliasStart := skipSQLTableHint(p.tokens, closeIdx+1, p.end, p.profile)
+	alias, aliasQuoted, aliasRange, nextIdx := parseOptionalAlias(p.tokens, aliasStart, p.end)
+	nextIdx = skipSQLTableHint(p.tokens, nextIdx, p.end, p.profile)
 	if alias != "" {
 		p.registerBinding(TableBinding{
 			Kind:           "derived",
@@ -206,19 +210,26 @@ func (p *scopeParseState) consumeExpectedTableSource(i int, kw string) int {
 			return i
 		}
 	}
-	pathTokens, pathEnd := readQualifiedPath(p.tokens, i, p.end)
-	if pathEnd+1 < p.end && p.tokens[pathEnd+1].Kind == TokenLParen {
+	pathTokens, pathEnd := readQualifiedPath(p.tokens, i, p.end, p.profile)
+	if pathEnd+1 < p.end && p.tokens[pathEnd+1].Kind == TokenLParen && !isSQLServerBareTableHint(p.tokens, pathEnd+1, p.end, p.profile) {
 		p.expectsSource = false
+		p.expectsIntoTarget = false
 		return pathEnd
 	}
 	dbName, schemaName, tableName, tableQuoted, tblRange := splitTablePath(pathTokens, p.profile)
-	alias, aliasQuoted, aliasRange, nextIdx := parseOptionalAlias(p.tokens, pathEnd+1, p.end)
+	aliasStart := skipSQLTableHint(p.tokens, pathEnd+1, p.end, p.profile)
+	alias, aliasQuoted, aliasRange, nextIdx := parseOptionalAlias(p.tokens, aliasStart, p.end)
+	nextIdx = skipSQLTableHint(p.tokens, nextIdx, p.end, p.profile)
+	kind := "table"
+	if p.expectsIntoTarget {
+		kind = "into_target"
+	}
 	binding := TableBinding{
-		Kind: "table", Database: dbName, Schema: schemaName, Table: tableName,
+		Kind: kind, Database: dbName, Schema: schemaName, Table: tableName,
 		Alias: alias, AliasQuoted: aliasQuoted, TableQuoted: tableQuoted,
 		TableRange: tblRange, AliasRange: aliasRange,
 	}
-	if dbName == "" && schemaName == "" {
+	if kind == "table" && dbName == "" && schemaName == "" {
 		if cte, ok := p.scope.lookupCTE(tableName, tableQuoted, p.profile); ok {
 			binding.Kind = "cte"
 			binding.DerivedColumns = cte.DerivedColumns
@@ -227,7 +238,7 @@ func (p *scopeParseState) consumeExpectedTableSource(i int, kw string) int {
 		}
 	}
 	p.registerBinding(binding)
-	if len(pathTokens) >= 2 {
+	if len(pathTokens) >= 2 && pathTokens[0].Value != "" {
 		p.scope.QualifierRefs = append(p.scope.QualifierRefs, QualifierRef{
 			Qualifier: pathTokens[0].Value, QualifierQuoted: pathTokens[0].Kind == TokenQuotedIdent,
 			QualifierRange: pathTokens[0].Range, Member: pathTokens[len(pathTokens)-1].Value,
@@ -237,6 +248,7 @@ func (p *scopeParseState) consumeExpectedTableSource(i int, kw string) int {
 		})
 	}
 	p.expectsSource = false
+	p.expectsIntoTarget = false
 	return nextIdx - 1
 }
 
@@ -246,21 +258,25 @@ func (p *scopeParseState) handleClauseKeyword(i int, kw string) bool {
 	}
 	switch kw {
 	case "select":
-		p.inSelectOrExpr, p.inFromList, p.expectsSource = true, false, false
+		p.inSelectOrExpr, p.inFromList, p.expectsSource, p.expectsIntoTarget, p.seenSelect = true, false, false, false, true
 		return true
 	case "from":
-		p.inFromList, p.expectsSource, p.seenFrom, p.inSelectOrExpr = true, true, true, false
+		p.inFromList, p.expectsSource, p.expectsIntoTarget, p.seenFrom, p.inSelectOrExpr = true, true, false, true, false
 		return true
 	case "straight_join":
 		if p.seenFrom {
-			p.inFromList, p.expectsSource, p.inSelectOrExpr = true, true, false
+			p.inFromList, p.expectsSource, p.expectsIntoTarget, p.inSelectOrExpr = true, true, false, false
 		}
 		return true
 	case "join", "apply":
-		p.inFromList, p.expectsSource, p.inSelectOrExpr = true, true, false
+		p.inFromList, p.expectsSource, p.expectsIntoTarget, p.inSelectOrExpr = true, true, false, false
 		return true
-	case "update", "into":
+	case "update":
+		p.inFromList, p.expectsSource, p.expectsIntoTarget, p.inSelectOrExpr = false, true, false, false
+		return true
+	case "into":
 		p.inFromList, p.expectsSource, p.inSelectOrExpr = false, true, false
+		p.expectsIntoTarget = p.seenSelect && !p.seenFrom
 		return true
 	case "using":
 		if i+1 < p.end && p.tokens[i+1].Kind != TokenLParen {
@@ -283,6 +299,15 @@ func (p *scopeParseState) handleClauseKeyword(i int, kw string) bool {
 }
 
 func (p *scopeParseState) consumeQualifierRef(i int, tok Token) int {
+	// Skip SQL Server `db..func(...)` qualified function calls (not table.column references).
+	if p.profile.Family == FamilySQLServer && i+4 < p.end &&
+		p.tokens[i+1].Kind == TokenDot &&
+		p.tokens[i+2].Kind == TokenDot &&
+		(p.tokens[i+3].Kind == TokenIdent || p.tokens[i+3].Kind == TokenQuotedIdent) &&
+		p.tokens[i+4].Kind == TokenLParen {
+		return i + 3
+	}
+
 	// Handle 3-part `db.table.column` (or `schema.table.column`) references cleanly so
 	// trailing keyword-named columns like `db.orders.from` never leak into clause scanning.
 	if i+4 < p.end &&
@@ -298,6 +323,10 @@ func (p *scopeParseState) consumeQualifierRef(i int, tok Token) int {
 		if !separatedClauseKeyword &&
 			(colTok.Kind == TokenIdent || colTok.Kind == TokenQuotedIdent || colTok.Kind == TokenStar) &&
 			colTok.Range.StartLine == dot2.Range.EndLine {
+			// Skip 3-part qualified function calls like `db.schema.func(...)`.
+			if i+5 < p.end && p.tokens[i+5].Kind == TokenLParen {
+				return i + 4
+			}
 			p.scope.QualifierRefs = append(p.scope.QualifierRefs, QualifierRef{
 				Qualifier:       tblTok.Value,
 				QualifierQuoted: tblTok.Kind == TokenQuotedIdent,
@@ -310,6 +339,22 @@ func (p *scopeParseState) consumeQualifierRef(i int, tok Token) int {
 				InTableSource:   false,
 			})
 			return i + 4
+		}
+	}
+
+	// Skip 2-part schema/package-qualified function calls like `dbo.fn(...)` or `pkg.calc(...)`.
+	// Never mistake an incomplete qualifier before a clause (`SELECT sub. FROM (SELECT ...)`) for a call.
+	if i+3 < p.end &&
+		p.tokens[i+1].Kind == TokenDot &&
+		(p.tokens[i+2].Kind == TokenIdent || p.tokens[i+2].Kind == TokenQuotedIdent) &&
+		p.tokens[i+2].Range.StartLine == p.tokens[i+1].Range.EndLine &&
+		p.tokens[i+3].Kind == TokenLParen {
+		fnTok := p.tokens[i+2]
+		separatedClause := fnTok.Kind == TokenIdent &&
+			fnTok.StartOffset > p.tokens[i+1].EndOffset &&
+			isClauseOrLogicalWord(fnTok.Lower)
+		if !separatedClause {
+			return i + 2
 		}
 	}
 
@@ -359,6 +404,20 @@ func parseScopeBlock(tokens []Token, start, end int, scope *Scope, profile Diale
 			if p.inFromList {
 				p.expectsSource = true
 			}
+		case TokenParam:
+			// SQL Server table variables (`FROM @myTable t`) are lexed as TokenParam.
+			if p.expectsSource && profile.Family == FamilySQLServer && len(tok.Raw) > 0 && tok.Raw[0] == '@' {
+				aliasStart := skipSQLTableHint(tokens, i+1, end, profile)
+				alias, aliasQuoted, aliasRange, nextIdx := parseOptionalAlias(tokens, aliasStart, end)
+				nextIdx = skipSQLTableHint(tokens, nextIdx, end, profile)
+				p.registerBinding(TableBinding{
+					Kind: "temp_table", Table: tok.Raw, Alias: alias,
+					AliasQuoted: aliasQuoted, TableRange: tok.Range, AliasRange: aliasRange,
+				})
+				p.expectsSource = false
+				p.expectsIntoTarget = false
+				i = nextIdx - 1
+			}
 		case TokenIdent, TokenQuotedIdent:
 			kw := ""
 			if tok.Kind == TokenIdent {
@@ -366,6 +425,11 @@ func parseScopeBlock(tokens []Token, start, end int, scope *Scope, profile Diale
 			}
 			if p.expectsSource {
 				i = p.consumeExpectedTableSource(i, kw)
+				continue
+			}
+			// Skip T-SQL table/query hints like `WITH (NOLOCK)` so hint keywords never enter BareColumnRefs.
+			if kw == "with" && i+1 < end && tokens[i+1].Kind == TokenLParen {
+				i = findMatchingRParen(tokens, i+1, end)
 				continue
 			}
 			// Identifiers directly attached after `.` (e.g. `t.from`) or after `AS` (e.g. `1 AS from`)
@@ -412,13 +476,68 @@ func findMatchingRParen(tokens []Token, openIdx, end int) int {
 	return end
 }
 
-func readQualifiedPath(tokens []Token, start, end int) ([]Token, int) {
+var sqlServerTableHintKeywords = keywordSet(
+	"nolock", "readuncommitted", "readcommitted", "readcommittedlock", "readpast",
+	"repeatableread", "serializable", "snapshot", "updlock", "holdlock", "rowlock",
+	"paglock", "tablock", "tablockx", "xlock", "nowait", "forcescan", "forceseek",
+	"index", "fastfirstrow", "keepidentity", "keepdefaults", "ignore_constraints",
+	"ignore_triggers", "noexpand",
+)
+
+func isSQLServerBareTableHint(tokens []Token, lparenIdx, end int, profile DialectProfile) bool {
+	if profile.Family != FamilySQLServer || lparenIdx >= end || tokens[lparenIdx].Kind != TokenLParen {
+		return false
+	}
+	if lparenIdx+1 >= end || tokens[lparenIdx+1].Kind != TokenIdent {
+		return false
+	}
+	_, ok := sqlServerTableHintKeywords[tokens[lparenIdx+1].Lower]
+	return ok
+}
+
+func skipSQLTableHint(tokens []Token, idx, end int, profile DialectProfile) int {
+	for idx < end {
+		if idx+1 < end && tokens[idx].Kind == TokenIdent && tokens[idx].Lower == "with" && tokens[idx+1].Kind == TokenLParen {
+			closeIdx := findMatchingRParen(tokens, idx+1, end)
+			if closeIdx >= end {
+				return end
+			}
+			idx = closeIdx + 1
+			continue
+		}
+		if isSQLServerBareTableHint(tokens, idx, end, profile) {
+			closeIdx := findMatchingRParen(tokens, idx, end)
+			if closeIdx >= end {
+				return end
+			}
+			idx = closeIdx + 1
+			continue
+		}
+		break
+	}
+	return idx
+}
+
+func readQualifiedPath(tokens []Token, start, end int, profile DialectProfile) ([]Token, int) {
 	path := []Token{tokens[start]}
 	cur := start
-	for len(path) < 4 && cur+2 < end && tokens[cur+1].Kind == TokenDot &&
-		(tokens[cur+2].Kind == TokenIdent || tokens[cur+2].Kind == TokenQuotedIdent) {
-		path = append(path, tokens[cur+2])
-		cur += 2
+	for len(path) < 4 && cur+1 < end && tokens[cur+1].Kind == TokenDot {
+		if cur+2 < end && (tokens[cur+2].Kind == TokenIdent || tokens[cur+2].Kind == TokenQuotedIdent) {
+			path = append(path, tokens[cur+2])
+			cur += 2
+			continue
+		}
+		// SQL Server allows omitting middle qualifiers with `..` (e.g. `db..table`, `server.db..table`).
+		if profile.Family == FamilySQLServer && cur+3 < end && tokens[cur+2].Kind == TokenDot &&
+			(tokens[cur+3].Kind == TokenIdent || tokens[cur+3].Kind == TokenQuotedIdent || tokens[cur+3].Kind == TokenDot) {
+			path = append(path, Token{Kind: TokenIdent})
+			cur++
+			continue
+		}
+		break
+	}
+	for len(path) > 1 && path[len(path)-1].Value == "" {
+		path = path[:len(path)-1]
 	}
 	return path, cur
 }
@@ -439,9 +558,16 @@ func splitTablePath(path []Token, profile DialectProfile) (dbName, schemaName, t
 		} else {
 			dbName = path[0].Value
 		}
-	} else if len(path) >= 3 {
+	} else if len(path) == 3 {
 		dbName = path[0].Value
 		schemaName = path[1].Value
+	} else if len(path) >= 4 {
+		// 4-part `server.db.schema.table` (or `server.db..table`):
+		dbName = path[1].Value
+		if dbName == "" {
+			dbName = path[0].Value
+		}
+		schemaName = path[2].Value
 	}
 	return
 }

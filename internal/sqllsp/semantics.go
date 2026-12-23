@@ -49,6 +49,11 @@ func buildCatalogIndex(catalog CatalogSnapshot, profile DialectProfile) *catalog
 		dbKey := strings.ToLower(strings.TrimSpace(tbl.Database))
 		schKey := strings.ToLower(strings.TrimSpace(tbl.Schema))
 		nameKey := strings.ToLower(strings.TrimSpace(tbl.Name))
+		if schKey == "" && strings.Contains(nameKey, ".") {
+			parts := strings.SplitN(nameKey, ".", 2)
+			schKey = strings.TrimSpace(parts[0])
+			nameKey = strings.TrimSpace(parts[1])
+		}
 		if nameKey == "" {
 			continue
 		}
@@ -214,6 +219,14 @@ func validateUnknownTables(scope *Scope, catalog *catalogIndex, profile DialectP
 		if b.Kind != "table" || b.Table == "" {
 			continue
 		}
+		// SQL Server local/global temporary tables (`#temp`, `##temp`) are session-scoped and not in permanent catalog metadata.
+		if profile.Family == FamilySQLServer && strings.HasPrefix(b.Table, "#") {
+			continue
+		}
+		// T-SQL `UPDATE alias SET ... FROM real_table alias` puts the FROM alias after UPDATE.
+		if b.Database == "" && b.Schema == "" && b.Alias == "" && isAliasDefinedInScope(scope, b.Table, b.TableQuoted, profile) {
+			continue
+		}
 		if b.Database != "" && catalog.currentDB != "" && !strings.EqualFold(b.Database, catalog.currentDB) {
 			continue
 		}
@@ -237,6 +250,19 @@ func validateUnknownTables(scope *Scope, catalog *catalogIndex, profile DialectP
 		}
 		*diags = append(*diags, d)
 	}
+}
+
+func isAliasDefinedInScope(scope *Scope, name string, quoted bool, profile DialectProfile) bool {
+	target := profile.NormalizeIdentifier(name, quoted)
+	if target == "" {
+		return false
+	}
+	for _, other := range scope.Bindings {
+		if other.Alias != "" && profile.NormalizeIdentifier(other.Alias, other.AliasQuoted) == target {
+			return true
+		}
+	}
+	return false
 }
 
 func validateQualifierRefs(scope *Scope, visibleBindings []TableBinding, catalog *catalogIndex, profile DialectProfile, diags *[]Diagnostic) {

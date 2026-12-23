@@ -65,9 +65,19 @@ const narrowToAdjacentDmlStatement = (
             }
             const word = masked.slice(start, i + 1).toLowerCase();
             if (depth === 0) {
+                // Skip SQL Server table/query hints like `FROM tbl t1\nWITH (NOLOCK)`.
+                let isTableHintWith = false;
+                if (word === 'with') {
+                    let look = i + 1;
+                    while (look < masked.length && (masked[look] === ' ' || masked[look] === '\t' || masked[look] === '\r' || masked[look] === '\n')) {
+                        look += 1;
+                    }
+                    isTableHintWith = masked[look] === '(';
+                }
                 if (
                     atLineStart
                     && seenBodyClause
+                    && !isTableHintWith
                     && ADJACENT_DML_STARTERS.has(word)
                     && !NON_SPLIT_PREDECESSORS.has(prevTopWord)
                 ) {

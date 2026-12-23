@@ -80,7 +80,7 @@ func ValidateStatementSyntax(stmt Statement, scope *Scope, profile DialectProfil
 	diags = append(diags, validateClauseStructure(stmt.Tokens, profile)...)
 
 	// 6) DML-specific checks (UPDATE missing SET, INSERT column/value count mismatch).
-	diags = append(diags, validateDMLStructure(stmt.Tokens)...)
+	diags = append(diags, validateDMLStructure(stmt.Tokens, profile)...)
 
 	return diags
 }
@@ -262,7 +262,7 @@ func validateClauseStructure(tokens []Token, profile DialectProfile) []Diagnosti
 				st.depth--
 			}
 		case TokenDot:
-			if d, ok := checkDotToken(tokens, i); ok {
+			if d, ok := checkDotToken(tokens, i, profile); ok {
 				diags = append(diags, d)
 			}
 		case TokenComma:
@@ -284,7 +284,7 @@ func validateClauseStructure(tokens []Token, profile DialectProfile) []Diagnosti
 	return diags
 }
 
-func checkDotToken(tokens []Token, i int) (Diagnostic, bool) {
+func checkDotToken(tokens []Token, i int, profile DialectProfile) (Diagnostic, bool) {
 	tok := tokens[i]
 	// Skip decimal numeric literals like `1.` or `.5`.
 	if i > 0 && tokens[i-1].Kind == TokenNumber {
@@ -297,6 +297,18 @@ func checkDotToken(tokens []Token, i int) (Diagnostic, bool) {
 		return Diagnostic{Range: tok.Range, Severity: SeverityError, Code: "incomplete_qualifier", Source: "gonavi-sql", Message: "Expected column or object name after '.'"}, true
 	}
 	next := tokens[i+1]
+	// SQL Server supports `db..table` and `server...table` (omitted default schema `dbo`).
+	if profile.Family == FamilySQLServer && next.Kind == TokenDot && i > 0 &&
+		(tokens[i-1].Kind == TokenIdent || tokens[i-1].Kind == TokenQuotedIdent || tokens[i-1].Kind == TokenDot) {
+		look := i + 1
+		for look < len(tokens) && look <= i+2 && tokens[look].Kind == TokenDot && tokens[look].Range.StartLine == tok.Range.EndLine {
+			look++
+		}
+		if look < len(tokens) && (tokens[look].Kind == TokenIdent || tokens[look].Kind == TokenQuotedIdent) &&
+			tokens[look].Range.StartLine == tok.Range.EndLine {
+			return Diagnostic{}, false
+		}
+	}
 	if next.Kind != TokenIdent && next.Kind != TokenQuotedIdent && next.Kind != TokenStar {
 		return Diagnostic{Range: tok.Range, Severity: SeverityError, Code: "incomplete_qualifier", Source: "gonavi-sql", Message: "Expected column or object name after '.'"}, true
 	}
@@ -345,7 +357,8 @@ func (st *clauseScanState) checkClauseKeyword(tokens []Token, i int) []Diagnosti
 		}
 	case "from":
 		if st.depth == 0 && !isDeleteOrExtractFrom(tokens, i) {
-			if st.seenFromDepth0 && !st.profile.AllowFromFirst {
+			isTsqlDeleteFrom := st.profile.Family == FamilySQLServer && len(tokens) > 0 && tokens[0].Kind == TokenIdent && tokens[0].Lower == "delete"
+			if st.seenFromDepth0 && !st.profile.AllowFromFirst && !isTsqlDeleteFrom {
 				diags = append(diags, Diagnostic{Range: tok.Range, Severity: SeverityError, Code: "duplicate_clause", Source: "gonavi-sql", Message: "Duplicate FROM clause in the same SELECT query", Params: map[string]string{"clause": "FROM"}})
 			}
 			st.seenFromDepth0 = true
@@ -403,7 +416,7 @@ func (st *clauseScanState) checkClauseKeyword(tokens []Token, i int) []Diagnosti
 	return diags
 }
 
-func validateDMLStructure(tokens []Token) []Diagnostic {
+func validateDMLStructure(tokens []Token, profile DialectProfile) []Diagnostic {
 	if len(tokens) < 2 || tokens[0].Kind != TokenIdent {
 		return nil
 	}
@@ -433,12 +446,12 @@ func validateDMLStructure(tokens []Token) []Diagnostic {
 			})
 		}
 	case "insert", "replace":
-		diags = append(diags, validateInsertValuesCount(tokens)...)
+		diags = append(diags, validateInsertValuesCount(tokens, profile)...)
 	}
 	return diags
 }
 
-func validateInsertValuesCount(tokens []Token) []Diagnostic {
+func validateInsertValuesCount(tokens []Token, profile DialectProfile) []Diagnostic {
 	// Look for `INSERT [IGNORE] [INTO] tbl (c1, c2, ...) VALUES (v1, v2, ...)`
 	n := len(tokens)
 	i := 1
@@ -449,7 +462,7 @@ func validateInsertValuesCount(tokens []Token) []Diagnostic {
 		return nil
 	}
 	// Advance past qualified table name `[db.][schema.]table`.
-	_, pathEnd := readQualifiedPath(tokens, i, n)
+	_, pathEnd := readQualifiedPath(tokens, i, n, profile)
 	i = pathEnd + 1
 	if i >= n || tokens[i].Kind != TokenLParen {
 		return nil
