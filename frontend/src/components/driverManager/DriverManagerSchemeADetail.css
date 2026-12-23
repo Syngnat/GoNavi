@@ -1,0 +1,482 @@
+/* Scheme A: Precision IDE Split Inspector — Right Detail Pane & Docked Log Console */
+.driver-manager-shell.is-embedded .driver-manager-detail {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  background: var(--gn-bg-panel);
+  overflow: hidden;
+}
+
+.driver-manager-a-detail-scroll {
+  flex: 0 0 auto;
+  max-height: 62%;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.driver-manager-shell.is-embedded .driver-manager-detail-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  max-width: none;
+  padding: 0;
+}
+
+/* Top driver summary strip */
+.driver-manager-a-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding: 20px 24px 16px;
+}
+
+.driver-manager-a-summary-left {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-width: 0;
+  flex: 1 1 260px;
+}
+
+.driver-manager-a-summary-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.driver-manager-shell.is-embedded .driver-manager-title-row {
+  gap: 8px;
+}
+
+.driver-manager-shell.is-embedded .driver-manager-driver-name {
+  font-size: 16px !important;
+  font-weight: 650 !important;
+  color: var(--gn-fg-1) !important;
+  line-height: 1.3;
+}
+
+.driver-manager-shell.is-embedded .driver-manager-meta-row {
+  gap: 8px;
+  font-size: 12px;
+  color: var(--gn-fg-4);
+  font-variant-numeric: tabular-nums;
+}
+
+.driver-manager-a-meta-sep {
+  color: var(--gn-fg-5);
+}
+
+.driver-manager-a-summary-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+body[data-ui-version="v2"] .driver-manager-shell.is-embedded .driver-manager-a-summary-actions .ant-btn {
+  height: 31px !important;
+  min-height: 31px !important;
+  padding: 0 12px !important;
+  border-radius: 7px !important;
+  font-size: 12.5px !important;
+  font-weight: 500 !important;
+}
+
+body[data-ui-version="v2"] .driver-manager-shell.is-embedded .driver-manager-a-summary-actions .ant-btn-default:not(.ant-btn-dangerous) {
+  border: 1px solid var(--gn-br-2) !important;
+  background: var(--gn-bg-panel) !important;
+  color: var(--gn-fg-2) !important;
+}
+
+body[data-ui-version="v2"] .driver-manager-shell.is-embedded .driver-manager-a-summary-actions .ant-btn-dangerous {
+  border: 1px solid color-mix(in srgb, var(--gn-danger) 40%, transparent) !important;
+  background: var(--gn-bg-panel) !important;
+  color: var(--gn-danger) !important;
+}
+
+body[data-ui-version="v2"] .driver-manager-shell.is-embedded .driver-manager-a-summary-actions .ant-btn-dangerous:not(:disabled):hover {
+  border-color: var(--gn-danger) !important;
+  background: var(--gn-danger-soft) !important;
+  color: var(--gn-danger) !important;
+}
+
+/* True pill status tags inside embedded Driver Manager */
+body[data-ui-version="v2"] .driver-manager-shell.is-embedded .ant-tag {
+  margin-inline-end: 0 !important;
+  padding: 1px 8px !important;
+  border-radius: 999px !important;
+  font-size: 11px !important;
+  font-weight: 500 !important;
+  line-height: 18px !important;
+  border-width: 1px !important;
+  border-style: solid !important;
+}
+
+body[data-ui-version="v2"] .driver-manager-shell.is-embedded .ant-tag-warning {
+  color: var(--gn-warn) !important;
+  background: var(--gn-warn-soft) !important;
+  border-color: color-mix(in srgb, var(--gn-warn) 34%, transparent) !important;
+}
+
+body[data-ui-version="v2"] .driver-manager-shell.is-embedded .ant-tag-success {
+  color: var(--gn-accent-2, var(--gn-accent)) !important;
+  background: var(--gn-accent-soft) !important;
+  border-color: color-mix(in srgb, var(--gn-accent) 32%, transparent) !important;
+}
+
+body[data-ui-version="v2"] .driver-manager-shell.is-embedded .ant-tag-processing {
+  color: var(--gn-info, var(--gn-accent)) !important;
+  background: var(--gn-info-soft, var(--gn-accent-soft)) !important;
+  border-color: color-mix(in srgb, var(--gn-info, var(--gn-accent)) 34%, transparent) !important;
+}
+
+body[data-ui-version="v2"] .driver-manager-shell.is-embedded .ant-tag-default {
+  color: var(--gn-fg-3) !important;
+  background: var(--gn-bg-panel-2) !important;
+  border-color: var(--gn-br-2) !important;
+}
+
+/* Two-column Version & Runtime Status spec section */
+.driver-manager-a-section {
+  padding: 18px 24px;
+  border-top: 1px solid var(--gn-br-1);
+}
+
+.driver-manager-a-section-heading {
+  margin: 0 0 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--gn-fg-4);
+}
+
+.driver-manager-a-spec-grid {
+  display: grid;
+  grid-template-columns: minmax(220px, 340px) minmax(0, 1fr);
+  gap: 16px 28px;
+  align-items: start;
+}
+
+.driver-manager-a-spec-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.driver-manager-a-field-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--gn-fg-4);
+}
+
+.driver-manager-a-version-inline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.driver-manager-a-version-inline .driver-manager-version-control {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+body[data-ui-version="v2"] .driver-manager-shell.is-embedded .driver-manager-version-control .ant-select-selector {
+  height: 32px !important;
+  min-height: 32px !important;
+  align-items: center !important;
+  border-radius: 7px !important;
+  border-color: var(--gn-br-2) !important;
+  background: var(--gn-bg-input) !important;
+}
+
+.driver-manager-a-ready-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--gn-accent-2, var(--gn-accent));
+  white-space: nowrap;
+}
+
+.driver-manager-a-runtime-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+body[data-ui-version="v2"] .driver-manager-shell.is-embedded .driver-manager-a-dismiss-btn.ant-btn {
+  height: 28px !important;
+  padding: 0 8px !important;
+  border-radius: 6px !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  color: var(--gn-fg-3) !important;
+}
+
+body[data-ui-version="v2"] .driver-manager-shell.is-embedded .driver-manager-a-dismiss-btn.ant-btn:hover {
+  color: var(--gn-fg-1) !important;
+  background: var(--gn-bg-hover) !important;
+}
+
+.driver-manager-a-runtime-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 6px;
+  border: 1px solid var(--gn-br-2);
+  background: var(--gn-bg-panel-2);
+  color: var(--gn-fg-2);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.driver-manager-a-runtime-pill.is-warning {
+  border-color: color-mix(in srgb, var(--gn-warn) 34%, transparent);
+  background: var(--gn-warn-soft);
+  color: var(--gn-warn);
+}
+
+.driver-manager-a-runtime-pill.is-ok {
+  border-color: color-mix(in srgb, var(--gn-accent) 32%, transparent);
+  background: var(--gn-accent-soft);
+  color: var(--gn-accent-2, var(--gn-accent));
+}
+
+.driver-manager-a-runtime-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+
+.driver-manager-a-status-note {
+  margin: 4px 0 0 !important;
+  font-size: 12px !important;
+  color: var(--gn-fg-4) !important;
+}
+
+/* Structured monospace path boxes */
+.driver-manager-a-paths-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.driver-manager-path-row {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+}
+
+.driver-manager-path-label {
+  font-size: 12.5px;
+  color: var(--gn-fg-3);
+  white-space: nowrap;
+}
+
+.driver-manager-path-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 34px;
+  padding: 4px 6px 4px 12px;
+  border: 1px solid var(--gn-br-1);
+  border-radius: 7px;
+  background: var(--gn-bg-panel-2);
+}
+
+.driver-manager-path-code {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--gn-font-mono, var(--gn-font-sans));
+  font-size: 12px;
+  color: var(--gn-fg-2);
+}
+
+.driver-manager-path-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+
+.driver-manager-path-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 26px;
+  min-block-size: 26px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--gn-fg-4);
+  font-size: 13px;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.driver-manager-path-icon-btn:focus-visible {
+  outline: 2px solid var(--gn-accent);
+  outline-offset: 1px;
+}
+
+.driver-manager-path-icon-btn[data-copied="true"] {
+  color: var(--gn-accent-2, var(--gn-accent));
+}
+
+@media (hover: hover) {
+  .driver-manager-path-icon-btn:hover {
+    background: var(--gn-bg-hover);
+    color: var(--gn-fg-1);
+  }
+}
+
+.driver-manager-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Docked bottom operation log console (starts directly under paths, fills remaining height with internal scrollbar) */
+.driver-manager-shell.is-embedded .driver-manager-log-section {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 160px;
+  max-height: none;
+  margin-top: 0;
+  gap: 0;
+  overflow: hidden;
+  border-top: 1px solid var(--gn-br-2);
+  background: var(--gn-bg-panel-2);
+}
+
+.driver-manager-a-log-header {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 16px;
+  border-bottom: 1px solid var(--gn-br-1);
+}
+
+.driver-manager-a-log-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--gn-fg-2);
+}
+
+.driver-manager-a-log-clear-btn {
+  border: 0;
+  border-radius: 4px;
+  padding: 2px 6px;
+  background: transparent;
+  color: var(--gn-fg-4);
+  font-family: var(--gn-font-sans);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.driver-manager-a-log-clear-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+@media (hover: hover) {
+  .driver-manager-a-log-clear-btn:not(:disabled):hover {
+    background: var(--gn-bg-hover);
+    color: var(--gn-fg-1);
+  }
+}
+
+.driver-manager-a-log-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 10px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--gn-bg-panel);
+}
+
+.driver-manager-shell.is-embedded .driver-manager-log-list {
+  flex: 0 0 auto;
+  max-height: none;
+  overflow: visible;
+  padding: 0;
+  background: transparent;
+  border-radius: 0;
+  font-size: 12px;
+  line-height: 1.75;
+}
+
+.driver-manager-shell.is-embedded .driver-manager-log-empty {
+  color: var(--gn-fg-4) !important;
+  font-family: var(--gn-font-mono, var(--gn-font-sans));
+  font-size: 12px !important;
+}
+
+.driver-manager-shell.is-embedded .driver-manager-log-time {
+  color: var(--gn-fg-4);
+}
+
+.driver-manager-shell.is-embedded .driver-manager-log-text {
+  color: var(--gn-fg-2);
+}
+
+.driver-manager-shell.is-embedded .driver-manager-log-line.is-done .driver-manager-log-text {
+  color: var(--gn-accent-2, var(--gn-accent));
+}
+
+.driver-manager-shell.is-embedded .driver-manager-log-line.is-error .driver-manager-log-text {
+  color: var(--gn-danger);
+}
+
+.driver-manager-a-empty-detail {
+  display: grid;
+  flex: 1 1 auto;
+  place-items: center;
+  padding: 32px;
+}
+
+@media (max-width: 900px) {
+  .driver-manager-a-spec-grid {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .driver-manager-path-row {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+}
