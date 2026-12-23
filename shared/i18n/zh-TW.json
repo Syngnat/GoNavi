@@ -5437,6 +5437,8 @@
   "data_export.dialog.field.columns_placeholder": "搜尋並選擇匯出欄位",
   "data_export.dialog.field.columns_selected": "已選擇 {{selected}} / {{total}} 個欄位",
   "data_export.dialog.field.comment_headers": "表頭使用欄位註解",
+  "data_export.dialog.field.comment_headers_with_name": "註解表頭同時保留欄位名",
+  "data_export.dialog.field.type_headers": "表頭附帶欄位類型",
   "data_export.dialog.field.csv_encoding": "CSV 編碼",
   "data_export.dialog.field.format": "匯出格式",
   "data_export.dialog.field.scope": "匯出範圍",

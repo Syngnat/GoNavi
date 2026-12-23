@@ -93,6 +93,13 @@ func (c *optionalDriverAgentClient) callStreamQueryLocked(requestID int64, req o
 			if err := consumer.SetColumns(columns); err != nil {
 				return c.drainAbandonedStream(req.ID, err)
 			}
+			if len(resp.FieldTypes) == len(columns) {
+				if typeConsumer, ok := consumer.(QueryStreamColumnTypeConsumer); ok {
+					if err := typeConsumer.SetColumnTypes(resp.FieldTypes); err != nil {
+						return c.drainAbandonedStream(req.ID, err)
+					}
+				}
+			}
 			if err := consumeHiveStreamDefinitions(resp.Data, consumer); err != nil {
 				return c.drainAbandonedStream(req.ID, err)
 			}

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"GoNavi-Wails/internal/connection"
+	"GoNavi-Wails/internal/db"
 
 	runtime "GoNavi-Wails/internal/desktop"
 )
@@ -113,6 +114,20 @@ func (a *App) ExportTableWithOptions(config connection.ConnectionConfig, dbName 
 	}
 
 	dbType := resolveDDLDBType(runConfig)
+	if len(options.ColumnTypes) == 0 && dbType != "mongodb" && dbType != "hive" && exportCtx.Err() == nil {
+		_, supportsStream := dbInst.(db.StreamQueryExecer)
+		needsXLSXFallbackTypes := format == "xlsx" && (!supportsStream || shouldEnforceReadOnlyTransaction(runConfig, runConfig, false, "") || isConnectionScriptExecutionRestricted(runConfig))
+		needsHeaderDDLTypes := options.IncludeColumnTypeInHeader && (format == "xlsx" || format == "csv" || format == "md" || format == "html")
+		if needsXLSXFallbackTypes || needsHeaderDDLTypes {
+			schemaName, pureTableName := normalizeSchemaAndTable(runConfig, dbName, tableName)
+			if dbType == "dameng" {
+				schemaName, pureTableName = splitDamengChangeTarget(dbName, tableName)
+			}
+			if defs, colErr := dbInst.GetColumns(schemaName, pureTableName); colErr == nil && len(defs) > 0 {
+				options.ColumnTypes = buildImportColumnTypeMap(defs)
+			}
+		}
+	}
 	var query string
 	if dbType == "mongodb" {
 		query = buildMongoExportFindCommand(tableName, options.Columns)

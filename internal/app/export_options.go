@@ -21,6 +21,9 @@ type ExportFileOptions struct {
 	Columns                        []string                          `json:"columns,omitempty"`
 	TableColumns                   map[string][]string               `json:"tableColumns,omitempty"`
 	ColumnComments                 map[string]string                 `json:"columnComments,omitempty"`
+	ColumnTypes                    map[string]string                 `json:"columnTypes,omitempty"`
+	ColumnHeaderMode               string                            `json:"columnHeaderMode,omitempty"`
+	IncludeColumnTypeInHeader      bool                              `json:"includeColumnTypeInHeader,omitempty"`
 	XLSXMaxRowsPerSheet            int                               `json:"xlsxMaxRowsPerSheet,omitempty"`
 	JobID                          string                            `json:"jobId,omitempty"`
 	TotalRowsHint                  int64                             `json:"totalRowsHint,omitempty"`
@@ -50,6 +53,9 @@ func normalizeExportFileOptions(format string, options ExportFileOptions) Export
 		Columns:                        normalizeExportColumns(options.Columns),
 		TableColumns:                   normalizeExportTableColumns(options.TableColumns),
 		ColumnComments:                 options.ColumnComments,
+		ColumnTypes:                    options.ColumnTypes,
+		ColumnHeaderMode:               normalizeExportColumnHeaderMode(options.ColumnHeaderMode),
+		IncludeColumnTypeInHeader:      options.IncludeColumnTypeInHeader,
 		XLSXMaxRowsPerSheet:            normalizeXLSXRowsPerSheet(options.XLSXMaxRowsPerSheet),
 		JobID:                          strings.TrimSpace(options.JobID),
 		TotalRowsHint:                  normalizeExportTotalRowsHint(options.TotalRowsHint, options.TotalRowsKnown),
@@ -67,14 +73,9 @@ func normalizeExportFileOptions(format string, options ExportFileOptions) Export
 }
 
 func resolveExportColumnHeaders(columns []string, comments map[string]string) []string {
-	headers := make([]string, len(columns))
-	for index, column := range columns {
-		headers[index] = column
-		if comment := strings.TrimSpace(comments[column]); comment != "" {
-			headers[index] = comment
-		}
-	}
-	return headers
+	return resolveExportColumnHeadersWithOptions(columns, exportHeaderOptions{
+		columnComments: comments,
+	})
 }
 
 // normalizeInsertSQLDialect 把前端传来的连接类型归一为写 INSERT 用的方言：借用方言的描述表类型（TiDB、

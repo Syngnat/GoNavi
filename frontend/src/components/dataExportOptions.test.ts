@@ -69,6 +69,38 @@ describe('query result export options', () => {
     },
   );
 
+  it.each(['parquet', 'json', 'sql'] as const)(
+    'does not leak tabular header options into %s submissions', (format) => {
+      const resolved = resolveDataExportFileOptions({
+        format,
+        useColumnComments: true,
+        columnHeaderMode: 'comment_name',
+        includeColumnTypeInHeader: true,
+        scope: 'all',
+      });
+      expect(resolved).not.toHaveProperty('useColumnComments');
+      expect(resolved).not.toHaveProperty('columnHeaderMode');
+      expect(resolved).not.toHaveProperty('includeColumnTypeInHeader');
+    },
+  );
+
+  it.each(['xlsx', 'csv', 'md', 'html'] as const)(
+    'preserves tabular header options for %s submissions', (format) => {
+      const resolved = resolveDataExportFileOptions({
+        format,
+        useColumnComments: true,
+        columnHeaderMode: 'comment_name',
+        includeColumnTypeInHeader: true,
+        scope: 'all',
+      });
+      expect(resolved).toMatchObject({
+        useColumnComments: true,
+        columnHeaderMode: 'comment_name',
+        includeColumnTypeInHeader: true,
+      });
+    },
+  );
+
   it('keeps SQL metadata and comment header behavior intact', () => {
     expect(buildDataGridBackendExportOptions({ format: 'sql' }, metadata)).toMatchObject({
       insertSQLDialect: 'mysql', insertSQLTargetTable: 'users',

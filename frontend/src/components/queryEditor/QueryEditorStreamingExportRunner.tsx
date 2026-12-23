@@ -121,18 +121,29 @@ const QueryEditorStreamingExportRunner: React.FC<QueryEditorStreamingExportRunne
           title: translate('file.backend.dialog.export_query_result'),
           targetName: defaultName,
           format: fileOptions.format,
-          run: (jobId: string) => ExportQueryWithOptions(
-            rpcConfig,
-            request.dbName || '',
-            request.sql,
-            defaultName,
-            wailsAppModels.ExportFileOptions.createFrom({
+          run: (jobId: string) => {
+            const payload = wailsAppModels.ExportFileOptions.createFrom({
               ...fileOptions,
               jobId,
               totalRowsHint: 0,
               totalRowsKnown: false,
-            }),
-          ),
+            });
+            // Keep newly added Go ExportFileOptions fields until wailsjs/go/models.ts is regenerated.
+            const extraHeaderFields: Record<string, unknown> = {};
+            if (fileOptions.columnTypes) extraHeaderFields.columnTypes = fileOptions.columnTypes;
+            if (fileOptions.columnHeaderMode) extraHeaderFields.columnHeaderMode = fileOptions.columnHeaderMode;
+            if (fileOptions.includeColumnTypeInHeader) extraHeaderFields.includeColumnTypeInHeader = true;
+            const exportOptions = Object.keys(extraHeaderFields).length > 0
+              ? ({ ...payload, ...extraHeaderFields } as any)
+              : payload;
+            return ExportQueryWithOptions(
+              rpcConfig,
+              request.dbName || '',
+              request.sql,
+              defaultName,
+              exportOptions,
+            );
+          },
         });
       } finally {
         onDoneRef.current?.();

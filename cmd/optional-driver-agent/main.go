@@ -52,6 +52,7 @@ type agentResponse struct {
 	SSHProgress               *connection.SSHProgressEvent  `json:"sshProgress,omitempty"`
 	Data                      interface{}                   `json:"data,omitempty"`
 	Fields                    []string                      `json:"fields,omitempty"`
+	FieldTypes                []string                      `json:"fieldTypes,omitempty"`
 	Messages                  []string                      `json:"messages,omitempty"`
 	ChunkType                 string                        `json:"chunkType,omitempty"`
 	RowsAffected              int64                         `json:"rowsAffected,omitempty"`
@@ -584,70 +585,6 @@ func (w *sshProgressResponseWriter) close() error {
 	defer w.mu.Unlock()
 	w.closed = true
 	return w.err
-}
-
-type agentStreamResponseWriter struct {
-	writer    *agentResponseWriter
-	requestID int64
-	columns   []string
-	rows      [][]interface{}
-	rowCount  int64
-}
-
-func newAgentStreamResponseWriter(writer *agentResponseWriter, requestID int64) *agentStreamResponseWriter {
-	return &agentStreamResponseWriter{
-		writer:    writer,
-		requestID: requestID,
-	}
-}
-
-func (w *agentStreamResponseWriter) SetColumns(columns []string) error {
-	w.columns = append([]string(nil), columns...)
-	return w.writer.write(agentResponse{
-		ID:        w.requestID,
-		Success:   true,
-		ChunkType: agentChunkColumns,
-		Fields:    w.columns,
-	})
-}
-
-func (w *agentStreamResponseWriter) ConsumeRow(row map[string]interface{}) error {
-	if len(w.columns) == 0 {
-		return fmt.Errorf("流式查询缺少列定义")
-	}
-	values := make([]interface{}, len(w.columns))
-	for idx, column := range w.columns {
-		values[idx] = row[column]
-	}
-	return w.ConsumeRowValues(values)
-}
-
-func (w *agentStreamResponseWriter) ConsumeRowValues(values []interface{}) error {
-	row := append([]interface{}(nil), values...)
-	w.rows = append(w.rows, row)
-	w.rowCount++
-	if len(w.rows) < agentStreamBatchSize {
-		return nil
-	}
-	return w.flushRows()
-}
-
-func (w *agentStreamResponseWriter) flushRows() error {
-	if len(w.rows) == 0 {
-		return nil
-	}
-	rows := w.rows
-	w.rows = nil
-	return w.writer.write(agentResponse{
-		ID:        w.requestID,
-		Success:   true,
-		ChunkType: agentChunkRows,
-		Data:      rows,
-	})
-}
-
-func (w *agentStreamResponseWriter) finish() error {
-	return w.flushRows()
 }
 
 func handleStreamRequest(requestCtx context.Context, runtimeState *agentRuntime, req agentRequest, writer *agentResponseWriter) error {

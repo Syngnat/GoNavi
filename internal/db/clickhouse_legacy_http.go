@@ -180,6 +180,11 @@ func (c *clickHouseLegacyHTTPClient) StreamQuery(ctx context.Context, query stri
 	if err := consumer.SetColumns(columns); err != nil {
 		return err
 	}
+	if typeConsumer, ok := consumer.(QueryStreamColumnTypeConsumer); ok {
+		if err := typeConsumer.SetColumnTypes(typeNames); err != nil {
+			return err
+		}
+	}
 	valueConsumer, useValueConsumer := consumer.(QueryStreamValueConsumer)
 
 	for {

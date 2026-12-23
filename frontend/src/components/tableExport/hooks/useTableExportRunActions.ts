@@ -23,6 +23,7 @@ import {
   resolveBatchDatabasesTargetName,
 } from '../tableExportWorkbenchModel';
 import { resolveObjectTypeLabel } from '../tableExportWorkbenchOptions';
+import { buildTableExportHeaderPayload } from '../tableExportColumnMetadata';
 import type { TableExportStateApi } from './useTableExportState';
 import type { TableExportBatchTableActionsApi } from './useTableExportBatchTableActions';
 import type { TableExportWorkbenchBodyProps } from '../../TableExportWorkbench';
@@ -44,7 +45,11 @@ export interface UseTableExportRunActionsInput {
   columnLoadError: TableExportStateApi['columnLoadError'];
   loadingColumns: TableExportStateApi['loadingColumns'];
   availableColumns: TableExportStateApi['availableColumns'];
+  singleColumnDefinitions: TableExportStateApi['singleColumnDefinitions'];
   selectedColumns: TableExportStateApi['selectedColumns'];
+  useColumnComments: TableExportStateApi['useColumnComments'];
+  includeColumnNameWithComment: TableExportStateApi['includeColumnNameWithComment'];
+  includeColumnTypeInHeader: TableExportStateApi['includeColumnTypeInHeader'];
   runExportWithProgress: TableExportStateApi['runExportWithProgress'];
   format: TableExportStateApi['format'];
   singleScopeRowCount: TableExportStateApi['singleScopeRowCount'];
@@ -81,7 +86,8 @@ export const useTableExportRunActions = ({
   connectionCapabilities, connectionConfig, connection, selectedDatabaseNames,
   setSelectedDatabaseNames, hasBatchDatabaseMetadataError, isConfigurationLocked,
   confirmDestructiveAction, effectiveConnectionId, setDestructiveOperation, setAvailableDatabases,
-  addSqlLog, tab, columnLoadError, loadingColumns, availableColumns, selectedColumns, runExportWithProgress, format,
+  addSqlLog, tab, columnLoadError, loadingColumns, availableColumns, singleColumnDefinitions,
+  selectedColumns, useColumnComments, includeColumnNameWithComment, includeColumnTypeInHeader, runExportWithProgress, format,
   singleScopeRowCount, xlsxMaxRowsPerSheet, singleTotalRowsKnown, scope, activeScopeQuery,
   includeDropIfExists, selectedDbName, selectedObjectNames, loadingDatabases, loadingObjects,
   batchTableColumnStates, hasBatchTableMetadataError, batchTableMode, batchTableModeMeta, batchDatabaseMode,
@@ -216,9 +222,18 @@ export const useTableExportRunActions = ({
       format,
       totalRows: singleScopeRowCount,
       run: (jobId) => {
+        const headerPayload = buildTableExportHeaderPayload({
+          format,
+          definitions: singleColumnDefinitions,
+          selectedColumns,
+          useColumnComments,
+          includeColumnNameWithComment,
+          includeColumnTypeInHeader,
+        });
         const options = {
           format,
           ...(selectedColumns.length > 0 ? { columns: selectedColumns } : {}),
+          ...headerPayload,
           xlsxMaxRowsPerSheet,
           insertSQLTargetTable: format === 'sql' ? objectName : undefined,
           jobId,
@@ -280,6 +295,14 @@ export const useTableExportRunActions = ({
       if (selectedObjectNames.length !== 1 || (tableColumns.length === 0 && !allowEmptySchemalessExport)) {
         return;
       }
+      const headerPayload = buildTableExportHeaderPayload({
+        format,
+        definitions: columnState?.columnDefinitions,
+        selectedColumns: tableColumns,
+        useColumnComments,
+        includeColumnNameWithComment,
+        includeColumnTypeInHeader,
+      });
       await runExportWithProgress({
         title: t('file.backend.dialog.export_table', { table: tableName }),
         targetName: tableName,
@@ -291,6 +314,7 @@ export const useTableExportRunActions = ({
           {
             format,
             ...(tableColumns.length > 0 ? { columns: tableColumns } : {}),
+            ...headerPayload,
             xlsxMaxRowsPerSheet,
             jobId,
             totalRowsHint: 0,

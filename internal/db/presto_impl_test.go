@@ -541,3 +541,25 @@ func TestPrestoMetadata(t *testing.T) {
 		}
 	}
 }
+
+func TestPrestoStreamEmitsColumnTypes(t *testing.T) {
+	fake, server := newFakePresto(t, "0.289")
+	fake.scripts["SELECT id, barcode FROM items"] = []fakePrestoPage{{
+		columns: []prestoColumn{
+			{Name: "id", Type: "bigint"},
+			{Name: "barcode", Type: "varchar(32)"},
+		},
+		data: [][]interface{}{{json.Number("1"), "00012345"}},
+	}}
+	presto := connectFakePresto(t, server, nil)
+	consumer := &recordingColumnTypeStreamConsumer{}
+	if err := presto.StreamQueryContext(context.Background(), "SELECT id, barcode FROM items", consumer); err != nil {
+		t.Fatalf("StreamQueryContext failed: %v", err)
+	}
+	if strings.Join(consumer.columns, ",") != "id,barcode" {
+		t.Fatalf("columns = %#v", consumer.columns)
+	}
+	if strings.Join(consumer.columnTypes, ",") != "bigint,varchar(32)" {
+		t.Fatalf("types = %#v", consumer.columnTypes)
+	}
+}
