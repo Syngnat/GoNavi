@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 
 	"GoNavi-Wails/internal/connection"
 )
@@ -46,8 +47,9 @@ type connectionSidebarLayoutCacheEntry struct {
 }
 
 var (
-	connectionSidebarLayoutCacheMu sync.RWMutex
-	connectionSidebarLayoutCache   = make(map[string]connectionSidebarLayoutCacheEntry)
+	connectionSidebarLayoutCacheMu   sync.RWMutex
+	connectionSidebarLayoutCache     = make(map[string]connectionSidebarLayoutCacheEntry)
+	connectionSidebarLayoutCacheHits atomic.Uint64
 )
 
 const maxConnectionSidebarLayoutCacheDirs = 16
@@ -99,6 +101,7 @@ func (r *connectionSidebarLayoutRepository) loadCachedIfUnchanged() (connection.
 	if !entry.layoutStat.matches(layoutStat) || !entry.connectionsStat.matches(connectionsStat) {
 		return connection.ConnectionSidebarLayout{}, false
 	}
+	connectionSidebarLayoutCacheHits.Add(1)
 	return cloneConnectionSidebarLayout(entry.layout), true
 }
 

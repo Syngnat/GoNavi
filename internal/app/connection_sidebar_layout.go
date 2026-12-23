@@ -696,11 +696,12 @@ func (r *connectionSidebarLayoutRepository) Bootstrap(
 // revision and bytes unchanged lets a later Save use the same revision CAS and
 // makes this operation safe for polling.
 func (r *connectionSidebarLayoutRepository) Load() (connection.ConnectionSidebarLayout, error) {
-	if cached, ok := r.loadCachedIfUnchanged(); ok {
-		return cached, nil
-	}
 	result := emptyConnectionSidebarLayout()
 	err := r.withLock(func() error {
+		if cached, ok := r.loadCachedIfUnchanged(); ok {
+			result = cached
+			return nil
+		}
 		current, err := r.loadUnlocked()
 		if err != nil {
 			return err

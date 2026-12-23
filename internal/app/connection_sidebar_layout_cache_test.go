@@ -1,18 +1,19 @@
 package app
 
 import (
-	"os"
-	"path/filepath"
 	"testing"
+	"time"
 
+	"GoNavi-Wails/internal/appdata"
 	"GoNavi-Wails/internal/connection"
 )
 
-func TestConnectionSidebarLayoutLoadUsesStatValidatedCacheWithoutLockChurn(t *testing.T) {
+func TestConnectionSidebarLayoutLoadUsesStatValidatedCacheInsideSharedLock(t *testing.T) {
 	dir := t.TempDir()
 	repo := newConnectionSidebarLayoutRepository(dir)
 
-	// First Load populates the cache for missing files and creates lock files.
+	// First Load populates the cache for missing files.
+	hitsBefore := connectionSidebarLayoutCacheHits.Load()
 	first, err := repo.Load()
 	if err != nil {
 		t.Fatalf("first Load: %v", err)
@@ -21,27 +22,40 @@ func TestConnectionSidebarLayoutLoadUsesStatValidatedCacheWithoutLockChurn(t *te
 		t.Fatalf("expected uninitialized layout on empty dir")
 	}
 
-	// Remove lock files so we can prove a cached Load does not recreate them.
-	lockPaths := []string{
-		filepath.Join(dir, ".shared_storage.lock"),
-		repo.layoutPath() + ".lock",
-	}
-	for _, path := range lockPaths {
-		_ = os.Remove(path)
-	}
-
-	// Second Load must hit the stat-validated cache without acquiring file locks.
-	second, err := repo.Load()
+	// Second Load must wait for the shared storage lock before serving the cached snapshot.
+	sharedLock, err := appdata.AcquireFileLock(appdata.SharedStorageLockPath(dir))
 	if err != nil {
-		t.Fatalf("second Load: %v", err)
+		t.Fatalf("acquire shared storage lock: %v", err)
 	}
-	if second.Initialized {
+	secondDone := make(chan struct {
+		layout connection.ConnectionSidebarLayout
+		err    error
+	}, 1)
+	go func() {
+		layout, loadErr := repo.Load()
+		secondDone <- struct {
+			layout connection.ConnectionSidebarLayout
+			err    error
+		}{layout: layout, err: loadErr}
+	}()
+	select {
+	case res := <-secondDone:
+		_ = sharedLock.Close()
+		t.Fatalf("cached Load bypassed shared storage lock: layout=%+v err=%v", res.layout, res.err)
+	case <-time.After(50 * time.Millisecond):
+	}
+	if err := sharedLock.Close(); err != nil {
+		t.Fatalf("release shared storage lock: %v", err)
+	}
+	res := <-secondDone
+	if res.err != nil {
+		t.Fatalf("second Load after lock release: %v", res.err)
+	}
+	if res.layout.Initialized {
 		t.Fatalf("expected uninitialized cached layout")
 	}
-	for _, path := range lockPaths {
-		if _, statErr := os.Stat(path); !os.IsNotExist(statErr) {
-			t.Fatalf("cached Load unexpectedly touched lock file %s", path)
-		}
+	if connectionSidebarLayoutCacheHits.Load() <= hitsBefore {
+		t.Fatalf("expected second Load to hit stat-validated cache inside shared lock")
 	}
 
 	// Save invalidates and refreshes the cache.
@@ -62,9 +76,13 @@ func TestConnectionSidebarLayoutLoadUsesStatValidatedCacheWithoutLockChurn(t *te
 	}
 
 	// Mutating the returned slice must not corrupt cached state.
+	hitsAfterSave := connectionSidebarLayoutCacheHits.Load()
 	loaded, err := repo.Load()
 	if err != nil {
 		t.Fatalf("Load after Save: %v", err)
+	}
+	if connectionSidebarLayoutCacheHits.Load() <= hitsAfterSave {
+		t.Fatalf("expected Load after Save to serve stat-validated cache hit")
 	}
 	if len(loaded.ConnectionTags) != 1 || loaded.ConnectionTags[0].Name != "Prod" {
 		t.Fatalf("unexpected layout after Save: %+v", loaded)
