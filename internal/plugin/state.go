@@ -29,40 +29,51 @@ type diskState struct {
 }
 
 func (m *Manager) loadState() (diskState, error) {
+	state, _, _, err := m.loadStateSnapshot()
+	return state, err
+}
+
+// loadStateSnapshot reads and validates state.json while also returning the
+// exact os.FileInfo / missing status that produced the returned snapshot so
+// reconcile never stamps a newer disk version onto an older reconciled state.
+func (m *Manager) loadStateSnapshot() (diskState, os.FileInfo, bool, error) {
 	state := diskState{SchemaVersion: 1, Records: make(map[string]record)}
 	path := filepath.Join(m.root, "state.json")
 	info, statErr := os.Stat(path)
 	if errors.Is(statErr, os.ErrNotExist) {
-		m.invalidateStateCache()
-		return state, nil
+		m.clearDiskStateCache()
+		return state, nil, true, nil
 	}
 	if statErr != nil {
-		return state, statErr
+		return state, nil, false, statErr
 	}
 	if cached := m.cachedState(info); cached != nil {
-		return cloneDiskState(*cached), nil
+		return cloneDiskState(*cached), info, false, nil
 	}
 	f, err := openStateFile(path)
 	if errors.Is(err, os.ErrNotExist) {
-		m.invalidateStateCache()
-		return state, nil
+		m.clearDiskStateCache()
+		return state, nil, true, nil
 	}
 	if err != nil {
-		return state, err
+		return state, nil, false, err
 	}
 	defer f.Close()
+	if fileInfo, fstatErr := f.Stat(); fstatErr == nil {
+		info = fileInfo
+	}
 	content, err := io.ReadAll(io.LimitReader(f, maxStateBytes+1))
 	if err != nil {
-		return state, err
+		return state, nil, false, err
 	}
 	if len(content) > maxStateBytes {
-		return state, fmt.Errorf("plugin state exceeds size limit")
+		return state, nil, false, fmt.Errorf("plugin state exceeds size limit")
 	}
 	if err = json.Unmarshal(content, &state); err != nil {
-		return state, fmt.Errorf("decode plugin state: %w", err)
+		return state, nil, false, fmt.Errorf("decode plugin state: %w", err)
 	}
 	if state.SchemaVersion != 1 || state.Records == nil || len(state.Records) > maxInstalled {
-		return state, fmt.Errorf("unsupported or oversized plugin state")
+		return state, nil, false, fmt.Errorf("unsupported or oversized plugin state")
 	}
 	for id, r := range state.Records {
 		if r.Generation > state.Generation {
@@ -71,13 +82,13 @@ func (m *Manager) loadState() (diskState, error) {
 		switch r.State {
 		case StateDisabled, StateStarting, StateRunning, StateStopping, StateFaulted, StateBlocked:
 		default:
-			return state, fmt.Errorf("invalid persisted lifecycle state")
+			return state, nil, false, fmt.Errorf("invalid persisted lifecycle state")
 		}
 		if r.Generation == 0 || len(r.LastError) > maxPersistedReasonBytes {
-			return state, fmt.Errorf("invalid persisted generation or diagnostics")
+			return state, nil, false, fmt.Errorf("invalid persisted generation or diagnostics")
 		}
 		if id != r.Manifest.ID || !validDigest(r.Digest) {
-			return state, fmt.Errorf("invalid plugin state identity")
+			return state, nil, false, fmt.Errorf("invalid plugin state identity")
 		}
 		if err = ValidateManifest(r.Manifest); err != nil {
 			// 宿主升级后新增的清单规则会拒绝早期版本已接受的插件；一条记录失效不能让整个
@@ -91,7 +102,7 @@ func (m *Manager) loadState() (diskState, error) {
 		}
 	}
 	m.storeStateCache(info, state)
-	return cloneDiskState(state), nil
+	return cloneDiskState(state), info, false, nil
 }
 
 // persistedRejectionReason 保留拒绝原因，同时收进 state.json 允许的诊断字节上限内。
@@ -129,11 +140,21 @@ func (m *Manager) storeStateCache(info os.FileInfo, state diskState) {
 	m.stateCacheMu.Unlock()
 }
 
-func (m *Manager) invalidateStateCache() {
+func (m *Manager) clearDiskStateCache() {
 	m.stateCacheMu.Lock()
 	m.stateCache = nil
 	m.stateCacheInfo = nil
 	m.stateCacheMu.Unlock()
+}
+
+func (m *Manager) invalidateStateCache() {
+	m.stateCacheMu.Lock()
+	m.stateCache = nil
+	m.stateCacheInfo = nil
+	m.lastReconciledInfo = nil
+	m.lastReconciledMissing = false
+	m.stateCacheMu.Unlock()
+	m.reconcileDirty.Store(true)
 }
 
 func (m *Manager) mutate(ctx context.Context, change func(*diskState) (bool, error)) (diskState, error) {

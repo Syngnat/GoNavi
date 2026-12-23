@@ -161,6 +161,18 @@ export class BoundedQueryEditorMetadataCache<T> {
     this.totalBytes = 0;
   }
 
+  pruneInactiveConnections(keepConnectionIds?: ReadonlySet<string>): number {
+    this.pruneExpired();
+    let evicted = 0;
+    for (const [key, entry] of this.entries) {
+      if (keepConnectionIds && keepConnectionIds.has(entry.connectionId)) continue;
+      if (this.delete(key)) {
+        evicted += 1;
+      }
+    }
+    return evicted;
+  }
+
   stats(): { entries: number; bytes: number } {
     this.pruneExpired();
     return { entries: this.entries.size, bytes: this.totalBytes };

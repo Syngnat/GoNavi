@@ -48,6 +48,61 @@ export interface ReplayRunProjection {
 export const projectedRuns = new Map<string, ProjectedRun>();
 export const claimedAssistantMessages = new Map<string, string>();
 
+const MAX_RETAINED_TERMINAL_PROJECTED_RUNS = 32;
+const MAX_CLAIMED_ASSISTANT_MESSAGES = 128;
+
+export const hasActiveProjectedAIRun = (): boolean => {
+  for (const run of projectedRuns.values()) {
+    if (!run.terminal) {
+      return true;
+    }
+  }
+  return false;
+};
+
+export const pruneTerminalProjectedAIRuns = (
+  maxRetainedTerminalRuns = MAX_RETAINED_TERMINAL_PROJECTED_RUNS,
+): number => {
+  const limit = Math.max(0, maxRetainedTerminalRuns);
+  const terminalRunIds: string[] = [];
+  for (const [runId, run] of projectedRuns.entries()) {
+    if (run.terminal) {
+      terminalRunIds.push(runId);
+    }
+  }
+  const evictCount = Math.max(0, terminalRunIds.length - limit);
+  const evictedRunIds = new Set<string>();
+  for (let index = 0; index < evictCount; index += 1) {
+    const runId = terminalRunIds[index];
+    const run = projectedRuns.get(runId);
+    if (run?.assistantMessageId) {
+      claimedAssistantMessages.delete(run.assistantMessageId);
+    }
+    projectedRuns.delete(runId);
+    evictedRunIds.add(runId);
+  }
+  if (evictedRunIds.size > 0) {
+    for (const [messageId, ownerRunId] of claimedAssistantMessages.entries()) {
+      if (evictedRunIds.has(ownerRunId)) {
+        claimedAssistantMessages.delete(messageId);
+      }
+    }
+  }
+  while (claimedAssistantMessages.size > MAX_CLAIMED_ASSISTANT_MESSAGES) {
+    const oldest = claimedAssistantMessages.entries().next().value;
+    if (!oldest) {
+      break;
+    }
+    const [messageId, ownerRunId] = oldest;
+    const owner = projectedRuns.get(ownerRunId);
+    if (owner && !owner.terminal) {
+      break;
+    }
+    claimedAssistantMessages.delete(messageId);
+  }
+  return evictedRunIds.size;
+};
+
 export const AI_RUN_EVENT_RECOVERY_RETRY_BASE_MS = 100;
 export const AI_RUN_EVENT_RECOVERY_RETRY_MAX_MS = 5_000;
 

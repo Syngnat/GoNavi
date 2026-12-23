@@ -4,6 +4,7 @@ import type { PluginStatus } from '../plugins/types';
 import { marketSourcesAPI } from './sourceApi';
 import { loadMarketVersions } from './versionsApi';
 import { findInstalledPluginUpdate, preferredInstalledPluginUpdate, type InstalledPluginIdentity, type InstalledPluginUpdate } from './installedPluginUpdates';
+import { startVisibilityAndIdlePolling } from '../utils/documentVisibilityPause';
 import type { MarketSource } from './types';
 
 const UPDATE_CHECK_INTERVAL_MS = 5 * 60 * 1000;
@@ -72,10 +73,20 @@ export function useInstalledPluginUpdates(plugins: readonly PluginStatus[], enab
     setUpdates(new Map()); setSources([]); setSourcesKnown(false); setChecked(false); setFailed(false); setLoading(false);
     void reload();
     if (!enabled || installed.length === 0) return () => { epoch.current++; pending.current = false; };
-    const onFocus = () => { void reload(); };
-    const timer = setInterval(onFocus, UPDATE_CHECK_INTERVAL_MS);
-    if (typeof window !== 'undefined') window.addEventListener('focus', onFocus);
-    return () => { epoch.current++; pending.current = false; clearInterval(timer); if (typeof window !== 'undefined') window.removeEventListener('focus', onFocus); };
+    let lastTriggeredAt = 0;
+    const triggerReload = () => {
+      const now = Date.now();
+      if (now - lastTriggeredAt < 500) return;
+      lastTriggeredAt = now;
+      void reload();
+    };
+    const stopPolling = startVisibilityAndIdlePolling({
+      intervalMs: UPDATE_CHECK_INTERVAL_MS,
+      idleSuspendMs: UPDATE_CHECK_INTERVAL_MS * 2,
+      onTick: triggerReload,
+    });
+    if (typeof window !== 'undefined') window.addEventListener('focus', triggerReload);
+    return () => { epoch.current++; pending.current = false; stopPolling(); if (typeof window !== 'undefined') window.removeEventListener('focus', triggerReload); };
   }, [enabled, installed, reload]);
   return { updates, sources, sourcesKnown, loading, checked, failed, reload };
 }

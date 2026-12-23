@@ -99,6 +99,12 @@ func BrowserOpenURL(ctx context.Context, url string) {
 	wailsRuntime.BrowserOpenURL(ctx, url)
 }
 
+func SetWebViewMemoryTargetLow(_ bool) {}
+
+func TuneWebViewDevToolsMemory() {}
+
+func FlushWebViewIdleMemory() {}
+
 // NativeWindowHandle is only available through the v2 runtime context; the
 // Windows brand-icon code keeps its reflection path for v2.
 func NativeWindowHandle() uintptr { return 0 }

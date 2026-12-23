@@ -24,6 +24,7 @@ import {
 } from '../../utils/driverManagerTab';
 import { probeDownloadSourceLatencies } from '../../hooks/useDownloadSourceLatencies';
 import { scheduleAfterStartupPaint } from '../../utils/postStartupWork';
+import { installFrontendIdleMemoryReclaim } from '../../utils/frontendIdleMemoryReclaim';
 import type { AppShellStateApi } from './useAppShellState';
 import type { AppCoreStateApi } from './useAppCoreState';
 
@@ -75,6 +76,7 @@ export const useAppBootstrapEffects = ({
   setHasLoadedSecureConfig, setDownloadSource, downloadSource, setDownloadSourceSaving,
 }: UseAppBootstrapEffectsInput) => {
   usePluginDataSourceDiscovery(isStoreHydrated);
+  useEffect(() => installFrontendIdleMemoryReclaim(), []);
   useEffect(() => {
     if (typeof window === 'undefined') {
       return;

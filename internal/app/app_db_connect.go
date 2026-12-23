@@ -98,6 +98,7 @@ func (a *App) connectAndCacheDatabase(effectiveConfig connection.ConnectionConfi
 	}
 	if existing, exists = a.dbCache[key]; exists && existing.inst != nil {
 		existing = keepAlivePolicy.apply(existing, now)
+		existing.lastUsedAt = now
 		a.dbCache[key] = existing
 		if clearErr := a.clearConnectFailuresForFlightLocked(flight, initialKey, key); clearErr != nil {
 			a.mu.Unlock()
@@ -115,6 +116,7 @@ func (a *App) connectAndCacheDatabase(effectiveConfig connection.ConnectionConfi
 	a.dbCache[key] = cachedDatabase{
 		inst:              dbInst,
 		lastPing:          now,
+		lastUsedAt:        now,
 		lastKeepAliveAt:   now,
 		config:            normalizeCacheKeyConfig(effectiveConfig),
 		keepAliveEnabled:  keepAlivePolicy.enabled,

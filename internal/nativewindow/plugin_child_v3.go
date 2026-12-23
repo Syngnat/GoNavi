@@ -95,6 +95,9 @@ func RunPluginChild(parentCtx context.Context, args []string) error {
 		},
 	})
 	desktop.Bind(app, window)
+	window.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) {
+		desktop.TuneWebViewDevToolsMemory()
+	})
 	window.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) {
 		go app.Quit()
 	})

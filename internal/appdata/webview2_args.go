@@ -31,7 +31,7 @@ func DefaultWindowsWebView2DisabledFeatures() []string {
 }
 
 // DefaultWindowsWebView2BrowserArgs 返回 Windows WebView2 默认低开销启动参数。
-// 仅关闭 Edge 后台组件更新/同步/遥测/预热并限制本地缓存，不影响正常网络请求、Wails IPC 或渲染。
+// 仅关闭 Edge 后台组件更新/同步/遥测/预热并限制渲染进程与本地缓存，不影响正常网络请求、Wails IPC 或渲染。
 func DefaultWindowsWebView2BrowserArgs() []string {
 	if isWindowsWebView2DefaultTuningDisabled() {
 		return nil
@@ -43,6 +43,11 @@ func DefaultWindowsWebView2BrowserArgs() []string {
 		"--disable-sync",
 		"--metrics-recording-only",
 		"--no-first-run",
+		"--renderer-process-limit=2",
+		"--disable-gpu-shader-disk-cache",
+		"--disable-extensions",
+		"--disable-default-apps",
+		"--disable-client-side-phishing-detection",
 		"--disk-cache-size=" + windowsWebView2DiskCacheBytes,
 		"--media-cache-size=" + windowsWebView2MediaCacheBytes,
 	}

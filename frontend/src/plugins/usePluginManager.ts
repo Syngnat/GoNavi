@@ -7,6 +7,7 @@ import { invalidatePluginAIProviders } from './aiProvider/invalidation';
 import { PluginAPIError, pluginErrorText } from './apiResult';
 import { usePluginRevocation } from './usePluginRevocation';
 import type { PluginStatus, PluginRuntimeInfo } from './types';
+import { startVisibilityAndIdlePolling } from '../utils/documentVisibilityPause';
 
 export function usePluginManager() {
   const [plugins, setPlugins] = useState<PluginStatus[]>([]);
@@ -22,6 +23,8 @@ export function usePluginManager() {
   const intents = useRef<Record<string, boolean>>({});
   const refreshing = useRef(false);
   const available = useRef(new Set<string>());
+  const lastPluginsFingerprint = useRef('');
+  const lastRuntimeFingerprint = useRef('');
   const refresh = useCallback(async () => {
     if (refreshing.current) return;
     refreshing.current = true;
@@ -29,9 +32,19 @@ export function usePluginManager() {
     try {
       const [items, info] = await Promise.all([pluginAPI.list(), pluginAPI.runtimeInfo()]);
       if (alive.current && version === revision.current) {
-        setPlugins(items.map((plugin) => intents.current[plugin.manifest.id] === undefined ? plugin
-          : { ...plugin, desiredEnabled: intents.current[plugin.manifest.id] }));
-        setRuntime(info); setError('');
+        const nextPlugins = items.map((plugin) => intents.current[plugin.manifest.id] === undefined ? plugin
+          : { ...plugin, desiredEnabled: intents.current[plugin.manifest.id] });
+        const pluginsFingerprint = JSON.stringify(nextPlugins);
+        if (pluginsFingerprint !== lastPluginsFingerprint.current) {
+          lastPluginsFingerprint.current = pluginsFingerprint;
+          setPlugins(nextPlugins);
+        }
+        const runtimeFingerprint = JSON.stringify(info);
+        if (runtimeFingerprint !== lastRuntimeFingerprint.current) {
+          lastRuntimeFingerprint.current = runtimeFingerprint;
+          setRuntime(info);
+        }
+        setError('');
         const running = new Set(items.filter((p) => p.state === 'running' && p.desiredEnabled).map((p) => `${p.manifest.id}:${p.generation}`));
         const changed = running.size !== available.current.size || [...running].some((id) => !available.current.has(id));
         available.current = running;
@@ -43,8 +56,14 @@ export function usePluginManager() {
   useEffect(() => {
     alive.current = true;
     void refresh();
-    const timer = setInterval(() => void refresh(), 1500);
-    return () => { alive.current = false; clearInterval(timer); };
+    const stopPolling = startVisibilityAndIdlePolling({
+      intervalMs: 1500,
+      onTick: () => void refresh(),
+    });
+    return () => {
+      alive.current = false;
+      stopPolling();
+    };
   }, [refresh]);
   const setEnabled = useCallback(async (id: string, enabled: boolean) => {
     const action = (actions.current[id] ?? 0) + 1;
@@ -55,12 +74,16 @@ export function usePluginManager() {
     revision.current++;
     // Revocation is optimistic and never waits behind an enable, invocation, market call or stop.
     revoke(id, !enabled);
+    lastPluginsFingerprint.current = '';
     setPlugins((items) => items.map((p) => p.manifest.id === id ? { ...p, desiredEnabled: enabled } : p));
     setBusy((current) => ({ ...current, [id]: true }));
     setActionError('');
     try {
       const status = await pluginAPI.setEnabled(id, enabled);
-      if (alive.current && actions.current[id] === action) setPlugins((items) => items.map((p) => p.manifest.id === id ? status : p));
+      if (alive.current && actions.current[id] === action) {
+        lastPluginsFingerprint.current = '';
+        setPlugins((items) => items.map((p) => p.manifest.id === id ? status : p));
+      }
       notifyPluginLifecycle();
     } catch (cause) {
       if (alive.current && actions.current[id] === action) {
@@ -103,7 +126,10 @@ export function usePluginManager() {
       await pluginAPI.setEnabled(id, false).catch(() => undefined);
       await removePluginPackage(id, purge);
       notifyPluginLifecycle();
-      if (alive.current && actions.current[id] === action) setPlugins((items) => items.filter((p) => p.manifest.id !== id));
+      if (alive.current && actions.current[id] === action) {
+        lastPluginsFingerprint.current = '';
+        setPlugins((items) => items.filter((p) => p.manifest.id !== id));
+      }
     } catch (cause) {
       if (alive.current && actions.current[id] === action) {
         revoke(id, wasRevoked);

@@ -191,6 +191,7 @@ func (a *App) LogWindowDiagnostic(stage string, payload string) {
 func (a *App) Shutdown() {
 	logger.Infof("应用开始关闭，准备释放资源")
 	a.SetWindowHiddenForMemoryTrim(false)
+	a.StopIdleMemoryTrim()
 	// Script runs may hold plugin data sources, database sessions and audit
 	// writers. Stop them before tearing down any shared backend resources.
 	if !a.shutdownScriptWorkbenchRuns(5 * time.Second) {
