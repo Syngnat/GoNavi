@@ -6,12 +6,11 @@ import (
 	"context"
 	"fmt"
 	"strings"
-	"time"
 
 	"GoNavi-Wails/internal/connection"
 )
 
-const sqlServerMetadataQueryTimeout = 60 * time.Second
+const sqlServerMetadataQueryTimeout = defaultSQLServerMetadataQueryTimeout
 
 func sqlServerMetadataQueryContext(database any) (context.Context, context.CancelFunc) {
 	ctx := metadataContextFor(database)
@@ -155,7 +154,7 @@ JOIN sys.types t ON c.user_type_id = t.user_type_id
 JOIN sys.tables tb ON c.object_id = tb.object_id
 JOIN sys.schemas s ON tb.schema_id = s.schema_id
 LEFT JOIN sys.default_constraints dc ON c.default_object_id = dc.object_id
-LEFT JOIN sys.extended_properties ep ON ep.major_id = c.object_id AND ep.minor_id = c.column_id AND ep.name = 'MS_Description'
+LEFT JOIN sys.extended_properties ep ON ep.class = 1 AND ep.major_id = c.object_id AND ep.minor_id = c.column_id AND ep.name = 'MS_Description'
 LEFT JOIN (
     SELECT ic.object_id, ic.column_id
     FROM sys.index_columns ic
@@ -203,7 +202,7 @@ FROM sys.columns c
 JOIN sys.tables t ON c.object_id = t.object_id
 JOIN sys.schemas s ON t.schema_id = s.schema_id
 JOIN sys.types tp ON c.user_type_id = tp.user_type_id
-LEFT JOIN sys.extended_properties ep ON ep.major_id = c.object_id AND ep.minor_id = c.column_id AND ep.name = 'MS_Description'
+LEFT JOIN sys.extended_properties ep ON ep.class = 1 AND ep.major_id = c.object_id AND ep.minor_id = c.column_id AND ep.name = 'MS_Description'
 WHERE t.type = 'U'
 ORDER BY s.name, t.name, c.column_id`
 

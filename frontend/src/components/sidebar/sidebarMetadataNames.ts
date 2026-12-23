@@ -65,16 +65,17 @@ export const buildSidebarTableStatusSQL = (
       // Azure SQL Database rejects or hangs on three-part names such as
       // [db].sys.tables. The metadata connection is already opened with
       // database=dbName, so current-database sys.* views are the portable form.
+      // Pre-aggregate sys.partitions per object_id and filter ep.class = 1 so
+      // large databases avoid GROUP BY on NVARCHAR(4000) and seek extended_properties.
       return [
-        "SELECT s.name AS schema_name, t.name AS object_name, s.name + '.' + t.name AS table_name, CONVERT(nvarchar(4000), ep.value) AS table_comment, SUM(p.rows) AS table_rows,",
+        "SELECT s.name AS schema_name, t.name AS object_name, s.name + '.' + t.name AS table_name, CONVERT(nvarchar(4000), ep.value) AS table_comment, p.table_rows AS table_rows,",
         "CAST(NULL AS bigint) AS table_size, t.create_date AS create_time, t.modify_date AS update_time",
         "FROM sys.tables t",
         "JOIN sys.schemas s ON t.schema_id = s.schema_id",
-        "LEFT JOIN sys.extended_properties ep ON ep.major_id = t.object_id AND ep.minor_id = 0 AND ep.name = 'MS_Description'",
-        "LEFT JOIN sys.partitions p ON t.object_id = p.object_id AND p.index_id IN (0, 1)",
+        "LEFT JOIN sys.extended_properties ep ON ep.class = 1 AND ep.major_id = t.object_id AND ep.minor_id = 0 AND ep.name = 'MS_Description'",
+        "LEFT JOIN (SELECT object_id, SUM(rows) AS table_rows FROM sys.partitions WHERE index_id IN (0, 1) GROUP BY object_id) p ON p.object_id = t.object_id",
         "WHERE t.type = 'U'",
         schemaScope ? `AND ${buildMetadataSchemaPredicate('s.name', schemaScope, dialect)}` : '',
-        "GROUP BY s.name, t.name, CONVERT(nvarchar(4000), ep.value), t.create_date, t.modify_date",
         "ORDER BY s.name, t.name",
       ].join("\n");
     }

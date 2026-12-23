@@ -22,7 +22,7 @@ export const fetchQueryEditorSchemaContext = async (
     };
     let defaultSchemaLoaded = false;
     const loadCurrentSchema = DBQuery(
-        buildRpcConnectionConfig(config) as any,
+        buildRpcConnectionConfig(config, { metadataScope: {} }) as any,
         dbName,
         QUERY_EDITOR_CURRENT_SCHEMA_SQL,
     ).then((result) => {

@@ -172,4 +172,61 @@ describe('useSidebarTreeLoaders progressive schema commit', () => {
     const nodes = flatten(mocks.replaceTreeNodeChildren.mock.calls[1][1]);
     expect(nodes.some((node) => node.type === 'view')).toBe(true);
   });
+
+  it('commits legacy table list without blocking on slow table-status queries on large databases', async () => {
+    const mysqlConnection = {
+      id: 'conn-mysql-big',
+      name: 'BigMySQL',
+      dbName: 'big_erp',
+      config: { type: 'mysql', host: '127.0.0.1', port: 3306, user: 'root', database: 'big_erp' },
+    } as SavedConnection & { dbName: string };
+    mocks.storeState.connections = [mysqlConnection];
+    mocks.dbGetTables.mockResolvedValue({
+      success: true,
+      data: [{ Table: 'orders' }],
+    });
+
+    let releaseStats: () => void = () => undefined;
+    const statsGate = new Promise<void>((resolve) => { releaseStats = resolve; });
+    mocks.dbQuery.mockImplementation(async (_config, _dbName, sql: string) => {
+      if (/information_schema\.tables/i.test(sql) && /table_rows/i.test(sql)) {
+        await statsGate;
+        return {
+          success: true,
+          data: [{ table_name: 'orders', table_rows: 123456, table_comment: 'Orders table' }],
+        };
+      }
+      return { success: true, data: [] };
+    });
+
+    const getLoaders = mountLoaders();
+    let loadDone = false;
+    let loadPromise: Promise<void> | undefined;
+    await act(async () => {
+      loadPromise = getLoaders()
+        .loadTables({ key: 'conn-mysql-big-big_erp', dataRef: mysqlConnection })
+        .then(() => { loadDone = true; });
+      await sleep(SIDEBAR_DATABASE_TREE_FIRST_COMMIT_GRACE_MS + 80);
+    });
+
+    // Database expansion completes promptly even while table_rows stats are still running.
+    expect(loadDone).toBe(true);
+    expect(mocks.replaceTreeNodeChildren).toHaveBeenCalledTimes(1);
+    const firstNodes = flatten(mocks.replaceTreeNodeChildren.mock.calls[0][1]);
+    const firstTable = firstNodes.find((node) => node.type === 'table' && node.dataRef?.tableName === 'orders');
+    expect(firstTable).toBeDefined();
+    expect(firstTable?.dataRef?.tableComment).toBe('');
+
+    await act(async () => {
+      releaseStats();
+      await loadPromise;
+      await Promise.resolve();
+    });
+
+    expect(mocks.replaceTreeNodeChildren).toHaveBeenCalledTimes(2);
+    const updatedNodes = flatten(mocks.replaceTreeNodeChildren.mock.calls[1][1]);
+    const updatedTable = updatedNodes.find((node) => node.type === 'table' && node.dataRef?.tableName === 'orders');
+    expect(updatedTable?.dataRef?.rowCount).toBe(123456);
+    expect(updatedTable?.dataRef?.tableComment).toBe('Orders table');
+  });
 });

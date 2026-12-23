@@ -428,8 +428,10 @@ export const queryMetadataRowsBySpecs = async (
     return { results: [], hasSuccessfulQuery: false };
   }
   const config = buildSidebarRuntimeConfig(conn, dbName);
-  const scope = respectVisibility ? buildMetadataDiscoveryScope(conn, dbName)?.schemas : undefined;
+  const discoveryScope = respectVisibility ? buildMetadataDiscoveryScope(conn, dbName) : undefined;
+  const scope = discoveryScope?.schemas;
   const dialect = getMetadataDialect(conn);
+  const rpcConfig = buildRpcConnectionConfig(config, { metadataScope: discoveryScope || {} }) as any;
   const results: MetadataQueryResult[] = [];
   let hasSuccessfulQuery = false;
   let failureMessage = "";
@@ -441,7 +443,7 @@ export const queryMetadataRowsBySpecs = async (
     }
     try {
       const result = await query(
-        buildRpcConnectionConfig(config) as any,
+        rpcConfig,
         dbName,
         scopeMetadataQuery(spec.sql, spec.schemaColumn, scope, dialect),
       );

@@ -168,3 +168,31 @@ func TestMetadataScopedColumnsExcludeCockroachInternalSchemas(t *testing.T) {
 		})
 	}
 }
+
+type contextDeadlineProbe struct {
+	metadataScopeProbe
+	sawDeadlines []bool
+}
+
+func (p *contextDeadlineProbe) QueryContext(ctx context.Context, sql string) ([]map[string]interface{}, []string, error) {
+	_, ok := ctx.Deadline()
+	p.sawDeadlines = append(p.sawDeadlines, ok)
+	p.queries = append(p.queries, sql)
+	return p.rows, nil, nil
+}
+
+func TestSQLServerScopedDiscoveryEnforcesDefaultMetadataTimeout(t *testing.T) {
+	probe := &contextDeadlineProbe{}
+	scope := &connection.MetadataDiscoveryScope{Schemas: &connection.MetadataSchemaScope{Mode: "include", Names: []string{"dbo"}}}
+	cfg := connection.ConnectionConfig{Type: "sqlserver"}
+
+	if _, err := DiscoverTables(context.Background(), probe, cfg, "LeYanERP", scope); err != nil {
+		t.Fatalf("DiscoverTables failed: %v", err)
+	}
+	if _, err := DiscoverColumns(context.Background(), probe, cfg, "LeYanERP", scope); err != nil {
+		t.Fatalf("DiscoverColumns failed: %v", err)
+	}
+	if len(probe.sawDeadlines) != 2 || !probe.sawDeadlines[0] || !probe.sawDeadlines[1] {
+		t.Fatalf("expected SQL Server scoped discovery to enforce a context deadline, got %v", probe.sawDeadlines)
+	}
+}
