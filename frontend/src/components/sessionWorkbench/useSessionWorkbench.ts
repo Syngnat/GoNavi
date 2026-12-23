@@ -344,6 +344,11 @@ export const useSessionWorkbench = (
   useEffect(() => () => {
     requestRevision.current += 1;
     databasesRequestRevision.current += 1;
+    // React 18 StrictMode 会在开发态模拟一次挂载-卸载-重挂并保留 ref；
+    // 卸载清理既然作废了首轮请求，就必须同步重置自动刷新与库目录去重游标，
+    // 否则第二次挂载会跳过拉取、旧响应又被判定为过期，导致 loading 永远停在 true。
+    lastAutoRefreshRevisionRef.current = null;
+    loadedDatabaseCatalogConnectionRef.current = '';
   }, []);
 
   const setSelectedConnectionId = useCallback((connectionId: string) => {

@@ -1,14 +1,19 @@
-import { Button, Tooltip, Input, Select, Empty } from 'antd';
-import { ReloadOutlined } from '@ant-design/icons';
+import { Empty, Input, Select } from 'antd';
 import { t } from '../../i18n';
-import DownloadSourceSelect from '../DownloadSourceSelect';
 import { Text, type DriverListSortKey } from './driverManagerModel';
-import type { DriverManagerStatusLoadingApi } from './useDriverManagerStatusLoading';
-import type { DriverManagerStateApi } from './useDriverManagerState';
-import type { DriverManagerNetworkSummaryApi } from './driverManagerNetworkSummary';
-import type { DriverManagerRowsApi } from './useDriverManagerRows';
-import type { DriverManagerDetailViewApi } from './useDriverManagerDetailView';
 import type { DriverManagerModalProps } from '../DriverManagerModal';
+import type { DriverManagerNetworkSummaryApi } from './driverManagerNetworkSummary';
+import type { DriverManagerDetailViewApi } from './useDriverManagerDetailView';
+import type { DriverManagerRowsApi } from './useDriverManagerRows';
+import type { DriverManagerStateApi } from './useDriverManagerState';
+import type { DriverManagerStatusLoadingApi } from './useDriverManagerStatusLoading';
+
+const SearchGlyph = () => (
+  <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <circle cx="7.2" cy="7.2" r="4.8" stroke="currentColor" strokeWidth="1.45" />
+    <path d="M10.9 10.9L13.8 13.8" stroke="currentColor" strokeWidth="1.45" strokeLinecap="round" />
+  </svg>
+);
 
 export interface DriverManagerColumnsProps {
   embedded: Exclude<DriverManagerModalProps['embedded'], undefined>;
@@ -42,18 +47,7 @@ export interface DriverManagerColumnsProps {
 
 export const DriverManagerColumns = ({
   embedded,
-  refreshStatus,
   loading,
-  networkTooltipTitle,
-  networkDotTone,
-  checkNetworkStatus,
-  networkChecking,
-  onChangeDownloadSource,
-  downloadSource,
-  darkMode,
-  downloadSourceMeta,
-  driverManagerTheme,
-  downloadSourceSwitching,
   statusSummary,
   driverFilter,
   setDriverFilter,
@@ -68,132 +62,137 @@ export const DriverManagerColumns = ({
   renderDriverDetail,
   normalizedSearchKeyword,
   renderDriverLogSection,
-}: DriverManagerColumnsProps) => (
-  <div className="driver-manager-columns">
-    <aside className="driver-manager-list-pane">
-      {embedded ? (
-        <div className="driver-manager-list-search-row is-embedded">
-          <div className="driver-manager-list-search-row-left">
-            <Button
-              size="middle"
-              icon={<ReloadOutlined />}
-              onClick={() => refreshStatus(true)}
-              loading={loading}
-            >
-              {t('driver.modal.footer.refresh')}
-            </Button>
-            <Tooltip title={networkTooltipTitle} placement="bottomRight">
-              <Button
-                size="middle"
-                className="driver-manager-network-check-btn"
-                icon={<span className={`driver-manager-net-dot driver-manager-net-dot-${networkDotTone}`} aria-hidden="true" />}
-                onClick={() => checkNetworkStatus(true)}
-                loading={networkChecking}
-              >
-                {t('driver.modal.footer.networkCheck')}
-              </Button>
-            </Tooltip>
-          </div>
-          {onChangeDownloadSource ? (
-            <div
-              className="driver-manager-mirror-chip is-compact"
-              data-download-source={downloadSource}
-            >
-              <div className="driver-manager-mirror-chip-copy">
-                <span
-                  aria-hidden="true"
-                  style={{
-                    width: 8,
-                    height: 8,
-                    borderRadius: 999,
-                    background: darkMode ? downloadSourceMeta.darkDot : downloadSourceMeta.lightDot,
-                    flexShrink: 0,
-                  }}
-                />
-                <span className="driver-manager-mirror-chip-label" style={{ color: driverManagerTheme.mutedText, fontSize: 13 }}>
-                  {t('driver_manager.mirror_source.label')}
-                </span>
-              </div>
-              <DownloadSourceSelect
-                value={downloadSource}
-                darkMode={darkMode}
-                saving={downloadSourceSwitching}
-                onChange={onChangeDownloadSource}
+}: DriverManagerColumnsProps) => {
+  const filterChips = [
+    { key: 'all', label: t('driver.modal.stats.total'), count: statusSummary.total },
+    { key: 'needsUpdate', label: t('driver.modal.stats.needsUpdate'), count: statusSummary.needsUpdate, tone: 'needsUpdate' },
+    { key: 'enabled', label: t('driver.modal.stats.enabled'), count: statusSummary.enabled, tone: 'enabled' },
+    { key: 'notEnabled', label: t('driver.modal.stats.notEnabled'), count: statusSummary.notEnabled },
+  ] as const;
+
+  const sortOptions = [
+    { value: 'name', label: t('driver.modal.list.sortByName') },
+    { value: 'status', label: t('driver.modal.list.sortByStatus') },
+    { value: 'size', label: t('driver.modal.list.sortBySize') },
+    { value: 'version', label: t('driver.modal.list.sortByVersion') },
+  ];
+
+  const renderFilterBar = () => (
+    <div className="driver-manager-filterbar">
+      {filterChips.map((chip) => (
+        <button
+          key={chip.key}
+          type="button"
+          data-tone={'tone' in chip ? chip.tone : undefined}
+          aria-pressed={driverFilter === chip.key}
+          className={`driver-manager-filter-chip${driverFilter === chip.key ? ' is-active' : ''}`}
+          onClick={() => setDriverFilter(chip.key)}
+        >
+          <span>{chip.label}</span>
+          <span className="driver-manager-filter-chip-count">{chip.count}</span>
+        </button>
+      ))}
+    </div>
+  );
+
+  return (
+    <div className="driver-manager-columns">
+      <aside className="driver-manager-list-pane">
+        {embedded ? (
+          <div className="driver-manager-a-rail-controls">
+            <div className="driver-manager-a-search-row">
+              <Input
+                allowClear
                 size="small"
-                borderless
-                style={{ minWidth: 132 }}
+                prefix={<span className="driver-manager-a-search-icon"><SearchGlyph /></span>}
+                placeholder={t('driver.modal.toolbar.searchPlaceholder')}
+                value={searchKeyword}
+                onChange={(event) => setSearchKeyword(event.target.value)}
+                className="driver-manager-a-search-input"
+              />
+              <Select
+                size="small"
+                className="driver-manager-a-sort-select"
+                value={driverSortKey}
+                popupMatchSelectWidth={false}
+                aria-label={t('driver.modal.list.sortLabel')}
+                options={sortOptions}
+                onChange={(value) => setDriverSortKey(value as DriverListSortKey)}
               />
             </div>
-          ) : null}
+            {renderFilterBar()}
+          </div>
+        ) : (
+          <>
+            {renderFilterBar()}
+            <div className="driver-manager-list-head">
+              {loading ? (
+                <Text type="secondary" className="driver-manager-list-head-loading">
+                  {t('driver.modal.status.refreshing')}
+                </Text>
+              ) : null}
+              <Input.Search
+                allowClear
+                size="small"
+                placeholder={t('driver.modal.toolbar.searchPlaceholder')}
+                value={searchKeyword}
+                onChange={(event) => setSearchKeyword(event.target.value)}
+                className="driver-manager-list-search is-in-head"
+              />
+              <div className="driver-manager-list-head-right">
+                <Select
+                  size="small"
+                  className="driver-manager-list-head-sort"
+                  value={driverSortKey}
+                  popupMatchSelectWidth={false}
+                  variant="borderless"
+                  aria-label={t('driver.modal.list.sortLabel')}
+                  options={sortOptions}
+                  onChange={(value) => setDriverSortKey(value as DriverListSortKey)}
+                />
+              </div>
+            </div>
+          </>
+        )}
+        <div className="driver-manager-list" aria-busy={initialStatusLoading}>
+          {initialStatusLoading ? null : visibleRows.map(renderDriverListItem)}
         </div>
-      ) : null}
-      <div className="driver-manager-filterbar">
-        {([
-          { key: 'all', label: t('driver.modal.stats.total'), count: statusSummary.total },
-          { key: 'needsUpdate', label: t('driver.modal.stats.needsUpdate'), count: statusSummary.needsUpdate, tone: 'needsUpdate' },
-          { key: 'enabled', label: t('driver.modal.stats.enabled'), count: statusSummary.enabled },
-          { key: 'notEnabled', label: t('driver.modal.stats.notEnabled'), count: statusSummary.notEnabled },
-        ]).map((chip) => (
-          <button
-            key={chip.key}
-            type="button"
-            data-tone={chip.tone}
-            className={`driver-manager-filter-chip${driverFilter === chip.key ? ' is-active' : ''}`}
-            onClick={() => setDriverFilter(chip.key as typeof driverFilter)}
-          >
-            <span>{chip.label}</span>
-            <span className="driver-manager-filter-chip-count">{chip.count}</span>
-          </button>
-        ))}
-      </div>
-      <div className="driver-manager-list-head">
-        {loading ? (
-          <Text type="secondary" className="driver-manager-list-head-loading">
-            {t('driver.modal.status.refreshing')}
-          </Text>
-        ) : null}
-        <Input.Search
-          allowClear
-          size="small"
-          placeholder={t('driver.modal.toolbar.searchPlaceholder')}
-          value={searchKeyword}
-          onChange={(event) => setSearchKeyword(event.target.value)}
-          className="driver-manager-list-search is-in-head"
-        />
-        <div className="driver-manager-list-head-right">
-          <Select
-            size="small"
-            className="driver-manager-list-head-sort"
-            value={driverSortKey}
-            popupMatchSelectWidth={false}
-            variant="borderless"
-            aria-label={t('driver.modal.list.sortLabel')}
-            options={[
-              { value: 'name', label: t('driver.modal.list.sortByName') },
-              { value: 'status', label: t('driver.modal.list.sortByStatus') },
-              { value: 'size', label: t('driver.modal.list.sortBySize') },
-              { value: 'version', label: t('driver.modal.list.sortByVersion') },
-            ]}
-            onChange={(value) => setDriverSortKey(value as DriverListSortKey)}
-          />
-        </div>
-      </div>
-      <div className="driver-manager-list" aria-busy={initialStatusLoading}>
-        {initialStatusLoading ? null : visibleRows.map(renderDriverListItem)}
-      </div>
-    </aside>
-    <section className="driver-manager-detail" aria-live="polite">
-      {selectedRow ? (
-        renderDriverDetail(selectedRow)
-      ) : initialStatusLoading ? null : (
-        <Empty
-          image={Empty.PRESENTED_IMAGE_SIMPLE}
-          description={normalizedSearchKeyword
-            ? t('driver.modal.empty.noMatch', { keyword: String(searchKeyword || '').trim() })
-            : t('driver.modal.empty.noData')}
-        />
-      )}
-      {selectedRow ? renderDriverLogSection(selectedRow) : null}
-    </section>
-  </div>
-);
+      </aside>
+      <section className="driver-manager-detail" aria-live="polite">
+        {embedded ? (
+          <>
+            <div className="driver-manager-a-detail-scroll">
+              {selectedRow ? (
+                renderDriverDetail(selectedRow)
+              ) : initialStatusLoading ? null : (
+                <div className="driver-manager-a-empty-detail">
+                  <Empty
+                    image={Empty.PRESENTED_IMAGE_SIMPLE}
+                    description={normalizedSearchKeyword
+                      ? t('driver.modal.empty.noMatch', { keyword: String(searchKeyword || '').trim() })
+                      : t('driver.modal.empty.noData')}
+                  />
+                </div>
+              )}
+            </div>
+            {selectedRow ? renderDriverLogSection(selectedRow) : null}
+          </>
+        ) : (
+          <>
+            {selectedRow ? (
+              renderDriverDetail(selectedRow)
+            ) : initialStatusLoading ? null : (
+              <Empty
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+                description={normalizedSearchKeyword
+                  ? t('driver.modal.empty.noMatch', { keyword: String(searchKeyword || '').trim() })
+                  : t('driver.modal.empty.noData')}
+              />
+            )}
+            {selectedRow ? renderDriverLogSection(selectedRow) : null}
+          </>
+        )}
+      </section>
+    </div>
+  );
+};

@@ -7,7 +7,7 @@ import {
 } from './driverManagerModel';
 import { t } from '../../i18n';
 import { buildVersionSelectOptions } from './driverManagerStatusCache';
-import { Select, Button, Space } from 'antd';
+import { Select, Button, Space, Tooltip } from 'antd';
 import { isSlimBuildInstallUnavailable } from './driverLocalInstallPolicy';
 import {
   isDriverReinstallTarget,
@@ -63,6 +63,19 @@ export const useDriverManagerRowControls = ({
   installDriver,
   requestInstallDriverFromLocalFile,
 }: UseDriverManagerRowControlsInput) => {
+  const dismissOptionalUpdate = (row: DriverStatusRow) => {
+    if (!row.expectedRevision) {
+      return;
+    }
+    const nextDismissed = Array.from(new Set([...optionalUpdateDismissedRevisions, row.expectedRevision]));
+    try {
+      window.localStorage.setItem(OPTIONAL_UPDATE_DISMISS_KEY, JSON.stringify(nextDismissed));
+    } catch {
+      // localStorage unavailable: keep dismissed for current session only
+    }
+    setOptionalUpdateDismissedRevisions(nextDismissed);
+  };
+
   const renderVersionControl = (row: DriverStatusRow) => {
     if (row.builtIn) {
       return <Text type="secondary">{t('driver.modal.card.noInstallNeeded')}</Text>;
@@ -95,7 +108,7 @@ export const useDriverManagerRowControls = ({
     return (
       <div className="driver-manager-version-control">
         <Select
-          size="small"
+          size={embedded ? 'middle' : 'small'}
           style={{ width: '100%' }}
           loading={!!versionLoadingMap[row.type]}
           disabled={isDriverRowActionDisabled(row.type)}
@@ -176,18 +189,7 @@ export const useDriverManagerRowControls = ({
             size={embedded ? 'small' : undefined}
             type="text"
             disabled={rowActionDisabled}
-            onClick={() => {
-              if (!row.expectedRevision) {
-                return;
-              }
-              const nextDismissed = Array.from(new Set([...optionalUpdateDismissedRevisions, row.expectedRevision]));
-              try {
-                window.localStorage.setItem(OPTIONAL_UPDATE_DISMISS_KEY, JSON.stringify(nextDismissed));
-              } catch {
-                // localStorage 不可用时仅本次会话内生效
-              }
-              setOptionalUpdateDismissedRevisions(nextDismissed);
-            }}
+            onClick={() => dismissOptionalUpdate(row)}
           >
             {t('driver.modal.card.optionalUpdate.dismiss')}
           </Button>
@@ -203,7 +205,91 @@ export const useDriverManagerRowControls = ({
       </Space>
     );
   };
-  return { renderVersionControl, renderDriverActions };
+
+  // Scheme A summary strip actions: one primary CTA + Import Package + overflow menu for secondary/remove actions.
+  const renderEmbeddedSummaryActions = (row: DriverStatusRow) => {
+    if (row.builtIn) {
+      return null;
+    }
+    const isSlimBuildUnavailable = isSlimBuildInstallUnavailable(row);
+    if (isSlimBuildUnavailable && !row.packageInstalled) {
+      return <Text type="secondary">{t('driver.modal.card.fullOnly')}</Text>;
+    }
+
+    const rowActionDisabled = isDriverRowActionDisabled(row.type);
+    const loadingInstallOrRemove =
+      actionState.driverType === row.type && (actionState.kind === 'install' || actionState.kind === 'remove');
+    const loadingLocal = actionState.driverType === row.type && actionState.kind === 'local';
+    const isReinstall = isDriverReinstallTarget(row, optionalUpdateDismissedRevisions);
+    const versionSwitchPending = isDriverVersionSwitchPending(row);
+    const canRemove = Boolean(row.connectable || row.packageInstalled);
+
+    const primaryButton = isReinstall ? (
+      <Button
+        type="primary"
+        icon={<DownloadOutlined />}
+        disabled={rowActionDisabled}
+        loading={loadingInstallOrRemove}
+        onClick={() => requestInstallDriver(row)}
+      >
+        {t('driver.modal.card.action.reinstall')}
+      </Button>
+    ) : versionSwitchPending ? (
+      <Button
+        type="primary"
+        icon={<DownloadOutlined />}
+        disabled={rowActionDisabled}
+        loading={loadingInstallOrRemove}
+        onClick={() => requestInstallDriver(row)}
+      >
+        {t('driver_manager.action.switch_version')}
+      </Button>
+    ) : !row.connectable ? (
+      <Button
+        type="primary"
+        icon={<DownloadOutlined />}
+        disabled={rowActionDisabled}
+        loading={loadingInstallOrRemove}
+        onClick={() => installDriver(row)}
+      >
+        {t('driver.modal.card.action.install')}
+      </Button>
+    ) : null;
+
+    return (
+      <div className="driver-manager-a-summary-actions">
+        {primaryButton}
+        <Tooltip title={t('driver_manager.detail.local_install_tooltip')} placement="bottom">
+          <Button
+            icon={<FileSearchOutlined />}
+            disabled={rowActionDisabled}
+            loading={loadingLocal}
+            onClick={() => requestInstallDriverFromLocalFile(row)}
+          >
+            {t('driver_manager.detail.local_install')}
+          </Button>
+        </Tooltip>
+        {canRemove ? (
+          <Button
+            danger
+            icon={<DeleteOutlined />}
+            disabled={rowActionDisabled}
+            loading={loadingInstallOrRemove}
+            onClick={() => confirmRemoveDriver(row)}
+          >
+            {t('driver.modal.card.action.remove')}
+          </Button>
+        ) : null}
+      </div>
+    );
+  };
+
+  return {
+    dismissOptionalUpdate,
+    renderVersionControl,
+    renderDriverActions,
+    renderEmbeddedSummaryActions,
+  };
 };
 
 export type DriverManagerRowControlsApi = ReturnType<typeof useDriverManagerRowControls>;

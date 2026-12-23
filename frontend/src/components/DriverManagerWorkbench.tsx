@@ -85,12 +85,24 @@ export default function DriverManagerWorkbench({
       setDownloadSourceSwitching(false);
     }
   }, [downloadSource, downloadSourceSwitching, t]);
+
   const workbenchStyle = {
     '--driver-manager-workbench-surface': token.colorBgContainer,
     '--driver-manager-workbench-text': token.colorText,
     '--driver-manager-workbench-muted': token.colorTextSecondary,
     '--driver-manager-workbench-primary': token.colorPrimary,
   } as React.CSSProperties;
+
+  const headerMirrorControl = (
+    <DownloadSourceSelect
+      className="preview-settings-source-select"
+      value={downloadSource}
+      darkMode={darkMode}
+      saving={downloadSourceSwitching}
+      onChange={(source) => void handleSelectDownloadSource(source)}
+      size="small"
+    />
+  );
 
   return (
     <main
@@ -99,25 +111,6 @@ export default function DriverManagerWorkbench({
       aria-labelledby="driver-manager-workbench-title"
     >
       <section className="preview-settings">
-        <header className="preview-settings-pane-head">
-          <div className="preview-settings-pane-copy">
-            <div className="preview-settings-pane-title" id="driver-manager-workbench-title">
-              {t('driver_manager.title')}
-            </div>
-            <div className="preview-settings-pane-sub">
-              {t('app.tools.entry.drivers.description')}
-            </div>
-          </div>
-          <DownloadSourceSelect
-            className="preview-settings-source-select"
-            value={downloadSource}
-            darkMode={darkMode}
-            saving={downloadSourceSwitching}
-            onChange={(source) => void handleSelectDownloadSource(source)}
-            size="small"
-          />
-        </header>
-
         <div className="gn-driver-manager-workbench-content">
           <DriverManagerModal
             embedded
@@ -127,6 +120,7 @@ export default function DriverManagerWorkbench({
             onChangeDownloadSource={(source) => void handleSelectDownloadSource(source)}
             downloadSourceSwitching={downloadSourceSwitching}
             downloadSource={downloadSource}
+            headerMirrorControl={headerMirrorControl}
           />
         </div>
       </section>

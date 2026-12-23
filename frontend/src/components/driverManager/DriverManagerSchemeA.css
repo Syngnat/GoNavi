@@ -1,0 +1,448 @@
+/* Scheme A: Precision IDE Split Inspector — Header & Master List Rail */
+.driver-manager-shell.is-embedded {
+  gap: 0;
+  height: 100%;
+  background: var(--gn-bg-panel);
+  color: var(--gn-fg-1);
+  font-family: var(--gn-font-sans);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.driver-manager-shell.is-embedded input,
+.driver-manager-shell.is-embedded textarea,
+.driver-manager-shell.is-embedded .driver-manager-path-code,
+.driver-manager-shell.is-embedded .driver-manager-log-list {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* Single-line top command header (48px, edge-to-edge, 1px hairline) */
+.driver-manager-a-header {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  min-height: 48px;
+  padding: 8px 16px;
+  background: var(--gn-bg-panel);
+  border-bottom: 1px solid var(--gn-br-1);
+}
+
+.driver-manager-a-header-left {
+  display: inline-flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.driver-manager-a-brand {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+
+.driver-manager-a-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  color: var(--gn-fg-1);
+  white-space: nowrap;
+}
+
+.driver-manager-a-header-right {
+  display: inline-flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.driver-manager-a-mirror-slot {
+  display: inline-flex;
+  align-items: center;
+}
+
+body[data-ui-version="v2"] .driver-manager-a-mirror-slot .ant-select {
+  width: auto !important;
+  min-width: 174px !important;
+  height: 30px !important;
+}
+
+body[data-ui-version="v2"] .driver-manager-a-mirror-slot .ant-select-selector {
+  height: 30px !important;
+  min-height: 30px !important;
+  align-items: center !important;
+  border-radius: 7px !important;
+  border: 1px solid var(--gn-br-2) !important;
+  background: var(--gn-bg-panel-2) !important;
+}
+
+body[data-ui-version="v2"] .driver-manager-shell.is-embedded .driver-manager-a-icon-btn.ant-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-inline-size: 30px !important;
+  min-block-size: 30px !important;
+  width: 30px !important;
+  height: 30px !important;
+  padding: 0 !important;
+  border-radius: 7px !important;
+  border: 1px solid var(--gn-br-2) !important;
+  background: var(--gn-bg-panel) !important;
+  color: var(--gn-fg-2) !important;
+}
+
+.driver-manager-a-net-icon-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.driver-manager-a-net-corner-dot {
+  position: absolute;
+  top: -3px;
+  right: -4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  border: 1.5px solid var(--gn-bg-panel);
+}
+
+body[data-ui-version="v2"] .driver-manager-shell.is-embedded .driver-manager-a-menu-btn.ant-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  height: 30px !important;
+  padding: 0 11px !important;
+  border-radius: 7px !important;
+  border: 1px solid var(--gn-br-2) !important;
+  background: var(--gn-bg-panel) !important;
+  color: var(--gn-fg-2) !important;
+  font-size: 12.5px !important;
+  font-weight: 500 !important;
+}
+
+.driver-manager-a-menu-caret {
+  font-size: 10px;
+  color: var(--gn-fg-4);
+}
+
+body[data-ui-version="v2"] .driver-manager-shell.is-embedded .driver-manager-a-primary-cta.ant-btn {
+  height: 30px !important;
+  padding: 0 13px !important;
+  border-radius: 7px !important;
+  font-size: 12.5px !important;
+  font-weight: 500 !important;
+}
+
+@media (hover: hover) {
+  body[data-ui-version="v2"] .driver-manager-shell.is-embedded .driver-manager-a-icon-btn.ant-btn:hover,
+  body[data-ui-version="v2"] .driver-manager-shell.is-embedded .driver-manager-a-menu-btn.ant-btn:hover {
+    border-color: var(--gn-br-3) !important;
+    background: var(--gn-bg-hover) !important;
+    color: var(--gn-fg-1) !important;
+  }
+}
+
+/* Embedded alerts & batch progress bars stay cleanly inset */
+.driver-manager-shell.is-embedded > .driver-manager-network-notice,
+.driver-manager-shell.is-embedded > .driver-manager-batch-bar {
+  margin: 10px 16px 0;
+}
+
+/* Edge-to-edge master-detail split workspace */
+.driver-manager-shell.is-embedded .driver-manager-columns {
+  grid-template-columns: minmax(280px, 344px) minmax(0, 1fr);
+  flex: 1 1 auto;
+  min-height: 0;
+  gap: 0;
+}
+
+/* Left master driver rail */
+.driver-manager-shell.is-embedded .driver-manager-list-pane {
+  gap: 0;
+  padding: 0;
+  background: var(--gn-bg-panel-2);
+  border-right: 1px solid var(--gn-br-1);
+}
+
+.driver-manager-a-rail-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--gn-br-1);
+  background: var(--gn-bg-panel-2);
+}
+
+.driver-manager-a-search-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+body[data-ui-version="v2"] .driver-manager-shell.is-embedded .driver-manager-a-search-input.ant-input-affix-wrapper {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 30px !important;
+  padding: 0 9px !important;
+  border-radius: 7px !important;
+  border: 1px solid var(--gn-br-2) !important;
+  background: var(--gn-bg-input) !important;
+  font-size: 12.5px !important;
+}
+
+body[data-ui-version="v2"] .driver-manager-shell.is-embedded .driver-manager-a-search-input .ant-input {
+  background: transparent !important;
+  font-size: 12.5px !important;
+}
+
+.driver-manager-a-search-icon {
+  color: var(--gn-fg-4);
+  display: inline-flex;
+  align-items: center;
+}
+
+body[data-ui-version="v2"] .driver-manager-shell.is-embedded .driver-manager-a-sort-select.ant-select {
+  flex: 0 0 auto;
+  height: 30px !important;
+}
+
+body[data-ui-version="v2"] .driver-manager-shell.is-embedded .driver-manager-a-sort-select .ant-select-selector {
+  height: 30px !important;
+  min-height: 30px !important;
+  align-items: center !important;
+  padding-inline: 10px !important;
+  border-radius: 7px !important;
+  border: 1px solid var(--gn-br-2) !important;
+  background: var(--gn-bg-panel) !important;
+  font-size: 12px !important;
+}
+
+/* 4 full-width square-cornered filter buttons filling the rail edge-to-edge */
+.driver-manager-shell.is-embedded .driver-manager-filterbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 5px;
+  width: 100%;
+}
+
+.driver-manager-shell.is-embedded .driver-manager-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  flex: 1 1 0;
+  width: auto;
+  min-width: max-content;
+  min-height: 28px;
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid var(--gn-br-2);
+  border-radius: 6px;
+  box-sizing: border-box;
+  background: var(--gn-bg-panel);
+  color: var(--gn-fg-2);
+  font-family: var(--gn-font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.driver-manager-shell.is-embedded .driver-manager-filter-chip:focus-visible {
+  outline: 2px solid var(--gn-accent);
+  outline-offset: 1px;
+}
+
+@media (hover: hover) {
+  .driver-manager-shell.is-embedded .driver-manager-filter-chip:not(.is-active):hover {
+    border-color: var(--gn-br-3);
+    background: var(--gn-bg-hover);
+    color: var(--gn-fg-1);
+  }
+}
+
+.driver-manager-shell.is-embedded .driver-manager-filter-chip.is-active {
+  border-color: var(--gn-accent-strong, var(--gn-accent));
+  background: var(--gn-accent-strong, var(--gn-accent));
+  color: var(--gn-ant-on-primary, var(--gn-on-accent, #fff));
+  font-weight: 600;
+}
+
+.driver-manager-shell.is-embedded .driver-manager-filter-chip-count {
+  min-width: 0;
+  height: auto;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  font-family: var(--gn-font-mono, var(--gn-font-sans));
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--gn-fg-4);
+}
+
+.driver-manager-shell.is-embedded .driver-manager-filter-chip[data-tone='needsUpdate']:not(.is-active) .driver-manager-filter-chip-count {
+  color: var(--gn-warn);
+  font-weight: 600;
+}
+
+.driver-manager-shell.is-embedded .driver-manager-filter-chip[data-tone='enabled']:not(.is-active) .driver-manager-filter-chip-count {
+  color: var(--gn-accent-2, var(--gn-accent));
+  font-weight: 600;
+}
+
+.driver-manager-shell.is-embedded .driver-manager-filter-chip.is-active .driver-manager-filter-chip-count {
+  background: transparent;
+  color: inherit;
+  opacity: 0.9;
+}
+
+/* Flush full-width driver list rows with engine monograms */
+.driver-manager-shell.is-embedded .driver-manager-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+}
+
+.driver-manager-shell.is-embedded .driver-manager-list-item {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  min-height: 56px;
+  padding: 10px 14px;
+  border: 0;
+  border-bottom: 1px solid var(--gn-br-1);
+  border-radius: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.driver-manager-shell.is-embedded .driver-manager-list-item:focus-visible {
+  outline: 2px solid var(--gn-accent);
+  outline-offset: -2px;
+}
+
+@media (hover: hover) {
+  .driver-manager-shell.is-embedded .driver-manager-list-item:not(.is-selected):hover {
+    background: var(--gn-bg-hover);
+  }
+}
+
+.driver-manager-shell.is-embedded .driver-manager-list-item.is-selected {
+  background: color-mix(in srgb, var(--gn-accent) 10%, var(--gn-bg-panel));
+  box-shadow: inset 3px 0 0 var(--gn-accent-strong, var(--gn-accent));
+}
+
+.driver-manager-shell.is-embedded .driver-manager-list-item.is-selected .driver-manager-list-item-name {
+  color: var(--gn-fg-1);
+  font-weight: 600;
+}
+
+.driver-manager-icon-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 7px;
+  border: 1px solid var(--gn-br-1);
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.driver-manager-icon-badge.is-dark-bg {
+  border-color: transparent;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+
+.driver-manager-icon-badge.is-lg {
+  width: 40px;
+  height: 40px;
+  border-radius: 9px;
+}
+
+.driver-manager-icon-img {
+  display: block;
+  width: 21px;
+  height: 21px;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.driver-manager-icon-badge.is-lg .driver-manager-icon-img {
+  width: 28px;
+  height: 28px;
+}
+
+.driver-manager-monogram {
+  display: inline-grid;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  place-items: center;
+  border-radius: 7px;
+  border: 1px solid var(--gn-br-1);
+  background: var(--gn-bg-panel);
+  color: var(--gn-fg-3);
+  font-family: var(--gn-font-mono, var(--gn-font-sans));
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.driver-manager-monogram.is-lg {
+  width: 40px;
+  height: 40px;
+  border-radius: 9px;
+  font-size: 13px;
+}
+
+.driver-manager-monogram.is-tone-warning {
+  border-color: color-mix(in srgb, var(--gn-warn) 32%, transparent);
+  background: var(--gn-warn-soft);
+  color: var(--gn-warn);
+}
+
+.driver-manager-monogram.is-tone-ok {
+  border-color: color-mix(in srgb, var(--gn-accent) 30%, transparent);
+  background: var(--gn-accent-soft);
+  color: var(--gn-accent-2, var(--gn-accent));
+}
+
+.driver-manager-shell.is-embedded .driver-manager-list-item-name {
+  color: var(--gn-fg-1);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.driver-manager-shell.is-embedded .driver-manager-list-item-meta {
+  color: var(--gn-fg-4);
+  font-family: var(--gn-font-mono, var(--gn-font-sans));
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+@container (max-width: 960px) {
+  .driver-manager-shell.is-embedded .driver-manager-columns {
+    grid-template-columns: clamp(220px, 40%, 320px) minmax(0, 1fr);
+  }
+}
