@@ -5437,6 +5437,8 @@
   "data_export.dialog.field.columns_placeholder": "Найдите и выберите столбцы экспорта",
   "data_export.dialog.field.columns_selected": "Выбрано столбцов: {{selected}} из {{total}}",
   "data_export.dialog.field.comment_headers": "Использовать комментарии столбцов как заголовки",
+  "data_export.dialog.field.comment_headers_with_name": "Показывать имена столбцов рядом с комментариями",
+  "data_export.dialog.field.type_headers": "Включать типы столбцов в заголовки",
   "data_export.dialog.field.csv_encoding": "Кодировка CSV",
   "data_export.dialog.field.format": "Формат экспорта",
   "data_export.dialog.field.scope": "Область экспорта",

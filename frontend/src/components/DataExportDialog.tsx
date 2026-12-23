@@ -248,7 +248,8 @@ export async function showDataExportDialog(
       icon: <ExportOutlined />,
       width: 520,
       centered: true,
-      maskClosable: true,
+      closable: true,
+      maskClosable: false,
       okText: options.okText || t('data_export.dialog.action.start'),
       cancelText: t('common.cancel'),
       content: (

@@ -285,6 +285,13 @@ func streamRowsWithScanner(rows *sql.Rows, columns []string, consumer QueryStrea
 	if err := consumer.SetColumns(columns); err != nil {
 		return err
 	}
+	if typeConsumer, ok := consumer.(QueryStreamColumnTypeConsumer); ok {
+		if fastScanner, ok := scanner.(*queryRowScanner); ok && len(fastScanner.dbTypeNames) == len(columns) {
+			if err := typeConsumer.SetColumnTypes(fastScanner.dbTypeNames); err != nil {
+				return err
+			}
+		}
+	}
 	valueConsumer, useValueConsumer := consumer.(QueryStreamValueConsumer)
 
 	// processedRows 用于周期性触发 GC，见 streamRowsPeriodicGCInterval 注释。

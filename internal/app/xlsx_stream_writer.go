@@ -41,11 +41,13 @@ var (
 )
 
 type xlsxExportTempSheet struct {
-	name   string
-	path   string
-	file   io.WriteCloser
-	writer *bufio.Writer
-	closed bool
+	name         string
+	path         string
+	file         io.WriteCloser
+	writer       *bufio.Writer
+	colMaxWidths []int
+	headerRows   int
+	closed       bool
 }
 
 type xlsxExportOutputFile interface {
@@ -58,6 +60,8 @@ type xlsxExportWriteOptions struct {
 	tempDir        string
 	budget         *webTransferBudget
 	columnComments map[string]string
+	columnTypes    map[string]string
+	headerOptions  exportHeaderOptions
 	textColumns    map[string]bool
 }
 
@@ -67,14 +71,16 @@ type xlsxExportFileWriter struct {
 	tempDir        string
 	budget         *webTransferBudget
 	columns        []string
-	headers        []string
-	columnComments map[string]string
+	headerRows     []xlsxExportHeaderRow
+	columnTypes    map[string]string
+	headerOptions  exportHeaderOptions
 	columnRefs     []string
 	textColumns    map[string]bool
 	numericColumns []bool
 	rowBuf         []string
 	sheets         []*xlsxExportTempSheet
 	current        *xlsxExportTempSheet
+	sheetPending   bool
 	nextRow        int
 	sheetNo        int
 	rowCount       int
@@ -89,13 +95,21 @@ func newXLSXExportFileWriter(f xlsxExportOutputFile, maxRowsPerSheet int, writeO
 	if len(writeOptions) > 0 {
 		options = writeOptions[0]
 	}
+	headerOpts := options.headerOptions
+	if len(headerOpts.columnComments) == 0 && len(options.columnComments) > 0 {
+		headerOpts.columnComments = options.columnComments
+	}
+	if len(headerOpts.columnTypes) == 0 && len(options.columnTypes) > 0 {
+		headerOpts.columnTypes = options.columnTypes
+	}
 	return &xlsxExportFileWriter{
-		file:           f,
-		tempDir:        options.tempDir,
-		budget:         options.budget,
-		maxRows:        normalizeXLSXRowsPerSheet(maxRowsPerSheet),
-		columnComments: options.columnComments,
-		textColumns:    options.textColumns,
+		file:          f,
+		tempDir:       options.tempDir,
+		budget:        options.budget,
+		maxRows:       normalizeXLSXRowsPerSheet(maxRowsPerSheet),
+		columnTypes:   options.columnTypes,
+		headerOptions: headerOpts,
+		textColumns:   options.textColumns,
 	}, nil
 }
 
@@ -106,19 +120,70 @@ func (w *xlsxExportFileWriter) SetTextColumns(columns map[string]bool) {
 	w.textColumns = columns
 }
 
+// SetColumnTypes applies SQL driver DatabaseTypeName metadata emitted by the
+// streaming query path before any data row is written. Any known non-numeric
+// SQL column type (for example VARCHAR, CHAR, TEXT, CLOB, DATE) forces every
+// cell in that column to export as text.
+func (w *xlsxExportFileWriter) SetColumnTypes(types []string) error {
+	for i, typeName := range types {
+		if i >= len(w.numericColumns) {
+			break
+		}
+		trimmed := strings.TrimSpace(typeName)
+		if trimmed == "" {
+			continue
+		}
+		if !isXLSXNumericColumnType(trimmed) {
+			w.numericColumns[i] = false
+		}
+	}
+	if w.sheetPending {
+		w.headerOptions.mergeStreamColumnTypes(w.columns, types)
+		w.headerRows = resolveXLSXExportHeaderRows(w.columns, w.headerOptions)
+		return w.ensureSheetStarted()
+	}
+	return nil
+}
+
+func (w *xlsxExportFileWriter) effectiveMaxDataRows() int {
+	const maxExcelSheetRows = 1048576
+	headerCount := len(w.headerRows)
+	if headerCount < 1 {
+		headerCount = 1
+	}
+	limit := maxExcelSheetRows - headerCount
+	if w.maxRows > 0 && w.maxRows < limit {
+		return w.maxRows
+	}
+	return limit
+}
+
+func (w *xlsxExportFileWriter) ensureSheetStarted() error {
+	if !w.sheetPending {
+		return nil
+	}
+	w.sheetPending = false
+	return w.rotateSheet()
+}
+
 func (w *xlsxExportFileWriter) SetColumns(columns []string) error {
 	w.columns = append([]string(nil), columns...)
-	w.headers = resolveExportColumnHeaders(columns, w.columnComments)
+	w.headerRows = resolveXLSXExportHeaderRows(columns, w.headerOptions)
 	w.columnRefs = make([]string, len(columns))
 	w.numericColumns = make([]bool, len(columns))
 	w.rowBuf = make([]string, len(columns))
+	typedTextColumns := resolveXLSXTextColumnsFromTypes(columns, w.columnTypes)
 	for i, column := range columns {
 		ref, err := excelize.ColumnNumberToName(i + 1)
 		if err != nil {
 			return err
 		}
 		w.columnRefs[i] = ref
-		w.numericColumns[i] = !w.textColumns[column]
+		w.numericColumns[i] = !w.textColumns[column] && !typedTextColumns[column]
+	}
+	if w.headerOptions.shouldDeferHeaderForStreamTypes(columns) {
+		w.sheetPending = true
+		return nil
 	}
 	return w.rotateSheet()
 }
@@ -143,27 +208,31 @@ func (w *xlsxExportFileWriter) rotateSheet() error {
 		sheetFile = managed
 	}
 
-	sheet := &xlsxExportTempSheet{
-		name:   fmt.Sprintf("Sheet%d", w.sheetNo+1),
-		path:   tmpFile.Name(),
-		file:   sheetFile,
-		writer: bufio.NewWriterSize(sheetFile, 1024*256),
+	headerRowCount := len(w.headerRows)
+	if headerRowCount < 1 {
+		headerRowCount = 1
 	}
-	if err := writeXLSXSheetHeader(sheet.writer); err != nil {
-		_ = tmpFile.Close()
-		_ = os.Remove(tmpFile.Name())
-		return err
+	sheet := &xlsxExportTempSheet{
+		name:         fmt.Sprintf("Sheet%d", w.sheetNo+1),
+		path:         tmpFile.Name(),
+		file:         sheetFile,
+		writer:       bufio.NewWriterSize(sheetFile, 1024*256),
+		colMaxWidths: make([]int, len(w.columns)),
+		headerRows:   headerRowCount,
 	}
 
 	w.sheetNo++
 	w.current = sheet
 	w.sheets = append(w.sheets, sheet)
 	w.rowCount = 0
-	w.nextRow = 2
-	return w.writeStringRow(1, w.headers)
+	w.nextRow = headerRowCount + 1
+	return w.writeHeaderRows(w.headerRows)
 }
 
 func (w *xlsxExportFileWriter) ConsumeRow(row map[string]interface{}) error {
+	if err := w.ensureSheetStarted(); err != nil {
+		return err
+	}
 	if w.losslessHive {
 		values := make([]interface{}, len(w.columns))
 		for i, name := range w.columns {
@@ -171,7 +240,7 @@ func (w *xlsxExportFileWriter) ConsumeRow(row map[string]interface{}) error {
 		}
 		return w.consumeHiveValues(values)
 	}
-	if w.rowCount >= w.maxRows {
+	if w.rowCount >= w.effectiveMaxDataRows() {
 		if err := w.rotateSheet(); err != nil {
 			return err
 		}
@@ -195,10 +264,13 @@ func (w *xlsxExportFileWriter) ConsumeRow(row map[string]interface{}) error {
 }
 
 func (w *xlsxExportFileWriter) ConsumeRowValues(values []interface{}) error {
+	if err := w.ensureSheetStarted(); err != nil {
+		return err
+	}
 	if w.losslessHive {
 		return w.consumeHiveValues(values)
 	}
-	if w.rowCount >= w.maxRows {
+	if w.rowCount >= w.effectiveMaxDataRows() {
 		if err := w.rotateSheet(); err != nil {
 			return err
 		}
@@ -225,6 +297,10 @@ func (w *xlsxExportFileWriter) ConsumeRowValues(values []interface{}) error {
 }
 
 func (w *xlsxExportFileWriter) Close() error {
+	if err := w.ensureSheetStarted(); err != nil {
+		_ = w.cleanupTempSheets()
+		return err
+	}
 	if err := w.closeCurrentSheet(); err != nil {
 		_ = w.cleanupTempSheets()
 		return err
@@ -268,9 +344,6 @@ func (w *xlsxExportFileWriter) closeCurrentSheet() error {
 	if w.current == nil || w.current.closed {
 		return nil
 	}
-	if _, err := w.current.writer.WriteString(`</sheetData></worksheet>`); err != nil {
-		return err
-	}
 	if err := w.current.writer.Flush(); err != nil {
 		return err
 	}
@@ -306,32 +379,49 @@ func (w *xlsxExportFileWriter) cleanupTempSheets() error {
 	return firstErr
 }
 
-func (w *xlsxExportFileWriter) writeStringRow(rowNumber int, values []string) error {
-	return w.writeRow(rowNumber, values, nil)
-}
-
-func (w *xlsxExportFileWriter) writeDataRow(rowNumber int, values []string) error {
-	return w.writeRow(rowNumber, values, w.numericColumns)
-}
-
-func (w *xlsxExportFileWriter) writeRow(rowNumber int, values []string, numericColumns []bool) error {
+func (w *xlsxExportFileWriter) writeHeaderRows(rows []xlsxExportHeaderRow) error {
 	if w.current == nil {
 		return fmt.Errorf("xlsx sheet not initialized")
 	}
+	for idx, row := range rows {
+		rowRef := strconv.Itoa(idx + 1)
+		styleIdx, heightAttr := xlsxHeaderRowStyleAndHeight(row.kind, idx == len(rows)-1)
+		if _, err := w.current.writer.WriteString(`<row r="` + rowRef + `"` + heightAttr + `>`); err != nil {
+			return err
+		}
+		for i, value := range row.values {
+			updateXLSXColumnWidth(w.current.colMaxWidths, i, value)
+			if err := writeXLSXInlineStringCell(w.current.writer, w.columnRefs[i], rowRef, value, styleIdx); err != nil {
+				return err
+			}
+		}
+		if _, err := w.current.writer.WriteString(`</row>`); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
+func (w *xlsxExportFileWriter) writeDataRow(rowNumber int, values []string) error {
+	if w.current == nil {
+		return fmt.Errorf("xlsx sheet not initialized")
+	}
+	rowRef := strconv.Itoa(rowNumber)
 	if _, err := w.current.writer.WriteString(`<row r="`); err != nil {
 		return err
 	}
-	if _, err := w.current.writer.WriteString(strconv.Itoa(rowNumber)); err != nil {
+	if _, err := w.current.writer.WriteString(rowRef); err != nil {
 		return err
 	}
-	if _, err := w.current.writer.WriteString(`">`); err != nil {
+	if _, err := w.current.writer.WriteString(`"` + xlsxDataRowHeightAttr + `>`); err != nil {
 		return err
 	}
-	rowRef := strconv.Itoa(rowNumber)
+	// First data row (rowCount == 0) is always clean white regardless of header row count.
+	evenRow := w.rowCount%2 == 1
 	for i, value := range values {
-		numeric := numericColumns != nil && i < len(numericColumns) && numericColumns[i]
-		if err := writeXLSXCell(w.current.writer, w.columnRefs[i], rowRef, value, numeric); err != nil {
+		updateXLSXColumnWidth(w.current.colMaxWidths, i, value)
+		numeric := i < len(w.numericColumns) && w.numericColumns[i]
+		if err := writeXLSXCell(w.current.writer, w.columnRefs[i], rowRef, value, numeric, evenRow); err != nil {
 			return err
 		}
 	}
@@ -363,14 +453,14 @@ func writeXLSXZipFile(zw *zip.Writer, sheets []*xlsxExportTempSheet) error {
 	if err := writeZipBytes(zw, "xl/_rels/workbook.xml.rels", buildXLSXWorkbookRels(sheets)); err != nil {
 		return err
 	}
-	if err := writeZipBytes(zw, "xl/styles.xml", parts["xl/styles.xml"]); err != nil {
+	if err := writeZipBytes(zw, "xl/styles.xml", buildXLSXExportStylesXML()); err != nil {
 		return err
 	}
 	if err := writeZipBytes(zw, "xl/theme/theme1.xml", parts["xl/theme/theme1.xml"]); err != nil {
 		return err
 	}
 	for idx, sheet := range sheets {
-		if err := writeZipFileFromPath(zw, fmt.Sprintf("xl/worksheets/sheet%d.xml", idx+1), sheet.path); err != nil {
+		if err := writeXLSXSheetZipPart(zw, fmt.Sprintf("xl/worksheets/sheet%d.xml", idx+1), sheet); err != nil {
 			return err
 		}
 	}
@@ -386,7 +476,6 @@ func loadXLSXTemplateParts() (map[string][]byte, error) {
 			"_rels/.rels",
 			"docProps/app.xml",
 			"docProps/core.xml",
-			"xl/styles.xml",
 			"xl/theme/theme1.xml",
 		}
 		xlsxTemplateParts = make(map[string][]byte, len(required))
@@ -411,29 +500,25 @@ func writeZipBytes(zw *zip.Writer, name string, content []byte) error {
 	return err
 }
 
-func writeZipFileFromPath(zw *zip.Writer, name string, path string) error {
+func writeXLSXSheetZipPart(zw *zip.Writer, name string, sheet *xlsxExportTempSheet) error {
 	writer, err := zw.Create(name)
 	if err != nil {
 		return err
 	}
-	file, err := os.Open(path)
+	if err := writeXLSXSheetPrefix(writer, sheet.colMaxWidths, sheet.headerRows); err != nil {
+		return err
+	}
+	file, err := os.Open(sheet.path)
 	if err != nil {
 		return err
 	}
 	defer file.Close()
 	buffer := xlsxZipCopyBufferPool.Get().([]byte)
 	defer xlsxZipCopyBufferPool.Put(buffer)
-	_, err = io.CopyBuffer(writer, file, buffer)
-	return err
-}
-
-func writeXLSXSheetHeader(writer *bufio.Writer) error {
-	_, err := writer.WriteString(`<?xml version="1.0" encoding="UTF-8"?>` +
-		`<worksheet xmlns="` + xlsxMainNamespace + `" xmlns:r="` + xlsxRelationshipsNamespace + `">` +
-		`<sheetViews><sheetView workbookViewId="0"/></sheetViews>` +
-		`<sheetFormatPr defaultRowHeight="15"/>` +
-		`<sheetData>`)
-	return err
+	if _, err := io.CopyBuffer(writer, file, buffer); err != nil {
+		return err
+	}
+	return writeXLSXSheetSuffix(writer)
 }
 
 func buildXLSXContentTypes(sheetCount int) []byte {

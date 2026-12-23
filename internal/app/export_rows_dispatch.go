@@ -16,26 +16,43 @@ func newExportFileWriterWithContext(ctx context.Context, f io.Writer, options Ex
 		return nil, errors.New("plugin formats require the materialized snapshot entrypoint")
 	}
 	options = normalizeExportFileOptions("", options)
+	headerOptions := exportHeaderOptionsFromFileOptions(options)
 	switch options.Format {
 	case "csv":
 		if options.LosslessHive {
-			return newHiveCSVFileWriter(f, options.ColumnComments, options.CSVEncoding)
+			writer, err := newHiveCSVFileWriter(f, options.ColumnComments, options.CSVEncoding)
+			if err == nil {
+				writer.headerOptions = headerOptions
+			}
+			return writer, err
 		}
-		return newCSVExportFileWriter(f, options.ColumnComments, options.CSVEncoding)
+		writer, err := newCSVExportFileWriter(f, options.ColumnComments, options.CSVEncoding)
+		if err == nil {
+			writer.headerOptions = headerOptions
+		}
+		return writer, err
 	case "parquet":
 		return newParquetExportFileWriter(ctx, f), nil
 	case "json":
 		return newJSONExportFileWriter(f)
 	case "md":
-		return newMarkdownExportFileWriter(f, options.ColumnComments), nil
+		writer := newMarkdownExportFileWriter(f, options.ColumnComments)
+		writer.headerOptions = headerOptions
+		return writer, nil
 	case "html":
-		return newHTMLExportFileWriter(f, options.ColumnComments), nil
+		writer := newHTMLExportFileWriter(f, options.ColumnComments)
+		writer.headerOptions = headerOptions
+		return writer, nil
 	case "xlsx":
 		file, ok := f.(xlsxExportOutputFile)
 		if !ok {
 			return nil, fmt.Errorf("xlsx export requires a seekable file")
 		}
-		writeOptions := xlsxExportWriteOptions{columnComments: options.ColumnComments}
+		writeOptions := xlsxExportWriteOptions{
+			columnComments: options.ColumnComments,
+			columnTypes:    resolveXLSXExportColumnTypes(options),
+			headerOptions:  headerOptions,
+		}
 		if managed, ok := f.(*webTransferFile); ok {
 			writeOptions.tempDir = filepath.Dir(managed.file.Name())
 			writeOptions.budget = managed.budget

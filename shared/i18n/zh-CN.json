@@ -5437,6 +5437,8 @@
   "data_export.dialog.field.columns_placeholder": "搜索并选择导出字段",
   "data_export.dialog.field.columns_selected": "已选择 {{selected}} / {{total}} 个字段",
   "data_export.dialog.field.comment_headers": "表头使用字段注释",
+  "data_export.dialog.field.comment_headers_with_name": "注释表头同时保留字段名",
+  "data_export.dialog.field.type_headers": "表头附带字段类型",
   "data_export.dialog.field.csv_encoding": "CSV 编码",
   "data_export.dialog.field.format": "导出格式",
   "data_export.dialog.field.scope": "导出范围",

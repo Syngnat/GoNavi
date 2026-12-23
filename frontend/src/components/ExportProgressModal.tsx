@@ -31,6 +31,7 @@ export function ExportProgressDialog({ state, reset, cancelExport }: ExportProgr
       zIndex={APP_NESTED_MODAL_Z_INDEX}
       width={560}
       mask={false}
+      maskClosable={false}
       keyboard={canClose}
       closable={canClose}
       onCancel={reset}

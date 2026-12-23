@@ -139,6 +139,9 @@ func feedBufferedExportRows(ctx context.Context, consumer db.QueryStreamConsumer
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	if textConsumer, ok := consumer.(xlsxTextColumnConsumer); ok {
+		textConsumer.SetTextColumns(resolveXLSXTextColumns(data, columns))
+	}
 	if err := consumer.SetColumns(columns); err != nil {
 		return err
 	}
@@ -526,6 +529,7 @@ func writeRowsToXlsx(filename string, data []map[string]interface{}, columns []s
 	if err != nil {
 		return err
 	}
+	writer.SetTextColumns(resolveXLSXTextColumns(data, columns))
 	if err := writer.SetColumns(columns); err != nil {
 		return err
 	}

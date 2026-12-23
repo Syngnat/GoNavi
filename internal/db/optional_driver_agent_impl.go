@@ -91,6 +91,7 @@ type optionalAgentResponse struct {
 	SSHProgress               *connection.SSHProgressEvent  `json:"sshProgress,omitempty"`
 	Data                      json.RawMessage               `json:"data,omitempty"`
 	Fields                    []string                      `json:"fields,omitempty"`
+	FieldTypes                []string                      `json:"fieldTypes,omitempty"`
 	Messages                  []string                      `json:"messages,omitempty"`
 	ChunkType                 string                        `json:"chunkType,omitempty"`
 	RowsAffected              int64                         `json:"rowsAffected,omitempty"`

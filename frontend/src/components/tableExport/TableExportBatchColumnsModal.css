@@ -9,10 +9,72 @@
 .gn-table-export-columns-table-list {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
   overflow: auto;
   padding-right: 8px;
   border-right: 0.5px solid var(--gn-br-1, rgba(15, 23, 42, 0.12));
+}
+
+.gn-table-export-columns-table-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--gn-fg-1, #111827);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+  appearance: none;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.gn-table-export-columns-table-item:hover {
+  background: color-mix(in srgb, var(--gn-fg-1, #0c1322) 4%, transparent);
+}
+
+.gn-table-export-columns-table-item[data-active="true"] {
+  border-color: var(--gn-br-2, rgba(22, 119, 255, 0.24));
+  background: var(--gn-bg-active, rgba(22, 119, 255, 0.1));
+}
+
+.gn-table-export-columns-table-item:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--gn-accent, #1677ff) 45%, transparent);
+  outline-offset: 1px;
+}
+
+.gn-table-export-columns-table-name {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--gn-fg-1, #111827);
+}
+
+.gn-table-export-columns-table-item[data-active="true"] .gn-table-export-columns-table-name {
+  font-weight: 600;
+}
+
+.gn-table-export-columns-table-meta,
+.gn-table-export-columns-table-comment {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--gn-fg-3, rgba(0, 0, 0, 0.45));
 }
 
 .gn-table-export-column-chips {

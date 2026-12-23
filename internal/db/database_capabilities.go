@@ -240,6 +240,13 @@ type QueryStreamValueConsumer interface {
 	ConsumeRowValues(values []interface{}) error
 }
 
+// QueryStreamColumnTypeConsumer is an optional extension for stream consumers
+// that want each result column's database type name (such as VARCHAR or BIGINT)
+// before rows arrive.
+type QueryStreamColumnTypeConsumer interface {
+	SetColumnTypes(types []string) error
+}
+
 // StreamQueryExecer is an optional interface for drivers or pinned sessions that can
 // stream query rows incrementally instead of materializing []map rows in memory.
 type StreamQueryExecer interface {

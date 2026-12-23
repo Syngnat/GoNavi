@@ -28,6 +28,7 @@ import {
 
 export interface StreamingExportColumnMeta {
   comment?: string;
+  type?: string;
 }
 
 export interface QueryEditorStreamingExportRequest {
@@ -269,6 +270,34 @@ const resolveStreamingExportColumnComments = (
   return Object.keys(columnComments).length > 0 ? columnComments : undefined;
 };
 
+const resolveStreamingExportColumnTypes = (
+  requestedColumns: string[] | undefined,
+  availableColumns: string[] | undefined,
+  columnMetaMap: Record<string, StreamingExportColumnMeta> | undefined,
+): Record<string, string> | undefined => {
+  if (!columnMetaMap) return undefined;
+  const targetColumns = resolveDataExportColumns(requestedColumns, availableColumns)
+    || requestedColumns
+    || Object.keys(columnMetaMap);
+  if (targetColumns.length === 0) return undefined;
+
+  const lowerMetaMap: Record<string, StreamingExportColumnMeta> = {};
+  for (const [key, meta] of Object.entries(columnMetaMap)) {
+    const normalizedKey = key.toLowerCase();
+    if (!(normalizedKey in lowerMetaMap)) {
+      lowerMetaMap[normalizedKey] = meta;
+    }
+  }
+
+  const columnTypes: Record<string, string> = {};
+  for (const column of targetColumns) {
+    const meta = columnMetaMap[column] || lowerMetaMap[column.toLowerCase()];
+    const typeName = String(meta?.type || '').trim();
+    if (typeName) columnTypes[column] = typeName;
+  }
+  return Object.keys(columnTypes).length > 0 ? columnTypes : undefined;
+};
+
 export const buildQueryEditorStreamingExportFileOptions = (
   input: DataExportFileOptions,
   dialect: string,
@@ -281,11 +310,16 @@ export const buildQueryEditorStreamingExportFileOptions = (
   const hiveLossless = !String(options.format).startsWith('plugin:') && isHiveConnectionType(normalizedDialect)
     ? { losslessHive: true }
     : {};
+  const {
+    columnHeaderMode: requestedHeaderMode,
+    includeColumnTypeInHeader: requestedIncludeType,
+    ...baseOptions
+  } = options;
 
   if (options.format === 'sql') {
     const normalizedTable = String(targetTable || '').trim();
     return {
-      ...options,
+      ...baseOptions,
       ...hiveLossless,
       insertSQLDialect: normalizedDialect,
       insertSQLTargetTable: normalizedTable,
@@ -293,22 +327,45 @@ export const buildQueryEditorStreamingExportFileOptions = (
     };
   }
 
-  if (options.useColumnComments && ['xlsx', 'csv', 'md', 'html'].includes(options.format)) {
+  const supportsTabularHeaders = ['xlsx', 'csv', 'md', 'html'].includes(options.format);
+  const includeColumnTypeInHeader = supportsTabularHeaders && requestedIncludeType === true;
+  const columnTypes = options.format === 'xlsx' || includeColumnTypeInHeader
+    ? resolveStreamingExportColumnTypes(options.columns, availableColumns, columnMetaMap)
+    : undefined;
+
+  if (!supportsTabularHeaders) {
+    return {
+      ...baseOptions,
+      ...hiveLossless,
+    };
+  }
+
+  const typeHeaderPatch = includeColumnTypeInHeader ? { includeColumnTypeInHeader: true } : {};
+
+  if (options.useColumnComments) {
     const columnComments = resolveStreamingExportColumnComments(
       options.columns,
       availableColumns,
       columnMetaMap,
     );
+    const headerModePatch = requestedHeaderMode === 'comment_name'
+      ? { columnHeaderMode: 'comment_name' as const }
+      : {};
     return {
-      ...options,
+      ...baseOptions,
       ...hiveLossless,
+      ...typeHeaderPatch,
+      ...headerModePatch,
+      ...(columnTypes ? { columnTypes } : {}),
       ...(columnComments ? { columnComments } : {}),
     };
   }
 
   return {
-    ...options,
+    ...baseOptions,
     ...hiveLossless,
+    ...typeHeaderPatch,
+    ...(columnTypes ? { columnTypes } : {}),
   };
 };
 

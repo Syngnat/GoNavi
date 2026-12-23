@@ -50,7 +50,7 @@ export const showSQLExportOptionsDialog = (
     width: 520,
     centered: true,
     closable: true,
-    maskClosable: true,
+    maskClosable: false,
     okText: t('data_export.dialog.action.start'),
     cancelText: t('common.cancel'),
     content: (
