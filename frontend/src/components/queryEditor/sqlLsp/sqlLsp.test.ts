@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resolveBoundedSqlStatementContext } from '../queryEditorBoundedStatementContext';
 import { selectUnqualifiedCompletionSynonyms } from '../queryEditorCompletionCandidates';
@@ -649,5 +652,12 @@ describe('SQL LSP bridge, catalog builder, diagnostics, and Monaco providers', (
     expect(triggerSuggest).toHaveBeenCalledTimes(1);
 
     binding.dispose();
+  });
+
+  it('keeps Monaco Quick Fix ActionWidget fixed-positioned and content-box sized so it aligns and never clips text', () => {
+    const cssPath = resolve(dirname(fileURLToPath(import.meta.url)), 'sqlLspMarkerWidget.css');
+    const css = readFileSync(cssPath, 'utf8');
+    expect(css).toMatch(/\.monaco-editor\s*>\s*\.context-view:has\(>\s*\.action-widget\)\s*\{[^}]*position:\s*fixed\s*!important;/);
+    expect(css).toMatch(/\.monaco-editor\s*>\s*\.context-view\s*>\s*\.action-widget\s*\{[^}]*box-sizing:\s*content-box\s*!important;/);
   });
 });

@@ -68,3 +68,35 @@
 .gn-query-monaco-stage .monaco-editor .zone-widget:has(.marker-widget) .marker-widget .descriptioncontainer .message .details {
     display: none;
 }
+
+/* Fix Monaco standalone Quick Fix (ActionWidget) popup positioning:
+   StandaloneLayoutService returns the editor DOM node, so ContextViewService sets position: absolute
+   inside .monaco-editor while CodeActionController supplies viewport coordinates, double-counting offsets. */
+.gn-query-monaco-stage .monaco-editor > .context-view:has(> .action-widget) {
+    position: fixed !important;
+    width: auto;
+}
+
+/* Fix Quick Fix item width truncation: global box-sizing: border-box subtracts padding and border
+   from Monaco's measured row width, clipping trailing characters with ellipsis. */
+.gn-query-monaco-stage .monaco-editor > .context-view > .action-widget {
+    box-sizing: content-box !important;
+    padding: 4px 16px 4px 4px;
+    border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+}
+
+.gn-query-monaco-stage .monaco-editor > .context-view > .action-widget .actionList {
+    width: calc(100% + 12px) !important;
+}
+
+.gn-query-monaco-stage .monaco-editor > .context-view > .action-widget .monaco-list,
+.gn-query-monaco-stage .monaco-editor > .context-view > .action-widget .monaco-scrollable-element,
+.gn-query-monaco-stage .monaco-editor > .context-view > .action-widget .monaco-list-rows {
+    width: 100% !important;
+}
+
+.gn-query-monaco-stage .monaco-editor > .context-view > .action-widget .monaco-list .monaco-list-row {
+    box-sizing: border-box;
+    padding: 0 8px 0 6px;
+}
