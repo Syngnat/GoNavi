@@ -293,7 +293,7 @@ export const useDataGridRowEditors = ({
         if (bitText !== null) return bitText;
         if (val === null) return 'NULL';
         if (val === undefined) return '';
-        if (typeof val === 'string') return normalizeDateTimeString(val);
+        if (typeof val === 'string') return normalizeDateTimeString(val, columnType);
         if (typeof val === 'object') {
             try {
                 return JSON.stringify(val, null, 2);
@@ -330,15 +330,15 @@ export const useDataGridRowEditors = ({
             const baseVal = (baseRow as any)?.[col];
             const displayVal = (displayRow as any)?.[col];
             baseRawMap[col] = baseVal;
-            displayMap[col] = mongoAwareFormText(displayVal, col);
             // 日期时间类型: 将字符串值转为 dayjs 对象供 DatePicker 使用
             const colMeta = columnMetaMap[col] || columnMetaMapByLowerName[col.toLowerCase()];
+            displayMap[col] = mongoAwareFormText(displayVal, col, colMeta?.type);
             const rowPickerType = getTemporalPickerType(colMeta?.type, dbType, currentConnConfig);
             if (rowPickerType && displayVal !== null && displayVal !== undefined) {
                 const dVal = parseToDayjs(displayVal, rowPickerType);
                 formMap[col] = dVal;
             } else {
-                formMap[col] = displayVal === null || displayVal === undefined ? undefined : mongoAwareFormText(displayVal, col);
+                formMap[col] = displayVal === null || displayVal === undefined ? undefined : displayMap[col];
             }
             if (baseVal === null || baseVal === undefined) nullCols.add(col);
         });
