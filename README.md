@@ -187,6 +187,7 @@ Pick by where you want to use GoNavi — ignore the long file list until you kno
 | Your situation | What to download | How to start |
 | --- | --- | --- |
 | Windows / macOS / Linux with a desktop | The desktop package for your OS | Install and open it like a normal app |
+| **Windows 7 SP1 (x64)** | `GoNavi-<version>-Windows-Amd64-Win7-Offline.zip` (bundles WebView2 109) | Extract and run `GoNavi.exe` directly; if WebView2 109 is already installed, use `-Win7-Portable.zip` — see the [Windows 7 guide](./docs/windows7-support.md) |
 | **Headless Linux server (e.g. Kylin ARM64) with no desktop, no Docker, and no local build** | `GoNavi-<version>-Linux-Arm64.tar.gz` (use `-Linux-Amd64.tar.gz` on x64) | Extract and run the pure-Go `gonavi-web-server-linux-arm64`; open it in your browser. **Do not run `gonavi-build-linux-*`** |
 | Server with Docker | `ghcr.io/syngnat/gonavi-web-server`, or the `docker/` folder in the Linux archive | Inside `docker/`, run `docker compose up -d` |
 | Command-line only (SQL / export / scripts) | `gonavi-cli_<version>_<os>_<arch>` archive | Extract and run `gonavi` in a terminal |
@@ -606,6 +607,8 @@ If the path is missing and registry has no `pv`, install the Runtime.
 3. Run as Administrator, then **restart GoNavi**
 
 ### 3. Offline / intranet: Standalone installer (recommended for IT)
+
+> **Windows 7 SP1 (x64) users**: Microsoft's main WebView2 page no longer supports Windows 7. Download **`GoNavi-<version>-Windows-Amd64-Win7-Offline.zip`** from Releases (bundles WebView2 109.0.1518.78, extract and run), or follow the [Windows 7 support guide](./docs/windows7-support.md) for the official Microsoft Update Catalog WebView2 109.0.1518.78 (x64) offline installer.
 
 The Bootstrapper fails on fully air-gapped machines. Use the **Evergreen Standalone Installer** instead:
 
