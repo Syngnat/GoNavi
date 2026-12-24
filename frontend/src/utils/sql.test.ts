@@ -104,6 +104,20 @@ describe('buildPaginatedSelectSQL', () => {
 });
 
 describe('reverseOrderBySQL', () => {
+  it('keeps commas inside ClickHouse column names when reversing multiple sort keys', () => {
+    const order = buildOrderBySQL('clickhouse', [
+      { columnKey: 'a,b', order: 'ascend' },
+      { columnKey: 'id', order: 'descend' },
+    ]);
+    expect(order).toBe(' ORDER BY `a,b` ASC, `id` DESC');
+    expect(reverseOrderBySQL(order)).toBe(' ORDER BY `a,b` DESC, `id` ASC');
+  });
+
+  it('handles doubled backticks and punctuation inside quoted identifiers', () => {
+    expect(reverseOrderBySQL(' ORDER BY `a``b,c(` DESC, `d` ASC'))
+      .toBe(' ORDER BY `a``b,c(` ASC, `d` DESC');
+  });
+
   it('reverses comma separated order parts without splitting function arguments', () => {
     expect(reverseOrderBySQL(' ORDER BY COALESCE([a], [b]) ASC, [id] DESC'))
       .toBe(' ORDER BY COALESCE([a], [b]) DESC, [id] ASC');

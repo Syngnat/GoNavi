@@ -207,49 +207,22 @@ const splitOrderByParts = (body: string): string[] => {
   const parts: string[] = [];
   let start = 0;
   let parenDepth = 0;
-  let inSingle = false;
-  let inDouble = false;
-  let inBracket = false;
+  let closingQuote = '';
 
   for (let i = 0; i < text.length; i++) {
     const ch = text[i];
     const next = i + 1 < text.length ? text[i + 1] : '';
 
-    if (inSingle) {
-      if (ch === "'" && next === "'") {
-        i++;
-      } else if (ch === "'") {
-        inSingle = false;
-      }
-      continue;
-    }
-    if (inDouble) {
-      if (ch === '"' && next === '"') {
-        i++;
-      } else if (ch === '"') {
-        inDouble = false;
-      }
-      continue;
-    }
-    if (inBracket) {
-      if (ch === ']' && next === ']') {
-        i++;
-      } else if (ch === ']') {
-        inBracket = false;
+    if (closingQuote) {
+      if (ch === closingQuote) {
+        if (next === closingQuote) i++;
+        else closingQuote = '';
       }
       continue;
     }
 
-    if (ch === "'") {
-      inSingle = true;
-      continue;
-    }
-    if (ch === '"') {
-      inDouble = true;
-      continue;
-    }
-    if (ch === '[') {
-      inBracket = true;
+    if (ch === "'" || ch === '"' || ch === '`' || ch === '[') {
+      closingQuote = ch === '[' ? ']' : ch;
       continue;
     }
     if (ch === '(') {
