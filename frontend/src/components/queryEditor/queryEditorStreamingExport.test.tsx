@@ -261,6 +261,23 @@ describe('queryEditorStreamingExport helpers', () => {
     expect(rpcConfig.database).toBe('app');
     expect(new URLSearchParams(String(rpcConfig.connectionParams || '')).get('search_path')).toBe('"analytics","public"');
   });
+
+  it('appends sys_catalog fallback to Kingbase search_path when building streaming export RPC config', () => {
+    const rpcConfig = buildQueryEditorStreamingExportConnectionConfig(
+      {
+        type: 'kingbase',
+        host: '127.0.0.1',
+        port: 54321,
+        user: 'system',
+        password: 'secret',
+        database: 'ldf_server_dbs',
+      } as any,
+      'ldf_server_dbs',
+      'ldf_server',
+    );
+    expect(rpcConfig.database).toBe('ldf_server_dbs');
+    expect(new URLSearchParams(String(rpcConfig.connectionParams || '')).get('search_path')).toBe('"ldf_server","public","sys_catalog"');
+  });
 });
 
 describe('QueryEditorResultTruncatedBanner', () => {

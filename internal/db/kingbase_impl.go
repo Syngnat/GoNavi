@@ -116,6 +116,9 @@ func (k *KingbaseDB) getDSN(config connection.ConnectionConfig) string {
 	applyPostgresSSLPathParams(params, config)
 	params.Set("connect_timeout", strconv.Itoa(getConnectTimeoutSeconds(config)))
 	mergeConnectionParamsFromConfigWithAllowlist(params, config, kingbaseConnectionParamNames, "kingbase", "postgres", "postgresql")
+	if rawSearchPath := strings.TrimSpace(params.Get("search_path")); rawSearchPath != "" {
+		params.Set("search_path", ensureKingbaseSearchPathSysCatalogFallback(rawSearchPath))
+	}
 	enforcePostgresReadOnlyDSNParams(params, config)
 	if strings.TrimSpace(params.Get("dbname")) == "" {
 		params.Set("dbname", dbname)
@@ -292,8 +295,7 @@ func (k *KingbaseDB) getSearchPathStr() (string, error) {
 	}
 
 	query := `SELECT nspname FROM pg_namespace
-		WHERE nspname NOT IN ('pg_catalog', 'information_schema')
-		  AND nspname NOT LIKE 'pg|_%' ESCAPE '|'
+		WHERE ` + kingbaseExcludedSystemSchemasPredicate("nspname") + `
 		ORDER BY nspname`
 
 	rows, err := k.conn.QueryContext(metadataContextFor(k), query)
@@ -317,7 +319,7 @@ func (k *KingbaseDB) getSearchPathStr() (string, error) {
 		return "", fmt.Errorf("遍历用户 schema：%w", err)
 	}
 
-	searchPath, _ := buildKingbaseSearchPathCommon(rawSchemas)
+	searchPath, _ := buildKingbaseAutoSearchPath(rawSchemas)
 	return searchPath, nil
 }
 
@@ -505,8 +507,7 @@ func (k *KingbaseDB) GetTables(dbName string) ([]string, error) {
 		SELECT DISTINCT table_schema AS schemaname, table_name AS tablename
 		FROM information_schema.tables
 		WHERE table_type = 'BASE TABLE'
-		  AND table_schema NOT IN ('pg_catalog', 'information_schema')
-		  AND table_schema NOT LIKE 'pg|_%' ESCAPE '|'
+		  AND ` + kingbaseExcludedSystemSchemasPredicate("table_schema") + `
 		ORDER BY table_schema, table_name`
 
 	data, _, err := k.Query(query)
@@ -609,8 +610,7 @@ func buildKingbaseDatabaseForeignKeysQuery() string {
 		  ON target_column.attrelid = target_table.oid
 		  AND target_column.attnum = con.confkey[key_position.position]
 		WHERE con.contype = 'f'
-		  AND source_ns.nspname NOT IN ('pg_catalog', 'information_schema')
-		  AND source_ns.nspname NOT LIKE 'pg|_%' ESCAPE '|'
+		  AND ` + kingbaseExcludedSystemSchemasPredicate("source_ns.nspname") + `
 		ORDER BY source_ns.nspname, source_table.relname, con.conname, key_position.position`
 }
 
@@ -699,8 +699,7 @@ func (k *KingbaseDB) GetAllColumns(dbName string) ([]connection.ColumnDefinition
 		LEFT JOIN pg_namespace n ON n.nspname = c.table_schema
 		LEFT JOIN pg_class cls ON cls.relnamespace = n.oid AND cls.relname = c.table_name
 		LEFT JOIN pg_attribute a ON a.attrelid = cls.oid AND a.attname = c.column_name
-		WHERE c.table_schema NOT IN ('pg_catalog', 'information_schema')
-		  AND c.table_schema NOT LIKE 'pg|_%' ESCAPE '|'
+		WHERE ` + kingbaseExcludedSystemSchemasPredicate("c.table_schema") + `
 		ORDER BY c.table_schema, c.table_name, c.ordinal_position`
 
 	return scanAllColumnsDirect5(metadataContextFor(k), k.conn, query, nil)

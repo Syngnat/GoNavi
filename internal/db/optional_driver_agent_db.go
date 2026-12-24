@@ -111,8 +111,12 @@ func (d *OptionalDriverAgentDB) Connect(config connection.ConnectionConfig) erro
 		return err
 	}
 	connectTimeout := getConnectTimeout(config)
+	connectConfig := config
+	if strings.EqualFold(d.driverType, "kingbase") {
+		connectConfig = withNormalizedKingbaseSearchPathConfig(config)
+	}
 	var connectionInfo optionalAgentConnectionInfo
-	request := newOptionalAgentConnectRequest(config)
+	request := newOptionalAgentConnectRequest(connectConfig)
 	if config.UseSSH {
 		request.sshProgressReporter = func(event connection.SSHProgressEvent) {
 			config.SSH.ReportProgress(event.Stage, event.Status)

@@ -196,3 +196,24 @@ func TestSQLServerScopedDiscoveryEnforcesDefaultMetadataTimeout(t *testing.T) {
 		t.Fatalf("expected SQL Server scoped discovery to enforce a context deadline, got %v", probe.sawDeadlines)
 	}
 }
+
+func TestMetadataScopeExcludesKingbaseSysCatalog(t *testing.T) {
+	probe := &metadataScopeProbe{}
+	scope := &connection.MetadataDiscoveryScope{Schemas: &connection.MetadataSchemaScope{Mode: "exclude", Names: []string{"private"}, CaseSensitive: true}}
+	cfg := connection.ConnectionConfig{Type: "kingbase"}
+
+	if _, err := DiscoverTables(context.Background(), probe, cfg, "ldf_server_dbs", scope); err != nil {
+		t.Fatalf("DiscoverTables failed: %v", err)
+	}
+	if _, err := DiscoverColumns(context.Background(), probe, cfg, "ldf_server_dbs", scope); err != nil {
+		t.Fatalf("DiscoverColumns failed: %v", err)
+	}
+	if len(probe.queries) != 2 {
+		t.Fatalf("expected 2 metadata queries, got %d", len(probe.queries))
+	}
+	for i, sql := range probe.queries {
+		if !strings.Contains(sql, "'sys_catalog'") {
+			t.Fatalf("kingbase scoped discovery query[%d] must exclude sys_catalog: %s", i, sql)
+		}
+	}
+}

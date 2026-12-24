@@ -110,6 +110,9 @@ func DiscoverTables(ctx context.Context, inst Database, config connection.Connec
 	rows, err := queryScopedMetadata(ctx, inst, dialect, query)
 	if err != nil && legacyFallback && ctx.Err() == nil {
 		fallbackPredicate := metadataSchemaPredicate("schemaname", scope.Schemas, dialect)
+		if metadataDiscoverySource(config) == "kingbase" {
+			fallbackPredicate += " AND " + kingbaseExcludedSystemSchemasPredicate("schemaname")
+		}
 		if hidden := registryDiscoverySchemaPredicate(config, "schemaname"); hidden != "" {
 			fallbackPredicate += " AND " + hidden
 		}

@@ -17,6 +17,18 @@ import {
 // PostgreSQL 家族的系统 schema；CockroachDB / KWDB 另有 crdb_internal / kwdb_internal（内置函数与虚拟表），
 // PostgreSQL 不会出现这两个名字。
 const PG_SYSTEM_SCHEMAS = "'pg_catalog', 'information_schema', 'crdb_internal', 'kwdb_internal'";
+const KINGBASE_SYSTEM_SCHEMAS = "'pg_catalog', 'information_schema', 'sys_catalog', 'sys_toast', 'crdb_internal', 'kwdb_internal'";
+
+const buildSidebarPgSystemSchemaPredicate = (dialect: string, column: string, includeCrdb = true): string => {
+  if (dialect === "kingbase") {
+    const schemas = includeCrdb
+      ? KINGBASE_SYSTEM_SCHEMAS
+      : "'pg_catalog', 'information_schema', 'sys_catalog', 'sys_toast'";
+    return `${column} NOT IN (${schemas}) AND ${column} NOT LIKE 'pg|_%' ESCAPE '|' AND ${column} NOT LIKE 'sys|_temp%' ESCAPE '|' AND ${column} NOT LIKE 'sys|_toast%' ESCAPE '|'`;
+  }
+  const schemas = includeCrdb ? PG_SYSTEM_SCHEMAS : "'pg_catalog', 'information_schema'";
+  return `${column} NOT IN (${schemas}) AND ${column} NOT LIKE 'pg|_%' ESCAPE '|'`;
+};
 // 排除 CREATE EXTENSION 带入的函数：pg_proc 查询按 oid 关联 pg_depend，information_schema 回退查询按 specific_name（proname_oid）关联。
 const PG_NOT_EXTENSION_PROC =
   " AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e')";
@@ -45,13 +57,17 @@ export const buildViewsMetadataQuerySpecs = (
     case "highgo":
     case "vastbase":
     case "opengauss":
-    case "gaussdb":
+    case "gaussdb": {
+      const viewExclusion = dialect === "kingbase"
+        ? buildSidebarPgSystemSchemaPredicate(dialect, "schemaname", false)
+        : `schemaname != 'information_schema' AND schemaname NOT LIKE 'pg|_%' ESCAPE '|'`;
       return [
         {
-          sql: `SELECT schemaname AS schema_name, viewname AS view_name FROM pg_catalog.pg_views WHERE schemaname != 'information_schema' AND schemaname NOT LIKE 'pg|_%' ESCAPE '|' ORDER BY schemaname, viewname`,
+          sql: `SELECT schemaname AS schema_name, viewname AS view_name FROM pg_catalog.pg_views WHERE ${viewExclusion} ORDER BY schemaname, viewname`,
           schemaColumn: 'schemaname',
         },
       ];
+    }
     case "sqlserver": {
       return [
         {
@@ -136,7 +152,7 @@ export const buildTriggersMetadataQuerySpecs = (
     case "gaussdb":
       return [
         {
-          sql: `SELECT DISTINCT event_object_schema AS schema_name, event_object_table AS table_name, trigger_name FROM information_schema.triggers WHERE trigger_schema NOT IN ('pg_catalog', 'information_schema') AND trigger_schema NOT LIKE 'pg|_%' ESCAPE '|' ORDER BY event_object_schema, event_object_table, trigger_name`,
+          sql: `SELECT DISTINCT event_object_schema AS schema_name, event_object_table AS table_name, trigger_name FROM information_schema.triggers WHERE ${buildSidebarPgSystemSchemaPredicate(dialect, "trigger_schema", false)} ORDER BY event_object_schema, event_object_table, trigger_name`,
           schemaColumn: 'event_object_schema',
         },
       ];
@@ -226,17 +242,17 @@ export const buildFunctionsMetadataQuerySpecs = (
       return normalizeMetadataQuerySpecs([
         {
           // PostgreSQL 11+ / 部分 PG-like：通过 prokind 区分 FUNCTION/PROCEDURE
-          sql: `SELECT n.nspname AS schema_name, p.proname AS routine_name, CASE WHEN p.prokind = 'p' THEN 'PROCEDURE' ELSE 'FUNCTION' END AS routine_type FROM pg_proc p JOIN pg_namespace n ON p.pronamespace = n.oid WHERE n.nspname NOT IN (${PG_SYSTEM_SCHEMAS}) AND n.nspname NOT LIKE 'pg|_%' ESCAPE '|'${procFilter} ORDER BY n.nspname, routine_type, p.proname`,
+          sql: `SELECT n.nspname AS schema_name, p.proname AS routine_name, CASE WHEN p.prokind = 'p' THEN 'PROCEDURE' ELSE 'FUNCTION' END AS routine_type FROM pg_proc p JOIN pg_namespace n ON p.pronamespace = n.oid WHERE ${buildSidebarPgSystemSchemaPredicate(dialect, "n.nspname")}${procFilter} ORDER BY n.nspname, routine_type, p.proname`,
           schemaColumn: 'n.nspname',
         },
         {
           // PostgreSQL 10 / 不支持 prokind 的兼容路径
-          sql: `SELECT r.routine_schema AS schema_name, r.routine_name AS routine_name, COALESCE(NULLIF(UPPER(r.routine_type), ''), 'FUNCTION') AS routine_type FROM information_schema.routines r WHERE r.routine_schema NOT IN (${PG_SYSTEM_SCHEMAS}) AND r.routine_schema NOT LIKE 'pg|_%' ESCAPE '|'${routineFilter} ORDER BY r.routine_schema, routine_type, r.routine_name`,
+          sql: `SELECT r.routine_schema AS schema_name, r.routine_name AS routine_name, COALESCE(NULLIF(UPPER(r.routine_type), ''), 'FUNCTION') AS routine_type FROM information_schema.routines r WHERE ${buildSidebarPgSystemSchemaPredicate(dialect, "r.routine_schema")}${routineFilter} ORDER BY r.routine_schema, routine_type, r.routine_name`,
           schemaColumn: 'r.routine_schema',
         },
         {
           // 最后兜底：仅函数列表，确保 prokind/routines 视图异常时仍可展示
-          sql: `SELECT n.nspname AS schema_name, p.proname AS routine_name, 'FUNCTION' AS routine_type FROM pg_proc p JOIN pg_namespace n ON p.pronamespace = n.oid WHERE n.nspname NOT IN (${PG_SYSTEM_SCHEMAS}) AND n.nspname NOT LIKE 'pg|_%' ESCAPE '|'${procFilter} ORDER BY n.nspname, p.proname`,
+          sql: `SELECT n.nspname AS schema_name, p.proname AS routine_name, 'FUNCTION' AS routine_type FROM pg_proc p JOIN pg_namespace n ON p.pronamespace = n.oid WHERE ${buildSidebarPgSystemSchemaPredicate(dialect, "n.nspname")}${procFilter} ORDER BY n.nspname, p.proname`,
           schemaColumn: 'n.nspname',
         },
       ]);
@@ -290,7 +306,7 @@ export const buildSequencesMetadataQuerySpecs = (
   if (isPostgresSchemaDialect(dialect)) {
     return [
       {
-        sql: `SELECT sequence_schema AS schema_name, sequence_name FROM information_schema.sequences WHERE sequence_schema NOT IN ('pg_catalog', 'information_schema') AND sequence_schema NOT LIKE 'pg|_%' ESCAPE '|' ORDER BY sequence_schema, sequence_name`,
+        sql: `SELECT sequence_schema AS schema_name, sequence_name FROM information_schema.sequences WHERE ${buildSidebarPgSystemSchemaPredicate(dialect, "sequence_schema", false)} ORDER BY sequence_schema, sequence_name`,
         schemaColumn: 'sequence_schema',
       },
     ];
@@ -369,7 +385,7 @@ export const buildSchemasMetadataQuerySpecs = (
   if (isPostgresSchemaDialect(dialect)) {
     return [
       {
-        sql: `SELECT nspname AS schema_name FROM pg_namespace WHERE nspname NOT IN (${PG_SYSTEM_SCHEMAS}) AND nspname NOT LIKE 'pg|_%' ESCAPE '|' ORDER BY nspname`,
+        sql: `SELECT nspname AS schema_name FROM pg_namespace WHERE ${buildSidebarPgSystemSchemaPredicate(dialect, "nspname")} ORDER BY nspname`,
         schemaColumn: 'nspname',
       },
     ];
