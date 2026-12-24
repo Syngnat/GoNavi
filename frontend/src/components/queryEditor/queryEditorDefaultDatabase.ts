@@ -53,7 +53,7 @@ export const resolveDefaultQueryEditorDatabase = ({
   }
   const systemDatabases = new Set([
     'information_schema', 'mysql', 'performance_schema', 'sys',
-    'system', 'pg_catalog', 'pg_toast',
+    'system', 'pg_catalog', 'pg_toast', 'sys_catalog', 'sys_toast',
   ]);
   return names.find((name) => !systemDatabases.has(name.toLowerCase())) || '';
 };

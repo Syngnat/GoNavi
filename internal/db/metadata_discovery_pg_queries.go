@@ -27,6 +27,15 @@ AND ` + gbase8cNotExtensionRelation("c") + ` ORDER BY n.nspname, c.relname`, "n.
 		return `SELECT table_schema AS schemaname, table_name AS tablename
 FROM information_schema.tables WHERE table_type IN ('BASE TABLE', 'TIME SERIES TABLE')
 AND table_schema NOT IN ('information_schema', 'pg_catalog', 'pg_extension', '` + cockroachInternalSchema(config) + `') ORDER BY 1, 2`, "table_schema", false
+	case "kingbase":
+		return `SELECT DISTINCT
+	n.nspname AS schemaname,
+	c.relname AS tablename
+FROM pg_catalog.pg_class c
+JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+WHERE c.relkind IN ('r', 'p')
+  AND ` + kingbaseExcludedSystemSchemasPredicate("n.nspname") + `
+ORDER BY n.nspname, c.relname`, "n.nspname", true
 	default:
 		return buildPostgresTablesQuery(), "n.nspname", true
 	}
@@ -41,10 +50,13 @@ func cockroachInternalSchema(config connection.ConnectionConfig) string {
 }
 
 func pgDiscoveryColumnsQuery(config connection.ConnectionConfig) (query, schemaColumn string) {
-	// The native CockroachDB/KWDB column catalog drops these schemas after reading; keep them out of scoped reads too.
-	hiddenCockroachSchemas := ""
-	if source := metadataDiscoverySource(config); source == "cockroachdb" || source == "kwdb" {
-		hiddenCockroachSchemas = "\nAND c.table_schema NOT IN ('pg_extension', '" + cockroachInternalSchema(config) + "')"
+	// The native CockroachDB/KWDB and Kingbase column catalogs drop their internal schemas; keep them out of scoped reads too.
+	hiddenSchemas := ""
+	switch source := metadataDiscoverySource(config); source {
+	case "cockroachdb", "kwdb":
+		hiddenSchemas = "\nAND c.table_schema NOT IN ('pg_extension', '" + cockroachInternalSchema(config) + "')"
+	case "kingbase":
+		hiddenSchemas = "\nAND " + kingbaseExcludedSystemSchemasPredicate("c.table_schema")
 	}
 	if metadataDiscoverySource(config) == "gbase8c" {
 		return `SELECT n.nspname AS table_schema, c.relname AS table_name, a.attname AS column_name,
@@ -61,7 +73,7 @@ LEFT JOIN pg_namespace n ON n.nspname = c.table_schema
 LEFT JOIN pg_class cls ON cls.relnamespace = n.oid AND cls.relname = c.table_name
 LEFT JOIN pg_attribute a ON a.attrelid = cls.oid AND a.attname = c.column_name
 WHERE c.table_schema NOT IN ('pg_catalog', 'information_schema')
-AND c.table_schema NOT LIKE 'pg|_%' ESCAPE '|'` + hiddenCockroachSchemas + `
+AND c.table_schema NOT LIKE 'pg|_%' ESCAPE '|'` + hiddenSchemas + `
 ORDER BY c.table_schema, c.table_name, c.ordinal_position`, "c.table_schema"
 }
 

@@ -55,11 +55,15 @@ export const buildSidebarTableStatusSQL = (
         "FROM pg_class c",
         "JOIN pg_namespace n ON n.oid = c.relnamespace",
         "WHERE c.relkind IN ('r', 'p')",
-        "AND n.nspname NOT IN ('information_schema', 'pg_catalog')",
+        dialect === "kingbase"
+          ? "AND n.nspname NOT IN ('information_schema', 'pg_catalog', 'sys_catalog', 'sys_toast')"
+          : "AND n.nspname NOT IN ('information_schema', 'pg_catalog')",
         "AND n.nspname NOT LIKE 'pg\\_%' ESCAPE '\\'",
+        dialect === "kingbase" ? "AND n.nspname NOT LIKE 'sys\\_temp%' ESCAPE '\\'" : '',
+        dialect === "kingbase" ? "AND n.nspname NOT LIKE 'sys\\_toast%' ESCAPE '\\'" : '',
         schemaScope ? `AND ${buildMetadataSchemaPredicate('n.nspname', schemaScope, dialect)}` : '',
         "ORDER BY n.nspname, c.relname",
-      ].join("\n");
+      ].filter(Boolean).join("\n");
     }
     case "sqlserver": {
       // Azure SQL Database rejects or hangs on three-part names such as

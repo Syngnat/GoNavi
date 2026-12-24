@@ -39,6 +39,12 @@ export const normalizeMetadataDialect = (conn: any): string => {
     return String(dialect || '').toLowerCase();
 };
 
+const buildPgFamilySystemSchemaExclusion = (dialect: string, column: string): string => (
+    dialect === 'kingbase'
+        ? `${column} NOT IN ('pg_catalog', 'information_schema', 'sys_catalog', 'sys_toast') AND ${column} NOT LIKE 'pg|_%' ESCAPE '|' AND ${column} NOT LIKE 'sys|_temp%' ESCAPE '|' AND ${column} NOT LIKE 'sys|_toast%' ESCAPE '|'`
+        : `${column} NOT IN ('pg_catalog', 'information_schema') AND ${column} NOT LIKE 'pg|_%' ESCAPE '|'`
+);
+
 export const buildCompletionTableCommentSQL = (dialect: string, dbName: string): string => {
     const db = String(dbName || '').trim();
     const escapedDb = escapeMetadataSqlLiteral(db);
@@ -52,7 +58,7 @@ export const buildCompletionTableCommentSQL = (dialect: string, dbName: string):
         case 'highgo':
         case 'opengauss':
         case 'gaussdb':
-            return `SELECT n.nspname || '.' || c.relname AS table_name, obj_description(c.oid, 'pg_class') AS table_comment FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind IN ('r', 'p') AND n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'pg|_%' ESCAPE '|' ORDER BY n.nspname, c.relname`;
+            return `SELECT n.nspname || '.' || c.relname AS table_name, obj_description(c.oid, 'pg_class') AS table_comment FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind IN ('r', 'p') AND ${buildPgFamilySystemSchemaExclusion(dialect, 'n.nspname')} ORDER BY n.nspname, c.relname`;
         case 'sqlserver':
             return `SELECT s.name + '.' + t.name AS table_name, CONVERT(nvarchar(4000), ep.value) AS table_comment FROM sys.tables t JOIN sys.schemas s ON t.schema_id = s.schema_id LEFT JOIN sys.extended_properties ep ON ep.class = 1 AND ep.major_id = t.object_id AND ep.minor_id = 0 AND ep.name = 'MS_Description' WHERE t.type = 'U' ORDER BY s.name, t.name`;
         case 'clickhouse':
@@ -288,8 +294,12 @@ export const buildCompletionViewsMetadataQuerySpecs = (
         case 'highgo':
         case 'vastbase':
         case 'opengauss':
-        case 'gaussdb':
-            return [{ schemaColumn: 'schemaname', sql: `SELECT schemaname AS schema_name, viewname AS view_name FROM pg_catalog.pg_views WHERE schemaname != 'information_schema' AND schemaname NOT LIKE 'pg|_%' ESCAPE '|' ORDER BY schemaname, viewname` }];
+        case 'gaussdb': {
+            const viewExclusion = dialect === 'kingbase'
+                ? buildPgFamilySystemSchemaExclusion(dialect, 'schemaname')
+                : `schemaname != 'information_schema' AND schemaname NOT LIKE 'pg|_%' ESCAPE '|'`;
+            return [{ schemaColumn: 'schemaname', sql: `SELECT schemaname AS schema_name, viewname AS view_name FROM pg_catalog.pg_views WHERE ${viewExclusion} ORDER BY schemaname, viewname` }];
+        }
         case 'sqlserver':
             return [{ schemaColumn: 's.name', sql: `SELECT s.name AS schema_name, v.name AS view_name FROM sys.views v JOIN sys.schemas s ON v.schema_id = s.schema_id ORDER BY s.name, v.name` }];
         case 'oracle': {
@@ -377,7 +387,7 @@ export const buildCompletionTriggersMetadataQuerySpecs = (dialect: string, dbNam
         case 'vastbase':
         case 'opengauss':
         case 'gaussdb':
-            return [{ schemaColumn: 'event_object_schema', sql: `SELECT DISTINCT event_object_schema AS schema_name, event_object_table AS table_name, trigger_name FROM information_schema.triggers WHERE trigger_schema NOT IN ('pg_catalog', 'information_schema') AND trigger_schema NOT LIKE 'pg|_%' ESCAPE '|' ORDER BY event_object_schema, event_object_table, trigger_name` }];
+            return [{ schemaColumn: 'event_object_schema', sql: `SELECT DISTINCT event_object_schema AS schema_name, event_object_table AS table_name, trigger_name FROM information_schema.triggers WHERE ${buildPgFamilySystemSchemaExclusion(dialect, 'trigger_schema')} ORDER BY event_object_schema, event_object_table, trigger_name` }];
         case 'sqlserver':
             return [{ schemaColumn: 's.name', sql: `SELECT s.name AS schema_name, t.name AS table_name, tr.name AS trigger_name FROM sys.triggers tr JOIN sys.tables t ON tr.parent_id = t.object_id JOIN sys.schemas s ON t.schema_id = s.schema_id WHERE tr.parent_class = 1 ORDER BY s.name, t.name, tr.name` }];
         case 'oracle':
@@ -425,15 +435,15 @@ export const buildCompletionFunctionsMetadataQuerySpecs = (
             return normalizeMetadataQuerySpecs([
                 {
                     schemaColumn: 'n.nspname',
-                    sql: `SELECT n.nspname AS schema_name, p.proname AS routine_name, CASE WHEN p.prokind = 'p' THEN 'PROCEDURE' ELSE 'FUNCTION' END AS routine_type FROM pg_proc p JOIN pg_namespace n ON p.pronamespace = n.oid WHERE n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'pg|_%' ESCAPE '|' ORDER BY n.nspname, routine_type, p.proname`,
+                    sql: `SELECT n.nspname AS schema_name, p.proname AS routine_name, CASE WHEN p.prokind = 'p' THEN 'PROCEDURE' ELSE 'FUNCTION' END AS routine_type FROM pg_proc p JOIN pg_namespace n ON p.pronamespace = n.oid WHERE ${buildPgFamilySystemSchemaExclusion(dialect, 'n.nspname')} ORDER BY n.nspname, routine_type, p.proname`,
                 },
                 {
                     schemaColumn: 'r.routine_schema',
-                    sql: `SELECT r.routine_schema AS schema_name, r.routine_name AS routine_name, COALESCE(NULLIF(UPPER(r.routine_type), ''), 'FUNCTION') AS routine_type FROM information_schema.routines r WHERE r.routine_schema NOT IN ('pg_catalog', 'information_schema') AND r.routine_schema NOT LIKE 'pg|_%' ESCAPE '|' ORDER BY r.routine_schema, routine_type, r.routine_name`,
+                    sql: `SELECT r.routine_schema AS schema_name, r.routine_name AS routine_name, COALESCE(NULLIF(UPPER(r.routine_type), ''), 'FUNCTION') AS routine_type FROM information_schema.routines r WHERE ${buildPgFamilySystemSchemaExclusion(dialect, 'r.routine_schema')} ORDER BY r.routine_schema, routine_type, r.routine_name`,
                 },
                 {
                     schemaColumn: 'n.nspname',
-                    sql: `SELECT n.nspname AS schema_name, p.proname AS routine_name, 'FUNCTION' AS routine_type FROM pg_proc p JOIN pg_namespace n ON p.pronamespace = n.oid WHERE n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'pg|_%' ESCAPE '|' ORDER BY n.nspname, p.proname`,
+                    sql: `SELECT n.nspname AS schema_name, p.proname AS routine_name, 'FUNCTION' AS routine_type FROM pg_proc p JOIN pg_namespace n ON p.pronamespace = n.oid WHERE ${buildPgFamilySystemSchemaExclusion(dialect, 'n.nspname')} ORDER BY n.nspname, p.proname`,
                 },
             ]);
         case 'sqlserver':

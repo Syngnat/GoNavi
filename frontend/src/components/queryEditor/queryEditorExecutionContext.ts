@@ -210,6 +210,8 @@ export const QUERY_EDITOR_COMMON_SCHEMA_NAME_SET = new Set([
     'information_schema',
     'pg_catalog',
     'pg_toast',
+    'sys_catalog',
+    'sys_toast',
     'mysql',
     'performance_schema',
     'sysdb',

@@ -216,6 +216,12 @@ describe("buildSchemasMetadataQuerySpecs", () => {
     expect(buildSchemasMetadataQuerySpecs("mysql", "app")).toEqual([]);
   });
 
+  it("excludes Kingbase sys_catalog system schemas from schema and object metadata queries", () => {
+    expect(buildSchemasMetadataQuerySpecs("kingbase", "ldf_server_dbs")[0]?.sql).toContain("'sys_catalog'");
+    expect(buildViewsMetadataQuerySpecs("kingbase", "ldf_server_dbs")[0]?.sql).toContain("'sys_catalog'");
+    expect(buildSequencesMetadataQuerySpecs("kingbase", "ldf_server_dbs")[0]?.sql).toContain("'sys_catalog'");
+  });
+
   it.each([
     ["postgres", undefined],
     ["kingbase", undefined],

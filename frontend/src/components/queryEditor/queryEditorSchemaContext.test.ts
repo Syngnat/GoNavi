@@ -128,4 +128,32 @@ describe('queryEditorSchemaContext', () => {
     const config = { connectionParams: 'application_name=gonavi' };
     expect(applyQueryEditorSchemaSearchPath(config, '')).toBe(config);
   });
+
+  it('appends sys_catalog after user schemas for Kingbase so sys_catalog.sys_user does not shadow user tables', () => {
+    const selected = applyQueryEditorSchemaSearchPath({
+      type: 'kingbase',
+      connectionParams: 'application_name=gonavi',
+    }, 'ldf_server');
+    const selectedParams = new URLSearchParams(selected.connectionParams);
+    expect(selectedParams.get('application_name')).toBe('gonavi');
+    expect(selectedParams.get('search_path')).toBe('"ldf_server","public","sys_catalog"');
+
+    const publicSelected = applyQueryEditorSchemaSearchPath({
+      type: 'kingbase',
+      connectionParams: '',
+    }, 'public');
+    expect(new URLSearchParams(publicSelected.connectionParams).get('search_path')).toBe('"public","sys_catalog"');
+
+    const sysCatalogSelected = applyQueryEditorSchemaSearchPath({
+      type: 'kingbase',
+      connectionParams: '',
+    }, 'sys_catalog');
+    expect(new URLSearchParams(sysCatalogSelected.connectionParams).get('search_path')).toBe('"sys_catalog"');
+
+    const postgresSelected = applyQueryEditorSchemaSearchPath({
+      type: 'postgres',
+      connectionParams: '',
+    }, 'sales');
+    expect(new URLSearchParams(postgresSelected.connectionParams).get('search_path')).toBe('"sales","public"');
+  });
 });

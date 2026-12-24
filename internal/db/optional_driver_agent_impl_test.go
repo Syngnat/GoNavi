@@ -942,11 +942,19 @@ func TestKingbaseOptionalDriverAgentPreservesExplicitSearchPath(t *testing.T) {
 		ConnectionParams: "search_path=%22ldf_server%22%2C%22public%22",
 	})
 
-	if got, want := dbInst.kingbaseSearchPath, `"ldf_server","public"`; got != want {
+	if got, want := dbInst.kingbaseSearchPath, `"ldf_server","public","sys_catalog"`; got != want {
 		t.Fatalf("kingbaseSearchPath = %q, want %q", got, want)
 	}
 	if stdin.Len() != 0 {
 		t.Fatalf("explicit search_path must not trigger schema probing, wrote %q", stdin.String())
+	}
+}
+
+func TestKingbaseBuildSearchPathFromSchemasPlacesSysCatalogLast(t *testing.T) {
+	got := buildKingbaseSearchPathFromSchemas([]string{"ldf_server", "public", "sys_catalog", "sys_toast", "sys_temp_1", "user_app"})
+	want := `"ldf_server", "public", "user_app", "sys_catalog"`
+	if got != want {
+		t.Fatalf("buildKingbaseSearchPathFromSchemas() = %q, want %q", got, want)
 	}
 }
 
