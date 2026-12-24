@@ -4,6 +4,7 @@ import {
     resolveWritableColumnName,
     resolveRowLocatorValues,
 } from '../../../utils/rowLocator';
+import { isTruncatedPreviewValue } from '../../../utils/dataGridTruncatedValue';
 import { GONAVI_ROW_KEY } from './dataGridCellKeys';
 import { isCellValueEqualForDiff } from './dataGridCellDisplay';
 
@@ -82,6 +83,8 @@ export const buildDataGridCommitChangeSet = ({
             if (!shouldCommitColumn(col)) return;
             const commitColumnName = resolveWritableColumnName(col, editLocator);
             if (!commitColumnName) return;
+            // 基准值才携带截断标记，编辑后的文本可能已完全替换它。
+            if (source && isTruncatedPreviewValue(source[col])) return;
             const normalizedVal = normalizeCommitCellValue(col, val, mode);
             if (normalizedVal === undefined) return;
             normalizedValues[commitColumnName] = normalizedVal;
@@ -156,23 +159,20 @@ export const buildDataGridCommitChangeSet = ({
 
         const hasRowKey = Object.prototype.hasOwnProperty.call(newRow as any, GONAVI_ROW_KEY);
         let values: Record<string, any> = {};
-        // 变更前值只对"改动过的列"有意义；hasRowKey=false 时整行被替换，没有可比对的基线。
-        let previousSource: Record<string, any> | undefined;
         if (!hasRowKey) {
             values = { ...(newRow as any) };
         } else {
-            previousSource = {};
             visibleColumnNames.forEach((col) => {
                 const nextVal = (newRow as any)?.[col];
                 const prevVal = (originalRow as any)?.[col];
                 if (!isCellValueEqualForDiff(prevVal, nextVal)) {
                     values[col] = nextVal;
-                    previousSource![col] = prevVal;
                 }
             });
         }
 
-        const normalized = normalizeValues(values, 'update', previousSource);
+        // 完整行与粘贴、JSON 产生的局部修改都使用已定位的原行，只取实际写入列的旧值。
+        const normalized = normalizeValues(values, 'update', originalRow);
         if (Object.keys(normalized.values).length === 0) continue;
         // 无定位值可还原的列（原始值为 undefined）会被后端跳过并如实告知，不在此处补齐。
         updates.push({
