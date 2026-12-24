@@ -1,5 +1,5 @@
 import React from 'react';
-import { Button, Empty, Tooltip } from 'antd';
+import { Button, Empty, Tooltip, message } from 'antd';
 import { BugOutlined, ClearOutlined, CloseOutlined } from '@ant-design/icons';
 import { useStore } from '../store';
 import { useI18n } from '../i18n/provider';
@@ -50,6 +50,20 @@ const LogPanel: React.FC<LogPanelProps> = ({
     const logScrollbarThumbHover = darkMode
         ? `rgba(255, 255, 255, ${Math.max(0.28, opacity * 0.48)})`
         : `rgba(0, 0, 0, ${Math.max(0.18, opacity * 0.36)})`;
+    const handleCopySql = async (sql: string) => {
+        if (!sql.trim()) return;
+        try {
+            if (typeof navigator?.clipboard?.writeText !== 'function') {
+                throw new Error(t('query_editor.results_panel.message.copy_unsupported'));
+            }
+            await navigator.clipboard.writeText(sql);
+            message?.success?.(t('data_grid.message.copied_to_clipboard'));
+        } catch (error: unknown) {
+            message?.error?.(t('query_editor.results_panel.message.copy_failed', {
+                detail: error instanceof Error ? error.message : t('common.unknown'),
+            }));
+        }
+    };
     const isEmbedded = variant === 'embedded';
     const logBody = sqlLogs.length === 0 ? (
         <div
@@ -73,6 +87,10 @@ const LogPanel: React.FC<LogPanelProps> = ({
             darkMode={darkMode}
             mutedColor={panelMutedTextColor}
             affectedRowsLabel={(count) => t('log_panel.affected_rows', { count })}
+            expandSqlLabel={t('log_panel.action.expand_sql')}
+            collapseSqlLabel={t('log_panel.action.collapse_sql')}
+            copySqlLabel={t('log_panel.action.copy_sql')}
+            onCopySql={(sql) => { void handleCopySql(sql); }}
             padding={isEmbedded ? '0 0 12px' : '8px 10px 10px'}
             scrollThumb={logScrollbarThumb}
             scrollThumbHover={logScrollbarThumbHover}

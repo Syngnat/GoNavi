@@ -7,6 +7,7 @@ import { buildQueryResultColumnPinScope } from '../utils/queryResultColumnPinSco
 import { t as defaultTranslate } from '../i18n';
 import { useOptionalI18n } from '../i18n/provider';
 import DataGrid from './DataGrid';
+import QueryEditorAffectedRowsResult from './queryEditor/QueryEditorAffectedRowsResult';
 import QueryEditorStatementSummaryTable from './queryEditor/QueryEditorStatementSummaryTable';
 import QueryEditorTruncatedResultBannerHost from './queryEditor/QueryEditorTruncatedResultBannerHost';
 import {
@@ -287,22 +288,19 @@ const QueryEditorResultTabContent: React.FC<{
         const affected = Number(rs.rows[0]?.affectedRows ?? 0);
         // DDL / TRUNCATE 的受影响行数恒为 0，显示「影响行数：0」会被误读成语句没生效，
         // 改用结构变更说明（行数对这类语句没有语义）。
-        const rowCountMeaningless = isQueryEditorRowCountMeaninglessStatement(rs.exportSql || rs.sql || '');
+        const executedSql = rs.exportSql || rs.sql || '';
+        const rowCountMeaningless = isQueryEditorRowCountMeaninglessStatement(executedSql);
         const messageText = Array.isArray(rs.messages) ? rs.messages.join('\n') : '';
         return (
-            <div className="gn-v2-query-success" style={{
-                flex: 1, minHeight: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: 8,
-                color: '#666', userSelect: 'text',
-            }}>
-                <span style={{ fontSize: 36, color: '#52c41a' }}>✓</span>
-                <span style={{ fontSize: 14, fontWeight: 500 }}>{t('query_editor.result.execution_success')}</span>
-                <span style={{ fontSize: 13, color: '#999' }}>{rowCountMeaningless
-                    ? t('query_editor.result.schema_change_applied')
-                    : t('query_editor.result.affected_rows', { count: affected })}</span>
-                {messageText
-                    ? renderMessageBlock({ text: messageText, fontSize: 'var(--gn-font-size-mono, 12px)', compact: true, maxWidth: 720, color: darkMode ? '#d4d4d4' : '#666', marginTop: 8 })
+            <QueryEditorAffectedRowsResult
+                affectedRows={affected}
+                rowCountMeaningless={rowCountMeaningless}
+                executedSql={executedSql}
+                darkMode={darkMode}
+                extraMessageNode={messageText
+                    ? renderMessageBlock({ text: messageText, fontSize: 'var(--gn-font-size-mono, 12px)', compact: true, color: darkMode ? '#d4d4d4' : '#666', marginTop: 4 })
                     : null}
-            </div>
+            />
         );
     }
 

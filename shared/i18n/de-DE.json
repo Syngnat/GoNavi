@@ -14854,5 +14854,10 @@
   "settings.sql_format.keyword_case.label": "Schlüsselwort-Schreibweise",
   "settings.sql_format.style.hint": "Der DataGrip-Stil nutzt 4 Leerzeichen Einrückung, kompakte Klauselköpfe und strukturierte Prozedurblöcke; der Standardstil behält das klassische 2-Leerzeichen-Layout bei.",
   "settings.sql_format.style.label": "Formatierungsstil",
-  "settings.sql_format.title": "SQL-Formatierung"
+  "settings.sql_format.title": "SQL-Formatierung",
+  "log_panel.action.expand_sql": "Vollständiges SQL anzeigen",
+  "log_panel.action.collapse_sql": "SQL einklappen",
+  "log_panel.action.copy_sql": "SQL kopieren",
+  "query_editor.result.executed_sql": "Ausgeführtes SQL",
+  "query_editor.result.summary.action.view_sql": "SQL anzeigen"
 }

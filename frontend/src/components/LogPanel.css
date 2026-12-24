@@ -90,6 +90,35 @@
   color: #ff4d4f;
 }
 
+.log-panel-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  font-family: var(--gn-font-ui, sans-serif);
+}
+
+.log-panel-row-action {
+  padding: 1px 7px;
+  border: 1px solid var(--gn-br-2, rgba(0, 0, 0, 0.12));
+  border-radius: 4px;
+  background: transparent;
+  color: var(--gn-fg-3, #555);
+  font-size: 11px;
+  line-height: 18px;
+  cursor: pointer;
+}
+
+.log-panel-row-action.is-toggle {
+  color: var(--gn-accent, #1677ff);
+  border-color: color-mix(in srgb, var(--gn-accent, #1677ff) 32%, transparent);
+}
+
+.log-panel-row-action:hover {
+  background: var(--gn-accent-soft, rgba(22, 119, 255, 0.08));
+}
+
 .log-panel-row-sentinel {
   height: 1px;
 }

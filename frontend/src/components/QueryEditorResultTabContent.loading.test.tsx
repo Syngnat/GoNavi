@@ -153,4 +153,26 @@ describe('QueryEditorResultTabContent loading updates', () => {
     expect(gridProps.get('SELECT 1')).toEqual({ loading: false });
     expect(gridProps.get('SELECT 2')).toEqual({ loading: true });
   });
+
+  it('displays the executed SQL text inside a single affected-rows result tab', async () => {
+    const updateSql = "UPDATE vaccine_plan_record SET status = 1 WHERE user_id = 42";
+    await act(async () => {
+      tree = create(<QueryEditorResultsPanel {...buildProps({
+        resultSets: [{
+          key: 'r1',
+          sql: updateSql,
+          exportSql: updateSql,
+          rows: [{ affectedRows: 1 }],
+          columns: ['affectedRows'],
+          pkColumns: [],
+          readOnly: true,
+        }],
+        activeResultKey: 'r1',
+      })} />);
+    });
+
+    const sqlNodes = tree!.root.findAll((node) => node.props?.['data-query-result-executed-sql'] === 'true');
+    expect(sqlNodes.length).toBeGreaterThan(0);
+    expect(JSON.stringify(tree!.toJSON())).toContain(updateSql);
+  });
 });
