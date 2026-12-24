@@ -1,0 +1,2 @@
+# A desktop client has no service to load-test.
+excluded-categories: [Performance Testing]

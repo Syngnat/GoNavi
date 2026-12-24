@@ -1,0 +1,28 @@
+name: zanadir
+
+# Report only: lists which kinds of checks the workflows run and whether each can fail the build.
+# Add fail-on-weakened: true under with: to make it a gate.
+on:
+  pull_request:
+    branches:
+      - dev
+      - main
+  push:
+    branches:
+      - dev
+
+permissions:
+  contents: read
+
+jobs:
+  zanadir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: MustacheCase/zanadir-action@2cc2be8f0565dd5101fe54652398ad4005eff8ec # v1.45
+        with:
+          dir: .
+          config: .zanadir.yaml
