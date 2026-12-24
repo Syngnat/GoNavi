@@ -74,6 +74,12 @@ vi.mock("antd", async () => {
     Tooltip: ({ children, title }: { children?: React.ReactNode; title?: React.ReactNode }) =>
       React.createElement("span", { title }, children),
     Empty,
+    message: {
+      success: vi.fn(),
+      error: vi.fn(),
+      info: vi.fn(),
+      warning: vi.fn(),
+    },
   };
 });
 
@@ -343,5 +349,59 @@ describe("LogPanel i18n", () => {
     expect(logPanelCss).toContain("grid-template-columns: 144px 56px 64px minmax(0, 1fr);");
     expect(logPanelCss).toContain("font-variant-numeric: tabular-nums;");
     expect(logPanelCss).toContain("white-space: nowrap;");
+  });
+
+  it("provides explicit expand/collapse and copy controls for truncated multi-statement SQL logs", async () => {
+    const tailMarker = "AND o.order_no = 'TAIL_MARKER_999';\nCOMMIT;";
+    const longSql = [
+      "START TRANSACTION;",
+      "UPDATE vaccine_plan_record r",
+      `INNER JOIN employee e ON r.user_id = e.id AND e.note = '${"X".repeat(650)}'`,
+      "WHERE r.is_delete = 0",
+      tailMarker,
+    ].join("\n");
+    storeState.sqlLogs = [
+      {
+        id: "log-long-tx",
+        timestamp: Date.UTC(2026, 11, 24, 4, 5, 57),
+        sql: longSql,
+        status: "success",
+        duration: 52,
+        category: "transaction",
+      },
+    ];
+
+    const renderer = renderLogPanel({ variant: "embedded" });
+    expect(textContent(renderer.toJSON())).not.toContain(tailMarker);
+
+    const toggleButtons = renderer.root.findAll((node) => node.props?.["data-log-sql-toggle"] === "true");
+    const copyButtons = renderer.root.findAll((node) => node.props?.["data-log-sql-copy"] === "true");
+    expect(toggleButtons).toHaveLength(1);
+    expect(copyButtons).toHaveLength(1);
+
+    act(() => {
+      toggleButtons[0].props.onClick?.();
+    });
+    expect(textContent(renderer.toJSON())).toContain(tailMarker);
+
+    const collapseButtons = renderer.root.findAll((node) => node.props?.["data-log-sql-toggle"] === "true");
+    act(() => {
+      collapseButtons[0].props.onClick?.();
+    });
+    expect(textContent(renderer.toJSON())).not.toContain(tailMarker);
+
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    const originalClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    try {
+      await act(async () => {
+        copyButtons[0].props.onClick?.();
+        await Promise.resolve();
+      });
+      expect(writeText).toHaveBeenCalledWith(longSql);
+    } finally {
+      if (originalClipboard) Object.defineProperty(navigator, "clipboard", originalClipboard);
+      else Reflect.deleteProperty(navigator, "clipboard");
+    }
   });
 });

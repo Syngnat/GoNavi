@@ -14854,5 +14854,10 @@
   "settings.sql_format.keyword_case.label": "關鍵字大小寫",
   "settings.sql_format.style.hint": "DataGrip 風格採用 4 空格縮排、緊湊子句頭並最佳化預存程序結構；標準風格保留原 2 空格子句換行排版。",
   "settings.sql_format.style.label": "格式化風格",
-  "settings.sql_format.title": "SQL 格式化"
+  "settings.sql_format.title": "SQL 格式化",
+  "log_panel.action.expand_sql": "展開完整 SQL",
+  "log_panel.action.collapse_sql": "收合 SQL",
+  "log_panel.action.copy_sql": "複製 SQL",
+  "query_editor.result.executed_sql": "已執行 SQL",
+  "query_editor.result.summary.action.view_sql": "檢視 SQL"
 }

@@ -14854,5 +14854,10 @@
   "settings.sql_format.keyword_case.label": "Регистр ключевых слов",
   "settings.sql_format.style.hint": "Стиль DataGrip использует 4-пробельные отступы, компактные заголовки предложений и структуру хранимых процедур; стандартный стиль сохраняет классическую 2-пробельную разметку.",
   "settings.sql_format.style.label": "Стиль форматирования",
-  "settings.sql_format.title": "Форматирование SQL"
+  "settings.sql_format.title": "Форматирование SQL",
+  "log_panel.action.expand_sql": "Показать весь SQL",
+  "log_panel.action.collapse_sql": "Свернуть SQL",
+  "log_panel.action.copy_sql": "Копировать SQL",
+  "query_editor.result.executed_sql": "Выполненный SQL",
+  "query_editor.result.summary.action.view_sql": "Показать SQL"
 }

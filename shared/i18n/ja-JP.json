@@ -14854,5 +14854,10 @@
   "settings.sql_format.keyword_case.label": "キーワードの大文字・小文字",
   "settings.sql_format.style.hint": "DataGrip スタイルは 4 スペースインデント、コンパクトな句見出し、ストアドプロシージャ構造に対応します。標準スタイルは従来の 2 スペース句改行レイアウトを維持します。",
   "settings.sql_format.style.label": "フォーマットスタイル",
-  "settings.sql_format.title": "SQL フォーマット"
+  "settings.sql_format.title": "SQL フォーマット",
+  "log_panel.action.expand_sql": "SQL を全文表示",
+  "log_panel.action.collapse_sql": "SQL を折りたたむ",
+  "log_panel.action.copy_sql": "SQL をコピー",
+  "query_editor.result.executed_sql": "実行済み SQL",
+  "query_editor.result.summary.action.view_sql": "SQL を表示"
 }

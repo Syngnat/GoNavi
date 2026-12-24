@@ -48,6 +48,7 @@ import {
     aggregateQueryEditorStatementResults, collectQueryEditorStatementSummaryEntries,
     countQueryEditorAffectedRowResults,
     buildQueryEditorStatementSummaryEntriesFromExecutionResults,
+    expandQueryEditorStatementSummaryEntriesWithSourceStatements,
 } from './queryEditorRunStatementSummary';
 import type { QueryEditorResultSet } from '../../QueryEditorResultsPanel';
 import type { TabData, ConnectionConfig } from '../../../types';
@@ -599,7 +600,11 @@ export const runQueryEditorSqlStatements = async ({
         : [];
     const statementSummaryEntries = structuredStatementSummaryEntries.length > 0
         ? structuredStatementSummaryEntries
-        : affectedStatementSummaryEntries;
+        : expandQueryEditorStatementSummaryEntriesWithSourceStatements({
+            sourceStatements,
+            affectedEntries: affectedStatementSummaryEntries,
+            dbType: normalizedDbType,
+        });
     const aggregatedResultSets = aggregateQueryEditorStatementResults({
         resultSets: nextResultSets,
         entries: statementSummaryEntries,

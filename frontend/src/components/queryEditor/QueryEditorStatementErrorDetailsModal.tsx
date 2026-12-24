@@ -22,6 +22,8 @@ const QueryEditorStatementErrorDetailsModal: React.FC<QueryEditorStatementErrorD
 }) => {
     const i18n = useOptionalI18n();
     const t = i18n?.t ?? defaultTranslate;
+    const errorText = String(entry.error || '').trim();
+    const hasError = errorText.length > 0;
     const handleCopy = async (text: string) => {
         try {
             if (typeof navigator?.clipboard?.writeText !== 'function') {
@@ -36,6 +38,21 @@ const QueryEditorStatementErrorDetailsModal: React.FC<QueryEditorStatementErrorD
         }
     };
 
+    const footerButtons: React.ReactNode[] = [];
+    if (hasError) {
+        footerButtons.push(
+            <Button key="copy-error" icon={<CopyOutlined />} onClick={() => { void handleCopy(errorText); }}>
+                {t('query_editor.result.summary.action.copy_error')}
+            </Button>,
+        );
+    }
+    footerButtons.push(
+        <Button key="copy-sql" icon={<CopyOutlined />} onClick={() => { void handleCopy(entry.statement); }}>
+            {t('query_editor.result.summary.action.copy_sql')}
+        </Button>,
+        <Button key="close" onClick={onClose}>{t('common.close')}</Button>,
+    );
+
     return (
         <Modal
             open
@@ -45,27 +62,21 @@ const QueryEditorStatementErrorDetailsModal: React.FC<QueryEditorStatementErrorD
             title={t('query_editor.result.summary.details.title', { index: entry.statementIndex })}
             onCancel={onClose}
             styles={{ body: { maxHeight: '65vh', minHeight: 0, overflow: 'auto' } }}
-            footer={[
-                <Button key="copy-error" icon={<CopyOutlined />} onClick={() => { void handleCopy(entry.error || ''); }}>
-                    {t('query_editor.result.summary.action.copy_error')}
-                </Button>,
-                <Button key="copy-sql" icon={<CopyOutlined />} onClick={() => { void handleCopy(entry.statement); }}>
-                    {t('query_editor.result.summary.action.copy_sql')}
-                </Button>,
-                <Button key="close" onClick={onClose}>{t('common.close')}</Button>,
-            ]}
+            footer={footerButtons}
         >
             <div className="gn-query-statement-error-details" data-dark={darkMode ? 'true' : 'false'}>
                 <section>
                     <h3>{t('query_editor.result.summary.columns.sql')}</h3>
                     <pre data-query-result-error-sql="true">{entry.statement}</pre>
                 </section>
-                <section>
-                    <h3>{t('query_editor.result.summary.details.error')}</h3>
-                    <pre className="gn-query-statement-error-message" data-query-result-error-message="true">
-                        {entry.error}
-                    </pre>
-                </section>
+                {hasError ? (
+                    <section>
+                        <h3>{t('query_editor.result.summary.details.error')}</h3>
+                        <pre className="gn-query-statement-error-message" data-query-result-error-message="true">
+                            {errorText}
+                        </pre>
+                    </section>
+                ) : null}
             </div>
         </Modal>
     );

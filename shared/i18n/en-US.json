@@ -14854,5 +14854,10 @@
   "settings.sql_format.keyword_case.label": "Keyword case",
   "settings.sql_format.style.hint": "DataGrip style uses 4-space indentation, compact clause headers, and structured stored procedure blocks; Standard style keeps the classic 2-space clause-break layout.",
   "settings.sql_format.style.label": "Formatting style",
-  "settings.sql_format.title": "SQL Formatting"
+  "settings.sql_format.title": "SQL Formatting",
+  "log_panel.action.expand_sql": "Expand full SQL",
+  "log_panel.action.collapse_sql": "Collapse SQL",
+  "log_panel.action.copy_sql": "Copy SQL",
+  "query_editor.result.executed_sql": "Executed SQL",
+  "query_editor.result.summary.action.view_sql": "View SQL"
 }
