@@ -139,6 +139,9 @@ export const isJsonViewValueEqual = (left: any, right: any): boolean => {
 };
 
 export const coerceJsonEditorValueForStorage = (currentValue: any, editedValue: any): any => {
+    // JSON 视图可能已转换长整数、嵌套字符串或日期。未编辑的列必须保留原值（包括已有草稿）。
+    if (isJsonViewValueEqual(currentValue, editedValue)) return currentValue;
+
     if (typeof currentValue === 'string') {
         const raw = currentValue.trim();
         const parsedCurrent = looksLikeJsonText(raw);
