@@ -151,3 +151,51 @@ describe('normalizeDataGridCommitCellValue', () => {
     expect(result.changes.updates[0].values).toEqual({ NAME: 'changed' });
   });
 });
+
+describe('commit column names with surrounding whitespace', () => {
+  const input = {
+    addedRows: [],
+    modifiedRows: {},
+    deletedRowKeys: new Set<string>(),
+    data: [{ [GONAVI_ROW_KEY]: 1, id: 1, code: 'first', ' code ': 'second' }],
+    editLocator: { strategy: 'primary-key' as const, columns: ['id'], valueColumns: ['id'], readOnly: false },
+    visibleColumnNames: ['id', 'code', ' code '],
+    rowKeyToString: String,
+    normalizeCommitCellValue: (_column: string, value: unknown) => value,
+    shouldCommitColumn: (column: string) => column !== GONAVI_ROW_KEY,
+  };
+
+  it('rejects the entire change set instead of redirecting writes to a trimmed name', () => {
+    const result = buildDataGridCommitChangeSet({
+      ...input,
+      modifiedRows: { '1': { code: 'keep', ' code ': 'edited' } },
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toContain('" code "');
+  });
+
+  it('rejects unsafe insert targets and delete snapshots, including mapped columns', () => {
+    expect(buildDataGridCommitChangeSet({
+      ...input,
+      addedRows: [{ label: 'edited' }],
+      editLocator: { ...input.editLocator, writableColumns: { label: ' code ' } },
+    }).ok).toBe(false);
+    expect(buildDataGridCommitChangeSet({ ...input, deletedRowKeys: new Set(['1']) }).ok).toBe(false);
+  });
+
+  it('rejects a locator whose trimmed name could refer to two different columns', () => {
+    expect(buildDataGridCommitChangeSet({
+      ...input,
+      editLocator: { ...input.editLocator, columns: ['code'], valueColumns: ['code'] },
+      modifiedRows: { '1': { id: 2 } },
+    }).ok).toBe(false);
+  });
+
+  it('allows a change to the ordinary column when the padded column is untouched', () => {
+    const result = buildDataGridCommitChangeSet({
+      ...input,
+      modifiedRows: { '1': { ...input.data[0], code: 'edited' } },
+    });
+    expect(result.ok && result.changes.updates[0].values).toEqual({ code: 'edited' });
+  });
+});
