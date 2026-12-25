@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -192,7 +193,29 @@ func resolveWailsModuleDir(goBin, repoRoot string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("go list wails/v3: %w: %s", err, strings.TrimSpace(string(out)))
 	}
-	dir := strings.TrimSpace(string(out))
+	if dir := strings.TrimSpace(string(out)); dir != "" {
+		return dir, nil
+	}
+
+	// On a fresh module cache (or builds without -tags wails3), go list -m reports
+	// an empty Dir until the module is materialized via go mod download.
+	dlCmd := exec.Command(goBin, "mod", "download", "-json", "github.com/wailsapp/wails/v3")
+	dlCmd.Dir = repoRoot
+	dlOut, dlErr := dlCmd.CombinedOutput()
+	if dlErr != nil {
+		return "", fmt.Errorf("go mod download wails/v3: %w: %s", dlErr, strings.TrimSpace(string(dlOut)))
+	}
+	var downloaded struct {
+		Dir   string `json:"Dir"`
+		Error string `json:"Error"`
+	}
+	if unmarshalErr := json.Unmarshal(dlOut, &downloaded); unmarshalErr != nil {
+		return "", fmt.Errorf("parse go mod download output: %w", unmarshalErr)
+	}
+	if downloaded.Error != "" {
+		return "", errors.New(downloaded.Error)
+	}
+	dir := strings.TrimSpace(downloaded.Dir)
 	if dir == "" {
 		return "", errors.New("empty module directory returned for github.com/wailsapp/wails/v3")
 	}
