@@ -1,3 +1,4 @@
+import { resolveSqlDialect } from './sqlDialectCore';
 import { buildHivePageSQL } from './hivePagination';
 import { buildOffsetLimitSelectSQL, buildRegistryPaginatedSelectSQL, resolveRegistryQuoting, usesRegistryFlatObjectNames } from './dataSourceRegistry/sqlBehavior';
 import { splitQualifiedNameSegments, stripIdentifierQuotes } from './qualifiedName';
@@ -378,6 +379,29 @@ const normalizeConditionLogic = (logic: unknown): 'AND' | 'OR' => {
   return String(logic || '').trim().toUpperCase() === 'OR' ? 'OR' : 'AND';
 };
 
+// 不向自定义查询语言或不支持 ESCAPE 的方言附加 SQL 子句。
+const LIKE_ESCAPE_DIALECTS = new Set([
+  'sqlite', 'duckdb', 'mysql', 'mariadb', 'oceanbase', 'postgres', 'kingbase',
+  'highgo', 'vastbase', 'opengauss', 'gaussdb', 'oracle', 'dameng', 'sqlserver', 'trino',
+]);
+
+const buildTextFilterPattern = (dbType: string, op: string, value: string): string => {
+  const dialect = resolveSqlDialect(dbType);
+  const prefix = op.endsWith('STARTS_WITH') ? '' : '%';
+  const suffix = op.endsWith('ENDS_WITH') ? '' : '%';
+  const needsEscape = LIKE_ESCAPE_DIALECTS.has(dialect)
+    && (/[%_\\]/.test(value) || (dialect === 'sqlserver' && value.includes('[')));
+  if (!needsEscape) return `'${prefix}${escapeLiteral(value)}${suffix}'`;
+
+  // 只转义用户输入，保留筛选操作本身的前后通配符。
+  const special = dialect === 'sqlserver' ? /[!%_\[]/g : /[!%_]/g;
+  let literal = value.replace(special, '!$&');
+  if (dialect === 'mysql' || dialect === 'mariadb' || dialect === 'oceanbase') {
+    literal = literal.replace(/\\/g, '\\\\');
+  }
+  return `'${prefix}${escapeLiteral(literal)}${suffix}' ESCAPE '!'`;
+};
+
 export const buildWhereSQL = (dbType: string, conditions: FilterCondition[]) => {
   const whereParts: Array<{ expr: string; logic: 'AND' | 'OR' }> = [];
 
@@ -484,40 +508,16 @@ export const buildWhereSQL = (dbType: string, conditions: FilterCondition[]) => 
         appendWherePart(`${col} NOT IN (${list})`);
         return;
       }
-      case 'CONTAINS': {
-        const v = value.trim();
-        if (!v) return;
-        appendWherePart(`${col} LIKE '%${escapeLiteral(v)}%'`);
-        return;
-      }
-      case 'NOT_CONTAINS': {
-        const v = value.trim();
-        if (!v) return;
-        appendWherePart(`${col} NOT LIKE '%${escapeLiteral(v)}%'`);
-        return;
-      }
-      case 'STARTS_WITH': {
-        const v = value.trim();
-        if (!v) return;
-        appendWherePart(`${col} LIKE '${escapeLiteral(v)}%'`);
-        return;
-      }
-      case 'NOT_STARTS_WITH': {
-        const v = value.trim();
-        if (!v) return;
-        appendWherePart(`${col} NOT LIKE '${escapeLiteral(v)}%'`);
-        return;
-      }
-      case 'ENDS_WITH': {
-        const v = value.trim();
-        if (!v) return;
-        appendWherePart(`${col} LIKE '%${escapeLiteral(v)}'`);
-        return;
-      }
+      case 'CONTAINS':
+      case 'NOT_CONTAINS':
+      case 'STARTS_WITH':
+      case 'NOT_STARTS_WITH':
+      case 'ENDS_WITH':
       case 'NOT_ENDS_WITH': {
         const v = value.trim();
         if (!v) return;
-        appendWherePart(`${col} NOT LIKE '%${escapeLiteral(v)}'`);
+        const operator = op.startsWith('NOT_') ? 'NOT LIKE' : 'LIKE';
+        appendWherePart(`${col} ${operator} ${buildTextFilterPattern(dbType, op, v)}`);
         return;
       }
       case '=':
@@ -536,7 +536,7 @@ export const buildWhereSQL = (dbType: string, conditions: FilterCondition[]) => 
         if (op.toUpperCase() === 'LIKE') {
           const v = value.trim();
           if (!v) return;
-          appendWherePart(`${col} LIKE '%${escapeLiteral(v)}%'`);
+          appendWherePart(`${col} LIKE ${buildTextFilterPattern(dbType, op, v)}`);
           return;
         }
 
