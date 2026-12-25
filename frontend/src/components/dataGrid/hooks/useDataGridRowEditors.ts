@@ -28,6 +28,7 @@ import {
 import { attachDataGridDisplayRenderVersion } from '../../dataGridDisplayRenderVersion';
 import { pickDataGridOutputRows } from '../../dataGridOutput';
 import { isWritableResultColumn } from '../../../utils/rowLocator';
+import { omitTruncatedPatchEntries } from '../../../utils/dataGridTruncatedValue';
 import type { DataGridCellEditorStateApi } from './useDataGridCellEditorState';
 import type { DataGridTableMetricsApi } from './useDataGridTableMetrics';
 import type { DataGridInlineEditorApi } from './useDataGridInlineEditor';
@@ -421,6 +422,7 @@ export const useDataGridRowEditors = ({
 
         const addedPatchMap = new Map<string, Record<string, any>>();
         const updatePatchMap = new Map<string, Record<string, any>>();
+        let skippedTruncatedCount = 0;
 
         for (let idx = 0; idx < parsed.length; idx += 1) {
             const nextItem = parsed[idx];
@@ -465,7 +467,9 @@ export const useDataGridRowEditors = ({
                 const nextVal = normalizedNext[col];
                 if (!isCellValueEqualForDiff(prevVal, nextVal)) patch[col] = nextVal;
             });
-            updatePatchMap.set(keyStr, patch);
+            const filtered = omitTruncatedPatchEntries(patch, originalRow);
+            skippedTruncatedCount += filtered.skippedColumns.length;
+            updatePatchMap.set(keyStr, filtered.patch);
         }
 
         setAddedRows((prev) => prev.map((row) => {
@@ -486,7 +490,11 @@ export const useDataGridRowEditors = ({
         });
 
         closeJsonEditor();
-        void message.success(translateDataGrid('data_grid.message.json_applied'));
+        if (skippedTruncatedCount > 0) {
+            void message.warning(translateDataGrid('data_grid.message.truncated_cells_skipped', { count: skippedTruncatedCount }));
+        } else {
+            void message.success(translateDataGrid('data_grid.message.json_applied'));
+        }
     }, [canModifyData, jsonEditorValue, mergedDisplayData, addedRows, rowKeyStr, baseData, visibleColumnNames, effectiveEditLocator, closeJsonEditor, translateDataGrid]);
 
     const openRowEditorFieldEditor = useCallback((dataIndex: string) => {
