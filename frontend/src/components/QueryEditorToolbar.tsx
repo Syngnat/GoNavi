@@ -24,7 +24,7 @@ import { useOptionalI18n } from '../i18n/provider';
 import { useStore } from '../store';
 import { DEFAULT_TOOLBAR_CUSTOMIZATION } from '../utils/toolbarButtonConfig';
 import type { ConnectionDisplaySortMode, ConnectionTag, SavedConnection } from "../types";
-import { flattenSidebarConnectionTagTree } from './sidebarV2Utils';
+import { WorkbenchConnectionTreeSelect } from './common/WorkbenchConnectionTreeSelect';
 import {
   getShortcutDisplayLabel,
   type ShortcutPlatform,
@@ -175,10 +175,10 @@ const QueryEditorToolbar: React.FC<QueryEditorToolbarProps> = ({
   currentConnectionId,
   currentDb,
   queryCapableConnections,
-  connectionTags = [],
-  sidebarRootOrder = [],
-  rootSortMode = 'manual',
-  rootConnectionSortMode = 'createdAt',
+  connectionTags,
+  sidebarRootOrder,
+  rootSortMode,
+  rootConnectionSortMode,
   dbList,
   schemaSelect,
   sqlEditorCommitMode,
@@ -234,23 +234,6 @@ const QueryEditorToolbar: React.FC<QueryEditorToolbarProps> = ({
     setOpenToolbarMenu((current) => open ? key : current === key ? null : current);
   };
   const baseMoreMenuItems = saveMoreMenuItems ?? [];
-  const orderedQueryCapableConnections = React.useMemo(
-    () => flattenSidebarConnectionTagTree(
-      queryCapableConnections,
-      connectionTags,
-      sidebarRootOrder,
-      rootSortMode,
-      rootConnectionSortMode,
-    ),
-    [connectionTags, queryCapableConnections, rootConnectionSortMode, rootSortMode, sidebarRootOrder],
-  );
-  const connectionSelectOptions: FullNameSelectOption[] =
-    orderedQueryCapableConnections.map((connection) => ({
-      label: connection.name,
-      value: connection.id,
-      title: "",
-      fullName: connection.name,
-    }));
   const databaseSelectOptions: FullNameSelectOption[] = dbList.map((db) => ({
     label: db,
     value: db,
@@ -412,20 +395,24 @@ const QueryEditorToolbar: React.FC<QueryEditorToolbarProps> = ({
         alignItems: "center",
       }}
     >
-      <Select
+      <WorkbenchConnectionTreeSelect
         className="gn-v2-query-toolbar-select gn-v2-query-toolbar-connection-select"
+        popupClassName="gn-v2-query-toolbar-connection-popup"
         placeholder={t("query_editor.placeholder.connection")}
+        ariaLabel={t("query_editor.placeholder.connection")}
+        connections={queryCapableConnections}
+        connectionTags={connectionTags}
+        sidebarRootOrder={sidebarRootOrder}
+        rootSortMode={rootSortMode}
+        rootConnectionSortMode={rootConnectionSortMode}
         value={currentConnectionId}
         disabled={isElasticsearchMode ? loading : contextSelectionDisabled}
         onChange={onConnectionChange}
-        options={connectionSelectOptions}
-        optionFilterProp="label"
-        optionRender={(option) => renderFullNameSelectTooltip(option.data.fullName)}
-        labelRender={(option) => renderFullNameSelectTooltip(option.label ?? option.value)}
-        showSearch
       />
       <Select
         className="gn-v2-query-toolbar-select gn-v2-query-toolbar-database-select"
+        classNames={{ popup: { root: 'gn-workbench-database-select-popup' } }}
+        popupMatchSelectWidth={false}
         placeholder={t(isElasticsearchMode
           ? "query_editor.elasticsearch.placeholder.index_optional"
           : "query_editor.placeholder.database")}
@@ -443,6 +430,8 @@ const QueryEditorToolbar: React.FC<QueryEditorToolbarProps> = ({
         <Select
           aria-label={t("query_editor.object_info.label.schema")}
           className="gn-v2-query-toolbar-select gn-v2-query-toolbar-schema-select"
+          classNames={{ popup: { root: 'gn-workbench-database-select-popup' } }}
+          popupMatchSelectWidth={false}
           placeholder={t("query_editor.object_info.label.schema")}
           value={schemaSelect.value || undefined}
           loading={schemaSelect.loading}

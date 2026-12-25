@@ -15,6 +15,7 @@ import { confirmCopyTables } from '../tableCopyAction';
 import { confirmCopyDatabase } from '../databaseCopyAction';
 import { resolveSidebarNodeConnectionId } from '../sidebarV2Utils';
 import { dispatchSidebarTableCreated } from '../../utils/sidebarDatabaseRefresh';
+import { copySidebarViewNodes } from './sidebarViewCopy';
 import { buildBatchTableExportWorkbenchTab } from '../../utils/tableExportTab';
 import { useStore } from '../../store';
 import type { UseSidebarObjectActionsArgs } from './useSidebarObjectActions';
@@ -84,79 +85,13 @@ export const useSidebarCopyExportActions = ({
     viewNodes: any[],
     target?: SidebarTableClipboardTarget,
   ) => {
-    const conn = viewNodes[0]?.dataRef;
-    const viewNames = viewNodes
-      .map((node) => String(node?.dataRef?.viewName || node?.title || '').trim())
-      .filter(Boolean);
-    if (!conn || viewNames.length === 0) return;
-    if (target && target.connectionId !== String(conn.id || '')) {
-      message.warning(t('sidebar.view_clipboard.same_connection_required'));
-      return;
-    }
-    if (!viewNodes.every((node) => (
-      String(node?.dataRef?.id || '') === String(conn.id || '')
-      && String(node?.dataRef?.dbName || '') === String(conn.dbName || '')
-      && String(node?.dataRef?.schemaName || '') === String(conn.schemaName || '')
-    ))) {
-      message.warning(t('table_copy.message.mixed_sources'));
-      return;
-    }
-    if (!getDataSourceCapabilities(conn.config).supportsCopyTable) {
-      message.warning(t('sidebar.view_clipboard.unsupported'));
-      return;
-    }
-    const copyViewMethod = (window as any).go?.app?.App?.CopyView;
-    if (typeof copyViewMethod !== 'function') {
-      message.error(t('sidebar.view_clipboard.unsupported'));
-      return;
-    }
-
-    const targetDBName = String(target?.database || conn.dbName || '').trim();
-    const targetSchemaName = String(target?.schema || '').trim();
-    const targetLabel = viewNames.length === 1
-      ? viewNames[0]
-      : t('table_copy.message.selection_count', { count: viewNames.length });
-    if (!await confirmSidebarMutation(
-      conn,
-      [targetDBName, targetSchemaName, targetLabel].filter(Boolean).join(' / '),
-    )) return;
-
-    const config = buildRuntimeConfig(conn, targetDBName);
-    const copiedTargets: string[] = [];
-    for (const viewName of viewNames) {
-      const result = await copyViewMethod(
-        buildRpcConnectionConfig(config) as any,
-        String(conn.dbName || ''),
-        String(conn.schemaName || ''),
-        viewName,
-        targetDBName,
-        targetSchemaName,
-      );
-      if (!result?.success) {
-        message.error(result?.message || t('sidebar.view_clipboard.unsupported'));
-        return;
-      }
-      const targetName = String(result.data || '').trim();
-      if (targetName) {
-        copiedTargets.push(targetName);
-        dispatchSidebarTableCreated({
-          connectionId: String(conn.id || ''),
-          dbName: targetDBName,
-          schemaName: targetSchemaName,
-          tableName: targetName,
-        });
-      }
-    }
-    if (copiedTargets.length === 1) {
-      message.success(t('db.backend.message.view_copied', {
-        source: viewNames[0],
-        target: [targetDBName, targetSchemaName, copiedTargets[0]].filter(Boolean).join('.'),
-      }));
-    } else if (copiedTargets.length > 1) {
-      message.success(t('sidebar.view_clipboard.copy_done_multiple', {
-        count: copiedTargets.length,
-      }));
-    }
+    await copySidebarViewNodes({
+      sourceNodes: viewNodes,
+      target,
+      resolveConnection: resolveActionConnection,
+      confirmMutation: confirmSidebarMutation,
+      buildRuntimeConfig,
+    });
   };
 
   const handleCopyTables = async (

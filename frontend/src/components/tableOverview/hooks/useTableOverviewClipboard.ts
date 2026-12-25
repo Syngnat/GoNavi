@@ -48,11 +48,19 @@ export const useTableOverviewClipboard = ({
     connectionIds: connections.map((item) => item.id),
     activeShortcutPlatform,
     blocked: blocked || Boolean(activeTabId && activeTabId !== tab.id),
+    acceptedObjectKinds: ['table'],
     onCopyTables: async (sourceNodes, _target, options) => {
-      const source = sourceNodes[0]?.dataRef;
+      const tableNodes = (Array.isArray(sourceNodes) ? sourceNodes : []).filter(
+        (node) => node?.type === 'table',
+      );
+      if (tableNodes.length === 0 || tableNodes.length !== sourceNodes.length) return;
+      const source = tableNodes[0]?.dataRef;
       const sourceConnection = connections.find((item) => item.id === source?.id);
       if (!source || !sourceConnection) return;
-      const tableNames: string[] = sourceNodes.map((node) => String(node.dataRef.tableName));
+      const tableNames: string[] = tableNodes
+        .map((node) => String(node.dataRef?.tableName || '').trim())
+        .filter(Boolean);
+      if (tableNames.length === 0) return;
       if (!await confirmProductionMutation(
         sourceConnection, t('connection.production_risk.action.execute_sql'),
         [source.dbName, tableNames.join(', ')].filter(Boolean).join(' / '), t,

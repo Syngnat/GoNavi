@@ -37,7 +37,7 @@ export const useSidebarSearchState = ({
   const v2SidebarSearchMode = appearance.v2SidebarSearchMode ?? 'command';
   const usePersistentSidebarFilter = v2SidebarSearchMode === 'filter';
   const v2PersistedSidebarFilter = appearance.v2SidebarPersistedFilter ?? '';
-  const tableDoubleClickAction = appearance.tableDoubleClickAction === 'open-design' ? 'open-design' : 'open-data';
+  const tableDoubleClickAction: 'open-data' | 'open-design' = appearance.tableDoubleClickAction === 'open-design' ? 'open-design' : 'open-data';
   const sidebarSingleDatabaseExpansion = appearance.sidebarSingleDatabaseExpansion === true;
   const [searchValue, setSearchValue] = useState(
       usePersistentSidebarFilter ? v2PersistedSidebarFilter : '',

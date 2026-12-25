@@ -12,7 +12,7 @@
 - 会话模型与动作编排：`frontend/src/components/sessionWorkbench/sessionWorkbenchModel.ts`、`useSessionWorkbench.ts`
 - 列头筛选与排序引擎：`frontend/src/components/sessionWorkbench/sessionColumnFilter.ts`、`SessionActiveFiltersBar.tsx`
 - 执行态与系统会话判定：`frontend/src/components/sessionWorkbench/sessionExecutionFilter.ts`
-- 视图与汇总组件：`SessionWorkbench.tsx`、`SessionHeader.tsx`、`SessionToolbar.tsx`、`SessionSummary.tsx`、`SessionTable.tsx`、`SessionSqlInspector.tsx`、`lockWaitModel.ts`
+- 视图与汇总组件：`SessionWorkbench.tsx`、`SessionHeader.tsx`、`SessionToolbar.tsx`、`SessionConnectionSelect.tsx`（复用 `frontend/src/components/common/WorkbenchConnectionTreeSelect.tsx` 统一分组树形连接选择器）、`SessionSummary.tsx`、`SessionTable.tsx`、`SessionSqlInspector.tsx`、`lockWaitModel.ts`
 - 文案：`shared/i18n/*.json`（`session_workbench.*`）
 
 ## 运行时路径

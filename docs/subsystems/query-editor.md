@@ -6,7 +6,7 @@
 
 ## 真源
 
-- 页面与状态编排：`frontend/src/components/QueryEditor.tsx`、`queryEditor/hooks/useQueryEditorCoreState.ts`、`useQueryEditorExecutionStatus.ts`
+- 页面与状态编排：`frontend/src/components/QueryEditor.tsx`、`QueryEditorToolbar.tsx`（复用 `frontend/src/components/common/WorkbenchConnectionTreeSelect.tsx` 统一分组树形连接选择器）、`queryEditor/hooks/useQueryEditorCoreState.ts`、`useQueryEditorExecutionStatus.ts`
 - 执行与结果构建：`queryEditor/hooks/useQueryEditorRun.ts`、`run/queryEditorSqlRun.ts`、`run/queryEditorRunResultSets.ts`、`queryResultTransport.ts`
 - 大结果集流式导出与截断引导：`queryEditor/queryEditorStreamingExport.ts`、`queryEditor/QueryEditorStreamingExportRunner.tsx`、`queryEditor/QueryEditorResultTruncatedBanner.tsx`、`queryEditor/QueryEditorTruncatedResultBannerHost.tsx`、`QueryEditorResultTabContent.tsx`、`QueryEditorResultGrid.tsx`、`QueryEditorEditorPane.tsx`
 - 执行生命周期与计时：`queryEditor/queryEditorExecutionLifecycle.ts`、`useQueryEditorExecutionLifecycle.ts`、`queryEditorExecutionTimer.ts`、`QueryEditorEditorPane.tsx`

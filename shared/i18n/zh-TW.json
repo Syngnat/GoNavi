@@ -4085,10 +4085,10 @@
   "app.theme.data_table.show_sql_execution_log_hint": "關閉後執行 SQL 不再產生「日誌」標籤，執行錯誤仍會顯示在結果區；日誌照常記錄，可從底部狀態列的「日誌」查看。",
   "app.theme.data_table.sidebar_tree_font_size": "左側庫表字型大小",
   "app.theme.data_table.sql_editor_font_size": "SQL 編輯器字型大小",
-  "app.theme.data_table.table_double_click_action": "雙擊表名行為",
-  "app.theme.data_table.table_double_click_action.open_data": "開啟表資料",
+  "app.theme.data_table.table_double_click_action": "雙擊表/檢視行為",
+  "app.theme.data_table.table_double_click_action.open_data": "開啟資料",
   "app.theme.data_table.table_double_click_action.open_design": "開啟物件設計",
-  "app.theme.data_table.table_double_click_action_hint": "控制左側庫表樹中雙擊表節點的預設動作。預設開啟表資料，可切換為直接開啟表物件設計。",
+  "app.theme.data_table.table_double_click_action_hint": "控制左側物件樹與右側物件清單中雙擊表或檢視時的預設動作。預設開啟資料，可切換為直接開啟物件設計/定義。",
   "app.theme.data_table.title": "編輯器與資料表顯示",
   "app.theme.data_table.vertical_borders": "显示資料表竖向分隔线",
   "app.theme.data_table.vertical_borders_hint": "仅作用于資料表页面 DataGrid，不影响其他表格组件。",
@@ -14859,5 +14859,11 @@
   "log_panel.action.collapse_sql": "收合 SQL",
   "log_panel.action.copy_sql": "複製 SQL",
   "query_editor.result.executed_sql": "已執行 SQL",
-  "query_editor.result.summary.action.view_sql": "檢視 SQL"
+  "query_editor.result.summary.action.view_sql": "檢視 SQL",
+  "sidebar.menu.copy_view_definition": "複製檢視定義",
+  "sidebar.view_clipboard.copy_definition_success": "已複製檢視定義",
+  "sidebar.multi_view_menu.title": "已選 {{count}} 個檢視",
+  "sidebar.multi_view_menu.action_loading": "正在處理 {{count}} 個檢視…",
+  "sidebar.multi_view_menu.confirm_drop_title": "刪除 {{count}} 個檢視？",
+  "sidebar.multi_view_menu.confirm_drop_content": "將刪除所選檢視，此操作無法復原。"
 }

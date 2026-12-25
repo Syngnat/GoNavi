@@ -4085,10 +4085,10 @@
   "app.theme.data_table.show_sql_execution_log_hint": "When off, running SQL no longer adds the Log tab. Execution errors are still shown in the results area, and logs are still recorded — open them from the Log button in the status bar.",
   "app.theme.data_table.sidebar_tree_font_size": "Sidebar Schema Tree Font Size",
   "app.theme.data_table.sql_editor_font_size": "SQL Editor Font Size",
-  "app.theme.data_table.table_double_click_action": "Table Double-click Action",
+  "app.theme.data_table.table_double_click_action": "Table / View Double-click Action",
   "app.theme.data_table.table_double_click_action.open_data": "Open data",
   "app.theme.data_table.table_double_click_action.open_design": "Open object design",
-  "app.theme.data_table.table_double_click_action_hint": "Controls the default action when double-clicking table nodes in the left schema tree. The default opens table data; switch it to open object design directly.",
+  "app.theme.data_table.table_double_click_action_hint": "Controls the default action when double-clicking tables or views in the left object tree and right object lists. Defaults to opening data; switch it to open object design/definition directly.",
   "app.theme.data_table.title": "Editor and Data Table Display",
   "app.theme.data_table.vertical_borders": "Show Data Table Vertical Separators",
   "app.theme.data_table.vertical_borders_hint": "Only affects DataGrid on data table pages, not other table components.",
@@ -14859,5 +14859,11 @@
   "log_panel.action.collapse_sql": "Collapse SQL",
   "log_panel.action.copy_sql": "Copy SQL",
   "query_editor.result.executed_sql": "Executed SQL",
-  "query_editor.result.summary.action.view_sql": "View SQL"
+  "query_editor.result.summary.action.view_sql": "View SQL",
+  "sidebar.menu.copy_view_definition": "Copy View Definition",
+  "sidebar.view_clipboard.copy_definition_success": "View definition copied",
+  "sidebar.multi_view_menu.title": "{{count}} views selected",
+  "sidebar.multi_view_menu.action_loading": "Processing {{count}} views...",
+  "sidebar.multi_view_menu.confirm_drop_title": "Delete {{count}} views?",
+  "sidebar.multi_view_menu.confirm_drop_content": "Selected views will be dropped. This action cannot be undone."
 }

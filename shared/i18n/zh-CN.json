@@ -4085,10 +4085,10 @@
   "app.theme.data_table.show_sql_execution_log_hint": "关闭后执行 SQL 不再生成「日志」标签，执行报错仍会显示在结果区；日志照常记录，可从底部状态栏的「日志」查看。",
   "app.theme.data_table.sidebar_tree_font_size": "左侧库表字体大小",
   "app.theme.data_table.sql_editor_font_size": "SQL 编辑器字体大小",
-  "app.theme.data_table.table_double_click_action": "双击表名行为",
-  "app.theme.data_table.table_double_click_action.open_data": "打开表数据",
+  "app.theme.data_table.table_double_click_action": "双击表/视图行为",
+  "app.theme.data_table.table_double_click_action.open_data": "打开数据",
   "app.theme.data_table.table_double_click_action.open_design": "打开对象设计",
-  "app.theme.data_table.table_double_click_action_hint": "控制左侧库表树中双击表节点的默认动作。默认打开表数据，可切换为直接打开表对象设计。",
+  "app.theme.data_table.table_double_click_action_hint": "控制左侧对象树与右侧对象列表中双击表或视图时的默认动作。默认打开数据，可切换为直接打开对象设计/定义。",
   "app.theme.data_table.title": "编辑器与数据表显示",
   "app.theme.data_table.vertical_borders": "显示数据表竖向分隔线",
   "app.theme.data_table.vertical_borders_hint": "仅作用于数据表页面 DataGrid，不影响其他表格组件。",
@@ -14859,5 +14859,11 @@
   "log_panel.action.collapse_sql": "收起 SQL",
   "log_panel.action.copy_sql": "复制 SQL",
   "query_editor.result.executed_sql": "已执行 SQL",
-  "query_editor.result.summary.action.view_sql": "查看 SQL"
+  "query_editor.result.summary.action.view_sql": "查看 SQL",
+  "sidebar.menu.copy_view_definition": "复制视图定义",
+  "sidebar.view_clipboard.copy_definition_success": "已复制视图定义",
+  "sidebar.multi_view_menu.title": "已选 {{count}} 个视图",
+  "sidebar.multi_view_menu.action_loading": "正在处理 {{count}} 个视图…",
+  "sidebar.multi_view_menu.confirm_drop_title": "删除 {{count}} 个视图？",
+  "sidebar.multi_view_menu.confirm_drop_content": "将删除所选视图，此操作不可撤销。"
 }

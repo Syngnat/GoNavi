@@ -187,6 +187,8 @@ export default function SessionToolbar({
             allowClear
             showSearch
             className="gn-session-workbench-database-select"
+            classNames={{ popup: { root: 'gn-workbench-database-select-popup' } }}
+            popupMatchSelectWidth={false}
             aria-label={t('session_workbench.database.label')}
             value={databaseName || undefined}
             placeholder={databaseLoading

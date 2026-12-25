@@ -489,9 +489,10 @@ describe('QueryEditorToolbar layout', () => {
 
   it('shows delayed full-name tooltips for truncated connection database and schema selectors', () => {
     const toolbarSource = readFileSync(new URL('./QueryEditorToolbar.tsx', import.meta.url), 'utf8');
+    const connectionTreeSource = readFileSync(new URL('./common/WorkbenchConnectionTreeSelect.tsx', import.meta.url), 'utf8');
     const css = readV2ThemeCss();
     const connectionSelectSource = toolbarSource.slice(
-      toolbarSource.indexOf('gn-v2-query-toolbar-connection-select'),
+      toolbarSource.indexOf('WorkbenchConnectionTreeSelect'),
       toolbarSource.indexOf('gn-v2-query-toolbar-database-select'),
     );
     const databaseSelectSource = toolbarSource.slice(
@@ -502,7 +503,9 @@ describe('QueryEditorToolbar layout', () => {
       toolbarSource.indexOf('gn-v2-query-toolbar-schema-select'),
       toolbarSource.indexOf('gn-v2-query-toolbar-max-rows-select'),
     );
-    expect(connectionSelectSource).toContain('renderFullNameSelectTooltip');
+    expect(connectionSelectSource).toContain('gn-v2-query-toolbar-connection-select');
+    expect(connectionTreeSource).toContain('FULL_NAME_TOOLTIP_DELAY_SECONDS');
+    expect(connectionTreeSource).toContain('popupMatchSelectWidth={false}');
     expect(databaseSelectSource).toContain('renderFullNameSelectTooltip');
     expect(schemaSelectSource).toContain('renderFullNameSelectTooltip');
     expect(css).toContain('.gn-v2-query-toolbar-schema-select {');

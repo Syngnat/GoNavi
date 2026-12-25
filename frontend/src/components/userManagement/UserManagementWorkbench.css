@@ -87,13 +87,9 @@
   flex-wrap: wrap;
 }
 
-.gn-user-mgmt-connection-select {
-  min-width: 180px;
-  max-width: 280px;
-}
-
 .gn-user-mgmt-database-select {
-  min-width: 160px;
+  width: clamp(180px, 16vw, 240px);
+  min-width: 168px;
 }
 
 .gn-user-mgmt-profile {

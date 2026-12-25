@@ -325,6 +325,8 @@ export default function SessionWorkbench({ tab, isActive }: SessionWorkbenchProp
                 showSearch
                 size="middle"
                 className="gn-session-workbench-database-select"
+                classNames={{ popup: { root: 'gn-workbench-database-select-popup' } }}
+                popupMatchSelectWidth={false}
                 aria-label={t('session_workbench.database.label')}
                 value={workbench.databaseName || undefined}
                 placeholder={workbench.databasesLoading

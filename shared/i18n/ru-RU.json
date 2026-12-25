@@ -4085,10 +4085,10 @@
   "app.theme.data_table.show_sql_execution_log_hint": "Если выключено, выполнение SQL больше не создаёт вкладку «Журнал». Ошибки выполнения по-прежнему отображаются в области результатов, а журнал продолжает записываться (кнопка «Журнал» в строке состояния).",
   "app.theme.data_table.sidebar_tree_font_size": "Размер шрифта левого дерева схем",
   "app.theme.data_table.sql_editor_font_size": "Размер шрифта редактора SQL",
-  "app.theme.data_table.table_double_click_action": "Действие двойного щелчка по таблице",
+  "app.theme.data_table.table_double_click_action": "Действие двойного щелчка по таблице / представлению",
   "app.theme.data_table.table_double_click_action.open_data": "Открыть данные",
   "app.theme.data_table.table_double_click_action.open_design": "Открыть дизайн объекта",
-  "app.theme.data_table.table_double_click_action_hint": "Управляет действием по умолчанию при двойном щелчке по таблице в левом дереве схем. По умолчанию открываются данные таблицы; можно переключить на прямое открытие дизайна объекта.",
+  "app.theme.data_table.table_double_click_action_hint": "Управляет действием по умолчанию при двойном щелчке по таблицам или представлениям в левом дереве объектов и правых списках объектов. По умолчанию открываются данные; можно переключить на прямое открытие дизайна/определения объекта.",
   "app.theme.data_table.title": "Отображение редактора и таблиц данных",
   "app.theme.data_table.vertical_borders": "Показывать вертикальные разделители таблицы данных",
   "app.theme.data_table.vertical_borders_hint": "Влияет только на DataGrid на страницах таблиц данных и не затрагивает другие табличные компоненты.",
@@ -14859,5 +14859,11 @@
   "log_panel.action.collapse_sql": "Свернуть SQL",
   "log_panel.action.copy_sql": "Копировать SQL",
   "query_editor.result.executed_sql": "Выполненный SQL",
-  "query_editor.result.summary.action.view_sql": "Показать SQL"
+  "query_editor.result.summary.action.view_sql": "Показать SQL",
+  "sidebar.menu.copy_view_definition": "Копировать определение представления",
+  "sidebar.view_clipboard.copy_definition_success": "Определение представления скопировано",
+  "sidebar.multi_view_menu.title": "Выбрано представлений: {{count}}",
+  "sidebar.multi_view_menu.action_loading": "Обработка {{count}} представлений…",
+  "sidebar.multi_view_menu.confirm_drop_title": "Удалить {{count}} представлений?",
+  "sidebar.multi_view_menu.confirm_drop_content": "Выбранные представления будут удалены. Это действие нельзя отменить."
 }
