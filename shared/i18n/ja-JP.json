@@ -4085,10 +4085,10 @@
   "app.theme.data_table.show_sql_execution_log_hint": "オフにすると、SQL 実行時に「ログ」タブが作成されません。実行エラーは結果エリアに表示され、ログは引き続き記録されます（ステータスバーの「ログ」から確認できます）。",
   "app.theme.data_table.sidebar_tree_font_size": "左側スキーマツリーのフォントサイズ",
   "app.theme.data_table.sql_editor_font_size": "SQL エディターのフォントサイズ",
-  "app.theme.data_table.table_double_click_action": "テーブルのダブルクリック動作",
+  "app.theme.data_table.table_double_click_action": "テーブル／ビューのダブルクリック動作",
   "app.theme.data_table.table_double_click_action.open_data": "データを開く",
   "app.theme.data_table.table_double_click_action.open_design": "オブジェクト設計を開く",
-  "app.theme.data_table.table_double_click_action_hint": "左側スキーマツリーでテーブルノードをダブルクリックしたときの既定動作を制御します。既定ではテーブルデータを開き、直接オブジェクト設計を開くよう切り替えられます。",
+  "app.theme.data_table.table_double_click_action_hint": "左側オブジェクトツリーと右側オブジェクト一覧でテーブルまたはビューをダブルクリックしたときの既定動作を制御します。既定ではデータを開き、直接オブジェクト設計／定義を開くよう切り替えられます。",
   "app.theme.data_table.title": "エディターとデータテーブル表示",
   "app.theme.data_table.vertical_borders": "データテーブルの縦区切り線を表示",
   "app.theme.data_table.vertical_borders_hint": "データテーブルページの DataGrid のみに作用し、他のテーブルコンポーネントには影響しません。",
@@ -14859,5 +14859,11 @@
   "log_panel.action.collapse_sql": "SQL を折りたたむ",
   "log_panel.action.copy_sql": "SQL をコピー",
   "query_editor.result.executed_sql": "実行済み SQL",
-  "query_editor.result.summary.action.view_sql": "SQL を表示"
+  "query_editor.result.summary.action.view_sql": "SQL を表示",
+  "sidebar.menu.copy_view_definition": "ビュー定義をコピー",
+  "sidebar.view_clipboard.copy_definition_success": "ビュー定義をコピーしました",
+  "sidebar.multi_view_menu.title": "{{count}} 個のビューを選択中",
+  "sidebar.multi_view_menu.action_loading": "{{count}} 個のビューを処理中…",
+  "sidebar.multi_view_menu.confirm_drop_title": "{{count}} 個のビューを削除しますか？",
+  "sidebar.multi_view_menu.confirm_drop_content": "選択したビューを削除します。この操作は元に戻せません。"
 }

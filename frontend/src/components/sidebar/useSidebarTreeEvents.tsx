@@ -25,7 +25,7 @@ import { useSidebarTreeLoaders } from './useSidebarTreeLoaders';
 import { resolveDataSourceType } from '../../utils/dataSourceCapabilities';
 import { isConnectionStructureEditRestricted } from '../../utils/connectionReadOnly';
 import { message } from 'antd';
-import { tryOpenSidebarObjectNode } from './sidebarOpenObjectNode';
+import { isSidebarViewNode, tryOpenSidebarObjectNode } from './sidebarOpenObjectNode';
 import {
   resolvePlainClickSelectedKeys,
   resolvePlainClickSelectedNodes,
@@ -209,24 +209,29 @@ export const useSidebarTreeEvents = ({
       });
   };
 
-  const openSidebarObjectNode = (node: any): boolean => tryOpenSidebarObjectNode(node, {
+  const openSidebarObjectNode = (
+      node: any,
+      forceAction?: 'open-data' | 'open-design',
+  ): boolean => tryOpenSidebarObjectNode(node, {
       addTab,
       openEventDefinition,
       openSequenceDefinition,
       openPackageDefinition,
       t,
       buildOptionalSchemaContext,
+      tableDoubleClickAction: forceAction ?? tableDoubleClickAction,
   });
 
-  const openTableTab = (node: any): void => {
+  const openTableTab = (node: any, forceAction?: 'open-data' | 'open-design'): void => {
       const { tableName, dbName, id, schemaName } = node.dataRef;
-      const openDdl = readTableDdlOpenOnClick();
+      const effectiveAction = forceAction ?? tableDoubleClickAction;
+      const openDdl = forceAction ? false : readTableDdlOpenOnClick();
       recordTableAccess(id, dbName, tableName);
       if (!openDdl) {
           prefetchTableOpenMetadata({
               connection: connections.find((item) => item.id === id),
               connectionId: id, dbName, tableName,
-              view: tableDoubleClickAction === 'open-design' ? 'fields' : 'data',
+              view: effectiveAction === 'open-design' ? 'fields' : 'data',
           });
       }
       addTab({
@@ -239,12 +244,15 @@ export const useSidebarTreeEvents = ({
           ...buildOptionalSchemaContext(schemaName),
           initialViewMode: openDdl
               ? 'ddl'
-              : tableDoubleClickAction === 'open-design'
-                  ? 'fields'
-                  : undefined,
-          initialViewModeRequestId: openDdl || tableDoubleClickAction === 'open-design'
+              : forceAction === 'open-data'
+                  ? 'table'
+                  : effectiveAction === 'open-design'
+                      ? 'fields'
+                      : undefined,
+          initialViewModeRequestId: openDdl || forceAction === 'open-data' || effectiveAction === 'open-design'
               ? String(Date.now())
               : undefined,
+          ...(forceAction === 'open-data' ? { initialViewModeScope: 'local' as const } : {}),
           objectType: 'table',
       });
   };
@@ -368,6 +376,12 @@ export const useSidebarTreeEvents = ({
           return;
       }
 
+      // 视图与表一致：单击只做选中，双击再按「双击表/视图行为」打开数据或定义；
+      // 带修饰键的多选点击也不自动打开页签。
+      if (hasModifier || isSidebarViewNode(info.node)) {
+          return;
+      }
+
       if (type === 'folder-columns') openDesign(info.node, 'columns', false);
       else if (type === 'folder-indexes') openDesign(info.node, 'indexes', false);
       else if (type === 'folder-fks') openDesign(info.node, 'foreignKeys', false);
@@ -420,7 +434,11 @@ export const useSidebarTreeEvents = ({
     }
   };
 
-  const onDoubleClick = (e: any, node: any) => {
+  const onDoubleClick = (
+      e: any,
+      node: any,
+      options?: { forceAction?: 'open-data' | 'open-design' },
+  ) => {
       // 双击时取消单击延迟动作（如表概览打开）。连接节点只展开不折叠，其它目录仍切换展开。
       if (clickTimerRef.current) {
           clearTimeout(clickTimerRef.current);
@@ -510,10 +528,10 @@ export const useSidebarTreeEvents = ({
       }
       if (openMessageObjectNode(node)) {
           return;
-      } else if (openSidebarObjectNode(node)) {
+      } else if (openSidebarObjectNode(node, options?.forceAction)) {
           return;
       } else if (node.type === 'table') {
-          openTableTab(node);
+          openTableTab(node, options?.forceAction);
           return;
       } else if (node.type === 'saved-query') {
           const q = node.dataRef;

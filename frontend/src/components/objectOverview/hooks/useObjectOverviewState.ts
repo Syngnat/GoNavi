@@ -4,6 +4,10 @@ import { message } from 'antd';
 import { useStore } from '../../../store';
 import { t } from '../../../i18n';
 import { useAutoFetchVisibility } from '../../../utils/autoFetchVisibility';
+import {
+  normalizeSidebarDatabaseRefreshRequest,
+  SIDEBAR_DATABASE_REFRESH_EVENT,
+} from '../../../utils/sidebarDatabaseRefresh';
 import { loadViews } from '../../sidebar/sidebarMetadataObjectLoaders';
 import { loadFunctions, loadDatabaseEvents } from '../../sidebar/sidebarMetadataRoutineLoaders';
 import {
@@ -19,8 +23,10 @@ export interface UseObjectOverviewStateInput {
 
 export const useObjectOverviewState = ({ tab }: UseObjectOverviewStateInput) => {
   const connections = useStore(state => state.connections);
+  const appearance = useStore(state => state.appearance);
   const addTab = useStore(state => state.addTab);
   const setActiveContext = useStore(state => state.setActiveContext);
+  const tableDoubleClickAction = appearance?.tableDoubleClickAction === 'open-design' ? 'open-design' : 'open-data';
 
   const kind: ObjectListKind = tab.overviewKind === 'routines'
     ? 'routines'
@@ -35,7 +41,6 @@ export const useObjectOverviewState = ({ tab }: UseObjectOverviewStateInput) => 
   const [loading, setLoading] = useState(true);
   const [unsupported, setUnsupported] = useState(false);
   const [searchText, setSearchText] = useState('');
-  const [selectedName, setSelectedName] = useState('');
   const loadRequestIdRef = useRef(0);
   const autoFetchVisible = useAutoFetchVisibility();
 
@@ -103,6 +108,20 @@ export const useObjectOverviewState = ({ tab }: UseObjectOverviewStateInput) => 
     void loadData();
   }, [autoFetchVisible, loadData]);
 
+  useEffect(() => {
+    if (typeof window === 'undefined' || !connection?.id) return;
+    const onRefresh = (event: Event) => {
+      const request = normalizeSidebarDatabaseRefreshRequest((event as CustomEvent).detail);
+      if (!request || request.connectionId !== connection.id) return;
+      if (request.dbName && tab.dbName && request.dbName !== tab.dbName) return;
+      void loadData();
+    };
+    window.addEventListener(SIDEBAR_DATABASE_REFRESH_EVENT, onRefresh as EventListener);
+    return () => {
+      window.removeEventListener(SIDEBAR_DATABASE_REFRESH_EVENT, onRefresh as EventListener);
+    };
+  }, [connection?.id, loadData, tab.dbName]);
+
   const normalizedSearch = searchText.trim().toLowerCase();
   const filteredRows = useMemo(() => {
     const sorted = [...rows].sort((a, b) => a.name.localeCompare(b.name));
@@ -110,15 +129,23 @@ export const useObjectOverviewState = ({ tab }: UseObjectOverviewStateInput) => 
     return sorted.filter(row => row.name.toLowerCase().includes(normalizedSearch));
   }, [normalizedSearch, rows]);
 
-  const openObject = useCallback((row: ObjectOverviewRow) => {
+  const openObject = useCallback((row: ObjectOverviewRow, overrideAction?: 'open-data' | 'open-design') => {
     if (!connection) return;
     setActiveContext({
       connectionId: connection.id,
       dbName: tab.dbName || '',
       schemaName: schemaName || undefined,
     });
-    addTab(buildObjectOpenTab(kind, connection, tab.dbName || '', schemaName, row, t));
-  }, [addTab, connection, kind, schemaName, setActiveContext, tab.dbName]);
+    addTab(buildObjectOpenTab(
+      kind,
+      connection,
+      tab.dbName || '',
+      schemaName,
+      row,
+      t,
+      overrideAction ?? tableDoubleClickAction,
+    ));
+  }, [addTab, connection, kind, schemaName, setActiveContext, tab.dbName, tableDoubleClickAction]);
 
   const handleCopyName = useCallback(async (row: ObjectOverviewRow) => {
     try {
@@ -133,7 +160,7 @@ export const useObjectOverviewState = ({ tab }: UseObjectOverviewStateInput) => 
 
   return {
     kind, rows, filteredRows, loading, unsupported, searchText, setSearchText,
-    selectedName, setSelectedName, connection, schemaName, loadData, openObject, handleCopyName,
+    connection, schemaName, loadData, openObject, handleCopyName,
   };
 };
 

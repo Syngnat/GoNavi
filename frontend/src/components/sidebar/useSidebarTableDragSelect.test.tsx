@@ -13,24 +13,25 @@ const ROW_HEIGHT = 30;
 let container: HTMLDivElement;
 let root: Root;
 
-const buildTreeData = (keys: string[]) => {
+const buildTreeData = (keys: string[], nodeType: 'table' | 'view' = 'table') => {
   const nodes: Record<string, { key: string; type: string }> = {};
-  keys.forEach((key) => { nodes[key] = { key, type: 'table' }; });
+  keys.forEach((key) => { nodes[key] = { key, type: nodeType }; });
   return nodes;
 };
 
 type HarnessProps = {
   keys: string[];
+  nodeType?: 'table' | 'view';
   onSelected: (keys: React.Key[]) => void;
   onNodes: (nodes: unknown[]) => void;
 };
 
-const Harness = ({ keys, onSelected, onNodes }: HarnessProps) => {
+const Harness = ({ keys, nodeType = 'table', onSelected, onNodes }: HarnessProps) => {
   const treeContainerRef = React.useRef<HTMLDivElement | null>(null);
   const selectedNodesRef = React.useRef<unknown[]>([]);
   const findTreeNodeByKeyRef = React.useRef<((treeData: any, key: any) => any) | null>(null);
   const treeDataRef = React.useRef<unknown>(null);
-  const treeData = React.useMemo(() => buildTreeData(keys), [keys]);
+  const treeData = React.useMemo(() => buildTreeData(keys, nodeType), [keys, nodeType]);
 
   treeDataRef.current = treeData;
   findTreeNodeByKeyRef.current = (nodes: Record<string, unknown>, key: unknown) => nodes[String(key)] || null;
@@ -52,7 +53,7 @@ const Harness = ({ keys, onSelected, onNodes }: HarnessProps) => {
     <div ref={treeContainerRef} data-testid="shell">
       {keys.map((key) => (
         <div key={key} className="ant-tree-treenode" data-row={key}>
-          <span data-sidebar-node-key={key} data-sidebar-node-type="table">{key}</span>
+          <span data-sidebar-node-key={key} data-sidebar-node-type={nodeType}>{key}</span>
         </div>
       ))}
     </div>
@@ -83,8 +84,13 @@ const stubElementFromPoint = (resolve: (x: number, y: number) => Element | null)
   });
 };
 
-const renderHarness = (keys: string[], onSelected: (k: React.Key[]) => void, onNodes: (n: unknown[]) => void) => {
-  act(() => root.render(<Harness keys={keys} onSelected={onSelected} onNodes={onNodes} />));
+const renderHarness = (
+  keys: string[],
+  onSelected: (k: React.Key[]) => void,
+  onNodes: (n: unknown[]) => void,
+  nodeType: 'table' | 'view' = 'table',
+) => {
+  act(() => root.render(<Harness keys={keys} nodeType={nodeType} onSelected={onSelected} onNodes={onNodes} />));
 };
 
 const rowElement = (key: string) => container.querySelector(`[data-row="${key}"]`) as HTMLElement;
@@ -135,5 +141,28 @@ describe('useSidebarTableDragSelect', () => {
     await act(async () => { await new Promise((r) => requestAnimationFrame(() => r(null))); });
 
     expect(onSelected).not.toHaveBeenCalled();
+  });
+
+  it('在视图行上纵向拖过若干行时，把区间内的视图全部选中', async () => {
+    const keys = ['v1', 'v2', 'v3', 'v4'];
+    const onSelected = vi.fn();
+    const onNodes = vi.fn();
+    renderHarness(keys, onSelected, onNodes, 'view');
+
+    stubElementFromPoint((_x, y) => {
+      const index = Math.floor((Number(y) - ROW_TOP) / ROW_HEIGHT);
+      return (rowElement(keys[index] || 'v4') as Element) ?? null;
+    });
+
+    act(() => {
+      rowElement('v1').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: 100, clientY: yForRow(0) }));
+      document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 100, clientY: yForRow(2) }));
+    });
+    await act(async () => { await new Promise((r) => requestAnimationFrame(() => r(null))); });
+
+    expect(onSelected.mock.calls.at(-1)?.[0]).toEqual(['v1', 'v2', 'v3']);
+    expect((onNodes.mock.calls.at(-1)?.[0] as Array<{ key: string }>).map((n) => n.key)).toEqual(['v1', 'v2', 'v3']);
+
+    act(() => { document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); });
   });
 });

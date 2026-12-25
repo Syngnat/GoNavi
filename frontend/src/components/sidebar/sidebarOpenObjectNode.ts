@@ -8,6 +8,8 @@ type SidebarObjectNode = {
   dataRef?: Record<string, any>;
 };
 
+export type SidebarDoubleClickAction = 'open-data' | 'open-design';
+
 type OpenSidebarObjectNodeDeps = {
   addTab: (tab: TabData) => void;
   openEventDefinition: (node: SidebarObjectNode) => void;
@@ -15,30 +17,70 @@ type OpenSidebarObjectNodeDeps = {
   openPackageDefinition: (node: SidebarObjectNode) => void;
   t: (key: string, vars?: Record<string, string | number>) => string;
   buildOptionalSchemaContext: (value: unknown) => { schemaName?: string };
+  tableDoubleClickAction?: SidebarDoubleClickAction;
+};
+
+export const isSidebarViewNode = (node: SidebarObjectNode | null | undefined): boolean => (
+  node?.type === 'view' || node?.type === 'materialized-view'
+);
+
+export const openSidebarViewDataTab = (
+  node: SidebarObjectNode,
+  addTab: (tab: TabData) => void,
+): void => {
+  const { viewName, dbName, id, schemaName } = node.dataRef || {};
+  addTab({
+    id: String(node.key || ''),
+    title: viewName,
+    type: 'table',
+    connectionId: id,
+    dbName,
+    tableName: viewName,
+    objectType: node.type === 'materialized-view' ? 'materialized-view' : 'view',
+    schemaName,
+    sidebarLocateKey: String(node.key || ''),
+  });
+};
+
+export const openSidebarViewDefinitionTab = (
+  node: SidebarObjectNode,
+  addTab: (tab: TabData) => void,
+  t: (key: string, vars?: Record<string, string | number>) => string,
+): void => {
+  const { viewName, dbName, id, schemaName } = node.dataRef || {};
+  const normalizedSchema = String(schemaName || '').trim() || undefined;
+  const isMaterialized = node.type === 'materialized-view' || node.dataRef?.objectKind === 'materialized-view';
+  addTab({
+    id: `view-def-${id}-${dbName}${normalizedSchema ? `-${normalizedSchema}` : ''}-${viewName}`,
+    title: t(isMaterialized ? 'sidebar.tab.materialized_view_definition' : 'sidebar.tab.view_definition', { name: viewName }),
+    type: 'view-def',
+    connectionId: id,
+    dbName,
+    viewName,
+    viewKind: isMaterialized ? 'materialized' : 'view',
+    schemaName: normalizedSchema,
+    sidebarLocateKey: String(node.key || ''),
+  });
 };
 
 export const tryOpenSidebarObjectNode = (
   node: SidebarObjectNode,
   deps: OpenSidebarObjectNodeDeps,
 ): boolean => {
-  const { addTab, openEventDefinition, openSequenceDefinition, openPackageDefinition, t, buildOptionalSchemaContext } = deps;
+  const {
+    addTab, openEventDefinition, openSequenceDefinition, openPackageDefinition,
+    t, buildOptionalSchemaContext, tableDoubleClickAction,
+  } = deps;
   if (node.type === 'db-job') {
     openDatabaseJobDefinition(node, addTab);
     return true;
   }
-  if (node.type === 'view' || node.type === 'materialized-view') {
-    const { viewName, dbName, id, schemaName } = node.dataRef || {};
-    addTab({
-      id: String(node.key || ''),
-      title: viewName,
-      type: 'table',
-      connectionId: id,
-      dbName,
-      tableName: viewName,
-      objectType: node.type === 'materialized-view' ? 'materialized-view' : 'view',
-      schemaName,
-      sidebarLocateKey: String(node.key || ''),
-    });
+  if (isSidebarViewNode(node)) {
+    if (tableDoubleClickAction === 'open-design') {
+      openSidebarViewDefinitionTab(node, addTab, t);
+    } else {
+      openSidebarViewDataTab(node, addTab);
+    }
     return true;
   }
   if (node.type === 'db-trigger') {

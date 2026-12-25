@@ -3,6 +3,10 @@ import { Menu } from 'antd';
 import { resolveV2ConnectionProfileMenuProps } from './connectionProfileMenu';
 import V2ActionMenuPopup from '../common/V2ActionMenuPopup';
 import {
+  V2MultiViewContextMenuView,
+  type V2MultiViewContextMenuActionKey,
+} from '../v2ContextMenu/V2MultiViewContextMenuView';
+import {
   V2DatabaseContextMenuView,
   V2ConnectionGroupContextMenuView,
   V2ConnectionContextMenuView,
@@ -34,7 +38,7 @@ import { supportsDatabaseDefinition } from '../../utils/databaseDefinition';
 import { canOpenDatabaseErDiagram } from '../../utils/erDiagramTab';
 import { resolveSidebarTreeMetaText } from './sidebarTreeMetaText';
 import { formatSidebarRowCount } from './sidebarHelpers';
-import { resolveMultiTableSelection } from './sidebarTableMultiSelect';
+import { resolveMultiTableSelection, resolveMultiViewSelection } from './sidebarTableMultiSelect';
 import { resolvePgTableStatsSql } from '../../utils/dataSourceRegistry/tableStats';
 import { peekTableStatsServerVersion } from './sidebarTableStatsVersion';
 import {
@@ -53,6 +57,7 @@ import type { ShortcutPlatform } from '../../utils/shortcuts';
 import {
   handleSidebarV2ContextMenuShortcut,
   useSidebarTableKeyboardShortcuts,
+  type SidebarViewShortcutActionKey,
 } from './sidebarTableShortcuts';
 export { handleSidebarV2ContextMenuShortcut };
 import {
@@ -67,7 +72,7 @@ export type SidebarContextMenuState = {
   sourceX?: number;
   sourceY?: number;
   items: any;
-  kind?: 'v2-table' | 'v2-database' | 'v2-schema' | 'v2-table-group' | 'v2-connection' | 'v2-connection-group' | 'v2-node';
+  kind?: 'v2-table' | 'v2-view' | 'v2-database' | 'v2-schema' | 'v2-table-group' | 'v2-connection' | 'v2-connection-group' | 'v2-node';
   node?: any;
   rootClassName?: string;
   overlayStyle?: React.CSSProperties;
@@ -134,6 +139,8 @@ type SidebarV2ContextMenuOptions = {
   addSqlLog: (log: any) => void;
   handleV2TableContextMenuAction: (node: any, action: V2TableContextMenuActionKey) => void;
   handleV2MultiTableContextMenuAction: (nodes: any[], action: V2MultiTableContextMenuActionKey) => void;
+  handleV2MultiViewContextMenuAction?: (nodes: any[], action: V2MultiViewContextMenuActionKey) => void;
+  handleSidebarViewShortcutAction?: (node: any, action: SidebarViewShortcutActionKey) => void;
   handleV2TableGroupContextMenuAction: (node: any, action: V2TableGroupContextMenuActionKey) => void;
   handleV2DatabaseContextMenuAction: (node: any, action: V2DatabaseContextMenuActionKey) => void;
   handleV2ConnectionContextMenuAction: (node: any, action: V2ConnectionContextMenuActionKey) => void;
@@ -255,6 +262,8 @@ export const useSidebarV2ContextMenu = ({
   addSqlLog,
   handleV2TableContextMenuAction,
   handleV2MultiTableContextMenuAction,
+  handleV2MultiViewContextMenuAction,
+  handleSidebarViewShortcutAction,
   handleV2TableGroupContextMenuAction,
   handleV2DatabaseContextMenuAction,
   handleV2ConnectionContextMenuAction,
@@ -337,6 +346,25 @@ export const useSidebarV2ContextMenu = ({
       const conn = node.dataRef as SavedConnection & { dbName?: string; tableName?: string; schemaName?: string };
       const tableName = String(conn?.tableName || node?.title || '').trim();
       return buildV2TableStatusSQL({ conn, tableName, extractObjectName });
+  };
+
+  const renderV2MultiViewContextMenu = (nodes: any[]) => {
+      const configs = nodes.map((node) => node?.dataRef?.config).filter(Boolean);
+      const hasAllConfigs = nodes.length > 0 && configs.length === nodes.length;
+      const supportsCopyView = hasAllConfigs
+          && configs.every((config) => getDataSourceCapabilities(config).supportsCopyTable);
+      const supportsDropView = nodes.length > 0 && nodes.every((node) => node?.type === 'view');
+      return (
+          <V2MultiViewContextMenuView
+              viewNames={nodes.map((node) => String(node?.dataRef?.viewName || node?.dataRef?.tableName || node?.title || '').trim()).filter(Boolean)}
+              supportsCopyView={supportsCopyView}
+              supportsDropView={supportsDropView}
+              onAction={(action) => {
+                  setContextMenu(null);
+                  handleV2MultiViewContextMenuAction?.(nodes, action);
+              }}
+          />
+      );
   };
 
   const renderV2MultiTableContextMenu = (nodes: any[]) => {
@@ -581,6 +609,19 @@ export const useSidebarV2ContextMenu = ({
   const renderV2SidebarContextMenuContent = (menu: SidebarContextMenuState) => {
       if (!menu.node) return null;
       if (menu.kind === 'v2-table') return renderV2TableContextMenu(menu.node);
+      if (menu.kind === 'v2-view') {
+          const multiViews = resolveMultiViewSelection(menu.node, selectedNodesRef.current as any[]);
+          if (multiViews && handleV2MultiViewContextMenuAction) {
+              return renderV2MultiViewContextMenu(multiViews as any[]);
+          }
+          return (
+              <SidebarNodeContextMenuContent
+                  menu={menu}
+                  portalRef={contextMenuPortalRef}
+                  onClose={() => setContextMenu(null)}
+              />
+          );
+      }
       if (menu.kind === 'v2-database') return renderV2DatabaseContextMenu(menu.node);
       if (menu.kind === 'v2-schema') return renderV2SchemaContextMenu(menu.node);
       if (menu.kind === 'v2-table-group') return renderV2TableGroupContextMenu(menu.node);
@@ -620,6 +661,8 @@ export const useSidebarV2ContextMenu = ({
       lastSidebarPointerDownRef,
       onTableAction: handleV2TableContextMenuAction,
       onMultiTableAction: handleV2MultiTableContextMenuAction,
+      onViewAction: handleSidebarViewShortcutAction,
+      onMultiViewAction: handleV2MultiViewContextMenuAction,
       onCloseContextMenu: closeContextMenu,
   });
 

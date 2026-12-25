@@ -4085,10 +4085,10 @@
   "app.theme.data_table.show_sql_execution_log_hint": "Wenn deaktiviert, erzeugt eine SQL-Ausführung keine Registerkarte „Protokoll“ mehr. Ausführungsfehler werden weiterhin im Ergebnisbereich angezeigt, Protokolle weiterhin erfasst (über „Protokoll“ in der Statusleiste).",
   "app.theme.data_table.sidebar_tree_font_size": "Schriftgröße des linken Schemasbaums",
   "app.theme.data_table.sql_editor_font_size": "Schriftgröße des SQL-Editors",
-  "app.theme.data_table.table_double_click_action": "Doppelklick-Aktion für Tabellen",
+  "app.theme.data_table.table_double_click_action": "Doppelklick-Aktion für Tabellen / Ansichten",
   "app.theme.data_table.table_double_click_action.open_data": "Daten öffnen",
   "app.theme.data_table.table_double_click_action.open_design": "Objektdesign öffnen",
-  "app.theme.data_table.table_double_click_action_hint": "Steuert die Standardaktion beim Doppelklick auf Tabellenknoten im linken Schemasbaum. Standardmäßig werden Tabellendaten geöffnet; optional kann direkt das Objektdesign geöffnet werden.",
+  "app.theme.data_table.table_double_click_action_hint": "Steuert die Standardaktion beim Doppelklick auf Tabellen oder Ansichten im linken Objektbaum und in rechten Objektlisten. Standardmäßig werden Daten geöffnet; optional kann direkt das Objektdesign bzw. die Definition geöffnet werden.",
   "app.theme.data_table.title": "Editor- und Datentabellenanzeige",
   "app.theme.data_table.vertical_borders": "Vertikale Trennlinien der Datentabelle anzeigen",
   "app.theme.data_table.vertical_borders_hint": "Wirkt nur auf DataGrid auf Datentabellenseiten und nicht auf andere Tabellenkomponenten.",
@@ -14859,5 +14859,11 @@
   "log_panel.action.collapse_sql": "SQL einklappen",
   "log_panel.action.copy_sql": "SQL kopieren",
   "query_editor.result.executed_sql": "Ausgeführtes SQL",
-  "query_editor.result.summary.action.view_sql": "SQL anzeigen"
+  "query_editor.result.summary.action.view_sql": "SQL anzeigen",
+  "sidebar.menu.copy_view_definition": "Ansichtsdefinition kopieren",
+  "sidebar.view_clipboard.copy_definition_success": "Ansichtsdefinition kopiert",
+  "sidebar.multi_view_menu.title": "{{count}} Ansichten ausgewählt",
+  "sidebar.multi_view_menu.action_loading": "{{count}} Ansichten werden verarbeitet…",
+  "sidebar.multi_view_menu.confirm_drop_title": "{{count}} Ansichten löschen?",
+  "sidebar.multi_view_menu.confirm_drop_content": "Die ausgewählten Ansichten werden gelöscht. Dieser Vorgang kann nicht rückgängig gemacht werden."
 }

@@ -92,7 +92,7 @@ type UseSidebarV2ActionHandlersArgs = {
   extractObjectName: (fullName: string) => string;
   openDesign: (node: any, initialTab: string, readOnly?: boolean) => void;
   openNewTableDesign: (node: any) => void;
-  onDoubleClick: (event: any, node: any) => void;
+  onDoubleClick: (event: any, node: any, options?: { forceAction?: 'open-data' | 'open-design' }) => void;
   openMessageQueueWorkbench: (node: any, action?: 'open' | 'consume' | 'publish') => void;
   openMessagePublishModal: (node: any) => void;
   openTableDdlInDesigner: (node: any) => void;
@@ -211,7 +211,7 @@ export const useSidebarV2ActionHandlers = ({
       }
       case 'open-data':
       case 'open-new-tab':
-        onDoubleClick(null, node);
+        onDoubleClick(null, node, { forceAction: 'open-data' });
         return;
       case 'design-table':
         openDesign(node, 'columns', false);
