@@ -186,6 +186,7 @@
 | 你的场景 | 下载哪个 | 怎么开始 |
 | --- | --- | --- |
 | Windows / macOS / 带桌面的 Linux 电脑 | 对应系统的桌面安装包 | 安装后双击打开，像普通软件一样用窗口 |
+| **Windows 7 SP1 (x64)** | `GoNavi-<版本>-Windows-Amd64-Win7-Offline.zip`（内置 WebView2 109） | 解压后直接双击 `GoNavi.exe`；已有 WebView2 109 可用 `-Win7-Portable.zip`，详见 [Windows 7 支持指南](./docs/windows7-support.md) |
 | **无头 Linux 服务器（比如银河麒麟 ARM64，没桌面、没 Docker、也不想自己编译）** | `GoNavi-<版本>-Linux-Arm64.tar.gz`（x64 选 `-Linux-Amd64.tar.gz`） | 解压后运行包里的纯 Go 无头版 `gonavi-web-server-linux-arm64`，用浏览器访问；**不要运行 `gonavi-build-linux-*`** |
 | 服务器有 Docker | `ghcr.io/syngnat/gonavi-web-server` 镜像，或 Linux 包里的 `docker/` 目录 | 解压后进入 `docker/`，执行 `docker compose up -d` |
 | 只要命令行查数据 / 导出 / 写脚本 | `gonavi-cli_<版本>_<系统>_<架构>` 压缩包 | 解压后在终端运行 `gonavi` |
@@ -597,6 +598,8 @@ Get-ItemProperty -Path "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\
 3. 右键「以管理员身份运行」安装完成后，**重新打开 GoNavi**
 
 ### 3. 内网 / 离线：独立安装包（推荐企业分发）
+
+> **Windows 7 SP1 (x64) 用户**：微软官网当前下载页已不再支持 Win7。请优先直接下载发布页的 **`GoNavi-<版本>-Windows-Amd64-Win7-Offline.zip`**（已内置 WebView2 109.0.1518.78，解压即用）；若使用 Win7 轻量包，请按 [Windows 7 支持指南](./docs/windows7-support.md) 安装微软更新目录提供的 **WebView2 109.0.1518.78 (x64)** 离线包。
 
 Bootstrapper 在完全断网环境会失败。请改用 **Evergreen Standalone Installer**：
 

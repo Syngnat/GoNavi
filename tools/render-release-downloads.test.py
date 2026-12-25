@@ -85,12 +85,18 @@ class RenderReleaseDownloadsTest(unittest.TestCase):
             self.assertIn("Ubuntu 22.04 / Debian 12 等", body)
             self.assertIn("Windows 7 SP1", body)
             self.assertIn("x64（仅 Win7 专包）", body)
+            win7_row = next(line for line in body.splitlines() if "**Windows 7 SP1**" in line)
             self.assertIn(
-                f"[Win7 轻量包 .zip]({REPO_URL}/releases/download/v1.2.6/GoNavi-1.2.6-Windows-Amd64-Win7-Portable.zip)",
+                f"| [Win7 离线整合包 .zip]({REPO_URL}/releases/download/v1.2.6/GoNavi-1.2.6-Windows-Amd64-Win7-Offline.zip) · 1.0 KB | "
+                f"[Win7 轻量包 .zip]({REPO_URL}/releases/download/v1.2.6/GoNavi-1.2.6-Windows-Amd64-Win7-Portable.zip) · 1.0 KB |",
+                win7_row,
+            )
+            self.assertIn(
+                "首次使用推荐「Win7 离线整合包 .zip」（已内置 WebView2 109，解压即用）",
                 body,
             )
             self.assertIn(
-                f"[Win7 离线整合包 .zip]({REPO_URL}/releases/download/v1.2.6/GoNavi-1.2.6-Windows-Amd64-Win7-Offline.zip)",
+                f"{REPO_URL}/blob/dev/docs/windows7-support.md",
                 body,
             )
 
@@ -272,6 +278,23 @@ class RenderReleaseDownloadsTest(unittest.TestCase):
                 body,
             )
             self.assertIn("cd docker", body)
+
+    def test_win7_falls_back_to_portable_when_offline_bundle_is_absent(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            assets = Path(tmp) / "release-assets"
+            self.write_assets(
+                assets,
+                ["GoNavi-1.2.6-Windows-Amd64-Win7-Portable.zip"],
+            )
+            body = self.run_script(
+                assets, channel="stable", version="1.2.6", tag="v1.2.6"
+            )
+
+            win7_row = next(line for line in body.splitlines() if "**Windows 7 SP1**" in line)
+            self.assertIn(
+                f"| [Win7 轻量包 .zip]({REPO_URL}/releases/download/v1.2.6/GoNavi-1.2.6-Windows-Amd64-Win7-Portable.zip) · 1.0 KB | — |",
+                win7_row,
+            )
 
 
 if __name__ == "__main__":

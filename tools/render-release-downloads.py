@@ -94,8 +94,8 @@ ROWS: tuple[RowSpec, ...] = (
         arch="Amd64",
         system="Windows 7 SP1",
         cpu="x64（仅 Win7 专包）",
-        preferred=("win7_portable", "win7_offline"),
-        alternatives=("win7_offline",),
+        preferred=("win7_offline", "win7_portable"),
+        alternatives=("win7_portable",),
     ),
     RowSpec(
         os="MacOS",
@@ -368,7 +368,9 @@ def render_download_table(
         for kind in assets
     ):
         lines.append(
-            "> Windows 7 请使用 Win7 专包：轻量包需自备 WebView2 109；如提供离线整合包则已内置。"
+            "> Windows 7 请使用 Win7 专包：首次使用推荐「Win7 离线整合包 .zip」（已内置 WebView2 109，解压即用）；"
+            "已有 WebView2 109 或后续应用内更新使用「Win7 轻量包 .zip」"
+            f"（详见 [Windows 7 支持指南]({repository_url}/blob/dev/docs/windows7-support.md)）。"
         )
     lines.append("> 下方 Assets 列表是完整文件清单（含 CLI、校验文件等）；普通用户按上表下载即可。")
 
