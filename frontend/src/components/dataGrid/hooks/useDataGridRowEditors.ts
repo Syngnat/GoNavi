@@ -12,7 +12,6 @@ import {
     normalizeBitHexDisplayText,
     normalizeDateTimeString,
     isPlainObject,
-    isJsonViewValueEqual,
     coerceJsonEditorValueForStorage,
 } from '../../DataGridCore';
 import {
@@ -443,8 +442,9 @@ export const useDataGridRowEditors = ({
                 if (!isWritableResultColumn(col, effectiveEditLocator)) return;
                 const currentVal = (currentRow as any)?.[col];
                 const editedVal = Object.prototype.hasOwnProperty.call(nextItem, col) ? (nextItem as any)[col] : currentVal;
-                if (!isJsonViewValueEqual(currentVal, editedVal)) hasAnyWritableChange = true;
-                normalizedNext[col] = coerceJsonEditorValueForStorage(currentVal, editedVal);
+                const nextVal = coerceJsonEditorValueForStorage(currentVal, editedVal);
+                if (!Object.is(currentVal, nextVal)) hasAnyWritableChange = true;
+                normalizedNext[col] = nextVal;
             });
 
             if (!hasAnyWritableChange) {
