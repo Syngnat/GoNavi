@@ -136,16 +136,33 @@ export const parseDataGridClipboardHtml = (html: string): DataGridClipboardValue
   if (!String(html || '').trim()) return [];
   const rows: DataGridClipboardValue[][] = [];
   const inAppClipboard = isInAppClipboardHtml(html);
+  const occupiedUntil = new Map<number, number>();
   const rowPattern = /<tr\b[^>]*>([\s\S]*?)<\/tr>/gi;
   let rowMatch: RegExpExecArray | null;
 
   while ((rowMatch = rowPattern.exec(html)) !== null) {
     const rowHtml = rowMatch[1] || '';
     const cells: DataGridClipboardValue[] = [];
+    // 合并区只写左上角。稀疏位置会被粘贴计划的 forEach 跳过，真实空单元格仍写入空字符串。
+    const skipCoveredColumns = () => {
+      while ((occupiedUntil.get(cells.length) ?? 0) > rows.length) cells.length += 1;
+    };
+    skipCoveredColumns();
     const cellPattern = /<t[hd]\b([^>]*)>([\s\S]*?)<\/t[hd]>/gi;
     let cellMatch: RegExpExecArray | null;
     while ((cellMatch = cellPattern.exec(rowHtml)) !== null) {
-      cells.push(toHtmlClipboardValue(cellMatch[1] || '', cellMatch[2] || '', inAppClipboard));
+      const attrs = cellMatch[1] || '';
+      const colSpan = Math.min(1000, Number(/\scolspan\s*=\s*["']?(\d+)/i.exec(attrs)?.[1]) || 1);
+      const rowSpan = Number(/\srowspan\s*=\s*["']?(\d+)/i.exec(attrs)?.[1] ?? 1);
+      if (rowSpan !== 1) {
+        const end = rowSpan === 0 ? Infinity : rows.length + rowSpan;
+        for (let col = cells.length; col < cells.length + colSpan; col += 1) {
+          occupiedUntil.set(col, end);
+        }
+      }
+      cells.push(toHtmlClipboardValue(attrs, cellMatch[2] || '', inAppClipboard));
+      cells.length += colSpan - 1;
+      skipCoveredColumns();
     }
     if (cells.length > 0) rows.push(cells);
   }

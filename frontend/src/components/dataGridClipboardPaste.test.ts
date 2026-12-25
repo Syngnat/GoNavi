@@ -47,6 +47,40 @@ describe('dataGridClipboardPaste helpers', () => {
     ]);
   });
 
+  it('pastes around merged HTML cells without overwriting covered coordinates', () => {
+    const matrix = parseDataGridClipboardData(clipboardData({
+      'text/html': '<table><tr><td rowspan="2" colspan="2">A</td><td>C1</td></tr>'
+        + '<tr><td>C2</td></tr><tr><td>A3</td><td></td><td>C3</td></tr></table>',
+      'text/plain': 'A\t\tC1\n\t\tC2\nA3\t\tC3',
+    }));
+    const plan = buildDataGridClipboardPasteRows({
+      matrix,
+      rows: [1, 2, 3].map(id => ({ id, a: 'old', b: 'keep', c: 'old' })),
+      columnNames: ['a', 'b', 'c'],
+      startRowIndex: 0,
+      startColumnIndex: 0,
+      rowKeyField: 'id',
+      addedRowKeys: new Set(),
+      modifiedRows: {},
+      deletedRowKeys: new Set(),
+      isWritableColumn: () => true,
+      isValueEqual,
+    });
+
+    expect(plan.rows.map(row => row.modifiedValues)).toEqual([
+      { a: 'A', c: 'C1' },
+      { c: 'C2' },
+      { a: 'A3', b: '', c: 'C3' },
+    ]);
+  });
+
+  it('keeps rows fully covered by a rowspan in the coordinate grid', () => {
+    const matrix = parseDataGridClipboardHtml(
+      "<table><tr><th rowspan='2'>A</th></tr><tr></tr><tr><td>B</td></tr></table>",
+    );
+    expect(matrix[2]).toEqual(['B']);
+  });
+
   it('preserves literal tab characters from text/html cells', () => {
     const matrix = parseDataGridClipboardData(clipboardData({
       'text/html': '<table><tbody><tr><td>left\tright</td><td>next</td></tr></tbody></table>',
