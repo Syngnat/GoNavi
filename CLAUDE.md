@@ -1,8 +1,8 @@
 # GoNavi — Claude Code
 
-编码规约正文是仓库根目录的 [`AGENTS.md`](./AGENTS.md)。动手改代码前先读完，并在整个任务中遵守。
+编码规约精简索引是仓库根目录的 [`AGENTS.md`](./AGENTS.md)，专题流程已按需拆分至 `.agents/skills/`（发布/CI、官方插件仓、macOS 工具链、Java 夹具），硬约束同时由 `.agents/hooks.json` 与 CI 门禁执门。
 
-配套：`.cursor/rules/*.mdc`（Cursor）、`AGENTS.md`（Codex / 通用 Agent）。不要另起一套风格。
+配套：`.cursor/rules/*.mdc`（Cursor）、`AGENTS.md`（Codex / Antigravity / 通用 Agent）。不要另起一套风格。
 
 必读顺序：
 
