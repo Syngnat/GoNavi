@@ -150,7 +150,7 @@ body[data-ui-version="v2"] .gn-v2-query-toolbar-actions {
 
 body[data-ui-version="v2"] .gn-v2-query-toolbar-selects {
   flex-wrap: nowrap;
-  max-width: 760px;
+  max-width: 820px;
 }
 
 body[data-ui-version="v2"] .gn-v2-query-toolbar-actions {
@@ -181,21 +181,29 @@ body[data-ui-version="v2"] .gn-v2-query-toolbar .ant-select:not(.ant-select-disa
   color: var(--gn-fg-3);
 }
 
+body[data-ui-version="v2"] .gn-v2-query-toolbar-selects > .gn-workbench-connection-tree-select-host {
+  width: clamp(240px, 20vw, 300px);
+  min-width: 220px;
+  flex: 0 1 clamp(240px, 20vw, 300px);
+}
+
 body[data-ui-version="v2"] .gn-v2-query-toolbar-connection-select {
-  width: 140px !important;
-  flex: 0 1 140px !important;
+  width: 100% !important;
+  min-width: 0;
 }
 
 body[data-ui-version="v2"] .gn-v2-query-toolbar-database-select {
-  width: 166px !important;
-  flex: 1 1 166px !important;
-  max-width: 220px;
+  width: clamp(180px, 16vw, 240px) !important;
+  min-width: 168px;
+  flex: 1 1 clamp(180px, 16vw, 240px) !important;
+  max-width: 240px;
 }
 
 body[data-ui-version="v2"] .gn-v2-query-toolbar-schema-select {
-  width: 150px !important;
-  flex: 0 1 150px !important;
-  max-width: 200px;
+  width: clamp(160px, 14vw, 210px) !important;
+  min-width: 150px;
+  flex: 0 1 clamp(160px, 14vw, 210px) !important;
+  max-width: 210px;
 }
 
 .gn-query-toolbar-select-full-name {

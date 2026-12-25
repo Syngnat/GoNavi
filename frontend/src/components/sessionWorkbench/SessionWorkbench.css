@@ -105,27 +105,6 @@ body[data-ui-version="v2"] .gn-session-workbench .gn-session-workbench-engine.an
   min-width: 0;
 }
 
-.gn-session-workbench-connection-select.gn-data-sync-connection-tree-select {
-  width: clamp(188px, 18vw, 240px);
-  min-width: 168px;
-}
-
-.gn-session-workbench-connection-select .ant-select-selection-item,
-.gn-session-workbench-connection-select .ant-select-selection-wrap,
-.gn-session-workbench-connection-popup .ant-select-tree-title,
-.gn-session-workbench-connection-popup .gn-data-sync-connection-tree-node {
-  min-width: 0;
-}
-
-.gn-session-workbench-connection-select .gn-data-sync-connection-tree-node__name,
-.gn-session-workbench-connection-popup .gn-data-sync-connection-tree-node__name {
-  flex: 1 1 auto;
-}
-
-.gn-session-workbench-connection-select .ant-select-selection-item {
-  padding-inline-end: calc(22px * var(--gn-ui-scale, 1));
-}
-
 .gn-session-database-select-wrap {
   position: relative;
   display: inline-flex;
@@ -142,8 +121,8 @@ body[data-ui-version="v2"] .gn-session-workbench .gn-session-workbench-engine.an
 }
 
 .gn-session-workbench-database-select.ant-select {
-  width: clamp(148px, 14vw, 190px);
-  min-width: 136px;
+  width: clamp(180px, 16vw, 240px);
+  min-width: 168px;
 }
 
 body[data-ui-version="v2"] .gn-session-workbench-header .ant-select {

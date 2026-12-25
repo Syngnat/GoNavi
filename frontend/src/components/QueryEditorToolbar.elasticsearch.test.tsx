@@ -8,6 +8,7 @@ const antdState = vi.hoisted(() => ({
   buttonProps: [] as any[],
   dropdownProps: [] as any[],
   selectProps: [] as any[],
+  treeSelectProps: [] as any[],
   transactionProps: [] as any[],
 }));
 
@@ -28,11 +29,26 @@ vi.mock('antd', () => ({
     antdState.selectProps.push(props);
     return <div data-select={props.className}>{props.placeholder}</div>;
   },
+  TreeSelect: (props: any) => {
+    antdState.treeSelectProps.push(props);
+    return <div data-tree-select={props.className}>{props.placeholder}</div>;
+  },
   // 「最大返回行数」选择器的下拉内嵌自定义输入框；本 mock 不透传 popupRender，
   // 只保证 Input 可被解析，避免引入该组件后整份用例挂在未定义导出上。
   Input: (props: any) => <input data-input value={props.value ?? ''} readOnly />,
   Tooltip: ({ children }: any) => <>{children}</>,
 }));
+
+vi.mock('./data-sync/DataSyncConnectionTreeSelect', async (importOriginal) => {
+  const original = await importOriginal<typeof import('./data-sync/DataSyncConnectionTreeSelect')>();
+  return {
+    ...original,
+    BrowserSafeTreeSelect: (props: any) => {
+      antdState.treeSelectProps.push(props);
+      return <div data-tree-select={props.className}>{props.placeholder}</div>;
+    },
+  };
+});
 
 vi.mock('@ant-design/icons', () => {
   const Icon = () => <span />;
@@ -47,6 +63,7 @@ vi.mock('@ant-design/icons', () => {
     EyeOutlined: Icon,
     EllipsisOutlined: Icon,
     FileTextOutlined: Icon,
+    FolderOutlined: Icon,
     FormatPainterOutlined: Icon,
     LoadingOutlined: Icon,
     PlayCircleOutlined: Icon,
@@ -150,6 +167,7 @@ describe('QueryEditorToolbar Elasticsearch mode', () => {
     antdState.buttonProps = [];
     antdState.dropdownProps = [];
     antdState.selectProps = [];
+    antdState.treeSelectProps = [];
     antdState.transactionProps = [];
   });
 
@@ -167,8 +185,9 @@ describe('QueryEditorToolbar Elasticsearch mode', () => {
       })} />);
     });
 
-    expect(antdState.selectProps).toHaveLength(2);
-    expect(antdState.selectProps[1]).toMatchObject({
+    expect(antdState.treeSelectProps).toHaveLength(1);
+    expect(antdState.selectProps).toHaveLength(1);
+    expect(antdState.selectProps[0]).toMatchObject({
       placeholder: 'query_editor.elasticsearch.placeholder.index_optional',
       allowClear: true,
     });
@@ -210,7 +229,8 @@ describe('QueryEditorToolbar Elasticsearch mode', () => {
       renderer = create(<QueryEditorToolbar {...buildProps()} />);
     });
 
-    expect(antdState.selectProps).toHaveLength(2);
+    expect(antdState.treeSelectProps).toHaveLength(1);
+    expect(antdState.selectProps).toHaveLength(1);
     expect(antdState.transactionProps).toHaveLength(1);
     expect(menuKeys()).toEqual(expect.arrayContaining([
       'ai-inline-completion',
@@ -375,8 +395,9 @@ describe('QueryEditorToolbar Elasticsearch mode', () => {
       })} />);
     });
 
-    expect(antdState.selectProps).toHaveLength(3);
-    expect(antdState.selectProps[2]).toMatchObject({
+    expect(antdState.treeSelectProps).toHaveLength(1);
+    expect(antdState.selectProps).toHaveLength(2);
+    expect(antdState.selectProps[1]).toMatchObject({
       className: expect.stringContaining('gn-v2-query-toolbar-schema-select'),
       value: 'sales',
       loading: false,
@@ -389,7 +410,7 @@ describe('QueryEditorToolbar Elasticsearch mode', () => {
     });
 
     act(() => {
-      antdState.selectProps[2].onChange('public');
+      antdState.selectProps[1].onChange('public');
     });
     expect(onSchemaChange).toHaveBeenCalledWith('public');
   });
@@ -431,7 +452,17 @@ describe('QueryEditorToolbar Elasticsearch mode', () => {
       } as any)} />);
     });
 
-    expect(antdState.selectProps[0].options.map((option: any) => option.value)).toEqual([
+    const collectLeafIds = (nodes: any[]): string[] => nodes.flatMap((node) => (
+      node.children?.length ? collectLeafIds(node.children) : [String(node.value).replace(/^connection:/, '')]
+    ));
+    const connectionTreeProps = antdState.treeSelectProps[0];
+    expect(connectionTreeProps.popupMatchSelectWidth).toBe(false);
+    expect(connectionTreeProps.treeData.map((node: any) => node.value)).toEqual([
+      'group:prod',
+      'connection:local',
+      'group:dev',
+    ]);
+    expect(collectLeafIds(connectionTreeProps.treeData)).toEqual([
       'prod-api',
       'prod-db',
       'prod-warehouse',
@@ -447,9 +478,9 @@ describe('QueryEditorToolbar Elasticsearch mode', () => {
       })} />);
     });
 
+    expect(antdState.treeSelectProps[0]).toMatchObject({ disabled: true });
     expect(antdState.selectProps[0]).toMatchObject({ disabled: true });
-    expect(antdState.selectProps[1]).toMatchObject({ disabled: true });
-    expect(antdState.selectProps[2]?.disabled).not.toBe(true);
+    expect(antdState.selectProps[1]?.disabled).not.toBe(true);
   });
 
   it('shows a working stop action while an ES request is running', () => {
@@ -477,7 +508,9 @@ describe('QueryEditorToolbar Elasticsearch mode', () => {
     });
     expect(onCancel).toHaveBeenCalledTimes(1);
     expect(onRun).not.toHaveBeenCalled();
-    expect(antdState.selectProps).toHaveLength(2);
+    expect(antdState.treeSelectProps).toHaveLength(1);
+    expect(antdState.treeSelectProps[0]).toMatchObject({ disabled: true });
+    expect(antdState.selectProps).toHaveLength(1);
     expect(antdState.selectProps.every((props) => props.disabled === true)).toBe(true);
   });
 

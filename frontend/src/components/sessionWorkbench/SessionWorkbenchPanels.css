@@ -331,7 +331,8 @@ body[data-ui-version="v2"] .gn-session-workbench .gn-session-inspector-close-btn
   }
 
   .gn-session-workbench-connection-select.gn-data-sync-connection-tree-select {
-    min-width: min(100%, 240px);
+    width: min(100%, 240px);
+    min-width: 0;
   }
 
   .gn-session-workbench-batch-slot {
