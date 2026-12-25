@@ -120,7 +120,7 @@ export interface UseDataGridDdlViewResult {
   isTableSurfaceActive: boolean;
   /** 表格 DOM 表面代际：视图模式或 DDL 布局变化时递增语义，用于重绑 DOM 监听。 */
   tableSurfaceEpoch: string;
-  handleOpenTableDdl: (options?: { asView?: boolean }) => Promise<void>;
+  handleOpenTableDdl: (options?: { asView?: boolean; persistShared?: boolean }) => Promise<void>;
   handleViewModeChange: (nextMode: GridViewMode, options?: { textRecordIndex?: number }) => void;
   handleDdlSidebarResizeStart: (event: React.MouseEvent<HTMLDivElement>) => void;
   resetDdlViewState: () => void;
@@ -155,12 +155,16 @@ export const useDataGridDdlView = ({
     && !!tableName
     && !suppressSharedDdlView
     && shouldRestoreSharedDdlView();
-  const shouldStartWithSharedDdlView = isActive && canRestoreSharedDdlView;
+  const shouldStartWithSharedDdlView = isActive
+    && canRestoreSharedDdlView
+    && (!initialResolvedViewMode || initialResolvedViewMode === 'ddl');
+  const shouldStartWithDdlView = shouldStartWithSharedDdlView
+    || (isActive && initialResolvedViewMode === 'ddl');
   const [viewMode, setViewMode] = React.useState<GridViewMode>(() => (
-    shouldStartWithSharedDdlView ? 'ddl' : (initialResolvedViewMode || 'table')
+    shouldStartWithDdlView ? 'ddl' : (initialResolvedViewMode || 'table')
   ));
   const [ddlModalOpen, setDdlModalOpen] = React.useState(false);
-  const [ddlLoading, setDdlLoading] = React.useState(shouldStartWithSharedDdlView);
+  const [ddlLoading, setDdlLoading] = React.useState(shouldStartWithDdlView);
   const [ddlText, setDdlText] = React.useState('');
   const [ddlViewLayoutState, setDdlViewLayoutState] = React.useState<DdlViewLayoutMode>(readSharedDdlViewLayout);
   const [ddlSidebarWidth, setDdlSidebarWidth] = React.useState(420);
@@ -185,22 +189,28 @@ export const useDataGridDdlView = ({
   ddlContextKeyRef.current = ddlContextKey;
   const appliedInitialViewModeKeyRef = React.useRef('');
   const initialViewModeApplyKey = `${ddlContextKey}\u0001${initialResolvedViewMode || ''}\u0001${initialViewModeRequestId || ''}\u0001${initialViewModeScope || 'shared'}`;
-  const hasPendingLocalTableViewRequest = isActive
-    && initialResolvedViewMode === 'table'
-    && initialViewModeScope === 'local'
+  const hasPendingInitialViewModeRequest = isActive
+    && !!initialResolvedViewMode
     && appliedInitialViewModeKeyRef.current !== initialViewModeApplyKey;
+  const hasPendingLocalTableViewRequest = hasPendingInitialViewModeRequest
+    && initialResolvedViewMode === 'table'
+    && initialViewModeScope === 'local';
+  const hasPendingNonDdlInitialViewRequest = hasPendingInitialViewModeRequest
+    && initialResolvedViewMode !== 'ddl';
 
   const ddlViewLayout = ddlViewLayoutState;
   const resolvedViewMode: GridViewMode = hasPendingLocalTableViewRequest
     ? 'table'
-    : isActive
-      && canRestoreSharedDdlView
-      && (viewMode === 'table' || viewMode === 'ddl')
-      ? 'ddl'
-      : viewMode;
+    : hasPendingNonDdlInitialViewRequest && initialResolvedViewMode
+      ? initialResolvedViewMode
+      : isActive
+        && canRestoreSharedDdlView
+        && (viewMode === 'table' || viewMode === 'ddl')
+        ? 'ddl'
+        : viewMode;
   const isDdlContextPending = resolvedViewMode === 'ddl'
     && isActive
-    && canRestoreSharedDdlView
+    && (canRestoreSharedDdlView || (hasPendingInitialViewModeRequest && initialResolvedViewMode === 'ddl'))
     && ddlRequestedContextKeyRef.current !== ddlContextKey;
   const resolvedDdlLoading = ddlLoading || isDdlContextPending;
   const resolvedDdlText = isDdlContextPending ? '' : ddlText;
@@ -231,18 +241,21 @@ export const useDataGridDdlView = ({
     };
   }, []);
 
-  const handleOpenTableDdl = React.useCallback(async (options?: { asView?: boolean }) => {
+  const handleOpenTableDdl = React.useCallback(async (options?: { asView?: boolean; persistShared?: boolean }) => {
     if (!canViewDdl || !currentConnConfig || !tableName) {
       messageApi.error(translateMessage('data_grid.message.ddl_missing_context'));
       return;
     }
     const asView = options?.asView === true;
+    const persistShared = options?.persistShared !== false;
     const requestSeq = ++ddlRequestSeqRef.current;
     const requestContextKey = ddlContextKey;
     ddlRequestedContextKeyRef.current = ddlContextKey;
     if (asView) {
-      setSuppressSharedDdlView(false);
-      setSharedDdlViewOpen(true);
+      if (persistShared) {
+        setSuppressSharedDdlView(false);
+        setSharedDdlViewOpen(true);
+      }
       setViewMode('ddl');
       setDdlModalOpen(false);
     } else {
@@ -285,10 +298,10 @@ export const useDataGridDdlView = ({
   }, []);
 
   React.useEffect(() => {
-    if (!isActive || hasPendingLocalTableViewRequest || !canRestoreSharedDdlView) return;
+    if (!isActive || hasPendingNonDdlInitialViewRequest || !canRestoreSharedDdlView) return;
     if (ddlRequestedContextKeyRef.current === ddlContextKey) return;
     void handleOpenTableDdl({ asView: true });
-  }, [canRestoreSharedDdlView, ddlContextKey, handleOpenTableDdl, hasPendingLocalTableViewRequest, isActive]);
+  }, [canRestoreSharedDdlView, ddlContextKey, handleOpenTableDdl, hasPendingNonDdlInitialViewRequest, isActive]);
 
   const handleViewModeChange = React.useCallback((nextMode: GridViewMode, options?: { textRecordIndex?: number }) => {
     setSuppressSharedDdlView(false);
@@ -339,8 +352,32 @@ export const useDataGridDdlView = ({
       setViewMode('table');
       return;
     }
+    if (initialResolvedViewMode === 'ddl') {
+      const persistShared = initialViewModeScope !== 'local';
+      // Explicit initialViewMode="ddl" requests must open/keep DDL open instead of
+      // passing through the toolbar toggle handler, which would close DDL on mount.
+      if (resolvedViewMode === 'ddl' && ddlRequestedContextKeyRef.current === ddlContextKey) {
+        if (persistShared) {
+          setSuppressSharedDdlView(false);
+          setSharedDdlViewOpen(true);
+        }
+        setViewMode('ddl');
+        return;
+      }
+      void handleOpenTableDdl({ asView: true, persistShared });
+      return;
+    }
     handleViewModeChange(initialResolvedViewMode);
-  }, [handleViewModeChange, initialResolvedViewMode, initialViewModeApplyKey, initialViewModeScope, isActive]);
+  }, [
+    ddlContextKey,
+    handleOpenTableDdl,
+    handleViewModeChange,
+    initialResolvedViewMode,
+    initialViewModeApplyKey,
+    initialViewModeScope,
+    isActive,
+    resolvedViewMode,
+  ]);
 
   const handleDdlSidebarResizeStart = React.useCallback((event: React.MouseEvent<HTMLDivElement>) => {
     event.preventDefault();

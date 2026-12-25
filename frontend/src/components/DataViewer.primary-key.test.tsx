@@ -413,6 +413,27 @@ describe('DataViewer safe editing locator', () => {
     renderer!.unmount();
   });
 
+  it('forwards initialViewModeScope and defers initial table query when opening directly in DDL mode', async () => {
+    let renderer: ReactTestRenderer;
+    await act(async () => {
+      renderer = create(
+        <DataViewer
+          tab={createTab({
+            initialViewMode: 'ddl',
+            initialViewModeRequestId: 'open-ddl-1',
+            initialViewModeScope: 'local',
+          })}
+        />,
+      );
+    });
+    await flushPromises();
+
+    expect(dataGridState.latestProps?.initialViewMode).toBe('ddl');
+    expect(dataGridState.latestProps?.initialViewModeScope).toBe('local');
+    expect(backendApp.DBQuery).not.toHaveBeenCalled();
+    renderer!.unmount();
+  });
+
   it('keeps the IoTDB root node bare in the initial device preview query', async () => {
     storeState.connections = [{
       id: 'conn-iotdb',

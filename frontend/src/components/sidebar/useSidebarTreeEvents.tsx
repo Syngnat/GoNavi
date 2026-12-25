@@ -46,6 +46,9 @@ import { readTableDdlOpenOnClick } from '../../utils/tableDdlOpenPreference';
 import { openObjectOverview } from '../objectOverview/objectOverviewActions';
 import { useStore } from '../../store';
 
+let tableInitialViewModeRequestSeq = 0;
+const nextTableInitialViewModeRequestId = (): string => `${Date.now()}-${++tableInitialViewModeRequestSeq}`;
+
 export interface UseSidebarTreeEventsInput {
   loadDatabases: ReturnType<typeof useSidebarTreeLoaders>['loadDatabases'];
   loadJVMResources: ReturnType<typeof useSidebarTreeLoaders>['loadJVMResources'];
@@ -222,10 +225,18 @@ export const useSidebarTreeEvents = ({
       tableDoubleClickAction: forceAction ?? tableDoubleClickAction,
   });
 
-  const openTableTab = (node: any, forceAction?: 'open-data' | 'open-design'): void => {
+  const openTableTab = (
+      node: any,
+      options?: { forceAction?: 'open-data' | 'open-design'; openDdl?: boolean },
+  ): void => {
       const { tableName, dbName, id, schemaName } = node.dataRef;
+      const forceAction = options?.forceAction;
       const effectiveAction = forceAction ?? tableDoubleClickAction;
-      const openDdl = forceAction ? false : readTableDdlOpenOnClick();
+      const openDdl = options?.openDdl === true;
+      const forceLocalDataView = !openDdl && (
+          forceAction === 'open-data'
+          || (effectiveAction === 'open-data' && readTableDdlOpenOnClick())
+      );
       recordTableAccess(id, dbName, tableName);
       if (!openDdl) {
           prefetchTableOpenMetadata({
@@ -234,6 +245,7 @@ export const useSidebarTreeEvents = ({
               view: effectiveAction === 'open-design' ? 'fields' : 'data',
           });
       }
+      const useLocalScope = openDdl || forceLocalDataView;
       addTab({
           id: node.key,
           title: tableName,
@@ -244,15 +256,15 @@ export const useSidebarTreeEvents = ({
           ...buildOptionalSchemaContext(schemaName),
           initialViewMode: openDdl
               ? 'ddl'
-              : forceAction === 'open-data'
+              : forceLocalDataView
                   ? 'table'
                   : effectiveAction === 'open-design'
                       ? 'fields'
                       : undefined,
-          initialViewModeRequestId: openDdl || forceAction === 'open-data' || effectiveAction === 'open-design'
-              ? String(Date.now())
+          initialViewModeRequestId: openDdl || forceLocalDataView || effectiveAction === 'open-design'
+              ? nextTableInitialViewModeRequestId()
               : undefined,
-          ...(forceAction === 'open-data' ? { initialViewModeScope: 'local' as const } : {}),
+          initialViewModeScope: useLocalScope ? 'local' : undefined,
           objectType: 'table',
       });
   };
@@ -371,7 +383,7 @@ export const useSidebarTreeEvents = ({
           const tableNode = info.node;
           clickTimerRef.current = setTimeout(() => {
               clickTimerRef.current = null;
-              openTableTab(tableNode);
+              openTableTab(tableNode, { openDdl: true });
           }, 250);
           return;
       }
@@ -531,7 +543,7 @@ export const useSidebarTreeEvents = ({
       } else if (openSidebarObjectNode(node, options?.forceAction)) {
           return;
       } else if (node.type === 'table') {
-          openTableTab(node, options?.forceAction);
+          openTableTab(node, { forceAction: options?.forceAction });
           return;
       } else if (node.type === 'saved-query') {
           const q = node.dataRef;

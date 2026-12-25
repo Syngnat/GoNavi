@@ -22,7 +22,7 @@ const viewerFilterSnapshotsByTab = new Map<string, ViewerFilterSnapshot>();
 const MAX_VIEWER_FILTER_SNAPSHOTS = 64;
 export const VIEWER_SCROLL_SNAPSHOT_PERSIST_DELAY_MS = 160;
 export const shouldDeferInitialDataViewerFetch = (initialViewMode?: TabData['initialViewMode']): boolean => (
-  initialViewMode === 'fields'
+  initialViewMode === 'fields' || initialViewMode === 'ddl'
 );
 
 const trimViewerFilterSnapshots = () => {
