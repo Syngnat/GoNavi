@@ -86,6 +86,26 @@ describe('filterRowsByGridConditions', () => {
     ]).map((row) => row.id)).toEqual([2]);
   });
 
+  it('compares adjacent integer IDs beyond Number precision without rounding', () => {
+    const lower = '9007199254740992';
+    const higher = '9007199254740993';
+    const ids = [{ id: lower }, { id: higher }];
+    const filter = (op: string, value: string, value2?: string) =>
+      filterRowsByGridConditions(ids, [{ column: 'id', op, value, value2 }]).map(row => row.id);
+
+    expect(filter('=', higher)).toEqual([higher]);
+    expect(filter('!=', higher)).toEqual([lower]);
+    expect(filter('>', lower)).toEqual([higher]);
+    expect(filter('BETWEEN', higher, higher)).toEqual([higher]);
+  });
+
+  it('preserves numeric ordering for signed integers and leading zeros', () => {
+    const ids = [{ id: '-9007199254740993' }, { id: '-9007199254740992' }];
+    expect(filterRowsByGridConditions(ids, [
+      { column: 'id', op: '<', value: '-09007199254740992' },
+    ])).toEqual([ids[0]]);
+  });
+
   it('uses the stable complex display text for equality filtering', () => {
     const rows = [
       { id: 1, value: { b: 2, a: 1 } },

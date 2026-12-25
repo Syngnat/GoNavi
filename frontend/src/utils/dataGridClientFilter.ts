@@ -112,6 +112,13 @@ const isEmptyCell = (value: unknown): boolean => {
 const compareScalar = (cellText: string, expected: string): number => {
   const leftNum = Number(cellText);
   const rightNum = Number(expected);
+  // 不同的长整数可能舍入为同一个 Number。只在发生这种歧义时做精确比较。
+  if (leftNum === rightNum && !Number.isSafeInteger(leftNum)
+    && /^[+-]?\d+$/.test(cellText.trim()) && /^[+-]?\d+$/.test(expected.trim())) {
+    const left = BigInt(cellText);
+    const right = BigInt(expected);
+    return left === right ? 0 : left > right ? 1 : -1;
+  }
   if (cellText !== '' && expected !== '' && Number.isFinite(leftNum) && Number.isFinite(rightNum)) {
     if (leftNum === rightNum) return 0;
     return leftNum > rightNum ? 1 : -1;
