@@ -165,4 +165,24 @@ describe('TitleBarQuickActions', () => {
     dropdown?.props.onOpenChange(true);
     expect(onMenuOpen).toHaveBeenCalledTimes(1);
   });
+
+  it('prefers explicit tooltip text over label for standalone actions and falls back to label', () => {
+    const renderer = create(
+      <TitleBarQuickActions
+        label="Tools"
+        actions={[
+          { key: 'table-ddl', label: 'DDL', tooltip: 'Open DDL on sidebar table click', onClick: vi.fn() },
+          { key: 'plain', label: 'Plain Action', onClick: vi.fn() },
+        ]}
+      />,
+    );
+
+    const tooltips = renderer.root.findAll(
+      (node) => typeof node.props.title === 'string' && node.props.placement === 'bottom',
+    );
+    expect(tooltips.map((node) => node.props.title)).toEqual([
+      'Open DDL on sidebar table click',
+      'Plain Action',
+    ]);
+  });
 });

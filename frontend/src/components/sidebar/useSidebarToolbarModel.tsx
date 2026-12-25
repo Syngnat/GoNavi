@@ -411,6 +411,7 @@ export const useSidebarToolbarModel = ({
     ...(appearance.uiLayoutMode === 'navicat' ? [] : [{
       key: 'table-ddl',
       label: t('status_bar.action.table_ddl'),
+      tooltip: t('status_bar.action.table_ddl_hint'),
       shortLabel: 'DDL',
       icon: <TitlebarTableDdlIcon />,
       active: openTableDdlOnClick,

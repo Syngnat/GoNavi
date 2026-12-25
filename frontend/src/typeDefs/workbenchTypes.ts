@@ -110,6 +110,7 @@ export interface TabData {
   initialTab?: string;
   initialViewMode?: "table" | "json" | "text" | "fields" | "ddl" | "er" | "sqlLog";
   initialViewModeRequestId?: string;
+  initialViewModeScope?: "shared" | "local";
   readOnly?: boolean;
   providerMode?: "jmx" | "endpoint" | "agent";
   resourcePath?: string;
