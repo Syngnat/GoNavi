@@ -49,8 +49,30 @@ if [ ! -x "$WIN7_GO" ] && ! command -v "$WIN7_GO" >/dev/null 2>&1; then
   exit 1
 fi
 
+OVERLAY_DIR="$(mktemp -d)"
+cleanup_win7_overlay() {
+  rm -rf "$OVERLAY_DIR"
+}
+trap cleanup_win7_overlay EXIT
+
+OVERLAY_OUT_DIR="$OVERLAY_DIR"
+WIN7_GO_NATIVE="$WIN7_GO"
+if command -v cygpath >/dev/null 2>&1; then
+  OVERLAY_OUT_DIR="$(cygpath -w "$OVERLAY_DIR")"
+  if [[ "$WIN7_GO" == /* ]]; then
+    WIN7_GO_NATIVE="$(cygpath -w "$WIN7_GO")"
+  fi
+fi
+
+# Patch Wails v3 pkg/w32 Win7 incompatibilities (shcore.dll GetDpiForMonitor,
+# Win10+ GetDpiForWindow/SetWindowCompositionAttribute, and DWM_E_COMPOSITIONDISABLED)
+# through a temporary Go workspace without modifying go.mod/go.sum.
+WIN7_GOWORK="$("$WIN7_GO" run ./tools/win7-wails3-overlay -go "$WIN7_GO_NATIVE" -out-dir "$OVERLAY_OUT_DIR" | tr -d '\r')"
+echo "==> generated Win7 Wails v3 patched workspace: ${WIN7_GOWORK}"
+
 echo "==> building GoNavi Windows 7 variant version=${VERSION} go=${WIN7_GO}"
 GO_BIN="$WIN7_GO" \
+GOWORK="$WIN7_GOWORK" \
 GONAVI_BUILD_VARIANT="win7" \
 CGO_ENABLED="0" \
   bash scripts/ci-build-wails3-release.sh "windows/amd64" "$BUILD_NAME" "$VERSION"

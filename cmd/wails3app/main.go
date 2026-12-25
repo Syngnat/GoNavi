@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
@@ -200,6 +201,13 @@ func main() {
 		return
 	}
 	webviewBrowserPath := ""
+	var startupWindowPresented atomic.Bool
+	defer func() {
+		if r := recover(); r != nil {
+			reportStartupFailure("panic", fmt.Sprint(r), webviewBrowserPath, debug.Stack())
+			os.Exit(2)
+		}
+	}()
 	if runtime.GOOS == "windows" {
 		if executablePath, err := os.Executable(); err == nil {
 			webviewBrowserPath = appdata.ResolveWindowsWebviewBrowserPath(executablePath)
@@ -278,7 +286,6 @@ func main() {
 
 	var wailsApp *application.App
 	var mainWindow *application.WebviewWindow
-	var startupWindowPresented atomic.Bool
 	showInitialWindow := func() {
 		if mainWindow != nil && startupWindowPresented.CompareAndSwap(false, true) {
 			presentMainWindow(mainWindow)
@@ -324,6 +331,15 @@ func main() {
 			// confirmation as the window close button. ForceQuitApplication sets
 			// the handler's allow flag, so the retried quit passes through.
 			return shouldAllowApplicationQuit(&quitting, closeGuard)
+		},
+		ErrorHandler: func(err error) {
+			if err == nil {
+				return
+			}
+			log.Printf("wails error: %v", err)
+			if shouldReportStartupErrorDialog(err, startupWindowPresented.Load()) {
+				reportStartupFailure("wails", err.Error(), webviewBrowserPath, debug.Stack())
+			}
 		},
 		PostShutdown: desktop.DestroyRemainingWindowsForExit,
 	}
@@ -448,6 +464,11 @@ func main() {
 		// Wails v3 native file-drop coordinate scaling calls Win10+ GetDpiForWindow
 		// without a Proc.Find guard; disable native drop on Windows 7 to avoid a panic.
 		EnableFileDrop: !appdata.IsWindows7OrOlder(),
+		Windows: application.WindowsWindow{
+			// Windows 7 Basic/Classic/RDP disables DWM composition (Aero), causing
+			// DwmExtendFrameIntoClientArea in WM_ACTIVATE to fail fatally unless disabled.
+			DisableFramelessWindowDecorations: appdata.IsWindows7OrOlder(),
+		},
 	}
 	if os.Getenv("GONAVI_V3_DEBUG") == "1" {
 		windowOptions.OpenInspectorOnStartup = true
@@ -527,6 +548,7 @@ func main() {
 	}
 
 	if err := wailsApp.Run(); err != nil {
+		reportStartupFailure("run", err.Error(), webviewBrowserPath, debug.Stack())
 		log.Fatal(err)
 	}
 }
