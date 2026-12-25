@@ -129,6 +129,35 @@ describe('connectionExport', () => {
 </project>`)).toBe('datagrip-xml');
   });
 
+  it('detects generic JSON connection bundles, flat arrays, and encrypted JSON envelopes', () => {
+    expect(detectConnectionImportKind(JSON.stringify({
+      connections: [
+        { id: 'c1', name: 'Prod MySQL', db_type: 'mysql', host: '127.0.0.1', port: 3306, username: 'root' },
+      ],
+      layout: { groups: [], order: [] },
+    }))).toBe('generic-json');
+
+    expect(detectConnectionImportKind(JSON.stringify({
+      format: 'generic-config',
+      version: 1,
+      connections: [
+        { id: 'c2', name: 'Staging PG', db_type: 'postgres', host: '10.0.0.2', port: 5432 },
+      ],
+    }))).toBe('generic-json');
+
+    expect(detectConnectionImportKind(JSON.stringify([
+      { name: 'Flat Redis', db_type: 'redis', host: '127.0.0.1', port: 6379 },
+    ]))).toBe('generic-json');
+
+    expect(detectConnectionImportKind(JSON.stringify({
+      format: 'generic-encrypted',
+      version: 1,
+      salt: 'AAECAwQFBgcICQoLDA0ODw==',
+      iv: 'EBESExQVFhcYGRob',
+      data: 'sCyBTex9XqcCCH5mOyJcF/UN9kpnMp+t0VeEtGrJBMt+QyR85kYhUWezuC9yEhM5jF0=',
+    }))).toBe('encrypted-package');
+  });
+
   it('mentions Navicat NCX in unsupported import format guidance', () => {
     expect(t('app.connection_package.message.unsupported_file_format', undefined, 'zh-CN')).toContain('Navicat NCX');
   });
@@ -167,6 +196,7 @@ describe('connectionExport', () => {
 
   it('recognizes backend password-required errors for protected packages', () => {
     expect(isConnectionPackagePasswordRequiredError(new Error('恢复包密码不能为空'))).toBe(true);
+    expect(isConnectionPackagePasswordRequiredError(new Error('Connection package password cannot be empty'))).toBe(true);
     expect(isConnectionPackagePasswordRequiredError({ message: '恢复包密码不能为空' })).toBe(true);
     expect(isConnectionPackagePasswordRequiredError('恢复包密码不能为空')).toBe(true);
     expect(isConnectionPackagePasswordRequiredError(new Error('文件密码错误或文件已损坏'))).toBe(false);
