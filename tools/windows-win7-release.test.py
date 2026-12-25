@@ -37,6 +37,12 @@ class Windows7ReleaseTest(unittest.TestCase):
         self.assertIn("GoNavi-*-Windows-Amd64-Win7-Portable.zip", source)
         script = (ROOT / "scripts" / "ci-build-wails3-win7.sh").read_text(encoding="utf-8")
         self.assertIn("cygpath -u", script)
+        self.assertIn("tools/win7-wails3-overlay", script)
+        self.assertIn("GOWORK=", script)
+
+        release_script = (ROOT / "scripts" / "ci-build-wails3-release.sh").read_text(encoding="utf-8")
+        self.assertIn("MANIFEST_TMP", release_script)
+        self.assertIn(".split('{{.Name}}').join('GoNavi')", release_script)
 
     def test_action_pins_verifies_and_bundles_win7_offline_webview2_109(self) -> None:
         source = ACTION.read_text(encoding="utf-8")

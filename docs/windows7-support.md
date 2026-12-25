@@ -70,9 +70,10 @@ GoNavi 主线版本面向 Windows 10/11、macOS 与 Linux，采用 Go 1.26 + Wai
    - Win7 专包通过 `scripts/ci-build-wails3-win7.sh` 指定 Win7 补丁版 Go 工具链（如社区 `go-win7`），且保持 `CGO_ENABLED=0` 纯 Go 构建，不降级主线 `go.mod`；
    - 通过 `-X GoNavi-Wails/internal/app.AppBuildVariant=win7` 标记构建变体，使在线更新精准拉取 `-Win7-Portable.zip`，绝不会误覆盖为 Win10/11 二进制。
 2. **Win32 API 与 Wails v3 降级层**：
-   - `build/windows/wails.exe.manifest` 声明 Windows 7~11 `<compatibility>` SupportedOS GUID 与 DPI 回退；
-   - `internal/nativewindow/plugin_child_v3_windows.go` 探测 `SetDefaultDllDirectories` 存在性，兼容未安装 KB2533623 的 Win7；
-   - `cmd/wails3app/main.go` 在 Windows 7 上关闭 Wails v3 原生窗口拖放（规避 Wails v3 `webview_window_windows.go` 无 guard 调用 Win10+ `GetDpiForWindow` 导致的拖拽 panic；应用内文件选择与 DOM 拖拽不受影响）。
+   - `build/windows/wails.exe.manifest` 声明 Windows 7~11 `<compatibility>` SupportedOS GUID 与 DPI 回退；`scripts/ci-build-wails3-release.sh` 在生成 `.syso` 前将 `{{.Name}}` 与 `{{.Info.ProductVersion}}` 渲染为合法的 WinSxS 标识与四段数值版本号；
+   - `scripts/ci-build-wails3-win7.sh` 构建时自动通过 `tools/win7-wails3-overlay` 生成临时 `GOWORK` 工作区补丁，为 Wails v3 `pkg/w32` 守卫 Windows 8.1+ `shcore.dll!GetDpiForMonitor`（`GetAllScreens` 回退 `GetDC(0)/GetDeviceCaps` 系统 DPI，避免启动期在无 `shcore.dll` 的 Win7 上直接 panic）、守卫 Windows 10+ `GetDpiForWindow` / `SetWindowCompositionAttribute`，并对 Windows 7 Basic/Classic/RDP 关闭 Aero 时的 `DWM_E_COMPOSITIONDISABLED` (`0x80263001`) 优雅降级；
+   - `internal/nativewindow/plugin_child_v3_windows.go` 探测 `SetDefaultDllDirectories` 存在性，兼容未安装 KB2533623 的 Win7；插件子窗口同样透传 `WebView2Fixed/` 路径；
+   - `cmd/wails3app/main.go` 与 `internal/nativewindow/manager_v3.go` 在 Windows 7 上关闭 Wails v3 原生窗口拖放与无边框 DWM 装饰扩展，并新增启动期崩溃/致命错误记录器（`cmd/wails3app/startup_error_windows.go`），写入启动错误日志并弹出原生错误提示框，杜绝 `-H windowsgui` 静默无反应退出。
 3. **前端 Chromium 109（WebView2 109）兼容层**：
    - `frontend/vite.config.ts` 及所有插件前端构建配置统一设定 `build.target: 'chrome109'`、`cssTarget: 'chrome109'`；
    - 新增 PostCSS 插件 `frontend/scripts/postcss-color-mix-fallback.mjs`，在构建时自动为全仓 `color-mix(...)`（Chromium 111+）前插一层 Chromium 109 可识别的精确/语义降级声明；Chromium 111+ 继续由后续原 `color-mix()` 声明覆盖，视觉零变化；

@@ -73,10 +73,10 @@ fi
 case "$GOOS" in
   windows)
     INFO_TMP="$(mktemp)"
-    node - "$VERSION" "$INFO_TMP" <<'JS'
+    MANIFEST_TMP="$(mktemp)"
+    node - "$VERSION" "$INFO_TMP" "$MANIFEST_TMP" <<'JS'
 const fs = require('node:fs');
-const [version, output] = process.argv.slice(2);
-let info = fs.readFileSync('build/windows/info.json', 'utf8');
+const [version, infoOut, manifestOut] = process.argv.slice(2);
 const values = {
   '{{.Info.ProductVersion}}': version,
   '{{.Info.ProductName}}': 'GoNavi',
@@ -84,17 +84,28 @@ const values = {
   '{{.Info.Copyright}}': 'Copyright 2026 Syngnat',
   '{{.Info.Comments}}': 'GoNavi is licensed under the Apache License, Version 2.0.',
 };
+let info = fs.readFileSync('build/windows/info.json', 'utf8');
 for (const [token, value] of Object.entries(values)) {
   info = info.split(token).join(value);
 }
-fs.writeFileSync(output, info);
+fs.writeFileSync(infoOut, info);
+
+// WinSxS assemblyIdentity requires a clean identifier (no template braces) and
+// a 4-part numeric version (A.B.C.D). Non-semver dev versions fall back to 0.0.0.
+const numericMatch = String(version || '').match(/^v?(\d+\.\d+\.\d+)/);
+const manifestVersion3 = numericMatch ? numericMatch[1] : '0.0.0';
+let manifest = fs.readFileSync('build/windows/wails.exe.manifest', 'utf8');
+manifest = manifest
+  .split('{{.Name}}').join('GoNavi')
+  .split('{{.Info.ProductVersion}}').join(manifestVersion3);
+fs.writeFileSync(manifestOut, manifest);
 JS
     SYSO="cmd/wails3app/wails_windows_${GOARCH}.syso"
     "${WAILS3_CMD[@]}" generate syso -arch "$GOARCH" -icon build/windows/icon.ico \
-      -manifest build/windows/wails.exe.manifest -info "$INFO_TMP" -out "$SYSO"
+      -manifest "$MANIFEST_TMP" -info "$INFO_TMP" -out "$SYSO"
     GOOS="$GOOS" GOARCH="$GOARCH" "$GO_BIN" build -tags "$TAGSET" -trimpath -buildvcs=false \
       -ldflags "$LDFLAGS -H windowsgui" -o "build/bin/${BUILD_NAME}.exe" ./cmd/wails3app
-    rm -f "$SYSO" "$INFO_TMP"
+    rm -f "$SYSO" "$INFO_TMP" "$MANIFEST_TMP"
     ;;
   darwin)
     APP="build/bin/GoNavi.app"

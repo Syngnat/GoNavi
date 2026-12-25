@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"GoNavi-Wails/internal/appdata"
 	"GoNavi-Wails/internal/desktop"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -95,8 +96,12 @@ func (m *V3Manager) Open(request OpenRequest) OperationResult {
 		Frameless:       true,
 		Hidden:          true,
 		// Detached editors accept .sql drops even though only the main window
-		// registers the host-wide drop handler.
-		EnableFileDrop: true,
+		// registers the host-wide drop handler. Disable native drop and DWM
+		// frameless decorations on Windows 7 for compatibility.
+		EnableFileDrop: !appdata.IsWindows7OrOlder(),
+		Windows: application.WindowsWindow{
+			DisableFramelessWindowDecorations: appdata.IsWindows7OrOlder(),
+		},
 		URL:            "/__gonavi/detached/window/" + url.PathEscape(request.ID),
 	})
 	entry := &v3Window{
