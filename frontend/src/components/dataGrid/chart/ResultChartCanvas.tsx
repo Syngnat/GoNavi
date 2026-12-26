@@ -30,11 +30,20 @@ import { RESULT_CHART_SCATTER_MAX_SERIES, resultChartTheme, type ResultChartThem
 
 type Translate = (key: string, params?: Record<string, string | number>) => string;
 
+export interface ResultChartClickedSlice {
+  xValue: unknown;
+  xLabel: string;
+  seriesKey: string;
+  seriesLabel: string;
+  value: unknown;
+}
+
 export interface ResultChartCanvasProps {
   type: ResultChartType;
   data: ResultChartData;
   darkMode: boolean;
   translate: Translate;
+  onSliceClick?: (slice: ResultChartClickedSlice) => void;
 }
 
 const DOT_LIMIT = 60;
@@ -60,6 +69,7 @@ interface CanvasContext {
   formatX: (value: unknown) => string;
   seriesName: (series: ResultChartSeries) => string;
   color: (index: number) => string;
+  onSliceClick?: (slice: ResultChartClickedSlice) => void;
   tooltipProps: Record<string, unknown>;
   xAxis: ReactNode;
   yAxis: ReactNode;
@@ -67,7 +77,7 @@ interface CanvasContext {
   legend: ReactNode;
 }
 
-const buildContext = ({ type, data, darkMode, translate }: ResultChartCanvasProps): CanvasContext => {
+const buildContext = ({ type, data, darkMode, translate, onSliceClick }: ResultChartCanvasProps): CanvasContext => {
   const theme = resultChartTheme(darkMode);
   const timeHasClock = data.xKind === 'time' && data.points.some((point) => {
     const date = new Date(Number(point[RESULT_CHART_X_KEY]));
@@ -85,6 +95,7 @@ const buildContext = ({ type, data, darkMode, translate }: ResultChartCanvasProp
     data,
     theme,
     formatX,
+    onSliceClick,
     seriesName: (series) => {
       if (series.key === RESULT_CHART_COUNT_SERIES) return translate('data_grid.chart.row_count');
       return series.label === RESULT_CHART_OTHER ? translate('data_grid.chart.other') : series.label;
@@ -121,6 +132,22 @@ const buildContext = ({ type, data, darkMode, translate }: ResultChartCanvasProp
   };
 };
 
+const emitPointClick = (
+  context: CanvasContext,
+  series: ResultChartSeries,
+  point: Record<string, unknown> | undefined,
+) => {
+  if (!context.onSliceClick || !point) return;
+  const rawX = point[RESULT_CHART_X_KEY];
+  context.onSliceClick({
+    xValue: rawX,
+    xLabel: context.formatX(rawX),
+    seriesKey: series.key,
+    seriesLabel: context.seriesName(series),
+    value: point[series.key] ?? point.y,
+  });
+};
+
 const renderPie = (context: CanvasContext): ReactElement => {
   const { data, theme, formatX, color, tooltipProps } = context;
   const [series] = data.series;
@@ -128,6 +155,11 @@ const renderPie = (context: CanvasContext): ReactElement => {
     <PieChart>
       <Pie
         data={data.points}
+        onClick={(entry: unknown) => {
+          const payload = (entry as { payload?: Record<string, unknown> } | null)?.payload
+            ?? (entry as Record<string, unknown> | undefined);
+          emitPointClick(context, series, payload);
+        }}
         dataKey={series.key}
         nameKey={RESULT_CHART_X_KEY}
         innerRadius="45%"
@@ -180,6 +212,7 @@ const renderScatter = (context: CanvasContext): ReactElement => {
           stroke={theme.surface}
           strokeWidth={1}
           isAnimationActive={false}
+          onClick={(pt: unknown) => emitPointClick(context, item, pt as Record<string, unknown>)}
         />
       ))}
     </ScatterChart>
@@ -192,7 +225,18 @@ const renderTrend = (context: CanvasContext): ReactElement => {
   // A group missing from an x is "no row there", not a break in the trend;
   // without bridging, sparse split series draw nothing at all.
   const showDots = data.points.length <= DOT_LIMIT;
-  const activeDot = { r: 5, stroke: theme.surface, strokeWidth: 2 };
+  const activeDot = context.onSliceClick
+    ? {
+      r: 5,
+      stroke: theme.surface,
+      strokeWidth: 2,
+      cursor: 'pointer',
+      onClick: (_e: unknown, payload: unknown) => {
+        const pt = (payload as { payload?: Record<string, unknown> } | null)?.payload;
+        if (data.series[0]) emitPointClick(context, data.series[0], pt);
+      },
+    }
+    : { r: 5, stroke: theme.surface, strokeWidth: 2 };
   return (
     <Chart data={data.points}>
       {grid}
@@ -251,6 +295,12 @@ const renderBars = (context: CanvasContext): ReactElement => {
           radius={histogram ? [2, 2, 0, 0] : [4, 4, 0, 0]}
           maxBarSize={56}
           isAnimationActive={false}
+          cursor={context.onSliceClick ? 'pointer' : undefined}
+          onClick={(entry: unknown) => {
+            const payload = (entry as { payload?: Record<string, unknown> } | null)?.payload
+              ?? (entry as Record<string, unknown> | undefined);
+            emitPointClick(context, item, payload);
+          }}
         />
       ))}
     </BarChart>

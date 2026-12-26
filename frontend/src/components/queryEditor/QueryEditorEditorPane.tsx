@@ -1,28 +1,20 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { message, type MenuProps } from 'antd';
-import { ExportOutlined } from '@ant-design/icons';
+import React, { useCallback, useRef } from 'react';
+import { message } from 'antd';
 import QueryEditorToolbar from '../QueryEditorToolbar';
 import { QueryEditorToolbarFullscreenAction } from './QueryEditorToolbarFullscreenAction';
 import { isViewEditSql, resolveViewNameForVerify } from '../../utils/resultDiff/viewDataVerify';
 import { DEFAULT_SQL_FORMAT_STYLE } from '../../utils/sqlFormatter/types';
 import { t as translate } from '../../i18n';
 import Editor from '../MonacoEditor';
-import { canUseQueryEditorDatabaseContext } from './queryEditorLazyTablesCache';
+import { QueryEditorInlineAiWidget } from './inlineAi/QueryEditorInlineAiWidget';
 import {
-  type QueryEditorStreamingExportRequest,
-  hasStreamingExportQueryParameters,
-  resolveQueryEditorStreamingExportSql,
-} from './queryEditorStreamingExport';
-
-interface MonacoEditorExportHandle {
-  getModel?: () => {
-    getValue?: () => string;
-    getValueInRange?: (range: unknown) => string;
-  } | null;
-  getSelection?: () => unknown;
-  getPosition?: () => unknown;
-  getValue?: () => string;
-}
+  useQueryEditorInlineAiDiff,
+  type MonacoInlineAiEditorHandle,
+} from './inlineAi/useQueryEditorInlineAiDiff';
+import {
+  useQueryEditorStreamingExportAction,
+  type MonacoEditorExportHandle,
+} from './useQueryEditorStreamingExportAction';
 import type { QueryEditorCoreStateApi } from './hooks/useQueryEditorCoreState';
 import type { QueryEditorShortcutsAndSnippetsApi } from './hooks/useQueryEditorShortcutsAndSnippets';
 import type { QueryEditorConnectionContextApi } from './hooks/useQueryEditorConnectionContext';
@@ -143,73 +135,18 @@ export const QueryEditorEditorPane = ({
   handleEditorBeforeMount, handleEditorDidMount, queryEditorMonacoOptions, executionElapsedLabel,
   executionSpeedIcon, executionElapsedText, showExecutionElapsed, executionStatusText, handleMouseDown,
 }: QueryEditorEditorPaneProps) => {
-  const localEditorRef = useRef<MonacoEditorExportHandle | null>(null);
-  const exportSeqRef = useRef(0);
-  const triggerSeqRef = useRef(0);
-  const latestContextRef = useRef({ connectionId: currentConnectionId, dbName: currentDb });
-  latestContextRef.current = { connectionId: currentConnectionId, dbName: currentDb };
-  const [exportRunnerMounted, setExportRunnerMounted] = useState(false);
-  const [streamingExportRequest, setStreamingExportRequest] = useState<QueryEditorStreamingExportRequest | null>(null);
-
-  const handleTriggerStreamingExport = useCallback(async () => {
-    const conn = queryCapableConnections.find((item) => item.id === currentConnectionId);
-    if (!conn) {
-      message.error(translate('query_editor.message.connection_not_found'));
-      return;
-    }
-
-    const editor = localEditorRef.current;
-    const model = editor?.getModel?.();
-    const selection = editor?.getSelection?.();
-    const selectedText = model && selection ? String(model.getValueInRange?.(selection) || '') : '';
-    const cursorPosition = editor?.getPosition?.() ?? selection;
-    const liveFullText = String(model?.getValue?.() ?? editor?.getValue?.() ?? query ?? '');
-
-    const resolved = resolveQueryEditorStreamingExportSql({
-      fullText: liveFullText,
-      selectedText,
-      cursorPosition,
-      connectionConfig: conn.config,
-    });
-    if (!resolved.ok) {
-      message.warning(translate(resolved.messageKey));
-      return;
-    }
-
-    if (!canUseQueryEditorDatabaseContext(conn, currentDb, resolved.sql)) {
-      message.error(translate('query_editor.message.select_database_first'));
-      return;
-    }
-
-    const triggerSeq = ++triggerSeqRef.current;
-    if (typeof paramsState.analyzeNow === 'function') {
-      const freshAnalysis = await paramsState.analyzeNow(resolved.sql, currentDb);
-      if (
-        triggerSeqRef.current !== triggerSeq
-        || latestContextRef.current.connectionId !== currentConnectionId
-        || latestContextRef.current.dbName !== currentDb
-      ) {
-        return;
-      }
-      if (freshAnalysis?.supported && freshAnalysis.parameterNames.length > 0) {
-        message.warning(translate('query_editor.export.message.params_unresolved'));
-        return;
-      }
-    } else if (hasStreamingExportQueryParameters(resolved.sql, paramsState.analysis)) {
-      message.warning(translate('query_editor.export.message.params_unresolved'));
-      return;
-    }
-
-    setExportRunnerMounted(true);
-    setStreamingExportRequest({
-      requestId: `editor-stream-export-${Date.now()}-${++exportSeqRef.current}`,
-      sql: resolved.sql,
-      connectionId: currentConnectionId,
-      dbName: currentDb,
-      schemaName: canSelectQuerySchema ? currentSchema : undefined,
-      defaultName: 'query_result',
-    });
-  }, [
+  const localEditorRef = useRef<(MonacoEditorExportHandle & MonacoInlineAiEditorHandle) | null>(null);
+  const inlineAiWidgetRef = useRef<HTMLDivElement | null>(null);
+  const {
+    exportRunnerMounted,
+    streamingExportRequest,
+    setStreamingExportRequest,
+    mergedSaveMoreMenuItems,
+  } = useQueryEditorStreamingExportAction({
+    localEditorRef,
+    isElasticsearchMode,
+    loading,
+    saveMoreMenuItems,
     canSelectQuerySchema,
     currentConnectionId,
     currentDb,
@@ -217,44 +154,31 @@ export const QueryEditorEditorPane = ({
     paramsState,
     query,
     queryCapableConnections,
-  ]);
-
-  const mergedSaveMoreMenuItems = useMemo<MenuProps['items']>(() => {
-    const items = Array.isArray(saveMoreMenuItems) ? saveMoreMenuItems : [];
-    if (isElasticsearchMode) return items;
-    const exportItem = {
-      key: 'export-query-result',
-      label: translate('query_editor.action.export_query_result'),
-      icon: ExportOutlined ? <ExportOutlined /> : undefined,
-      disabled: loading,
-      onClick: () => {
-        void handleTriggerStreamingExport();
-      },
-    };
-    let appended = false;
-    const nextItems = items.map((item) => {
-      if (
-        item
-        && 'type' in item
-        && item.type === 'group'
-        && item.key === 'query-actions'
-        && Array.isArray(item.children)
-      ) {
-        appended = true;
-        return {
-          ...item,
-          children: [...item.children, exportItem],
-        };
-      }
-      return item;
-    });
-    return appended ? nextItems : [...nextItems, exportItem];
-  }, [handleTriggerStreamingExport, isElasticsearchMode, loading, saveMoreMenuItems]);
+  });
+  const inlineAi = useQueryEditorInlineAiDiff({
+    tabId: tab.id,
+    isElasticsearchMode,
+    activeShortcutPlatform,
+    currentConnectionId,
+    currentDb,
+    queryCapableConnections,
+    fallbackQuery: query,
+    editorRef: localEditorRef,
+    widgetRootRef: inlineAiWidgetRef,
+    syncQueryDraft: (nextSql) => {
+      syncQueryDraft(nextSql);
+      paramsState.requestAnalysis(nextSql);
+    },
+    onRunAfterApply: () => {
+      if (isElasticsearchMode) void handleElasticsearchRun(false);
+      else void handleRun('default');
+    },
+  });
 
   const handleMount = useCallback((
     ...args: Parameters<QueryEditorMonacoMountApi['handleEditorDidMount']>
   ) => {
-    localEditorRef.current = (args[0] ?? null) as MonacoEditorExportHandle | null;
+    localEditorRef.current = (args[0] ?? null) as (MonacoEditorExportHandle & MonacoInlineAiEditorHandle) | null;
     handleEditorDidMount(...args);
   }, [handleEditorDidMount]);
 
@@ -374,6 +298,23 @@ export const QueryEditorEditorPane = ({
     data-file-drop-target="true"
     style={editorFullscreen.stageStyle}
   >
+    <QueryEditorInlineAiWidget
+      widgetRootRef={inlineAiWidgetRef}
+      open={inlineAi.open}
+      darkMode={darkMode}
+      source={inlineAi.source}
+      targetMode={inlineAi.targetMode}
+      shortcutLabel={inlineAi.shortcutLabel}
+      instruction={inlineAi.instruction}
+      generating={inlineAi.generating}
+      statusError={inlineAi.statusError}
+      diffSummary={inlineAi.diffSummary}
+      onInstructionChange={inlineAi.setInstruction}
+      onSubmit={() => { void inlineAi.submitInstruction(); }}
+      onAccept={() => inlineAi.acceptPatch({ rerun: false })}
+      onAcceptAndRerun={() => inlineAi.acceptPatch({ rerun: true })}
+      onReject={inlineAi.rejectPatch}
+    />
     <div
       ref={editorShellRef}
       className="gn-v2-query-monaco-shell gn-query-monaco-shell"
