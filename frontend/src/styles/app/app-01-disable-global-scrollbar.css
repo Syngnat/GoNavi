@@ -8,7 +8,13 @@ html, body, #root {
   margin: 0;
   padding: 0;
   overflow: hidden; /* Disable global scrollbar */
+  overflow: clip !important; /* Prevent programmatic scrollIntoView/focus from shifting titlebar off-screen */
   background-color: transparent !important; /* CRITICAL: Allow Wails window transparency */
+}
+
+.gn-v2-app-root {
+  overflow: hidden;
+  overflow: clip !important;
 }
 
 /* Windows uses an opaque HWND. Transparent pixels here fall through to the

@@ -407,10 +407,11 @@ func ResetWebViewZoom(factor float64) error {
 // which is not an identity across mixed-DPI monitors. Every focus, resize, restore
 // and 10s poll then shrank the window by a few percent.
 func RefreshWebViewBounds() error {
-	if _, window, err := current(); err != nil || window == nil {
+	_, window, err := current()
+	if err != nil || window == nil {
 		return errors.New("desktop window is not bound")
 	}
-	return nil
+	return refreshNativeWebViewBounds(window)
 }
 
 // OpenFileManager reveals a directory or selects a file in the platform file

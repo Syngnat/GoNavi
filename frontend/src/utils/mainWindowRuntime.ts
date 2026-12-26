@@ -3,11 +3,13 @@ import { isWindowsUserAgent } from './bootSplash';
 type WindowRuntimeMethod = (...args: unknown[]) => unknown;
 
 type MainWindowRuntimeShim = {
+  WindowGetSize?: WindowRuntimeMethod;
   WindowSetPosition?: WindowRuntimeMethod;
   WindowSetSize?: WindowRuntimeMethod;
   WindowShow?: WindowRuntimeMethod;
   WindowMaximise?: WindowRuntimeMethod;
   WindowUnmaximise?: WindowRuntimeMethod;
+  WindowUnfullscreen?: WindowRuntimeMethod;
   WindowSetBackgroundColour?: WindowRuntimeMethod;
   WindowIsFullscreen?: WindowRuntimeMethod;
   WindowIsMaximised?: WindowRuntimeMethod;
@@ -45,6 +47,21 @@ export const maximiseMainWindow = (): Promise<unknown> =>
 
 export const unmaximiseMainWindow = (): Promise<unknown> =>
   callRuntime('WindowUnmaximise');
+
+export const unfullscreenMainWindow = (): Promise<unknown> =>
+  callRuntime('WindowUnfullscreen');
+
+export const getMainWindowSize = async (): Promise<{ width: number; height: number } | null> => {
+  const raw = await callRuntime('WindowGetSize');
+  if (!raw || typeof raw !== 'object') return null;
+  const record = raw as { w?: unknown; h?: unknown; width?: unknown; height?: unknown };
+  const width = Math.trunc(Number(record.w ?? record.width ?? 0));
+  const height = Math.trunc(Number(record.h ?? record.height ?? 0));
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+    return null;
+  }
+  return { width, height };
+};
 
 export const setMainWindowBackgroundColour = (
   red: number,

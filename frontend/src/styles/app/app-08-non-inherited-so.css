@@ -494,6 +494,7 @@ body[data-theme='dark'] .gonavi-ai-provider-add:hover {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  overflow: clip;
 }
 
 .gonavi-settings-center-workbench .gonavi-settings-center-layout {

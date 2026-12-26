@@ -37,6 +37,7 @@ const installWindowsEnvironment = () => {
   };
   const calls: string[] = [];
   const runtime = {
+    WindowGetSize: vi.fn(async () => ({ w: 1920, h: 1040 })),
     WindowSetPosition: vi.fn(async (x: number, y: number) => { calls.push(`position:${x},${y}`); }),
     WindowSetSize: vi.fn(async (width: number, height: number) => { calls.push(`size:${width},${height}`); }),
     WindowSetBackgroundColour: vi.fn(async (r: number, g: number, b: number, a: number) => {
@@ -44,6 +45,8 @@ const installWindowsEnvironment = () => {
     }),
     WindowShow: vi.fn(async () => { calls.push('show'); }),
     WindowMaximise: vi.fn(async () => { calls.push('maximise'); }),
+    WindowUnmaximise: vi.fn(async () => { calls.push('unmaximise'); }),
+    WindowUnfullscreen: vi.fn(async () => { calls.push('unfullscreen'); }),
     WindowIsMaximised: vi.fn(async () => false),
     WindowIsFullscreen: vi.fn(async () => false),
   };
@@ -174,5 +177,46 @@ describe('earlyMainWindowReveal', () => {
     expect(startup.isEarlyMainWindowRevealed()).toBe(false);
     expect(runtime.WindowShow).not.toHaveBeenCalled();
     expect(runtime.WindowSetPosition).not.toHaveBeenCalled();
+  });
+
+  it('unmaximises before applying normal bounds so SetSize never shrinks a WS_MAXIMIZE HWND', async () => {
+    const { runtime, calls } = installWindowsEnvironment();
+    runtime.WindowIsMaximised.mockResolvedValue(true);
+    localStorage.setItem('lite-db-storage', JSON.stringify({
+      state: {
+        windowState: 'normal',
+        startupFullscreen: false,
+        windowBounds: { width: 1218, height: 692, x: 226, y: 82 },
+      },
+    }));
+    const startup = await loadModule();
+
+    await expect(startup.startEarlyMainWindowReveal()).resolves.toBe(true);
+    expect(calls[0]).toBe('unmaximise');
+    expect(calls).toContain('position:226,82');
+    expect(calls).toContain('size:1218,692');
+    expect(startup.getEarlyMainWindowResolvedState()).toBe('normal');
+  });
+
+  it('preserves live maximised geometry on frontend reload and repairs shrunken WS_MAXIMIZE windows', async () => {
+    const { runtime, calls } = installWindowsEnvironment();
+    runtime.WindowIsMaximised.mockResolvedValue(true);
+    runtime.WindowGetSize.mockResolvedValue({ w: 960, h: 620 });
+    vi.spyOn(performance, 'getEntriesByType').mockReturnValue([{ type: 'reload' } as unknown as PerformanceEntry]);
+    localStorage.setItem('lite-db-storage', JSON.stringify({
+      state: {
+        windowState: 'normal',
+        startupFullscreen: false,
+        windowBounds: { width: 960, height: 620, x: 100, y: 80 },
+      },
+    }));
+    const startup = await loadModule();
+
+    await expect(startup.startEarlyMainWindowReveal()).resolves.toBe(true);
+    expect(runtime.WindowSetSize).not.toHaveBeenCalled();
+    expect(runtime.WindowSetPosition).not.toHaveBeenCalled();
+    expect(calls).toContain('unmaximise');
+    expect(calls).toContain('maximise');
+    expect(startup.getEarlyMainWindowResolvedState()).toBe('maximized');
   });
 });
