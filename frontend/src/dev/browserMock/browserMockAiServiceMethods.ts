@@ -1,5 +1,6 @@
 import { cloneBrowserMockValue } from '../../utils/browserMockConnections';
 import { t } from '../../i18n';
+import { createBrowserMockMcpServerMethods } from './browserMockMcpMethods';
 
 export interface CreateBrowserMockAiServiceMethodsInput {
     mockProviders: any[];
@@ -7,7 +8,7 @@ export interface CreateBrowserMockAiServiceMethodsInput {
     saveMockProvider: (input: any) => any;
     mockActiveProviderIdRef: { current: string; };
     mockAISafetyLevelRef: { current: string; };
-    mockAIResultMaskingSettingsRef: { current: { enabled: boolean; fullMaskFields: string[]; partialMaskFields: string[]; }; };
+    mockAIResultMaskingSettingsRef: { current: { enabled: boolean; fullMaskFields: string[]; partialMaskFields: string[]; valuePiiDetection?: boolean; consistentPseudonyms?: boolean; }; };
     mockAIContextLevelRef: { current: string; };
     mockAIUserPromptSettingsRef: { current: any; };
     mockAgentDataInfo: () => { directory: any; defaultDirectory: any; source: string; restartRequired: boolean; stats: { fileBytes: number; walBytes: number; allocatedBytes: number; freeBytes: number; sessionCount: number; runCount: number; snapshotCount: number; activeRunCount: number; }; };
@@ -27,7 +28,8 @@ export interface CreateBrowserMockAiServiceMethodsInput {
     mockMCPHTTPServerStatusRef: { current: any; };
     mockMCPServersRef: { current: any[]; };
     requireBrowserMockMCPClientDetected: (client: string, displayName: string) => void;
-    installBrowserMockMCPClient: (client: string, displayName: string, configPath: string) => { success: boolean; client: string; message: string; configPath: string; command: string; args: string[]; };
+    installBrowserMockMCPClient: (client: string, displayName: string, configPath: string, options?: any) => { success: boolean; client: string; transport?: string; message: string; configPath: string; command: string; args: string[]; };
+    uninstallBrowserMockMCPClient: (client: string) => { success: boolean; client: string; message: string; configPath: string; };
     mockSkillsRef: { current: any[]; };
     normalizeMockMaskFields: (fields: unknown, excluded?: string[]) => string[];
 }
@@ -39,7 +41,7 @@ export const createBrowserMockAiServiceMethods = ({
     mockAgentDataRestartRequiredRef, mockAgentDataStats, mockWorkspaceSnapshots, mockAgentSessions,
     mockAgentRuns, submitMockAgentInput, controlMockAgentRun, cloneMockAgentSession, mockAgentNow,
     mockRunPolicyRef, mockMCPClientStatusesRef, mockMCPHTTPServerStatusRef, mockMCPServersRef,
-    requireBrowserMockMCPClientDetected, installBrowserMockMCPClient, mockSkillsRef,
+    requireBrowserMockMCPClientDetected, installBrowserMockMCPClient, uninstallBrowserMockMCPClient, mockSkillsRef,
     normalizeMockMaskFields,
 }: CreateBrowserMockAiServiceMethodsInput) => {
     const mockAiServiceMethods = {
@@ -226,6 +228,8 @@ export const createBrowserMockAiServiceMethods = ({
                 path,
                 url: `http://${addr}${path}`,
                 schemaOnly: Boolean(input?.schemaOnly),
+                exposeWorkspaceContext: Boolean(input?.exposeWorkspaceContext),
+                exposePluginTools: Boolean(input?.exposePluginTools),
                 token,
                 authorizationHeader: `Bearer ${token}`,
                 startedAt: Date.now(),
@@ -314,33 +318,27 @@ export const createBrowserMockAiServiceMethods = ({
         AIInstallDeepSeekHarnessMCP: async () => installBrowserMockMCPClient('deepseek-harness', 'DeepSeek Harness', 'C:/Users/mock/.dsh/cordis.patch.yml'),
         AIInstallKimiMCP: async () => installBrowserMockMCPClient('kimi', 'Kimi Code', 'C:/Users/mock/.kimi-code/mcp.json'),
         AIInstallGrokBuildMCP: async () => installBrowserMockMCPClient('grok-build', 'Grok Build', 'C:/Users/mock/.grok/config.toml'),
-        AISaveMCPServer: async (input: any) => {
-            const next = {
-                id: String(input?.id || `mcp-${Date.now()}`),
-                name: String(input?.name || ''),
-                transport: 'stdio',
-                command: String(input?.command || ''),
-                args: Array.isArray(input?.args) ? [...input.args] : [],
-                env: { ...(input?.env || {}) },
-                enabled: input?.enabled !== false,
-                timeoutSeconds: Number(input?.timeoutSeconds) || 20,
-            };
-            const index = mockMCPServersRef.current.findIndex((item) => item.id === next.id);
-            if (index >= 0) mockMCPServersRef.current[index] = next;
-            else mockMCPServersRef.current.push(next);
-            return null;
+        AIInstallMCPClient: async (req: any) => {
+            const client = String(req?.client || '').trim();
+            const existing = mockMCPClientStatusesRef.current.find((item) => item.client === client);
+            return installBrowserMockMCPClient(client, existing?.displayName || client, existing?.configPath || `C:/Users/mock/${client}/mcp.json`, req);
         },
-        AIDeleteMCPServer: async (id: string) => {
-            mockMCPServersRef.current = mockMCPServersRef.current.filter((item) => item.id !== id);
-            return null;
-        },
-        AITestMCPServer: async (input: any) => ({
-            success: String(input?.command || '').trim() !== '',
-            message: String(input?.command || '').trim() !== ''
-                ? t('app.browser_mock.mcp_server.test_success')
-                : t('app.browser_mock.mcp_server.command_required'),
-            tools: [],
+        AIUninstallMCPClient: async (client: string) => uninstallBrowserMockMCPClient(client),
+        AIVerifyLocalMCPServer: async (req: any) => ({
+            success: true,
+            transport: req?.transport === 'http' ? 'http' : 'stdio',
+            endpoint: req?.transport === 'http' ? mockMCPHTTPServerStatusRef.current.url : 'GoNavi.exe mcp-server',
+            serverName: 'gonavi-ai',
+            serverVersion: 'dev',
+            latencyMs: 18,
+            toolCount: req?.accessMode === 'schema-only' ? 18 : 31,
+            toolNames: ['get_connections', 'get_databases', 'get_tables', 'search_objects', 'search_columns', 'get_er_graph', 'find_join_path', 'diff_schema', 'explain_sql', 'profile_table', 'inspect_sessions', 'export_query_to_file', 'inspect_source'],
+            message: t('ai.service.mcp_client.verify.success', {
+                count: String(req?.accessMode === 'schema-only' ? 18 : 31),
+                latency: '18',
+            }),
         }),
+        ...createBrowserMockMcpServerMethods(mockMCPServersRef),
         AIListMCPTools: async () => [],
         AICallMCPTool: async (_alias: string, _argumentsJSON: string) => ({
             alias: _alias,
@@ -386,9 +384,115 @@ export const createBrowserMockAiServiceMethods = ({
                 enabled: settings?.enabled === true,
                 fullMaskFields,
                 partialMaskFields: normalizeMockMaskFields(settings?.partialMaskFields, fullMaskFields),
+                ...(settings?.valuePiiDetection === true ? { valuePiiDetection: true } : {}),
+                ...(settings?.consistentPseudonyms === true ? { consistentPseudonyms: true } : {}),
             };
             return null;
         },
+        AIGetFenceSettings: async () => ({ productionAutoFence: false, rules: [] }),
+        AISaveFenceSettings: async () => null,
+        AIResolveConnectionFence: async (connectionId: string, environmentType: string) => ({
+            connectionId: String(connectionId || ''),
+            mode: '',
+            blockExternalMcp: false,
+            forceValueMasking: String(environmentType || '').toLowerCase() === 'production',
+            forceReadOnly: String(environmentType || '').toLowerCase() === 'production',
+            productionAutoApplied: false,
+        }),
+        AIResetPIIPseudonymVault: async () => null,
+        AIGetPIIPseudonymStats: async () => ({}),
+        AIGetSessionContextMemory: async (sessionId: string) => ({
+            sessionId: String(sessionId || ''),
+            pinnedItems: [],
+            compactedThroughSequence: 0,
+            compactedMessageCount: 0,
+        }),
+        AISaveSessionPinnedContext: async (sessionId: string, pinnedItems: string[]) => ({
+            sessionId: String(sessionId || ''),
+            pinnedItems: Array.isArray(pinnedItems) ? pinnedItems.map((x) => String(x || '').trim()).filter(Boolean) : [],
+            compactedThroughSequence: 0,
+            compactedMessageCount: 0,
+        }),
+        AICompactAgentSession: async (sessionId: string) => ({
+            sessionId: String(sessionId || ''),
+            pinnedItems: [],
+            compactedThroughSequence: 1,
+            compactedMessageCount: 0,
+        }),
+        AIGetConnectionSemantics: async (connectionId: string) => ({ connectionId: String(connectionId || '') }),
+        AISaveConnectionSemantics: async (connectionId: string, catalog: any) => ({ ...catalog, connectionId: String(connectionId || '') }),
+        AIExportConnectionSemanticsYAML: async () => '',
+        AIImportConnectionSemanticsYAML: async (connectionId: string) => ({ connectionId: String(connectionId || '') }),
+        AIDistillConnectionSemantics: async (connectionId: string, samples: any[]) => ({
+            addedGoldenQueries: Array.isArray(samples) ? samples.length : 0,
+            addedImplicitJoins: 0,
+            catalog: { connectionId: String(connectionId || '') },
+        }),
+        AIScanCodebaseSemantics: async (connectionId: string, codebasePath: string) => ({
+            connectionId: String(connectionId || ''),
+            codebasePath: String(codebasePath || ''),
+            codeEntities: [],
+        }),
+        AIRecallDatabaseSchema: async (req: any) => {
+            const q = String(req?.query || '').toLowerCase();
+            const tables = Array.isArray(req?.tables) ? req.tables : [];
+            const matched = tables
+                .filter((item: any) => !q || String(item?.name || '').toLowerCase().includes(q))
+                .slice(0, Number(req?.topK || 8))
+                .map((item: any, idx: number) => ({
+                    name: String(item?.name || ''),
+                    score: 10 - idx,
+                    reason: 'direct_match',
+                }));
+            return { engine: 'bm25_memory', totalIndexed: tables.length, tables: matched };
+        },
+        AIGetModelRoutingSettings: async () => ({
+            enabled: false,
+            autoRouteOneShot: true,
+            autoRouteChat: false,
+            fastProviderId: '',
+            fastModel: '',
+            reasoningProviderId: '',
+            reasoningModel: '',
+        }),
+        AISaveModelRoutingSettings: async (settings: any) => ({
+            enabled: Boolean(settings?.enabled),
+            autoRouteOneShot: settings?.autoRouteOneShot !== false,
+            autoRouteChat: Boolean(settings?.autoRouteChat),
+            fastProviderId: String(settings?.fastProviderId || ''),
+            fastModel: String(settings?.fastModel || ''),
+            reasoningProviderId: String(settings?.reasoningProviderId || ''),
+            reasoningModel: String(settings?.reasoningModel || ''),
+        }),
+        AIRunSQLModelArena: async (req: any) => ({
+            question: String(req?.question || ''),
+            connectionId: String(req?.connectionId || ''),
+            dialect: String(req?.dialect || 'mysql'),
+            recommendedWinner: '',
+            results: [],
+        }),
+        AIBuildSessionNotebook: async (sessionId: string, title: string) => ({
+            sessionId: String(sessionId || ''),
+            title: String(title || 'GoNavi AI Data Notebook'),
+            generatedAt: new Date().toISOString(),
+            sqlQueries: [],
+            cells: [],
+            markdown: `# ${String(title || 'GoNavi AI Data Notebook')}\n`,
+        }),
+        AIGetHealthPatrolSettings: async () => ({
+            enabled: false,
+            intervalMinutes: 60,
+            connectionIds: [],
+            slowSessionThresholdMs: 3000,
+        }),
+        AISaveHealthPatrolSettings: async (settings: any) => ({
+            enabled: Boolean(settings?.enabled),
+            intervalMinutes: Number(settings?.intervalMinutes || 60),
+            connectionIds: Array.isArray(settings?.connectionIds) ? settings.connectionIds.map(String) : [],
+            slowSessionThresholdMs: Number(settings?.slowSessionThresholdMs || 3000),
+        }),
+        AIRunDatabaseHealthPatrol: async () => [],
+        AIGetHealthPatrolReports: async () => [],
         AISetContextLevel: async (level: string) => {
             mockAIContextLevelRef.current = String(level || 'schema_only');
             return null;

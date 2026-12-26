@@ -218,6 +218,8 @@ export const EMPTY_MCP_SERVER = (seed?: Partial<AIMCPServerConfig>): AIMCPServer
     command: '',
     args: [],
     env: {},
+    url: '',
+    headers: {},
     enabled: true,
     timeoutSeconds: 20,
   };
@@ -227,6 +229,8 @@ export const EMPTY_MCP_SERVER = (seed?: Partial<AIMCPServerConfig>): AIMCPServer
     transport: seed?.transport || base.transport,
     args: Array.isArray(seed?.args) ? seed.args : base.args,
     env: seed?.env || base.env,
+    url: seed?.url ?? base.url,
+    headers: seed?.headers || base.headers,
     enabled: seed?.enabled ?? base.enabled,
     timeoutSeconds: seed?.timeoutSeconds || base.timeoutSeconds,
   };

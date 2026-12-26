@@ -107,7 +107,14 @@ describe('aiMCPRemoteAccessInsights', () => {
     });
 
     expect(snapshot.endpoint.localUrl).toBe('http://127.0.0.1:8765/mcp');
-    expect(snapshot.remoteClients.map((client) => client.client)).toEqual(['openclaw', 'hermans']);
+    expect(snapshot.remoteClients.map((client) => client.client)).toEqual([
+      'openclaw',
+      'hermans',
+      'dify',
+      'n8n',
+      'coze',
+      'generic-http',
+    ]);
     expect(snapshot.warnings).toContain('No MCP URL reachable by the cloud Agent was provided; a remote Agent cannot directly access Windows local 127.0.0.1.');
     expect(snapshot.warnings).toContain('Bearer Token readiness is not confirmed; HTTP MCP must use a random token and must not be exposed without authentication.');
   });

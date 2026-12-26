@@ -1,5 +1,5 @@
 import React from 'react';
-import { Input, Tooltip } from 'antd';
+import { Input, Tooltip, message } from 'antd';
 import { GnDatabaseIcon } from '../icons/gnIcons';
 import { useStore } from '../../store';
 import type { OverlayWorkbenchTheme } from '../../utils/overlayWorkbenchTheme';
@@ -34,6 +34,8 @@ import AIComposerBoundChips from './AIComposerBoundChips';
 import { useAIImageOcr } from './ocr/useAIImageOcr';
 import AIOcrInstallModal from './ocr/AIOcrInstallModal';
 import BuiltinAITermsModal from './builtinTerms/BuiltinAITermsModal';
+import AIChatPrivacyFenceBanner from './AIChatPrivacyFenceBanner';
+import { compactAgentSession } from './aiPhase5Client';
 
 interface AIChatInputProps {
     input: string;
@@ -145,6 +147,7 @@ export const AIChatInput: React.FC<AIChatInputProps> = ({
         setSearchText,
         setSelectedEditorSelection,
         setSelectedTableKeys,
+        smartRecall,
     } = useAIChatContextBinding({
         activeContext,
         activeEditorSelection: editorSelectionForContext,
@@ -172,6 +175,18 @@ export const AIChatInput: React.FC<AIChatInputProps> = ({
         onAttachmentAdded: imageOcr.onAttachmentAdded,
     });
 
+    const handleImmediateSlashCommand = React.useCallback((cmd: string): boolean => {
+        if (cmd !== '/compact') return false;
+        if (!contextSessionId) {
+            message.info(t('ai_chat.context_ring.compact_empty'));
+            return true;
+        }
+        void compactAgentSession(contextSessionId).then((res) => {
+            message.success(t('ai_chat.context_ring.compacted_status', { count: res.compactedMessageCount }));
+        });
+        return true;
+    }, [contextSessionId, t]);
+
     const {
         activeSlashCmd,
         filteredSlashCmds,
@@ -185,6 +200,7 @@ export const AIChatInput: React.FC<AIChatInputProps> = ({
         setInput,
         textareaRef,
         translate: t,
+        onImmediateCommand: handleImmediateSlashCommand,
     });
 
     const handleComposerNoticeAction = React.useCallback(() => {
@@ -235,6 +251,12 @@ export const AIChatInput: React.FC<AIChatInputProps> = ({
                     attachments={draftAttachments}
                     onRemove={handleRemoveDraftAttachment}
                     onReadImage={imageOcr.readNow}
+                />
+                <AIChatPrivacyFenceBanner
+                    connectionId={activeContext?.connectionId}
+                    darkMode={darkMode}
+                    overlayTheme={overlayTheme}
+                    copy={t}
                 />
                 <AIChatComposerNotice
                     composerNotice={composerNotice}
@@ -330,7 +352,14 @@ export const AIChatInput: React.FC<AIChatInputProps> = ({
                         cliCapability={cliCapability}
                         cliCatalog={cliCatalog}
                     />
-                    {contextBreakdown && <AIContextRing breakdown={contextBreakdown} copy={t} />}
+                    {contextBreakdown && (
+                        <AIContextRing
+                            breakdown={contextBreakdown}
+                            copy={t}
+                            sessionId={contextSessionId}
+                            showMemoryControls
+                        />
+                    )}
                 </div>
             </div>
 
@@ -354,6 +383,11 @@ export const AIChatInput: React.FC<AIChatInputProps> = ({
                 onSearchTextChange={setSearchText}
                 onSelectedTableKeysChange={setSelectedTableKeys}
                 onSelectedEditorSelectionChange={setSelectedEditorSelection}
+                recallQuery={smartRecall.recallQuery}
+                recallLoading={smartRecall.recallLoading}
+                recallSummary={smartRecall.recallSummary}
+                onRecallQueryChange={smartRecall.setRecallQuery}
+                onSmartRecall={smartRecall.smartRecallAvailable ? () => { void smartRecall.handleSmartRecall(); } : undefined}
             />
             <AIOcrInstallModal />
             <BuiltinAITermsModal />

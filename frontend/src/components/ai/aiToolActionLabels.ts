@@ -50,4 +50,11 @@ export const TOOL_ACTION_LABEL_KEYS: Record<string, string> = {
   preview_table_rows: 'ai_chat.message.tool_call.preview_table_rows',
   execute_sql: 'ai_chat.message.tool_call.execute_sql',
   inspect_source: 'ai_chat.message.tool_call.inspect_source',
+  analyze_sql_risk: 'ai_chat.message.tool_call.analyze_sql_risk',
+  preview_mutation: 'ai_chat.message.tool_call.preview_mutation',
+  diagnose_lock_root: 'ai_chat.message.tool_call.diagnose_lock_root',
+  suggest_type_mapping: 'ai_chat.message.tool_call.suggest_type_mapping',
+  cluster_er_domains: 'ai_chat.message.tool_call.cluster_er_domains',
+  diagnose_nonsql_source: 'ai_chat.message.tool_call.diagnose_nonsql_source',
+  open_workbench_action: 'ai_chat.message.tool_call.open_workbench_action',
 };

@@ -18,6 +18,7 @@ import {
   getWorkspaceSnapshotVersion,
   subscribeToWorkspaceSnapshot,
 } from './aiWorkspaceSnapshotMeasure';
+import { getPhase5Revision, subscribePhase5Change } from './aiPhase5Client';
 
 interface UseAIContextBreakdownOptions {
   history?: AIHistoryMeasure;
@@ -60,6 +61,9 @@ export const useAIContextBreakdown = ({
   const workspaceVersion = React.useSyncExternalStore(
     subscribeToWorkspaceSnapshot, getWorkspaceSnapshotVersion, getWorkspaceSnapshotVersion,
   );
+  const phase5Revision = React.useSyncExternalStore(
+    subscribePhase5Change, getPhase5Revision, getPhase5Revision,
+  );
   const latest = React.useRef({ contextItems, draftAttachments, input });
   latest.current = { contextItems, draftAttachments, input };
   const [measured, setMeasured] = React.useState<AgentContextPreview | null>(null);
@@ -100,7 +104,7 @@ export const useAIContextBreakdown = ({
     return () => { stale = true; clearTimeout(timer); };
     // The signatures stand for the objects they are made from.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionId, providerKey, input, attachmentSignature, boundSignature, historySignature, workspaceVersion]);
+  }, [sessionId, providerKey, input, attachmentSignature, boundSignature, historySignature, workspaceVersion, phase5Revision]);
 
   const reservedOutput = activeProvider?.maxTokens && activeProvider.maxTokens > 0 ? activeProvider.maxTokens : 0;
 

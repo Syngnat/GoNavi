@@ -200,7 +200,7 @@ export const installBrowserMockRuntime = ({
     });
     const {
         mockMCPServersRef, mockMCPHTTPServerStatusRef, mockMCPClientStatusesRef,
-        requireBrowserMockMCPClientDetected, installBrowserMockMCPClient,
+        requireBrowserMockMCPClientDetected, installBrowserMockMCPClient, uninstallBrowserMockMCPClient,
     } = createBrowserMockMcp();
     const mockSkillsRef: { current: any[] } = { current: [] };
     const mockGlobalProxyRef: { current: any } = { current: { enabled: false, type: 'socks5', host: '', port: 1080, user: '', password: '', hasPassword: false } };
@@ -284,7 +284,7 @@ export const installBrowserMockRuntime = ({
         mockWorkspaceSnapshots, mockAgentSessions, mockAgentRuns, submitMockAgentInput,
         controlMockAgentRun, cloneMockAgentSession, mockAgentNow, mockRunPolicyRef,
         mockMCPClientStatusesRef, mockMCPHTTPServerStatusRef, mockMCPServersRef,
-        requireBrowserMockMCPClientDetected, installBrowserMockMCPClient, mockSkillsRef,
+        requireBrowserMockMCPClientDetected, installBrowserMockMCPClient, uninstallBrowserMockMCPClient, mockSkillsRef,
         normalizeMockMaskFields,
     });
 

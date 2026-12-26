@@ -102,6 +102,19 @@ export const buildDesktopWorkspaceSnapshot = (
   const activeContext = state.activeContext && typeof state.activeContext === 'object'
     ? { ...state.activeContext }
     : null;
+  if (activeContext?.connectionId && !activeContext.environmentType) {
+    const candidateConns = Array.isArray(state.connections)
+      ? state.connections
+      : useStore.getState()?.connections;
+    if (Array.isArray(candidateConns)) {
+      const matchedConn = candidateConns.find(
+        (item: { id?: string; environmentType?: string }) => item?.id === activeContext.connectionId,
+      );
+      if (matchedConn?.environmentType) {
+        activeContext.environmentType = matchedConn.environmentType;
+      }
+    }
+  }
   const activeTab = tabs.find((tab) => tab.id === activeTabID);
   const contextKey = activeContext?.connectionId
     ? `${activeContext.connectionId}:${activeContext.dbName || ''}`
@@ -179,6 +192,9 @@ export const useAIWorkspaceSnapshot = ({
     sqlEditorTransactionOptions: state.sqlEditorTransactionOptions,
     dataEditTransactionOptions: state.dataEditTransactionOptions,
     sqlLogs: state.sqlLogs,
+    connectionEnvSignature: Array.isArray(state.connections)
+      ? state.connections.map((c) => `${c?.id || ''}:${c?.environmentType || ''}`).join('|')
+      : '',
   }), shallow);
   const projectCollections = useMemo(createWorkspaceSnapshotProjection, []);
 

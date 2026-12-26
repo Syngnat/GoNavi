@@ -7,6 +7,7 @@ import type { AIChatOpenMode } from '../../store';
 import type { AIContextLevel } from '../../types';
 import type { OverlayWorkbenchTheme } from '../../utils/overlayWorkbenchTheme';
 import AISettingsChoiceGroup from './AISettingsChoiceGroup';
+import AISettingsSemanticsPanel from './AISettingsSemanticsPanel';
 
 const CONTEXT_OPTIONS: {
   labelKey: string;
@@ -104,6 +105,7 @@ const AISettingsContextSection: React.FC<AISettingsContextSectionProps> = ({
         cardBorder={cardBorder}
         onChange={onChange}
       />
+      <AISettingsSemanticsPanel overlayTheme={overlayTheme} cardBorder={cardBorder} />
     </div>
   );
 };

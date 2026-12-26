@@ -17,6 +17,10 @@ export const DEFAULT_MCP_HTTP_SERVER_DRAFT: AIMCPHTTPServerDraft = {
     path: DEFAULT_MCP_HTTP_SERVER_STATUS.path,
     authorizationHeader: '',
     schemaOnly: false,
+    accessMode: '',
+    allowedConnectionIds: [],
+    exposeWorkspaceContext: false,
+    exposePluginTools: false,
 };
 
 export const DEFAULT_AI_RESULT_MASKING_SETTINGS: AIResultMaskingSettings = {
@@ -37,7 +41,13 @@ export const buildMCPHTTPServerDraftFromStatus = (
         fallback.authorizationHeader ||
         '',
     ).trim(),
-    schemaOnly: status.running === true && status.schemaOnly === true,
+    schemaOnly: status.schemaOnly === true,
+    accessMode: String(status.accessMode || fallback.accessMode || '').trim(),
+    allowedConnectionIds: Array.isArray(status.allowedConnectionIds)
+        ? [...status.allowedConnectionIds]
+        : [...(fallback.allowedConnectionIds || [])],
+    exposeWorkspaceContext: status.exposeWorkspaceContext === true,
+    exposePluginTools: status.exposePluginTools === true,
 });
 
 export const normalizeMCPHTTPAuthorizationToken = (value: string): string => {
