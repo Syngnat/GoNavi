@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"GoNavi-Wails/internal/ai"
+
+	"github.com/tailscale/hujson"
 )
 
 const (
@@ -29,27 +31,34 @@ var cursorHomeDirFunc = resolveCursorHomeDir
 var antigravityHomeDirFunc = resolveAntigravityHomeDir
 
 type externalJSONMCPClientSpec struct {
-	Client         string
-	DisplayName    string
-	CLICommand     string
-	ConfigPathFunc func() (string, error)
-	DetectFunc     func() (bool, string)
-	ServerPath     []string
-	TransportType  string
-	EnabledKey     string
-	DisabledKey    string
+	Client            string
+	DisplayName       string
+	Category          string
+	CLICommand        string
+	ConfigPathFunc    func() (string, error)
+	DetectFunc        func() (bool, string)
+	ServerPath        []string
+	TransportType     string
+	HTTPTransportType string
+	SupportsHTTP      bool
+	AllowJSONC        bool
+	EnabledKey        string
+	DisabledKey       string
 }
 
 type externalJSONMCPServerConfig struct {
 	Type    string
 	Command string
 	Args    []string
+	URL     string
+	Headers map[string]string
 	Enabled bool
 }
 
 var zCodeMCPClientSpec = externalJSONMCPClientSpec{
 	Client:      "zcode",
 	DisplayName: "ZCode",
+	Category:    "cli",
 	CLICommand:  zCodeClientCommandName,
 	ConfigPathFunc: func() (string, error) {
 		return zCodeConfigPathFunc()
@@ -62,19 +71,21 @@ var zCodeMCPClientSpec = externalJSONMCPClientSpec{
 }
 
 var kimiCodeMCPClientSpec = externalJSONMCPClientSpec{
-	Client:      "kimi",
-	DisplayName: "Kimi Code",
-	CLICommand:  kimiCodeClientCommandName,
-	ConfigPathFunc: func() (string, error) {
-		return kimiCodeConfigPathFunc()
-	},
-	ServerPath: []string{"mcpServers"},
-	EnabledKey: "enabled",
+	Client:            "kimi",
+	DisplayName:       "Kimi Code",
+	Category:          "cli",
+	CLICommand:        kimiCodeClientCommandName,
+	ConfigPathFunc:    func() (string, error) { return kimiCodeConfigPathFunc() },
+	ServerPath:        []string{"mcpServers"},
+	EnabledKey:        "enabled",
+	HTTPTransportType: "streamable-http",
+	SupportsHTTP:      true,
 }
 
 var cursorMCPClientSpec = externalJSONMCPClientSpec{
 	Client:      "cursor",
 	DisplayName: "Cursor",
+	Category:    "ide",
 	CLICommand:  cursorClientCommandName,
 	ConfigPathFunc: func() (string, error) {
 		return cursorConfigPathFunc()
@@ -82,13 +93,16 @@ var cursorMCPClientSpec = externalJSONMCPClientSpec{
 	DetectFunc: func() (bool, string) {
 		return detectCursorClient()
 	},
-	ServerPath: []string{"mcpServers"},
-	EnabledKey: "enabled",
+	ServerPath:        []string{"mcpServers"},
+	EnabledKey:        "enabled",
+	HTTPTransportType: "streamable-http",
+	SupportsHTTP:      true,
 }
 
 var antigravityMCPClientSpec = externalJSONMCPClientSpec{
 	Client:      "antigravity",
 	DisplayName: "Antigravity",
+	Category:    "ide",
 	CLICommand:  antigravityClientCommandName,
 	ConfigPathFunc: func() (string, error) {
 		return antigravityConfigPathFunc()
@@ -96,8 +110,10 @@ var antigravityMCPClientSpec = externalJSONMCPClientSpec{
 	DetectFunc: func() (bool, string) {
 		return detectAntigravityClient()
 	},
-	ServerPath:  []string{"mcpServers"},
-	DisabledKey: "disabled",
+	ServerPath:        []string{"mcpServers"},
+	DisabledKey:       "disabled",
+	HTTPTransportType: "streamable-http",
+	SupportsHTTP:      true,
 }
 
 // AIInstallZCodeMCP writes GoNavi into ZCode's user-level MCP config.
@@ -339,17 +355,23 @@ func (s *Service) installExternalJSONMCPClient(spec externalJSONMCPClientSpec) (
 }
 
 func inspectExternalJSONMCPClientInstallStatus(spec externalJSONMCPClientSpec, expectedCommand string, expectedArgs []string, expectedErr error, textFuncs ...mcpClientInstallTextFunc) ai.MCPClientInstallStatus {
+	return inspectExternalJSONMCPClientInstallStatusWithHTTP(spec, expectedCommand, expectedArgs, expectedErr, ai.MCPHTTPServerStatus{}, textFuncs...)
+}
+
+func inspectExternalJSONMCPClientInstallStatusWithHTTP(spec externalJSONMCPClientSpec, expectedCommand string, expectedArgs []string, expectedErr error, httpStatus ai.MCPHTTPServerStatus, textFuncs ...mcpClientInstallTextFunc) ai.MCPClientInstallStatus {
 	text := firstMCPClientInstallText(textFuncs)
 	configPath, pathErr := spec.ConfigPathFunc()
 	clientDetected, clientPath := detectExternalJSONMCPClientCommand(spec)
 	status := ai.MCPClientInstallStatus{
 		Client:         spec.Client,
 		DisplayName:    spec.DisplayName,
+		Category:       spec.Category,
 		InstallMode:    "auto",
 		ClientDetected: clientDetected,
 		ClientCommand:  spec.CLICommand,
 		ClientPath:     clientPath,
 		ConfigPath:     strings.TrimSpace(configPath),
+		SupportsHTTP:   spec.SupportsHTTP,
 		Message:        externalMCPClientText(text, "ai.service.mcp_client.external.status.missing", spec.DisplayName, nil),
 	}
 	if pathErr != nil {
@@ -364,6 +386,7 @@ func inspectExternalJSONMCPClientInstallStatus(spec externalJSONMCPClientSpec, e
 		if found {
 			status.Command = strings.TrimSpace(serverConfig.Command)
 			status.Args = append([]string(nil), serverConfig.Args...)
+			status.EndpointURL = strings.TrimSpace(serverConfig.URL)
 		}
 		return status
 	}
@@ -374,19 +397,41 @@ func inspectExternalJSONMCPClientInstallStatus(spec externalJSONMCPClientSpec, e
 	status.Installed = true
 	status.Command = strings.TrimSpace(serverConfig.Command)
 	status.Args = append([]string(nil), serverConfig.Args...)
+	status.EndpointURL = strings.TrimSpace(serverConfig.URL)
+	if status.EndpointURL != "" {
+		status.Transport = "http"
+	} else {
+		status.Transport = "stdio"
+		_, parsedScope := splitScopedMCPStdioArgs(serverConfig.Args)
+		status.AccessMode = parsedScope.AccessMode
+		status.AllowedConnectionIDs = parsedScope.AllowedConnectionIDs
+	}
+
 	if !status.ClientDetected {
 		status.Message = externalMCPClientText(text, "ai.service.mcp_client.local_client_not_detected", spec.DisplayName, map[string]any{
 			"command": status.ClientCommand,
 		})
 		return status
 	}
+	if status.Transport == "http" {
+		httpType := strings.TrimSpace(spec.HTTPTransportType)
+		typeMatches := httpType == "" || strings.EqualFold(strings.TrimSpace(serverConfig.Type), httpType)
+		status.MatchesCurrent = serverConfig.Enabled && typeMatches && matchesLocalMCPHTTPServer(serverConfig.URL, serverConfig.Headers, httpStatus)
+		if status.MatchesCurrent {
+			status.Message = externalMCPClientText(text, "ai.service.mcp_client.external.status.connected", spec.DisplayName, nil)
+			return status
+		}
+		status.Message = externalMCPClientText(text, "ai.service.mcp_client.external.status.path_mismatch", spec.DisplayName, nil)
+		return status
+	}
 	if expectedErr != nil {
 		status.Message = externalMCPClientText(text, "ai.service.mcp_client.external.status.path_check_failed", spec.DisplayName, map[string]any{"detail": expectedErr.Error()})
 		return status
 	}
+	baseArgs, _ := splitScopedMCPStdioArgs(serverConfig.Args)
 	typeMatches := strings.TrimSpace(spec.TransportType) == "" ||
 		strings.EqualFold(strings.TrimSpace(serverConfig.Type), strings.TrimSpace(spec.TransportType))
-	status.MatchesCurrent = serverConfig.Enabled && typeMatches && sameMCPCommand(serverConfig.Command, serverConfig.Args, expectedCommand, expectedArgs)
+	status.MatchesCurrent = serverConfig.Enabled && typeMatches && sameMCPCommand(serverConfig.Command, baseArgs, expectedCommand, expectedArgs)
 	if status.MatchesCurrent {
 		status.Message = externalMCPClientText(text, "ai.service.mcp_client.external.status.connected", spec.DisplayName, nil)
 		return status
@@ -405,20 +450,25 @@ func repairExternalJSONMCPClientConfig(spec externalJSONMCPClientSpec, expectedC
 		return err
 	}
 	serverConfig, found, err := readExternalJSONMCPServerConfig(configPath, gonaviMCPServerID, spec, text)
-	typeMatches := strings.TrimSpace(spec.TransportType) == "" ||
-		strings.EqualFold(strings.TrimSpace(serverConfig.Type), strings.TrimSpace(spec.TransportType))
-	if err != nil || !found || !serverConfig.Enabled || !typeMatches || sameMCPCommand(serverConfig.Command, serverConfig.Args, expectedCommand, expectedArgs) {
+	if err != nil || !found || !serverConfig.Enabled || strings.TrimSpace(serverConfig.URL) != "" {
 		return err
 	}
-	if !shouldRepairInstalledLocalMCPCommand(serverConfig.Command, serverConfig.Args, expectedCommand, expectedArgs) {
+	baseArgs, scope := splitScopedMCPStdioArgs(serverConfig.Args)
+	typeMatches := strings.TrimSpace(spec.TransportType) == "" ||
+		strings.EqualFold(strings.TrimSpace(serverConfig.Type), strings.TrimSpace(spec.TransportType))
+	if !typeMatches || sameMCPCommand(serverConfig.Command, baseArgs, expectedCommand, expectedArgs) {
 		return nil
 	}
-	return upsertExternalJSONMCPServerConfig(configPath, gonaviMCPServerID, expectedCommand, expectedArgs, spec, text)
+	if !shouldRepairInstalledLocalMCPCommand(serverConfig.Command, baseArgs, expectedCommand, expectedArgs) {
+		return nil
+	}
+	repairedArgs := buildScopedMCPStdioArgs(expectedArgs, scope.AccessMode, scope.AllowedConnectionIDs)
+	return upsertExternalJSONMCPServerConfig(configPath, gonaviMCPServerID, expectedCommand, repairedArgs, spec, text)
 }
 
 func readExternalJSONMCPServerConfig(configPath string, serverID string, spec externalJSONMCPClientSpec, textFuncs ...mcpClientInstallTextFunc) (externalJSONMCPServerConfig, bool, error) {
 	text := firstMCPClientInstallText(textFuncs)
-	root, err := readExternalJSONMCPConfig(configPath, spec.DisplayName, text)
+	root, err := readExternalJSONMCPConfigWithSpec(configPath, spec, text)
 	if err != nil {
 		return externalJSONMCPServerConfig{}, false, err
 	}
@@ -440,17 +490,6 @@ func readExternalJSONMCPServerConfig(configPath string, serverID string, spec ex
 
 func upsertExternalJSONMCPServerConfig(configPath string, serverID string, command string, args []string, spec externalJSONMCPClientSpec, textFuncs ...mcpClientInstallTextFunc) error {
 	text := firstMCPClientInstallText(textFuncs)
-	if err := os.MkdirAll(filepath.Dir(configPath), 0o755); err != nil {
-		return externalMCPClientError(text, "ai.service.mcp_client.external.config_dir_create_failed", spec.DisplayName, map[string]any{"detail": err.Error()})
-	}
-	root, err := readExternalJSONMCPConfig(configPath, spec.DisplayName, text)
-	if err != nil {
-		return err
-	}
-	servers, err := ensureExternalJSONMapAtPath(root, spec.ServerPath, spec, text)
-	if err != nil {
-		return err
-	}
 	entry := map[string]any{
 		"command": command,
 		"args":    append([]string(nil), args...),
@@ -461,6 +500,23 @@ func upsertExternalJSONMCPServerConfig(configPath string, serverID string, comma
 	}
 	if key := strings.TrimSpace(spec.EnabledKey); key != "" {
 		entry[key] = true
+	}
+	if key := strings.TrimSpace(spec.DisabledKey); key != "" {
+		entry[key] = false
+	}
+	if spec.AllowJSONC {
+		return upsertExternalJSONCMCPServerEntry(configPath, serverID, entry, spec, text)
+	}
+	if err := os.MkdirAll(filepath.Dir(configPath), 0o755); err != nil {
+		return externalMCPClientError(text, "ai.service.mcp_client.external.config_dir_create_failed", spec.DisplayName, map[string]any{"detail": err.Error()})
+	}
+	root, err := readExternalJSONMCPConfigWithSpec(configPath, spec, text)
+	if err != nil {
+		return err
+	}
+	servers, err := ensureExternalJSONMapAtPath(root, spec.ServerPath, spec, text)
+	if err != nil {
+		return err
 	}
 	servers[strings.TrimSpace(serverID)] = entry
 
@@ -474,27 +530,117 @@ func upsertExternalJSONMCPServerConfig(configPath string, serverID string, comma
 	return nil
 }
 
-func readExternalJSONMCPConfig(configPath string, displayName string, textFuncs ...mcpClientInstallTextFunc) (map[string]any, error) {
+func upsertExternalJSONMCPHTTPConfig(configPath string, serverID string, endpointURL string, authorizationHeader string, spec externalJSONMCPClientSpec, textFuncs ...mcpClientInstallTextFunc) error {
+	text := firstMCPClientInstallText(textFuncs)
+	httpType := strings.TrimSpace(spec.HTTPTransportType)
+	if httpType == "" {
+		httpType = "streamable-http"
+	}
+	headers := map[string]string{}
+	if auth := strings.TrimSpace(authorizationHeader); auth != "" {
+		headers["Authorization"] = auth
+	}
+	entry := map[string]any{
+		"type":    httpType,
+		"url":     strings.TrimSpace(endpointURL),
+		"headers": headers,
+	}
+	if key := strings.TrimSpace(spec.EnabledKey); key != "" {
+		entry[key] = true
+	}
+	if key := strings.TrimSpace(spec.DisabledKey); key != "" {
+		entry[key] = false
+	}
+	if spec.AllowJSONC {
+		return upsertExternalJSONCMCPServerEntry(configPath, serverID, entry, spec, text)
+	}
+	if err := os.MkdirAll(filepath.Dir(configPath), 0o755); err != nil {
+		return externalMCPClientError(text, "ai.service.mcp_client.external.config_dir_create_failed", spec.DisplayName, map[string]any{"detail": err.Error()})
+	}
+	root, err := readExternalJSONMCPConfigWithSpec(configPath, spec, text)
+	if err != nil {
+		return err
+	}
+	servers, err := ensureExternalJSONMapAtPath(root, spec.ServerPath, spec, text)
+	if err != nil {
+		return err
+	}
+	servers[strings.TrimSpace(serverID)] = entry
+
+	data, err := json.MarshalIndent(root, "", "  ")
+	if err != nil {
+		return externalMCPClientError(text, "ai.service.mcp_client.external.config_serialize_failed", spec.DisplayName, map[string]any{"detail": err.Error()})
+	}
+	if err := writeMCPConfigFileAtomicallySensitive(configPath, append(data, '\n')); err != nil {
+		return externalMCPClientError(text, "ai.service.mcp_client.external.config_write_failed", spec.DisplayName, map[string]any{"detail": err.Error()})
+	}
+	return nil
+}
+
+func deleteExternalJSONMCPServerConfig(configPath string, serverID string, spec externalJSONMCPClientSpec, textFuncs ...mcpClientInstallTextFunc) (bool, error) {
+	text := firstMCPClientInstallText(textFuncs)
+	if spec.AllowJSONC {
+		return deleteExternalJSONCMCPServerEntry(configPath, serverID, spec, text)
+	}
+	if _, err := os.Stat(configPath); err != nil {
+		if os.IsNotExist(err) {
+			return false, nil
+		}
+		return false, externalMCPClientError(text, "ai.service.mcp_client.external.config_read_failed", spec.DisplayName, map[string]any{"detail": err.Error()})
+	}
+	root, err := readExternalJSONMCPConfigWithSpec(configPath, spec, text)
+	if err != nil {
+		return false, err
+	}
+	servers, exists, err := readExternalJSONMapAtPath(root, spec.ServerPath, spec, text)
+	if err != nil || !exists {
+		return false, err
+	}
+	trimmedID := strings.TrimSpace(serverID)
+	if _, present := servers[trimmedID]; !present {
+		return false, nil
+	}
+	delete(servers, trimmedID)
+	data, err := json.MarshalIndent(root, "", "  ")
+	if err != nil {
+		return false, externalMCPClientError(text, "ai.service.mcp_client.external.config_serialize_failed", spec.DisplayName, map[string]any{"detail": err.Error()})
+	}
+	if err := writeMCPConfigFileAtomically(configPath, append(data, '\n')); err != nil {
+		return false, externalMCPClientError(text, "ai.service.mcp_client.external.config_write_failed", spec.DisplayName, map[string]any{"detail": err.Error()})
+	}
+	return true, nil
+}
+
+func readExternalJSONMCPConfigWithSpec(configPath string, spec externalJSONMCPClientSpec, textFuncs ...mcpClientInstallTextFunc) (map[string]any, error) {
 	text := firstMCPClientInstallText(textFuncs)
 	data, err := os.ReadFile(configPath)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return map[string]any{}, nil
 		}
-		return nil, externalMCPClientError(text, "ai.service.mcp_client.external.config_read_failed", displayName, map[string]any{"detail": err.Error()})
+		return nil, externalMCPClientError(text, "ai.service.mcp_client.external.config_read_failed", spec.DisplayName, map[string]any{"detail": err.Error()})
 	}
 	if strings.TrimSpace(string(data)) == "" {
 		return map[string]any{}, nil
 	}
+	if spec.AllowJSONC {
+		if standardized, stdErr := hujson.Standardize(data); stdErr == nil {
+			data = standardized
+		}
+	}
 
 	var root map[string]any
 	if err := json.Unmarshal(data, &root); err != nil {
-		return nil, externalMCPClientError(text, "ai.service.mcp_client.external.config_parse_failed", displayName, map[string]any{"detail": err.Error()})
+		return nil, externalMCPClientError(text, "ai.service.mcp_client.external.config_parse_failed", spec.DisplayName, map[string]any{"detail": err.Error()})
 	}
 	if root == nil {
 		return map[string]any{}, nil
 	}
 	return root, nil
+}
+
+func readExternalJSONMCPConfig(configPath string, displayName string, textFuncs ...mcpClientInstallTextFunc) (map[string]any, error) {
+	return readExternalJSONMCPConfigWithSpec(configPath, externalJSONMCPClientSpec{DisplayName: displayName}, textFuncs...)
 }
 
 func readExternalJSONMapAtPath(root map[string]any, path []string, spec externalJSONMCPClientSpec, text mcpClientInstallTextFunc) (map[string]any, bool, error) {
@@ -537,14 +683,6 @@ func ensureExternalJSONMapAtPath(root map[string]any, path []string, spec extern
 
 func decodeExternalJSONMCPServerConfig(serverMap map[string]any, serverID string, spec externalJSONMCPClientSpec, text mcpClientInstallTextFunc) (externalJSONMCPServerConfig, error) {
 	pathPrefix := strings.Join(append(append([]string(nil), spec.ServerPath...), strings.TrimSpace(serverID)), ".")
-	command, ok := serverMap["command"].(string)
-	if !ok || strings.TrimSpace(command) == "" {
-		return externalJSONMCPServerConfig{}, externalJSONMCPConfigFormatError(text, spec, pathPrefix+".command", "a non-empty string")
-	}
-	args, err := decodeJSONLikeStringSlice(serverMap["args"])
-	if err != nil {
-		return externalJSONMCPServerConfig{}, externalJSONMCPConfigFormatError(text, spec, pathPrefix+".args", "a string array")
-	}
 	transportType := ""
 	if rawType, exists := serverMap["type"]; exists && rawType != nil {
 		value, ok := rawType.(string)
@@ -572,12 +710,47 @@ func decodeExternalJSONMCPServerConfig(serverMap map[string]any, serverID string
 			enabled = enabled && !value
 		}
 	}
+	if rawURL, exists := serverMap["url"]; exists && rawURL != nil {
+		urlValue, ok := rawURL.(string)
+		if !ok || strings.TrimSpace(urlValue) == "" {
+			return externalJSONMCPServerConfig{}, externalJSONMCPConfigFormatError(text, spec, pathPrefix+".url", "a non-empty string")
+		}
+		headers := decodeJSONLikeStringMap(serverMap["headers"])
+		return externalJSONMCPServerConfig{
+			Type:    transportType,
+			URL:     strings.TrimSpace(urlValue),
+			Headers: headers,
+			Enabled: enabled,
+		}, nil
+	}
+	command, ok := serverMap["command"].(string)
+	if !ok || strings.TrimSpace(command) == "" {
+		return externalJSONMCPServerConfig{}, externalJSONMCPConfigFormatError(text, spec, pathPrefix+".command", "a non-empty string")
+	}
+	args, err := decodeJSONLikeStringSlice(serverMap["args"])
+	if err != nil {
+		return externalJSONMCPServerConfig{}, externalJSONMCPConfigFormatError(text, spec, pathPrefix+".args", "a string array")
+	}
 	return externalJSONMCPServerConfig{
 		Type:    transportType,
 		Command: strings.TrimSpace(command),
 		Args:    append([]string(nil), args...),
 		Enabled: enabled,
 	}, nil
+}
+
+func decodeJSONLikeStringMap(raw any) map[string]string {
+	typed, ok := raw.(map[string]any)
+	if !ok || len(typed) == 0 {
+		return nil
+	}
+	result := make(map[string]string, len(typed))
+	for key, val := range typed {
+		if str, ok := val.(string); ok {
+			result[strings.TrimSpace(key)] = strings.TrimSpace(str)
+		}
+	}
+	return result
 }
 
 func externalJSONMCPConfigFormatError(text mcpClientInstallTextFunc, spec externalJSONMCPClientSpec, path string, expected string) error {

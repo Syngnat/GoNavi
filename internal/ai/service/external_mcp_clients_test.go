@@ -33,6 +33,8 @@ func isolateAdditionalMCPClientConfigs(t *testing.T) additionalMCPClientConfigPa
 	originalAntigravityConfigPathFunc := antigravityConfigPathFunc
 	originalWorkBuddyConfigPathFunc := workBuddyConfigPathFunc
 	originalQoderConfigPathFunc := qoderConfigPathFunc
+	originalExtendedPathOverrides := extendedMCPClientPathOverrides
+	originalExtendedDetectOverrides := extendedMCPClientDetectOverrides
 
 	tempDir := t.TempDir()
 	paths := additionalMCPClientConfigPaths{
@@ -53,6 +55,13 @@ func isolateAdditionalMCPClientConfigs(t *testing.T) additionalMCPClientConfigPa
 	antigravityConfigPathFunc = func() (string, error) { return paths.Antigravity, nil }
 	workBuddyConfigPathFunc = func() (string, error) { return paths.WorkBuddy, nil }
 	qoderConfigPathFunc = func() (string, error) { return paths.Qoder, nil }
+	extendedMCPClientPathOverrides = make(map[string]func() (string, error), len(extendedLocalJSONMCPClientSpecs))
+	extendedMCPClientDetectOverrides = make(map[string]func() (bool, string), len(extendedLocalJSONMCPClientSpecs))
+	for _, spec := range extendedLocalJSONMCPClientSpecs {
+		clientPath := filepath.Join(tempDir, "extended", spec.Client, "mcp.json")
+		extendedMCPClientPathOverrides[spec.Client] = func() (string, error) { return clientPath, nil }
+		extendedMCPClientDetectOverrides[spec.Client] = func() (bool, string) { return false, "" }
+	}
 	t.Cleanup(func() {
 		zCodeConfigPathFunc = originalZCodeConfigPathFunc
 		deepSeekHarnessConfigPathFunc = originalDeepSeekHarnessConfigPathFunc
@@ -62,6 +71,8 @@ func isolateAdditionalMCPClientConfigs(t *testing.T) additionalMCPClientConfigPa
 		antigravityConfigPathFunc = originalAntigravityConfigPathFunc
 		workBuddyConfigPathFunc = originalWorkBuddyConfigPathFunc
 		qoderConfigPathFunc = originalQoderConfigPathFunc
+		extendedMCPClientPathOverrides = originalExtendedPathOverrides
+		extendedMCPClientDetectOverrides = originalExtendedDetectOverrides
 	})
 	return paths
 }
@@ -466,8 +477,9 @@ func TestAdditionalMCPClientStatusesReportCurrentInstallations(t *testing.T) {
 	}
 
 	statuses := service.AIGetMCPClientInstallStatuses()
-	if len(statuses) != 13 {
-		t.Fatalf("expected 13 MCP client statuses, got %d", len(statuses))
+	expectedCount := 11 + len(extendedLocalJSONMCPClientSpecs) + len(remoteMCPClientDefs)
+	if len(statuses) != expectedCount {
+		t.Fatalf("expected %d MCP client statuses, got %d", expectedCount, len(statuses))
 	}
 	byClient := make(map[string]bool, len(statuses))
 	for _, status := range statuses {

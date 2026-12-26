@@ -131,8 +131,9 @@ func TestLookupLocalCLICommandRejectsUnsafeNameBeforeNvmAndShell(t *testing.T) {
 
 func TestLookupLocalCLICommandSkipsNvmAndShellOnWindows(t *testing.T) {
 	_, err := LookupLocalCLICommandUsing(CLILookupHooks{
-		LookPath: func(string) (string, error) { return "", exec.ErrNotFound },
-		NvmDir:   func() string { t.Fatal("windows must not probe nvm"); return "" },
+		LookPath:          func(string) (string, error) { return "", exec.ErrNotFound },
+		WindowsSearchDirs: func() []string { return nil },
+		NvmDir:            func() string { t.Fatal("windows must not probe nvm"); return "" },
 		ShellCandidates: func() []string {
 			t.Fatal("windows must not use login shell")
 			return nil
@@ -141,6 +142,30 @@ func TestLookupLocalCLICommandSkipsNvmAndShellOnWindows(t *testing.T) {
 	}, "codex")
 	if err == nil {
 		t.Fatal("expected windows lookup without PATH to fail")
+	}
+}
+
+func TestLookupLocalCLICommandFindsWindowsUserShimDirsWhenGUIPATHIsStripped(t *testing.T) {
+	npmDir := t.TempDir()
+	claudeShim := filepath.Join(npmDir, "claude.cmd")
+	if err := os.WriteFile(claudeShim, []byte("@echo off\r\n"), 0o600); err != nil {
+		t.Fatalf("write claude.cmd: %v", err)
+	}
+
+	got, err := LookupLocalCLICommandUsing(CLILookupHooks{
+		LookPath: func(target string) (string, error) {
+			if target == claudeShim {
+				return claudeShim, nil
+			}
+			return "", exec.ErrNotFound
+		},
+		WindowsSearchDirs: func() []string { return []string{npmDir} },
+		NvmDir:            func() string { t.Fatal("windows must not probe unix nvm"); return "" },
+		ShellCandidates:   func() []string { t.Fatal("windows must not spawn login shell"); return nil },
+		GOOS:              "windows",
+	}, "claude")
+	if err != nil || got != filepath.Clean(claudeShim) {
+		t.Fatalf("expected windows user shim lookup %q, got %q (err=%v)", claudeShim, got, err)
 	}
 }
 

@@ -70,6 +70,9 @@ func (s *Service) AISubmitAgentInput(request runharness.AgentInputRequest) (runh
 	if s == nil {
 		return runharness.AgentInputReceipt{}, errors.New("AI Service is nil")
 	}
+	if err := s.enforceSubmitInputPrivacyFence(request); err != nil {
+		return runharness.AgentInputReceipt{}, err
+	}
 	// Policy writes update the live Harness and its durable defaults as one
 	// operation. Serializing input acceptance with that mutation prevents a
 	// local run from observing the old default in the small file/live-update
@@ -86,6 +89,12 @@ func (s *Service) AISubmitAgentInput(request runharness.AgentInputRequest) (runh
 // AIControlAgentRun applies a durable cancel, steer, approval, resume or
 // recovery command to a run.
 func (s *Service) AIControlAgentRun(request runharness.RunControlRequest) (runharness.RunSnapshot, error) {
+	if s == nil {
+		return runharness.RunSnapshot{}, errors.New("AI Service is nil")
+	}
+	if err := s.enforceControlRunPrivacyFence(request); err != nil {
+		return runharness.RunSnapshot{}, err
+	}
 	harness, ctx, err := s.agentHarnessForCall()
 	if err != nil {
 		return runharness.RunSnapshot{}, err
@@ -150,66 +159,13 @@ func (s *Service) AIUpdateWorkspaceSnapshot(snapshot runharness.WorkspaceSnapsho
 	return s.cacheOrPersistWorkspaceSnapshot(ctx, snapshot)
 }
 
-func workspaceSnapshotCacheKey(snapshot runharness.WorkspaceSnapshot) string {
-	return string(snapshot.SourceKind) + "\x00" + snapshot.SourceID + "\x00" + snapshot.SourceInstanceID
-}
-
-func (s *Service) cacheOrPersistWorkspaceSnapshot(ctx context.Context, snapshot runharness.WorkspaceSnapshot) (runharness.SnapshotAck, error) {
-	s.agentMu.Lock()
-	if s.agentHarnessShutdown {
-		s.agentMu.Unlock()
-		return runharness.SnapshotAck{}, runharness.ErrHarnessClosed
-	}
-	if harness := s.agentHarness; harness != nil {
-		s.agentMu.Unlock()
-		return harness.PutWorkspaceSnapshot(ctx, snapshot)
-	}
-	if s.agentPendingWorkspaceSnapshots == nil {
-		s.agentPendingWorkspaceSnapshots = make(map[string]runharness.WorkspaceSnapshot)
-	}
-	key := workspaceSnapshotCacheKey(snapshot)
-	if previous, ok := s.agentPendingWorkspaceSnapshots[key]; ok {
-		if snapshot.Revision < previous.Revision ||
-			(snapshot.Revision == previous.Revision && snapshot.ContentHash != previous.ContentHash) {
-			s.agentMu.Unlock()
-			return runharness.SnapshotAck{}, runharness.ErrSnapshotConflict
-		}
-	}
-	s.agentPendingWorkspaceSnapshots[key] = snapshot
-	s.agentMu.Unlock()
-	return runharness.SnapshotAck{
-		SourceID:         snapshot.SourceID,
-		SourceInstanceID: snapshot.SourceInstanceID,
-		Revision:         snapshot.Revision,
-		ContentHash:      snapshot.ContentHash,
-		Accepted:         true,
-	}, nil
-}
-
-// flushPendingWorkspaceSnapshotsLocked transfers startup snapshots before the
-// Harness is exposed through Service. agentMu must be held by the caller: that
-// keeps a new desktop heartbeat from overtaking an older cached revision and
-// turning startup into a Ledger revision conflict.
-func (s *Service) flushPendingWorkspaceSnapshotsLocked(ctx context.Context, harness runharness.Harness) error {
-	for key, snapshot := range s.agentPendingWorkspaceSnapshots {
-		if _, err := harness.PutWorkspaceSnapshot(ctx, snapshot); err != nil {
-			// Keep this and all not-yet-attempted snapshots cached for diagnosis or
-			// a future lifecycle retry. Successfully stored snapshots are deleted
-			// immediately, so they cannot be replayed after a partial flush.
-			return fmt.Errorf("flush workspace snapshot: %w", err)
-		}
-		delete(s.agentPendingWorkspaceSnapshots, key)
-	}
-	if len(s.agentPendingWorkspaceSnapshots) == 0 {
-		s.agentPendingWorkspaceSnapshots = nil
-	}
-	return nil
-}
-
 // AIGetRunPolicy reads the shared policy file.  Reading the policy does not
 // require opening the encrypted ledger, which lets the settings page explain
 // a missing key without creating a second failure.
 func (s *Service) AIGetRunPolicy() (runharness.RunPolicySnapshot, error) {
+	if s == nil {
+		return runharness.RunPolicySnapshot{}, errors.New("AI Service is nil")
+	}
 	s.agentPolicyMu.Lock()
 	defer s.agentPolicyMu.Unlock()
 	return loadServiceRunPolicy(s.agentPolicyPath())
@@ -430,7 +386,11 @@ func (s *Service) initializeAgentHarness(ctx context.Context) error {
 			s.emitAgentRunEvent(event)
 		},
 	}
-	harness, err := runharness.NewAgentRunHarness(config, runharness.WithAutoApprovalPolicy(serviceAutoApprovalPolicy{service: s}))
+	harness, err := runharness.NewAgentRunHarness(
+		config,
+		runharness.WithAutoApprovalPolicy(serviceAutoApprovalPolicy{service: s}),
+		runharness.WithSessionMemory(s.resolveHarnessSessionMemory),
+	)
 	if err == nil {
 		err = harness.SetDefaultPolicy(policySnapshot.Policy)
 	}
@@ -456,6 +416,8 @@ func (s *Service) initializeAgentHarness(ctx context.Context) error {
 	// Keep an already-running desktop owner synchronized when the standalone
 	// CLI (or another process) edits the shared policy file.
 	s.startAgentRunPolicyWatcher(ctx, filepath.Join(configDir, agentRunPolicyFileName), policySnapshot.Revision, policySnapshot.Runtime.PolicyWatchInterval)
+	s.resetHealthPatrolLifecycle()
+	s.syncHealthPatrolWatcher(ctx, s.AIGetHealthPatrolSettings())
 	return nil
 }
 
@@ -550,6 +512,7 @@ func (s *Service) detachAgentHarness() (*runharness.AgentRunHarness, *runharness
 	// Stop the policy watcher before fencing the Harness pointer. Otherwise a
 	// final poll could obtain the old pointer between detach and Close.
 	s.stopAgentRunPolicyWatcher()
+	s.stopHealthPatrolWatcherForShutdown()
 	s.agentMu.Lock()
 	if s.agentHarnessShutdown {
 		s.agentMu.Unlock()

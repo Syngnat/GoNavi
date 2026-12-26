@@ -14,12 +14,13 @@ import (
 
 // CLILookupHooks 让探测与执行共用同一条解析链，测试仍可替换第一跳与 login-shell。
 type CLILookupHooks struct {
-	LookPath        func(string) (string, error)
-	NvmDir          func() string
-	ShellCandidates func() []string
-	ShellOutput     func(ctx context.Context, shell string, lookupCommand string) ([]byte, error)
-	Timeout         time.Duration
-	GOOS            string
+	LookPath          func(string) (string, error)
+	NvmDir            func() string
+	WindowsSearchDirs func() []string
+	ShellCandidates   func() []string
+	ShellOutput       func(ctx context.Context, shell string, lookupCommand string) ([]byte, error)
+	Timeout           time.Duration
+	GOOS              string
 }
 
 var defaultCLILookupTimeout = 2 * time.Second
@@ -47,11 +48,14 @@ func LookupLocalCLICommandUsing(hooks CLILookupHooks, name string) (string, erro
 	if !isSafeCLICommandName(name) {
 		return "", exec.ErrNotFound
 	}
+	if hooks.GOOS == "windows" {
+		if path, ok := lookupWindowsUserCLICommand(hooks, name); ok {
+			return path, nil
+		}
+		return "", exec.ErrNotFound
+	}
 	if path, ok := lookupNvmCLICommand(hooks, name); ok {
 		return path, nil
-	}
-	if hooks.GOOS == "windows" {
-		return "", exec.ErrNotFound
 	}
 	if path, ok := lookupCLICommandFromLoginShell(hooks, name); ok {
 		return path, nil
@@ -65,6 +69,9 @@ func normalizeCLILookupHooks(hooks CLILookupHooks) CLILookupHooks {
 	}
 	if hooks.NvmDir == nil {
 		hooks.NvmDir = defaultNvmDir
+	}
+	if hooks.WindowsSearchDirs == nil {
+		hooks.WindowsSearchDirs = defaultWindowsCLISearchDirs
 	}
 	if hooks.ShellCandidates == nil {
 		hooks.ShellCandidates = defaultCLIShellCandidates
@@ -231,24 +238,134 @@ func lookupCLICommandFromLoginShell(hooks CLILookupHooks, name string) (string, 
 
 func acceptCLICommandPath(hooks CLILookupHooks, candidate, name string) (string, bool) {
 	candidate = strings.TrimSpace(candidate)
-	if !isCLICommandPathCandidate(candidate, name) {
+	if !isCLICommandPathCandidateForOS(hooks.GOOS, candidate, name) {
 		return "", false
 	}
 	resolved, err := hooks.LookPath(candidate)
 	resolved = strings.TrimSpace(resolved)
-	if err != nil || !isCLICommandPathCandidate(resolved, name) {
+	if err != nil || !isCLICommandPathCandidateForOS(hooks.GOOS, resolved, name) {
 		return "", false
 	}
 	return filepath.Clean(resolved), true
 }
 
 func isCLICommandPathCandidate(candidate, name string) bool {
+	return isCLICommandPathCandidateForOS(runtime.GOOS, candidate, name)
+}
+
+func isCLICommandPathCandidateForOS(goos, candidate, name string) bool {
 	candidate = strings.TrimSpace(candidate)
 	name = strings.TrimSpace(name)
 	if candidate == "" || name == "" || !filepath.IsAbs(candidate) {
 		return false
 	}
-	return filepath.Base(candidate) == name
+	base := filepath.Base(candidate)
+	if goos == "windows" {
+		if strings.EqualFold(base, name) {
+			return true
+		}
+		for _, ext := range []string{".exe", ".cmd", ".bat"} {
+			if strings.EqualFold(base, name+ext) {
+				return true
+			}
+		}
+		return false
+	}
+	return base == name
+}
+
+func lookupWindowsUserCLICommand(hooks CLILookupHooks, name string) (string, bool) {
+	if hooks.GOOS != "windows" || hooks.WindowsSearchDirs == nil {
+		return "", false
+	}
+	exts := []string{".exe", ".cmd", ".bat", ""}
+	if ext := strings.ToLower(filepath.Ext(name)); ext == ".exe" || ext == ".cmd" || ext == ".bat" {
+		exts = []string{""}
+	}
+	for _, rawDir := range hooks.WindowsSearchDirs() {
+		dir := strings.TrimSpace(rawDir)
+		if dir == "" || !filepath.IsAbs(dir) {
+			continue
+		}
+		for _, ext := range exts {
+			candidate := filepath.Join(dir, name+ext)
+			info, err := os.Stat(candidate)
+			if err != nil || info.IsDir() {
+				continue
+			}
+			if resolved, ok := acceptCLICommandPath(hooks, candidate, name); ok {
+				return resolved, true
+			}
+		}
+	}
+	return "", false
+}
+
+func defaultWindowsCLISearchDirs() []string {
+	seen := make(map[string]struct{}, 24)
+	dirs := make([]string, 0, 24)
+	addDir := func(dir string) {
+		trimmed := strings.TrimSpace(dir)
+		if trimmed == "" || !filepath.IsAbs(trimmed) {
+			return
+		}
+		cleaned := filepath.Clean(trimmed)
+		key := strings.ToLower(cleaned)
+		if _, exists := seen[key]; exists {
+			return
+		}
+		seen[key] = struct{}{}
+		dirs = append(dirs, cleaned)
+	}
+
+	appData := strings.TrimSpace(os.Getenv("APPDATA"))
+	localAppData := strings.TrimSpace(os.Getenv("LOCALAPPDATA"))
+	homeDir, _ := os.UserHomeDir()
+	homeDir = strings.TrimSpace(homeDir)
+
+	if appData != "" {
+		addDir(filepath.Join(appData, "npm"))
+	}
+	if localAppData != "" {
+		addDir(filepath.Join(localAppData, "pnpm"))
+		addDir(filepath.Join(localAppData, "Microsoft", "WinGet", "Links"))
+		addDir(filepath.Join(localAppData, "Programs", "claude-code"))
+		addDir(filepath.Join(localAppData, "Programs", "Microsoft VS Code", "bin"))
+		addDir(filepath.Join(localAppData, "Programs", "Microsoft VS Code Insiders", "bin"))
+		addDir(filepath.Join(localAppData, "Programs", "cursor", "resources", "app", "bin"))
+		addDir(filepath.Join(localAppData, "Programs", "Windsurf", "bin"))
+		addDir(filepath.Join(localAppData, "Programs", "Trae", "bin"))
+		addDir(filepath.Join(localAppData, "Programs", "Trae CN", "bin"))
+		addDir(filepath.Join(localAppData, "Programs", "Kiro", "bin"))
+		addDir(filepath.Join(localAppData, "Programs", "Zed", "bin"))
+	}
+	if nvmSymlink := strings.TrimSpace(os.Getenv("NVM_SYMLINK")); nvmSymlink != "" {
+		addDir(nvmSymlink)
+	}
+	if nvmHome := strings.TrimSpace(os.Getenv("NVM_HOME")); nvmHome != "" {
+		if entries, err := os.ReadDir(nvmHome); err == nil {
+			for i := len(entries) - 1; i >= 0; i-- {
+				entry := entries[i]
+				if entry.IsDir() && strings.HasPrefix(strings.ToLower(entry.Name()), "v") {
+					addDir(filepath.Join(nvmHome, entry.Name()))
+				}
+			}
+		}
+	}
+	if homeDir != "" {
+		addDir(filepath.Join(homeDir, ".local", "bin"))
+		addDir(filepath.Join(homeDir, ".claude", "local"))
+		addDir(filepath.Join(homeDir, ".claude", "bin"))
+		addDir(filepath.Join(homeDir, ".opencode", "bin"))
+		addDir(filepath.Join(homeDir, ".volta", "bin"))
+		addDir(filepath.Join(homeDir, ".bun", "bin"))
+		addDir(filepath.Join(homeDir, "scoop", "shims"))
+		addDir(filepath.Join(homeDir, ".cargo", "bin"))
+	}
+	if programFiles := strings.TrimSpace(os.Getenv("ProgramFiles")); programFiles != "" {
+		addDir(filepath.Join(programFiles, "nodejs"))
+	}
+	return dirs
 }
 
 func defaultCLIShellCandidates() []string {

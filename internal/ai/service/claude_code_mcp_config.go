@@ -11,17 +11,23 @@ import (
 )
 
 func inspectClaudeCodeMCPInstallStatus(expectedCommand string, expectedArgs []string, expectedErr error, textFuncs ...mcpClientInstallTextFunc) ai.MCPClientInstallStatus {
+	return inspectClaudeCodeMCPInstallStatusWithHTTP(expectedCommand, expectedArgs, expectedErr, ai.MCPHTTPServerStatus{}, textFuncs...)
+}
+
+func inspectClaudeCodeMCPInstallStatusWithHTTP(expectedCommand string, expectedArgs []string, expectedErr error, httpStatus ai.MCPHTTPServerStatus, textFuncs ...mcpClientInstallTextFunc) ai.MCPClientInstallStatus {
 	text := firstMCPClientInstallText(textFuncs)
 	configPath, pathErr := resolveClaudeMCPConfigPath()
 	clientDetected, clientPath := detectLocalCLICommand(claudeCodeClientCommandName)
 	status := ai.MCPClientInstallStatus{
 		Client:         "claude-code",
 		DisplayName:    "Claude Code",
+		Category:       "cli",
 		InstallMode:    "auto",
 		ClientDetected: clientDetected,
 		ClientCommand:  claudeCodeClientCommandName,
 		ClientPath:     clientPath,
 		ConfigPath:     strings.TrimSpace(configPath),
+		SupportsHTTP:   true,
 		Message:        mcpClientInstallText(text, "ai.service.mcp_client.claude_code.status.missing", nil),
 	}
 	if pathErr != nil {
@@ -36,6 +42,7 @@ func inspectClaudeCodeMCPInstallStatus(expectedCommand string, expectedArgs []st
 		if found {
 			status.Command = strings.TrimSpace(serverConfig.Command)
 			status.Args = append([]string(nil), serverConfig.Args...)
+			status.EndpointURL = strings.TrimSpace(serverConfig.URL)
 		}
 		return status
 	}
@@ -46,6 +53,15 @@ func inspectClaudeCodeMCPInstallStatus(expectedCommand string, expectedArgs []st
 	status.Installed = true
 	status.Command = strings.TrimSpace(serverConfig.Command)
 	status.Args = append([]string(nil), serverConfig.Args...)
+	status.EndpointURL = strings.TrimSpace(serverConfig.URL)
+	if status.EndpointURL != "" {
+		status.Transport = "http"
+	} else {
+		status.Transport = "stdio"
+		_, parsedScope := splitScopedMCPStdioArgs(serverConfig.Args)
+		status.AccessMode = parsedScope.AccessMode
+		status.AllowedConnectionIDs = parsedScope.AllowedConnectionIDs
+	}
 	if !status.ClientDetected {
 		status.Message = mcpClientInstallText(text, "ai.service.mcp_client.local_client_not_detected", map[string]any{
 			"label":   status.DisplayName,
@@ -53,13 +69,25 @@ func inspectClaudeCodeMCPInstallStatus(expectedCommand string, expectedArgs []st
 		})
 		return status
 	}
+	if status.Transport == "http" {
+		httpType := strings.ToLower(strings.TrimSpace(serverConfig.Type))
+		typeMatches := httpType == "http" || httpType == "streamable-http"
+		status.MatchesCurrent = typeMatches && matchesLocalMCPHTTPServer(serverConfig.URL, serverConfig.Headers, httpStatus)
+		if status.MatchesCurrent {
+			status.Message = mcpClientInstallText(text, "ai.service.mcp_client.claude_code.status.connected", nil)
+			return status
+		}
+		status.Message = mcpClientInstallText(text, "ai.service.mcp_client.claude_code.status.path_mismatch", nil)
+		return status
+	}
 	if expectedErr != nil {
 		status.Message = mcpClientInstallText(text, "ai.service.mcp_client.claude_code.status.path_check_failed", map[string]any{"detail": expectedErr.Error()})
 		return status
 	}
 
+	baseArgs, _ := splitScopedMCPStdioArgs(serverConfig.Args)
 	status.MatchesCurrent = strings.EqualFold(strings.TrimSpace(serverConfig.Type), "stdio") &&
-		sameMCPCommand(serverConfig.Command, serverConfig.Args, expectedCommand, expectedArgs)
+		sameMCPCommand(serverConfig.Command, baseArgs, expectedCommand, expectedArgs)
 	if status.MatchesCurrent {
 		status.Message = mcpClientInstallText(text, "ai.service.mcp_client.claude_code.status.connected", nil)
 		return status
@@ -76,6 +104,7 @@ func inspectCodexMCPInstallStatus(expectedCommand string, expectedArgs []string,
 	status := ai.MCPClientInstallStatus{
 		Client:         "codex",
 		DisplayName:    "Codex",
+		Category:       "cli",
 		InstallMode:    "auto",
 		ClientDetected: clientDetected,
 		ClientCommand:  codexClientCommandName,
@@ -103,8 +132,12 @@ func inspectCodexMCPInstallStatus(expectedCommand string, expectedArgs []string,
 	}
 
 	status.Installed = true
+	status.Transport = "stdio"
 	status.Command = strings.TrimSpace(serverConfig.Command)
 	status.Args = append([]string(nil), serverConfig.Args...)
+	baseArgs, parsedScope := splitScopedMCPStdioArgs(serverConfig.Args)
+	status.AccessMode = parsedScope.AccessMode
+	status.AllowedConnectionIDs = parsedScope.AllowedConnectionIDs
 	if !status.ClientDetected {
 		status.Message = mcpClientInstallText(text, "ai.service.mcp_client.local_client_not_detected", map[string]any{
 			"label":   status.DisplayName,
@@ -117,7 +150,7 @@ func inspectCodexMCPInstallStatus(expectedCommand string, expectedArgs []string,
 		return status
 	}
 
-	status.MatchesCurrent = sameMCPCommand(serverConfig.Command, serverConfig.Args, expectedCommand, expectedArgs) &&
+	status.MatchesCurrent = sameMCPCommand(serverConfig.Command, baseArgs, expectedCommand, expectedArgs) &&
 		(serverConfig.StartupTimeoutSec == 0 || serverConfig.StartupTimeoutSec == defaultCodexMCPStartupTimeoutSecond)
 	if status.MatchesCurrent {
 		status.Message = mcpClientInstallText(text, "ai.service.mcp_client.codex.status.connected", nil)
@@ -133,6 +166,7 @@ func buildRemoteMCPClientInstallStatus(client string, displayName string, textFu
 	return ai.MCPClientInstallStatus{
 		Client:         client,
 		DisplayName:    displayName,
+		Category:       "remote",
 		InstallMode:    "remote",
 		ClientDetected: false,
 		Message:        mcpClientInstallText(text, "ai.service.mcp_client.remote.status.message", map[string]any{"label": displayName}),
@@ -172,6 +206,8 @@ func readClaudeCodeMCPServerConfig(configPath string, serverID string, textFuncs
 		Type:    strings.TrimSpace(anyString(serverMap["type"])),
 		Command: strings.TrimSpace(anyString(serverMap["command"])),
 		Args:    args,
+		URL:     strings.TrimSpace(anyString(serverMap["url"])),
+		Headers: decodeJSONLikeStringMap(serverMap["headers"]),
 	}, true, nil
 }
 

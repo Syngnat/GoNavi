@@ -48,37 +48,82 @@ var localMCPClientDesktopAppPathFunc = localMCPClientDesktopAppPath
 // 桌面端判定——各家的 Windows 安装目录差异很大，猜错会被当成「已安装」，
 // 比不检测更糟。
 func localMCPClientDesktopAppPath(commandName string) string {
-	name := strings.TrimSpace(localMCPClientDesktopAppNames[strings.TrimSpace(commandName)])
-	if name == "" || runtime.GOOS != "darwin" {
+	key := strings.TrimSpace(commandName)
+	name := strings.TrimSpace(localMCPClientDesktopAppNames[key])
+	if name == "" {
+		return ""
+	}
+	if runtime.GOOS != "darwin" && runtime.GOOS != "windows" {
 		return ""
 	}
 
 	localMCPClientDesktopDetectMu.Lock()
-	if cached, ok := localMCPClientDesktopDetectCache[commandName]; ok {
+	if cached, ok := localMCPClientDesktopDetectCache[key]; ok {
 		localMCPClientDesktopDetectMu.Unlock()
 		return cached
 	}
 	localMCPClientDesktopDetectMu.Unlock()
 
-	candidates := []string{
-		filepath.Join("/Applications", name+".app"),
-	}
-	if homeDir, err := resolveMCPClientUserHomeDir(); err == nil && strings.TrimSpace(homeDir) != "" {
-		candidates = append(candidates, filepath.Join(homeDir, "Applications", name+".app"))
-	}
-
 	found := ""
-	for _, candidate := range candidates {
-		if info, err := os.Stat(candidate); err == nil && info.IsDir() {
-			found = candidate
-			break
+	if runtime.GOOS == "darwin" {
+		candidates := []string{
+			filepath.Join("/Applications", name+".app"),
 		}
+		if homeDir, err := resolveMCPClientUserHomeDir(); err == nil && strings.TrimSpace(homeDir) != "" {
+			candidates = append(candidates, filepath.Join(homeDir, "Applications", name+".app"))
+		}
+		for _, candidate := range candidates {
+			if info, err := os.Stat(candidate); err == nil && info.IsDir() {
+				found = candidate
+				break
+			}
+		}
+	} else if runtime.GOOS == "windows" {
+		found = detectWindowsDesktopClientExecutable(key)
 	}
 
 	localMCPClientDesktopDetectMu.Lock()
-	localMCPClientDesktopDetectCache[commandName] = found
+	localMCPClientDesktopDetectCache[key] = found
 	localMCPClientDesktopDetectMu.Unlock()
 	return found
+}
+
+func detectWindowsDesktopClientExecutable(commandName string) string {
+	localAppData := strings.TrimSpace(os.Getenv("LOCALAPPDATA"))
+	if localAppData == "" {
+		return ""
+	}
+	var relCandidates [][]string
+	switch commandName {
+	case "claude":
+		relCandidates = [][]string{
+			{"AnthropicClaude", "claude.exe"},
+			{"Programs", "Claude", "Claude.exe"},
+		}
+	case "cursor":
+		relCandidates = [][]string{
+			{"Programs", "cursor", "Cursor.exe"},
+		}
+	case "agy":
+		relCandidates = [][]string{
+			{"Programs", "Antigravity", "Antigravity.exe"},
+		}
+	case "workbuddy":
+		relCandidates = [][]string{
+			{"Programs", "WorkBuddy", "WorkBuddy.exe"},
+		}
+	case "qodercli":
+		relCandidates = [][]string{
+			{"Programs", "Qoder", "Qoder.exe"},
+		}
+	}
+	for _, parts := range relCandidates {
+		full := filepath.Join(append([]string{filepath.Clean(localAppData)}, parts...)...)
+		if info, err := os.Stat(full); err == nil && !info.IsDir() {
+			return full
+		}
+	}
+	return ""
 }
 
 // resetLocalMCPClientDesktopDetectCache 供测试清空缓存。

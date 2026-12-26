@@ -19,6 +19,7 @@ var (
 var workBuddyMCPClientSpec = externalJSONMCPClientSpec{
 	Client:      "workbuddy",
 	DisplayName: "WorkBuddy",
+	Category:    "desktop",
 	CLICommand:  workBuddyClientCommandName,
 	ConfigPathFunc: func() (string, error) {
 		return workBuddyConfigPathFunc()
@@ -26,9 +27,11 @@ var workBuddyMCPClientSpec = externalJSONMCPClientSpec{
 	DetectFunc: func() (bool, string) {
 		return detectWorkBuddyClient()
 	},
-	ServerPath:    []string{"mcpServers"},
-	TransportType: "stdio",
-	DisabledKey:   "disabled",
+	ServerPath:        []string{"mcpServers"},
+	TransportType:     "stdio",
+	HTTPTransportType: "streamable-http",
+	SupportsHTTP:      true,
+	DisabledKey:       "disabled",
 }
 
 // AIInstallWorkBuddyMCP writes GoNavi into WorkBuddy's user-level MCP config.

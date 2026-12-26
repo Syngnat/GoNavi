@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"os/exec"
 	"slices"
 	"strings"
 	"time"
@@ -46,17 +44,17 @@ func NewMCPService(ctx context.Context, configDir string) (*Service, error) {
 	// bundles.  This keeps an MCP-only CLI usable even when a provider's
 	// keyring entry is unavailable; the provider resolver will report that
 	// separate failure when a model turn actually needs it.
-	inspection, err := NewProviderConfigStoreWithLanguage(configDir, service.secretStore, service.serviceLanguage()).Inspect()
+	mcpServers, snapshot, err := NewProviderConfigStoreWithLanguage(configDir, service.secretStore, service.serviceLanguage()).LoadMCPServers()
 	if err != nil {
 		return nil, err
 	}
 
 	language := service.serviceLanguage()
 	service.mu.Lock()
-	service.mcpServers = normalizeMCPServerConfigs(inspection.Snapshot.MCPServers)
-	service.safetyLevel = inspection.Snapshot.SafetyLevel
+	service.mcpServers = normalizeMCPServerConfigs(mcpServers)
+	service.safetyLevel = snapshot.SafetyLevel
 	service.guard.SetPermissionLevel(service.safetyLevel)
-	service.contextLevel = inspection.Snapshot.ContextLevel
+	service.contextLevel = snapshot.ContextLevel
 	service.localizer = newServiceLocalizerForLanguage(language)
 	service.mu.Unlock()
 	return service, nil
@@ -81,9 +79,21 @@ func (s *Service) AISaveMCPServer(config ai.MCPServerConfig) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	localizer := s.serviceLocalizerForLanguageLocked()
 	normalized := normalizeMCPServerConfig(config)
-	if normalized.Enabled && strings.TrimSpace(normalized.Command) == "" {
-		return fmt.Errorf("%s", s.serviceTextLocked("ai_service.backend.error.mcp_command_required", nil))
+	if !isSupportedMCPTransport(normalized.Transport) {
+		return fmt.Errorf("%s", serviceTextFromLocalizer(localizer, "ai_service.backend.error.mcp_transport_unsupported", map[string]any{
+			"transport": normalized.Transport,
+		}))
+	}
+	if normalized.Enabled {
+		if err := validateMCPServerConfigForConnect(normalized, localizer); err != nil {
+			return err
+		}
+	} else if isRemoteMCPTransport(normalized.Transport) && strings.TrimSpace(normalized.URL) != "" {
+		if err := validateRemoteMCPServerURL(normalized.URL, localizer); err != nil {
+			return err
+		}
 	}
 
 	for i := range s.mcpServers {
@@ -115,10 +125,10 @@ func (s *Service) AIDeleteMCPServer(id string) error {
 // AITestMCPServer 测试 MCP 服务连通性
 func (s *Service) AITestMCPServer(config ai.MCPServerConfig) map[string]any {
 	normalized := normalizeMCPServerConfig(config)
-	if strings.TrimSpace(normalized.Command) == "" {
+	if err := validateMCPServerConfigForConnect(normalized, s.serviceLocalizerForLanguage()); err != nil {
 		return map[string]any{
 			"success": false,
-			"message": s.serviceText("ai_service.backend.error.mcp_command_required", nil),
+			"message": err.Error(),
 			"tools":   []ai.MCPToolDescriptor{},
 		}
 	}
@@ -194,7 +204,7 @@ func (s *Service) listMCPTools(ctx context.Context) ([]ai.MCPToolDescriptor, err
 			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 				return nil, err
 			}
-			logger.Warnf("列出 MCP 工具失败(server=%s): %v", serverConfig.Name, err)
+			logger.Warnf("列出 MCP 工具失败(server=%s): %s", serverConfig.Name, redactMCPErrorForLog(err))
 			continue
 		}
 		descriptors = append(descriptors, tools...)
@@ -409,28 +419,20 @@ func (s *Service) withMCPClientSessionContext(parent context.Context, localizer 
 		return err
 	}
 	serverConfig = normalizeMCPServerConfig(serverConfig)
-	if serverConfig.Transport != ai.MCPTransportStdio {
-		return fmt.Errorf("%s", serviceTextFromLocalizer(localizer, "ai_service.backend.error.mcp_transport_unsupported", map[string]any{
-			"transport": serverConfig.Transport,
-		}))
-	}
-	if strings.TrimSpace(serverConfig.Command) == "" {
-		return fmt.Errorf("%s", serviceTextFromLocalizer(localizer, "ai_service.backend.error.mcp_command_required", nil))
+	if err := validateMCPServerConfigForConnect(serverConfig, localizer); err != nil {
+		return err
 	}
 
 	timeout := time.Duration(serverConfig.TimeoutSeconds) * time.Second
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 
-	command := exec.CommandContext(ctx, serverConfig.Command, serverConfig.Args...)
-	command.Env = append(os.Environ(), formatMCPEnv(serverConfig.Env)...)
-
 	client := mcp.NewClient(&mcp.Implementation{
 		Name:    "GoNavi",
 		Version: "dev",
 	}, nil)
 
-	session, err := client.Connect(ctx, &mcp.CommandTransport{Command: command}, nil)
+	session, err := connectMCPClientTransport(ctx, client, serverConfig, timeout)
 	if err != nil {
 		return err
 	}
@@ -453,10 +455,7 @@ func normalizeMCPServerConfig(config ai.MCPServerConfig) ai.MCPServerConfig {
 		id = "mcp-" + uuid.New().String()[:8]
 	}
 
-	transport := config.Transport
-	if transport != ai.MCPTransportStdio {
-		transport = ai.MCPTransportStdio
-	}
+	transport := normalizeMCPTransport(config.Transport, config.URL, config.Command)
 
 	args := make([]string, 0, len(config.Args))
 	for _, arg := range config.Args {
@@ -476,6 +475,21 @@ func normalizeMCPServerConfig(config ai.MCPServerConfig) ai.MCPServerConfig {
 		env[trimmedKey] = value
 	}
 
+	var headers map[string]string
+	if len(config.Headers) > 0 {
+		headers = make(map[string]string, len(config.Headers))
+		for key, value := range config.Headers {
+			trimmedKey := sanitizeHTTPHeaderToken(key)
+			if trimmedKey == "" {
+				continue
+			}
+			headers[trimmedKey] = sanitizeHTTPHeaderValue(value)
+		}
+		if len(headers) == 0 {
+			headers = nil
+		}
+	}
+
 	timeout := config.TimeoutSeconds
 	if timeout <= 0 {
 		timeout = defaultMCPServerTimeoutSeconds
@@ -487,13 +501,18 @@ func normalizeMCPServerConfig(config ai.MCPServerConfig) ai.MCPServerConfig {
 		timeout = maxMCPServerTimeoutSeconds
 	}
 
+	endpointURL := strings.TrimSpace(config.URL)
+	defaultName := firstNonEmpty(strings.TrimSpace(config.Name), strings.TrimSpace(config.Command), endpointURL, "MCP Server")
+
 	return ai.MCPServerConfig{
 		ID:             id,
-		Name:           firstNonEmpty(strings.TrimSpace(config.Name), strings.TrimSpace(config.Command), "MCP Server"),
+		Name:           defaultName,
 		Transport:      transport,
 		Command:        strings.TrimSpace(config.Command),
 		Args:           args,
 		Env:            env,
+		URL:            endpointURL,
+		Headers:        headers,
 		Enabled:        config.Enabled,
 		TimeoutSeconds: timeout,
 	}
@@ -511,6 +530,14 @@ func cloneMCPServerConfigs(configs []ai.MCPServerConfig) []ai.MCPServerConfig {
 			}
 		} else {
 			next.Env = map[string]string{}
+		}
+		if len(config.Headers) > 0 {
+			next.Headers = make(map[string]string, len(config.Headers))
+			for key, value := range config.Headers {
+				next.Headers[key] = value
+			}
+		} else {
+			next.Headers = nil
 		}
 		cloned = append(cloned, next)
 	}
@@ -623,86 +650,6 @@ func findMCPServerConfigByID(configs []ai.MCPServerConfig, id string) (ai.MCPSer
 		}
 	}
 	return ai.MCPServerConfig{}, false
-}
-
-func normalizeSkillConfigs(configs []ai.SkillConfig, localizer *i18n.Localizer) []ai.SkillConfig {
-	normalized := make([]ai.SkillConfig, 0, len(configs))
-	for _, config := range configs {
-		normalized = append(normalized, normalizeSkillConfig(config, localizer))
-	}
-	return normalized
-}
-
-func normalizeSkillConfig(config ai.SkillConfig, localizer *i18n.Localizer) ai.SkillConfig {
-	id := sanitizeExtensionID(strings.TrimSpace(config.ID), "skill")
-	if id == "" {
-		id = "skill-" + uuid.New().String()[:8]
-	}
-
-	requiredTools := make([]string, 0, len(config.RequiredTools))
-	seenRequiredTools := make(map[string]struct{}, len(config.RequiredTools))
-	for _, toolName := range config.RequiredTools {
-		trimmed := strings.TrimSpace(toolName)
-		if trimmed == "" {
-			continue
-		}
-		if _, ok := seenRequiredTools[trimmed]; ok {
-			continue
-		}
-		seenRequiredTools[trimmed] = struct{}{}
-		requiredTools = append(requiredTools, trimmed)
-	}
-
-	return ai.SkillConfig{
-		ID:            id,
-		Name:          firstNonEmpty(strings.TrimSpace(config.Name), serviceTextFromLocalizer(localizer, "ai_service.backend.message.skill_unnamed", nil)),
-		Description:   strings.TrimSpace(config.Description),
-		SystemPrompt:  normalizeUserPromptText(config.SystemPrompt),
-		Enabled:       config.Enabled,
-		Scopes:        normalizeSkillScopes(config.Scopes),
-		RequiredTools: requiredTools,
-	}
-}
-
-func cloneSkillConfigs(configs []ai.SkillConfig) []ai.SkillConfig {
-	cloned := make([]ai.SkillConfig, 0, len(configs))
-	for _, config := range configs {
-		next := config
-		next.Scopes = append([]string(nil), config.Scopes...)
-		next.RequiredTools = append([]string(nil), config.RequiredTools...)
-		cloned = append(cloned, next)
-	}
-	return cloned
-}
-
-func normalizeSkillScopes(scopes []string) []string {
-	if len(scopes) == 0 {
-		return []string{string(ai.SkillScopeGlobal)}
-	}
-
-	allowed := map[string]struct{}{
-		string(ai.SkillScopeGlobal):        {},
-		string(ai.SkillScopeDatabase):      {},
-		string(ai.SkillScopeJVM):           {},
-		string(ai.SkillScopeJVMDiagnostic): {},
-	}
-	seen := make(map[string]struct{}, len(scopes))
-	normalized := make([]string, 0, len(scopes))
-	for _, scope := range scopes {
-		trimmed := strings.TrimSpace(scope)
-		if _, ok := allowed[trimmed]; !ok {
-			continue
-		}
-		if _, ok := seen[trimmed]; ok {
-			continue
-		}
-		seen[trimmed] = struct{}{}
-		normalized = append(normalized, trimmed)
-	}
-	if len(normalized) == 0 {
-		return []string{string(ai.SkillScopeGlobal)}
-	}
-	return normalized
 }
 
 func sanitizeExtensionID(raw string, prefix string) string {

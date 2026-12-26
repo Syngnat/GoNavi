@@ -25,6 +25,7 @@ import (
 
 	frontendbundle "GoNavi-Wails/frontend"
 	"GoNavi-Wails/internal/agenttools"
+	"GoNavi-Wails/internal/ai/runharness"
 	aiservice "GoNavi-Wails/internal/ai/service"
 	appcore "GoNavi-Wails/internal/app"
 	"GoNavi-Wails/internal/appdata"
@@ -253,19 +254,27 @@ func main() {
 	// Serve the built-in MCP HTTP endpoint in-process: enabling it no longer
 	// costs a second GoNavi process. The child-process mode stays as a fallback
 	// when the in-process server cannot start.
+	var aiService *aiservice.Service
 	aiservice.SetMCPHTTPProcessStarter(func(ctx context.Context, options aiservice.MCPHTTPStartOptions) (aiservice.MCPHTTPProcess, error) {
 		mcpBackend, err := mcpserver.NewAppBackendFromApp(backend)
 		if err != nil {
 			return nil, err
 		}
 		return mcpserver.StartStreamableHTTPServer(ctx, mcpBackend, mcpserver.HTTPServerOptions{
-			Addr:       options.Addr,
-			Path:       options.Path,
-			Token:      options.Token,
-			SchemaOnly: options.SchemaOnly,
+			Addr:                   options.Addr,
+			Path:                   options.Path,
+			Token:                  options.Token,
+			SchemaOnly:             options.SchemaOnly,
+			AccessMode:             options.AccessMode,
+			AllowedConnectionIDs:   options.AllowedConnectionIDs,
+			ExposeWorkspaceContext: options.ExposeWorkspaceContext,
+			ExposePluginTools:      options.ExposePluginTools,
+			WorkspaceSnapshotProvider: func(reqCtx context.Context) (*runharness.WorkspaceSnapshot, error) {
+				return aiservice.LatestWorkspaceSnapshot(reqCtx, aiService)
+			},
 		})
 	})
-	aiService := aiservice.NewServiceWithConfigChangeHandler(appcore.NewCloudBackupChangeHandler(backend))
+	aiService = aiservice.NewServiceWithConfigChangeHandler(appcore.NewCloudBackupChangeHandler(backend))
 	// 供应商导入能力必须写活动 Service：宿主把供应商缓存在内存、保存时整表回写，
 	// 绕过 Service 直接改 ai_config.json 的结果会被下一次保存覆盖掉。
 	backend.SetAIProviderStore(appcore.NewAIServiceProviderStore(aiService))

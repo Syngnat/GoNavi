@@ -30,6 +30,7 @@ func (s *Service) bindAgentProviderInput(ctx context.Context, request *runharnes
 
 	requestedID := strings.TrimSpace(request.Provider)
 	selected, localizer, _ := s.selectAgentProvider(requestedID)
+	selected = s.maybeRouteAgentProvider(request, selected)
 
 	if strings.TrimSpace(selected.ID) == "" {
 		if requestedID == "" {

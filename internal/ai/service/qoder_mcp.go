@@ -24,6 +24,7 @@ var (
 var qoderMCPClientSpec = externalJSONMCPClientSpec{
 	Client:      "qoder",
 	DisplayName: "Qoder",
+	Category:    "ide",
 	CLICommand:  qoderClientCommandName,
 	ConfigPathFunc: func() (string, error) {
 		return qoderConfigPathFunc()
@@ -31,9 +32,11 @@ var qoderMCPClientSpec = externalJSONMCPClientSpec{
 	DetectFunc: func() (bool, string) {
 		return detectQoderClient()
 	},
-	ServerPath:    []string{"mcpServers"},
-	TransportType: "stdio",
-	DisabledKey:   "disabled",
+	ServerPath:        []string{"mcpServers"},
+	TransportType:     "stdio",
+	HTTPTransportType: "streamable-http",
+	SupportsHTTP:      true,
+	DisabledKey:       "disabled",
 }
 
 // AIInstallQoderMCP writes GoNavi into Qoder's user-level MCP config.
