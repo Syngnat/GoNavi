@@ -37,9 +37,13 @@ func TestAgentToolCatalogListIsBuiltInAndSchemaComplete(t *testing.T) {
 		"get_connections", "get_server_version", "get_databases", "get_tables", "get_views", "get_objects",
 		"get_all_columns", "get_columns", "get_indexes", "get_foreign_keys", "get_triggers", "get_table_ddl",
 		"execute_sql",
+		"search_objects", "search_columns", "get_er_graph", "find_join_path", "diff_schema",
+		"explain_sql", "profile_table", "inspect_sessions", "export_query_to_file",
 		"get_script_library", "get_script", "save_script", "list_script_input_sheets",
 		"prepare_script_write", "run_script", "get_script_run", "get_script_output", "cancel_script_run",
 		"inspect_source",
+		"analyze_sql_risk", "preview_mutation", "diagnose_lock_root",
+		"suggest_type_mapping", "cluster_er_domains", "diagnose_nonsql_source",
 	}
 	if len(items) != len(wantNames) {
 		t.Fatalf("catalog length = %d, want %d", len(items), len(wantNames))

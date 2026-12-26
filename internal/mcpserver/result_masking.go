@@ -95,7 +95,7 @@ func projectionColumnCompatibilityScore(projections []directProjection, columns 
 
 func maskResultSetsWithSQLMode(settings ai.ResultMaskingSettings, dbType, sql string, resultSets []connection.ResultSetData, mysqlNoBackslashEscapes bool) []connection.ResultSetData {
 	settings = ai.NormalizeResultMaskingSettings(settings)
-	if !settings.Enabled || (len(settings.FullMaskFields) == 0 && len(settings.PartialMaskFields) == 0) {
+	if !hasActiveMaskingRules(settings) {
 		return resultSets
 	}
 
@@ -121,12 +121,7 @@ func maskResultSetsWithSQLMode(settings ai.ResultMaskingSettings, dbType, sql st
 		for _, row := range resultSet.Rows {
 			copyRow := make(map[string]interface{}, len(row))
 			for column, value := range row {
-				mode := maskingMode(column, sourceFields[column], full, partial)
-				if mode == maskNone || value == nil {
-					copyRow[column] = value
-					continue
-				}
-				copyRow[column] = maskSQLValue(value, mode)
+				copyRow[column] = maskResultCell(settings, column, sourceFields[column], full, partial, value)
 			}
 			copySet.Rows = append(copySet.Rows, copyRow)
 		}

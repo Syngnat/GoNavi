@@ -57,7 +57,7 @@ func ParseRemoteMCPClientConfigOptions(args []string) (RemoteMCPClientConfigOpti
 
 	fs := flag.NewFlagSet("gonavi-mcp-server remote-config", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	fs.StringVar(&options.Client, "client", options.Client, "remote MCP client name, for example openclaw or hermans")
+	fs.StringVar(&options.Client, "client", options.Client, "remote MCP client name, for example openclaw, hermans, dify, n8n, coze, or generic-http")
 	fs.StringVar(&options.URL, "url", options.URL, "public Streamable HTTP MCP URL")
 	fs.StringVar(&options.Token, "token", options.Token, "bearer token used by the remote MCP client")
 	fs.StringVar(&options.ServerID, "server-id", options.ServerID, "MCP server id in generated config")
@@ -124,6 +124,14 @@ func remoteMCPClientDisplayName(client string, fallback string) string {
 		return "OpenClaw"
 	case "hermans":
 		return "Hermans"
+	case "dify":
+		return "Dify"
+	case "n8n":
+		return "n8n"
+	case "coze":
+		return "Coze"
+	case "generic-http":
+		return "Streamable HTTP"
 	default:
 		return "远程 Agent"
 	}
@@ -171,7 +179,7 @@ func RenderRemoteMCPClientConfig(options RemoteMCPClientConfigOptions) (string, 
 		"安全边界：",
 		"- 数据库连接、账号和密码继续保存在 Windows GoNavi。",
 		"- 云端 Agent 只保存 MCP URL 和 Bearer Token。",
-		"- 默认 schema-only 模式不会注册 execute_sql 与脚本执行工具，适合只给 OpenClaw/Hermans 读取对象与结构元数据。",
+		"- 默认 schema-only 模式不会注册 execute_sql 与脚本执行工具，适合只给远程 Agent（OpenClaw / Hermans / Dify / n8n / Coze 等）读取对象与结构元数据。",
 		"- 如明确去掉 --schema-only 开放 execute_sql 与脚本工具，它们共用 AI 安全控制：只读禁止脚本写入，读写允许 DML 但禁止 DDL，完全才允许 DDL。调用 execute_sql 即视为确认，不必再传 allowMutating。",
 	}
 	return strings.Join(lines, "\n") + "\n", nil

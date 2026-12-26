@@ -45,8 +45,24 @@ func (f MCPToolClientFuncs) CallMCPTool(ctx context.Context, alias, arguments st
 // NewServiceMCPSource adapts an already configured AI Service.  Desktop uses
 // the long-lived Wails Service; the CLI uses a lightweight MCP-only Service.
 // Both paths therefore share the exact same discovery and execution code.
+type agentRunLocalitySource interface {
+	IsAgentRunLocalLoopback(ctx context.Context, runID string) bool
+}
+
+type serviceBackedMCPSource struct {
+	DynamicMCPSource
+	service *aiservice.Service
+}
+
+func (s *serviceBackedMCPSource) IsAgentRunLocalLoopback(ctx context.Context, runID string) bool {
+	if s == nil || s.service == nil {
+		return false
+	}
+	return s.service.IsAgentRunLocalLoopback(ctx, runID)
+}
+
 func NewServiceMCPSource(service *aiservice.Service) DynamicMCPSource {
-	return NewDynamicMCPSource(MCPToolClientFuncs{
+	base := NewDynamicMCPSource(MCPToolClientFuncs{
 		ListFunc: func(ctx context.Context) ([]ai.MCPToolDescriptor, error) {
 			return aiservice.ListMCPTools(ctx, service)
 		},
@@ -54,6 +70,10 @@ func NewServiceMCPSource(service *aiservice.Service) DynamicMCPSource {
 			return aiservice.CallMCPTool(ctx, service, alias, arguments)
 		},
 	})
+	if service == nil {
+		return base
+	}
+	return &serviceBackedMCPSource{DynamicMCPSource: base, service: service}
 }
 
 // NewDynamicMCPSource creates a source that caches the latest discovery

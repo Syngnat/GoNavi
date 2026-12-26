@@ -32,6 +32,13 @@ func (c *AgentToolCatalog) resolveScriptEffect(
 	if normalizeSQLSafetyLevel(c.service.backend.GetSQLSafetyLevel()) == ai.PermissionReadOnly {
 		return "", true, fmt.Errorf("%w: the current AI safety level is read-only; set allowWrite=false or run this script in the Script Workbench", ErrAgentToolPolicyDenied)
 	}
+	for _, binding := range args.Connections {
+		if view, errRes := c.service.resolveConnectionContext(ctx, binding.ConnectionID); errRes == nil {
+			if fence, fenceErr := c.service.effectiveConnectionPrivacyFence(view); fenceErr == nil && (fence.ForceReadOnly || fence.Mode == ai.FenceModeSchemaOnly) {
+				return "", true, fmt.Errorf("%w: script write execution is blocked by connection privacy fence on %s", ErrAgentToolPolicyDenied, view.Name)
+			}
+		}
+	}
 	return runharness.ToolEffectSideEffect, true, nil
 }
 
