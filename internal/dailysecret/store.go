@@ -77,12 +77,23 @@ func (b ProviderBundle) HasAny() bool {
 	return strings.TrimSpace(b.APIKey) != "" || len(b.SensitiveHeaders) > 0 || len(b.CLIEnv) > 0
 }
 
+type MCPServerBundle struct {
+	SecretURL    string            `json:"secretUrl,omitempty"`
+	Headers      map[string]string `json:"headers,omitempty"`
+	SensitiveEnv map[string]string `json:"sensitiveEnv,omitempty"`
+}
+
+func (b MCPServerBundle) HasAny() bool {
+	return strings.TrimSpace(b.SecretURL) != "" || len(b.Headers) > 0 || len(b.SensitiveEnv) > 0
+}
+
 type File struct {
 	SchemaVersion int                         `json:"schemaVersion,omitempty"`
 	Connections   map[string]ConnectionBundle `json:"connections,omitempty"`
 	GlobalProxy   *GlobalProxyBundle          `json:"globalProxy,omitempty"`
 	MCPHTTPServer *MCPHTTPServerBundle        `json:"mcpHTTPServer,omitempty"`
 	AIProviders   map[string]ProviderBundle   `json:"aiProviders,omitempty"`
+	MCPServers    map[string]MCPServerBundle  `json:"mcpServers,omitempty"`
 }
 
 type Store struct {
@@ -171,6 +182,9 @@ func (s *Store) saveUnlocked(file File) error {
 	}
 	if len(file.AIProviders) == 0 {
 		file.AIProviders = nil
+	}
+	if len(file.MCPServers) == 0 {
+		file.MCPServers = nil
 	}
 	// 本文件以明文保存全部数据库/SSH/代理口令与 AI Provider 的 API Key，必须限制为仅属主可读。
 	// 目录同时收紧到 0o700，避免同机其他用户遍历目录。
@@ -421,4 +435,53 @@ func deleteAIProviderFromFile(file *File, id string) {
 	if len(file.AIProviders) != 0 {
 		delete(file.AIProviders, strings.TrimSpace(id))
 	}
+}
+
+func (s *Store) GetMCPServer(id string) (MCPServerBundle, bool, error) {
+	file, err := s.Load()
+	if err != nil {
+		return MCPServerBundle{}, false, err
+	}
+	bundle, ok := file.MCPServers[strings.TrimSpace(id)]
+	return bundle, ok, nil
+}
+
+func (s *Store) SyncMCPServers(bundles map[string]MCPServerBundle) error {
+	return s.update(func(file *File) {
+		if len(bundles) == 0 {
+			file.MCPServers = nil
+			return
+		}
+		next := make(map[string]MCPServerBundle, len(bundles))
+		for rawID, bundle := range bundles {
+			id := strings.TrimSpace(rawID)
+			if id == "" || !bundle.HasAny() {
+				continue
+			}
+			var cloned MCPServerBundle
+			if strings.TrimSpace(bundle.SecretURL) != "" {
+				cloned.SecretURL = strings.TrimSpace(bundle.SecretURL)
+			}
+			if len(bundle.Headers) > 0 {
+				cloned.Headers = make(map[string]string, len(bundle.Headers))
+				for k, v := range bundle.Headers {
+					cloned.Headers[k] = v
+				}
+			}
+			if len(bundle.SensitiveEnv) > 0 {
+				cloned.SensitiveEnv = make(map[string]string, len(bundle.SensitiveEnv))
+				for k, v := range bundle.SensitiveEnv {
+					cloned.SensitiveEnv[k] = v
+				}
+			}
+			if cloned.HasAny() {
+				next[id] = cloned
+			}
+		}
+		if len(next) == 0 {
+			file.MCPServers = nil
+			return
+		}
+		file.MCPServers = next
+	})
 }

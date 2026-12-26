@@ -43,19 +43,21 @@ func (h *AgentRunHarness) buildModelContext(ctx context.Context, run RunSnapshot
 		omitImages = providerOmitsImages(stored)
 		binding = cloneProviderBinding(&stored)
 	}
-	instructions := h.instructionsFor(ctx, InstructionsRequest{TaskKind: run.TaskKind, Provider: run.Provider, Workspace: in.WorkspaceSnapshot})
+	instructions := h.instructionsFor(ctx, InstructionsRequest{TaskKind: run.TaskKind, Provider: run.Provider, SessionID: run.SessionID, Workspace: in.WorkspaceSnapshot})
+	memState := h.sessionMemoryFor(ctx, run.SessionID)
 	built, buildErr := h.contextBuilder.Build(ctx, ContextBuildRequest{
-		Instructions:         instructions,
-		Run:                  run,
-		Messages:             in.Messages,
-		Tools:                in.Tools,
-		WorkspaceSnapshot:    in.WorkspaceSnapshot,
-		WorkspaceReference:   in.WorkspaceReference,
-		ConversationCursor:   in.ConversationCursor,
-		ProviderState:        in.ProviderState,
-		ContextWindowTokens:  contextWindowTokens,
-		ReservedOutputTokens: reservedOutputTokens,
-		OmitImages:           omitImages,
+		Instructions:                instructions,
+		ManualCompactBeforeSequence: memState.CompactBeforeSequence,
+		Run:                         run,
+		Messages:                    in.Messages,
+		Tools:                       in.Tools,
+		WorkspaceSnapshot:           in.WorkspaceSnapshot,
+		WorkspaceReference:          in.WorkspaceReference,
+		ConversationCursor:          in.ConversationCursor,
+		ProviderState:               in.ProviderState,
+		ContextWindowTokens:         contextWindowTokens,
+		ReservedOutputTokens:        reservedOutputTokens,
+		OmitImages:                  omitImages,
 	})
 	if buildErr != nil {
 		if errors.Is(buildErr, ErrContextLimit) {

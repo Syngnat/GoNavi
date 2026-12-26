@@ -215,8 +215,9 @@ type HarnessConfig struct {
 	ContextBuilder ContextBuilder
 	Tools          ToolCatalog
 	// Instructions supplies each turn's standing instructions (see context_instructions.go).
-	Instructions InstructionsResolver
-	Approvals    ApprovalHandler
+	Instructions  InstructionsResolver
+	SessionMemory SessionMemoryResolver
+	Approvals     ApprovalHandler
 	// AutoApproval, when set, approves side-effecting tool calls the host has
 	// chosen to always allow instead of waiting for a person.
 	AutoApproval  AutoApprovalPolicy

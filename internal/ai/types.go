@@ -194,7 +194,9 @@ type UserPromptSettings struct {
 type MCPTransport string
 
 const (
-	MCPTransportStdio MCPTransport = "stdio"
+	MCPTransportStdio          MCPTransport = "stdio"
+	MCPTransportStreamableHTTP MCPTransport = "streamable-http"
+	MCPTransportSSE            MCPTransport = "sse"
 )
 
 // MCPServerConfig 表示一个可配置的 MCP 服务
@@ -205,8 +207,37 @@ type MCPServerConfig struct {
 	Command        string            `json:"command"`
 	Args           []string          `json:"args,omitempty"`
 	Env            map[string]string `json:"env,omitempty"`
+	URL            string            `json:"url,omitempty"`
+	Headers        map[string]string `json:"headers,omitempty"`
 	Enabled        bool              `json:"enabled"`
 	TimeoutSeconds int               `json:"timeoutSeconds"`
+}
+
+// ImportableMCPServer 描述从本机外部 AI 客户端配置中扫描到的可导入 MCP 服务。
+type ImportableMCPServer struct {
+	Fingerprint     string          `json:"fingerprint"`
+	SourceClient    string          `json:"sourceClient"`
+	SourceName      string          `json:"sourceName"`
+	ConfigPath      string          `json:"configPath"`
+	ServerKey       string          `json:"serverKey"`
+	AlreadyImported bool            `json:"alreadyImported"`
+	HasSecrets      bool            `json:"hasSecrets,omitempty"`
+	MaskedPreview   string          `json:"maskedPreview,omitempty"`
+	Server          MCPServerConfig `json:"server"`
+}
+
+// MCPImportRequest 指定要从本机客户端批量导入的扫描指纹列表。
+type MCPImportRequest struct {
+	Fingerprints []string `json:"fingerprints"`
+	EnableOnSave bool     `json:"enableOnSave,omitempty"`
+}
+
+// MCPImportResult 返回一键导入外部客户端 MCP 服务的汇总结果。
+type MCPImportResult struct {
+	ImportedCount int               `json:"importedCount"`
+	SkippedCount  int               `json:"skippedCount"`
+	Servers       []MCPServerConfig `json:"servers"`
+	Message       string            `json:"message"`
 }
 
 // MCPToolDescriptor 表示暴露给模型和前端的 MCP 工具描述
@@ -232,62 +263,111 @@ type MCPToolCallResult struct {
 	IsError           bool   `json:"isError"`
 }
 
-// MCPClientInstallResult 表示安装 GoNavi 到外部 MCP 客户端配置文件的结果。
+// MCPClientInstallRequest 描述统一 MCP 客户端写入或更新参数。
+type MCPClientInstallRequest struct {
+	Client               string   `json:"client"`
+	Transport            string   `json:"transport,omitempty"`
+	AccessMode           string   `json:"accessMode,omitempty"`
+	AllowedConnectionIDs []string `json:"allowedConnectionIds,omitempty"`
+	InjectGuideSkill     bool     `json:"injectGuideSkill,omitempty"`
+}
+
+// MCPClientInstallResult 表示安装或卸载外部 MCP 客户端配置文件的结果。
 type MCPClientInstallResult struct {
 	Success    bool     `json:"success"`
 	Client     string   `json:"client,omitempty"`
 	Message    string   `json:"message"`
 	ConfigPath string   `json:"configPath,omitempty"`
+	GuidePath  string   `json:"guidePath,omitempty"`
 	Command    string   `json:"command,omitempty"`
 	Args       []string `json:"args,omitempty"`
+	Transport  string   `json:"transport,omitempty"`
 }
 
 // MCPClientInstallStatus 表示 GoNavi MCP 在外部客户端中的当前安装状态。
 type MCPClientInstallStatus struct {
-	Client         string   `json:"client"`
-	DisplayName    string   `json:"displayName"`
-	InstallMode    string   `json:"installMode,omitempty"`
-	Installed      bool     `json:"installed"`
-	MatchesCurrent bool     `json:"matchesCurrent"`
-	ClientDetected bool     `json:"clientDetected"`
-	ClientCommand  string   `json:"clientCommand,omitempty"`
-	ClientPath     string   `json:"clientPath,omitempty"`
-	Message        string   `json:"message"`
-	ConfigPath     string   `json:"configPath,omitempty"`
-	Command        string   `json:"command,omitempty"`
-	Args           []string `json:"args,omitempty"`
+	Client               string   `json:"client"`
+	DisplayName          string   `json:"displayName"`
+	Category             string   `json:"category,omitempty"`
+	InstallMode          string   `json:"installMode,omitempty"`
+	Installed            bool     `json:"installed"`
+	MatchesCurrent       bool     `json:"matchesCurrent"`
+	ClientDetected       bool     `json:"clientDetected"`
+	ClientCommand        string   `json:"clientCommand,omitempty"`
+	ClientPath           string   `json:"clientPath,omitempty"`
+	Message              string   `json:"message"`
+	ConfigPath           string   `json:"configPath,omitempty"`
+	Command              string   `json:"command,omitempty"`
+	Args                 []string `json:"args,omitempty"`
+	Transport            string   `json:"transport,omitempty"`
+	EndpointURL          string   `json:"endpointUrl,omitempty"`
+	SupportsHTTP         bool     `json:"supportsHttp,omitempty"`
+	AccessMode           string   `json:"accessMode,omitempty"`
+	AllowedConnectionIDs []string `json:"allowedConnectionIds,omitempty"`
+}
+
+// MCPVerifyRequest 描述本地 MCP 真实协议握手验活请求。
+type MCPVerifyRequest struct {
+	Transport            string   `json:"transport,omitempty"`
+	AccessMode           string   `json:"accessMode,omitempty"`
+	AllowedConnectionIDs []string `json:"allowedConnectionIds,omitempty"`
+}
+
+// MCPVerifyResult 描述本地 MCP 协议握手验活结果。
+type MCPVerifyResult struct {
+	Success       bool     `json:"success"`
+	Transport     string   `json:"transport"`
+	Endpoint      string   `json:"endpoint,omitempty"`
+	ServerName    string   `json:"serverName,omitempty"`
+	ServerVersion string   `json:"serverVersion,omitempty"`
+	LatencyMs     int64    `json:"latencyMs"`
+	ToolCount     int      `json:"toolCount"`
+	ToolNames     []string `json:"toolNames,omitempty"`
+	Message       string   `json:"message"`
 }
 
 // MCPHTTPServerOptions 表示从客户端启动 GoNavi Streamable HTTP MCP 的参数。
 type MCPHTTPServerOptions struct {
-	Addr       string `json:"addr,omitempty"`
-	Path       string `json:"path,omitempty"`
-	Token      string `json:"token,omitempty"`
-	SchemaOnly bool   `json:"schemaOnly"`
+	Addr                   string   `json:"addr,omitempty"`
+	Path                   string   `json:"path,omitempty"`
+	Token                  string   `json:"token,omitempty"`
+	SchemaOnly             bool     `json:"schemaOnly"`
+	AccessMode             string   `json:"accessMode,omitempty"`
+	AllowedConnectionIDs   []string `json:"allowedConnectionIds,omitempty"`
+	ExposeWorkspaceContext bool     `json:"exposeWorkspaceContext,omitempty"`
+	ExposePluginTools      bool     `json:"exposePluginTools,omitempty"`
 }
 
 // MCPHTTPServerConfig 表示客户端内置 HTTP MCP 服务的持久化偏好。
 // Token 仅保存在 secret store，不会序列化到 ai_config.json。
 type MCPHTTPServerConfig struct {
-	Enabled    bool   `json:"enabled"`
-	Addr       string `json:"addr,omitempty"`
-	Path       string `json:"path,omitempty"`
-	SchemaOnly bool   `json:"schemaOnly"`
-	Token      string `json:"-"`
+	Enabled                bool     `json:"enabled"`
+	Addr                   string   `json:"addr,omitempty"`
+	Path                   string   `json:"path,omitempty"`
+	SchemaOnly             bool     `json:"schemaOnly"`
+	AccessMode             string   `json:"accessMode,omitempty"`
+	AllowedConnectionIDs   []string `json:"allowedConnectionIds,omitempty"`
+	ExposeWorkspaceContext bool     `json:"exposeWorkspaceContext,omitempty"`
+	ExposePluginTools      bool     `json:"exposePluginTools,omitempty"`
+	Token                  string   `json:"-"`
 }
 
 // MCPHTTPServerStatus 表示客户端内置 HTTP MCP 服务运行状态。
 type MCPHTTPServerStatus struct {
-	Enabled             bool   `json:"enabled"`
-	Running             bool   `json:"running"`
-	Addr                string `json:"addr"`
-	Path                string `json:"path"`
-	URL                 string `json:"url"`
-	SchemaOnly          bool   `json:"schemaOnly"`
-	Token               string `json:"token,omitempty"`
-	AuthorizationHeader string `json:"authorizationHeader,omitempty"`
-	StartedAt           int64  `json:"startedAt,omitempty"`
-	Message             string `json:"message"`
+	Enabled                bool     `json:"enabled"`
+	Running                bool     `json:"running"`
+	Addr                   string   `json:"addr"`
+	Path                   string   `json:"path"`
+	URL                    string   `json:"url"`
+	SchemaOnly             bool     `json:"schemaOnly"`
+	AccessMode             string   `json:"accessMode,omitempty"`
+	AllowedConnectionIDs   []string `json:"allowedConnectionIds,omitempty"`
+	ExposeWorkspaceContext bool     `json:"exposeWorkspaceContext,omitempty"`
+	ExposePluginTools      bool     `json:"exposePluginTools,omitempty"`
+	Token                  string   `json:"token,omitempty"`
+	AuthorizationHeader    string   `json:"authorizationHeader,omitempty"`
+	StartedAt              int64    `json:"startedAt,omitempty"`
+	Message                string   `json:"message"`
 }
 
 // ClaudeCodeMCPInstallResult 兼容旧命名，便于平滑迁移到通用结果类型。
