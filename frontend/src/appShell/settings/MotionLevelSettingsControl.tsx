@@ -134,6 +134,7 @@ export const MotionLevelSettingsControl = ({
           onChange={handleSelect}
         />
         <div
+          key={effectiveLevel}
           className="gn-motion-level-preview"
           data-motion-preview={effectiveLevel}
           aria-live="polite"

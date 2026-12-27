@@ -1,0 +1,249 @@
+/* GoNavi Global Controls, Toolbars, Sidebar, AI Chat, DataGrid, MCP & Plugin Motion
+ * 1. Tactile hover lift, icon pop, and physical press recoil on buttons, pills, and toolbar tools.
+ * 2. Smooth spring feedback on switches, segmented thumbs, checkboxes, radios, and collapse panels.
+ * 3. Sidebar rail & explorer tree micro-interactions (safe for 10k-node virtualized trees).
+ * 4. AI chat message bubble & tool/probe card float-in, MCP cockpit cards, and plugin/market cards.
+ */
+
+@keyframes gn-chat-bubble-float-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, var(--gn-motion-distance-sm, 8px), 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes gn-connected-dot-breathe {
+  0%, 100% {
+    box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.24);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgba(34, 197, 94, 0.08);
+  }
+}
+
+/* 1. Buttons, TitleBar Actions & Workbench Toolbars */
+body[data-ui-version="v2"] .ant-btn:not(.ant-btn-link):not(.titlebar-window-control-btn),
+body[data-ui-version="v2"] .gn-titlebar-toolbar .gonavi-titlebar-primary-action,
+body[data-ui-version="v2"] .gn-titlebar-toolbar .gn-v2-titlebar-quick-action,
+body[data-ui-version="v2"] .gn-titlebar-toolbar .gn-v2-titlebar-quick-more,
+body[data-ui-version="v2"] .gn-v2-titlebar .gonavi-titlebar-primary-action,
+body[data-ui-version="v2"] .gn-v2-titlebar .gn-v2-titlebar-quick-action,
+body[data-ui-version="v2"] .gn-v2-explorer-tool,
+body[data-ui-version="v2"] .gn-v2-query-running-chip,
+.log-panel-row-action {
+  transition-property: transform, background-color, border-color, color, box-shadow, opacity;
+  transition-duration: var(--gn-dur-fast, 180ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+body[data-ui-version="v2"] .gn-titlebar-toolbar .gn-titlebar-toolbar-item-icon,
+body[data-ui-version="v2"] .gn-v2-data-grid .data-grid-toolbar-scroll .ant-btn .anticon,
+body[data-ui-version="v2"] .gn-v2-query-toolbar .ant-btn .anticon,
+body[data-ui-version="v2"] .gn-v2-explorer-tool .anticon {
+  transition-property: transform, color;
+  transition-duration: var(--gn-dur-fast, 180ms);
+  transition-timing-function: var(--gn-ease-pop, cubic-bezier(0.34, 1.32, 0.64, 1));
+}
+
+body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .ant-btn:not(.ant-btn-link):not(.titlebar-window-control-btn):not(:disabled):not(.ant-btn-disabled):hover,
+body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-titlebar-toolbar .gonavi-titlebar-primary-action:not(:disabled):hover,
+body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-titlebar-toolbar .gn-v2-titlebar-quick-action:not(:disabled):hover,
+body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-titlebar-toolbar .gn-v2-titlebar-quick-more:not(:disabled):hover,
+body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-v2-titlebar .gonavi-titlebar-primary-action:not(:disabled):hover,
+body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-v2-titlebar .gn-v2-titlebar-quick-action:not(:disabled):hover,
+body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-v2-explorer-tool:not(:disabled):hover,
+body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-v2-query-running-chip:hover {
+  transform: translate3d(0, var(--gn-motion-hover-lift, -1.5px), 0);
+}
+
+body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-titlebar-toolbar .gonavi-titlebar-primary-action:not(:disabled):hover .gn-titlebar-toolbar-item-icon,
+body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-titlebar-toolbar .gn-v2-titlebar-quick-action:not(:disabled):hover .gn-titlebar-toolbar-item-icon,
+body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-v2-data-grid .data-grid-toolbar-scroll .ant-btn:not(:disabled):hover .anticon,
+body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-v2-query-toolbar .ant-btn:not(:disabled):hover .anticon,
+body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-v2-explorer-tool:not(:disabled):hover .anticon {
+  transform: scale(1.1);
+}
+
+body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .ant-btn:not(.ant-btn-link):not(.titlebar-window-control-btn):not(:disabled):not(.ant-btn-disabled):active,
+body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-titlebar-toolbar .gonavi-titlebar-primary-action:not(:disabled):active,
+body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-titlebar-toolbar .gn-v2-titlebar-quick-action:not(:disabled):active,
+body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-titlebar-toolbar .gn-v2-titlebar-quick-more:not(:disabled):active,
+body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-v2-titlebar .gonavi-titlebar-primary-action:not(:disabled):active,
+body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-v2-titlebar .gn-v2-titlebar-quick-action:not(:disabled):active,
+body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-v2-explorer-tool:not(:disabled):active,
+body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-v2-query-running-chip:active,
+body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .log-panel-row-action:active {
+  transform: scale(var(--gn-motion-press-scale, 0.96));
+  transition-duration: var(--gn-dur-instant, 90ms);
+}
+
+/* 2. Settings Pills, Filter Pills, Segmented, Switches, Checkboxes & Collapse */
+body .gonavi-theme-settings .gonavi-settings-pill,
+.gonavi-ai-mcp-filter-pill,
+.plugin-market-category-pill {
+  transition-property: transform, background-color, border-color, color, box-shadow;
+  transition-duration: var(--gn-dur-fast, 180ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+body:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gonavi-theme-settings .gonavi-settings-pill:hover,
+body:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gonavi-ai-mcp-filter-pill:hover,
+body:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .plugin-market-category-pill:hover {
+  transform: translate3d(0, var(--gn-motion-hover-lift, -1.5px), 0);
+}
+
+body:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gonavi-theme-settings .gonavi-settings-pill:active,
+body:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gonavi-ai-mcp-filter-pill:active,
+body:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .plugin-market-category-pill:active {
+  transform: scale(var(--gn-motion-press-scale, 0.96));
+  transition-duration: var(--gn-dur-instant, 90ms);
+}
+
+body[data-ui-version="v2"] .ant-switch-handle,
+body[data-ui-version="v2"] .ant-segmented-thumb,
+body[data-ui-version="v2"] .ant-tabs-ink-bar {
+  transition-timing-function: var(--gn-ease-pop, cubic-bezier(0.34, 1.32, 0.64, 1)) !important;
+  transition-duration: var(--gn-dur-base, 260ms) !important;
+}
+
+body[data-ui-version="v2"] .ant-checkbox-inner,
+body[data-ui-version="v2"] .ant-radio-inner {
+  transition-property: transform, background-color, border-color, box-shadow;
+  transition-duration: var(--gn-dur-fast, 180ms);
+  transition-timing-function: var(--gn-ease-pop, cubic-bezier(0.34, 1.32, 0.64, 1));
+}
+
+body[data-ui-version="v2"] .ant-collapse-arrow {
+  transition-property: transform, color;
+  transition-duration: var(--gn-dur-fast, 180ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+/* 3. Sidebar Connection Rail & Explorer Tree */
+body[data-ui-version="v2"] .gn-v2-rail-item,
+body[data-ui-version="v2"] .gn-v2-rail-tool {
+  transition-property: transform, background-color, color, box-shadow;
+  transition-duration: var(--gn-dur-fast, 180ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-v2-rail-item:hover,
+body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-v2-rail-tool:hover:not(:disabled) {
+  transform: scale(1.07);
+}
+
+body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-v2-rail-item:active,
+body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-v2-rail-tool:active:not(:disabled) {
+  transform: scale(0.93);
+  transition-duration: var(--gn-dur-instant, 90ms);
+}
+
+body[data-ui-version="v2"] .gn-v2-explorer-tree-shell .gn-v2-tree-title {
+  transition-property: transform, color;
+  transition-duration: var(--gn-dur-fast, 180ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-v2-explorer-tree-shell:not(.is-host-tree-dragging):not(.is-object-tree-dragging) .ant-tree-node-content-wrapper:hover .gn-v2-tree-title {
+  transform: translate3d(var(--gn-motion-hover-nudge, 2.5px), 0, 0);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  body[data-ui-version="v2"][data-motion-level="fluid"]:not(.gn-reduce-motion):not(.gn-low-spec) .gn-v2-tree-status.is-success::before {
+    animation: gn-connected-dot-breathe 2.8s ease-in-out infinite;
+  }
+}
+
+/* 4. AI Chat Bubbles, Tool/Probe Cards, Slash Menu & MCP Cockpit */
+.ai-ide-message,
+.ai-run,
+.ai-probe {
+  animation: gn-chat-bubble-float-in var(--gn-dur-base, 260ms) var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
+}
+
+.ai-slash-menu {
+  animation: gn-chat-bubble-float-in var(--gn-dur-fast, 180ms) var(--gn-ease-pop, cubic-bezier(0.34, 1.32, 0.64, 1)) backwards;
+}
+
+.ai-slash-item {
+  transition-property: background-color, color, transform;
+  transition-duration: var(--gn-dur-fast, 180ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+body:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .ai-slash-item[data-active="true"],
+body:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .ai-slash-item:hover {
+  transform: translate3d(var(--gn-motion-hover-nudge, 2.5px), 0, 0);
+}
+
+.ai-message-actions {
+  transition-property: opacity, transform;
+  transition-duration: var(--gn-dur-fast, 180ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.gonavi-ai-mcp-inspector {
+  animation: gn-chat-bubble-float-in var(--gn-dur-base, 260ms) var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
+}
+
+.gonavi-ai-mcp-client-card,
+.gonavi-ai-mcp-tool-card {
+  transition-property: transform, border-color, box-shadow, background-color;
+  transition-duration: var(--gn-dur-fast, 180ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+body:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gonavi-ai-mcp-client-card:hover,
+body:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gonavi-ai-mcp-tool-card:hover {
+  transform: translate3d(0, var(--gn-motion-hover-lift, -1.5px), 0);
+}
+
+body:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gonavi-ai-mcp-client-card:active,
+body:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gonavi-ai-mcp-tool-card:active {
+  transform: scale(0.985);
+}
+
+/* 5. DataGrid Rows & Plugin Center / Market Cards */
+body[data-ui-version="v2"] .ant-table-tbody > tr > td {
+  transition-property: background-color;
+  transition-duration: var(--gn-dur-instant, 90ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.plugin-market .plugin-market-card {
+  transition-property: transform, box-shadow, border-color, background-color;
+  transition-duration: var(--gn-dur-fast, 180ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+body:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .plugin-market .plugin-market-card:hover,
+body:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .plugin-installed-card:hover {
+  transform: translate3d(0, -2px, 0);
+  box-shadow: var(--gn-shadow-md);
+}
+
+body:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .plugin-market .plugin-market-card:active,
+body:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .plugin-installed-card:active {
+  transform: scale(0.988);
+}
+
+.plugin-inspector-pane {
+  animation: gn-chat-bubble-float-in var(--gn-dur-base, 260ms) var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
+}
+
+/* Reduced motion safety override */
+@media (prefers-reduced-motion: reduce) {
+  body[data-ui-version="v2"]:not([data-motion-level="fluid"]):not([data-motion-level="snappy"]) .ant-btn:hover,
+  body[data-ui-version="v2"]:not([data-motion-level="fluid"]):not([data-motion-level="snappy"]) .ant-btn:active,
+  body[data-ui-version="v2"]:not([data-motion-level="fluid"]):not([data-motion-level="snappy"]) .gn-v2-rail-item:hover,
+  body[data-ui-version="v2"]:not([data-motion-level="fluid"]):not([data-motion-level="snappy"]) .gn-v2-rail-tool:hover,
+  body[data-ui-version="v2"]:not([data-motion-level="fluid"]):not([data-motion-level="snappy"]) .gn-v2-explorer-tree-shell .ant-tree-node-content-wrapper:hover .gn-v2-tree-title,
+  body[data-ui-version="v2"]:not([data-motion-level="fluid"]):not([data-motion-level="snappy"]) .plugin-market .plugin-market-card:hover,
+  body[data-ui-version="v2"]:not([data-motion-level="fluid"]):not([data-motion-level="snappy"]) .plugin-installed-card:hover {
+    transform: none;
+  }
+}

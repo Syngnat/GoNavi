@@ -64,7 +64,7 @@ export function supportsTopLayerExit(): boolean {
 
 /**
  * Resolves the effective motion tier from `document.body.dataset.motionLevel`,
- * falling back to `prefers-reduced-motion: reduce` and finally `'snappy'`.
+ * falling back to `prefers-reduced-motion: reduce` and finally `'fluid'`.
  */
 export function readEffectiveBodyMotionLevel(): GonaviMotionLevel {
   if (typeof document !== 'undefined') {
@@ -80,7 +80,7 @@ export function readEffectiveBodyMotionLevel(): GonaviMotionLevel {
   ) {
     return 'reduced';
   }
-  return 'snappy';
+  return 'fluid';
 }
 
 /** Resolves effective motion tier for an element (checking nearest `[data-motion-level]` first). */

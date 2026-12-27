@@ -81,7 +81,7 @@ describe('resolveEffectiveMotionLevel', () => {
     ).toBe('snappy');
   });
 
-  it('returns fluid when explicitly configured and snappy otherwise', () => {
+  it('returns snappy when explicitly configured and fluid by default', () => {
     expect(
       resolveEffectiveMotionLevel({
         motionLevel: 'fluid',
@@ -107,7 +107,7 @@ describe('resolveEffectiveMotionLevel', () => {
         lowSpecActive: false,
         prefersReducedMotion: false,
       }),
-    ).toBe('snappy');
+    ).toBe('fluid');
   });
 
   it('keeps legacy shouldReduceMotion intact', () => {
@@ -126,7 +126,7 @@ describe('sanitizeAppearance & store motionLevel backwards compatibility', () =>
 
   it('derives motionLevel cleanly when absent in legacy persisted storage', () => {
     const legacyDefault = sanitizeAppearance({}, PERSIST_VERSION);
-    expect(legacyDefault.motionLevel).toBe('snappy');
+    expect(legacyDefault.motionLevel).toBe('fluid');
     expect(legacyDefault.reduceMotion).toBe(false);
 
     const legacyReduced = sanitizeAppearance({ reduceMotion: true }, PERSIST_VERSION);
@@ -134,7 +134,7 @@ describe('sanitizeAppearance & store motionLevel backwards compatibility', () =>
     expect(legacyReduced.reduceMotion).toBe(true);
 
     const legacyFull = sanitizeAppearance({ reduceMotion: false }, PERSIST_VERSION);
-    expect(legacyFull.motionLevel).toBe('snappy');
+    expect(legacyFull.motionLevel).toBe('fluid');
     expect(legacyFull.reduceMotion).toBe(false);
   });
 
@@ -186,9 +186,9 @@ describe('sanitizeAppearance & store motionLevel backwards compatibility', () =>
     expect(useStore.getState().appearance.motionLevel).toBe('reduced');
     expect(useStore.getState().appearance.reduceMotion).toBe(true);
 
-    // From reduced, toggling reduceMotion: false returns to snappy
+    // From reduced, toggling reduceMotion: false returns to fluid default
     useStore.getState().setAppearance({ reduceMotion: false });
-    expect(useStore.getState().appearance.motionLevel).toBe('snappy');
+    expect(useStore.getState().appearance.motionLevel).toBe('fluid');
     expect(useStore.getState().appearance.reduceMotion).toBe(false);
   });
 
@@ -197,7 +197,7 @@ describe('sanitizeAppearance & store motionLevel backwards compatibility', () =>
       { motionLevel: 'hyperdrive' as never, reduceMotion: false },
       PERSIST_VERSION,
     );
-    expect(dirty.motionLevel).toBe('snappy');
+    expect(dirty.motionLevel).toBe('fluid');
     expect(dirty.reduceMotion).toBe(false);
   });
 });

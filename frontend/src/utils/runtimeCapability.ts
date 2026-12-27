@@ -181,8 +181,8 @@ export function resolveEffectiveMotionLevel(
   ) {
     return 'reduced';
   }
-  if (motionLevel === 'fluid') {
-    return 'fluid';
+  if (motionLevel === 'snappy') {
+    return 'snappy';
   }
-  return 'snappy';
+  return 'fluid';
 }

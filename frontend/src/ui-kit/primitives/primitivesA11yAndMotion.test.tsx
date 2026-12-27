@@ -174,6 +174,14 @@ describe('UI Kit WCAG 4.1.2, exit transition, and reactive motion regressions', 
     });
 
     const host = container.querySelector('.gonavi-plugin-root') as HTMLElement;
+    expect(host.getAttribute('data-motion-level')).toBe('fluid');
+    expect(container.querySelector('.motion-probe')?.textContent).toBe('fluid');
+
+    await act(async () => {
+      document.body.dataset.motionLevel = 'snappy';
+      await Promise.resolve();
+    });
+
     expect(host.getAttribute('data-motion-level')).toBe('snappy');
     expect(container.querySelector('.motion-probe')?.textContent).toBe('snappy');
 

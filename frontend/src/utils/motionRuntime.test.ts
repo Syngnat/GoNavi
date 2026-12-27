@@ -36,13 +36,13 @@ describe('motionRuntime', () => {
   });
 
   describe('readEffectiveBodyMotionLevel', () => {
-    it('defaults to snappy when unset and prefers-reduced-motion is false', () => {
+    it('defaults to fluid when unset and prefers-reduced-motion is false', () => {
       Object.defineProperty(window, 'matchMedia', {
         configurable: true,
         writable: true,
         value: vi.fn().mockReturnValue({ matches: false }),
       });
-      expect(readEffectiveBodyMotionLevel()).toBe('snappy');
+      expect(readEffectiveBodyMotionLevel()).toBe('fluid');
     });
 
     it('falls back to reduced when prefers-reduced-motion matches and body attribute is unset', () => {
@@ -77,7 +77,7 @@ describe('motionRuntime', () => {
         writable: true,
         value: vi.fn().mockReturnValue({ matches: false }),
       });
-      expect(readEffectiveBodyMotionLevel()).toBe('snappy');
+      expect(readEffectiveBodyMotionLevel()).toBe('fluid');
     });
   });
 

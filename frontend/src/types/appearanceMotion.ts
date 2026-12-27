@@ -6,7 +6,7 @@ export const APPEARANCE_MOTION_LEVELS: readonly AppearanceMotionLevel[] = [
   'reduced',
 ] as const;
 
-export const DEFAULT_APPEARANCE_MOTION_LEVEL: AppearanceMotionLevel = 'snappy';
+export const DEFAULT_APPEARANCE_MOTION_LEVEL: AppearanceMotionLevel = 'fluid';
 
 export const isAppearanceMotionLevel = (
   value: unknown,
@@ -30,7 +30,7 @@ export const resolveConfiguredMotionLevel = (
 // Resolves partial setAppearance(patch) priority before merging with previous state.appearance:
 // 1. Explicit valid patch.motionLevel drives both motionLevel and reduceMotion.
 // 2. Explicit boolean patch.reduceMotion (without patch.motionLevel) maps true -> 'reduced'
-//    and false -> previous non-reduced tier ('fluid' if prev was 'fluid', otherwise 'snappy').
+//    and false -> previous non-reduced tier ('snappy' if prev was 'snappy', otherwise 'fluid').
 export const resolveAppearanceMotionPatch = (
   prev: AppearanceMotionFieldInput | null | undefined,
   patch: AppearanceMotionFieldInput | null | undefined,
@@ -46,7 +46,7 @@ export const resolveAppearanceMotionPatch = (
   }
   if (typeof patch.reduceMotion === 'boolean') {
     const fallbackActiveTier: AppearanceMotionLevel =
-      prev && prev.motionLevel === 'fluid' ? 'fluid' : DEFAULT_APPEARANCE_MOTION_LEVEL;
+      prev && prev.motionLevel === 'snappy' ? 'snappy' : DEFAULT_APPEARANCE_MOTION_LEVEL;
     return {
       motionLevel: patch.reduceMotion ? 'reduced' : fallbackActiveTier,
       reduceMotion: patch.reduceMotion,

@@ -6,12 +6,12 @@
 @keyframes gn-ui-enter-reveal {
   from {
     opacity: 0;
-    transform: translate3d(0, var(--gn-motion-distance-sm, 3px), 0)
-      scale(var(--gn-motion-scale-enter, 0.985));
+    transform: translate3d(0, var(--gn-motion-distance-sm, 8px), 0)
+      scale(var(--gn-motion-scale-enter, 0.945));
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: none;
   }
 }
 
@@ -38,17 +38,17 @@
 
 .gn-ui-enter {
   animation-name: gn-ui-enter-reveal;
-  animation-duration: var(--gn-dur-base, 170ms);
-  animation-timing-function: var(--gn-ease-out, cubic-bezier(0.2, 0, 0, 1));
+  animation-duration: var(--gn-dur-base, 260ms);
+  animation-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
   animation-fill-mode: backwards;
 }
 
 .gn-ui-stagger-item {
   animation-name: gn-ui-enter-reveal;
-  animation-duration: var(--gn-dur-base, 170ms);
-  animation-timing-function: var(--gn-ease-out, cubic-bezier(0.2, 0, 0, 1));
+  animation-duration: var(--gn-dur-base, 260ms);
+  animation-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
   animation-fill-mode: backwards;
-  animation-delay: calc(min(var(--gn-stagger-index, 0), 10) * var(--gn-stagger-step, 14ms));
+  animation-delay: calc(min(var(--gn-stagger-index, 0), 10) * var(--gn-stagger-step, 32ms));
 }
 
 .gn-ui-stagger-item:nth-child(2) { --gn-stagger-index: 1; }
@@ -68,7 +68,7 @@
 }
 
 .gn-ui-pressable:active:not(:disabled):not([aria-disabled="true"]) {
-  transform: scale(var(--gn-motion-press-scale, 0.988));
+  transform: scale(var(--gn-motion-press-scale, 0.96));
 }
 
 /* Chrome 109-safe rgba fallbacks first to avoid custom-property IACVT */
