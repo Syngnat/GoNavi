@@ -199,6 +199,38 @@ describe('DataGrip SQL Formatter', () => {
     expect(formatSql(formatted, { language: 'postgresql', keywordCase: 'upper', style: 'datagrip' })).toBe(formatted);
   });
 
+  it('preserves PostgreSQL JSONB operators, ARRAY constructors, and subscripts without breaking T-SQL bracket identifiers', () => {
+    const pgSql = "select array['a','b'], tags[1] from items where data ?| array['a','b'] and data ?& array['c'] and meta @> '{\"k\":1}'::jsonb;";
+    const pgFormatted = formatSql(pgSql, {
+      language: 'postgresql',
+      keywordCase: 'upper',
+      style: 'datagrip',
+    });
+
+    expect(pgFormatted).toBe([
+      'SELECT',
+      "    ARRAY['a', 'b'],",
+      '    tags[1]',
+      'FROM items',
+      "WHERE data ?| ARRAY['a', 'b']",
+      "  AND data ?& ARRAY['c']",
+      "  AND meta @> '{\"k\":1}'::JSONB;",
+    ].join('\n'));
+    expect(formatSql(pgFormatted, { language: 'postgresql', keywordCase: 'upper', style: 'datagrip' })).toBe(pgFormatted);
+
+    const tsqlBracketed = 'select [Order Id], [Total] from [dbo].[Order Items];';
+    expect(formatSql(tsqlBracketed, {
+      language: 'tsql',
+      keywordCase: 'upper',
+      style: 'datagrip',
+    })).toBe([
+      'SELECT',
+      '    [Order Id],',
+      '    [Total]',
+      'FROM [dbo].[Order Items];',
+    ].join('\n'));
+  });
+
   it('formats semicolon-free T-SQL temp-table batches, MERGE, triggers, and malformed inputs safely', () => {
     const tsqlBatch = [
       'WITH tempDictionary AS (SELECT t1.Dictionary_value, t1.ID FROM LeYanERP..Tb_DictionaryType t1 WITH (nolock) LEFT JOIN LeYanERP..Tb_DictionaryType t2 WITH (nolock) ON t1.Dictionary_key = t2.ID WHERE t2.Dictionary_value = \'发货条件\' AND t1.Is_enable = 1)',

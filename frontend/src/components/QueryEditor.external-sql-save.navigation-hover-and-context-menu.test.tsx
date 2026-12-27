@@ -612,7 +612,7 @@ describe('QueryEditor external SQL save', () => {
       ]),
     );
     expect(runtimeApi.LogInfo).toHaveBeenCalledWith(expect.stringMatching(
-      /^\[SQL美化\] 成功：language=plsql dbType=dameng driver=\(default\) scope=full sqlLength=\d+ positional=true durationMs=\d+(?:\.\d+)? changed=true$/,
+      /^\[SQL美化\] 成功：language=plsql style=datagrip dbType=dameng driver=\(default\) scope=full sqlLength=\d+ positional=true durationMs=\d+(?:\.\d+)? changed=true$/,
     ));
     const successLog = runtimeApi.LogInfo.mock.calls[runtimeApi.LogInfo.mock.calls.length - 1]?.[0];
     expect(successLog).not.toContain('VULNERABILITY_RESOURCE_T');
@@ -621,6 +621,8 @@ describe('QueryEditor external SQL save', () => {
   it('logs SQL formatter failures without exposing the SQL text', async () => {
     let renderer!: ReactTestRenderer;
     storeState.connections[0].config.type = 'oracle';
+    // 标准风格由 sql-formatter 严格解析 Oracle 占位符并抛出 Parse error，用来验证报错日志脱敏路径。
+    storeState.sqlFormatOptions = { keywordCase: 'upper', style: 'standard' };
     const sensitiveSql = "SELECT * FROM CUSTOMER_SECRET WHERE TOKEN = 'do-not-log' AND ID = ?";
 
     await act(async () => {
@@ -634,7 +636,7 @@ describe('QueryEditor external SQL save', () => {
 
     expect(messageApi.error).toHaveBeenCalledWith('格式化失败：SQL 语法可能有误。');
     expect(runtimeApi.LogError).toHaveBeenCalledWith(expect.stringMatching(
-      /^\[SQL美化\] 失败：language=plsql dbType=oracle driver=\(default\) scope=full sqlLength=\d+ positional=false durationMs=\d+(?:\.\d+)? error=Parse error:/,
+      /^\[SQL美化\] 失败：language=plsql style=standard dbType=oracle driver=\(default\) scope=full sqlLength=\d+ positional=false durationMs=\d+(?:\.\d+)? error=Parse error:/,
     ));
     const failureLog = String(runtimeApi.LogError.mock.calls[runtimeApi.LogError.mock.calls.length - 1]?.[0] || '');
     expect(failureLog).not.toContain('CUSTOMER_SECRET');
@@ -700,7 +702,7 @@ describe('QueryEditor external SQL save', () => {
       'gonavi-format-sql',
       expect.arrayContaining([
         expect.objectContaining({
-          text: expect.stringContaining(')::int AS time_diff_seconds'),
+          text: expect.stringContaining(')::INT AS time_diff_seconds'),
         }),
       ]),
     );
@@ -773,7 +775,7 @@ describe('QueryEditor external SQL save', () => {
       'gonavi-format-sql',
       expect.arrayContaining([
         expect.objectContaining({
-          text: expect.stringContaining("'2025-06-25'::date;"),
+          text: expect.stringContaining("'2025-06-25'::DATE;"),
         }),
       ]),
     );

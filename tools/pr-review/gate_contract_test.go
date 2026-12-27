@@ -25,3 +25,25 @@ func TestWorkflowGateContracts(t *testing.T) {
 		}
 	}
 }
+
+func TestPRReviewWorkflowDoesNotPassModelSecrets(t *testing.T) {
+	data, err := os.ReadFile("../../.github/workflows/pr-review.yml")
+	if err != nil {
+		t.Fatalf("read pr-review.yml: %v", err)
+	}
+	content := string(data)
+	for _, forbidden := range []string{
+		"PR_REVIEW_API_KEY",
+		"PR_REVIEW_API_BASE",
+		"PR_REVIEW_MODEL",
+		"PR_REVIEW_API_PROTOCOL",
+		"PR_REVIEW_REASONING_EFFORT",
+		"GROQ_API_KEY",
+		"GEMINI_API_KEY",
+		"OPENROUTER_API_KEY",
+	} {
+		if strings.Contains(content, forbidden) {
+			t.Fatalf("pr-review.yml should not reference removed model env %q", forbidden)
+		}
+	}
+}

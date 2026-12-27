@@ -57,6 +57,20 @@ const readQueryEditorAiSqlInsertSource = (): string => readSourceFile("component
 
 const readQueryEditorResultsPanelSource = (): string => readSourceFile("components/QueryEditorResultsPanel.tsx");
 
+// showObjectInfo action 在编辑器挂载与装饰刷新两处注册，直接按各自文件切片，避免跨文件锚点错位。
+const readQueryEditorShowObjectInfoActionSource = (): string => [
+  sliceBetween(
+    readSourceFile("components/queryEditor/monaco/queryEditorEditorEventBindings.ts"),
+    "objectHoverActionRef.current = editor.addAction({",
+    "    });",
+  ),
+  sliceBetween(
+    readSourceFile("components/queryEditor/hooks/useQueryEditorObjectDecorations.ts"),
+    "objectHoverActionRef.current = editor.addAction({",
+    "        });",
+  ),
+].join("\n");
+
 // sqlDialect.ts 已按主题拆成多个模块，源码扫描需按原顺序聚合。
 const readSqlDialectSource = (): string =>
   ["sqlDialect.ts", "sqlDialectCore.ts", "sqlDialectColumnTypes.ts", "sqlDialectKeywords.ts", "sqlDialectFunctions.ts"]
@@ -454,11 +468,7 @@ describe("i18n catalog", () => {
       "const handleSelectCurrentStatement = async () => {",
       "  const syncQueryToEditor = (sql: string) => {",
     );
-    const objectInfoActionSource = sliceBetween(
-      source,
-      "      objectHoverActionRef.current = editor.addAction({",
-      "    editor.onDidChangeCursorPosition?.((event: any) => {",
-    );
+    const objectInfoActionSource = readQueryEditorShowObjectInfoActionSource();
 
     for (const language of SUPPORTED_LANGUAGES) {
       for (const key of toastKeys) {
@@ -1361,11 +1371,7 @@ describe("i18n catalog", () => {
     ] as const;
     const source = readQueryEditorSource();
     const actionLabelSource = [
-      sliceBetween(
-        source,
-        "      objectHoverActionRef.current = editor.addAction({",
-        "    editor.onDidChangeCursorPosition?.((event: any) => {",
-      ),
+      readQueryEditorShowObjectInfoActionSource(),
       sliceBetween(
         source,
         "  const registerInsertSqlSnippetContextMenuAction = useCallback((editor: any) => {",

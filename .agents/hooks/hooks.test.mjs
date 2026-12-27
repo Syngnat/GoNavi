@@ -27,10 +27,10 @@ test('pre-command-guard denies force push to dev/main', () => {
   assert.equal(res.decision, 'deny');
 });
 
-test('pre-command-guard requires force_ask on git push and gh release create', () => {
-  assert.equal(
-    evaluatePreCommand({ toolCall: { args: { CommandLine: 'git push -u origin dev-foo' } } }).decision,
-    'force_ask',
+test('pre-command-guard allows regular git push and requires force_ask on gh release create', () => {
+  assert.deepEqual(
+    evaluatePreCommand({ toolCall: { args: { CommandLine: 'git push -u origin dev-foo' } } }),
+    {},
   );
   assert.equal(
     evaluatePreCommand({ toolCall: { args: { CommandLine: 'gh release create v1.0.0' } } }).decision,

@@ -96,6 +96,22 @@ jobs:
       - name: Test Hive connection dialect and pagination
         working-directory: frontend
         run: npm test -- src/utils/hive src/components/connectionModal/Hive src/components/dataViewer/hive --maxWorkers=2 --minWorkers=1
+      - name: Test core i18n, QueryEditor, and detached window contracts
+        working-directory: frontend
+        # PR 门禁不跑全量 1500+ 前端测试，但必须覆盖高频回归的 i18n 目录、
+        # QueryEditor 格式化/补全/事务/卸载清理、SQL 格式化器与独立窗口宿主契约。
+        run: >-
+          npm test --
+          src/i18n/catalog.test.ts
+          src/components/NativeDetachedWindowApp.test.tsx
+          src/components/QueryEditor.external-sql-save.inline-ai-typing-and-save.test.tsx
+          src/components/QueryEditor.external-sql-save.metadata-preload-and-navigation.test.tsx
+          src/components/QueryEditor.external-sql-save.navigation-hover-and-context-menu.test.tsx
+          src/components/QueryEditor.external-sql-save.quick-save-and-transactions.test.tsx
+          src/components/QueryEditor.results-and-drop.test.tsx
+          src/components/QueryEditorToolbar.layout.test.tsx
+          src/utils/sqlFormatter/datagripSqlFormatter.test.ts
+          --maxWorkers=2 --minWorkers=1
       - name: Build frontend
         working-directory: frontend
         run: npm run build

@@ -93,7 +93,7 @@ const workbenchTabTypes: TabData['type'][] = [
 
 let storeState: Record<string, any>;
 
-const storeListeners = new Set<() => void>();
+const storeListeners = new Set<(state: Record<string, any>, previousState: Record<string, any>) => void>();
 
 vi.mock('../store', async () => {
   const { useSyncExternalStore } = await import('react');
@@ -123,10 +123,11 @@ vi.mock('../store', async () => {
     {
       getState: () => storeState,
       setState: (nextState: Record<string, any> | ((state: Record<string, any>) => Record<string, any>)) => {
+        const previousState = storeState;
         storeState = typeof nextState === 'function' ? nextState(storeState) : nextState;
-        storeListeners.forEach((listener) => listener());
+        storeListeners.forEach((listener) => listener(storeState, previousState));
       },
-      subscribe: (listener: () => void) => {
+      subscribe: (listener: (state: Record<string, any>, previousState: Record<string, any>) => void) => {
         storeListeners.add(listener);
         return () => storeListeners.delete(listener);
       },
@@ -969,8 +970,9 @@ describe('NativeDetachedWindowApp', () => {
       expect(client.sync).toHaveBeenCalledOnce();
 
       await act(async () => {
+        const previousState = storeState;
         storeState = { ...storeState, theme: 'dark' };
-        storeListeners.forEach((listener) => listener());
+        storeListeners.forEach((listener) => listener(storeState, previousState));
         await flushEffects();
         await vi.advanceTimersByTimeAsync(200);
       });
