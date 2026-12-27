@@ -1,0 +1,110 @@
+/* GoNavi Three-Tier Motion Tokens
+ * Tiers:
+ *   - snappy (default): Linear / Raycast crisp desktop responsiveness
+ *   - fluid: Expressive spatial depth and spring easing
+ *   - reduced: Preserves gentle opacity/color feedback while eliminating spatial translation/bounce
+ */
+
+@layer tokens {
+  :root,
+  .gonavi-plugin-root {
+    --gn-dur-instant: 60ms;
+    --gn-dur-fast: 130ms;
+    --gn-dur-base: 170ms;
+    --gn-dur-panel: 200ms;
+    --gn-ease-out: cubic-bezier(0.2, 0, 0, 1);
+    --gn-ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+    --gn-ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+    --gn-motion-distance-sm: 3px;
+    --gn-motion-distance-md: 6px;
+    --gn-motion-scale-enter: 0.985;
+    --gn-motion-press-scale: 0.988;
+    --gn-stagger-step: 14ms;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :root,
+    body:not([data-motion-level="fluid"]):not([data-motion-level="snappy"]),
+    .gonavi-plugin-root:not([data-motion-level="fluid"]):not([data-motion-level="snappy"]) {
+      --gn-dur-instant: 0ms;
+      --gn-dur-fast: 80ms;
+      --gn-dur-base: 90ms;
+      --gn-dur-panel: 100ms;
+      --gn-ease-out: cubic-bezier(0.2, 0, 0, 1);
+      --gn-ease-spring: cubic-bezier(0.2, 0, 0, 1);
+      --gn-ease-in-out: linear;
+      --gn-motion-distance-sm: 0px;
+      --gn-motion-distance-md: 0px;
+      --gn-motion-scale-enter: 1;
+      --gn-motion-press-scale: 1;
+      --gn-stagger-step: 0ms;
+    }
+  }
+
+  body[data-motion-level="fluid"],
+  [data-motion-level="fluid"] {
+    --gn-dur-instant: 90ms;
+    --gn-dur-fast: 180ms;
+    --gn-dur-base: 240ms;
+    --gn-dur-panel: 280ms;
+    --gn-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    --gn-ease-spring: cubic-bezier(0.32, 0.72, 0, 1);
+    --gn-ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+    --gn-motion-distance-sm: 6px;
+    --gn-motion-distance-md: 12px;
+    --gn-motion-scale-enter: 0.965;
+    --gn-motion-press-scale: 0.978;
+    --gn-stagger-step: 28ms;
+  }
+
+  body[data-motion-level="snappy"],
+  [data-motion-level="snappy"] {
+    --gn-dur-instant: 60ms;
+    --gn-dur-fast: 130ms;
+    --gn-dur-base: 170ms;
+    --gn-dur-panel: 200ms;
+    --gn-ease-out: cubic-bezier(0.2, 0, 0, 1);
+    --gn-ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+    --gn-ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+    --gn-motion-distance-sm: 3px;
+    --gn-motion-distance-md: 6px;
+    --gn-motion-scale-enter: 0.985;
+    --gn-motion-press-scale: 0.988;
+    --gn-stagger-step: 14ms;
+  }
+
+  body[data-motion-level="reduced"],
+  [data-motion-level="reduced"] {
+    --gn-dur-instant: 0ms;
+    --gn-dur-fast: 80ms;
+    --gn-dur-base: 90ms;
+    --gn-dur-panel: 100ms;
+    --gn-ease-out: cubic-bezier(0.2, 0, 0, 1);
+    --gn-ease-spring: cubic-bezier(0.2, 0, 0, 1);
+    --gn-ease-in-out: linear;
+    --gn-motion-distance-sm: 0px;
+    --gn-motion-distance-md: 0px;
+    --gn-motion-scale-enter: 1;
+    --gn-motion-press-scale: 1;
+    --gn-stagger-step: 0ms;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root {
+    interpolate-size: allow-keywords;
+  }
+
+  body[data-motion-level="reduced"],
+  [data-motion-level="reduced"] {
+    interpolate-size: numeric-only;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}

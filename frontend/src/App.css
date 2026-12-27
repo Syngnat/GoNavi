@@ -1,4 +1,6 @@
 /* App.css：按区域拆分为 styles/app/ 下的分片，导入顺序即原层叠顺序，勿调换。 */
+@import './styles/motion/motionTokens.css';
+@import './styles/motion/motionPrimitives.css';
 @import './styles/app/app-01-disable-global-scrollbar.css';
 @import './styles/app/app-02-connection-modal.css';
 @import './styles/app/app-03-connection-modal.css';

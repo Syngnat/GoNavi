@@ -1,7 +1,17 @@
 import './styles.css';
 
 export * from './theme';
+export * from './primitives';
 export * from './components';
+export {
+  canTransitionDisplay,
+  closeAnimatedElement,
+  isGonaviMotionLevel,
+  readEffectiveBodyMotionLevel,
+  readEffectiveElementMotionLevel,
+  runScopedViewTransition,
+  supportsTopLayerExit,
+} from '../utils/motionRuntime';
 export * from './data';
 export * from './pagedTable';
 export * from './layout';

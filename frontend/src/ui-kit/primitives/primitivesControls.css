@@ -1,0 +1,272 @@
+/* Interactive Control & Telemetry Primitives
+ * (SegmentedSwitch, FilterPillBar, MetricTile)
+ */
+
+/* 3A. SegmentedSwitch */
+.gn-segmented-switch {
+  position: relative;
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  align-items: center;
+  padding: 2px;
+  border: 1px solid var(--gn-br-1, rgba(15, 23, 42, 0.08));
+  border-radius: 7px;
+  background: var(--gn-bg-panel-2, var(--gonavi-panel-alt, #f3f4f6));
+  user-select: none;
+  isolation: isolate;
+}
+
+.gn-segmented-switch--full {
+  display: grid;
+  width: 100%;
+}
+
+.gn-segmented-indicator {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 2px;
+  width: calc((100% - 4px) / var(--gn-seg-count, 1));
+  border-radius: 5px;
+  background: var(--gn-bg-panel, var(--gonavi-panel, #ffffff));
+  box-shadow: var(--gn-shadow-sm, 0 1px 2px rgba(15, 23, 42, 0.08));
+  transform: translate3d(calc(var(--gn-seg-index, 0) * 100%), 0, 0);
+  transition-property: transform, opacity;
+  transition-duration: var(--gn-dur-fast, 130ms);
+  transition-timing-function: var(--gn-ease-spring, cubic-bezier(0.22, 1, 0.36, 1));
+  z-index: 0;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body:not([data-motion-level="fluid"]):not([data-motion-level="snappy"]) .gn-segmented-indicator,
+  .gonavi-plugin-root:not([data-motion-level="fluid"]):not([data-motion-level="snappy"]) .gn-segmented-indicator {
+    transition-property: opacity;
+    transition-duration: var(--gn-dur-fast, 80ms);
+  }
+}
+
+body[data-motion-level="reduced"] .gn-segmented-indicator,
+[data-motion-level="reduced"] .gn-segmented-indicator {
+  transition-property: opacity;
+  transition-duration: var(--gn-dur-fast, 80ms);
+}
+
+.gn-segmented-item {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 26px;
+  padding: 2px 10px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--gn-fg-3, #4b5563);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition-property: color, opacity;
+  transition-duration: var(--gn-dur-fast, 130ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.gn-segmented-switch--sm .gn-segmented-item {
+  min-height: 22px;
+  padding: 1px 8px;
+  font-size: 11.5px;
+}
+
+.gn-segmented-item[aria-checked="true"] {
+  color: var(--gn-fg-1, #0c1322);
+  font-weight: 600;
+}
+
+.gn-segmented-item:hover:not(:disabled):not([aria-checked="true"]) {
+  color: var(--gn-fg-2, #1f2937);
+}
+
+.gn-segmented-item:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.gn-segmented-item:focus-visible {
+  outline: 2px solid var(--gn-accent, #15803d);
+  outline-offset: -1px;
+}
+
+.gn-segmented-badge {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--gn-fg-4, #6b7280);
+}
+
+/* 3B. FilterPillBar */
+.gn-filter-pill-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.gn-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+  padding: 2px 10px;
+  border: 1px solid var(--gn-br-2, rgba(15, 23, 42, 0.12));
+  border-radius: 999px;
+  background: var(--gn-bg-panel, #ffffff);
+  color: var(--gn-fg-3, #4b5563);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.gn-filter-pill-bar--sm .gn-filter-pill {
+  min-height: 22px;
+  padding: 1px 8px;
+  font-size: 11.5px;
+}
+
+.gn-filter-pill:hover:not(:disabled) {
+  border-color: var(--gn-br-3, rgba(15, 23, 42, 0.18));
+  color: var(--gn-fg-1, #0c1322);
+}
+
+.gn-filter-pill[aria-pressed="true"] {
+  border-color: var(--gn-accent, #15803d);
+  background: var(--gn-accent-soft, rgba(21, 128, 61, 0.12));
+  color: var(--gn-accent, #15803d);
+  font-weight: 600;
+}
+
+.gn-filter-pill:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.gn-filter-pill:focus-visible {
+  outline: 2px solid var(--gn-accent, #15803d);
+  outline-offset: 1px;
+}
+
+.gn-filter-pill-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--gn-bg-active, rgba(15, 23, 42, 0.075));
+  color: currentColor;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 6. MetricTile */
+.gn-metric-tile {
+  --gn-metric-accent: var(--gn-fg-1, #0c1322);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 120px;
+  padding: 10px 12px;
+  border: 1px solid var(--gn-br-1, rgba(15, 23, 42, 0.08));
+  border-radius: 8px;
+  background: var(--gn-bg-panel, #ffffff);
+}
+
+.gn-metric-tile--compact {
+  padding: 7px 10px;
+  gap: 4px;
+}
+
+.gn-metric-tile[data-tone="accent"],
+.gn-metric-tile[data-tone="success"] {
+  --gn-metric-accent: var(--gn-accent, #15803d);
+}
+
+.gn-metric-tile[data-tone="info"] {
+  --gn-metric-accent: var(--gn-info, #0369a1);
+}
+
+.gn-metric-tile[data-tone="warning"] {
+  --gn-metric-accent: var(--gn-warn, #d97706);
+}
+
+.gn-metric-tile[data-tone="danger"] {
+  --gn-metric-accent: var(--gn-danger, #dc2626);
+}
+
+.gn-metric-tile-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  color: var(--gn-fg-3, #4b5563);
+  font-size: 11.5px;
+}
+
+.gn-metric-tile-main {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.gn-metric-tile-value {
+  color: var(--gn-metric-accent);
+  font-family: var(--gn-font-mono, var(--gonavi-font-mono, monospace));
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.gn-metric-tile--compact .gn-metric-tile-value {
+  font-size: 16px;
+}
+
+.gn-metric-tile-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--gn-fg-4, #6b7280);
+  font-variant-numeric: tabular-nums;
+}
+
+.gn-metric-tile-delta {
+  color: var(--gn-metric-accent);
+  font-weight: 500;
+}
+
+.gn-metric-sparkline {
+  flex-shrink: 0;
+  overflow: visible;
+  color: var(--gn-metric-accent);
+}
+
+.gn-metric-sparkline-area {
+  fill: currentColor;
+  opacity: 0.14;
+}
+
+.gn-metric-sparkline-line {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
