@@ -1,0 +1,268 @@
+/* GoNavi Sliding Active Menu Indicators & Directional Pane Glide
+ * 1. Glides a single GPU-composited active highlight pill smoothly across vertical
+ *    and horizontal menus (Settings tree, Settings pills, MCP tabs, Explorer filters,
+ *    Plugin Market capsules, AI settings nav).
+ * 2. Only hides the native static .is-active fill when [data-has-sliding-indicator="true"]
+ *    is active so collapsed leaves, SSR, and jsdom tests always retain clear fallback styling.
+ * 3. Directional pane transitions align vertical/horizontal content motion with menu travel.
+ */
+
+/* Shared gliding pill base */
+.gn-sliding-active-pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  pointer-events: none;
+  box-sizing: border-box;
+  border-radius: 6px;
+  will-change: transform, width, height;
+  transition: none;
+}
+
+.gn-sliding-active-pill[data-sliding-animate="true"] {
+  transition-property: transform, width, height, opacity;
+  transition-duration: var(--gn-dur-base, 260ms), var(--gn-dur-base, 260ms), var(--gn-dur-base, 260ms), var(--gn-dur-fast, 180ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
+    var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
+    var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
+    ease;
+}
+
+body[data-motion-level="fluid"]:not(.gn-reduce-motion):not(.gn-low-spec) .gn-sliding-active-pill[data-sliding-animate="true"] {
+  transition-duration: 290ms, 260ms, 260ms, 180ms;
+  transition-timing-function: var(--gn-ease-pop, cubic-bezier(0.34, 1.32, 0.64, 1)),
+    var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
+    var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
+    ease;
+}
+
+/* 1. Settings Center Left Tree Navigation */
+.gonavi-settings-center-tree {
+  position: relative;
+}
+
+.gonavi-settings-center-tree-node {
+  position: relative;
+  z-index: 1;
+}
+
+.gn-settings-tree-active-pill {
+  border-radius: 6px;
+}
+
+.gn-settings-tree-active-pill::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 4px;
+  bottom: 4px;
+  width: 3px;
+  border-radius: 999px;
+  background: var(--gn-accent, #16a34a);
+}
+
+.gonavi-settings-center-tree[data-has-sliding-indicator="true"] .gonavi-settings-center-tree-node.is-active {
+  background: transparent !important;
+}
+
+.gonavi-settings-center-tree[data-has-sliding-indicator="true"] .gonavi-settings-center-tree-node.is-active::before {
+  opacity: 0 !important;
+}
+
+/* 2. Settings Pills (Motion tier, Update channel, Layout modes, etc.) */
+body .gonavi-theme-settings .gonavi-settings-pills,
+.gonavi-settings-pills {
+  position: relative;
+}
+
+body .gonavi-theme-settings .gonavi-settings-pills > .gonavi-settings-pill,
+.gonavi-settings-pills > .gonavi-settings-pill {
+  position: relative;
+  z-index: 1;
+}
+
+.gn-settings-pills-active-pill {
+  border: 1px solid var(--gn-settings-accent, #16a34a);
+  border-radius: 8px;
+  background: var(--gn-settings-accent-soft, #dcfce7);
+}
+
+body[data-theme="dark"] .gn-settings-pills-active-pill {
+  border-color: rgba(74, 222, 128, 0.58);
+  background: rgba(34, 197, 94, 0.22);
+}
+
+@supports (background: color-mix(in srgb, #000, transparent)) {
+  body[data-theme="dark"] .gn-settings-pills-active-pill {
+    border-color: color-mix(in srgb, var(--gn-settings-accent, #22c55e) 70%, rgba(255, 255, 255, 0.2));
+    background: color-mix(in srgb, var(--gn-settings-accent, #22c55e) 22%, transparent);
+  }
+}
+
+body .gonavi-theme-settings .gonavi-settings-pills[data-has-sliding-indicator="true"] > .gonavi-settings-pill.is-active,
+body[data-theme="dark"] .gonavi-theme-settings .gonavi-settings-pills[data-has-sliding-indicator="true"] > .gonavi-settings-pill.is-active,
+.gn-preference-section .gonavi-settings-pills[data-has-sliding-indicator="true"] > .gonavi-settings-pill.is-active,
+.gn-quick-preferences .gonavi-settings-pills[data-has-sliding-indicator="true"] > .gonavi-settings-pill.is-active,
+.gonavi-settings-pills[data-has-sliding-indicator="true"] > .gonavi-settings-pill.is-active {
+  background: transparent;
+  border-color: transparent;
+}
+
+/* 3. MCP Settings Tabs */
+.gonavi-ai-mcp-tabs {
+  position: relative;
+}
+
+.gonavi-ai-mcp-tabs > .gonavi-ai-mcp-tab {
+  position: relative;
+  z-index: 1;
+}
+
+.gn-mcp-tabs-active-pill {
+  border-radius: 6px;
+  border: 1px solid rgba(22, 163, 74, 0.28);
+  background: rgba(22, 163, 74, 0.11);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+body[data-theme="dark"] .gn-mcp-tabs-active-pill {
+  border-color: rgba(74, 222, 128, 0.34);
+  background: rgba(34, 197, 94, 0.18);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
+}
+
+.gonavi-ai-mcp-tabs[data-has-sliding-indicator="true"] > .gonavi-ai-mcp-tab.is-active,
+body[data-theme="dark"] .gonavi-ai-mcp-tabs[data-has-sliding-indicator="true"] > .gonavi-ai-mcp-tab.is-active {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+/* 4. Sidebar Explorer Filter Tabs */
+body[data-ui-version="v2"] .gn-v2-explorer-filter-tabs {
+  position: relative;
+}
+
+body[data-ui-version="v2"] .gn-v2-explorer-filter-tabs > button {
+  position: relative;
+  z-index: 1;
+}
+
+.gn-explorer-filter-active-pill {
+  border-radius: calc(7px * var(--gn-v2-explorer-scale, 1));
+  background: rgba(22, 163, 74, 0.14);
+}
+
+@supports (background: color-mix(in srgb, #000, transparent)) {
+  .gn-explorer-filter-active-pill {
+    background: color-mix(in srgb, var(--gn-accent, #16a34a) 15%, var(--gn-bg-panel-2, transparent));
+  }
+}
+
+body[data-ui-version="v2"] .gn-v2-explorer-filter-tabs[data-has-sliding-indicator="true"] > button.is-active {
+  background: transparent !important;
+}
+
+/* 5. Plugin Market Quick Category Pills */
+.plugin-market-category-pills {
+  position: relative;
+}
+
+.plugin-market-category-pills > .plugin-market-category-pill {
+  position: relative;
+  z-index: 1;
+}
+
+.gn-market-pills-active-pill {
+  border-radius: 999px;
+  border: 1px solid var(--gn-accent, #16a34a);
+  background: rgba(22, 163, 74, 0.14);
+}
+
+@supports (background: color-mix(in srgb, #000, transparent)) {
+  .gn-market-pills-active-pill {
+    background: color-mix(in srgb, var(--gn-accent, #16a34a) 14%, var(--gn-bg-panel, #ffffff));
+  }
+}
+
+.plugin-market-category-pills[data-has-sliding-indicator="true"] > .plugin-market-category-pill[data-active="true"] {
+  border-color: transparent;
+  background: transparent;
+}
+
+/* 6. Standalone AI Settings Sidebar */
+.gonavi-ai-settings-sidebar-list {
+  position: relative;
+}
+
+.gonavi-ai-settings-sidebar-list > .gonavi-ai-settings-nav-item {
+  position: relative;
+  z-index: 1;
+}
+
+.gn-ai-sidebar-active-pill {
+  border-radius: 6px;
+}
+
+.gn-ai-sidebar-active-pill::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 4px;
+  bottom: 4px;
+  width: 3px;
+  border-radius: 999px;
+  background: var(--gn-accent, #16a34a);
+}
+
+.gonavi-ai-settings-sidebar-list[data-has-sliding-indicator="true"] > .gonavi-ai-settings-nav-item.is-active {
+  background: transparent !important;
+  border-left-color: transparent !important;
+}
+
+/* 7. Directional Content Pane Transitions (Settings Center & AI Sub-Sections) */
+@keyframes gn-settings-pane-glide-from-bottom {
+  from {
+    opacity: 0;
+    transform: translate3d(0, var(--gn-motion-distance-md, 14px), 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes gn-settings-pane-glide-from-top {
+  from {
+    opacity: 0;
+    transform: translate3d(0, calc(var(--gn-motion-distance-md, 14px) * -1), 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.gn-settings-pane-stage[data-pane-transition-dir="down"],
+.gn-settings-pane-stage[data-pane-transition-dir="down"] .gonavi-ai-settings-content > section:not([hidden]) {
+  animation: gn-settings-pane-glide-from-bottom var(--gn-dur-base, 260ms) var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards !important;
+}
+
+.gn-settings-pane-stage[data-pane-transition-dir="up"],
+.gn-settings-pane-stage[data-pane-transition-dir="up"] .gonavi-ai-settings-content > section:not([hidden]) {
+  animation: gn-settings-pane-glide-from-top var(--gn-dur-base, 260ms) var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards !important;
+}
+
+/* Reduced motion & low-spec override */
+body[data-motion-level="reduced"] .gn-sliding-active-pill,
+body.gn-reduce-motion .gn-sliding-active-pill,
+body.gn-low-spec .gn-sliding-active-pill {
+  transition-duration: 1ms !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body:not([data-motion-level="fluid"]):not([data-motion-level="snappy"]) .gn-sliding-active-pill {
+    transition-duration: 1ms !important;
+  }
+}

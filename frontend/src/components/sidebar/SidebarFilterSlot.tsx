@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { Tooltip } from 'antd';
 
+import { GonaviSlidingActivePill } from '../../ui-kit/primitives/SlidingActivePill';
 import { t } from '../../i18n';
 import { useStore } from '../../store';
 import {
@@ -67,25 +68,22 @@ const SidebarFilterSlot = React.memo(({
   // Nacos 双分支页签与已展开的 Redis 概览放在树下方，仅在有内容时挂载，
   // 既避免树上方出现空白条，也不影响双击时树顶部的纵向起点。
   const navicatLayout = useStore(state => state.appearance.uiLayoutMode === 'navicat');
-  if (!navicatLayout && !hasRelationalFilterConnection && !hasDedicatedFilterConnection) {
-    return null;
-  }
-
-  // Derived here rather than passed in, so the slot and the reset hook cannot
-  // disagree about which family is active — a disagreement is what lets a stale
-  // filter empty the tree.
+  const filterTabsRef = useRef<HTMLDivElement>(null);
   const family = resolveExplorerFilterFamily(activeConnection);
   const options = resolveExplorerFilterOrder(family, activeConnection);
   const redisOverview = resolveRedisSidebarOverview(activeConnection, treeData);
   const showTabs = navicatLayout
     ? family === 'nacos' && options.length > 0
     : options.length > 0 || (!activeConnection && hasRelationalFilterConnection);
+  const effectiveOptions = options.length > 0 ? options : V2_EXPLORER_FILTER_ORDER.relational;
+
+  if (!navicatLayout && !hasRelationalFilterConnection && !hasDedicatedFilterConnection) {
+    return null;
+  }
 
   if (navicatLayout && !showTabs && !redisOverview) {
     return null;
   }
-
-  const effectiveOptions = options.length > 0 ? options : V2_EXPLORER_FILTER_ORDER.relational;
 
   return (
     <div
@@ -96,7 +94,17 @@ const SidebarFilterSlot = React.memo(({
     >
       <RedisSidebarOverviewBar overview={redisOverview} />
       {showTabs && (
-        <div className="gn-v2-explorer-filter-tabs" aria-label={t('sidebar.command_search.object_kind.filter_aria')}>
+        <div
+          ref={filterTabsRef}
+          className="gn-v2-explorer-filter-tabs"
+          aria-label={t('sidebar.command_search.object_kind.filter_aria')}
+        >
+          <GonaviSlidingActivePill
+            containerRef={filterTabsRef}
+            activeSelector="button.is-active"
+            deps={[activeFilter, effectiveOptions.join('|'), showTabs, navicatLayout]}
+            className="gn-explorer-filter-active-pill"
+          />
           {effectiveOptions.map((key) => {
             const label = t(V2_EXPLORER_FILTER_LABEL_KEYS[key]);
             return (

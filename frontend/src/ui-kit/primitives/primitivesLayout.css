@@ -1,0 +1,334 @@
+/* Unified Host (body[data-ui-version="v2"]) <-> Plugin (.gonavi-plugin-root) Token Bridge
+ * and Layout Primitives (SplitCockpit, SurfaceCard).
+ */
+
+body[data-ui-version="v2"] {
+  --gonavi-bg: var(--gn-bg-app);
+  --gonavi-panel: var(--gn-bg-panel);
+  --gonavi-panel-alt: var(--gn-bg-panel-2);
+  --gonavi-border: var(--gn-br-2);
+  --gonavi-text: var(--gn-fg-1);
+  --gonavi-text-secondary: var(--gn-fg-3);
+  --gonavi-accent: var(--gn-accent);
+  --gonavi-accent-soft: var(--gn-accent-soft);
+  --gonavi-radius: 8px;
+  --gonavi-font-ui: var(--gn-font-sans);
+  --gonavi-font-mono: var(--gn-font-mono);
+}
+
+.gonavi-plugin-root {
+  --gn-font-sans: var(--gonavi-font-ui);
+  --gn-font-mono: var(--gonavi-font-mono);
+  --gn-bg-app: var(--gonavi-bg, #f6f6f4);
+  --gn-bg-panel: var(--gonavi-panel, #ffffff);
+  --gn-bg-panel-2: var(--gonavi-panel-alt, #fafaf8);
+  --gn-bg-hover: rgba(15, 23, 42, 0.045);
+  --gn-bg-active: rgba(15, 23, 42, 0.075);
+  --gn-fg-1: var(--gonavi-text, #0c1322);
+  --gn-fg-2: #1f2937;
+  --gn-fg-3: var(--gonavi-text-secondary, #4b5563);
+  --gn-fg-4: #6b7280;
+  --gn-br-1: rgba(15, 23, 42, 0.08);
+  --gn-br-2: var(--gonavi-border, rgba(15, 23, 42, 0.12));
+  --gn-br-3: rgba(15, 23, 42, 0.18);
+  --gn-accent: var(--gonavi-accent, #15803d);
+  --gn-accent-soft: var(--gonavi-accent-soft, rgba(21, 128, 61, 0.12));
+  --gn-on-accent: #ffffff;
+  --gn-info: #0369a1;
+  --gn-info-soft: #e0f2fe;
+  --gn-warn: #d97706;
+  --gn-warn-soft: rgba(245, 158, 11, 0.14);
+  --gn-danger: #dc2626;
+  --gn-danger-soft: rgba(220, 38, 38, 0.12);
+  --gn-status-connected: #15803d;
+}
+
+.gonavi-plugin-root[data-gonavi-theme="dark"] {
+  --gn-bg-hover: rgba(255, 255, 255, 0.05);
+  --gn-bg-active: rgba(255, 255, 255, 0.08);
+  --gn-fg-2: #f5f5f5;
+  --gn-fg-4: #94a3b8;
+  --gn-br-1: rgba(255, 255, 255, 0.07);
+  --gn-br-3: rgba(255, 255, 255, 0.18);
+  --gn-on-accent: #0a2417;
+  --gn-info: #38bdf8;
+  --gn-info-soft: rgba(56, 189, 248, 0.15);
+  --gn-warn: #f59e0b;
+  --gn-warn-soft: rgba(245, 158, 11, 0.16);
+  --gn-danger: #f87171;
+  --gn-danger-soft: rgba(248, 113, 113, 0.16);
+  --gn-status-connected: #4ade80;
+}
+
+.gn-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* 1. SplitCockpit */
+.gn-split-cockpit {
+  position: relative;
+  container-type: inline-size;
+  container-name: gn-cockpit;
+  display: grid;
+  grid-template-columns: minmax(220px, var(--gn-cockpit-master-width, 320px)) minmax(0, 1fr);
+  min-height: 0;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  background: var(--gn-bg-panel, var(--gonavi-panel, #ffffff));
+  color: var(--gn-fg-1, var(--gonavi-text, #0c1322));
+}
+
+.gn-split-cockpit[data-detail-collapsed="true"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.gn-split-cockpit-master {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  border-right: 1px solid var(--gn-br-1, var(--gonavi-border, rgba(15, 23, 42, 0.08)));
+  background: var(--gn-bg-panel-2, var(--gonavi-panel-alt, #fafaf8));
+}
+
+.gn-split-cockpit[data-detail-collapsed="true"] > .gn-split-cockpit-master {
+  border-right: 0;
+}
+
+.gn-split-cockpit-detail {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--gn-bg-panel, var(--gonavi-panel, #ffffff));
+}
+
+.gn-split-cockpit[data-detail-collapsed="true"] > .gn-split-cockpit-detail {
+  display: none;
+}
+
+.gn-split-cockpit-detail-stage {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+.gn-split-cockpit-empty {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  color: var(--gn-fg-4, var(--gonavi-text-secondary, #6b7280));
+  font-size: 13px;
+}
+
+.gn-split-cockpit-toggle {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--gn-br-2, rgba(15, 23, 42, 0.12));
+  border-radius: 6px;
+  background: var(--gn-bg-panel, #ffffff);
+  color: var(--gn-fg-3, #4b5563);
+  cursor: pointer;
+}
+
+.gn-split-cockpit-toggle:hover {
+  background: var(--gn-bg-hover, rgba(15, 23, 42, 0.045));
+  color: var(--gn-fg-1, #0c1322);
+}
+
+.gn-split-cockpit-toggle:focus-visible {
+  outline: 2px solid var(--gn-accent, #15803d);
+  outline-offset: 1px;
+}
+
+@container gn-cockpit (max-width: 719.98px) {
+  .gn-split-cockpit {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(160px, auto) minmax(0, 1fr);
+  }
+
+  .gn-split-cockpit-master {
+    border-right: 0;
+    border-bottom: 1px solid var(--gn-br-1, rgba(15, 23, 42, 0.08));
+  }
+}
+
+@supports not (container-type: inline-size) {
+  @media (max-width: 719.98px) {
+    .gn-split-cockpit {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: minmax(160px, auto) minmax(0, 1fr);
+    }
+
+    .gn-split-cockpit-master {
+      border-right: 0;
+      border-bottom: 1px solid var(--gn-br-1, rgba(15, 23, 42, 0.08));
+    }
+  }
+}
+
+/* 2A. SurfaceCard */
+.gn-surface-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--gn-br-1, var(--gonavi-border, rgba(15, 23, 42, 0.08)));
+  border-radius: 8px;
+  background: var(--gn-bg-panel, var(--gonavi-panel, #ffffff));
+  color: var(--gn-fg-1, var(--gonavi-text, #0c1322));
+}
+
+.gn-surface-card-hit {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  cursor: pointer;
+}
+
+.gn-surface-card-hit[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
+.gn-surface-card-hit:focus-visible {
+  outline: 2px solid var(--gn-accent, #15803d);
+  outline-offset: 1px;
+}
+
+.gn-surface-card--elevated {
+  border-color: var(--gn-br-2, rgba(15, 23, 42, 0.12));
+  box-shadow: var(--gn-shadow-card, 0 1px 3px rgba(15, 23, 42, 0.06));
+}
+
+.gn-surface-card--interactive {
+  cursor: pointer;
+}
+
+.gn-surface-card--interactive:hover:not([aria-disabled="true"]) {
+  border-color: var(--gn-br-3, rgba(15, 23, 42, 0.18));
+  background: var(--gn-bg-hover, rgba(15, 23, 42, 0.045));
+}
+
+.gn-surface-card--selected {
+  border-color: var(--gn-accent, var(--gonavi-accent, #15803d));
+  background: var(--gn-bg-selected, var(--gn-accent-soft, rgba(21, 128, 61, 0.10)));
+}
+
+@supports (color: color-mix(in srgb, #000, #fff)) {
+  .gn-surface-card--selected {
+    background: color-mix(in srgb, var(--gn-accent, #15803d) 9%, var(--gn-bg-panel, #ffffff));
+  }
+}
+
+.gn-surface-card[aria-disabled="true"],
+.gn-surface-card[data-disabled="true"] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.gn-surface-card:focus-visible {
+  outline: 2px solid var(--gn-accent, #15803d);
+  outline-offset: 1px;
+}
+
+.gn-surface-card-header {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px 0;
+  pointer-events: none;
+}
+
+.gn-surface-card--compact .gn-surface-card-header {
+  padding: 8px 10px 0;
+}
+
+.gn-surface-card-heading {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.gn-surface-card-title {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--gn-fg-1, #0c1322);
+}
+
+.gn-surface-card-subtitle {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--gn-fg-3, #4b5563);
+}
+
+.gn-surface-card-actions {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  pointer-events: auto;
+}
+
+.gn-surface-card-body {
+  position: relative;
+  z-index: 1;
+  padding: 10px 14px 12px;
+  min-width: 0;
+}
+
+.gn-surface-card--split-hit .gn-surface-card-body,
+.gn-surface-card--split-hit .gn-surface-card-footer {
+  pointer-events: none;
+}
+
+.gn-surface-card--compact .gn-surface-card-body {
+  padding: 8px 10px;
+}
+
+.gn-surface-card-footer {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--gn-br-1, rgba(15, 23, 42, 0.08));
+  color: var(--gn-fg-3, #4b5563);
+  font-size: 12px;
+}
+
+.gn-surface-card--compact .gn-surface-card-footer {
+  padding: 6px 10px;
+}

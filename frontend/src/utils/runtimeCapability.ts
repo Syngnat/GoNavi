@@ -13,6 +13,8 @@
  * 纯函数、零依赖、可单测（浏览器能力通过参数注入，便于在 node/vitest 环境 mock）。
  */
 
+import type { AppearanceMotionLevel } from '../types/appearanceMotion';
+
 export interface RuntimeCapabilityInfo {
   /** 综合判定是否为低配档位 */
   lowSpec: boolean;
@@ -147,4 +149,40 @@ export function shouldReduceMotion(
   lowSpecActive: boolean,
 ): boolean {
   return reduceMotionPreference === true || lowSpecActive;
+}
+
+export function readPrefersReducedMotion(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return false;
+  }
+  try {
+    return Boolean(window.matchMedia('(prefers-reduced-motion: reduce)')?.matches);
+  } catch {
+    return false;
+  }
+}
+
+export interface ResolveEffectiveMotionLevelOptions {
+  motionLevel?: AppearanceMotionLevel | null;
+  reduceMotion?: boolean | null;
+  lowSpecActive: boolean;
+  prefersReducedMotion?: boolean;
+}
+
+export function resolveEffectiveMotionLevel(
+  options: ResolveEffectiveMotionLevelOptions,
+): AppearanceMotionLevel {
+  const { motionLevel, reduceMotion, lowSpecActive, prefersReducedMotion } = options;
+  if (
+    lowSpecActive ||
+    reduceMotion === true ||
+    motionLevel === 'reduced' ||
+    (motionLevel == null && prefersReducedMotion === true)
+  ) {
+    return 'reduced';
+  }
+  if (motionLevel === 'snappy') {
+    return 'snappy';
+  }
+  return 'fluid';
 }

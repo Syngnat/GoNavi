@@ -135,7 +135,9 @@ const LogPanel: React.FC<LogPanelProps> = ({
     }
 
     return (
-        <div style={{
+        <div
+            className="gn-log-panel-shell"
+            style={{
             height,
             margin: 0,
             border: `1px solid ${panelDividerColor}`,

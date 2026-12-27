@@ -5,6 +5,7 @@ import type { DataGridShellProps } from '../../DataGridShell';
 import type { ConnectionConfig } from '../../../types';
 import { buildDataGridSaveRestrictionActions } from './DataGridSaveRestriction';
 import { buildDataGridQuickWhereHandlers } from './dataGridQuickWhereHandlers';
+import { PluginCellRendererToolbarTrigger } from '../pluginRenderers/PluginCellRendererModal';
 
 export interface DataGridShellToolbarProps {
   tableName: DataGridShellProps['tableName'];
@@ -175,7 +176,19 @@ export const DataGridShellToolbar = ({
       toolbarExtraActions={buildDataGridSaveRestrictionActions({
         connectionConfig: currentConnConfig, tableName, translate: translateDataGrid,
         hasChanges, pendingChangeCount, onPreviewChanges: handlePreviewChanges,
-        onResetPendingChanges: handleResetPendingChanges, extraActions: toolbarExtraActions,
+        onResetPendingChanges: handleResetPendingChanges,
+        extraActions: (
+          <>
+            {toolbarExtraActions}
+            <PluginCellRendererToolbarTrigger
+              selectedCells={selectedCells}
+              copiedCellPatch={copiedCellPatch}
+              displayColumnNames={displayColumnNames}
+              dbType={dbType}
+              tableName={tableName}
+            />
+          </>
+        ),
       })}
       filterConditions={filterConditions}
       sortInfo={sortInfo}

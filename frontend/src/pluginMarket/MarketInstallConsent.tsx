@@ -13,11 +13,12 @@ interface Props {
   trustedOfficial: boolean;
   allowed: boolean;
   replace?: boolean;
+  installedPermissions?: readonly string[];
   onClose: () => void;
   onInstalled: () => void;
   onInstallError: (message: string) => void;
 }
-export function MarketInstallConsent({ request, plugin, source, trustedOfficial, allowed, replace, onClose, onInstalled, onInstallError }: Props) {
+export function MarketInstallConsent({ request, plugin, source, trustedOfficial, allowed, replace, installedPermissions, onClose, onInstalled, onInstallError }: Props) {
   const { t } = useI18n();
   const inspection = useMarketInspection(request, allowed);
   const close = () => { inspection.cancel(); onClose(); };
@@ -35,6 +36,7 @@ export function MarketInstallConsent({ request, plugin, source, trustedOfficial,
   </Modal>;
   return <MarketInstallReview key={inspection.quoteRevision} inspection={inspection.quote.inspection} plugin={plugin}
     sourceBaseUrl={source} trustedOfficial={trustedOfficial} allowed={inspection.canInstall} replace={replace}
+    installedPermissions={installedPermissions}
     confirmText={replace ? t('plugin.install.replace_confirm') : t('plugin.market.install_submit')}
     error={inspection.error} consumed={inspection.consumed} installing={inspection.installing} onCancel={close}
     onInstall={async () => {

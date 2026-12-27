@@ -100,6 +100,15 @@ func ValidateManifest(m Manifest) error {
 	if err := validateManifestKeybindings(m, permissions); err != nil {
 		return err
 	}
+	if err := validateManifestQueryEditorActions(m, permissions, publicCommands); err != nil {
+		return err
+	}
+	if err := validateManifestDataGridCellRenderers(m, permissions, publicCommands); err != nil {
+		return err
+	}
+	if err := validateManifestStatusBarWidgets(m, permissions, publicCommands); err != nil {
+		return err
+	}
 	if m.Window != nil {
 		// A window runs package HTML/JS in a native WebView with the window bridge;
 		// like a custom HTML page it needs the explicit sandboxed-HTML permission.
@@ -211,76 +220,7 @@ func validateManifestHTML(panel PageHTML, label string) error {
 // ignores fields that do not belong to a node type, so a manifest that declares
 // them must not be accepted either.
 func validateManifestNode(node UINode, commands map[string]bool, depth int, count *int) error {
-	*count++
-	if depth > maxPageNodeDepth || *count > maxPageNodes {
-		return errors.New("panel tree exceeds limit")
-	}
-	if len(node.Text) > 16384 || len(node.Title) > 1024 || len(node.Arguments) > 64<<10 {
-		return errors.New("panel text or arguments exceed limit")
-	}
-	if len(node.Arguments) > 0 && !json.Valid(node.Arguments) {
-		return errors.New("invalid panel arguments")
-	}
-	switch node.Type {
-	case "text", "alert", "column", "row", "button", "table":
-	default:
-		return errors.New("unsupported panel element")
-	}
-	if node.Type == "button" && !commands[node.Command] {
-		return errors.New("panel button references undeclared command")
-	}
-	if node.Type != "button" && node.Command != "" {
-		return errors.New("non-button command is unsupported")
-	}
-	switch node.Type {
-	case "text", "alert":
-		if len(node.Children) > 0 || len(node.Arguments) > 0 || len(node.Columns) > 0 || len(node.Rows) > 0 {
-			return errors.New("panel element field is not supported")
-		}
-	case "column", "row":
-		if len(node.Arguments) > 0 || len(node.Columns) > 0 || len(node.Rows) > 0 {
-			return errors.New("panel element field is not supported")
-		}
-	case "button":
-		if len(node.Children) > 0 || len(node.Columns) > 0 || len(node.Rows) > 0 {
-			return errors.New("panel element field is not supported")
-		}
-	case "table":
-		if len(node.Children) > 0 || len(node.Arguments) > 0 {
-			return errors.New("panel element field is not supported")
-		}
-	}
-	if len(node.Columns) > 32 || len(node.Rows) > 500 || len(node.Children) > 128 {
-		return errors.New("panel data exceeds limit")
-	}
-	keys := make(map[string]bool, len(node.Columns))
-	for _, column := range node.Columns {
-		if !validManifestText(column.Key, 128) || !validManifestText(column.Title, 256) || keys[column.Key] {
-			return errors.New("invalid panel column")
-		}
-		keys[column.Key] = true
-	}
-	dataBytes := 0
-	for _, row := range node.Rows {
-		if len(row) > 32 {
-			return errors.New("panel row exceeds limit")
-		}
-		for key, value := range row {
-			dataBytes += len(key) + len(value)
-			if !keys[key] || !json.Valid(value) {
-				return errors.New("invalid panel cell")
-			}
-		}
-	}
-	if dataBytes > 256<<10 {
-		return errors.New("panel data exceeds byte limit")
-	}
-	for _, child := range node.Children {
-		if err := validateManifestNode(child, commands, depth+1, count); err != nil {
-			return err
-		}
-	}
-	return nil
+	return validateSharedUINode(node, commands, depth, count, "panel")
 }
 
 func validateManifestBackend(backend *Backend) error {
@@ -593,7 +533,7 @@ func validateManifestSettingsSections(m Manifest, permissions map[string]bool) e
 		if !pages[section.Page] {
 			return errors.New("settings section references an undeclared page")
 		}
-		if section.Slot != SettingsSlotAppearanceBackground {
+		if !validSettingsSlot(section.Slot) {
 			return errors.New("unsupported settings slot")
 		}
 		if slots[section.Slot] {
@@ -736,6 +676,9 @@ func validateManifestKeybindings(m Manifest, permissions map[string]bool) error 
 			return errors.New("duplicate keybinding keys")
 		}
 		seenKeys[key] = true
+		if binding.Target.View != "" {
+			return errors.New("unsupported keybinding target")
+		}
 		switch binding.Target.Type {
 		case "window":
 			if m.Window == nil {
@@ -799,6 +742,9 @@ func validateManifestConnectionActions(m Manifest, permissions map[string]bool) 
 				return errors.New("duplicate connection action scope")
 			}
 			scopes[scope] = true
+		}
+		if action.Target.View != "" {
+			return errors.New("unsupported connection action target")
 		}
 		switch action.Target.Type {
 		case "window":

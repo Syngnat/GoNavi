@@ -5,6 +5,7 @@ import { PluginInstallPreview } from '../components/pluginManager/PluginInstallP
 import type { PluginInspection } from '../plugins/types';
 import { MarketInspectionNotices } from './MarketInspectionNotices';
 import { MarketInstallPermissions } from './MarketInstallPermissions';
+import { MarketPermissionDiffAlert } from './MarketPermissionDiffAlert';
 import { MarketPackageSummary } from './MarketPackageSummary';
 import { MarketTypedConfirmation } from './MarketTypedConfirmation';
 import { marketInstallConfirmationMatches, marketInstallIdentity } from './installIdentity';
@@ -17,6 +18,7 @@ interface Props {
   trustedOfficial: boolean;
   allowed: boolean;
   replace?: boolean;
+  installedPermissions?: readonly string[];
   confirmText: string;
   error: string;
   consumed: boolean;
@@ -32,6 +34,7 @@ export function MarketInstallReview({
   trustedOfficial,
   allowed,
   replace,
+  installedPermissions,
   confirmText,
   error,
   consumed,
@@ -57,7 +60,18 @@ export function MarketInstallReview({
       summary={<MarketPackageSummary inspection={inspection} official={trustedOfficial && Boolean(plugin.official)} />}
       warning={<Alert showIcon type="warning" message={t('plugin.market.install_warning')} description={t('plugin.install.warning')} />}
       details={<MarketInspectionNotices error={error} consumed={consumed} installing={installing} />}
-      permissions={<MarketInstallPermissions manifest={inspection.manifest} />}
+      permissions={
+        <>
+          {replace && installedPermissions !== undefined && (
+            <MarketPermissionDiffAlert
+              installedPermissions={installedPermissions}
+              nextPermissions={inspection.manifest.permissions}
+              nextPermissionNotes={inspection.manifest.permissionNotes}
+            />
+          )}
+          <MarketInstallPermissions manifest={inspection.manifest} />
+        </>
+      }
       confirmation={<MarketTypedConfirmation expected={expected} repository={repository} matched={matched}
         trusted={trusted} onRepositoryChange={setRepository} onTrustedChange={setTrusted} />}
       confirmationReady={ready}

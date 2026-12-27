@@ -2,12 +2,28 @@ package plugin
 
 import "fmt"
 
-// Settings slots are host-owned positions inside the settings center. Version one
-// exposes only the appearance background block so the host can keep its exact
-// place and title while a plugin renders the content.
+// Settings slots are host-owned positions inside the settings center. The host
+// keeps each slot's position and fallback entry while a plugin renders the content.
 const (
 	SettingsSlotAppearanceBackground = "appearance.background"
+	SettingsSlotAIProvidersExtra     = "ai.providers.extra"
+	SettingsSlotEditorFormatting     = "editor.formatting"
+	SettingsSlotSecurityAudit        = "security.audit"
+	SettingsSlotDiagnosticsTools     = "diagnostics.tools"
 )
+
+func validSettingsSlot(slot string) bool {
+	switch slot {
+	case SettingsSlotAppearanceBackground,
+		SettingsSlotAIProvidersExtra,
+		SettingsSlotEditorFormatting,
+		SettingsSlotSecurityAudit,
+		SettingsSlotDiagnosticsTools:
+		return true
+	default:
+		return false
+	}
+}
 
 // MaxSettingsSections bounds embedded settings blocks per manifest.
 const MaxSettingsSections = 8
@@ -37,7 +53,7 @@ func validateSettingsSections(m Manifest, permissions map[string]bool) error {
 		if !pages[section.Page] {
 			return fmt.Errorf("settings section references an undeclared page")
 		}
-		if section.Slot != SettingsSlotAppearanceBackground {
+		if !validSettingsSlot(section.Slot) {
 			return fmt.Errorf("unsupported settings slot")
 		}
 		// One provider per slot: the host renders a single block in each host-owned

@@ -1,3 +1,6 @@
+import { useRef } from 'react';
+import { GonaviSlidingActivePill } from '../../ui-kit/primitives/SlidingActivePill';
+
 export interface PillOption<T extends string> {
   value: T;
   label: string;
@@ -5,14 +8,14 @@ export interface PillOption<T extends string> {
 
 interface SettingsPillsProps<T extends string> {
   ariaLabel: string;
-  /** 每个按钮上写入 option.value 的 data 属性名，供测试与样式定位；可省略。 */
+  // Optional data-* attribute written on each option button for selectors/tests.
   dataAttribute?: string;
   options: PillOption<T>[];
   value: T;
   onChange: (value: T) => void;
 }
 
-/** 与「新版左侧搜索模式」一致的分段按钮。 */
+// Segmented pill group with a gliding active highlight indicator.
 export default function SettingsPills<T extends string>({
   ariaLabel,
   dataAttribute,
@@ -20,8 +23,21 @@ export default function SettingsPills<T extends string>({
   value,
   onChange,
 }: SettingsPillsProps<T>) {
+  const containerRef = useRef<HTMLDivElement>(null);
+
   return (
-    <div className="gonavi-settings-pills" role="group" aria-label={ariaLabel}>
+    <div
+      ref={containerRef}
+      className="gonavi-settings-pills"
+      role="group"
+      aria-label={ariaLabel}
+    >
+      <GonaviSlidingActivePill
+        containerRef={containerRef}
+        activeSelector=".gonavi-settings-pill.is-active"
+        deps={[value, options.length]}
+        className="gn-settings-pills-active-pill"
+      />
       {options.map((option) => {
         const active = value === option.value;
         return (

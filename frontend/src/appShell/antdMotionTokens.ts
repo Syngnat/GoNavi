@@ -1,12 +1,48 @@
-// antd 浮层依赖 motion 生命周期完成首帧对齐。WebKitGTK 在 motion:false
-// 下不会触发 rc-trigger 的 onAlign，Dropdown/Popover 会一直停在初始的
-// -1000vw/-1000vh。低配与减少动画保留 motion，并把时长压到 1ms（避免
-// WebKit 对 0.001ms 亚毫秒时长截断为 0s 导致丢 animationend）。
-export const resolveAntdMotionTokens = (reduceMotion: boolean) => ({
+import type { AppearanceMotionLevel } from '../types/appearanceMotion';
+
+export interface AntdMotionTokenOverrides {
+  motion: true;
+  motionDurationFast: string;
+  motionDurationMid: string;
+  motionDurationSlow: string;
+  motionEaseOut?: string;
+  motionEaseInOut?: string;
+}
+
+const REDUCED_ANTD_MOTION_TOKENS: AntdMotionTokenOverrides = {
   motion: true,
-  ...(reduceMotion ? {
-    motionDurationFast: '1ms',
-    motionDurationMid: '1ms',
-    motionDurationSlow: '1ms',
-  } : {}),
-});
+  motionDurationFast: '1ms',
+  motionDurationMid: '1ms',
+  motionDurationSlow: '1ms',
+};
+
+const SNAPPY_ANTD_MOTION_TOKENS: AntdMotionTokenOverrides = {
+  motion: true,
+  motionDurationFast: '0.12s',
+  motionDurationMid: '0.17s',
+  motionDurationSlow: '0.22s',
+  motionEaseOut: 'cubic-bezier(0.2, 0, 0, 1)',
+  motionEaseInOut: 'cubic-bezier(0.22, 1, 0.36, 1)',
+};
+
+const FLUID_ANTD_MOTION_TOKENS: AntdMotionTokenOverrides = {
+  motion: true,
+  motionDurationFast: '0.2s',
+  motionDurationMid: '0.28s',
+  motionDurationSlow: '0.34s',
+  motionEaseOut: 'cubic-bezier(0.22, 1, 0.36, 1)',
+  motionEaseInOut: 'cubic-bezier(0.32, 0.72, 0, 1)',
+};
+
+// Keeps antd motion lifecycle enabled even in reduced mode (1ms) so WebKitGTK rc-trigger fires onAlign reliably.
+export function resolveAntdMotionTokens(
+  motionOrReduce: boolean | AppearanceMotionLevel,
+): AntdMotionTokenOverrides {
+  if (motionOrReduce === true || motionOrReduce === 'reduced') {
+    return { ...REDUCED_ANTD_MOTION_TOKENS };
+  }
+  if (motionOrReduce === 'snappy') {
+    return { ...SNAPPY_ANTD_MOTION_TOKENS };
+  }
+  return { ...FLUID_ANTD_MOTION_TOKENS };
+}

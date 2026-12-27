@@ -58,6 +58,9 @@ import type {
   SidebarTreeOrders,
   SidebarTreeOrderUpdates,
 } from "../utils/sidebarTreeOrder";
+import type { AppearanceMotionLevel } from "../types/appearanceMotion";
+
+export type { AppearanceMotionLevel } from "../types/appearanceMotion";
 
 export interface AIChatSessionSummary {
   id: string;
@@ -99,6 +102,8 @@ export interface AppearanceSettings
   lowSpecMode: boolean | null;
   // 减少动画与过渡：关闭界面动画、弹窗/下拉过渡，提升低配/无显卡（虚拟机）环境的渲染速度
   reduceMotion: boolean;
+  // Global three-tier motion preference synchronized with reduceMotion for backwards compatibility.
+  motionLevel?: AppearanceMotionLevel;
   tableDoubleClickAction: TableDoubleClickAction;
   queryTableCtrlClickAction: QueryTableCtrlClickAction;
   v2SidebarSearchMode: "command" | "filter";

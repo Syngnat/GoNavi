@@ -24,6 +24,9 @@ const knownPermissions: Record<string, string> = {
   'ui.dialog': 'plugin.permission.ui_dialog',
   'ui.progress': 'plugin.permission.ui_progress',
   'ui.sidebar': 'plugin.permission.ui_sidebar',
+  'ui.editor-actions': 'plugin.permission.editor_actions',
+  'ui.datagrid-renderers': 'plugin.permission.datagrid_renderers',
+  'ui.statusbar': 'plugin.permission.ui_statusbar',
 };
 
 export function pluginPermissionText(permission: string, t: (key: string) => string, note?: string): string {

@@ -7,6 +7,7 @@ import { parsePluginInstallSpec } from '../../plugins/installSpec';
 import type { PluginInspection, PluginRemoteInspection } from '../../plugins/types';
 import { isWebRuntime } from '../../utils/browserFileTransfer';
 import { PluginInstallPreview } from './PluginInstallPreview';
+import { PluginDevWatchPanel } from './PluginDevWatchPanel';
 import { pickPluginPackageDirectory, pickPluginPackageFile } from './pluginPackagePicker';
 import { consumePendingPluginInstall, subscribePluginInstallDeeplink } from './pluginInstallDeeplink';
 
@@ -101,6 +102,7 @@ export function LocalInstallPanel({ allowed, onInstalled, installedIds }: Props)
       <Button onClick={() => void pickPackage(false)} loading={picking === 'file'} disabled={!allowed || installing}>{t('plugin.install.select_file')}</Button>
       <Button onClick={() => void pickPackage(true)} loading={picking === 'directory'} disabled={!allowed || installing}>{t('plugin.install.select_directory')}</Button>
     </div>}
+    {!webRuntime && <PluginDevWatchPanel allowed={allowed} defaultPath={path} installedIds={installedIds} onInstalled={onInstalled} />}
     {installing && <Alert type="info" showIcon message={t('plugin.install.in_progress')} />}
     {error && <Alert showIcon type="error" message={error} />}
     {inspection && <PluginInstallPreview key={inspection.digest} inspection={inspection} allowed={allowed} onCancel={clearInspection}

@@ -1,0 +1,170 @@
+/* GoNavi Three-Tier Motion Tokens
+ * Every interactive hover/press/enter spatial value flows through these custom properties
+ * so Fluid, Snappy, Reduced, gn-low-spec, and OS prefers-reduced-motion stay 100% unified
+ * with zero CSS specificity conflicts.
+ */
+
+@layer tokens {
+  :root,
+  .gonavi-plugin-root {
+    --gn-dur-instant: 90ms;
+    --gn-dur-fast: 180ms;
+    --gn-dur-base: 260ms;
+    --gn-dur-panel: 320ms;
+    --gn-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    --gn-ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+    --gn-ease-pop: cubic-bezier(0.34, 1.32, 0.64, 1);
+    --gn-ease-in-out: cubic-bezier(0.32, 0.72, 0, 1);
+    --gn-motion-distance-sm: 8px;
+    --gn-motion-distance-md: 14px;
+    --gn-motion-distance-dock: 26px;
+    --gn-motion-scale-enter: 0.945;
+    --gn-motion-press-scale: 0.96;
+    --gn-motion-card-press-scale: 0.985;
+    --gn-motion-hover-lift: -1.5px;
+    --gn-motion-card-hover-lift: -2px;
+    --gn-motion-hover-nudge: 2.5px;
+    --gn-motion-icon-hover-scale: 1.1;
+    --gn-motion-rail-hover-scale: 1.07;
+    --gn-motion-rail-press-scale: 0.93;
+    --gn-stagger-step: 32ms;
+  }
+
+  body[data-motion-level="fluid"],
+  [data-motion-level="fluid"] {
+    --gn-dur-instant: 90ms;
+    --gn-dur-fast: 180ms;
+    --gn-dur-base: 260ms;
+    --gn-dur-panel: 320ms;
+    --gn-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    --gn-ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+    --gn-ease-pop: cubic-bezier(0.34, 1.32, 0.64, 1);
+    --gn-ease-in-out: cubic-bezier(0.32, 0.72, 0, 1);
+    --gn-motion-distance-sm: 8px;
+    --gn-motion-distance-md: 14px;
+    --gn-motion-distance-dock: 26px;
+    --gn-motion-scale-enter: 0.945;
+    --gn-motion-press-scale: 0.96;
+    --gn-motion-card-press-scale: 0.985;
+    --gn-motion-hover-lift: -1.5px;
+    --gn-motion-card-hover-lift: -2px;
+    --gn-motion-hover-nudge: 2.5px;
+    --gn-motion-icon-hover-scale: 1.1;
+    --gn-motion-rail-hover-scale: 1.07;
+    --gn-motion-rail-press-scale: 0.93;
+    --gn-stagger-step: 32ms;
+  }
+
+  /* Progressive physics-based spring easing for Chromium 113+ / Safari 17.2+ */
+  @supports (animation-timing-function: linear(0, 1)) {
+    :root,
+    .gonavi-plugin-root,
+    body[data-motion-level="fluid"],
+    [data-motion-level="fluid"] {
+      --gn-ease-pop: linear(
+        0, 0.25 12%, 0.68 28%, 0.98 46%, 1.045 60%, 1.018 76%, 0.996 90%, 1
+      );
+    }
+  }
+
+  body[data-motion-level="snappy"],
+  [data-motion-level="snappy"] {
+    --gn-dur-instant: 60ms;
+    --gn-dur-fast: 120ms;
+    --gn-dur-base: 165ms;
+    --gn-dur-panel: 200ms;
+    --gn-ease-out: cubic-bezier(0.2, 0, 0, 1);
+    --gn-ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+    --gn-ease-pop: cubic-bezier(0.22, 1, 0.36, 1);
+    --gn-ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+    --gn-motion-distance-sm: 4px;
+    --gn-motion-distance-md: 8px;
+    --gn-motion-distance-dock: 14px;
+    --gn-motion-scale-enter: 0.975;
+    --gn-motion-press-scale: 0.98;
+    --gn-motion-card-press-scale: 0.992;
+    --gn-motion-hover-lift: -1px;
+    --gn-motion-card-hover-lift: -1px;
+    --gn-motion-hover-nudge: 1.5px;
+    --gn-motion-icon-hover-scale: 1.06;
+    --gn-motion-rail-hover-scale: 1.04;
+    --gn-motion-rail-press-scale: 0.96;
+    --gn-stagger-step: 16ms;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :root,
+    body:not([data-motion-level="fluid"]):not([data-motion-level="snappy"]),
+    .gonavi-plugin-root:not([data-motion-level="fluid"]):not([data-motion-level="snappy"]) {
+      --gn-dur-instant: 1ms;
+      --gn-dur-fast: 1ms;
+      --gn-dur-base: 1ms;
+      --gn-dur-panel: 1ms;
+      --gn-ease-out: linear;
+      --gn-ease-spring: linear;
+      --gn-ease-pop: linear;
+      --gn-ease-in-out: linear;
+      --gn-motion-distance-sm: 0px;
+      --gn-motion-distance-md: 0px;
+      --gn-motion-distance-dock: 0px;
+      --gn-motion-scale-enter: 1;
+      --gn-motion-press-scale: 1;
+      --gn-motion-card-press-scale: 1;
+      --gn-motion-hover-lift: 0px;
+      --gn-motion-card-hover-lift: 0px;
+      --gn-motion-hover-nudge: 0px;
+      --gn-motion-icon-hover-scale: 1;
+      --gn-motion-rail-hover-scale: 1;
+      --gn-motion-rail-press-scale: 1;
+      --gn-stagger-step: 0ms;
+    }
+  }
+
+  body[data-motion-level="reduced"],
+  [data-motion-level="reduced"],
+  body.gn-reduce-motion,
+  body.gn-low-spec {
+    --gn-dur-instant: 1ms;
+    --gn-dur-fast: 1ms;
+    --gn-dur-base: 1ms;
+    --gn-dur-panel: 1ms;
+    --gn-ease-out: linear;
+    --gn-ease-spring: linear;
+    --gn-ease-pop: linear;
+    --gn-ease-in-out: linear;
+    --gn-motion-distance-sm: 0px;
+    --gn-motion-distance-md: 0px;
+    --gn-motion-distance-dock: 0px;
+    --gn-motion-scale-enter: 1;
+    --gn-motion-press-scale: 1;
+    --gn-motion-card-press-scale: 1;
+    --gn-motion-hover-lift: 0px;
+    --gn-motion-card-hover-lift: 0px;
+    --gn-motion-hover-nudge: 0px;
+    --gn-motion-icon-hover-scale: 1;
+    --gn-motion-rail-hover-scale: 1;
+    --gn-motion-rail-press-scale: 1;
+    --gn-stagger-step: 0ms;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root {
+    interpolate-size: allow-keywords;
+  }
+
+  body[data-motion-level="reduced"],
+  [data-motion-level="reduced"],
+  body.gn-reduce-motion,
+  body.gn-low-spec {
+    interpolate-size: numeric-only;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}

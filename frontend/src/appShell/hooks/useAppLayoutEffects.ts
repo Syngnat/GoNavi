@@ -7,10 +7,19 @@ import { installPointerClickFallback } from '../../utils/pointerClickFallback';
 import { useStore } from '../../store';
 import { applyDocumentFontFamilies } from '../../utils/documentTypography';
 import { useFontGalleryFaces } from '../../fontGallery/useFontGalleryFaces';
-// 低配/减少动画的降级样式；由本 hook 负责挂 body 类，故样式随本 hook 一起引入。
+// Shell and full-surface motion enhancements + low-spec/reduced-motion overrides.
+import '../../styles/shellMotionEnhancements.css';
+import '../../styles/motion/menuOverlayMotion.css';
+import '../../styles/motion/workbenchPanelsMotion.css';
+import '../../styles/motion/controlsAndWorkspacesMotion.css';
+import '../../styles/motion/slidingIndicatorMotion.css';
+import '../../motion/slidingSurfaceEngine.css';
 import '../../styles/low-spec-runtime.css';
+import { installSlidingSurfaceEngine } from '../../motion/slidingSurfaceEngine';
 import {
   detectRuntimeCapabilityCached,
+  readPrefersReducedMotion,
+  resolveEffectiveMotionLevel,
   resolveLowSpecModeActive,
   shouldReduceMotion,
 } from '../../utils/runtimeCapability';
@@ -156,25 +165,49 @@ export const useAppLayoutEffects = ({
 
   useEffect(() => (isMacRuntime ? installImePointerGuard() : undefined), [isMacRuntime]);
   useEffect(() => (isMacRuntime ? installPointerClickFallback() : undefined), [isMacRuntime]);
+  useEffect(() => installSlidingSurfaceEngine(), []);
 
   // 低配档位 / 减少动画：单字段 selector 订阅，避免外观对象其它字段变化时连带重渲染整个根组件。
   const lowSpecModePreference = useStore((state) => state.appearance.lowSpecMode);
   const reduceMotionPreference = useStore((state) => state.appearance.reduceMotion);
+  const motionLevelPreference = useStore((state) => state.appearance.motionLevel);
 
   // 低配/减少动画的 body 类切换放在这里（App.tsx 有未提交 WIP，不在此包白名单内）。
   // 用 layout effect 而非 effect：首帧就要带上 gn-low-spec，否则低配机会先画一帧带动画/模糊的界面。
   useLayoutEffect(() => {
-    const lowSpecActive = resolveLowSpecModeActive(
-      lowSpecModePreference,
-      detectRuntimeCapabilityCached().lowSpec,
-    );
-    document.body.classList.toggle('gn-low-spec', lowSpecActive);
-    // 低配档位本身就包含中和动画，故两个类都挂上也无需担心语义冲突。
-    document.body.classList.toggle(
-      'gn-reduce-motion',
-      shouldReduceMotion(reduceMotionPreference, lowSpecActive),
-    );
-  }, [lowSpecModePreference, reduceMotionPreference]);
+    const syncBodyMotionState = () => {
+      const lowSpecActive = resolveLowSpecModeActive(
+        lowSpecModePreference,
+        detectRuntimeCapabilityCached().lowSpec,
+      );
+      const effectiveMotionLevel = resolveEffectiveMotionLevel({
+        motionLevel: motionLevelPreference,
+        reduceMotion: reduceMotionPreference,
+        lowSpecActive,
+        prefersReducedMotion: readPrefersReducedMotion(),
+      });
+      document.body.dataset.motionLevel = effectiveMotionLevel;
+      document.body.classList.toggle('gn-low-spec', lowSpecActive);
+      document.body.classList.toggle(
+        'gn-reduce-motion',
+        effectiveMotionLevel === 'reduced' || shouldReduceMotion(reduceMotionPreference, lowSpecActive),
+      );
+    };
+
+    syncBodyMotionState();
+
+    if (motionLevelPreference != null || typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return undefined;
+    }
+    const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    if (!mediaQuery || typeof mediaQuery.addEventListener !== 'function') {
+      return undefined;
+    }
+    mediaQuery.addEventListener('change', syncBodyMotionState);
+    return () => {
+      mediaQuery.removeEventListener('change', syncBodyMotionState);
+    };
+  }, [lowSpecModePreference, motionLevelPreference, reduceMotionPreference]);
 
   useEffect(() => {
       const handleOpenShortcutSettingsEvent = () => {

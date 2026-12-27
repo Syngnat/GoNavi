@@ -1,7 +1,6 @@
 package plugin
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -176,78 +175,9 @@ func validatePageHTML(html PageHTML) error {
 }
 
 // validatePageNode mirrors the host declarative-node budget: depth 16, 512 nodes
-// per manifest, bounded text/arguments and buttons that reference declared commands.
+// per manifest, bounded text/arguments and interactive nodes referencing declared commands.
 func validatePageNode(node UINode, commands map[string]bool, depth int, count *int) error {
-	*count++
-	if depth > maxPageNodeDepth || *count > maxPageNodes {
-		return errors.New("page tree exceeds limit")
-	}
-	if len(node.Text) > 16384 || len(node.Title) > 1024 || len(node.Arguments) > 64<<10 {
-		return errors.New("page text or arguments exceed limit")
-	}
-	if len(node.Arguments) > 0 && !json.Valid(node.Arguments) {
-		return errors.New("invalid page arguments")
-	}
-	switch node.Type {
-	case "text", "alert", "column", "row", "button", "table":
-	default:
-		return errors.New("unsupported page element")
-	}
-	if node.Type == "button" && !commands[node.Command] {
-		return errors.New("page button references undeclared command")
-	}
-	if node.Type != "button" && node.Command != "" {
-		return errors.New("non-button command is unsupported")
-	}
-	switch node.Type {
-	case "text", "alert":
-		if len(node.Children) > 0 || len(node.Arguments) > 0 || len(node.Columns) > 0 || len(node.Rows) > 0 {
-			return errors.New("page element field is not supported")
-		}
-	case "column", "row":
-		if len(node.Arguments) > 0 || len(node.Columns) > 0 || len(node.Rows) > 0 {
-			return errors.New("page element field is not supported")
-		}
-	case "button":
-		if len(node.Children) > 0 || len(node.Columns) > 0 || len(node.Rows) > 0 {
-			return errors.New("page element field is not supported")
-		}
-	case "table":
-		if len(node.Children) > 0 || len(node.Arguments) > 0 {
-			return errors.New("page element field is not supported")
-		}
-	}
-	if len(node.Columns) > 32 || len(node.Rows) > 500 || len(node.Children) > 128 {
-		return errors.New("page data exceeds limit")
-	}
-	keys := make(map[string]bool)
-	for _, column := range node.Columns {
-		if !validPageText(column.Key, 128) || !validPageText(column.Title, 256) || keys[column.Key] {
-			return errors.New("invalid page column")
-		}
-		keys[column.Key] = true
-	}
-	dataBytes := 0
-	for _, row := range node.Rows {
-		if len(row) > 32 {
-			return errors.New("page row exceeds limit")
-		}
-		for key, value := range row {
-			dataBytes += len(key) + len(value)
-			if !keys[key] || !json.Valid(value) {
-				return errors.New("invalid page cell")
-			}
-		}
-	}
-	if dataBytes > 256<<10 {
-		return errors.New("page data exceeds byte limit")
-	}
-	for _, child := range node.Children {
-		if err := validatePageNode(child, commands, depth+1, count); err != nil {
-			return err
-		}
-	}
-	return nil
+	return validateSharedUINode(node, commands, depth, count, "page")
 }
 
 func pagePermissionGranted(permissions []string, want string) bool {

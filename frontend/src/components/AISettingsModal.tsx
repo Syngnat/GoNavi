@@ -136,6 +136,7 @@ const AISettingsContentInner: React.FC<AISettingsContentProps> = ({ active, dark
             <div
                 ref={settingsContentScrollRef}
                 className="gonavi-ai-settings-content"
+                data-active-ai-section={activeSection}
                 style={{ flex: 1, minWidth: 0, minHeight: 0, overflowY: activeSection === 'providers' || activeSection === 'request_events' ? 'hidden' : 'auto', overflowX: 'hidden', overscrollBehavior: 'contain', padding: '0 6px 8px 0' }}
             >
                 {renderSectionPanel('providers', (
