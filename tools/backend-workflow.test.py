@@ -83,6 +83,36 @@ class BackendWorkflowTest(unittest.TestCase):
         self.assertIn("node ../../frontend/node_modules/vitest/vitest.mjs run --config vitest.config.mjs", block)
         self.assertIn("npm test -- src/plugins --maxWorkers=2 --minWorkers=1", block)
         self.assertIn("npm test -- src/i18n/keyResolution.test.ts --maxWorkers=1 --minWorkers=1", block)
+        self.assertIn("src/i18n/catalog.test.ts", block)
+        self.assertIn("src/components/NativeDetachedWindowApp.test.tsx", block)
+        self.assertIn("src/components/QueryEditor.results-and-drop.test.tsx", block)
+        self.assertIn("src/utils/sqlFormatter/datagripSqlFormatter.test.ts", block)
+
+    def test_star_history_updates_protected_branch_via_pr(self):
+        workflow = (ROOT / ".github/workflows/star-history.yml").read_text(encoding="utf-8")
+        self.assertIn("actions: write", workflow)
+        self.assertIn("contents: write", workflow)
+        self.assertIn("pull-requests: write", workflow)
+        self.assertIn("STAR_HISTORY_BRANCH: automation/star-history", workflow)
+        self.assertIn('git push --force origin "HEAD:$STAR_HISTORY_BRANCH"', workflow)
+        self.assertNotRegex(workflow, r"(?m)^\s+git push\s*$")
+        self.assertIn("gh pr create", workflow)
+        self.assertIn('gh workflow run "Backend Tests"', workflow)
+
+    def test_pr_review_workflow_runs_static_checks_without_model_keys(self):
+        workflow = (ROOT / ".github/workflows/pr-review.yml").read_text(encoding="utf-8")
+        self.assertIn("go run ./tools/pr-review", workflow)
+        for forbidden in (
+            "PR_REVIEW_API_KEY",
+            "PR_REVIEW_API_BASE",
+            "PR_REVIEW_MODEL",
+            "PR_REVIEW_API_PROTOCOL",
+            "PR_REVIEW_REASONING_EFFORT",
+            "GROQ_API_KEY",
+            "GEMINI_API_KEY",
+            "OPENROUTER_API_KEY",
+        ):
+            self.assertNotIn(forbidden, workflow)
 
     def test_marketplace_contract_and_plugin_races_are_configured(self):
         workflow = (ROOT / ".github/workflows/backend-tests.yml").read_text(encoding="utf-8")

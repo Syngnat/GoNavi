@@ -55,7 +55,7 @@ func TestDiffStatsScaleBands(t *testing.T) {
 
 func TestRenderCommentIncludesStatsBeforeGate(t *testing.T) {
 	body := renderComment(reviewReport{
-		stats: renderStatsSection(diffStats{Files: 1, Additions: 3}, nil, localeSyncInfo{}, ""),
+		stats: renderStatsSection(diffStats{Files: 1, Additions: 3}, nil, localeSyncInfo{}),
 		gate:  gateReport(nil),
 	})
 	statsAt := strings.Index(body, "### 变更概览")
@@ -76,10 +76,10 @@ func TestRenderStatsSectionShowsPercentages(t *testing.T) {
 	}
 	findings := []Finding{
 		{Path: "a.go", Severity: severityError, Rule: "panic-in-runtime", Message: "不要 panic"},
-		{Path: "b.go", Severity: severityWarning, Rule: "model-review", Message: "建议"},
+		{Path: "b.tsx", Severity: severityWarning, Rule: "hardcoded-ui-text", Message: "建议"},
 	}
 	stats := computeDiffStats(files)
-	body := renderStatsSection(stats, findings, localeSync(files), "groq · openai/gpt-oss-120b")
+	body := renderStatsSection(stats, findings, localeSync(files))
 	for _, want := range []string{
 		"### 变更概览",
 		"3 个文件，+92 / -5",
@@ -87,17 +87,15 @@ func TestRenderStatsSectionShowsPercentages(t *testing.T) {
 		"规约扫描覆盖：65%",
 		"需要处理 1 · 建议 1",
 		"i18n 同步：16%（1/6，缺 de-DE",
-		"模型评审：groq · openai/gpt-oss-120b",
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("missing %q in:\n%s", want, body)
 		}
 	}
-	if renderStatsSection(diffStats{}, nil, localeSyncInfo{}, "") != "" {
-		t.Fatal("empty diff should render nothing")
+	if strings.Contains(body, "模型评审") {
+		t.Fatalf("stats should not mention model review:\n%s", body)
 	}
-	noModel := renderStatsSection(stats, nil, localeSyncInfo{}, "")
-	if strings.Contains(noModel, "模型评审") {
-		t.Fatalf("model line should be hidden when unconfigured:\n%s", noModel)
+	if renderStatsSection(diffStats{}, nil, localeSyncInfo{}) != "" {
+		t.Fatal("empty diff should render nothing")
 	}
 }

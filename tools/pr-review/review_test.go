@@ -82,9 +82,12 @@ func TestRenderCommentAndInlineComments(t *testing.T) {
 		{Path: "a.go", Line: 3, Severity: severityError, Rule: "panic-in-runtime", Message: "不要 panic"},
 		{Path: "b.tsx", Line: 4, Severity: severityWarning, Rule: "hardcoded-ui-text", Message: "走 i18n"},
 	}
-	body := renderComment(reviewReport{findings: findings, modelSummary: "看起来还有一个空指针。"})
-	if !containsAll(body, reviewMarker, "需要处理", "建议", "模型评审", "a.go", "b.tsx") {
+	body := renderComment(reviewReport{findings: findings})
+	if !containsAll(body, reviewMarker, "需要处理", "建议", "a.go", "b.tsx") {
 		t.Fatalf("comment = %s", body)
+	}
+	if contains(body, "模型评审") {
+		t.Fatalf("comment should not include model review section: %s", body)
 	}
 	comments := inlineComments(findings)
 	if len(comments) != 1 || comments[0].Path != "a.go" || comments[0].Line != 3 {
@@ -93,16 +96,6 @@ func TestRenderCommentAndInlineComments(t *testing.T) {
 	empty := renderComment(reviewReport{})
 	if empty == "" || !containsAll(empty, "没有发现") {
 		t.Fatal("empty review should still reply")
-	}
-}
-
-func TestRenderCommentShowsModelFailureNotice(t *testing.T) {
-	body := renderComment(reviewReport{modelNotice: "模型评审本次不可用：groq: 模型接口返回 HTTP 404"})
-	if !containsAll(body, "模型评审", "HTTP 404") {
-		t.Fatalf("notice = %s", body)
-	}
-	if contains(body, "没有发现") {
-		t.Fatal("notice should replace the clean message")
 	}
 }
 
@@ -145,9 +138,8 @@ func TestGateReportFollowsCIGateCheck(t *testing.T) {
 
 func TestRefreshGateSectionReplacesOnlyGate(t *testing.T) {
 	old := renderComment(reviewReport{
-		findings:     []Finding{{Path: "a.go", Line: 3, Severity: severityError, Rule: "panic-in-runtime", Message: "不要 panic"}},
-		modelSummary: "模型还有一处空指针。",
-		gate:         gateReport([]checkRun{{Name: gateCheckName, Status: "in_progress"}}),
+		findings: []Finding{{Path: "a.go", Line: 3, Severity: severityError, Rule: "panic-in-runtime", Message: "不要 panic"}},
+		gate:     gateReport([]checkRun{{Name: gateCheckName, Status: "in_progress"}}),
 	})
 	updated, ok := refreshGateSection(old, gateReport([]checkRun{
 		{Name: gateCheckName, Status: "completed", Conclusion: "success"},
@@ -155,7 +147,7 @@ func TestRefreshGateSectionReplacesOnlyGate(t *testing.T) {
 	if !ok {
 		t.Fatal("gate section should be recognized")
 	}
-	if !containsAll(updated, "门禁已通过", "不要 panic", "模型还有一处空指针。") {
+	if !containsAll(updated, "门禁已通过", "不要 panic") {
 		t.Fatalf("updated = %s", updated)
 	}
 	if contains(updated, "进行中") {
