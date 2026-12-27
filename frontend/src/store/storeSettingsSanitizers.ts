@@ -100,6 +100,7 @@ import {
   sanitizeTableOverviewCompactColumns,
 } from "../utils/tableOverviewCompactColumns";
 import { sanitizeQueryResultTabRetention } from "../utils/queryResultTabRetention";
+import { DEFAULT_APPEARANCE_MOTION_LEVEL, sanitizeAppearanceMotionFields } from "../types/appearanceMotion";
 
 type SqlLogSanitizeOptions = {
   limit: number;
@@ -522,7 +523,7 @@ export const sanitizeAppearance = (
   version: number,
 ): AppearanceSettings => {
   if (!appearance || typeof appearance !== "object") {
-    return { ...DEFAULT_APPEARANCE };
+    return { ...DEFAULT_APPEARANCE, motionLevel: DEFAULT_APPEARANCE_MOTION_LEVEL };
   }
   const dataGridDisplaySettings = sanitizeDataGridDisplaySettings(appearance);
   const sqlEditorTypographySettings = version < SQL_EDITOR_FONT_SIZE_SPLIT_VERSION
@@ -541,7 +542,7 @@ export const sanitizeAppearance = (
         ? appearance.blur
         : DEFAULT_APPEARANCE.blur,
     lowSpecMode: sanitizeLowSpecMode(appearance.lowSpecMode),
-    reduceMotion: sanitizeReduceMotion(appearance.reduceMotion),
+    ...sanitizeAppearanceMotionFields(appearance, sanitizeReduceMotion),
     uiLayoutMode: sanitizeUiLayoutMode(appearance.uiLayoutMode),
     tableDoubleClickAction: sanitizeTableDoubleClickAction(
       appearance.tableDoubleClickAction,
@@ -601,7 +602,7 @@ export const sanitizeAppearance = (
     ...resolveTitlebarActionsPlacementForVersion(appearance),
   };
   if (version < 2 && isLegacyDefaultAppearance(appearance)) {
-    return { ...DEFAULT_APPEARANCE };
+    return { ...DEFAULT_APPEARANCE, motionLevel: DEFAULT_APPEARANCE_MOTION_LEVEL };
   }
   return nextAppearance;
 };

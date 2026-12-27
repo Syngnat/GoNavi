@@ -6,8 +6,9 @@ import { APP_OVERLAY_Z_INDEX_BASE } from '../../utils/overlayZIndex';
 import { useStore } from '../../store';
 import {
   detectRuntimeCapabilityCached,
+  readPrefersReducedMotion,
+  resolveEffectiveMotionLevel,
   resolveLowSpecModeActive,
-  shouldReduceMotion,
 } from '../../utils/runtimeCapability';
 import {
   type SidebarTableMetadataField,
@@ -85,10 +86,13 @@ export const useAppAntdTheme = ({
   // 会因 rc-trigger 收不到完成事件而停在屏幕外；这里只把时长压到近零。
   const lowSpecModePreference = useStore((state) => state.appearance.lowSpecMode);
   const reduceMotionPreference = useStore((state) => state.appearance.reduceMotion);
-  const antdMotionReduced = shouldReduceMotion(
-      reduceMotionPreference,
-      resolveLowSpecModeActive(lowSpecModePreference, detectRuntimeCapabilityCached().lowSpec),
-  );
+  const motionLevelPreference = useStore((state) => state.appearance.motionLevel);
+  const effectiveMotionLevel = resolveEffectiveMotionLevel({
+      motionLevel: motionLevelPreference,
+      reduceMotion: reduceMotionPreference,
+      lowSpecActive: resolveLowSpecModeActive(lowSpecModePreference, detectRuntimeCapabilityCached().lowSpec),
+      prefersReducedMotion: readPrefersReducedMotion(),
+  });
   const antdTheme = useMemo(() => ({
       algorithm: darkMode ? theme.darkAlgorithm : theme.defaultAlgorithm,
       token: {
@@ -125,7 +129,7 @@ export const useAppAntdTheme = ({
           colorLink: v2AntPrimaryColor,
           colorLinkHover: v2AntPrimaryHoverColor,
           colorLinkActive: v2AntPrimaryActiveColor,
-          ...resolveAntdMotionTokens(antdMotionReduced),
+          ...resolveAntdMotionTokens(effectiveMotionLevel),
           colorPrimaryBg: v2AntPrimaryBgColor,
           colorPrimaryBgHover: v2AntPrimaryBgHoverColor,
           colorPrimaryBorder: v2AntPrimaryBorderColor,
@@ -157,7 +161,7 @@ export const useAppAntdTheme = ({
   }), [
       darkMode,
       effectiveOpacity,
-      antdMotionReduced,
+      effectiveMotionLevel,
       v2AntBgContainer,
       v2AntBgElevated,
       v2AntBorder,

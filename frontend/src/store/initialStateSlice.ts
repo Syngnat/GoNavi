@@ -1,4 +1,5 @@
 import { DEFAULT_BRAND_ICON_ID } from "../brand/brandIcons";
+import { DEFAULT_APPEARANCE_MOTION_LEVEL } from "../types/appearanceMotion";
 import {
   DEFAULT_LANGUAGE_PREFERENCE,
   DEFAULT_APPEARANCE,
@@ -116,7 +117,7 @@ export const createInitialStateSlice = (_set: StoreSet, _get: StoreGet): Initial
   themePreference: "light",
   brandIconId: DEFAULT_BRAND_ICON_ID,
   languagePreference: DEFAULT_LANGUAGE_PREFERENCE,
-  appearance: { ...DEFAULT_APPEARANCE },
+  appearance: { ...DEFAULT_APPEARANCE, motionLevel: DEFAULT_APPEARANCE_MOTION_LEVEL },
   uiScale: DEFAULT_UI_SCALE,
   fontSize: DEFAULT_FONT_SIZE,
   startupFullscreen: DEFAULT_STARTUP_FULLSCREEN,

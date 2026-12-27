@@ -16,6 +16,7 @@ import {
   appendRuntimeSqlLog,
 } from "./storeSettingsSanitizers";
 import { PERSIST_VERSION, DEFAULT_GLOBAL_PROXY, sanitizeBrandIconIdLocal } from "./storeConstants";
+import { resolveAppearanceMotionPatch } from "../types/appearanceMotion";
 import { setRedisDbAlias as applyRedisDbAlias } from "../utils/redisDbAlias";
 import { writePersistedStatePatch } from "./storeConnectionSanitizers";
 import {
@@ -74,7 +75,11 @@ export const createPreferenceSlice = (set: StoreSet, _get: StoreGet): Preference
   setAppearance: (appearance) =>
     set((state) => ({
       appearance: sanitizeAppearance(
-        { ...state.appearance, ...appearance },
+        {
+          ...state.appearance,
+          ...appearance,
+          ...resolveAppearanceMotionPatch(state.appearance, appearance),
+        },
         PERSIST_VERSION,
       ),
     })),
