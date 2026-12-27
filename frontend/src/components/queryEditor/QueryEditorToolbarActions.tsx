@@ -25,6 +25,10 @@ import { QueryToolbarButton } from "./QueryToolbarButton";
 import { QueryEditorToolbarAnalysisAction } from "./QueryEditorToolbarAnalysisAction";
 import { QueryEditorToolbarFormatAction } from "./QueryEditorToolbarFormatAction";
 import { QueryEditorToolbarLogAction } from "./QueryEditorToolbarLogAction";
+import {
+  PluginQueryEditorActionButton,
+  type PluginQueryEditorContextOverride,
+} from "./pluginActions/PluginQueryEditorActionButton";
 
 export type QueryToolbarMenuKey = "ai" | "more" | "format" | "format-options" | "templates" | "analysis";
 
@@ -63,6 +67,7 @@ export type QueryEditorToolbarActionsProps = {
   formatSettingsTitle: string;
   formatActionMenuItems: MenuProps["items"];
   formatSettingsSelectedKeys: string[];
+  pluginActionContext?: PluginQueryEditorContextOverride;
   t: typeof defaultTranslate;
 };
 
@@ -103,6 +108,7 @@ export const QueryEditorToolbarActions: React.FC<QueryEditorToolbarActionsProps>
   formatSettingsTitle,
   formatActionMenuItems,
   formatSettingsSelectedKeys,
+  pluginActionContext,
   t,
 }) => {
   const visibleIds = resolveVisibleToolbarIds(
@@ -411,6 +417,12 @@ export const QueryEditorToolbarActions: React.FC<QueryEditorToolbarActionsProps>
           style={{ display: "flex", gap: "8px", alignItems: "center" }}
         >
           {remainingNodes}
+          <PluginQueryEditorActionButton
+            isElasticsearchMode={isElasticsearchMode}
+            loading={loading}
+            context={pluginActionContext}
+            t={t}
+          />
         </div>
       )}
     </div>
