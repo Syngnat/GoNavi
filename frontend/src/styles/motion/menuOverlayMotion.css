@@ -1,6 +1,9 @@
 /* GoNavi Menu, Overlay, Modal & Drawer Motion
- * 1. Animates inner visual surfaces starting at scale >= 0.94 (never scale(0)) so rc-trigger
- *    bounding-box alignment always measures non-zero dimensions on WebKitGTK and WebView2.
+ * 1. Animates ONLY inner visual surfaces (never rc-trigger popupEle roots such as
+ *    .ant-select-dropdown, .ant-dropdown, .ant-popover, .ant-tooltip, .ant-picker-dropdown,
+ *    or .ant-cascader-dropdown). Putting transform or animation directly on popupEle breaks
+ *    rc-motion enter completion and causes @rc-component/trigger useAlign to re-align against
+ *    a scaled rect (scaleX/scaleY != 1), jumping the popup down-right immediately after open.
  * 2. Splits opacity (smooth ease-out) from transform (spring pop) so opacity never flickers.
  * 3. Animates .ant-popover-content / .ant-tooltip-content so popup arrows stay aligned.
  * 4. All interactive hover/active shifts use token variables (identity in reduced/low-spec).
@@ -81,9 +84,10 @@ body[data-ui-version="v2"] .ant-dropdown-menu-submenu-popup:not(.ant-dropdown-me
     gn-submenu-flyout-transform-in var(--gn-dur-base, 260ms) var(--gn-ease-pop, cubic-bezier(0.34, 1.32, 0.64, 1)) backwards;
 }
 
-/* 2. AntD Dropdowns, Selects, Popovers, Tooltips, Date Pickers & Cascaders */
+/* 2. AntD Dropdowns, Selects, Popovers, Tooltips, Date Pickers & Cascaders
+ *    Always target an inner surface descendant rather than the rc-trigger popup root. */
 body[data-ui-version="v2"] .ant-dropdown:not(.ant-dropdown-hidden) > .ant-dropdown-menu,
-body[data-ui-version="v2"] .ant-select-dropdown:not(.ant-select-dropdown-hidden),
+body[data-ui-version="v2"] .ant-select-dropdown:not(.ant-select-dropdown-hidden):not(.ant-cascader-dropdown) > div,
 body[data-ui-version="v2"] .ant-popover:not(.ant-popover-hidden) .ant-popover-content,
 body[data-ui-version="v2"] .ant-tooltip:not(.ant-tooltip-hidden) .ant-tooltip-content,
 body[data-ui-version="v2"] .ant-picker-dropdown:not(.ant-picker-dropdown-hidden) .ant-picker-panel-container,

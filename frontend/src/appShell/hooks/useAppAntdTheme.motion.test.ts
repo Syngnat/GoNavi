@@ -76,4 +76,71 @@ describe('antd motion tokens', () => {
     expect(tabPaneFadeMatch).not.toBeNull();
     expect(tabPaneFadeMatch![1]).not.toContain('transform');
   });
+
+  it('never animates or transforms rc-trigger popup root elements directly in motion stylesheets', () => {
+    const popupRootClassPattern = /\.(?:ant-select-dropdown|ant-dropdown|ant-popover|ant-tooltip|ant-picker-dropdown|ant-cascader-dropdown|ant-menu-submenu-popup|ant-dropdown-menu-submenu-popup)(?![\w-])/;
+    const motionFiles = [
+      '../../styles/shellMotionEnhancements.css',
+      '../../styles/motion/motionPrimitives.css',
+      '../../styles/motion/menuOverlayMotion.css',
+      '../../styles/motion/workbenchPanelsMotion.css',
+      '../../styles/motion/controlsAndWorkspacesMotion.css',
+      '../../styles/motion/slidingIndicatorMotion.css',
+    ];
+
+    const splitTopLevel = (input: string, delimiter: string): string[] => {
+      const parts: string[] = [];
+      let depth = 0;
+      let start = 0;
+      for (let i = 0; i < input.length; i += 1) {
+        const ch = input[i];
+        if (ch === '(' || ch === '[') depth += 1;
+        else if (ch === ')' || ch === ']') depth = Math.max(0, depth - 1);
+        else if (depth === 0 && ch === delimiter) {
+          parts.push(input.slice(start, i));
+          start = i + 1;
+        }
+      }
+      parts.push(input.slice(start));
+      return parts;
+    };
+
+    const getSubjectCompound = (selector: string): string => {
+      let depth = 0;
+      let lastCombinatorEnd = 0;
+      const trimmed = selector.trim();
+      for (let i = 0; i < trimmed.length; i += 1) {
+        const ch = trimmed[i];
+        if (ch === '(' || ch === '[') depth += 1;
+        else if (ch === ')' || ch === ']') depth = Math.max(0, depth - 1);
+        else if (depth === 0 && /[\s>+~]/.test(ch)) {
+          lastCombinatorEnd = i + 1;
+        }
+      }
+      return trimmed.slice(lastCombinatorEnd);
+    };
+
+    const violations: string[] = [];
+    for (const relPath of motionFiles) {
+      const css = readFileSync(new URL(relPath, import.meta.url), 'utf8')
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/@keyframes\s+[^{]+\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '');
+      const ruleRegex = /([^{}@]+)\{([^{}]+)\}/g;
+      for (const match of css.matchAll(ruleRegex)) {
+        const [, rawSelector, body] = match;
+        if (!/\b(?:animation|animation-name|transform)\s*:/i.test(body)) continue;
+        for (const sel of splitTopLevel(rawSelector, ',')) {
+          const subject = getSubjectCompound(sel);
+          if (popupRootClassPattern.test(subject)) {
+            violations.push(`${relPath}: ${sel.trim()}`);
+          }
+        }
+      }
+    }
+
+    expect(violations).toEqual([]);
+
+    const overlayCss = readFileSync(new URL('../../styles/motion/menuOverlayMotion.css', import.meta.url), 'utf8');
+    expect(overlayCss).toContain('.ant-select-dropdown:not(.ant-select-dropdown-hidden):not(.ant-cascader-dropdown) > div');
+  });
 });
