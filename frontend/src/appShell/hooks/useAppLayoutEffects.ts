@@ -7,9 +7,15 @@ import { installPointerClickFallback } from '../../utils/pointerClickFallback';
 import { useStore } from '../../store';
 import { applyDocumentFontFamilies } from '../../utils/documentTypography';
 import { useFontGalleryFaces } from '../../fontGallery/useFontGalleryFaces';
-// Shell motion enhancements and low-spec/reduced-motion overrides applied via body dataset/classes.
+// Shell and full-surface motion enhancements + low-spec/reduced-motion overrides.
 import '../../styles/shellMotionEnhancements.css';
+import '../../styles/motion/menuOverlayMotion.css';
+import '../../styles/motion/workbenchPanelsMotion.css';
+import '../../styles/motion/controlsAndWorkspacesMotion.css';
+import '../../styles/motion/slidingIndicatorMotion.css';
+import '../../motion/slidingSurfaceEngine.css';
 import '../../styles/low-spec-runtime.css';
+import { installSlidingSurfaceEngine } from '../../motion/slidingSurfaceEngine';
 import {
   detectRuntimeCapabilityCached,
   readPrefersReducedMotion,
@@ -159,6 +165,7 @@ export const useAppLayoutEffects = ({
 
   useEffect(() => (isMacRuntime ? installImePointerGuard() : undefined), [isMacRuntime]);
   useEffect(() => (isMacRuntime ? installPointerClickFallback() : undefined), [isMacRuntime]);
+  useEffect(() => installSlidingSurfaceEngine(), []);
 
   // 低配档位 / 减少动画：单字段 selector 订阅，避免外观对象其它字段变化时连带重渲染整个根组件。
   const lowSpecModePreference = useStore((state) => state.appearance.lowSpecMode);

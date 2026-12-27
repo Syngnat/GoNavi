@@ -1,3 +1,5 @@
+import { useRef } from 'react';
+import { GonaviSlidingActivePill } from '../ui-kit/primitives/SlidingActivePill';
 import { useI18n } from '../i18n/provider';
 import type { MarketFilterState } from './catalogFilters';
 import type { MarketPlugin } from './types';
@@ -44,6 +46,7 @@ interface Props {
 
 export function MarketCategoryPills({ value, onChange }: Props) {
   const { t } = useI18n();
+  const navRef = useRef<HTMLElement>(null);
   const labels: Record<MarketCapsuleKey, string> = {
     all: t('plugin.market.capsule.all', { defaultValue: 'All' }),
     database: t('plugin.market.capsule.database', { defaultValue: 'Database' }),
@@ -55,10 +58,17 @@ export function MarketCategoryPills({ value, onChange }: Props) {
 
   return (
     <nav
+      ref={navRef}
       className="plugin-market-category-pills"
       data-testid="market-category-pills"
       aria-label={t('plugin.market.capsule.aria', { defaultValue: 'Quick plugin categories' })}
     >
+      <GonaviSlidingActivePill
+        containerRef={navRef}
+        activeSelector='.plugin-market-category-pill[data-active="true"]'
+        deps={[value.categories.join('|')]}
+        className="gn-market-pills-active-pill"
+      />
       {MARKET_CATEGORY_CAPSULES.map((capsule) => {
         const active = matchesCapsuleCategories(value.categories, capsule.categories);
         return (

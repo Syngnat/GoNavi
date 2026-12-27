@@ -1,7 +1,8 @@
 
-import SettingsCenterTreeNav, { findSettingsCenterTreeItem } from '../../components/settings/SettingsCenterTreeNav';
+import SettingsCenterTreeNav, { findSettingsCenterTreeItem, type SettingsCenterTreeItem } from '../../components/settings/SettingsCenterTreeNav';
 import { isToolCenterGroupKey } from '../settingsCenterPanes';
 import { SettingsCenterWorkbenchRegistrar } from '../../components/settings/SettingsCenterWorkbenchBridge';
+import SettingsCenterAnimatedPane from './SettingsCenterAnimatedPane';
 import type { useAppCoreState } from '../hooks/useAppCoreState';
 import type { useAppSettingsNavigation } from '../hooks/useAppSettingsNavigation';
 import type { useAppShellState } from '../hooks/useAppShellState';
@@ -83,6 +84,19 @@ export const renderAppSettingsCenterModal = ({
     ...toolCenterGroups,
     ...settingsCenterGroups.filter((group) => group.key === 'about'),
   ];
+  const orderedPaneKeys: string[] = [];
+  const collectPaneOrder = (items: ReadonlyArray<SettingsCenterTreeItem>) => {
+    items.forEach((item) => {
+      orderedPaneKeys.push(item.key);
+      if (item.children?.length) {
+        collectPaneOrder(item.children);
+      }
+    });
+  };
+  combinedSettingsCenterGroups.forEach((group) => {
+    orderedPaneKeys.push(group.key);
+    collectPaneOrder(group.items);
+  });
   const activeSettingsCenterGroup = combinedSettingsCenterGroups.find(
     (group) => group.key === activeSettingsCenterGroupKey,
   ) ?? combinedSettingsCenterGroups[0];
@@ -167,13 +181,14 @@ export const renderAppSettingsCenterModal = ({
           >
             {activeSettingsCenterPane ? (
               <div style={activeSettingsCenterDetailPanelStyle}>
-                {/* 侧栏树已显示当前项，内容区不再重复标题/说明 */}
-                <div
-                  key={activeSettingsCenterPane.key}
+                <SettingsCenterAnimatedPane
+                  paneKey={activeSettingsCenterPane.key === 'ai' ? 'ai' : (activeSettingsCenterTreeItemKey ?? activeSettingsCenterPane.key)}
+                  orderKey={activeSettingsCenterTreeItemKey ?? activeSettingsCenterPane.key}
+                  orderedKeys={orderedPaneKeys}
                   style={isActiveToolCenterPane ? toolCenterDetailBodyStyle : settingsCenterDetailBodyStyle}
                 >
                   {isActiveToolCenterPane ? renderToolCenterPane() : renderSettingsCenterPane()}
-                </div>
+                </SettingsCenterAnimatedPane>
                 {!isActiveToolCenterPane && activeSettingsCenterPane.key === 'about-go-navi' && (
                   <div
                     style={{

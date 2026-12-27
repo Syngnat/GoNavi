@@ -1,4 +1,5 @@
 import React, { useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
+import { GonaviSlidingActivePill } from './SlidingActivePill';
 
 export interface GonaviSegmentOption<T extends string = string> {
   value: T;
@@ -177,8 +178,11 @@ export function GonaviFilterPillBar<T extends string = string>({
   className,
   style,
 }: GonaviFilterPillBarProps<T>) {
+  const barRef = useRef<HTMLDivElement>(null);
+
   return (
     <div
+      ref={barRef}
       className={[
         'gn-filter-pill-bar',
         size === 'sm' ? 'gn-filter-pill-bar--sm' : '',
@@ -188,6 +192,12 @@ export function GonaviFilterPillBar<T extends string = string>({
       aria-label={ariaLabel}
       style={style}
     >
+      <GonaviSlidingActivePill
+        containerRef={barRef}
+        activeSelector='.gn-filter-pill[aria-pressed="true"]'
+        deps={[value, options.length]}
+        className="gn-filter-pill-active-pill"
+      />
       {options.map((option) => {
         const isActive = option.value === value;
         return (

@@ -1,5 +1,7 @@
 @import '../styles/motion/motionTokens.css';
 @import '../styles/motion/motionPrimitives.css';
+@import '../styles/motion/slidingIndicatorMotion.css';
+@import '../motion/slidingSurfaceEngine.css';
 @import './primitives/primitivesLayout.css';
 @import './primitives/primitivesInspector.css';
 @import './primitives/primitivesControls.css';

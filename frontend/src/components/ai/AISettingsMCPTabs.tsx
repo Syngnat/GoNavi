@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useRef } from 'react';
 
+import { GonaviSlidingActivePill } from '../../ui-kit/primitives/SlidingActivePill';
 import type { OverlayWorkbenchTheme } from '../../utils/overlayWorkbenchTheme';
 
 export type AIMCPSettingsViewKey = 'external-clients' | 'tool-sources';
@@ -25,13 +26,25 @@ const AISettingsMCPTabs: React.FC<AISettingsMCPTabsProps> = ({
   overlayTheme,
   onSelectView,
 }) => {
+  const tabsRef = useRef<HTMLDivElement>(null);
   const tabs = [
     { key: 'external-clients' as const, source: externalClientsLabel, target: 'GoNavi', badge: externalClientsBadge },
     { key: 'tool-sources' as const, source: 'GoNavi', target: toolSourcesLabel, badge: toolSourcesBadge },
   ];
 
   return (
-    <div className="gonavi-ai-mcp-tabs" role="tablist" aria-label={navAriaLabel}>
+    <div
+      ref={tabsRef}
+      className="gonavi-ai-mcp-tabs"
+      role="tablist"
+      aria-label={navAriaLabel}
+    >
+      <GonaviSlidingActivePill
+        containerRef={tabsRef}
+        activeSelector=".gonavi-ai-mcp-tab.is-active"
+        deps={[activeView, externalClientsBadge, toolSourcesBadge]}
+        className="gn-mcp-tabs-active-pill"
+      />
       {tabs.map((tab, tabIndex) => {
         const active = activeView === tab.key;
         return (

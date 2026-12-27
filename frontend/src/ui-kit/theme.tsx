@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ConfigProvider, theme as antdTheme } from 'antd';
+import { installSlidingSurfaceEngine } from '../motion/slidingSurfaceEngine';
 import {
   readEffectiveBodyMotionLevel,
   type GonaviMotionLevel,
@@ -26,7 +27,7 @@ export interface GonaviThemeContextValue {
 
 const GonaviThemeContext = createContext<GonaviThemeContextValue>({
   mode: 'light',
-  motionLevel: 'snappy',
+  motionLevel: 'fluid',
   cssVars: {},
 });
 
@@ -52,21 +53,21 @@ function buildAntdMotionTokens(level: GonaviMotionLevel): Record<string, string>
   }
   if (level === 'fluid') {
     return {
-      motionDurationFast: '0.18s',
-      motionDurationMid: '0.24s',
-      motionDurationSlow: '0.28s',
+      motionDurationFast: '0.2s',
+      motionDurationMid: '0.28s',
+      motionDurationSlow: '0.34s',
       motionEaseOut: 'cubic-bezier(0.22, 1, 0.36, 1)',
-      motionEaseOutCirc: 'cubic-bezier(0.32, 0.72, 0, 1)',
-      motionEaseInOut: 'cubic-bezier(0.4, 0, 0.2, 1)',
+      motionEaseOutCirc: 'cubic-bezier(0.22, 1, 0.36, 1)',
+      motionEaseInOut: 'cubic-bezier(0.32, 0.72, 0, 1)',
     };
   }
   return {
     motionDurationFast: '0.12s',
-    motionDurationMid: '0.16s',
-    motionDurationSlow: '0.2s',
+    motionDurationMid: '0.17s',
+    motionDurationSlow: '0.22s',
     motionEaseOut: 'cubic-bezier(0.2, 0, 0, 1)',
     motionEaseOutCirc: 'cubic-bezier(0.2, 0, 0, 1)',
-    motionEaseInOut: 'cubic-bezier(0.4, 0, 0.2, 1)',
+    motionEaseInOut: 'cubic-bezier(0.22, 1, 0.36, 1)',
   };
 }
 
@@ -192,6 +193,8 @@ export const GonaviThemeProvider: React.FC<GonaviThemeProviderProps> = ({
       mediaQuery?.removeEventListener?.('change', syncMotion);
     };
   }, [motionLevel]);
+
+  useEffect(() => installSlidingSurfaceEngine(), []);
 
   const resolvedMode: 'light' | 'dark' = mode === 'system' ? (systemDark ? 'dark' : 'light') : mode;
   const dark = resolvedMode === 'dark';
