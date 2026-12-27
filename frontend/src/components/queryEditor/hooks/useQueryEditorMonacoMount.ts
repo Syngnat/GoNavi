@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { BeforeMount, OnMount } from '../../MonacoEditor';
 import { installQueryEditorViewStateMemory } from '../queryEditorResultSessionLifecycle';
 import { installQueryEditorSuggestWidgetWidth } from '../queryEditorSuggestionLayout';
@@ -195,6 +195,7 @@ export const useQueryEditorMonacoMount = ({
     toggleResultPanelVisibility, currentDb, getCurrentQuery,
 }: UseQueryEditorMonacoMountInput) => {
     const [mountedEditorVersion, setMountedEditorVersion] = useState(0);
+    const sqlLspDiagnosticsDisposableRef = useRef<{ dispose: () => void } | null>(null);
     const notifyEditorMounted = useQueryEditorViewportStabilizer({
         isActive,
         editorRef,
@@ -400,13 +401,19 @@ export const useQueryEditorMonacoMount = ({
             useStructuredCompletionLabel,
         });
         registerQueryEditorSqlLspProviders(monaco);
-        attachQueryEditorSqlLspDiagnostics(editor, monaco);
+        sqlLspDiagnosticsDisposableRef.current?.dispose();
+        sqlLspDiagnosticsDisposableRef.current = attachQueryEditorSqlLspDiagnostics(editor, monaco);
         setMountedEditorVersion((prev) => prev + 1);
         bindQueryEditorSlashCommands({
             editor, connectionsRef, currentConnectionIdRef, getCurrentQuery, currentDbRef,
         });
         notifyEditorMounted();
     };
+    useEffect(() => () => {
+        sqlLspDiagnosticsDisposableRef.current?.dispose();
+        sqlLspDiagnosticsDisposableRef.current = null;
+    }, []);
+
     useEffect(() => {
         const editor = editorRef.current;
         if (!editor) return;

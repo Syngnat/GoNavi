@@ -11,6 +11,8 @@ export type SqlTokenKind =
   | 'block_comment'
   | 'lparen'
   | 'rparen'
+  | 'lbracket'
+  | 'rbracket'
   | 'comma'
   | 'semicolon'
   | 'dot'
@@ -25,8 +27,8 @@ export interface SqlToken {
 }
 
 const MULTI_CHAR_OPERATORS = [
-  '->>', '#>>', '<=>', '<>', '!=', '<=', '>=', ':=', '::', '||', '&&',
-  '->', '#>', '+=', '-=', '*=', '/=', '%=', '<<', '>>', '!~', '~*',
+  '->>', '#>>', '<=>', '||/', '!~*', '<>', '!=', '<=', '>=', ':=', '::', '||', '&&',
+  '->', '#>', '?|', '?&', '@>', '<@', '@?', '@@', '|/', '+=', '-=', '*=', '/=', '%=', '<<', '>>', '!~', '~*',
 ];
 
 const isWordStart = (ch: string): boolean => /[A-Za-z_\u00A0-\uFFFF]/.test(ch);
@@ -40,6 +42,10 @@ const supportsHashLineComment = (language: SqlLanguage): boolean => (
 
 const supportsBackslashStringEscape = (language: SqlLanguage): boolean => (
   language === 'mysql' || language === 'mariadb' || language === 'hive' || language === 'clickhouse'
+);
+
+const supportsBracketIdentifier = (language: SqlLanguage): boolean => (
+  language === 'tsql' || language === 'transactsql' || language === 'sqlite'
 );
 
 const readQuotedString = (
@@ -130,6 +136,7 @@ const scanCommentOrString = (
   i: number,
   hashComments: boolean,
   backslashEscape: boolean,
+  bracketIdentifiers: boolean,
 ): ScannedToken | null => {
   const ch = sql[i];
   const next = sql[i + 1] || '';
@@ -165,7 +172,7 @@ const scanCommentOrString = (
     const end = readQuotedString(sql, i, ch, false);
     return { kind: 'quoted', value: sql.slice(i, end), nextIndex: end };
   }
-  if (ch === '[') {
+  if (bracketIdentifiers && ch === '[') {
     const end = readBracketIdentifierEnd(sql, i);
     return { kind: 'quoted', value: sql.slice(i, end), nextIndex: end };
   }
@@ -208,9 +215,11 @@ const scanWordParamOrPunctuation = (
     while (end < sql.length && isWordPart(sql[end])) end += 1;
     return { kind: 'param', value: sql.slice(i, end), nextIndex: end };
   }
-  if (ch === '?') return { kind: 'param', value: '?', nextIndex: i + 1 };
+  if (ch === '?' && next !== '|' && next !== '&') return { kind: 'param', value: '?', nextIndex: i + 1 };
   if (ch === '(') return { kind: 'lparen', value: '(', nextIndex: i + 1 };
   if (ch === ')') return { kind: 'rparen', value: ')', nextIndex: i + 1 };
+  if (ch === '[') return { kind: 'lbracket', value: '[', nextIndex: i + 1 };
+  if (ch === ']') return { kind: 'rbracket', value: ']', nextIndex: i + 1 };
   if (ch === ',') return { kind: 'comma', value: ',', nextIndex: i + 1 };
   if (ch === ';') return { kind: 'semicolon', value: ';', nextIndex: i + 1 };
   if (ch === '.') {
@@ -243,6 +252,7 @@ export const tokenizeSql = (source: string, language: SqlLanguage): SqlToken[] =
   const tokens: SqlToken[] = [];
   const hashComments = supportsHashLineComment(language);
   const backslashEscape = supportsBackslashStringEscape(language);
+  const bracketIdentifiers = supportsBracketIdentifier(language);
   let i = 0;
 
   while (i < sql.length) {
@@ -253,7 +263,7 @@ export const tokenizeSql = (source: string, language: SqlLanguage): SqlToken[] =
     }
     if (i >= sql.length) break;
 
-    const scanned = scanCommentOrString(sql, i, hashComments, backslashEscape)
+    const scanned = scanCommentOrString(sql, i, hashComments, backslashEscape, bracketIdentifiers)
       ?? scanWordParamOrPunctuation(sql, i, hashComments);
     tokens.push({
       kind: scanned.kind,

@@ -218,7 +218,9 @@ describe('QueryEditor external SQL save', () => {
     expect(rightAuxClickEvent.preventDefault).not.toHaveBeenCalled();
     expect(rightAuxClickEvent.stopPropagation).not.toHaveBeenCalled();
     expect(onCloseResult).toHaveBeenCalledTimes(1);
-    renderer.unmount();
+    await act(async () => {
+      renderer.unmount();
+    });
   });
 
   it('passes the current format style and keyword case to the format menu selection', async () => {
@@ -234,7 +236,9 @@ describe('QueryEditor external SQL save', () => {
       notifyStoreSubscribers();
     });
     expect(renderer.root.findByType(QueryEditorToolbar).props.formatSettingsSelectedKeys).toEqual(['style:standard', 'lower']);
-    renderer.unmount();
+    await act(async () => {
+      renderer.unmount();
+    });
   });
 
   it('keeps Oracle anonymous PL/SQL blocks intact when running from the editor', async () => {
@@ -278,7 +282,9 @@ describe('QueryEditor external SQL save', () => {
       sql: plsql,
       status: 'success',
     }));
-    renderer?.unmount();
+    await act(async () => {
+      renderer?.unmount();
+    });
   });
 
   it('does not show a rollback warning for a successful routine DDL batch', async () => {
@@ -312,7 +318,9 @@ describe('QueryEditor external SQL save', () => {
     });
 
     expect(messageApi.warning).not.toHaveBeenCalledWith(expect.stringContaining('无法通过回滚撤销'));
-    renderer?.unmount();
+    await act(async () => {
+      renderer?.unmount();
+    });
   });
 
   it('runs a connection-scoped SQLite query without requiring a database name', async () => {
@@ -340,7 +348,9 @@ describe('QueryEditor external SQL save', () => {
       sql,
       'query-1',
     );
-    renderer.unmount();
+    await act(async () => {
+      renderer.unmount();
+    });
   });
 
   // 「最大返回行数」已移除：执行 SQL 不再注入 LIMIT，语句原样发出。
@@ -380,7 +390,9 @@ describe('QueryEditor external SQL save', () => {
       sql.replace(/;$/, ''),
       'query-1',
     );
-    renderer.unmount();
+    await act(async () => {
+      renderer.unmount();
+    });
   });
 
   it('executes a long commented Oracle anonymous block without blocking the UI thread', async () => {
@@ -474,7 +486,9 @@ describe('QueryEditor external SQL save', () => {
     expect(panel.props.resultSets.map((result: any) => result.key)).toContain('result-1');
     expect(panel.props.activeResultKey).toBe('result-1');
     expect(messageApi.info).toHaveBeenCalledWith(expect.stringContaining('已释放'));
-    renderer.unmount();
+    await act(async () => {
+      renderer.unmount();
+    });
   });
 
   it('runs the whole Oracle procedure when the cursor is in the exception tail', async () => {
@@ -549,7 +563,9 @@ describe('QueryEditor external SQL save', () => {
     expect(executedSql).toContain('p_msg_out := substr');
     expect(executedSql).not.toBe(plsql.split('\n').slice(tailLine - 1).join('\n'));
     expect(executedSql).not.toContain('/;');
-    renderer?.unmount();
+    await act(async () => {
+      renderer?.unmount();
+    });
   });
 
   it('surfaces Oracle ALL_ERRORS after CREATE OR REPLACE instead of pretending execution succeeded', async () => {
@@ -601,7 +617,9 @@ describe('QueryEditor external SQL save', () => {
     expect(String(messageApi.error.mock.calls[0][0])).toContain('PLS-00201');
     expect(rendered).toContain('PLS-00201');
     expect(rendered).not.toContain('执行成功');
-    renderer?.unmount();
+    await act(async () => {
+      renderer?.unmount();
+    });
   });
 
   it('uses the query-tab popup structure for result tab context menus', () => {
@@ -731,11 +749,12 @@ describe('QueryEditor external SQL save', () => {
     expect(readFileSync(new URL('./QueryEditorResultsPanel.tsx', import.meta.url), 'utf8'))
       .toContain('isResultActive={isActive && resolvedActiveResultKey === rs.key}');
 
-    renderer.unmount();
+    await act(async () => {
+      renderer.unmount();
+    });
   });
 
   it('keeps the v2 query editor toolbar grouped and compact', () => {
-    const source = readFileSync(new URL('./QueryEditor.tsx', import.meta.url), 'utf8');
     const css = readV2ThemeCss();
 
     expect(css).toContain('body[data-ui-version="v2"] .gn-v2-query-toolbar-selects');
@@ -753,9 +772,10 @@ describe('QueryEditor external SQL save', () => {
     expect(css).toContain('body[data-ui-version="v2"] .gn-v2-query-toolbar-action-pair');
     expect(css).toContain('gap: 8px;');
     expect(css).toContain('margin-left: 0 !important;');
-    expect(css).toContain('max-width: 760px;');
-    expect(css).toContain('width: 140px !important;');
-    expect(css).toContain('width: 166px !important;');
+    expect(css).toContain('max-width: 820px;');
+    expect(css).toContain('body[data-ui-version="v2"] .gn-v2-query-toolbar-selects > .gn-workbench-connection-tree-select-host');
+    expect(css).toContain('width: clamp(240px, 20vw, 300px);');
+    expect(css).toContain('width: clamp(180px, 16vw, 240px) !important;');
     expect(css).toContain('width: 80px !important;');
     expect(css).toContain('width: 34px !important;');
     expect(css).toContain('@media (max-width: 900px)');

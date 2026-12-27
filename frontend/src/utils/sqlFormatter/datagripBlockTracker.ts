@@ -375,6 +375,11 @@ export const shouldRecaseWord = (
     return Boolean(prevSig?.kind === 'word' && KEYWORD_PRECEDES_KEY.has(prevSig.upper));
   }
 
+  // PostgreSQL / ClickHouse / DuckDB ARRAY[...] constructor keyword
+  if (u === 'ARRAY' && nextSig?.kind === 'lbracket') {
+    return true;
+  }
+
   // Soft type keywords (DATE, TIME, TEXT, NUMBER, YEAR)
   if (CONTEXTUAL_TYPE_KEYWORDS.has(u)) {
     if (prevSig?.kind === 'operator' && prevSig.value === '::') return true;

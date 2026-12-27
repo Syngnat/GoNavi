@@ -78,6 +78,9 @@ export const subscribeGlobalHiddenColumns = (callback: (columns: string[]) => vo
   window.addEventListener(GLOBAL_HIDDEN_COLUMNS_CHANGED_EVENT, handleCustomEvent as EventListener);
   window.addEventListener('storage', handleStorageEvent);
   return () => {
+    if (typeof window === 'undefined') {
+      return;
+    }
     window.removeEventListener(GLOBAL_HIDDEN_COLUMNS_CHANGED_EVENT, handleCustomEvent as EventListener);
     window.removeEventListener('storage', handleStorageEvent);
   };

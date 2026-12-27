@@ -122,7 +122,7 @@ export const storeState = (() => ({
     customTableAliasPrefix: '',
     queryTableCtrlClickAction: 'open-design' as 'open-design' | 'locate',
   },
-  sqlFormatOptions: { keywordCase: 'upper' as const },
+  sqlFormatOptions: { keywordCase: 'upper' as 'upper' | 'lower', style: 'datagrip' as 'datagrip' | 'standard' },
   setSqlFormatOptions: vi.fn(),
   queryOptions: {
     maxRows: 5000,

@@ -379,8 +379,8 @@ describe('QueryEditor external SQL save', () => {
     expect(backendApp.DBGetAllColumns).not.toHaveBeenCalled();
     expect(backendApp.DBGetColumns).toHaveBeenCalledWith(expect.anything(), 'main', 'users');
     expect(columnLabels).toHaveLength(200);
-    expect(columnLabels).toContain('COLUMN');
-    expect(columnLabels).toContain('column');
+    // WHERE 条件子句优先推荐引用表字段（见 sqlCompletionRankingContext），大表场景下精确列匹配必须排在海量前缀列首位且不超预算。
+    expect(columnLabels[0]).toBe('column');
     expect(columnLabels.indexOf('column')).toBeLessThan(columnLabels.indexOf('column_0000'));
 
     await act(async () => {

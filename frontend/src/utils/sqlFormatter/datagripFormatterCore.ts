@@ -1,4 +1,8 @@
 import type { SqlLanguage } from 'sql-formatter';
+import {
+  NO_SPACE_BEFORE_PAREN_KEYWORDS,
+  SPACE_BEFORE_PAREN_KEYWORDS,
+} from './sqlKeywords';
 import type { SqlToken } from './sqlTokenizer';
 import {
   findMatchingRParen,
@@ -92,7 +96,7 @@ export const defaultQueryState = (baseIndent = 0): QueryState => ({
   betweenPending: false,
 });
 
-const NO_SPACE_BEFORE_KINDS = new Set(['comma', 'semicolon', 'rparen', 'dot']);
+const NO_SPACE_BEFORE_KINDS = new Set(['comma', 'semicolon', 'rparen', 'rbracket', 'dot']);
 const TIGHT_OPERATORS = new Set(['::', '->', '->>', '#>', '#>>']);
 
 export class DataGripEmitState {
@@ -107,6 +111,7 @@ export class DataGripEmitState {
 
   blockStack: BlockFrame[] = [];
   parenStack: ParenFrame[] = [];
+  bracketDepth = 0;
   seqCounter = 0;
 
   query: QueryState = defaultQueryState(0);
@@ -145,6 +150,7 @@ export class DataGripEmitState {
   }
 
   isInsideInlineParen(): boolean {
+    if (this.bracketDepth > 0) return true;
     const top = this.parenStack[this.parenStack.length - 1];
     return Boolean(top && top.kind === 'inline');
   }
@@ -240,7 +246,12 @@ export class DataGripEmitState {
     const p = this.prevSig;
     if (!p) return false;
     if (NO_SPACE_BEFORE_KINDS.has(tok.kind)) return false;
-    if (p.kind === 'lparen' || p.kind === 'dot') return false;
+    if (p.kind === 'lparen' || p.kind === 'lbracket' || p.kind === 'dot') return false;
+    if (tok.kind === 'lbracket') {
+      if (p.kind === 'operator' || p.kind === 'comma') return true;
+      if (p.kind === 'word') return p.upper !== 'ARRAY' && !NO_SPACE_BEFORE_PAREN_KEYWORDS.has(p.upper) && SPACE_BEFORE_PAREN_KEYWORDS.has(p.upper);
+      return false;
+    }
     if (tok.kind === 'operator' && TIGHT_OPERATORS.has(tok.value)) return false;
     if (p.kind === 'operator' && TIGHT_OPERATORS.has(p.value)) return false;
     if (p.kind === 'operator' && (p.value === '-' || p.value === '+') && this.wasPrevUnarySign) {
@@ -280,6 +291,8 @@ export class DataGripEmitState {
       : this.computeSpaceBefore(tok, nextSig);
     this.wasPrevUnarySign = this.isUnarySign(tok);
     this.emitRaw(text, space);
+    if (tok.kind === 'lbracket') this.bracketDepth += 1;
+    else if (tok.kind === 'rbracket' && this.bracketDepth > 0) this.bracketDepth -= 1;
     this.prevSig = tok;
     this.atBlockStart = false;
   }

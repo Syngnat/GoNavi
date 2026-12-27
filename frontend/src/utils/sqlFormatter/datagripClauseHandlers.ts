@@ -496,6 +496,9 @@ export const handleQueryClauseKeyword = (
 
 export const handleCommaToken = (st: DataGripEmitState, tok: SqlToken): void => {
   st.emitToken(tok, undefined, false);
+  if (st.bracketDepth > 0) {
+    return;
+  }
   const topParen = st.parenStack[st.parenStack.length - 1];
   if (topParen) {
     if (topParen.kind === 'create_table' || topParen.kind === 'routine_params') {

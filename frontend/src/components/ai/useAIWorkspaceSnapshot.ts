@@ -431,8 +431,8 @@ export const useAIWorkspaceSnapshot = ({
       resumeIfSuspended();
     });
     const unsubscribePanel = useStore.subscribe((state, previousState) => {
-      const opened = (state.aiPanelVisible && !previousState.aiPanelVisible)
-        || (Boolean(state.detachedAIChatWindow) && !previousState.detachedAIChatWindow);
+      const opened = (Boolean(state?.aiPanelVisible) && !previousState?.aiPanelVisible)
+        || (Boolean(state?.detachedAIChatWindow) && !previousState?.detachedAIChatWindow);
       if (opened) {
         markUserActivity();
         resumeIfSuspended();
