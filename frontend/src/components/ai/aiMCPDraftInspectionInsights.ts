@@ -4,6 +4,7 @@ import { buildMCPArgumentHintProfile } from '../../utils/mcpArgumentHints';
 import { parseMCPCommandDraft, type ParseMCPCommandDraftResult } from '../../utils/mcpCommandDraft';
 import { buildMCPEnvHintProfile } from '../../utils/mcpEnvHints';
 import { parseMCPEnvDraft } from '../../utils/mcpEnvDraft';
+import { parseMCPHeadersDraft } from '../../utils/mcpHeadersDraft';
 import { buildMCPLaunchPreview } from '../../utils/mcpServerGuidance';
 import { buildMCPServerDraftSeed } from '../../utils/mcpServerDraftSeed';
 import { MCP_SERVER_DRAFT_TEMPLATES } from '../../utils/mcpServerTemplates';
@@ -242,6 +243,8 @@ export const buildMCPDraftInspectionSnapshot = (args: Record<string, unknown> = 
   const parsedCommand = fullCommand ? parseMCPCommandDraft(fullCommand) : null;
   const envDraftText = toTrimmedString(args.envText ?? args.envDraft);
   const parsedEnvDraft = envDraftText ? parseMCPEnvDraft(envDraftText) : undefined;
+  const headersDraftText = toTrimmedString(args.headersText ?? args.headersDraft);
+  const parsedHeadersDraft = headersDraftText ? parseMCPHeadersDraft(headersDraftText) : undefined;
 
   const baseName = toTrimmedString(templateSeed.name) || translateMCPDraftCopy(
     translate,
@@ -273,14 +276,25 @@ export const buildMCPDraftInspectionSnapshot = (args: Record<string, unknown> = 
     };
   }
 
-  const server: Pick<AIMCPServerConfig, 'name' | 'transport' | 'command' | 'args' | 'timeoutSeconds'> = {
+  const rawTransport = toTrimmedString(args.transport ?? templateSeed.transport).toLowerCase();
+  const endpointUrl = toTrimmedString(args.url ?? templateSeed.url);
+  const resolvedTransport: AIMCPServerConfig['transport'] =
+    rawTransport === 'streamable-http' || rawTransport === 'http' || rawTransport === 'remote'
+      ? 'streamable-http'
+      : rawTransport === 'sse'
+        ? 'sse'
+        : (!command && endpointUrl ? 'streamable-http' : 'stdio');
+  const isRemote = resolvedTransport === 'streamable-http' || resolvedTransport === 'sse';
+  const server: Pick<AIMCPServerConfig, 'name' | 'transport' | 'command' | 'args' | 'url' | 'headers' | 'timeoutSeconds'> = {
     name: toTrimmedString(args.name ?? args.serverName) || baseName,
-    transport: 'stdio',
+    transport: resolvedTransport,
     command,
     args: commandArgs,
+    url: endpointUrl,
+    headers: parsedHeadersDraft?.headers,
     timeoutSeconds: normalizeTimeoutSeconds(args.timeoutSeconds, Number(templateSeed.timeoutSeconds) || 20),
   };
-  const validation = validateMCPServerDraft(server, parsedEnvDraft);
+  const validation = validateMCPServerDraft(server, parsedEnvDraft, undefined, parsedHeadersDraft);
   const issueKeys = new Set(validation.issues.map((issue) => issue.key));
   const recommendedTemplate = resolveRecommendedTemplate(command, commandArgs, translate);
   const argumentHintProfile = buildMCPArgumentHintProfile(command, commandArgs, translate);
@@ -358,7 +372,11 @@ export const buildMCPDraftInspectionSnapshot = (args: Record<string, unknown> = 
       } : null,
       invalidEnvLines: parsedEnvDraft?.invalidLines || [],
       timeoutSeconds: server.timeoutSeconds,
-      launchCommandPreview: buildMCPLaunchPreview(command, redactedCommandArgs),
+      url: endpointUrl,
+      headerKeys: Object.keys(parsedHeadersDraft?.headers || {}).sort(),
+      launchCommandPreview: isRemote && endpointUrl
+        ? `[${resolvedTransport}] ${endpointUrl}`
+        : buildMCPLaunchPreview(command, redactedCommandArgs),
       recommendedTemplate,
       suggestedServerSeed: {
         ...suggestedServerSeed,

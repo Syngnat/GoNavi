@@ -244,7 +244,11 @@ export const useAISettingsMcpAndPresets = (checkInput: UseAISettingsMcpAndPreset
                   addr: mcpHTTPServerDraft.addr || DEFAULT_MCP_HTTP_SERVER_STATUS.addr,
                   path: mcpHTTPServerDraft.path || DEFAULT_MCP_HTTP_SERVER_STATUS.path,
                   token: normalizeMCPHTTPAuthorizationToken(mcpHTTPServerDraft.authorizationHeader),
-                  schemaOnly: false,
+                  schemaOnly: mcpHTTPServerDraft.schemaOnly === true,
+                  accessMode: mcpHTTPServerDraft.accessMode || '',
+                  allowedConnectionIds: mcpHTTPServerDraft.allowedConnectionIds || [],
+                  exposeWorkspaceContext: mcpHTTPServerDraft.exposeWorkspaceContext === true,
+                  exposePluginTools: mcpHTTPServerDraft.exposePluginTools === true,
               })
               : await Service.AIStopMCPHTTPServer();
           if (nextStatus) {

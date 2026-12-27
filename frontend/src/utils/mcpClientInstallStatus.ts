@@ -2,36 +2,16 @@ import type { AIMCPClientInstallStatus } from '../types';
 import { t as catalogTranslate } from '../i18n/catalog';
 import { SUPPORTED_LANGUAGES } from '../i18n/resolveLanguage';
 import type { I18nParams } from '../i18n/types';
+import {
+  AUTO_MCP_CLIENTS,
+  EMPTY_MCP_CLIENT_STATUSES,
+  MCP_CLIENT_KEY_SET,
+  MCP_CLIENT_ORDER,
+  REMOTE_MCP_CLIENTS,
+  type MCPClientKey,
+} from './mcpClientCatalog';
 
-export type MCPClientKey =
-  | 'claude-code'
-  | 'codex'
-  | 'opencode'
-  | 'cursor'
-  | 'antigravity'
-  | 'workbuddy'
-  | 'qoder'
-  | 'zcode'
-  | 'deepseek-harness'
-  | 'kimi'
-  | 'grok-build'
-  | 'openclaw'
-  | 'hermans';
-
-const AUTO_MCP_CLIENTS = new Set<MCPClientKey>([
-  'claude-code',
-  'codex',
-  'opencode',
-  'cursor',
-  'antigravity',
-  'workbuddy',
-  'qoder',
-  'zcode',
-  'deepseek-harness',
-  'kimi',
-  'grok-build',
-]);
-const REMOTE_MCP_CLIENTS = new Set<MCPClientKey>(['openclaw', 'hermans']);
+export { EMPTY_MCP_CLIENT_STATUSES, type MCPClientKey };
 const DEFAULT_REMOTE_MCP_PUBLIC_URL = 'https://<your-domain-or-tunnel>/mcp';
 const DEFAULT_REMOTE_MCP_LOCAL_ADDR = '127.0.0.1:8765';
 const DEFAULT_REMOTE_MCP_PATH = '/mcp';
@@ -177,155 +157,6 @@ export const buildRemoteMCPParameterGuides = (
 
 export const REMOTE_MCP_PARAMETER_GUIDES: RemoteMCPParameterGuide[] = buildRemoteMCPParameterGuides();
 
-export const EMPTY_MCP_CLIENT_STATUSES: AIMCPClientInstallStatus[] = [
-  {
-    client: 'claude-code',
-    displayName: 'Claude Code',
-    installMode: 'auto',
-    installed: false,
-    matchesCurrent: false,
-    clientDetected: false,
-    clientCommand: 'claude',
-    message: 'No Claude Code user-level GoNavi MCP configuration was detected',
-  },
-  {
-    client: 'codex',
-    displayName: 'Codex',
-    installMode: 'auto',
-    installed: false,
-    matchesCurrent: false,
-    clientDetected: false,
-    clientCommand: 'codex',
-    message: 'No Codex user-level GoNavi MCP configuration was detected',
-  },
-  {
-    client: 'opencode',
-    displayName: 'OpenCode',
-    installMode: 'auto',
-    installed: false,
-    matchesCurrent: false,
-    clientDetected: false,
-    clientCommand: 'opencode',
-    message: 'No OpenCode user-level GoNavi MCP configuration was detected',
-  },
-  {
-    client: 'cursor',
-    displayName: 'Cursor',
-    installMode: 'auto',
-    installed: false,
-    matchesCurrent: false,
-    clientDetected: false,
-    clientCommand: 'cursor',
-    message: 'No Cursor user-level GoNavi MCP configuration was detected',
-  },
-  {
-    client: 'antigravity',
-    displayName: 'Antigravity',
-    installMode: 'auto',
-    installed: false,
-    matchesCurrent: false,
-    clientDetected: false,
-    clientCommand: 'agy',
-    message: 'No Antigravity user-level GoNavi MCP configuration was detected',
-  },
-  {
-    client: 'workbuddy',
-    displayName: 'WorkBuddy',
-    installMode: 'auto',
-    installed: false,
-    matchesCurrent: false,
-    clientDetected: false,
-    clientCommand: 'workbuddy',
-    message: 'No WorkBuddy user-level GoNavi MCP configuration was detected',
-  },
-  {
-    client: 'qoder',
-    displayName: 'Qoder',
-    installMode: 'auto',
-    installed: false,
-    matchesCurrent: false,
-    clientDetected: false,
-    clientCommand: 'qodercli',
-    message: 'No Qoder user-level GoNavi MCP configuration was detected',
-  },
-  {
-    client: 'zcode',
-    displayName: 'ZCode',
-    installMode: 'auto',
-    installed: false,
-    matchesCurrent: false,
-    clientDetected: false,
-    clientCommand: 'zcode',
-    message: 'No ZCode user-level GoNavi MCP configuration was detected',
-  },
-  {
-    client: 'deepseek-harness',
-    displayName: 'DeepSeek Harness',
-    installMode: 'auto',
-    installed: false,
-    matchesCurrent: false,
-    clientDetected: false,
-    clientCommand: 'dsh',
-    message: 'No DeepSeek Harness user-level GoNavi MCP configuration was detected',
-  },
-  {
-    client: 'kimi',
-    displayName: 'Kimi Code',
-    installMode: 'auto',
-    installed: false,
-    matchesCurrent: false,
-    clientDetected: false,
-    clientCommand: 'kimi',
-    message: 'No Kimi Code user-level GoNavi MCP configuration was detected',
-  },
-  {
-    client: 'grok-build',
-    displayName: 'Grok Build',
-    installMode: 'auto',
-    installed: false,
-    matchesCurrent: false,
-    clientDetected: false,
-    clientCommand: 'grok',
-    message: 'No Grok Build user-level GoNavi MCP configuration was detected',
-  },
-  {
-    client: 'openclaw',
-    displayName: 'OpenClaw',
-    installMode: 'remote',
-    installed: false,
-    matchesCurrent: false,
-    clientDetected: false,
-    clientCommand: 'openclaw',
-    message: 'OpenClaw usually runs on cloud Linux; use a remote MCP bridge to reach Windows GoNavi and do not copy database passwords.',
-  },
-  {
-    client: 'hermans',
-    displayName: 'Hermans',
-    installMode: 'remote',
-    installed: false,
-    matchesCurrent: false,
-    clientDetected: false,
-    clientCommand: 'hermans',
-    message: 'Remote Agents such as Hermans should use a remote MCP bridge to reach Windows GoNavi and should not copy database passwords.',
-  },
-];
-
-const MCP_CLIENT_ORDER: MCPClientKey[] = [
-  'claude-code',
-  'codex',
-  'opencode',
-  'cursor',
-  'antigravity',
-  'workbuddy',
-  'qoder',
-  'zcode',
-  'deepseek-harness',
-  'kimi',
-  'grok-build',
-  'openclaw',
-  'hermans',
-];
-
 const quoteMCPCommandPart = (value: string): string => {
   const text = String(value || '').trim();
   if (!text) {
@@ -335,19 +166,15 @@ const quoteMCPCommandPart = (value: string): string => {
 };
 
 export const isMCPClientKey = (client: string): client is MCPClientKey =>
-  client === 'claude-code' ||
-  client === 'codex' ||
-  client === 'opencode' ||
-  client === 'cursor' ||
-  client === 'antigravity' ||
-  client === 'workbuddy' ||
-  client === 'qoder' ||
-  client === 'zcode' ||
-  client === 'deepseek-harness' ||
-  client === 'kimi' ||
-  client === 'grok-build' ||
-  client === 'openclaw' ||
-  client === 'hermans';
+  MCP_CLIENT_KEY_SET.has(client);
+
+export const listMCPClientsReadyToInstall = (
+  items?: AIMCPClientInstallStatus[] | null,
+): AIMCPClientInstallStatus[] => (Array.isArray(items) ? items : []).filter((status) => Boolean(
+  supportsAutoMCPClientInstall(status)
+  && status.clientDetected === true
+  && !status.installed,
+));
 
 export const isRemoteMCPClientStatus = (status?: Pick<AIMCPClientInstallStatus, 'client' | 'installMode'> | null): boolean => {
   const client = String(status?.client || '').trim();

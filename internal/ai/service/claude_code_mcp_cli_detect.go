@@ -32,19 +32,25 @@ type localCLICommandDetection struct {
 }
 
 var (
-	localCLICommandDetectionMu    sync.Mutex
-	localCLICommandDetectionCache = map[string]localCLICommandDetection{}
+	localCLICommandDetectionMu       sync.Mutex
+	localCLICommandDetectionCache    = map[string]localCLICommandDetection{}
+	localCLICommandWindowsDirsFunc   func() []string
 )
 
-// localCLICommandCacheKey 把探测所依赖的三个钩子的函数身份并入键。
+// localCLICommandCacheKey 把探测所依赖的钩子函数身份并入键。
 // 测试替换任一钩子后键即改变，缓存自然失效，因此既有用例不需要感知这层缓存，
 // 也不会被上一个用例的探测结果污染。
 func localCLICommandCacheKey(commandName string) string {
-	return fmt.Sprintf("%s\x00%x\x00%x\x00%x",
+	var winDirsPtr uintptr
+	if localCLICommandWindowsDirsFunc != nil {
+		winDirsPtr = reflect.ValueOf(localCLICommandWindowsDirsFunc).Pointer()
+	}
+	return fmt.Sprintf("%s\x00%x\x00%x\x00%x\x00%x",
 		commandName,
 		reflect.ValueOf(localCLICommandPathFunc).Pointer(),
 		reflect.ValueOf(localCLICommandShellCandidatesFunc).Pointer(),
 		reflect.ValueOf(localCLICommandShellOutputFunc).Pointer(),
+		winDirsPtr,
 	)
 }
 
@@ -95,10 +101,11 @@ func detectLocalCLICommand(commandName string) (bool, string) {
 
 func detectLocalCLICommandUncached(commandName string) (bool, string) {
 	resolvedPath, err := provider.LookupLocalCLICommandUsing(provider.CLILookupHooks{
-		LookPath:        localCLICommandPathFunc,
-		ShellCandidates: localCLICommandShellCandidatesFunc,
-		ShellOutput:     localCLICommandShellOutputFunc,
-		Timeout:         localCLICommandShellLookupTimeout,
+		LookPath:          localCLICommandPathFunc,
+		WindowsSearchDirs: localCLICommandWindowsDirsFunc,
+		ShellCandidates:   localCLICommandShellCandidatesFunc,
+		ShellOutput:       localCLICommandShellOutputFunc,
+		Timeout:           localCLICommandShellLookupTimeout,
 	}, commandName)
 	if err != nil || strings.TrimSpace(resolvedPath) == "" {
 		return false, ""
@@ -191,6 +198,17 @@ var localCLICachePrewarmCommands = []string{
 	kimiCodeClientCommandName,
 	deepSeekHarnessClientCommandName,
 	grokBuildClientCommandName,
+	"code",
+	"code-insiders",
+	"windsurf",
+	"trae",
+	"trae-cn",
+	"kiro",
+	"zed",
+	"gemini",
+	"qwen",
+	"codebuddy",
+	"lms",
 }
 
 // localCLICachePrewarmDisabled 关闭构造服务时的后台预热。

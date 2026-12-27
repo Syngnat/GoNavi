@@ -28,6 +28,7 @@ type aiConfig struct {
 	MCPHTTPServer      ai.MCPHTTPServerConfig   `json:"mcpHTTPServer"`
 	Skills             []ai.SkillConfig         `json:"skills,omitempty"`
 	ResultMasking      ai.ResultMaskingSettings `json:"resultMasking,omitempty"`
+	FenceSettings      ai.AIFenceSettings       `json:"fenceSettings,omitempty"`
 }
 
 type ProviderConfigStoreSnapshot struct {
@@ -40,6 +41,7 @@ type ProviderConfigStoreSnapshot struct {
 	MCPHTTPServer      ai.MCPHTTPServerConfig
 	Skills             []ai.SkillConfig
 	ResultMasking      ai.ResultMaskingSettings
+	FenceSettings      ai.AIFenceSettings
 }
 
 type ProviderConfigStoreInspection struct {
@@ -122,6 +124,15 @@ func (s *ProviderConfigStore) Load() (ProviderConfigStoreSnapshot, error) {
 	}
 	snapshot.MCPHTTPServer = mcpHTTPServer
 
+	mcpServers, mcpRewritten, err := s.loadStoredMCPServerConfigs(snapshot.MCPServers)
+	if err != nil {
+		return snapshot, s.storeError("ai_service.backend.error.config_read_failed", nil, err)
+	}
+	if mcpRewritten {
+		shouldRewrite = true
+	}
+	snapshot.MCPServers = mcpServers
+
 	if shouldRewrite {
 		if err := s.Save(snapshot); err != nil {
 			return snapshot, s.storeError("ai_service.backend.error.config_rewrite_failed", nil, err)
@@ -186,6 +197,10 @@ func (s *ProviderConfigStore) Save(snapshot ProviderConfigStoreSnapshot) error {
 	if err := s.persistMCPHTTPServerToken(mcpHTTPServer.Token); err != nil {
 		return s.storeError("ai_service.backend.error.config_write_failed", nil, err)
 	}
+	persistedMCPServers, err := s.persistMCPServerSecrets(snapshot.MCPServers)
+	if err != nil {
+		return s.storeError("ai_service.backend.error.config_write_failed", nil, err)
+	}
 
 	cfg := aiConfig{
 		SchemaVersion:      aiConfigSchemaVersion,
@@ -194,10 +209,11 @@ func (s *ProviderConfigStore) Save(snapshot ProviderConfigStoreSnapshot) error {
 		SafetyLevel:        string(snapshot.SafetyLevel),
 		ContextLevel:       string(snapshot.ContextLevel),
 		UserPromptSettings: snapshot.UserPromptSettings,
-		MCPServers:         snapshot.MCPServers,
+		MCPServers:         persistedMCPServers,
 		MCPHTTPServer:      mcpHTTPServer,
 		Skills:             snapshot.Skills,
 		ResultMasking:      ai.NormalizeResultMaskingSettings(snapshot.ResultMasking),
+		FenceSettings:      ai.NormalizeAIFenceSettings(snapshot.FenceSettings),
 	}
 
 	data, err := json.MarshalIndent(cfg, "", "  ")
@@ -249,6 +265,7 @@ func (s *ProviderConfigStore) readStoredSnapshot() (aiConfig, ProviderConfigStor
 	snapshot.MCPHTTPServer = normalizeMCPHTTPServerConfig(cfg.MCPHTTPServer)
 	snapshot.Skills = append([]ai.SkillConfig(nil), cfg.Skills...)
 	snapshot.ResultMasking = ai.NormalizeResultMaskingSettings(cfg.ResultMasking)
+	snapshot.FenceSettings = ai.NormalizeAIFenceSettings(cfg.FenceSettings)
 
 	providers := make([]ai.ProviderConfig, 0, len(cfg.Providers))
 	for _, providerConfig := range cfg.Providers {
@@ -314,6 +331,79 @@ func (s *ProviderConfigStore) persistMCPHTTPServerToken(token string) error {
 		return err
 	}
 	return s.dailySecrets.DeleteMCPHTTPServer()
+}
+
+// LoadMCPServers resolves persisted MCP server configs together with daily_secrets.json
+// without opening or rewriting provider keyring entries.
+func (s *ProviderConfigStore) LoadMCPServers() ([]ai.MCPServerConfig, ProviderConfigStoreSnapshot, error) {
+	_, snapshot, err := s.readStoredSnapshot()
+	if err != nil {
+		return nil, snapshot, err
+	}
+	servers, _, err := s.loadStoredMCPServerConfigs(snapshot.MCPServers)
+	if err != nil {
+		return nil, snapshot, err
+	}
+	snapshot.MCPServers = servers
+	return servers, snapshot, nil
+}
+
+func (s *ProviderConfigStore) loadStoredMCPServerConfigs(servers []ai.MCPServerConfig) ([]ai.MCPServerConfig, bool, error) {
+	if len(servers) == 0 {
+		return []ai.MCPServerConfig{}, false, nil
+	}
+	var storedBundles map[string]dailysecret.MCPServerBundle
+	if s.dailySecrets != nil {
+		file, err := s.dailySecrets.Load()
+		if err != nil {
+			return nil, false, err
+		}
+		storedBundles = file.MCPServers
+	}
+	resolved := make([]ai.MCPServerConfig, 0, len(servers))
+	rewritten := false
+	for _, item := range servers {
+		_, inlineSecrets := splitMCPServerSecrets(item)
+		if inlineSecrets.HasAny() {
+			rewritten = true
+		}
+		merged := item
+		if bundle, ok := storedBundles[strings.TrimSpace(item.ID)]; ok {
+			merged = mergeMCPServerSecrets(merged, bundle)
+		}
+		if inlineSecrets.HasAny() {
+			// Inline secrets from an older ai_config.json take precedence on first migration.
+			merged = mergeMCPServerSecrets(merged, inlineSecrets)
+		}
+		resolved = append(resolved, merged)
+	}
+	return resolved, rewritten, nil
+}
+
+func (s *ProviderConfigStore) persistMCPServerSecrets(servers []ai.MCPServerConfig) ([]ai.MCPServerConfig, error) {
+	if len(servers) == 0 {
+		if s.dailySecrets != nil {
+			if err := s.dailySecrets.SyncMCPServers(nil); err != nil {
+				return nil, err
+			}
+		}
+		return nil, nil
+	}
+	persisted := make([]ai.MCPServerConfig, 0, len(servers))
+	bundles := make(map[string]dailysecret.MCPServerBundle, len(servers))
+	for _, server := range servers {
+		meta, bundle := splitMCPServerSecrets(server)
+		if bundle.HasAny() && strings.TrimSpace(meta.ID) != "" {
+			bundles[strings.TrimSpace(meta.ID)] = bundle
+		}
+		persisted = append(persisted, meta)
+	}
+	if s.dailySecrets != nil {
+		if err := s.dailySecrets.SyncMCPServers(bundles); err != nil {
+			return nil, err
+		}
+	}
+	return persisted, nil
 }
 
 func (s *ProviderConfigStore) loadStoredProviderConfig(config ai.ProviderConfig) (ai.ProviderConfig, bool, error) {

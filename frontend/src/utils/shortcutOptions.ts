@@ -150,6 +150,14 @@ export const shortcutScopesConflict = (
   left: ShortcutAction,
   right: ShortcutAction,
 ): boolean => {
+  // inlineAiRewrite only triggers when Monaco text editor has focus; outside editor focus,
+  // focusSidebarSearch handles the same default Cmd/Ctrl+K chord without conflict.
+  if (
+    (left === 'inlineAiRewrite' && right === 'focusSidebarSearch')
+    || (left === 'focusSidebarSearch' && right === 'inlineAiRewrite')
+  ) {
+    return false;
+  }
   const leftScope = SHORTCUT_ACTION_META[left].scope || 'global';
   const rightScope = SHORTCUT_ACTION_META[right].scope || 'global';
   return leftScope === 'global' || rightScope === 'global' || leftScope === rightScope;

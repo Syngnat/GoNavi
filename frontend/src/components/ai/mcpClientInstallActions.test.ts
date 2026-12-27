@@ -1,9 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  detectedUninstalledMCPClientLabels,
   installLocalMCPClient,
   staleMCPClientLabels,
+  summarizeDetectedMCPClientInstalls,
   summarizeStaleMCPClientUpdates,
+  uninstallLocalMCPClient,
 } from './mcpClientInstallActions';
 
 const copy = (
@@ -75,6 +78,78 @@ describe('mcpClientInstallActions', () => {
     expect(summarizeStaleMCPClientUpdates([], ['Cursor'], copy)).toEqual({
       type: 'error',
       message: 'Batch update failed: Cursor',
+    });
+  });
+
+  it('routes extended clients and scoped options through AIInstallMCPClient and supports uninstall', async () => {
+    const service = {
+      AIInstallMCPClient: vi.fn(async () => ({ success: true })),
+      AIUninstallMCPClient: vi.fn(async () => ({ success: true })),
+      AIInstallCursorMCP: vi.fn(async () => ({ success: true })),
+    };
+
+    await installLocalMCPClient(service, 'vscode', copy, 'VS Code', {
+      transport: 'http',
+      accessMode: '',
+      allowedConnectionIds: [],
+    });
+    expect(service.AIInstallMCPClient).toHaveBeenCalledWith({
+      client: 'vscode',
+      transport: 'http',
+      accessMode: '',
+      allowedConnectionIds: [],
+    });
+
+    await installLocalMCPClient(service, 'cursor', copy, 'Cursor', {
+      transport: 'stdio',
+      accessMode: 'readonly',
+      allowedConnectionIds: ['dev-1'],
+    });
+    expect(service.AIInstallCursorMCP).not.toHaveBeenCalled();
+    expect(service.AIInstallMCPClient).toHaveBeenLastCalledWith({
+      client: 'cursor',
+      transport: 'stdio',
+      accessMode: 'readonly',
+      allowedConnectionIds: ['dev-1'],
+    });
+
+    await uninstallLocalMCPClient(service, 'vscode', copy, 'VS Code');
+    expect(service.AIUninstallMCPClient).toHaveBeenCalledWith('vscode');
+    await expect(uninstallLocalMCPClient(service, 'dify', copy, 'Dify')).rejects.toThrow('Failed to uninstall Dify MCP');
+    await expect(uninstallLocalMCPClient({}, 'vscode', copy, 'VS Code')).rejects.toThrow('Failed to uninstall VS Code MCP');
+
+    expect(detectedUninstalledMCPClientLabels([
+      {
+        client: 'vscode',
+        displayName: 'VS Code',
+        installMode: 'auto',
+        installed: false,
+        matchesCurrent: false,
+        clientDetected: true,
+        message: 'missing',
+      },
+      {
+        client: 'dify',
+        displayName: 'Dify',
+        installMode: 'remote',
+        installed: false,
+        matchesCurrent: false,
+        clientDetected: false,
+        message: 'remote',
+      },
+    ])).toEqual(['VS Code']);
+
+    expect(summarizeDetectedMCPClientInstalls(['VS Code', 'Windsurf'], [], copy)).toEqual({
+      type: 'success',
+      message: 'Installed 2 clients: VS Code, Windsurf',
+    });
+    expect(summarizeDetectedMCPClientInstalls(['VS Code'], ['Windsurf'], copy)).toEqual({
+      type: 'warning',
+      message: 'Installed 1 (VS Code); failed 1 (Windsurf)',
+    });
+    expect(summarizeDetectedMCPClientInstalls([], ['Windsurf'], copy)).toEqual({
+      type: 'error',
+      message: 'Batch install failed: Windsurf',
     });
   });
 });

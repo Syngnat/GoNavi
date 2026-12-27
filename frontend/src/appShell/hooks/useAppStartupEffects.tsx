@@ -32,6 +32,7 @@ import { MIN_MAIN_WINDOW_HEIGHT, MIN_MAIN_WINDOW_WIDTH } from '../../utils/windo
 import { readCurrentVisibleViewport } from '../appEnvironment';
 import {
   getEarlyMainWindowAppliedBounds,
+  getEarlyMainWindowResolvedState,
   waitForEarlyMainWindowReveal,
 } from '../../utils/earlyMainWindowReveal';
 import { markStartupWindowGeometrySettled } from '../../utils/mainWindowStartup';
@@ -570,7 +571,13 @@ export const useAppStartupEffects = ({
                   state.startupFullscreen,
                   state.windowState,
               );
-              state.setWindowState(restoreMode === 'maximised' ? 'maximized' : 'normal');
+              const resolvedEarlyState = getEarlyMainWindowResolvedState();
+              state.setWindowState(
+                  resolvedEarlyState ?? (restoreMode === 'maximised' ? 'maximized' : 'normal'),
+              );
+              if (isWindowsPlatform()) {
+                  void tryRefreshStartupWebViewBounds();
+              }
               clearStartupWindowRestorePending();
               markStartupWindowGeometrySettled();
               return;

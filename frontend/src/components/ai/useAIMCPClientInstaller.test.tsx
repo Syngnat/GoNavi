@@ -374,4 +374,76 @@ describe('useAIMCPClientInstaller', () => {
     expect(onConfigChanged).toHaveBeenCalledTimes(1);
     expect(messageApi.success).toHaveBeenCalledWith('T: updated 2 Claude Code, Codex');
   });
+
+  it('isolates per-client options without false drift and clears verify result on switch', async () => {
+    const service = {
+      AIGetMCPClientInstallStatuses: vi.fn(async () => [
+        {
+          client: 'vscode',
+          displayName: 'VS Code',
+          installMode: 'auto' as const,
+          installed: true,
+          matchesCurrent: true,
+          clientDetected: true,
+          supportsHttp: true,
+          transport: 'stdio' as const,
+          accessMode: 'readonly' as const,
+          allowedConnectionIds: ['dev-1'],
+          message: 'connected',
+        },
+        {
+          client: 'codex',
+          displayName: 'Codex',
+          installMode: 'auto' as const,
+          installed: false,
+          matchesCurrent: false,
+          clientDetected: true,
+          supportsHttp: false,
+          message: 'missing',
+        },
+      ]),
+      AIVerifyLocalMCPServer: vi.fn(async () => ({
+        success: true,
+        transport: 'http',
+        latencyMs: 12,
+        toolCount: 15,
+        message: 'Verified 15 tools',
+      })),
+    };
+    renderInstaller(service);
+
+    await act(async () => {
+      await latestHook!.loadMCPClientStatuses();
+    });
+    act(() => {
+      latestHook!.handleSelectMCPClient('vscode');
+    });
+    expect(latestHook!.mcpClientInstallOptions).toEqual({
+      transport: 'stdio',
+      accessMode: 'readonly',
+      allowedConnectionIds: ['dev-1'],
+      injectGuideSkill: false,
+    });
+
+    // Switch vscode draft to HTTP and run verify.
+    act(() => {
+      latestHook!.handleChangeMCPClientInstallOptions({ transport: 'http' });
+    });
+    await act(async () => {
+      await latestHook!.handleVerifyLocalMCPServer();
+    });
+    expect(latestHook!.mcpVerifyResult?.success).toBe(true);
+
+    // Switching to stdio-only codex clears stale verify banner without wiping vscode HTTP draft.
+    act(() => {
+      latestHook!.handleSelectMCPClient('codex');
+    });
+    expect(latestHook!.mcpVerifyResult).toBeNull();
+    expect(latestHook!.mcpClientInstallOptions.transport).toBe('stdio');
+
+    act(() => {
+      latestHook!.handleSelectMCPClient('vscode');
+    });
+    expect(latestHook!.mcpClientInstallOptions.transport).toBe('http');
+  });
 });

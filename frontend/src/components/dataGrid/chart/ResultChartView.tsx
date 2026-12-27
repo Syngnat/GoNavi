@@ -1,6 +1,7 @@
 import { Empty, Typography } from 'antd';
-import type { Key } from 'react';
-import ResultChartCanvas from './ResultChartCanvas';
+import { useRef, useState, type Key } from 'react';
+import { ResultChartAiBar } from './ResultChartAiBar';
+import ResultChartCanvas, { type ResultChartClickedSlice } from './ResultChartCanvas';
 import ResultChartToolbar from './ResultChartToolbar';
 import type { ResultChartRow } from './resultChartModel';
 import { useResultChartState } from './useResultChartState';
@@ -33,6 +34,8 @@ export default function ResultChartView({
   onReturnToTable,
 }: ResultChartViewProps) {
   const chart = useResultChartState({ rows, columns, columnMetaMap, columnMetaMapByLowerName, selectedRowKeys, selectedCells });
+  const chartContainerRef = useRef<HTMLDivElement | null>(null);
+  const [clickedSlice, setClickedSlice] = useState<ResultChartClickedSlice | null>(null);
   const { config, data } = chart;
 
   let body;
@@ -43,7 +46,15 @@ export default function ResultChartView({
   } else if (data.points.length === 0) {
     body = <Empty description={translate('data_grid.chart.empty.no_values')} />;
   } else {
-    body = <ResultChartCanvas type={config.type} data={data} darkMode={darkMode} translate={translate} />;
+    body = (
+      <ResultChartCanvas
+        type={config.type}
+        data={data}
+        darkMode={darkMode}
+        translate={translate}
+        onSliceClick={setClickedSlice}
+      />
+    );
   }
 
   const notes = [
@@ -55,7 +66,15 @@ export default function ResultChartView({
   return (
     <div className="gn-result-chart" data-grid-chart-view="true">
       <ResultChartToolbar chart={chart} translate={translate} onReturnToTable={onReturnToTable} />
-      <div className="gn-result-chart-body">{body}</div>
+      <ResultChartAiBar
+        chart={chart}
+        chartContainerRef={chartContainerRef}
+        clickedSlice={clickedSlice}
+        onClearSlice={() => setClickedSlice(null)}
+        darkMode={darkMode}
+        translate={translate}
+      />
+      <div ref={chartContainerRef} className="gn-result-chart-body">{body}</div>
       <Typography.Text type="secondary" className="gn-result-chart-notes">{notes.join(' · ')}</Typography.Text>
     </div>
   );

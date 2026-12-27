@@ -34,6 +34,8 @@ export interface AIResultMaskingSettings {
   enabled: boolean;
   fullMaskFields: string[];
   partialMaskFields: string[];
+  valuePiiDetection?: boolean;
+  consistentPseudonyms?: boolean;
 }
 
 export interface AIContextItem {
@@ -97,7 +99,7 @@ export interface AIUserPromptSettings {
   jvmDiagnostic: string;
 }
 
-export type AIMCPTransport = "stdio";
+export type AIMCPTransport = "stdio" | "streamable-http" | "sse";
 
 export interface AIMCPServerConfig {
   id: string;
@@ -106,8 +108,34 @@ export interface AIMCPServerConfig {
   command: string;
   args?: string[];
   env?: Record<string, string>;
+  url?: string;
+  headers?: Record<string, string>;
   enabled: boolean;
   timeoutSeconds: number;
+}
+
+export interface AIImportableMCPServer {
+  fingerprint: string;
+  sourceClient: string;
+  sourceName: string;
+  configPath: string;
+  serverKey: string;
+  alreadyImported: boolean;
+  hasSecrets?: boolean;
+  maskedPreview?: string;
+  server: AIMCPServerConfig;
+}
+
+export interface AIMCPImportRequest {
+  fingerprints: string[];
+  enableOnSave?: boolean;
+}
+
+export interface AIMCPImportResult {
+  importedCount: number;
+  skippedCount: number;
+  servers: AIMCPServerConfig[];
+  message: string;
 }
 
 export interface AIMCPToolDescriptor {
@@ -131,9 +159,22 @@ export interface AIMCPToolCallResult {
   isError: boolean;
 }
 
+export type AIMCPClientCategory = 'ide' | 'cli' | 'plugin' | 'desktop' | 'remote';
+export type AIMCPClientTransport = 'stdio' | 'http';
+export type AIMCPAccessMode = '' | 'schema-only' | 'readonly' | 'readwrite' | 'full';
+
+export interface AIMCPClientInstallRequest {
+  client: string;
+  transport?: AIMCPClientTransport;
+  accessMode?: AIMCPAccessMode;
+  allowedConnectionIds?: string[];
+  injectGuideSkill?: boolean;
+}
+
 export interface AIMCPClientInstallStatus {
   client: string;
   displayName: string;
+  category?: AIMCPClientCategory;
   installMode?: 'auto' | 'remote';
   installed: boolean;
   matchesCurrent: boolean;
@@ -144,6 +185,29 @@ export interface AIMCPClientInstallStatus {
   configPath?: string;
   command?: string;
   args?: string[];
+  transport?: AIMCPClientTransport;
+  endpointUrl?: string;
+  supportsHttp?: boolean;
+  accessMode?: AIMCPAccessMode;
+  allowedConnectionIds?: string[];
+}
+
+export interface AIMCPVerifyRequest {
+  transport?: AIMCPClientTransport;
+  accessMode?: AIMCPAccessMode;
+  allowedConnectionIds?: string[];
+}
+
+export interface AIMCPVerifyResult {
+  success: boolean;
+  transport: string;
+  endpoint?: string;
+  serverName?: string;
+  serverVersion?: string;
+  latencyMs: number;
+  toolCount: number;
+  toolNames?: string[];
+  message: string;
 }
 
 export interface AIMCPHTTPServerStatus {
@@ -154,6 +218,10 @@ export interface AIMCPHTTPServerStatus {
   path: string;
   url: string;
   schemaOnly: boolean;
+  accessMode?: AIMCPAccessMode;
+  allowedConnectionIds?: string[];
+  exposeWorkspaceContext?: boolean;
+  exposePluginTools?: boolean;
   token?: string;
   authorizationHeader?: string;
   startedAt?: number;

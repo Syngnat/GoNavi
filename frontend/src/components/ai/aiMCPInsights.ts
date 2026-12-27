@@ -20,6 +20,24 @@ const formatLaunchPreview = (command?: string, args?: string[]): string =>
     .filter(Boolean)
     .join(' ');
 
+const redactUrlForSnapshot = (rawUrl?: string): string => {
+  const trimmed = String(rawUrl || '').trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    parsed.username = '';
+    parsed.password = '';
+    parsed.searchParams.forEach((_val, key) => {
+      if (/(key|token|secret|pass|pwd|auth|bearer|pat)/iu.test(key)) {
+        parsed.searchParams.set(key, '***');
+      }
+    });
+    return parsed.toString();
+  } catch {
+    return trimmed.replace(/([?&][^=&]*(?:key|token|secret|pass|auth)[^=&]*)=[^&]*/giu, '$1=***');
+  }
+};
+
 const sortByName = <T extends { name?: string }>(items: T[]): T[] =>
   items.slice().sort((left, right) => String(left.name || '').localeCompare(String(right.name || '')));
 
@@ -45,6 +63,8 @@ export const buildMCPSetupSnapshot = (params: {
           title: tool.title || tool.originalName || tool.alias,
         }));
       const validation = validateMCPServerDraft(server);
+      const isRemote = server.transport === 'streamable-http' || server.transport === 'sse';
+      const redactedUrl = redactUrlForSnapshot(server.url);
       return {
         id: server.id,
         name: server.name,
@@ -53,7 +73,11 @@ export const buildMCPSetupSnapshot = (params: {
         timeoutSeconds: server.timeoutSeconds,
         command: server.command,
         args: Array.isArray(server.args) ? server.args : [],
-        launchCommandPreview: formatLaunchPreview(server.command, server.args),
+        url: redactedUrl,
+        headerKeys: Object.keys(server.headers || {}).sort(),
+        launchCommandPreview: isRemote && redactedUrl
+          ? `[${server.transport}] ${redactedUrl}`
+          : formatLaunchPreview(server.command, server.args),
         envKeys: Object.keys(server.env || {}).sort(),
         envVarCount: Object.keys(server.env || {}).length,
         discoveredToolCount: serverTools.length,
@@ -79,7 +103,10 @@ export const buildMCPSetupSnapshot = (params: {
       clientCommand: status.clientCommand || '',
       clientPath: status.clientPath || '',
       configPath: status.configPath || '',
-      launchCommandPreview: formatLaunchPreview(status.command, status.args),
+      endpointUrl: redactUrlForSnapshot(status.endpointUrl),
+      launchCommandPreview: status.endpointUrl && !String(status.command || '').trim()
+        ? `[http] ${redactUrlForSnapshot(status.endpointUrl)}`
+        : formatLaunchPreview(status.command, status.args),
       message: status.message || '',
     }))
     .sort((left, right) => left.displayName.localeCompare(right.displayName));

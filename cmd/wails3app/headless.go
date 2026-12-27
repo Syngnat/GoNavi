@@ -113,13 +113,22 @@ func runMCPServerMode(ctx context.Context, args []string) error {
 	if len(args) == 0 {
 		return mcpserver.RunAppStdioServer(ctx)
 	}
-	switch strings.ToLower(strings.TrimSpace(args[0])) {
-	case "help", "--help", "-h":
+	mode := strings.ToLower(strings.TrimSpace(args[0]))
+	switch {
+	case mode == "help" || mode == "--help" || mode == "-h":
 		mcpserver.WriteAppMCPServerUsage(os.Stdout)
 		return nil
-	case "stdio", "--stdio":
-		return mcpserver.RunAppStdioServer(ctx)
-	case "http", "--http", "streamable-http", "--streamable-http":
+	case mode == "stdio" || mode == "--stdio":
+		options, err := mcpserver.ParseStdioServerOptions(args[1:])
+		if err != nil {
+			if errors.Is(err, flag.ErrHelp) {
+				mcpserver.WriteStdioServerUsage(os.Stdout)
+				return nil
+			}
+			return err
+		}
+		return mcpserver.RunAppStdioServerWithOptions(ctx, options)
+	case mode == "http" || mode == "--http" || mode == "streamable-http" || mode == "--streamable-http":
 		options, err := mcpserver.ParseHTTPServerOptions(args[1:])
 		if err != nil {
 			if errors.Is(err, flag.ErrHelp) {
@@ -129,8 +138,18 @@ func runMCPServerMode(ctx context.Context, args []string) error {
 			return err
 		}
 		return mcpserver.RunAppStreamableHTTPServer(ctx, options)
-	case "remote-config", "--remote-config":
+	case mode == "remote-config" || mode == "--remote-config":
 		return mcpserver.WriteRemoteMCPClientConfig(os.Stdout, args[1:])
+	case strings.HasPrefix(mode, "-"):
+		options, err := mcpserver.ParseStdioServerOptions(args)
+		if err != nil {
+			if errors.Is(err, flag.ErrHelp) {
+				mcpserver.WriteStdioServerUsage(os.Stdout)
+				return nil
+			}
+			return err
+		}
+		return mcpserver.RunAppStdioServerWithOptions(ctx, options)
 	default:
 		return fmt.Errorf("unknown MCP server mode: %s", args[0])
 	}

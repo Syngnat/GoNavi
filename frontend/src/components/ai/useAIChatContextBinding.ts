@@ -16,6 +16,7 @@ import {
   refreshAIEditorSelection,
 } from './aiEditorSelectionContext';
 import { bindAIEditorSelectionContext } from './bindAIEditorSelectionContext';
+import { useAISchemaSmartRecall } from './useAISchemaSmartRecall';
 
 interface ActiveContextRef {
   connectionId?: string | null;
@@ -83,6 +84,15 @@ export const useAIChatContextBinding = ({
     return translated && translated !== key ? translated : fallback;
   }, [translate]);
 
+  const smartRecall = useAISchemaSmartRecall({
+    connectionId: activeContext?.connectionId,
+    selectedDbName,
+    contextTables,
+    selectedTableKeys,
+    setSelectedTableKeys,
+    translateMessage,
+  });
+
   const fetchTablesForDb = React.useCallback(async (dbName: string, connConfig: any) => {
     setContextLoading(true);
     setSelectedDbName(dbName);
@@ -129,6 +139,7 @@ export const useAIChatContextBinding = ({
     setContextOpen(true);
     setContextLoading(true);
     setSearchText('');
+    smartRecall.resetRecall();
     setSelectedTableKeys(activeContextItems
       .filter(isAITableSchemaContext)
       .map((item) => `${item.dbName}::${item.tableName}`));
@@ -170,7 +181,7 @@ export const useAIChatContextBinding = ({
     } finally {
       setContextLoading(false);
     }
-  }, [activeContext, activeContextItems, activeEditorSelection, translateMessage]);
+  }, [activeContext, activeContextItems, activeEditorSelection, smartRecall, translateMessage]);
 
   const handleAppendContext = React.useCallback(async () => {
     if (!activeContext?.connectionId) {
@@ -388,5 +399,6 @@ export const useAIChatContextBinding = ({
     setSearchText,
     setSelectedTableKeys,
     setSelectedEditorSelection,
+    smartRecall,
   };
 };

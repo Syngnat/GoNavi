@@ -21,6 +21,23 @@
   - 入参：`connectionId`、可选 `dbName`、`tableName`
 - `get_table_ddl`
   - 入参：`connectionId`、可选 `dbName`、`tableName`
+- `inspect_source`
+  - 入参：`connectionId`、可选 `kind`（`list_namespaces` / `list_groups` / `list_entries` / `get_entry`）、`namespace`、`group`、`name`、`pattern`
+  - 只读探查 Nacos、Redis、向量数据库（Milvus / Chroma / Qdrant）及消息队列（MQTT / Kafka / RocketMQ / RabbitMQ / Pulsar）元数据与条目，`--schema-only` 模式同样可用
+- `search_objects` / `search_columns`
+  - 按关键词或正则检索对象与字段（支持 `objectTypes`、`tablePattern`、`limit`），避免大库全量拉列撑爆上下文，`--schema-only` 模式可用
+- `get_er_graph` / `find_join_path`
+  - 获取表节点、外键边及可选 `*_id` 推断边，并计算两张表间最短关联路径与可直接使用的 `JOIN` SQL，`--schema-only` 模式可用
+- `diff_schema`
+  - 跨连接/跨库只读对比表、字段、索引差异，生成带风险注释的审阅用迁移 DDL（危险 `DROP` 默认注释），`--schema-only` 模式可用
+- `explain_sql`
+  - 对单条只读 `SELECT/WITH` 执行跨方言 `EXPLAIN`，自动标记全表扫描、`Filesort` 与临时表风险
+- `profile_table`
+  - 聚合表基础信息、行数、索引数、主要列空值率/基数与脱敏样本行
+- `inspect_sessions`
+  - 查看活跃会话、慢查询与锁等待阻塞链（自动汇总 `rootBlockers` 根阻塞者，纯只读）
+- `export_query_to_file`
+  - 将单条只读查询结果（自动套用脱敏）流式导出到 GoNavi 托管导出目录的 `CSV` / `JSONL` / `XLSX` 文件并返回路径，突破单次 200 行限制
 - `execute_sql`
   - 入参：`connectionId`、可选 `dbName`、`sql`
   - 与内置 AI 助手共用「安全控制」：只读仅查询，读写可 DML，完全可 DDL
@@ -46,7 +63,18 @@ Redis 连接使用同一个 `execute_sql` 工具，`sql` 填写单条 Redis 命�
 
 Redis 结果放在结果集的 `value` 列，缺失 key 返回 `null`，数组按元素返回多行并受返回行数限制。每次执行使用隔离连接，记录既有审计并进入结果脱敏流程。Redis 客户端不自动重试响应丢失的命令；写入结果未知时返回 `outcomeUnknown`，调用方不得自动重试。
 
-远程 Agent 只需要结构元数据时，启动 HTTP 模式请加 `--schema-only`。该模式不注册 `execute_sql` 与脚本执行工具，只保留连接摘要、对象清单、表/视图、字段、索引、外键、触发器和 DDL 工具。
+远程 Agent 或本地隔离会话只需要结构元数据时，可加 `--schema-only` 或 `--access-mode schema-only`。该模式不注册 `execute_sql` 与脚本执行工具，只保留连接摘要、对象清单、表/视图、字段、索引、外键、触发器、DDL 与 `inspect_source` 只读探查工具。
+
+`stdio` 与 `http` 模式均支持以下作用域收紧与 Opt-in 扩展参数（也可通过环境变量 `GONAVI_MCP_ACCESS_MODE`、`GONAVI_MCP_ALLOW_CONNECTIONS`、`GONAVI_MCP_EXPOSE_WORKSPACE`、`GONAVI_MCP_EXPOSE_PLUGINS` 指定）：
+- `--access-mode <schema-only|readonly|readwrite|full>`：收紧当前 MCP 会话权限上限（只严不宽，不会高于 GoNavi 全局安全控制）
+- `--allow-connections <id1,id2>`：仅暴露并允许访问白名单内的已保存连接 ID
+- `--expose-workspace`：显式开放工作区上下文与已保存查询（默认关闭，受连接白名单过滤）
+- `--expose-plugins`：显式开放已启用且获 `ai.tools` 权限的插件工具与 Skill（默认关闭）
+
+## MCP Resources & Prompts
+
+- **Resources**：`gonavi://connections`、`gonavi://audit/recent`、`gonavi://connection/{connectionId}/schema/{dbName}`、`gonavi://connection/{connectionId}/table/{dbName}/{tableName}/ddl`（开启 `--expose-workspace` 后额外提供 `gonavi://workspace/saved-queries`）
+- **Prompts**：`sql_optimize`、`schema_review`、`release_diff_check`、`incident_triage`、`nl_to_report_script`
 
 ## 查看 MCP SQL 执行记录
 

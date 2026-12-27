@@ -47,8 +47,8 @@ export const getMCPClientStatusTone = (
   if (isLocalMCPClientUnavailable(status)) {
     return {
       label: copy('ai_chat.mcp_client.install.status_tone.client_not_detected', 'Client not detected'),
-      color: '#d97706',
-      bg: darkMode ? 'rgba(245,158,11,0.18)' : 'rgba(245,158,11,0.12)',
+      color: darkMode ? 'rgba(148,163,184,0.82)' : '#64748b',
+      bg: darkMode ? 'rgba(148,163,184,0.12)' : 'rgba(148,163,184,0.10)',
     };
   }
   if (isMCPClientConnected(status)) {
@@ -108,42 +108,40 @@ export const getMCPClientInstallStateLabel = (
   return translateMCPClientInstallCopy(translate, 'ai_chat.mcp_client.install.state.missing', 'External tool connection status: not connected');
 };
 
+const MCP_CLIENT_DEFAULT_COMMANDS: Record<string, string> = {
+  codex: 'codex',
+  opencode: 'opencode',
+  cursor: 'cursor',
+  antigravity: 'agy',
+  workbuddy: 'workbuddy',
+  qoder: 'qodercli',
+  zcode: 'zcode',
+  'deepseek-harness': 'dsh',
+  kimi: 'kimi',
+  'grok-build': 'grok',
+  'claude-desktop': 'claude-desktop',
+  vscode: 'code',
+  'vscode-insiders': 'code-insiders',
+  windsurf: 'windsurf',
+  trae: 'trae',
+  'trae-cn': 'trae-cn',
+  kiro: 'kiro',
+  zed: 'zed',
+  'gemini-cli': 'gemini',
+  'qwen-code': 'qwen',
+  codebuddy: 'codebuddy',
+  cline: 'code',
+  'roo-code': 'code',
+  'kilo-code': 'code',
+  'lm-studio': 'lms',
+};
+
 export const resolveMCPClientCommandName = (status: AIMCPClientInstallStatus | undefined): string => {
   const command = String(status?.clientCommand || '').trim();
   if (command) {
     return command;
   }
-  if (status?.client === 'codex') {
-    return 'codex';
-  }
-  if (status?.client === 'opencode') {
-    return 'opencode';
-  }
-  if (status?.client === 'cursor') {
-    return 'cursor';
-  }
-  if (status?.client === 'antigravity') {
-    return 'agy';
-  }
-  if (status?.client === 'workbuddy') {
-    return 'workbuddy';
-  }
-  if (status?.client === 'qoder') {
-    return 'qodercli';
-  }
-  if (status?.client === 'zcode') {
-    return 'zcode';
-  }
-  if (status?.client === 'deepseek-harness') {
-    return 'dsh';
-  }
-  if (status?.client === 'kimi') {
-    return 'kimi';
-  }
-  if (status?.client === 'grok-build') {
-    return 'grok';
-  }
-  return 'claude';
+  return MCP_CLIENT_DEFAULT_COMMANDS[String(status?.client || '').trim()] || 'claude';
 };
 
 export const getMCPClientStatusSummary = (

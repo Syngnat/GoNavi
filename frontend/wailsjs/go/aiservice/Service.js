@@ -6,6 +6,10 @@ export function AIApplyAgentDataDirectory(arg1, arg2) {
   return window['go']['aiservice']['Service']['AIApplyAgentDataDirectory'](arg1, arg2);
 }
 
+export function AIBuildSessionNotebook(arg1, arg2) {
+  return window['go']['aiservice']['Service']['AIBuildSessionNotebook'](arg1, arg2);
+}
+
 export function AICallMCPTool(arg1, arg2) {
   return window['go']['aiservice']['Service']['AICallMCPTool'](arg1, arg2);
 }
@@ -22,6 +26,10 @@ export function AIClearSessionAutoApprovals() {
   return window['go']['aiservice']['Service']['AIClearSessionAutoApprovals']();
 }
 
+export function AICompactAgentSession(arg1) {
+  return window['go']['aiservice']['Service']['AICompactAgentSession'](arg1);
+}
+
 export function AIControlAgentRun(arg1) {
   return window['go']['aiservice']['Service']['AIControlAgentRun'](arg1);
 }
@@ -36,6 +44,14 @@ export function AIDeleteProvider(arg1) {
 
 export function AIDeleteSkill(arg1) {
   return window['go']['aiservice']['Service']['AIDeleteSkill'](arg1);
+}
+
+export function AIDistillConnectionSemantics(arg1, arg2) {
+  return window['go']['aiservice']['Service']['AIDistillConnectionSemantics'](arg1, arg2);
+}
+
+export function AIExportConnectionSemanticsYAML(arg1) {
+  return window['go']['aiservice']['Service']['AIExportConnectionSemanticsYAML'](arg1);
 }
 
 export function AIGetActiveProvider() {
@@ -74,12 +90,28 @@ export function AIGetCLIModelCatalog(arg1) {
   return window['go']['aiservice']['Service']['AIGetCLIModelCatalog'](arg1);
 }
 
+export function AIGetConnectionSemantics(arg1) {
+  return window['go']['aiservice']['Service']['AIGetConnectionSemantics'](arg1);
+}
+
 export function AIGetContextLevel() {
   return window['go']['aiservice']['Service']['AIGetContextLevel']();
 }
 
 export function AIGetEditableProvider(arg1) {
   return window['go']['aiservice']['Service']['AIGetEditableProvider'](arg1);
+}
+
+export function AIGetFenceSettings() {
+  return window['go']['aiservice']['Service']['AIGetFenceSettings']();
+}
+
+export function AIGetHealthPatrolReports(arg1) {
+  return window['go']['aiservice']['Service']['AIGetHealthPatrolReports'](arg1);
+}
+
+export function AIGetHealthPatrolSettings() {
+  return window['go']['aiservice']['Service']['AIGetHealthPatrolSettings']();
 }
 
 export function AIGetMCPClientInstallStatuses() {
@@ -98,6 +130,14 @@ export function AIGetModelContextProfile(arg1) {
   return window['go']['aiservice']['Service']['AIGetModelContextProfile'](arg1);
 }
 
+export function AIGetModelRoutingSettings() {
+  return window['go']['aiservice']['Service']['AIGetModelRoutingSettings']();
+}
+
+export function AIGetPIIPseudonymStats() {
+  return window['go']['aiservice']['Service']['AIGetPIIPseudonymStats']();
+}
+
 export function AIGetProviders() {
   return window['go']['aiservice']['Service']['AIGetProviders']();
 }
@@ -114,12 +154,24 @@ export function AIGetSafetyLevel() {
   return window['go']['aiservice']['Service']['AIGetSafetyLevel']();
 }
 
+export function AIGetSessionContextMemory(arg1) {
+  return window['go']['aiservice']['Service']['AIGetSessionContextMemory'](arg1);
+}
+
 export function AIGetSkills() {
   return window['go']['aiservice']['Service']['AIGetSkills']();
 }
 
 export function AIGetUserPromptSettings() {
   return window['go']['aiservice']['Service']['AIGetUserPromptSettings']();
+}
+
+export function AIImportConnectionSemanticsYAML(arg1, arg2) {
+  return window['go']['aiservice']['Service']['AIImportConnectionSemanticsYAML'](arg1, arg2);
+}
+
+export function AIImportExternalMCPServers(arg1) {
+  return window['go']['aiservice']['Service']['AIImportExternalMCPServers'](arg1);
 }
 
 export function AIInstallAntigravityMCP() {
@@ -148,6 +200,10 @@ export function AIInstallGrokBuildMCP() {
 
 export function AIInstallKimiMCP() {
   return window['go']['aiservice']['Service']['AIInstallKimiMCP']();
+}
+
+export function AIInstallMCPClient(arg1) {
+  return window['go']['aiservice']['Service']['AIInstallMCPClient'](arg1);
 }
 
 export function AIInstallOpenCodeMCP() {
@@ -218,12 +274,48 @@ export function AIReadAgentSession(arg1) {
   return window['go']['aiservice']['Service']['AIReadAgentSession'](arg1);
 }
 
+export function AIRecallDatabaseSchema(arg1) {
+  return window['go']['aiservice']['Service']['AIRecallDatabaseSchema'](arg1);
+}
+
+export function AIResetPIIPseudonymVault() {
+  return window['go']['aiservice']['Service']['AIResetPIIPseudonymVault']();
+}
+
+export function AIResolveConnectionFence(arg1, arg2) {
+  return window['go']['aiservice']['Service']['AIResolveConnectionFence'](arg1, arg2);
+}
+
 export function AIResolveModelCatalog(arg1) {
   return window['go']['aiservice']['Service']['AIResolveModelCatalog'](arg1);
 }
 
+export function AIRunDatabaseHealthPatrol(arg1) {
+  return window['go']['aiservice']['Service']['AIRunDatabaseHealthPatrol'](arg1);
+}
+
+export function AIRunSQLModelArena(arg1) {
+  return window['go']['aiservice']['Service']['AIRunSQLModelArena'](arg1);
+}
+
+export function AISaveConnectionSemantics(arg1, arg2) {
+  return window['go']['aiservice']['Service']['AISaveConnectionSemantics'](arg1, arg2);
+}
+
+export function AISaveFenceSettings(arg1) {
+  return window['go']['aiservice']['Service']['AISaveFenceSettings'](arg1);
+}
+
+export function AISaveHealthPatrolSettings(arg1) {
+  return window['go']['aiservice']['Service']['AISaveHealthPatrolSettings'](arg1);
+}
+
 export function AISaveMCPServer(arg1) {
   return window['go']['aiservice']['Service']['AISaveMCPServer'](arg1);
+}
+
+export function AISaveModelRoutingSettings(arg1) {
+  return window['go']['aiservice']['Service']['AISaveModelRoutingSettings'](arg1);
 }
 
 export function AISaveProvider(arg1) {
@@ -238,12 +330,24 @@ export function AISaveRunPolicy(arg1) {
   return window['go']['aiservice']['Service']['AISaveRunPolicy'](arg1);
 }
 
+export function AISaveSessionPinnedContext(arg1, arg2) {
+  return window['go']['aiservice']['Service']['AISaveSessionPinnedContext'](arg1, arg2);
+}
+
 export function AISaveSkill(arg1) {
   return window['go']['aiservice']['Service']['AISaveSkill'](arg1);
 }
 
 export function AISaveUserPromptSettings(arg1) {
   return window['go']['aiservice']['Service']['AISaveUserPromptSettings'](arg1);
+}
+
+export function AIScanCodebaseSemantics(arg1, arg2) {
+  return window['go']['aiservice']['Service']['AIScanCodebaseSemantics'](arg1, arg2);
+}
+
+export function AIScanImportableMCPServers() {
+  return window['go']['aiservice']['Service']['AIScanImportableMCPServers']();
 }
 
 export function AISelectAgentDataDirectory(arg1) {
@@ -298,8 +402,20 @@ export function AITestProvider(arg1) {
   return window['go']['aiservice']['Service']['AITestProvider'](arg1);
 }
 
+export function AIUninstallMCPClient(arg1) {
+  return window['go']['aiservice']['Service']['AIUninstallMCPClient'](arg1);
+}
+
 export function AIUpdateWorkspaceSnapshot(arg1) {
   return window['go']['aiservice']['Service']['AIUpdateWorkspaceSnapshot'](arg1);
+}
+
+export function AIVerifyLocalMCPServer(arg1) {
+  return window['go']['aiservice']['Service']['AIVerifyLocalMCPServer'](arg1);
+}
+
+export function IsAgentRunLocalLoopback(arg1, arg2) {
+  return window['go']['aiservice']['Service']['IsAgentRunLocalLoopback'](arg1, arg2);
 }
 
 export function Shutdown() {

@@ -28,32 +28,24 @@ describe('mcpClientInstallStatus helpers', () => {
       },
     ]);
 
-    expect(statuses).toEqual([
-      EMPTY_MCP_CLIENT_STATUSES[0],
-      {
-        client: 'codex',
-        displayName: 'Codex',
-        installMode: 'auto',
-        installed: true,
-        matchesCurrent: true,
-        clientDetected: false,
-        clientCommand: 'codex',
-        clientPath: '',
-        message: '已检测到 Codex 用户级 GoNavi MCP 配置，且与当前 GoNavi 安装路径一致',
-        args: [],
-      },
-      EMPTY_MCP_CLIENT_STATUSES[2],
-      EMPTY_MCP_CLIENT_STATUSES[3],
-      EMPTY_MCP_CLIENT_STATUSES[4],
-      EMPTY_MCP_CLIENT_STATUSES[5],
-      EMPTY_MCP_CLIENT_STATUSES[6],
-      EMPTY_MCP_CLIENT_STATUSES[7],
-      EMPTY_MCP_CLIENT_STATUSES[8],
-      EMPTY_MCP_CLIENT_STATUSES[9],
-      EMPTY_MCP_CLIENT_STATUSES[10],
-      EMPTY_MCP_CLIENT_STATUSES[11],
-      EMPTY_MCP_CLIENT_STATUSES[12],
-    ]);
+    expect(statuses).toHaveLength(EMPTY_MCP_CLIENT_STATUSES.length);
+    expect(statuses[0]).toEqual(EMPTY_MCP_CLIENT_STATUSES[0]);
+    expect(statuses[1]).toEqual({
+      client: 'codex',
+      displayName: 'Codex',
+      category: 'cli',
+      installMode: 'auto',
+      installed: true,
+      matchesCurrent: true,
+      clientDetected: false,
+      clientCommand: 'codex',
+      clientPath: '',
+      message: '已检测到 Codex 用户级 GoNavi MCP 配置，且与当前 GoNavi 安装路径一致',
+      args: [],
+    });
+    for (let index = 2; index < EMPTY_MCP_CLIENT_STATUSES.length; index += 1) {
+      expect(statuses[index]).toEqual(EMPTY_MCP_CLIENT_STATUSES[index]);
+    }
   });
 
   it('keeps all local one-click MCP clients in the auto-install client order', () => {
@@ -69,24 +61,39 @@ describe('mcpClientInstallStatus helpers', () => {
       'deepseek-harness',
       'kimi',
       'grok-build',
+      'claude-desktop',
+      'vscode',
+      'vscode-insiders',
+      'windsurf',
+      'trae',
+      'trae-cn',
+      'kiro',
+      'zed',
+      'gemini-cli',
+      'qwen-code',
+      'codebuddy',
+      'cline',
+      'roo-code',
+      'kilo-code',
+      'lm-studio',
       'openclaw',
       'hermans',
+      'dify',
+      'n8n',
+      'coze',
+      'generic-http',
     ]);
 
-    expect(EMPTY_MCP_CLIENT_STATUSES.filter((item) => item.installMode === 'auto').map((item) => item.client)).toEqual([
-      'claude-code',
-      'codex',
-      'opencode',
-      'cursor',
-      'antigravity',
-      'workbuddy',
-      'qoder',
-      'zcode',
-      'deepseek-harness',
-      'kimi',
-      'grok-build',
+    expect(EMPTY_MCP_CLIENT_STATUSES.filter((item) => item.installMode === 'auto')).toHaveLength(26);
+    expect(EMPTY_MCP_CLIENT_STATUSES.filter((item) => item.installMode === 'remote').map((item) => item.client)).toEqual([
+      'openclaw',
+      'hermans',
+      'dify',
+      'n8n',
+      'coze',
+      'generic-http',
     ]);
-    for (const client of ['opencode', 'cursor', 'antigravity', 'workbuddy', 'qoder', 'zcode', 'deepseek-harness', 'kimi', 'grok-build']) {
+    for (const client of ['opencode', 'cursor', 'antigravity', 'workbuddy', 'qoder', 'zcode', 'deepseek-harness', 'kimi', 'grok-build', 'claude-desktop', 'vscode', 'windsurf', 'trae', 'trae-cn', 'kiro', 'zed', 'gemini-cli', 'qwen-code', 'codebuddy', 'cline', 'roo-code', 'kilo-code', 'lm-studio']) {
       const status = EMPTY_MCP_CLIENT_STATUSES.find((item) => item.client === client);
       expect(supportsAutoMCPClientInstall(status)).toBe(true);
       expect(isRemoteMCPClientStatus(status)).toBe(false);

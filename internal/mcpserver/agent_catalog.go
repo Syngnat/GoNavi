@@ -97,7 +97,7 @@ func NewAgentToolCatalog(backend Backend) *AgentToolCatalog {
 // shorthand for the CLI and for callers that only need database tools.
 func NewAgentToolCatalogWithDynamicSource(backend Backend, source DynamicMCPSource) *AgentToolCatalog {
 	return &AgentToolCatalog{
-		service:       NewService(backend),
+		service:       NewService(wrapPrivacyFenceBackend(backend, false)),
 		descriptors:   agentToolDescriptors(),
 		dynamicSource: source,
 	}
@@ -417,6 +417,9 @@ func (c *AgentToolCatalog) ResolveEffect(ctx context.Context, name string, argum
 		if effect, handled, err := c.resolveScriptEffect(ctx, name, arguments); handled {
 			return effect, err
 		}
+		if effect, handled, err := c.resolvePhase2Effect(ctx, name, arguments); handled {
+			return effect, err
+		}
 		return descriptor.Effect, nil
 	}
 	var args executeSQLArgs
@@ -480,122 +483,111 @@ func (e *agentToolExecutor) Execute(ctx context.Context, request runharness.Tool
 	if err := decodeAgentToolArguments(request.Arguments, nil); err != nil {
 		return failedAgentToolResult("malformed_tool_call"), err
 	}
+	if locality, ok := e.catalog.dynamicSource.(agentRunLocalitySource); ok {
+		ctx = withAgentProviderLocality(ctx, locality.IsAgentRunLocalLoopback(ctx, request.RunID))
+	}
+	if err := e.catalog.enforceRequestConnectionFences(ctx, request.Arguments); err != nil {
+		return failedAgentToolResult("policy_denied"), err
+	}
 
 	switch name {
 	case inspectSourceToolName:
 		return e.executeInspectSource(ctx, request)
-	case "get_connections":
-		var args emptyArgs
-		return e.call(ctx, func() (*mcp.CallToolResult, any, error) {
-			result, output, err := e.catalog.service.GetConnections(ctx, nil, args)
-			return result, output, err
-		})
-	case "get_server_version":
-		var args connectionIDArgs
-		if err := decodeAgentToolArguments(request.Arguments, &args); err != nil {
-			return failedAgentToolResult("malformed_tool_call"), err
-		}
-		return e.call(ctx, func() (*mcp.CallToolResult, any, error) {
-			result, output, err := e.catalog.service.GetServerVersion(ctx, nil, args)
-			return result, output, err
-		})
-	case "get_databases":
-		var args connectionIDArgs
-		if err := decodeAgentToolArguments(request.Arguments, &args); err != nil {
-			return failedAgentToolResult("malformed_tool_call"), err
-		}
-		return e.call(ctx, func() (*mcp.CallToolResult, any, error) {
-			result, output, err := e.catalog.service.GetDatabases(ctx, nil, args)
-			return result, output, err
-		})
-	case "get_tables":
-		var args databaseArgs
-		if err := decodeAgentToolArguments(request.Arguments, &args); err != nil {
-			return failedAgentToolResult("malformed_tool_call"), err
-		}
-		return e.call(ctx, func() (*mcp.CallToolResult, any, error) {
-			result, output, err := e.catalog.service.GetTables(ctx, nil, args)
-			return result, output, err
-		})
-	case "get_views":
-		var args databaseArgs
-		if err := decodeAgentToolArguments(request.Arguments, &args); err != nil {
-			return failedAgentToolResult("malformed_tool_call"), err
-		}
-		return e.call(ctx, func() (*mcp.CallToolResult, any, error) {
-			result, output, err := e.catalog.service.GetViews(ctx, nil, args)
-			return result, output, err
-		})
-	case "get_objects":
-		var args objectsArgs
-		if err := decodeAgentToolArguments(request.Arguments, &args); err != nil {
-			return failedAgentToolResult("malformed_tool_call"), err
-		}
-		return e.call(ctx, func() (*mcp.CallToolResult, any, error) {
-			result, output, err := e.catalog.service.GetObjects(ctx, nil, args)
-			return result, output, err
-		})
-	case "get_all_columns":
-		var args databaseArgs
-		if err := decodeAgentToolArguments(request.Arguments, &args); err != nil {
-			return failedAgentToolResult("malformed_tool_call"), err
-		}
-		return e.call(ctx, func() (*mcp.CallToolResult, any, error) {
-			result, output, err := e.catalog.service.GetAllColumns(ctx, nil, args)
-			return result, output, err
-		})
-	case "get_columns":
-		var args tableArgs
-		if err := decodeAgentToolArguments(request.Arguments, &args); err != nil {
-			return failedAgentToolResult("malformed_tool_call"), err
-		}
-		return e.call(ctx, func() (*mcp.CallToolResult, any, error) {
-			result, output, err := e.catalog.service.GetColumns(ctx, nil, args)
-			return result, output, err
-		})
-	case "get_indexes":
-		var args tableArgs
-		if err := decodeAgentToolArguments(request.Arguments, &args); err != nil {
-			return failedAgentToolResult("malformed_tool_call"), err
-		}
-		return e.call(ctx, func() (*mcp.CallToolResult, any, error) {
-			result, output, err := e.catalog.service.GetIndexes(ctx, nil, args)
-			return result, output, err
-		})
-	case "get_foreign_keys":
-		var args tableArgs
-		if err := decodeAgentToolArguments(request.Arguments, &args); err != nil {
-			return failedAgentToolResult("malformed_tool_call"), err
-		}
-		return e.call(ctx, func() (*mcp.CallToolResult, any, error) {
-			result, output, err := e.catalog.service.GetForeignKeys(ctx, nil, args)
-			return result, output, err
-		})
-	case "get_triggers":
-		var args tableArgs
-		if err := decodeAgentToolArguments(request.Arguments, &args); err != nil {
-			return failedAgentToolResult("malformed_tool_call"), err
-		}
-		return e.call(ctx, func() (*mcp.CallToolResult, any, error) {
-			result, output, err := e.catalog.service.GetTriggers(ctx, nil, args)
-			return result, output, err
-		})
-	case "get_table_ddl":
-		var args tableArgs
-		if err := decodeAgentToolArguments(request.Arguments, &args); err != nil {
-			return failedAgentToolResult("malformed_tool_call"), err
-		}
-		return e.call(ctx, func() (*mcp.CallToolResult, any, error) {
-			result, output, err := e.catalog.service.GetTableDDL(ctx, nil, args)
-			return result, output, err
-		})
 	case agentSQLToolName:
 		return e.executeSQL(ctx, request)
 	default:
+		if result, handled, err := e.executeMetadataTool(ctx, name, request); handled {
+			return result, err
+		}
+		if result, handled, err := e.executePhase2Tool(ctx, name, request); handled {
+			return result, err
+		}
 		if result, handled, err := e.executeScriptTool(ctx, name, request); handled {
 			return result, err
 		}
+		if result, handled, err := e.executePhase6Tool(ctx, name, request); handled {
+			return result, err
+		}
 		return failedAgentToolResult("tool_not_found"), fmt.Errorf("%w: %s", ErrAgentToolNotFound, name)
+	}
+}
+
+func (e *agentToolExecutor) executeMetadataTool(
+	ctx context.Context,
+	name string,
+	request runharness.ToolExecutionRequest,
+) (runharness.ToolExecutionResult, bool, error) {
+	switch name {
+	case "get_connections":
+		res, err := e.call(ctx, func() (*mcp.CallToolResult, any, error) {
+			return e.catalog.service.GetConnections(ctx, nil, emptyArgs{})
+		})
+		return res, true, err
+	case "get_server_version":
+		var args connectionIDArgs
+		if err := decodeAgentToolArguments(request.Arguments, &args); err != nil {
+			return failedAgentToolResult("malformed_tool_call"), true, err
+		}
+		res, err := e.call(ctx, func() (*mcp.CallToolResult, any, error) {
+			return e.catalog.service.GetServerVersion(ctx, nil, args)
+		})
+		return res, true, err
+	case "get_databases":
+		var args connectionIDArgs
+		if err := decodeAgentToolArguments(request.Arguments, &args); err != nil {
+			return failedAgentToolResult("malformed_tool_call"), true, err
+		}
+		res, err := e.call(ctx, func() (*mcp.CallToolResult, any, error) {
+			return e.catalog.service.GetDatabases(ctx, nil, args)
+		})
+		return res, true, err
+	case "get_tables", "get_views", "get_all_columns":
+		var args databaseArgs
+		if err := decodeAgentToolArguments(request.Arguments, &args); err != nil {
+			return failedAgentToolResult("malformed_tool_call"), true, err
+		}
+		res, err := e.call(ctx, func() (*mcp.CallToolResult, any, error) {
+			switch name {
+			case "get_tables":
+				return e.catalog.service.GetTables(ctx, nil, args)
+			case "get_views":
+				return e.catalog.service.GetViews(ctx, nil, args)
+			default:
+				return e.catalog.service.GetAllColumns(ctx, nil, args)
+			}
+		})
+		return res, true, err
+	case "get_objects":
+		var args objectsArgs
+		if err := decodeAgentToolArguments(request.Arguments, &args); err != nil {
+			return failedAgentToolResult("malformed_tool_call"), true, err
+		}
+		res, err := e.call(ctx, func() (*mcp.CallToolResult, any, error) {
+			return e.catalog.service.GetObjects(ctx, nil, args)
+		})
+		return res, true, err
+	case "get_columns", "get_indexes", "get_foreign_keys", "get_triggers", "get_table_ddl":
+		var args tableArgs
+		if err := decodeAgentToolArguments(request.Arguments, &args); err != nil {
+			return failedAgentToolResult("malformed_tool_call"), true, err
+		}
+		res, err := e.call(ctx, func() (*mcp.CallToolResult, any, error) {
+			switch name {
+			case "get_columns":
+				return e.catalog.service.GetColumns(ctx, nil, args)
+			case "get_indexes":
+				return e.catalog.service.GetIndexes(ctx, nil, args)
+			case "get_foreign_keys":
+				return e.catalog.service.GetForeignKeys(ctx, nil, args)
+			case "get_triggers":
+				return e.catalog.service.GetTriggers(ctx, nil, args)
+			default:
+				return e.catalog.service.GetTableDDL(ctx, nil, args)
+			}
+		})
+		return res, true, err
+	default:
+		return runharness.ToolExecutionResult{}, false, nil
 	}
 }
 
@@ -728,67 +720,4 @@ func agentToolResultMessage(result *mcp.CallToolResult) string {
 		}
 	}
 	return ""
-}
-
-func agentToolDescriptors() []runharness.ToolDescriptor {
-	metadataCapabilities := []string{"database", "metadata"}
-	readOnly := func(name, description string, schema json.RawMessage) runharness.ToolDescriptor {
-		return runharness.ToolDescriptor{Name: name, Description: description, InputSchema: schema,
-			Effect: runharness.ToolEffectReadOnly, Capabilities: append([]string(nil), metadataCapabilities...), MaxResultBytes: 1 << 20}
-	}
-	items := []runharness.ToolDescriptor{
-		readOnly("get_connections", "List saved GoNavi database connections. Use the returned connectionId for subsequent calls.", schemaObject(nil, nil)),
-		readOnly("get_server_version", "Read the live database server version for a saved connection. Call this before generating SQL so the statement uses syntax that version already supports.", schemaObject([]string{"connectionId"}, map[string]any{"connectionId": schemaString("saved connection ID")})),
-		readOnly("get_databases", "List databases or schemas for a saved connection.", schemaObject([]string{"connectionId"}, map[string]any{"connectionId": schemaString("saved connection ID")})),
-		readOnly("get_tables", "List tables and views for a saved connection and optional database.", schemaObject([]string{"connectionId"}, map[string]any{"connectionId": schemaString("saved connection ID"), "dbName": schemaString("optional database or schema")})),
-		readOnly("get_views", "List views for a saved connection and optional database.", schemaObject([]string{"connectionId"}, map[string]any{"connectionId": schemaString("saved connection ID"), "dbName": schemaString("optional database or schema")})),
-		readOnly("get_objects", "List database objects for a saved connection and optional database.", schemaObject([]string{"connectionId"}, map[string]any{"connectionId": schemaString("saved connection ID"), "dbName": schemaString("optional database or schema"), "objectTypes": map[string]any{"type": "array", "items": map[string]any{"type": "string"}}})),
-		readOnly("get_all_columns", "List column definitions for every table in a database.", schemaObject([]string{"connectionId", "dbName"}, map[string]any{"connectionId": schemaString("saved connection ID"), "dbName": schemaString("database or schema")})),
-		readOnly("get_columns", "List columns for one table or view.", schemaObject([]string{"connectionId", "tableName"}, map[string]any{"connectionId": schemaString("saved connection ID"), "dbName": schemaString("optional database or schema"), "tableName": schemaString("table or view name")})),
-		readOnly("get_indexes", "List indexes for one table.", schemaObject([]string{"connectionId", "tableName"}, map[string]any{"connectionId": schemaString("saved connection ID"), "dbName": schemaString("optional database or schema"), "tableName": schemaString("table name")})),
-		readOnly("get_foreign_keys", "List foreign keys for one table.", schemaObject([]string{"connectionId", "tableName"}, map[string]any{"connectionId": schemaString("saved connection ID"), "dbName": schemaString("optional database or schema"), "tableName": schemaString("table name")})),
-		readOnly("get_triggers", "List triggers for one table.", schemaObject([]string{"connectionId", "tableName"}, map[string]any{"connectionId": schemaString("saved connection ID"), "dbName": schemaString("optional database or schema"), "tableName": schemaString("table name")})),
-		readOnly("get_table_ddl", "Return the CREATE statement for one table or view.", schemaObject([]string{"connectionId", "tableName"}, map[string]any{"connectionId": schemaString("saved connection ID"), "dbName": schemaString("optional database or schema"), "tableName": schemaString("table or view name")})),
-		{
-			Name:        agentSQLToolName,
-			Description: "Execute SQL against a saved connection. The same AI safety controls as the built-in assistant apply: read-only queries, read/write DML, full DDL. Calling this tool is the confirmation; allowMutating is a legacy no-op for allowed SQL.",
-			InputSchema: schemaObject([]string{"connectionId", "sql"}, map[string]any{
-				"connectionId":     schemaString("saved connection ID"),
-				"dbName":           schemaString("optional database or schema"),
-				"sql":              schemaString("SQL text"),
-				"allowMutating":    map[string]any{"type": "boolean", "description": "legacy hint; Harness approval remains required"},
-				"maxRowsPerResult": map[string]any{"type": "integer", "minimum": 0, "maximum": maxRowsPerResultLimit},
-			}),
-			// Static fallback is conservative. ResolveEffect supplies the exact
-			// read_only/side_effect classification when the Harness supports it.
-			Effect:         runharness.ToolEffectSideEffectUnknown,
-			Capabilities:   []string{"database", "sql", "side_effect_dynamic"},
-			MaxResultBytes: 1 << 20,
-		},
-	}
-	items = append(items, scriptToolDescriptors()...)
-	items = append(items, inspectSourceDescriptor())
-	return items
-}
-
-func schemaString(description string) map[string]any {
-	return map[string]any{"type": "string", "description": description}
-}
-
-func schemaObject(required []string, properties map[string]any) json.RawMessage {
-	if properties == nil {
-		properties = map[string]any{}
-	}
-	payload := map[string]any{"type": "object", "properties": properties, "additionalProperties": false}
-	if len(required) > 0 {
-		payload["required"] = required
-	}
-	encoded, err := json.Marshal(payload)
-	if err != nil {
-		// All values above are JSON primitives/maps; retaining a valid schema is
-		// preferable to panicking during package initialization if that ever
-		// changes.
-		return json.RawMessage(`{"type":"object"}`)
-	}
-	return encoded
 }

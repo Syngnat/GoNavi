@@ -1,56 +1,45 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 
-import type { AIMCPClientInstallStatus } from '../../types';
+import type {
+  AIMCPClientInstallStatus,
+  AIMCPVerifyResult,
+} from '../../types';
 import {
-  buildRemoteMCPClientGuide,
   buildRemoteMCPClientQuickStart,
   EMPTY_MCP_CLIENT_STATUSES,
   formatMCPLaunchCommand,
   isMCPClientKey,
-  isLocalMCPClientUnavailable,
-  isMCPClientConnected,
   isRemoteMCPClientStatus,
   listMCPClientsNeedingUpdate,
+  listMCPClientsReadyToInstall,
   normalizeMCPClientStatuses,
   pickPreferredMCPClient,
   type MCPClientKey,
 } from '../../utils/mcpClientInstallStatus';
+import type { MCPClientInstallOptionsValue } from './AIMCPClientInstallOptions';
 import {
-  installLocalMCPClient,
+  summarizeDetectedMCPClientInstalls,
   summarizeStaleMCPClientUpdates,
-  type MCPClientInstallService,
 } from './mcpClientInstallActions';
 import {
+  executeBatchMCPClientInstalls,
+  getUnknownErrorMessage,
+  hasMCPInstallOptionsDrift,
+  optionsFromMCPClientStatus,
+  resolveEffectiveInstallOptions,
+} from './mcpClientInstallerHelpers';
+import {
   translateMCPClientInstallCopy,
-  resolveMCPClientCommandName,
   type MCPClientInstallTranslator,
 } from './mcpClientInstallPanelState';
+import {
+  useMCPClientSelectedActions,
+  type AIMCPClientInstallerService,
+  type MCPClientMessageApi,
+  type MCPInstallerCopyFn,
+} from './useMCPClientSelectedActions';
 
-interface MCPClientMessageApi {
-  error: (content: string) => unknown;
-  success: (content: string) => unknown;
-  warning: (content: string) => unknown;
-}
-
-interface AIMCPClientInstallerService extends MCPClientInstallService {
-  AIGetMCPClientInstallStatuses?: () => Promise<AIMCPClientInstallStatus[]>;
-}
-
-const MCP_CLIENT_DISPLAY_NAMES: Record<MCPClientKey, string> = {
-  'claude-code': 'Claude Code',
-  codex: 'Codex',
-  opencode: 'OpenCode',
-  cursor: 'Cursor',
-  antigravity: 'Antigravity',
-  workbuddy: 'WorkBuddy',
-  qoder: 'Qoder',
-  zcode: 'ZCode',
-  'deepseek-harness': 'DeepSeek Harness',
-  kimi: 'Kimi Code',
-  'grok-build': 'Grok Build',
-  openclaw: 'OpenClaw',
-  hermans: 'Hermans',
-};
+export { hasMCPInstallOptionsDrift };
 
 interface UseAIMCPClientInstallerOptions {
   copyTextToClipboard: (text: string, successMessage: string) => Promise<void>;
@@ -62,30 +51,120 @@ interface UseAIMCPClientInstallerOptions {
   translate?: MCPClientInstallTranslator;
 }
 
-export const useAIMCPClientInstaller = ({
-  copyTextToClipboard,
+const useMCPClientBatchActions = ({
+  copy,
+  loadMCPClientStatuses,
+  mcpClientStatuses,
   messageApi,
   onAfterInstall,
   onBeforeInstall,
   onConfigChanged,
+  optionsForStatus,
   resolveAIService,
-  translate,
-}: UseAIMCPClientInstallerOptions) => {
+}: {
+  copy: MCPInstallerCopyFn;
+  loadMCPClientStatuses: (options?: { silent?: boolean }) => Promise<void>;
+  mcpClientStatuses: AIMCPClientInstallStatus[];
+  messageApi: MCPClientMessageApi;
+  onAfterInstall?: () => void;
+  onBeforeInstall?: () => void | Promise<void>;
+  onConfigChanged?: () => void;
+  optionsForStatus: (status: AIMCPClientInstallStatus) => MCPClientInstallOptionsValue;
+  resolveAIService: () => Promise<AIMCPClientInstallerService | null>;
+}) => {
+  const runBatch = useCallback(async (
+    targets: AIMCPClientInstallStatus[],
+    emptyKey: string,
+    emptyFallback: string,
+    failedKey: string,
+    failedFallback: string,
+    summarize: typeof summarizeDetectedMCPClientInstalls,
+    logLabel: string,
+  ) => {
+    if (targets.length === 0) {
+      void messageApi.warning(copy(emptyKey, emptyFallback));
+      return;
+    }
+    try {
+      await onBeforeInstall?.();
+      const service = await resolveAIService();
+      const { succeeded, summary } = await executeBatchMCPClientInstalls({
+        targets,
+        service,
+        copy,
+        optionsFor: optionsForStatus,
+        summarize,
+        logLabel,
+      });
+      await loadMCPClientStatuses({ silent: true });
+      if (succeeded.length > 0) {
+        onConfigChanged?.();
+      }
+      if (summary.type === 'success') {
+        void messageApi.success(summary.message);
+      } else if (summary.type === 'warning') {
+        void messageApi.warning(summary.message);
+      } else {
+        void messageApi.error(summary.message);
+      }
+    } catch (error: unknown) {
+      void messageApi.error(getUnknownErrorMessage(error, copy(failedKey, failedFallback, { failedLabels: '' })));
+    } finally {
+      onAfterInstall?.();
+    }
+  }, [copy, loadMCPClientStatuses, messageApi, onAfterInstall, onBeforeInstall, onConfigChanged, optionsForStatus, resolveAIService]);
+
+  const handleInstallAllDetectedMCPClients = useCallback(() => runBatch(
+    listMCPClientsReadyToInstall(mcpClientStatuses),
+    'ai_chat.mcp_client.install.message.install_all_none',
+    'No detected clients need installation right now',
+    'ai_chat.mcp_client.install.message.install_all_failed',
+    'Batch install failed: {{failedLabels}}',
+    summarizeDetectedMCPClientInstalls,
+    'batch install detected mcp client',
+  ), [mcpClientStatuses, runBatch]);
+
+  const handleUpdateStaleMCPClients = useCallback(() => runBatch(
+    listMCPClientsNeedingUpdate(mcpClientStatuses),
+    'ai_chat.mcp_client.install.message.update_all_none',
+    'No clients currently need updating',
+    'ai_chat.mcp_client.install.message.update_all_failed',
+    'Batch update failed: {{failedLabels}}',
+    summarizeStaleMCPClientUpdates,
+    'update stale mcp client',
+  ), [mcpClientStatuses, runBatch]);
+
+  return { handleInstallAllDetectedMCPClients, handleUpdateStaleMCPClients };
+};
+
+const useMCPClientInstallerState = (translate?: MCPClientInstallTranslator) => {
   const [mcpClientStatuses, setMCPClientStatuses] = useState<AIMCPClientInstallStatus[]>(EMPTY_MCP_CLIENT_STATUSES);
   const [selectedMCPClient, setSelectedMCPClient] = useState<MCPClientKey>('claude-code');
-  const [mcpClientSelectionTouched, setMCPClientSelectionTouched] = useState(false);
   const [mcpClientStatusLoading, setMCPClientStatusLoading] = useState(false);
+  const [draftOptionsByClient, setDraftOptionsByClient] = useState<Partial<Record<MCPClientKey, MCPClientInstallOptionsValue>>>({});
+  const [mcpVerifyResult, setMCPVerifyResult] = useState<AIMCPVerifyResult | null>(null);
+  const [mcpVerifyLoading, setMCPVerifyLoading] = useState(false);
+  const selectionTouchedRef = useRef(false);
+  const verifyRequestSeqRef = useRef(0);
 
   const selectedMCPClientStatus = useMemo(
     () => mcpClientStatuses.find((item) => item.client === selectedMCPClient) || mcpClientStatuses[0],
     [mcpClientStatuses, selectedMCPClient],
   );
-  const selectedMCPClientCommandText = useMemo(
-    () => isRemoteMCPClientStatus(selectedMCPClientStatus)
-      ? buildRemoteMCPClientQuickStart(selectedMCPClientStatus).launchCommand
-      : formatMCPLaunchCommand(selectedMCPClientStatus),
-    [selectedMCPClientStatus],
+  const mcpClientInstallOptions = useMemo(
+    () => draftOptionsByClient[selectedMCPClient] ?? optionsFromMCPClientStatus(selectedMCPClientStatus),
+    [draftOptionsByClient, selectedMCPClient, selectedMCPClientStatus],
   );
+  const selectedMCPClientCommandText = useMemo(() => {
+    if (isRemoteMCPClientStatus(selectedMCPClientStatus)) {
+      return buildRemoteMCPClientQuickStart(selectedMCPClientStatus).launchCommand;
+    }
+    if (selectedMCPClientStatus?.transport === 'http' && selectedMCPClientStatus?.endpointUrl) {
+      return selectedMCPClientStatus.endpointUrl;
+    }
+    return formatMCPLaunchCommand(selectedMCPClientStatus);
+  }, [selectedMCPClientStatus]);
+
   const copy = useCallback((
     key: string,
     fallback: string,
@@ -95,17 +174,89 @@ export const useAIMCPClientInstaller = ({
   const syncMCPClientStatuses = useCallback((items?: AIMCPClientInstallStatus[]) => {
     const normalizedStatuses = normalizeMCPClientStatuses(items);
     setMCPClientStatuses(normalizedStatuses);
-    setSelectedMCPClient((prev) => pickPreferredMCPClient(normalizedStatuses, mcpClientSelectionTouched ? prev : undefined));
-  }, [mcpClientSelectionTouched]);
+    setSelectedMCPClient((prev) => pickPreferredMCPClient(normalizedStatuses, selectionTouchedRef.current ? prev : undefined));
+  }, []);
 
-  const handleSelectMCPClient = useCallback((client: MCPClientKey) => {
-    setMCPClientSelectionTouched(true);
-    setSelectedMCPClient(client);
+  const markSelectionTouched = useCallback(() => {
+    selectionTouchedRef.current = true;
   }, []);
 
   const resetMCPClientSelectionTouched = useCallback(() => {
-    setMCPClientSelectionTouched(false);
+    selectionTouchedRef.current = false;
   }, []);
+
+  const handleSelectMCPClient = useCallback((client: MCPClientKey) => {
+    selectionTouchedRef.current = true;
+    verifyRequestSeqRef.current += 1;
+    setMCPVerifyLoading(false);
+    setMCPVerifyResult(null);
+    setSelectedMCPClient(client);
+  }, []);
+
+  const handleChangeMCPClientInstallOptions = useCallback((patch: Partial<MCPClientInstallOptionsValue>) => {
+    verifyRequestSeqRef.current += 1;
+    setMCPVerifyLoading(false);
+    setMCPVerifyResult(null);
+    setDraftOptionsByClient((prev) => {
+      const base = prev[selectedMCPClient] ?? optionsFromMCPClientStatus(selectedMCPClientStatus);
+      return { ...prev, [selectedMCPClient]: { ...base, ...patch } };
+    });
+  }, [selectedMCPClient, selectedMCPClientStatus]);
+
+  const clearClientDraft = useCallback((client: MCPClientKey) => {
+    setDraftOptionsByClient((prev) => {
+      if (!(client in prev)) {
+        return prev;
+      }
+      const next = { ...prev };
+      delete next[client];
+      return next;
+    });
+  }, []);
+
+  const optionsForStatus = useCallback((status: AIMCPClientInstallStatus) => {
+    const client = isMCPClientKey(status.client) ? status.client : null;
+    const base = (client && draftOptionsByClient[client]) || optionsFromMCPClientStatus(status);
+    return resolveEffectiveInstallOptions(status, base);
+  }, [draftOptionsByClient]);
+
+  return {
+    clearClientDraft,
+    copy,
+    handleChangeMCPClientInstallOptions,
+    handleSelectMCPClient,
+    markSelectionTouched,
+    mcpClientInstallOptions,
+    mcpClientStatusLoading,
+    mcpClientStatuses,
+    mcpVerifyLoading,
+    mcpVerifyResult,
+    optionsForStatus,
+    resetMCPClientSelectionTouched,
+    selectedMCPClient,
+    selectedMCPClientCommandText,
+    selectedMCPClientStatus,
+    setMCPClientStatusLoading,
+    setMCPVerifyLoading,
+    setMCPVerifyResult,
+    syncMCPClientStatuses,
+    verifyRequestSeqRef,
+  };
+};
+
+export const useAIMCPClientInstaller = ({
+  copyTextToClipboard,
+  messageApi,
+  onAfterInstall,
+  onBeforeInstall,
+  onConfigChanged,
+  resolveAIService,
+  translate,
+}: UseAIMCPClientInstallerOptions) => {
+  const state = useMCPClientInstallerState(translate);
+  const {
+    copy, mcpClientStatuses, optionsForStatus, setMCPClientStatusLoading, syncMCPClientStatuses,
+  } = state;
 
   const loadMCPClientStatuses = useCallback(async (options?: { silent?: boolean }) => {
     const silent = options?.silent === true;
@@ -121,163 +272,65 @@ export const useAIMCPClientInstaller = ({
       if (Array.isArray(result)) {
         syncMCPClientStatuses(result);
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       if (silent) {
         console.warn('[AI] refresh mcp client statuses failed', error);
       } else {
-        void messageApi.error(error?.message || copy('ai_chat.mcp_client.install.message.refresh_failed', 'Failed to refresh client installation status'));
+        void messageApi.error(getUnknownErrorMessage(error, copy('ai_chat.mcp_client.install.message.refresh_failed', 'Failed to refresh client installation status')));
       }
     } finally {
       if (!silent) {
         setMCPClientStatusLoading(false);
       }
     }
-  }, [copy, messageApi, resolveAIService, syncMCPClientStatuses]);
+  }, [copy, messageApi, resolveAIService, setMCPClientStatusLoading, syncMCPClientStatuses]);
 
-  const handleInstallSelectedMCPClient = useCallback(async () => {
-    const remoteClient = isRemoteMCPClientStatus(selectedMCPClientStatus);
-    const selectedClient = String(selectedMCPClientStatus?.client || '').trim();
-    const targetClient: MCPClientKey = isMCPClientKey(selectedClient) ? selectedClient : 'claude-code';
-    const targetLabel = selectedMCPClientStatus?.displayName || MCP_CLIENT_DISPLAY_NAMES[targetClient];
-    if (remoteClient) {
-      try {
-        await onBeforeInstall?.();
-        setMCPClientSelectionTouched(true);
-        await copyTextToClipboard(
-          buildRemoteMCPClientGuide(selectedMCPClientStatus),
-          copy('ai_chat.mcp_client.install.message.remote_guide_copied', '{{label}} remote connection guide copied', { label: targetLabel }),
-        );
-      } catch (error: any) {
-        void messageApi.error(error?.message || copy('ai_chat.mcp_client.install.message.remote_guide_copy_failed', 'Failed to copy {{label}} remote connection guide', { label: targetLabel }));
-      } finally {
-        onAfterInstall?.();
-      }
-      return;
-    }
-    if (isLocalMCPClientUnavailable(selectedMCPClientStatus)) {
-      void messageApi.warning(copy(
-        'ai_chat.mcp_client.install.message.client_not_detected',
-        '{{label}} was not detected locally. Install or enable it, add {{command}} to PATH, then refresh detection before writing MCP configuration.',
-        { label: targetLabel, command: resolveMCPClientCommandName(selectedMCPClientStatus) },
-      ));
-      return;
-    }
-    if (isMCPClientConnected(selectedMCPClientStatus)) {
-      try {
-        await onBeforeInstall?.();
-        void messageApi.success(copy('ai_chat.mcp_client.install.message.already_connected', '{{label}} is already connected to current GoNavi MCP. No repeated write is needed.', { label: targetLabel }));
-      } catch (error: any) {
-        void messageApi.error(error?.message || copy('ai_chat.mcp_client.install.message.install_failed', 'Failed to install {{label}} MCP', { label: targetLabel }));
-      } finally {
-        onAfterInstall?.();
-      }
-      return;
-    }
-    try {
-      await onBeforeInstall?.();
-      setMCPClientSelectionTouched(true);
-      const service = await resolveAIService();
-      await installLocalMCPClient(service, targetClient, copy, targetLabel);
-      await loadMCPClientStatuses({ silent: true });
-      onConfigChanged?.();
-      void messageApi.success(copy('ai_chat.mcp_client.install.message.install_success', 'Wrote {{label}} user-level MCP config', { label: targetLabel }));
-    } catch (error: any) {
-      void messageApi.error(error?.message || copy('ai_chat.mcp_client.install.message.install_failed', 'Failed to install {{label}} MCP', { label: targetLabel }));
-    } finally {
-      onAfterInstall?.();
-    }
-  }, [copy, copyTextToClipboard, loadMCPClientStatuses, messageApi, onAfterInstall, onBeforeInstall, onConfigChanged, resolveAIService, selectedMCPClientStatus]);
+  const selectedActions = useMCPClientSelectedActions({
+    clearClientDraft: state.clearClientDraft,
+    copy,
+    copyTextToClipboard,
+    loadMCPClientStatuses,
+    markSelectionTouched: state.markSelectionTouched,
+    mcpClientInstallOptions: state.mcpClientInstallOptions,
+    messageApi,
+    onAfterInstall,
+    onBeforeInstall,
+    onConfigChanged,
+    resolveAIService,
+    selectedMCPClientCommandText: state.selectedMCPClientCommandText,
+    selectedMCPClientStatus: state.selectedMCPClientStatus,
+    setMCPVerifyLoading: state.setMCPVerifyLoading,
+    setMCPVerifyResult: state.setMCPVerifyResult,
+    verifyRequestSeqRef: state.verifyRequestSeqRef,
+  });
 
-  const handleUpdateStaleMCPClients = useCallback(async () => {
-    const staleClients = listMCPClientsNeedingUpdate(mcpClientStatuses);
-    if (staleClients.length === 0) {
-      void messageApi.warning(copy(
-        'ai_chat.mcp_client.install.message.update_all_none',
-        'No clients currently need updating',
-      ));
-      return;
-    }
-    try {
-      await onBeforeInstall?.();
-      const service = await resolveAIService();
-      const updatedLabels: string[] = [];
-      const failedLabels: string[] = [];
-      for (const status of staleClients) {
-        const label = status.displayName || status.client;
-        const client = isMCPClientKey(status.client) ? status.client : null;
-        if (!client) {
-          failedLabels.push(label);
-          continue;
-        }
-        try {
-          await installLocalMCPClient(service, client, copy, label);
-          updatedLabels.push(label);
-        } catch (error) {
-          console.warn('[AI] update stale mcp client failed', status.client, error);
-          failedLabels.push(label);
-        }
-      }
-      await loadMCPClientStatuses({ silent: true });
-      if (updatedLabels.length > 0) {
-        onConfigChanged?.();
-      }
-      const summary = summarizeStaleMCPClientUpdates(updatedLabels, failedLabels, copy);
-      if (summary.type === 'success') {
-        void messageApi.success(summary.message);
-      } else if (summary.type === 'warning') {
-        void messageApi.warning(summary.message);
-      } else {
-        void messageApi.error(summary.message);
-      }
-    } catch (error: any) {
-      void messageApi.error(error?.message || copy(
-        'ai_chat.mcp_client.install.message.update_all_failed',
-        'Batch update failed: {{failedLabels}}',
-        { failedLabels: '' },
-      ));
-    } finally {
-      onAfterInstall?.();
-    }
-  }, [copy, loadMCPClientStatuses, mcpClientStatuses, messageApi, onAfterInstall, onBeforeInstall, onConfigChanged, resolveAIService]);
-
-  const handleCopySelectedMCPConfigPath = useCallback(async () => {
-    const configPath = String(selectedMCPClientStatus?.configPath || '').trim();
-    if (!configPath) {
-      void messageApi.warning(copy('ai_chat.mcp_client.install.message.config_path_missing', 'No config file path is available to copy'));
-      return;
-    }
-    try {
-      await copyTextToClipboard(configPath, copy('ai_chat.mcp_client.install.message.config_path_copied', 'Config file path copied'));
-    } catch (error: any) {
-      void messageApi.error(error?.message || copy('ai_chat.mcp_client.install.message.config_path_copy_failed', 'Failed to copy config file path'));
-    }
-  }, [copy, copyTextToClipboard, messageApi, selectedMCPClientStatus]);
-
-  const handleCopySelectedMCPLaunchCommand = useCallback(async () => {
-    if (!selectedMCPClientCommandText) {
-      void messageApi.warning(copy('ai_chat.mcp_client.install.message.launch_command_missing', 'No launch command is available to copy'));
-      return;
-    }
-    try {
-      await copyTextToClipboard(selectedMCPClientCommandText, copy('ai_chat.mcp_client.install.message.launch_command_copied', 'Launch command copied'));
-    } catch (error: any) {
-      void messageApi.error(error?.message || copy('ai_chat.mcp_client.install.message.launch_command_copy_failed', 'Failed to copy launch command'));
-    }
-  }, [copy, copyTextToClipboard, messageApi, selectedMCPClientCommandText]);
+  const batchActions = useMCPClientBatchActions({
+    copy,
+    loadMCPClientStatuses,
+    mcpClientStatuses,
+    messageApi,
+    onAfterInstall,
+    onBeforeInstall,
+    onConfigChanged,
+    optionsForStatus,
+    resolveAIService,
+  });
 
   return {
-    handleCopySelectedMCPConfigPath,
-    handleCopySelectedMCPLaunchCommand,
-    handleInstallSelectedMCPClient,
-    handleUpdateStaleMCPClients,
-    handleSelectMCPClient,
+    ...selectedActions,
+    ...batchActions,
+    handleChangeMCPClientInstallOptions: state.handleChangeMCPClientInstallOptions,
+    handleSelectMCPClient: state.handleSelectMCPClient,
     loadMCPClientStatuses,
-    mcpClientStatusLoading,
+    mcpClientInstallOptions: state.mcpClientInstallOptions,
+    mcpClientStatusLoading: state.mcpClientStatusLoading,
     mcpClientStatuses,
-    resetMCPClientSelectionTouched,
-    selectedMCPClient,
-    selectedMCPClientCommandText,
-    selectedMCPClientStatus,
+    mcpVerifyLoading: state.mcpVerifyLoading,
+    mcpVerifyResult: state.mcpVerifyResult,
+    resetMCPClientSelectionTouched: state.resetMCPClientSelectionTouched,
+    selectedMCPClient: state.selectedMCPClient,
+    selectedMCPClientCommandText: state.selectedMCPClientCommandText,
+    selectedMCPClientStatus: state.selectedMCPClientStatus,
     syncMCPClientStatuses,
   };
 };

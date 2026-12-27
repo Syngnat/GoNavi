@@ -27,8 +27,22 @@ var (
 // writeMCPConfigFileAtomically 以同目录临时文件加原子替换更新配置文件。
 // chmod、写、sync、close、替换任一步失败时，正式配置字节保持不变，临时文件被清理；
 // 符号链接写入解析后的目标文件；已存在文件保留原权限，新文件 0o644。
-// 注意：Chmod 显式设定权限、不受 umask 约束（与既有 OpenCode 链路行为一致）。
 func writeMCPConfigFileAtomically(configPath string, payload []byte) error {
+	return writeMCPConfigFileAtomicallyWithOptions(configPath, payload, 0o644, false)
+}
+
+// writeMCPConfigFileAtomicallySensitive 用于含 Bearer Token 等敏感凭据的 HTTP MCP 配置写入：
+// 新建文件权限为 0o600，已存在文件剥离组/其他用户读写位（收敛到 owner-only）。
+func writeMCPConfigFileAtomicallySensitive(configPath string, payload []byte) error {
+	return writeMCPConfigFileAtomicallyWithOptions(configPath, payload, 0o600, true)
+}
+
+func writeMCPConfigFileAtomicallyWithOptions(
+	configPath string,
+	payload []byte,
+	defaultMode os.FileMode,
+	restrictToOwner bool,
+) error {
 	writePath := configPath
 	if info, err := os.Lstat(configPath); err == nil && info.Mode()&os.ModeSymlink != 0 {
 		resolvedPath, err := filepath.EvalSymlinks(configPath)
@@ -37,9 +51,15 @@ func writeMCPConfigFileAtomically(configPath string, payload []byte) error {
 		}
 		writePath = resolvedPath
 	}
-	mode := os.FileMode(0o644)
+	mode := defaultMode
 	if info, err := os.Stat(writePath); err == nil {
 		mode = info.Mode().Perm()
+		if restrictToOwner {
+			mode &= 0o600
+			if mode == 0 {
+				mode = 0o600
+			}
+		}
 	}
 	temp, err := mcpConfigCreateTempFile(filepath.Dir(writePath), ".gonavi-mcp-*.tmp")
 	if err != nil {
@@ -68,5 +88,11 @@ func writeMCPConfigFileAtomically(configPath string, payload []byte) error {
 	if err := temp.Close(); err != nil {
 		return err
 	}
-	return mcpConfigReplace(tempPath, writePath)
+	if err := mcpConfigReplace(tempPath, writePath); err != nil {
+		return err
+	}
+	if restrictToOwner {
+		_ = os.Chmod(writePath, mode)
+	}
+	return nil
 }

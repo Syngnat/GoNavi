@@ -221,7 +221,7 @@ export const DataGridShellToolbar = ({
       onQuickWhereCopy={stopQuickWhereClipboardPropagation}
       onQuickWhereCut={stopQuickWhereClipboardPropagation}
       onQuickWherePaste={handleQuickWherePaste}
-      onApplyQuickWhere={() => applyQuickWhereCondition()}
+      onApplyQuickWhere={(condition) => applyQuickWhereCondition(condition)}
       onClearQuickWhere={clearQuickWhereCondition}
       updateFilter={updateFilter}
       removeFilter={removeFilter}

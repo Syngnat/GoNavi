@@ -1,5 +1,57 @@
 export namespace ai {
 	
+	export class ConnectionAIFenceRule {
+	    connectionId: string;
+	    mode?: string;
+	    blockExternalMcp?: boolean;
+	    forceValueMasking?: boolean;
+	    forceReadOnly?: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new ConnectionAIFenceRule(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.connectionId = source["connectionId"];
+	        this.mode = source["mode"];
+	        this.blockExternalMcp = source["blockExternalMcp"];
+	        this.forceValueMasking = source["forceValueMasking"];
+	        this.forceReadOnly = source["forceReadOnly"];
+	    }
+	}
+	export class AIFenceSettings {
+	    productionAutoFence?: boolean;
+	    rules?: ConnectionAIFenceRule[];
+	
+	    static createFrom(source: any = {}) {
+	        return new AIFenceSettings(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.productionAutoFence = source["productionAutoFence"];
+	        this.rules = this.convertValues(source["rules"], ConnectionAIFenceRule);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class BuiltinAIDeviceCode {
 	    deviceCode: string;
 	    userCode: string;
@@ -136,13 +188,138 @@ export namespace ai {
 	        this.defaultEffort = source["defaultEffort"];
 	    }
 	}
+	
+	export class EffectiveConnectionFence {
+	    connectionId: string;
+	    environmentType?: string;
+	    isProduction?: boolean;
+	    productionAutoApplied?: boolean;
+	    mode: string;
+	    blockExternalMcp: boolean;
+	    forceValueMasking: boolean;
+	    forceReadOnly: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new EffectiveConnectionFence(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.connectionId = source["connectionId"];
+	        this.environmentType = source["environmentType"];
+	        this.isProduction = source["isProduction"];
+	        this.productionAutoApplied = source["productionAutoApplied"];
+	        this.mode = source["mode"];
+	        this.blockExternalMcp = source["blockExternalMcp"];
+	        this.forceValueMasking = source["forceValueMasking"];
+	        this.forceReadOnly = source["forceReadOnly"];
+	    }
+	}
+	export class MCPServerConfig {
+	    id: string;
+	    name: string;
+	    transport: string;
+	    command: string;
+	    args?: string[];
+	    env?: Record<string, string>;
+	    url?: string;
+	    headers?: Record<string, string>;
+	    enabled: boolean;
+	    timeoutSeconds: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new MCPServerConfig(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.transport = source["transport"];
+	        this.command = source["command"];
+	        this.args = source["args"];
+	        this.env = source["env"];
+	        this.url = source["url"];
+	        this.headers = source["headers"];
+	        this.enabled = source["enabled"];
+	        this.timeoutSeconds = source["timeoutSeconds"];
+	    }
+	}
+	export class ImportableMCPServer {
+	    fingerprint: string;
+	    sourceClient: string;
+	    sourceName: string;
+	    configPath: string;
+	    serverKey: string;
+	    alreadyImported: boolean;
+	    hasSecrets?: boolean;
+	    maskedPreview?: string;
+	    server: MCPServerConfig;
+	
+	    static createFrom(source: any = {}) {
+	        return new ImportableMCPServer(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.fingerprint = source["fingerprint"];
+	        this.sourceClient = source["sourceClient"];
+	        this.sourceName = source["sourceName"];
+	        this.configPath = source["configPath"];
+	        this.serverKey = source["serverKey"];
+	        this.alreadyImported = source["alreadyImported"];
+	        this.hasSecrets = source["hasSecrets"];
+	        this.maskedPreview = source["maskedPreview"];
+	        this.server = this.convertValues(source["server"], MCPServerConfig);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class MCPClientInstallRequest {
+	    client: string;
+	    transport?: string;
+	    accessMode?: string;
+	    allowedConnectionIds?: string[];
+	    injectGuideSkill?: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new MCPClientInstallRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.client = source["client"];
+	        this.transport = source["transport"];
+	        this.accessMode = source["accessMode"];
+	        this.allowedConnectionIds = source["allowedConnectionIds"];
+	        this.injectGuideSkill = source["injectGuideSkill"];
+	    }
+	}
 	export class MCPClientInstallResult {
 	    success: boolean;
 	    client?: string;
 	    message: string;
 	    configPath?: string;
+	    guidePath?: string;
 	    command?: string;
 	    args?: string[];
+	    transport?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new MCPClientInstallResult(source);
@@ -154,13 +331,16 @@ export namespace ai {
 	        this.client = source["client"];
 	        this.message = source["message"];
 	        this.configPath = source["configPath"];
+	        this.guidePath = source["guidePath"];
 	        this.command = source["command"];
 	        this.args = source["args"];
+	        this.transport = source["transport"];
 	    }
 	}
 	export class MCPClientInstallStatus {
 	    client: string;
 	    displayName: string;
+	    category?: string;
 	    installMode?: string;
 	    installed: boolean;
 	    matchesCurrent: boolean;
@@ -171,6 +351,11 @@ export namespace ai {
 	    configPath?: string;
 	    command?: string;
 	    args?: string[];
+	    transport?: string;
+	    endpointUrl?: string;
+	    supportsHttp?: boolean;
+	    accessMode?: string;
+	    allowedConnectionIds?: string[];
 	
 	    static createFrom(source: any = {}) {
 	        return new MCPClientInstallStatus(source);
@@ -180,6 +365,7 @@ export namespace ai {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.client = source["client"];
 	        this.displayName = source["displayName"];
+	        this.category = source["category"];
 	        this.installMode = source["installMode"];
 	        this.installed = source["installed"];
 	        this.matchesCurrent = source["matchesCurrent"];
@@ -190,6 +376,11 @@ export namespace ai {
 	        this.configPath = source["configPath"];
 	        this.command = source["command"];
 	        this.args = source["args"];
+	        this.transport = source["transport"];
+	        this.endpointUrl = source["endpointUrl"];
+	        this.supportsHttp = source["supportsHttp"];
+	        this.accessMode = source["accessMode"];
+	        this.allowedConnectionIds = source["allowedConnectionIds"];
 	    }
 	}
 	export class MCPHTTPServerOptions {
@@ -197,6 +388,10 @@ export namespace ai {
 	    path?: string;
 	    token?: string;
 	    schemaOnly: boolean;
+	    accessMode?: string;
+	    allowedConnectionIds?: string[];
+	    exposeWorkspaceContext?: boolean;
+	    exposePluginTools?: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new MCPHTTPServerOptions(source);
@@ -208,6 +403,10 @@ export namespace ai {
 	        this.path = source["path"];
 	        this.token = source["token"];
 	        this.schemaOnly = source["schemaOnly"];
+	        this.accessMode = source["accessMode"];
+	        this.allowedConnectionIds = source["allowedConnectionIds"];
+	        this.exposeWorkspaceContext = source["exposeWorkspaceContext"];
+	        this.exposePluginTools = source["exposePluginTools"];
 	    }
 	}
 	export class MCPHTTPServerStatus {
@@ -217,6 +416,10 @@ export namespace ai {
 	    path: string;
 	    url: string;
 	    schemaOnly: boolean;
+	    accessMode?: string;
+	    allowedConnectionIds?: string[];
+	    exposeWorkspaceContext?: boolean;
+	    exposePluginTools?: boolean;
 	    token?: string;
 	    authorizationHeader?: string;
 	    startedAt?: number;
@@ -234,38 +437,67 @@ export namespace ai {
 	        this.path = source["path"];
 	        this.url = source["url"];
 	        this.schemaOnly = source["schemaOnly"];
+	        this.accessMode = source["accessMode"];
+	        this.allowedConnectionIds = source["allowedConnectionIds"];
+	        this.exposeWorkspaceContext = source["exposeWorkspaceContext"];
+	        this.exposePluginTools = source["exposePluginTools"];
 	        this.token = source["token"];
 	        this.authorizationHeader = source["authorizationHeader"];
 	        this.startedAt = source["startedAt"];
 	        this.message = source["message"];
 	    }
 	}
-	export class MCPServerConfig {
-	    id: string;
-	    name: string;
-	    transport: string;
-	    command: string;
-	    args?: string[];
-	    env?: Record<string, string>;
-	    enabled: boolean;
-	    timeoutSeconds: number;
+	export class MCPImportRequest {
+	    fingerprints: string[];
+	    enableOnSave?: boolean;
 	
 	    static createFrom(source: any = {}) {
-	        return new MCPServerConfig(source);
+	        return new MCPImportRequest(source);
 	    }
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.id = source["id"];
-	        this.name = source["name"];
-	        this.transport = source["transport"];
-	        this.command = source["command"];
-	        this.args = source["args"];
-	        this.env = source["env"];
-	        this.enabled = source["enabled"];
-	        this.timeoutSeconds = source["timeoutSeconds"];
+	        this.fingerprints = source["fingerprints"];
+	        this.enableOnSave = source["enableOnSave"];
 	    }
 	}
+	export class MCPImportResult {
+	    importedCount: number;
+	    skippedCount: number;
+	    servers: MCPServerConfig[];
+	    message: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new MCPImportResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.importedCount = source["importedCount"];
+	        this.skippedCount = source["skippedCount"];
+	        this.servers = this.convertValues(source["servers"], MCPServerConfig);
+	        this.message = source["message"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
 	export class MCPToolCallResult {
 	    alias: string;
 	    serverId: string;
@@ -314,6 +546,50 @@ export namespace ai {
 	        this.title = source["title"];
 	        this.description = source["description"];
 	        this.inputSchema = source["inputSchema"];
+	    }
+	}
+	export class MCPVerifyRequest {
+	    transport?: string;
+	    accessMode?: string;
+	    allowedConnectionIds?: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new MCPVerifyRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.transport = source["transport"];
+	        this.accessMode = source["accessMode"];
+	        this.allowedConnectionIds = source["allowedConnectionIds"];
+	    }
+	}
+	export class MCPVerifyResult {
+	    success: boolean;
+	    transport: string;
+	    endpoint?: string;
+	    serverName?: string;
+	    serverVersion?: string;
+	    latencyMs: number;
+	    toolCount: number;
+	    toolNames?: string[];
+	    message: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new MCPVerifyResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.success = source["success"];
+	        this.transport = source["transport"];
+	        this.endpoint = source["endpoint"];
+	        this.serverName = source["serverName"];
+	        this.serverVersion = source["serverVersion"];
+	        this.latencyMs = source["latencyMs"];
+	        this.toolCount = source["toolCount"];
+	        this.toolNames = source["toolNames"];
+	        this.message = source["message"];
 	    }
 	}
 	export class ModelContextProfile {
@@ -394,6 +670,8 @@ export namespace ai {
 	    enabled: boolean;
 	    fullMaskFields: string[];
 	    partialMaskFields: string[];
+	    valuePiiDetection?: boolean;
+	    consistentPseudonyms?: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new ResultMaskingSettings(source);
@@ -404,6 +682,8 @@ export namespace ai {
 	        this.enabled = source["enabled"];
 	        this.fullMaskFields = source["fullMaskFields"];
 	        this.partialMaskFields = source["partialMaskFields"];
+	        this.valuePiiDetection = source["valuePiiDetection"];
+	        this.consistentPseudonyms = source["consistentPseudonyms"];
 	    }
 	}
 	export class SafetyResult {
@@ -553,6 +833,292 @@ export namespace aiservice {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.global = source["global"];
 	        this.sessionIds = source["sessionIds"];
+	    }
+	}
+	export class HealthPatrolFinding {
+	    severity: string;
+	    category: string;
+	    title: string;
+	    detail: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new HealthPatrolFinding(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.severity = source["severity"];
+	        this.category = source["category"];
+	        this.title = source["title"];
+	        this.detail = source["detail"];
+	    }
+	}
+	export class HealthPatrolReport {
+	    id: string;
+	    timestamp: number;
+	    connectionId: string;
+	    connectionName: string;
+	    dialect?: string;
+	    status: string;
+	    activeSessions: number;
+	    slowSessions: number;
+	    activeBlockers: number;
+	    tableCount: number;
+	    findings: HealthPatrolFinding[];
+	    summary: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new HealthPatrolReport(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.timestamp = source["timestamp"];
+	        this.connectionId = source["connectionId"];
+	        this.connectionName = source["connectionName"];
+	        this.dialect = source["dialect"];
+	        this.status = source["status"];
+	        this.activeSessions = source["activeSessions"];
+	        this.slowSessions = source["slowSessions"];
+	        this.activeBlockers = source["activeBlockers"];
+	        this.tableCount = source["tableCount"];
+	        this.findings = this.convertValues(source["findings"], HealthPatrolFinding);
+	        this.summary = source["summary"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class HealthPatrolSettings {
+	    enabled: boolean;
+	    intervalMinutes: number;
+	    connectionIds?: string[];
+	    slowSessionThresholdMs: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new HealthPatrolSettings(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.enabled = source["enabled"];
+	        this.intervalMinutes = source["intervalMinutes"];
+	        this.connectionIds = source["connectionIds"];
+	        this.slowSessionThresholdMs = source["slowSessionThresholdMs"];
+	    }
+	}
+	export class SQLArenaCandidateInput {
+	    providerId: string;
+	    model?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SQLArenaCandidateInput(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.providerId = source["providerId"];
+	        this.model = source["model"];
+	    }
+	}
+	export class SQLArenaCandidateResult {
+	    providerId: string;
+	    providerName: string;
+	    model: string;
+	    status: string;
+	    error?: string;
+	    sql?: string;
+	    latencyMs: number;
+	    promptTokens: number;
+	    completionTokens: number;
+	    totalTokens: number;
+	    readOnlyVerified: boolean;
+	    executionSucceeded: boolean;
+	    executionError?: string;
+	    rowsReturned: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new SQLArenaCandidateResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.providerId = source["providerId"];
+	        this.providerName = source["providerName"];
+	        this.model = source["model"];
+	        this.status = source["status"];
+	        this.error = source["error"];
+	        this.sql = source["sql"];
+	        this.latencyMs = source["latencyMs"];
+	        this.promptTokens = source["promptTokens"];
+	        this.completionTokens = source["completionTokens"];
+	        this.totalTokens = source["totalTokens"];
+	        this.readOnlyVerified = source["readOnlyVerified"];
+	        this.executionSucceeded = source["executionSucceeded"];
+	        this.executionError = source["executionError"];
+	        this.rowsReturned = source["rowsReturned"];
+	    }
+	}
+	export class SQLArenaReport {
+	    question: string;
+	    connectionId?: string;
+	    dialect: string;
+	    recommendedWinner?: string;
+	    results: SQLArenaCandidateResult[];
+	
+	    static createFrom(source: any = {}) {
+	        return new SQLArenaReport(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.question = source["question"];
+	        this.connectionId = source["connectionId"];
+	        this.dialect = source["dialect"];
+	        this.recommendedWinner = source["recommendedWinner"];
+	        this.results = this.convertValues(source["results"], SQLArenaCandidateResult);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class SQLArenaRequest {
+	    connectionId?: string;
+	    environmentType?: string;
+	    dbName?: string;
+	    dialect?: string;
+	    question: string;
+	    schemaHint?: string;
+	    candidates: SQLArenaCandidateInput[];
+	    executeReadOnly: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new SQLArenaRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.connectionId = source["connectionId"];
+	        this.environmentType = source["environmentType"];
+	        this.dbName = source["dbName"];
+	        this.dialect = source["dialect"];
+	        this.question = source["question"];
+	        this.schemaHint = source["schemaHint"];
+	        this.candidates = this.convertValues(source["candidates"], SQLArenaCandidateInput);
+	        this.executeReadOnly = source["executeReadOnly"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class SchemaRecallRequest {
+	    connectionId?: string;
+	    query: string;
+	    topK?: number;
+	    maxNeighbors?: number;
+	    tables: schemarecall.TableDoc[];
+	    foreignKeys?: schemarecall.ForeignKeyEdge[];
+	    deprecatedTables?: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new SchemaRecallRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.connectionId = source["connectionId"];
+	        this.query = source["query"];
+	        this.topK = source["topK"];
+	        this.maxNeighbors = source["maxNeighbors"];
+	        this.tables = this.convertValues(source["tables"], schemarecall.TableDoc);
+	        this.foreignKeys = this.convertValues(source["foreignKeys"], schemarecall.ForeignKeyEdge);
+	        this.deprecatedTables = source["deprecatedTables"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class SessionContextMemoryView {
+	    sessionId: string;
+	    pinnedItems: string[];
+	    compactedThroughSequence: number;
+	    compactedMessageCount: number;
+	    lastDigestPreview?: string;
+	    updatedAt?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SessionContextMemoryView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.sessionId = source["sessionId"];
+	        this.pinnedItems = source["pinnedItems"];
+	        this.compactedThroughSequence = source["compactedThroughSequence"];
+	        this.compactedMessageCount = source["compactedMessageCount"];
+	        this.lastDigestPreview = source["lastDigestPreview"];
+	        this.updatedAt = source["updatedAt"];
 	    }
 	}
 
@@ -1217,6 +1783,9 @@ export namespace app {
 	    port: number;
 	    latencyMs: number;
 	    reachable: boolean;
+	    samples?: number;
+	    probedHost?: string;
+	    viaProxy?: boolean;
 	    error?: string;
 	
 	    static createFrom(source: any = {}) {
@@ -1230,6 +1799,9 @@ export namespace app {
 	        this.port = source["port"];
 	        this.latencyMs = source["latencyMs"];
 	        this.reachable = source["reachable"];
+	        this.samples = source["samples"];
+	        this.probedHost = source["probedHost"];
+	        this.viaProxy = source["viaProxy"];
 	        this.error = source["error"];
 	    }
 	}
@@ -1462,6 +2034,9 @@ export namespace app {
 	    columns?: string[];
 	    tableColumns?: Record<string, Array<string>>;
 	    columnComments?: Record<string, string>;
+	    columnTypes?: Record<string, string>;
+	    columnHeaderMode?: string;
+	    includeColumnTypeInHeader?: boolean;
 	    xlsxMaxRowsPerSheet?: number;
 	    jobId?: string;
 	    totalRowsHint?: number;
@@ -1490,6 +2065,9 @@ export namespace app {
 	        this.columns = source["columns"];
 	        this.tableColumns = source["tableColumns"];
 	        this.columnComments = source["columnComments"];
+	        this.columnTypes = source["columnTypes"];
+	        this.columnHeaderMode = source["columnHeaderMode"];
+	        this.includeColumnTypeInHeader = source["includeColumnTypeInHeader"];
 	        this.xlsxMaxRowsPerSheet = source["xlsxMaxRowsPerSheet"];
 	        this.jobId = source["jobId"];
 	        this.totalRowsHint = source["totalRowsHint"];
@@ -2851,6 +3429,7 @@ export namespace connection {
 	}
 	export class MetadataDiscoveryScope {
 	    schemas?: MetadataSchemaScope;
+	    forceRefresh?: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new MetadataDiscoveryScope(source);
@@ -2859,6 +3438,7 @@ export namespace connection {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.schemas = this.convertValues(source["schemas"], MetadataSchemaScope);
+	        this.forceRefresh = source["forceRefresh"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -4707,6 +5287,75 @@ export namespace nativewindow {
 
 }
 
+export namespace notebook {
+	
+	export class NotebookCell {
+	    index: number;
+	    kind: string;
+	    title: string;
+	    content: string;
+	    toolName?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new NotebookCell(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.index = source["index"];
+	        this.kind = source["kind"];
+	        this.title = source["title"];
+	        this.content = source["content"];
+	        this.toolName = source["toolName"];
+	    }
+	}
+	export class SessionNotebook {
+	    sessionId: string;
+	    title: string;
+	    generatedAt: string;
+	    connectionId?: string;
+	    pinnedRules?: string[];
+	    sqlQueries: string[];
+	    cells: NotebookCell[];
+	    markdown: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SessionNotebook(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.sessionId = source["sessionId"];
+	        this.title = source["title"];
+	        this.generatedAt = source["generatedAt"];
+	        this.connectionId = source["connectionId"];
+	        this.pinnedRules = source["pinnedRules"];
+	        this.sqlQueries = source["sqlQueries"];
+	        this.cells = this.convertValues(source["cells"], NotebookCell);
+	        this.markdown = source["markdown"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
+}
+
 export namespace pluginmarket {
 	
 	export class SourceConfig {
@@ -4842,6 +5491,35 @@ export namespace resultdiff {
 	        this.columns = source["columns"];
 	        this.rows = source["rows"];
 	        this.done = source["done"];
+	    }
+	}
+
+}
+
+export namespace routing {
+	
+	export class ModelRoutingSettings {
+	    enabled: boolean;
+	    autoRouteOneShot: boolean;
+	    autoRouteChat: boolean;
+	    fastProviderId?: string;
+	    fastModel?: string;
+	    reasoningProviderId?: string;
+	    reasoningModel?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ModelRoutingSettings(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.enabled = source["enabled"];
+	        this.autoRouteOneShot = source["autoRouteOneShot"];
+	        this.autoRouteChat = source["autoRouteChat"];
+	        this.fastProviderId = source["fastProviderId"];
+	        this.fastModel = source["fastModel"];
+	        this.reasoningProviderId = source["reasoningProviderId"];
+	        this.reasoningModel = source["reasoningModel"];
 	    }
 	}
 
@@ -5741,6 +6419,144 @@ export namespace runharness {
 
 }
 
+export namespace schemarecall {
+	
+	export class ColumnDoc {
+	    name: string;
+	    type?: string;
+	    primaryKey?: boolean;
+	    comment?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ColumnDoc(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.type = source["type"];
+	        this.primaryKey = source["primaryKey"];
+	        this.comment = source["comment"];
+	    }
+	}
+	export class ForeignKeyEdge {
+	    fromTable: string;
+	    fromColumn: string;
+	    toTable: string;
+	    toColumn: string;
+	    source?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ForeignKeyEdge(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.fromTable = source["fromTable"];
+	        this.fromColumn = source["fromColumn"];
+	        this.toTable = source["toTable"];
+	        this.toColumn = source["toColumn"];
+	        this.source = source["source"];
+	    }
+	}
+	export class RecalledTable {
+	    name: string;
+	    comment?: string;
+	    score: number;
+	    reason: string;
+	    viaEdge?: string;
+	    matchedTerms?: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new RecalledTable(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.comment = source["comment"];
+	        this.score = source["score"];
+	        this.reason = source["reason"];
+	        this.viaEdge = source["viaEdge"];
+	        this.matchedTerms = source["matchedTerms"];
+	    }
+	}
+	export class RecallResult {
+	    engine: string;
+	    totalIndexed: number;
+	    tables: RecalledTable[];
+	
+	    static createFrom(source: any = {}) {
+	        return new RecallResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.engine = source["engine"];
+	        this.totalIndexed = source["totalIndexed"];
+	        this.tables = this.convertValues(source["tables"], RecalledTable);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	export class TableDoc {
+	    name: string;
+	    comment?: string;
+	    columns?: ColumnDoc[];
+	    isView?: boolean;
+	    deprecated?: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new TableDoc(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.comment = source["comment"];
+	        this.columns = this.convertValues(source["columns"], ColumnDoc);
+	        this.isView = source["isView"];
+	        this.deprecated = source["deprecated"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
+}
+
 export namespace scriptlib {
 	
 	export class ConnectionBinding {
@@ -5910,6 +6726,207 @@ export namespace scriptlib {
 
 }
 
+export namespace semantics {
+	
+	export class CodeEntityHint {
+	    entityName: string;
+	    tableName: string;
+	    language: string;
+	    filePath?: string;
+	    comment?: string;
+	    columns?: Record<string, string>;
+	
+	    static createFrom(source: any = {}) {
+	        return new CodeEntityHint(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.entityName = source["entityName"];
+	        this.tableName = source["tableName"];
+	        this.language = source["language"];
+	        this.filePath = source["filePath"];
+	        this.comment = source["comment"];
+	        this.columns = source["columns"];
+	    }
+	}
+	export class SemanticGoldenSQL {
+	    intent: string;
+	    sql: string;
+	    source?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SemanticGoldenSQL(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.intent = source["intent"];
+	        this.sql = source["sql"];
+	        this.source = source["source"];
+	    }
+	}
+	export class SemanticJoin {
+	    fromTable: string;
+	    fromColumn: string;
+	    toTable: string;
+	    toColumn: string;
+	    relation?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SemanticJoin(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.fromTable = source["fromTable"];
+	        this.fromColumn = source["fromColumn"];
+	        this.toTable = source["toTable"];
+	        this.toColumn = source["toColumn"];
+	        this.relation = source["relation"];
+	    }
+	}
+	export class SemanticEnum {
+	    table: string;
+	    column: string;
+	    description?: string;
+	    values: Record<string, string>;
+	
+	    static createFrom(source: any = {}) {
+	        return new SemanticEnum(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.table = source["table"];
+	        this.column = source["column"];
+	        this.description = source["description"];
+	        this.values = source["values"];
+	    }
+	}
+	export class SemanticMetric {
+	    name: string;
+	    description?: string;
+	    expression: string;
+	    tables?: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new SemanticMetric(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.description = source["description"];
+	        this.expression = source["expression"];
+	        this.tables = source["tables"];
+	    }
+	}
+	export class SemanticCatalog {
+	    connectionId?: string;
+	    database?: string;
+	    businessDomain?: string;
+	    codebasePath?: string;
+	    deprecatedTables?: string[];
+	    metrics?: SemanticMetric[];
+	    enums?: SemanticEnum[];
+	    implicitJoins?: SemanticJoin[];
+	    goldenQueries?: SemanticGoldenSQL[];
+	    codeEntities?: CodeEntityHint[];
+	
+	    static createFrom(source: any = {}) {
+	        return new SemanticCatalog(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.connectionId = source["connectionId"];
+	        this.database = source["database"];
+	        this.businessDomain = source["businessDomain"];
+	        this.codebasePath = source["codebasePath"];
+	        this.deprecatedTables = source["deprecatedTables"];
+	        this.metrics = this.convertValues(source["metrics"], SemanticMetric);
+	        this.enums = this.convertValues(source["enums"], SemanticEnum);
+	        this.implicitJoins = this.convertValues(source["implicitJoins"], SemanticJoin);
+	        this.goldenQueries = this.convertValues(source["goldenQueries"], SemanticGoldenSQL);
+	        this.codeEntities = this.convertValues(source["codeEntities"], CodeEntityHint);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class DistillResult {
+	    addedGoldenQueries: number;
+	    addedImplicitJoins: number;
+	    catalog: SemanticCatalog;
+	
+	    static createFrom(source: any = {}) {
+	        return new DistillResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.addedGoldenQueries = source["addedGoldenQueries"];
+	        this.addedImplicitJoins = source["addedImplicitJoins"];
+	        this.catalog = this.convertValues(source["catalog"], SemanticCatalog);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class QuerySample {
+	    title?: string;
+	    sql: string;
+	    source?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new QuerySample(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.title = source["title"];
+	        this.sql = source["sql"];
+	        this.source = source["source"];
+	    }
+	}
+	
+	
+	
+	
+
+}
+
 export namespace sessionagent {
 	
 	export class ContentRef {
@@ -5995,6 +7012,258 @@ export namespace sqlaudit {
 	        this.captureMode = source["captureMode"];
 	        this.retentionDays = source["retentionDays"];
 	        this.maxRecords = source["maxRecords"];
+	    }
+	}
+
+}
+
+export namespace sqllsp {
+	
+	export class CatalogColumn {
+	    name: string;
+	    type?: string;
+	    comment?: string;
+	    key?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new CatalogColumn(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.type = source["type"];
+	        this.comment = source["comment"];
+	        this.key = source["key"];
+	    }
+	}
+	export class CatalogTable {
+	    database?: string;
+	    schema?: string;
+	    name: string;
+	    kind?: string;
+	    comment?: string;
+	    columns?: CatalogColumn[];
+	    columnsLoaded?: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new CatalogTable(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.database = source["database"];
+	        this.schema = source["schema"];
+	        this.name = source["name"];
+	        this.kind = source["kind"];
+	        this.comment = source["comment"];
+	        this.columns = this.convertValues(source["columns"], CatalogColumn);
+	        this.columnsLoaded = source["columnsLoaded"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class CatalogSnapshot {
+	    currentDatabase?: string;
+	    currentSchema?: string;
+	    visibleDbs?: string[];
+	    tablesLoaded?: boolean;
+	    tables?: CatalogTable[];
+	
+	    static createFrom(source: any = {}) {
+	        return new CatalogSnapshot(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.currentDatabase = source["currentDatabase"];
+	        this.currentSchema = source["currentSchema"];
+	        this.visibleDbs = source["visibleDbs"];
+	        this.tablesLoaded = source["tablesLoaded"];
+	        this.tables = this.convertValues(source["tables"], CatalogTable);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class AnalyzeRequest {
+	    sql: string;
+	    dialect: string;
+	    driver?: string;
+	    oceanBaseProtocol?: string;
+	    catalog?: CatalogSnapshot;
+	
+	    static createFrom(source: any = {}) {
+	        return new AnalyzeRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.sql = source["sql"];
+	        this.dialect = source["dialect"];
+	        this.driver = source["driver"];
+	        this.oceanBaseProtocol = source["oceanBaseProtocol"];
+	        this.catalog = this.convertValues(source["catalog"], CatalogSnapshot);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	
+	
+	export class CompleteRequest {
+	    sql: string;
+	    line: number;
+	    column: number;
+	    dialect: string;
+	    driver?: string;
+	    oceanBaseProtocol?: string;
+	    catalog?: CatalogSnapshot;
+	
+	    static createFrom(source: any = {}) {
+	        return new CompleteRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.sql = source["sql"];
+	        this.line = source["line"];
+	        this.column = source["column"];
+	        this.dialect = source["dialect"];
+	        this.driver = source["driver"];
+	        this.oceanBaseProtocol = source["oceanBaseProtocol"];
+	        this.catalog = this.convertValues(source["catalog"], CatalogSnapshot);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class PositionRequest {
+	    sql: string;
+	    line: number;
+	    column: number;
+	    dialect: string;
+	    driver?: string;
+	    oceanBaseProtocol?: string;
+	    catalog?: CatalogSnapshot;
+	
+	    static createFrom(source: any = {}) {
+	        return new PositionRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.sql = source["sql"];
+	        this.line = source["line"];
+	        this.column = source["column"];
+	        this.dialect = source["dialect"];
+	        this.driver = source["driver"];
+	        this.oceanBaseProtocol = source["oceanBaseProtocol"];
+	        this.catalog = this.convertValues(source["catalog"], CatalogSnapshot);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class RenameRequest {
+	    sql: string;
+	    line: number;
+	    column: number;
+	    newName: string;
+	    dialect: string;
+	    driver?: string;
+	    oceanBaseProtocol?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new RenameRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.sql = source["sql"];
+	        this.line = source["line"];
+	        this.column = source["column"];
+	        this.newName = source["newName"];
+	        this.dialect = source["dialect"];
+	        this.driver = source["driver"];
+	        this.oceanBaseProtocol = source["oceanBaseProtocol"];
 	    }
 	}
 
@@ -6196,6 +7465,8 @@ export namespace sync {
 	    autoAddColumns?: boolean;
 	    targetTableStrategy?: string;
 	    createIndexes?: boolean;
+	    indexNamePrefix?: string;
+	    dropTargetBeforeSync?: boolean;
 	    mongoCollectionName?: string;
 	    tableOptions?: Record<string, TableOptions>;
 	    mappings?: SyncObjectMapping[];
@@ -6222,6 +7493,8 @@ export namespace sync {
 	        this.autoAddColumns = source["autoAddColumns"];
 	        this.targetTableStrategy = source["targetTableStrategy"];
 	        this.createIndexes = source["createIndexes"];
+	        this.indexNamePrefix = source["indexNamePrefix"];
+	        this.dropTargetBeforeSync = source["dropTargetBeforeSync"];
 	        this.mongoCollectionName = source["mongoCollectionName"];
 	        this.tableOptions = this.convertValues(source["tableOptions"], TableOptions, true);
 	        this.mappings = this.convertValues(source["mappings"], SyncObjectMapping);
@@ -6420,7 +7693,9 @@ export namespace syncjob {
 	    autoAddColumns?: boolean;
 	    createIndexes?: boolean;
 	    propagateDeletes?: boolean;
+	    dropTargetBeforeSync?: boolean;
 	    batchSize?: number;
+	    tableConcurrency?: number;
 	    errorPolicy?: string;
 	    maxRetries?: number;
 	    retryBackoffMillis?: number;
@@ -6438,7 +7713,9 @@ export namespace syncjob {
 	        this.autoAddColumns = source["autoAddColumns"];
 	        this.createIndexes = source["createIndexes"];
 	        this.propagateDeletes = source["propagateDeletes"];
+	        this.dropTargetBeforeSync = source["dropTargetBeforeSync"];
 	        this.batchSize = source["batchSize"];
+	        this.tableConcurrency = source["tableConcurrency"];
 	        this.errorPolicy = source["errorPolicy"];
 	        this.maxRetries = source["maxRetries"];
 	        this.retryBackoffMillis = source["retryBackoffMillis"];

@@ -4,6 +4,8 @@ import { Popover } from 'antd';
 import type { I18nParams } from '../../i18n/types';
 import { formatContextSize } from '../../utils/aiChatRuntime';
 import type { AIContextBreakdown, AIContextSegmentId } from './aiContextBreakdown';
+import AIContextRingMemoryControls from './AIContextRingMemoryControls';
+import AISessionNotebookActions from './AISessionNotebookActions';
 import './AIContextRing.css';
 
 type Copy = (key: string, params?: I18nParams) => string;
@@ -11,6 +13,8 @@ type Copy = (key: string, params?: I18nParams) => string;
 interface AIContextRingProps {
   breakdown: AIContextBreakdown;
   copy: Copy;
+  sessionId?: string;
+  showMemoryControls?: boolean;
 }
 
 const SEGMENT_LABEL_KEYS: Record<AIContextSegmentId, string> = {
@@ -39,7 +43,12 @@ const formatShare = (size: number, windowSize: number): string => {
 const RING_RADIUS = 15.9155; // a circumference of 100, so a dash length is a percentage
 
 /** The context window as a small circle that fills as the conversation grows. */
-export const AIContextRing: React.FC<AIContextRingProps> = ({ breakdown, copy }) => {
+export const AIContextRing: React.FC<AIContextRingProps> = ({
+  breakdown,
+  copy,
+  sessionId,
+  showMemoryControls = false,
+}) => {
   if (breakdown.unavailable) return <span role="status" aria-label={copy('plugin.ai_provider.unavailable')}>{copy('plugin.ai_provider.unavailable')}</span>;
   const percent = Math.min(100, Math.max(0, breakdown.pressure * 100));
   const ariaLabel = copy('ai_chat.context_ring.aria', { percent: Math.round(percent) });
@@ -93,6 +102,12 @@ export const AIContextRing: React.FC<AIContextRingProps> = ({ breakdown, copy })
       <div className="gn-ai-ctx-window">
         {copy('ai_chat.context_ring.window', { window: formatContextSize(breakdown.windowSize) })}
       </div>
+      {showMemoryControls && (
+        <>
+          <AIContextRingMemoryControls sessionId={sessionId} copy={copy} />
+          <AISessionNotebookActions sessionId={sessionId} copy={copy} />
+        </>
+      )}
       {breakdown.overflow && <div className="gn-ai-ctx-note is-alert">{copy('ai_chat.context_ring.note.overflow')}</div>}
       {breakdown.omittedMessages ? <div className="gn-ai-ctx-note">{copy('ai_chat.context_ring.note.omitted', { count: breakdown.omittedMessages })}</div> : null}
       {breakdown.workspaceTrimmed ? <div className="gn-ai-ctx-note">{copy('ai_chat.context_ring.note.workspace_trimmed')}</div> : null}

@@ -1,10 +1,11 @@
 import React from 'react';
 import { Button, Tooltip } from 'antd';
-import { AimOutlined, CloseOutlined } from '@ant-design/icons';
+import { AimOutlined, CloseOutlined, ToolOutlined } from '@ant-design/icons';
 import AiSparkOutlined from '../icons/AiSparkOutlined';
 
 import { t as defaultTranslate } from '../../i18n';
 import { useOptionalI18n } from '../../i18n/provider';
+import { dispatchInlineErrorPatchRequest } from './inlineAi/queryEditorInlineAiBridge';
 import {
     parseSqlExecutionErrorLocation,
     splitSqlErrorLocationText,
@@ -14,6 +15,8 @@ type QueryEditorExecutionErrorCardProps = {
     error: string;
     darkMode: boolean;
     compact?: boolean;
+    tabId?: string;
+    onInlineFix?: () => void;
     onDiagnose?: () => void;
     diagnoseShortcutLabel?: string;
     onLocate?: () => void;
@@ -23,6 +26,8 @@ const QueryEditorExecutionErrorCardComponent: React.FC<QueryEditorExecutionError
     error,
     darkMode,
     compact = false,
+    tabId,
+    onInlineFix,
     onDiagnose,
     diagnoseShortcutLabel,
     onLocate,
@@ -35,6 +40,9 @@ const QueryEditorExecutionErrorCardComponent: React.FC<QueryEditorExecutionError
     const locateLabel = location
         ? t('query_editor.result.locate_error_aria', { position: location.rawToken })
         : t('query_editor.result.locate_error');
+    const handleInlineFix = onInlineFix ?? (onDiagnose
+        ? () => dispatchInlineErrorPatchRequest({ tabId, error })
+        : undefined);
 
     return (
         <div
@@ -68,6 +76,17 @@ const QueryEditorExecutionErrorCardComponent: React.FC<QueryEditorExecutionError
                     <Button icon={<AimOutlined />} onClick={onLocate}>
                         {t('query_editor.result.locate_error')}
                     </Button>
+                ) : null}
+                {handleInlineFix ? (
+                    <Tooltip title={t('query_editor.result.ai_inline_fix_tooltip')}>
+                        <Button
+                            icon={<ToolOutlined />}
+                            className="gn-query-execution-error-inline-fix"
+                            onClick={handleInlineFix}
+                        >
+                            {t('query_editor.result.ai_inline_fix')}
+                        </Button>
+                    </Tooltip>
                 ) : null}
                 {onDiagnose ? (
                     <Tooltip

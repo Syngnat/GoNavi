@@ -1,6 +1,8 @@
 import React from 'react';
 import { AutoComplete, Button, Checkbox, Input, Select } from 'antd';
 
+import AiSparkOutlined from './icons/AiSparkOutlined';
+import { DataGridNLFilterBar } from './dataGrid/nlFilter/DataGridNLFilterBar';
 import { GnCloseIcon, GnPlusIcon } from './icons/gnIcons';
 import type { DataGridToolbarFrameProps } from './DataGridToolbarFrame';
 import './DataGridFilterPanel.css';
@@ -108,6 +110,7 @@ const DataGridFilterPanel: React.FC<DataGridFilterPanelProps> = ({
   const quickWherePlaceholder = dbType === 'mongodb'
     ? translate('data_grid.filter.mongodb_query_placeholder')
     : translate('data_grid.filter.quick_where_placeholder');
+  const [nlFilterOpen, setNlFilterOpen] = React.useState(false);
   const hasRows = filterConditions.length > 0 || (enableSortControls && sortInfo.length > 0);
   const hasSortRows = enableSortControls && sortInfo.length > 0;
 
@@ -217,13 +220,39 @@ const DataGridFilterPanel: React.FC<DataGridFilterPanelProps> = ({
             placeholder={quickWherePlaceholder}
           />
         </AutoComplete>
-        <Button size="small" type="primary" autoInsertSpace={false} onClick={onApplyQuickWhere}>
+        <Button
+          size="small"
+          icon={<AiSparkOutlined />}
+          autoInsertSpace={false}
+          data-testid="data-grid-nl-filter-toggle"
+          onClick={() => setNlFilterOpen((prev) => !prev)}
+        >
+          {translate('data_grid.nl_filter.trigger')}
+        </Button>
+        <Button size="small" type="primary" autoInsertSpace={false} onClick={() => onApplyQuickWhere()}>
           {translate('data_grid.filter.apply_where')}
         </Button>
         <Button size="small" autoInsertSpace={false} onClick={onClearQuickWhere} disabled={!quickWhereDraft && !quickWhereCondition}>
           {translate('data_grid.filter.clear')}
         </Button>
       </div>
+
+      <DataGridNLFilterBar
+        open={nlFilterOpen}
+        darkMode={darkMode}
+        panelFrameColor={panelFrameColor}
+        panelRadius={panelRadius}
+        dbType={dbType}
+        columns={displayColumnNames}
+        currentWhere={quickWhereDraft}
+        translate={translate}
+        onFillDraft={(expr) => onQuickWhereDraftChange(expr)}
+        onFillAndApply={(expr) => {
+          onQuickWhereDraftChange(expr);
+          onApplyQuickWhere(expr);
+        }}
+        onClose={() => setNlFilterOpen(false)}
+      />
 
       {hasRows && (
         <div className="gn-dgf-rows">

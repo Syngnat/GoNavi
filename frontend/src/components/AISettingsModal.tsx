@@ -70,9 +70,13 @@ const AISettingsContentInner: React.FC<AISettingsContentProps> = ({ active, dark
       modalApi, modalContextHolder, cardBg, cardBorder, inputBg, watchedPresetKey, watchedApiFormat,
       localizedProviderPresets, findLocalizedPreset, matchLocalizedProviderPreset,
       skillRequiredToolOptions, resolveAIService, copyTextToClipboard,
+      availableMCPConnections, handleChangeMCPClientInstallOptions,
       handleCopySelectedMCPConfigPath, handleCopySelectedMCPLaunchCommand,
-      handleInstallSelectedMCPClient, handleUpdateStaleMCPClients, handleSelectMCPClient,
-      loadMCPClientStatuses, mcpClientStatusLoading, mcpClientStatuses, selectedMCPClient,
+      handleInstallAllDetectedMCPClients, handleInstallSelectedMCPClient,
+      handleUninstallSelectedMCPClient, handleUpdateStaleMCPClients,
+      handleVerifyLocalMCPServer, handleSelectMCPClient,
+      loadMCPClientStatuses, mcpClientInstallOptions, mcpClientStatusLoading, mcpClientStatuses,
+      mcpVerifyLoading, mcpVerifyResult, selectedMCPClient,
       selectedMCPClientCommandText, selectedMCPClientStatus, loadProviders, loadConfig,
       applyProviderEditorSession, resetProviderEditorSession,
     } = useAISettingsState({ section, onSectionChange, active, darkMode, onBeforeExternalMCPUse });
@@ -253,6 +257,10 @@ const AISettingsContentInner: React.FC<AISettingsContentProps> = ({ active, dark
                         selectedMCPClient={selectedMCPClient}
                         selectedMCPClientStatus={selectedMCPClientStatus}
                         selectedMCPClientCommandText={selectedMCPClientCommandText}
+                        mcpClientInstallOptions={mcpClientInstallOptions}
+                        availableConnections={availableMCPConnections}
+                        mcpVerifyResult={mcpVerifyResult}
+                        mcpVerifyLoading={mcpVerifyLoading}
                         mcpHTTPServerStatus={mcpHTTPServerStatus}
                         mcpHTTPServerDraft={mcpHTTPServerDraft}
                         safetyLevel={safetyLevel}
@@ -271,16 +279,21 @@ const AISettingsContentInner: React.FC<AISettingsContentProps> = ({ active, dark
                         onCopyHTTPServerURL={() => void handleCopyMCPHTTPServerURL()}
                         onCopyHTTPServerAuthorization={() => void handleCopyMCPHTTPServerAuthorization()}
                         onSelectClient={handleSelectMCPClient}
+                        onChangeMCPClientInstallOptions={handleChangeMCPClientInstallOptions}
                         onRefreshStatus={() => void loadMCPClientStatuses()}
                         onCopyConfigPath={() => void handleCopySelectedMCPConfigPath()}
                         onCopyLaunchCommand={() => void handleCopySelectedMCPLaunchCommand()}
                         onInstallSelectedClient={handleInstallSelectedMCPClient}
+                        onUninstallSelectedClient={handleUninstallSelectedMCPClient}
+                        onInstallAllDetectedClients={handleInstallAllDetectedMCPClients}
                         onUpdateStaleClients={handleUpdateStaleMCPClients}
+                        onVerifyMCP={() => void handleVerifyLocalMCPServer()}
                         onAddServer={handleAddMCPServer}
                         onUpdateServerDraft={updateMCPServerDraft}
                         onTestServer={handleTestMCPServer}
                         onSaveServer={handleSaveMCPServer}
                         onDeleteServer={handleDeleteMCPServer}
+                        onImportedServers={() => loadConfig()}
                     />
                 ))}
                 {renderSectionPanel('skills', (

@@ -243,15 +243,31 @@ export const useAISettingsState = ({ section, onSectionChange, active, darkMode,
       if (successMessage) void messageApi.success(successMessage);
   }, [messageApi, t]);
 
+  const savedConnections = useStore((state) => state.connections);
+  const availableMCPConnections = useMemo(
+      () => (Array.isArray(savedConnections) ? savedConnections : []).map((conn) => ({
+          id: conn.id,
+          name: conn.name || conn.id,
+          type: conn.config?.type,
+      })),
+      [savedConnections],
+  );
   const {
+      handleChangeMCPClientInstallOptions,
       handleCopySelectedMCPConfigPath,
       handleCopySelectedMCPLaunchCommand,
+      handleInstallAllDetectedMCPClients,
       handleInstallSelectedMCPClient,
+      handleUninstallSelectedMCPClient,
       handleUpdateStaleMCPClients,
+      handleVerifyLocalMCPServer,
       handleSelectMCPClient,
       loadMCPClientStatuses,
+      mcpClientInstallOptions,
       mcpClientStatusLoading,
       mcpClientStatuses,
+      mcpVerifyLoading,
+      mcpVerifyResult,
       resetMCPClientSelectionTouched,
       selectedMCPClient,
       selectedMCPClientCommandText,
@@ -491,9 +507,13 @@ export const useAISettingsState = ({ section, onSectionChange, active, darkMode,
     modalApi, modalContextHolder, cardBg, cardBorder, inputBg, watchedPresetKey, watchedApiFormat,
     localizedProviderPresets, findLocalizedPreset, matchLocalizedProviderPreset,
     skillRequiredToolOptions, resolveAIService, copyTextToClipboard,
+    availableMCPConnections, handleChangeMCPClientInstallOptions,
     handleCopySelectedMCPConfigPath, handleCopySelectedMCPLaunchCommand,
-    handleInstallSelectedMCPClient, handleUpdateStaleMCPClients, handleSelectMCPClient,
-    loadMCPClientStatuses, mcpClientStatusLoading, mcpClientStatuses, selectedMCPClient,
+    handleInstallAllDetectedMCPClients, handleInstallSelectedMCPClient,
+    handleUninstallSelectedMCPClient, handleUpdateStaleMCPClients,
+    handleVerifyLocalMCPServer, handleSelectMCPClient,
+    loadMCPClientStatuses, mcpClientInstallOptions, mcpClientStatusLoading, mcpClientStatuses,
+    mcpVerifyLoading, mcpVerifyResult, selectedMCPClient,
     selectedMCPClientCommandText, selectedMCPClientStatus, loadProviders, loadConfig,
     applyProviderEditorSession, resetProviderEditorSession,
   };

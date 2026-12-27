@@ -1,14 +1,12 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { ApiOutlined, CaretRightOutlined, CheckOutlined } from '@ant-design/icons';
+import React, { useEffect, useState } from 'react';
+import { CaretRightOutlined, CheckOutlined } from '@ant-design/icons';
 
 import { t as catalogTranslate } from '../../../i18n/catalog';
-import type { I18nParams } from '../../../i18n/types';
 import { useOptionalI18n } from '../../../i18n/provider';
-import type { AIChatMessage, AIToolCall } from '../../../types';
+import type { AIToolCall } from '../../../types';
 import type { OverlayWorkbenchTheme } from '../../../utils/overlayWorkbenchTheme';
-import { TOOL_ACTION_LABEL_KEYS } from '../aiToolActionLabels';
-import { describeToolArguments, formatToolResult } from '../aiToolPayloadFormat';
 import type { AIToolResultIndex } from '../aiToolResultIndex';
+import { AIProbeStep, type ProbeCopyFn } from './AIProbeStep';
 
 interface AIToolCallingBlockProps {
   toolCalls: AIToolCall[];
@@ -19,90 +17,14 @@ interface AIToolCallingBlockProps {
   hasContent: boolean;
 }
 
-type Copy = (key: string, params?: I18nParams) => string;
-
 const DONE_COLOR = '#10b981';
 const RUNNING_COLOR = '#1677ff';
 
-const useCopy = (): Copy => {
+const useCopy = (): ProbeCopyFn => {
   const i18n = useOptionalI18n();
   return (key, params) => (
     i18n?.t ?? ((catalogKey, catalogParams) => catalogTranslate('en-US', catalogKey, catalogParams))
   )(key, params);
-};
-
-const actionLabel = (copy: Copy, toolName: string): string => {
-  const key = TOOL_ACTION_LABEL_KEYS[toolName];
-  const translated = key ? copy(key) : '';
-  return translated && translated !== key ? translated : toolName;
-};
-
-const StepStatusIcon: React.FC<{ done: boolean; loading: boolean; mutedColor: string }> = ({ done, loading, mutedColor }) => {
-  if (done) return <CheckOutlined style={{ color: DONE_COLOR }} />;
-  if (loading) return <span className="ai-spinning-ring ai-probe-spinner" />;
-  return <ApiOutlined style={{ color: mutedColor }} />;
-};
-
-interface StepProps {
-  toolCall: AIToolCall;
-  resultMsg: AIChatMessage | undefined;
-  loading: boolean;
-  copy: Copy;
-  mutedColor: string;
-}
-
-const AIProbeStep: React.FC<StepProps> = ({ toolCall, resultMsg, loading, copy, mutedColor }) => {
-  const [open, setOpen] = useState(false);
-  const toolName = toolCall.function.name;
-  const label = actionLabel(copy, toolName);
-  const args = useMemo(() => describeToolArguments(toolCall.function.arguments), [toolCall.function.arguments]);
-  const charCount = resultMsg?.content ? resultMsg.content.length : 0;
-  const hasDetail = Boolean(args.primary || resultMsg);
-  const resultTitle = copy('ai_chat.message.tool_result.title', { name: resultMsg?.tool_name || toolName });
-  const sizeText = !resultMsg
-    ? ''
-    : charCount > 0
-      ? copy('ai_chat.message.tool_result.char_count', { count: charCount.toLocaleString() })
-      : copy('ai_chat.message.tool_result.no_data');
-
-  return (
-    <div className="ai-probe-step" data-done={resultMsg ? 'true' : 'false'}>
-      <button
-        type="button"
-        className="ai-probe-row"
-        aria-expanded={hasDetail ? open : undefined}
-        aria-label={resultMsg ? `${label} · ${resultTitle}` : label}
-        disabled={!hasDetail}
-        onClick={() => setOpen((value) => !value)}
-      >
-        <StepStatusIcon done={Boolean(resultMsg)} loading={loading} mutedColor={mutedColor} />
-        <span className="ai-probe-label">
-          <span className="ai-probe-name">{label}</span>
-          {label !== toolName ? <code className="ai-probe-tool">{toolName}</code> : null}
-        </span>
-        <span className="ai-probe-size">{sizeText}</span>
-        {hasDetail
-          ? <CaretRightOutlined className="ai-probe-caret" style={{ transform: open ? 'rotate(90deg)' : 'rotate(0deg)' }} />
-          : <span className="ai-probe-caret" />}
-      </button>
-      {open && hasDetail ? (
-        <div className="ai-probe-detail">
-          {args.primary ? (
-            <>
-              <pre className="ai-probe-code">{args.primary}</pre>
-              {args.meta ? <div className="ai-probe-meta">{args.meta}</div> : null}
-            </>
-          ) : null}
-          {resultMsg ? (
-            <>
-              <div className="ai-probe-detail-title">{resultTitle}</div>
-              <pre className="ai-probe-code">{formatToolResult(resultMsg.content || '')}</pre>
-            </>
-          ) : null}
-        </div>
-      ) : null}
-    </div>
-  );
 };
 
 export const AIToolCallingBlock: React.FC<AIToolCallingBlockProps> = ({
@@ -163,6 +85,7 @@ export const AIToolCallingBlock: React.FC<AIToolCallingBlockProps> = ({
                 toolCall={toolCall}
                 resultMsg={toolResultsById.get(toolCall.id)}
                 loading={loading}
+                darkMode={darkMode}
                 copy={copy}
                 mutedColor={overlayTheme.mutedText}
               />

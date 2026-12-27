@@ -84,16 +84,18 @@ func (h *AgentRunHarness) PreviewContext(ctx context.Context, request ContextPre
 	}
 
 	preview := ContextPreview{WindowTokens: request.ContextWindowTokens, ReservedOutputTokens: request.ReservedOutputTokens}
-	instructions := h.instructionsFor(ctx, InstructionsRequest{TaskKind: request.TaskKind.Normalize(), Provider: request.Provider, Workspace: snapshot})
+	instructions := h.instructionsFor(ctx, InstructionsRequest{TaskKind: request.TaskKind.Normalize(), Provider: request.Provider, SessionID: request.SessionID, Workspace: snapshot})
+	memState := h.sessionMemoryFor(ctx, request.SessionID)
 	built, err := h.contextBuilder.Build(ctx, ContextBuildRequest{
-		Instructions:         instructions,
-		Run:                  RunSnapshot{SessionID: request.SessionID},
-		Messages:             messages,
-		WorkspaceSnapshot:    snapshot,
-		WorkspaceReference:   reference,
-		ContextWindowTokens:  request.ContextWindowTokens,
-		ReservedOutputTokens: request.ReservedOutputTokens,
-		OmitImages:           request.OmitImages,
+		Instructions:                instructions,
+		ManualCompactBeforeSequence: memState.CompactBeforeSequence,
+		Run:                         RunSnapshot{SessionID: request.SessionID},
+		Messages:                    messages,
+		WorkspaceSnapshot:           snapshot,
+		WorkspaceReference:          reference,
+		ContextWindowTokens:         request.ContextWindowTokens,
+		ReservedOutputTokens:        request.ReservedOutputTokens,
+		OmitImages:                  request.OmitImages,
 	})
 	if errors.Is(err, ErrContextLimit) {
 		// Not even the newest message fits: report it as such, with what is known.

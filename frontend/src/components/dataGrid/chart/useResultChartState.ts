@@ -42,6 +42,7 @@ export interface ResultChartState {
   setYs: (ys: string[]) => void;
   setAggregate: (aggregate: ResultChartAggregate) => void;
   setSplitBy: (splitBy: string | undefined) => void;
+  applyConfig: (patch: Partial<ResultChartConfig>) => void;
 }
 
 const firstMeasure = (columns: ResultChartColumn[], except: string[] = []): ResultChartColumn | undefined => (
@@ -148,5 +149,16 @@ export const useResultChartState = ({
     setAggregate: (aggregate) => update((current) => ({ ...current, aggregate })),
     // A split draws one series per group, so it charts a single measure.
     setSplitBy: (splitBy) => update((current) => ({ ...current, splitBy, ys: splitBy ? current.ys.slice(0, 1) : current.ys })),
+    applyConfig: (patch) => update((current) => {
+      const base = patch.type && patch.type !== current.type
+        ? adaptConfigToType(current, patch.type, inferred)
+        : current;
+      const merged: ResultChartConfig = {
+        ...base,
+        ...patch,
+        ys: Array.isArray(patch.ys) ? patch.ys : base.ys,
+      };
+      return sanitizeResultChartConfig(merged, inferred) ?? base;
+    }),
   };
 };

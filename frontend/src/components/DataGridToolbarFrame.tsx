@@ -134,7 +134,7 @@ export interface DataGridToolbarFrameProps {
   onQuickWhereCopy: (event: React.ClipboardEvent<HTMLInputElement>) => void;
   onQuickWhereCut: (event: React.ClipboardEvent<HTMLInputElement>) => void;
   onQuickWherePaste: (event: React.ClipboardEvent<HTMLInputElement>) => void;
-  onApplyQuickWhere: () => void;
+  onApplyQuickWhere: (condition?: string) => void;
   onClearQuickWhere: () => void;
   updateFilter: (id: number, field: keyof GridFilterCondition, value: string | boolean) => void;
   removeFilter: (id: number) => void;

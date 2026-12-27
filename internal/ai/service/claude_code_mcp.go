@@ -62,6 +62,8 @@ type claudeCodeMCPServerConfig struct {
 	Command string            `json:"command"`
 	Args    []string          `json:"args,omitempty"`
 	Env     map[string]string `json:"env,omitempty"`
+	URL     string            `json:"url,omitempty"`
+	Headers map[string]string `json:"headers,omitempty"`
 }
 
 type codexMCPServerConfig struct {
@@ -73,49 +75,55 @@ type codexMCPServerConfig struct {
 // AIGetMCPClientInstallStatuses 返回 GoNavi MCP 在常见外部客户端中的安装状态。
 func (s *Service) AIGetMCPClientInstallStatuses() []ai.MCPClientInstallStatus {
 	command, args, resolveErr := resolveCurrentLocalMCPCommand(s.serviceText)
+	httpStatus := s.AIGetMCPHTTPServerStatus()
 	// 每个 inspect 都可能触发一次命令存在性探测（未命中缓存时要起 login shell）。
-	// 它们彼此独立且只读，串行执行会把 8 次探测的耗时直接叠加到设置页打开路径上，
-	// 所以并发执行并按固定下标写回，保持返回顺序稳定。
+	// 它们彼此独立且只读，并发执行并按固定下标写回，保持返回顺序稳定。
 	inspectors := []func() ai.MCPClientInstallStatus{
 		func() ai.MCPClientInstallStatus {
-			return inspectClaudeCodeMCPInstallStatus(command, args, resolveErr, s.serviceText)
+			return inspectClaudeCodeMCPInstallStatusWithHTTP(command, args, resolveErr, httpStatus, s.serviceText)
 		},
 		func() ai.MCPClientInstallStatus {
 			return inspectCodexMCPInstallStatus(command, args, resolveErr, s.serviceText)
 		},
 		func() ai.MCPClientInstallStatus {
-			return inspectOpenCodeMCPInstallStatus(command, args, resolveErr, s.serviceText)
+			return inspectOpenCodeMCPInstallStatusWithHTTP(command, args, resolveErr, httpStatus, s.serviceText)
 		},
 		func() ai.MCPClientInstallStatus {
-			return inspectExternalJSONMCPClientInstallStatus(cursorMCPClientSpec, command, args, resolveErr, s.serviceText)
+			return inspectExternalJSONMCPClientInstallStatusWithHTTP(cursorMCPClientSpec, command, args, resolveErr, httpStatus, s.serviceText)
 		},
 		func() ai.MCPClientInstallStatus {
-			return inspectExternalJSONMCPClientInstallStatus(antigravityMCPClientSpec, command, args, resolveErr, s.serviceText)
+			return inspectExternalJSONMCPClientInstallStatusWithHTTP(antigravityMCPClientSpec, command, args, resolveErr, httpStatus, s.serviceText)
 		},
 		func() ai.MCPClientInstallStatus {
-			return inspectExternalJSONMCPClientInstallStatus(workBuddyMCPClientSpec, command, args, resolveErr, s.serviceText)
+			return inspectExternalJSONMCPClientInstallStatusWithHTTP(workBuddyMCPClientSpec, command, args, resolveErr, httpStatus, s.serviceText)
 		},
 		func() ai.MCPClientInstallStatus {
-			return inspectExternalJSONMCPClientInstallStatus(qoderMCPClientSpec, command, args, resolveErr, s.serviceText)
+			return inspectExternalJSONMCPClientInstallStatusWithHTTP(qoderMCPClientSpec, command, args, resolveErr, httpStatus, s.serviceText)
 		},
 		func() ai.MCPClientInstallStatus {
-			return inspectExternalJSONMCPClientInstallStatus(zCodeMCPClientSpec, command, args, resolveErr, s.serviceText)
+			return inspectExternalJSONMCPClientInstallStatusWithHTTP(zCodeMCPClientSpec, command, args, resolveErr, httpStatus, s.serviceText)
 		},
 		func() ai.MCPClientInstallStatus {
 			return inspectDeepSeekHarnessMCPInstallStatus(command, args, resolveErr, s.serviceText)
 		},
 		func() ai.MCPClientInstallStatus {
-			return inspectExternalJSONMCPClientInstallStatus(kimiCodeMCPClientSpec, command, args, resolveErr, s.serviceText)
+			return inspectExternalJSONMCPClientInstallStatusWithHTTP(kimiCodeMCPClientSpec, command, args, resolveErr, httpStatus, s.serviceText)
 		},
 		func() ai.MCPClientInstallStatus {
 			return inspectGrokBuildMCPInstallStatus(command, args, resolveErr, s.serviceText)
 		},
-		func() ai.MCPClientInstallStatus {
-			return buildRemoteMCPClientInstallStatus("openclaw", "OpenClaw", s.serviceText)
-		},
-		func() ai.MCPClientInstallStatus {
-			return buildRemoteMCPClientInstallStatus("hermans", "Hermans", s.serviceText)
-		},
+	}
+	for _, spec := range extendedLocalJSONMCPClientSpecs {
+		spec := spec
+		inspectors = append(inspectors, func() ai.MCPClientInstallStatus {
+			return inspectExternalJSONMCPClientInstallStatusWithHTTP(spec, command, args, resolveErr, httpStatus, s.serviceText)
+		})
+	}
+	for _, remote := range remoteMCPClientDefs {
+		remote := remote
+		inspectors = append(inspectors, func() ai.MCPClientInstallStatus {
+			return buildRemoteMCPClientInstallStatus(remote.Client, remote.DisplayName, s.serviceText)
+		})
 	}
 	statuses := make([]ai.MCPClientInstallStatus, len(inspectors))
 	var wg sync.WaitGroup

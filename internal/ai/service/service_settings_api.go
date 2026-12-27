@@ -256,6 +256,7 @@ func (s *Service) loadConfig() error {
 	s.mcpHTTPConfig = normalizeMCPHTTPServerConfig(snapshot.MCPHTTPServer)
 	s.skills = normalizeSkillConfigs(snapshot.Skills, s.serviceLocalizerForLanguageLocked())
 	s.resultMasking = ai.NormalizeResultMaskingSettings(snapshot.ResultMasking)
+	s.fenceSettings = ai.NormalizeAIFenceSettings(snapshot.FenceSettings)
 	s.mu.Unlock()
 
 	s.migrateBuiltinAIProviders()
@@ -280,6 +281,7 @@ func (s *Service) saveConfig() error {
 		MCPHTTPServer:      s.mcpHTTPConfig,
 		Skills:             s.skills,
 		ResultMasking:      s.resultMasking,
+		FenceSettings:      s.fenceSettings,
 	})
 	if err == nil && s.configChanged != nil {
 		s.configChanged()

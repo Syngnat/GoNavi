@@ -3,10 +3,12 @@ package provider
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sync"
 	"testing"
 	"time"
 
@@ -14,52 +16,103 @@ import (
 	"GoNavi-Wails/internal/plugin"
 )
 
+var (
+	httpExampleBuildOnce sync.Once
+	httpExampleBin       []byte
+	httpExampleIcon      []byte
+	httpExampleManifest  []byte
+	httpExampleID        string
+	httpExampleExeRel    string
+	httpExampleBuildErr  error
+)
+
+func ensurePluginHTTPExampleBuilt() error {
+	httpExampleBuildOnce.Do(func() {
+		examples, err := filepath.Abs(filepath.Join("..", "..", "..", "examples", "plugins"))
+		if err != nil {
+			httpExampleBuildErr = err
+			return
+		}
+		tmpDir, err := os.MkdirTemp("", "gonavi-plugin-http-build-*")
+		if err != nil {
+			httpExampleBuildErr = err
+			return
+		}
+		defer os.RemoveAll(tmpDir)
+
+		executable := "bin/plugin"
+		if runtime.GOOS == "windows" {
+			executable += ".exe"
+		}
+		exeOut := filepath.Join(tmpDir, filepath.FromSlash(executable))
+		if err = os.MkdirAll(filepath.Dir(exeOut), 0700); err != nil {
+			httpExampleBuildErr = err
+			return
+		}
+		buildCtx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+		defer cancel()
+		cmd := exec.CommandContext(buildCtx, "go", "build", "-trimpath", "-o", exeOut, "./ai-provider")
+		cmd.Dir = examples
+		cmd.Env = append(os.Environ(), "CGO_ENABLED=0", "GOWORK=off", "GOPROXY=off", "GOSUMDB=off", "GOTOOLCHAIN=local")
+		if output, err := cmd.CombinedOutput(); err != nil {
+			httpExampleBuildErr = fmt.Errorf("%w %s", err, output)
+			return
+		}
+		binBytes, err := os.ReadFile(exeOut)
+		if err != nil {
+			httpExampleBuildErr = err
+			return
+		}
+		iconBytes, err := os.ReadFile(filepath.Join(examples, "ai-provider", "icons", "provider.png"))
+		if err != nil {
+			httpExampleBuildErr = err
+			return
+		}
+		raw, err := os.ReadFile(filepath.Join(examples, "ai-provider", "gonavi.plugin.json"))
+		if err != nil {
+			httpExampleBuildErr = err
+			return
+		}
+		var manifest plugin.Manifest
+		if err = json.Unmarshal(raw, &manifest); err != nil {
+			httpExampleBuildErr = err
+			return
+		}
+		manifest.Backend = &plugin.Backend{Default: &plugin.Entry{Executable: executable, Runtime: "native"}}
+		raw, err = json.Marshal(manifest)
+		if err != nil {
+			httpExampleBuildErr = err
+			return
+		}
+		httpExampleBin = binBytes
+		httpExampleIcon = iconBytes
+		httpExampleManifest = raw
+		httpExampleID = manifest.ID
+		httpExampleExeRel = executable
+	})
+	return httpExampleBuildErr
+}
+
 func pluginHTTPFixture(t *testing.T) (*plugin.Manager, *PluginFactory) {
 	t.Helper()
-	examples, err := filepath.Abs(filepath.Join("..", "..", "..", "examples", "plugins"))
-	if err != nil {
-		t.Fatal(err)
+	if err := ensurePluginHTTPExampleBuilt(); err != nil {
+		t.Fatalf("build actual SDK example: %v", err)
 	}
 	source := t.TempDir()
-	if err = os.Mkdir(filepath.Join(source, "bin"), 0700); err != nil {
+	exePath := filepath.Join(source, filepath.FromSlash(httpExampleExeRel))
+	if err := os.MkdirAll(filepath.Dir(exePath), 0700); err != nil {
 		t.Fatal(err)
 	}
-	executable := "bin/plugin"
-	if runtime.GOOS == "windows" {
-		executable += ".exe"
-	}
-	buildCtx, cancel := context.WithTimeout(context.Background(), time.Minute)
-	defer cancel()
-	cmd := exec.CommandContext(buildCtx, "go", "build", "-trimpath", "-o", filepath.Join(source, filepath.FromSlash(executable)), "./ai-provider")
-	cmd.Dir = examples
-	cmd.Env = append(os.Environ(), "CGO_ENABLED=0", "GOWORK=off", "GOPROXY=off", "GOSUMDB=off")
-	if output, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("build actual SDK example: %v %s", err, output)
-	}
-	if err = os.Mkdir(filepath.Join(source, "icons"), 0700); err != nil {
+	if err := os.WriteFile(exePath, httpExampleBin, 0700); err != nil {
 		t.Fatal(err)
 	}
-	icon, err := os.ReadFile(filepath.Join(examples, "ai-provider", "icons", "provider.png"))
-	if err != nil {
+	if err := os.Mkdir(filepath.Join(source, "icons"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err = os.WriteFile(filepath.Join(source, "icons", "provider.png"), icon, 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(source, "icons", "provider.png"), httpExampleIcon, 0600); err != nil {
 		t.Fatal(err)
 	}
-	raw, err := os.ReadFile(filepath.Join(examples, "ai-provider", "gonavi.plugin.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var manifest plugin.Manifest
-	if err = json.Unmarshal(raw, &manifest); err != nil {
-		t.Fatal(err)
-	}
-	manifest.Backend = &plugin.Backend{Default: &plugin.Entry{Executable: executable, Runtime: "native"}}
-	raw, err = json.Marshal(manifest)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = os.WriteFile(filepath.Join(source, "gonavi.plugin.json"), raw, 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(source, "gonavi.plugin.json"), httpExampleManifest, 0600); err != nil {
 		t.Fatal(err)
 	}
 	manager, err := plugin.NewManager(plugin.Options{Root: t.TempDir(), ReconcileInterval: 5 * time.Millisecond, ShutdownTimeout: 250 * time.Millisecond})
@@ -81,7 +134,7 @@ func pluginHTTPFixture(t *testing.T) (*plugin.Manager, *PluginFactory) {
 	if _, err = manager.Install(ctx, plugin.InstallRequest{Path: source, Digest: inspection.Digest, Trusted: true}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = manager.SetEnabled(ctx, manifest.ID, true); err != nil {
+	if _, err = manager.SetEnabled(ctx, httpExampleID, true); err != nil {
 		t.Fatal(err)
 	}
 	if err = manager.Start(ctx); err != nil {

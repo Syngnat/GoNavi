@@ -1,5 +1,6 @@
 import type { AIMCPServerConfig } from '../types';
 import type { ParsedMCPEnvDraft } from './mcpEnvDraft';
+import type { ParsedMCPHeadersDraft } from './mcpHeadersDraft';
 import { splitShellLikeCommand } from './mcpCommandDraft';
 
 export type MCPServerDraftIssueSeverity = 'error' | 'warning' | 'info';
@@ -26,24 +27,9 @@ export interface MCPServerDraftValidation {
 }
 
 const KNOWN_LAUNCHER_COMMANDS = new Set([
-  'node',
-  'npm',
-  'npx',
-  'pnpm',
-  'yarn',
-  'bun',
-  'deno',
-  'python',
-  'python3',
-  'py',
-  'uv',
-  'uvx',
-  'docker',
-  'go',
-  'java',
-  'cmd',
-  'powershell',
-  'pwsh',
+  'node', 'npm', 'npx', 'pnpm', 'yarn', 'bun', 'deno',
+  'python', 'python3', 'py', 'uv', 'uvx', 'docker',
+  'go', 'java', 'cmd', 'powershell', 'pwsh',
 ]);
 
 const ENV_ASSIGNMENT_RE = /^(\$env:)?[A-Za-z_][A-Za-z0-9_]*=/u;
@@ -64,7 +50,26 @@ const ISSUE_COPY = {
     titleKey: 'ai_settings.mcp_server.validation.issue.transport_unsupported.title',
     detailKey: 'ai_settings.mcp_server.validation.issue.transport_unsupported.detail',
     fallbackTitle: 'Transport is not supported',
-    fallbackDetail: 'GoNavi can only add stdio MCP services here. Keep the transport set to stdio.',
+    fallbackDetail: 'Supported transports are stdio, streamable-http, and sse.',
+  },
+  urlMissing: {
+    titleKey: 'ai_settings.mcp_server.validation.issue.url_missing.title',
+    detailKey: 'ai_settings.mcp_server.validation.issue.url_missing.detail',
+    fallbackTitle: 'Remote MCP endpoint URL is missing',
+    fallbackDetail: 'Enter a full http:// or https:// MCP endpoint URL, for example https://mcp.context7.com/mcp.',
+  },
+  urlInvalid: {
+    titleKey: 'ai_settings.mcp_server.validation.issue.url_invalid.title',
+    detailKey: 'ai_settings.mcp_server.validation.issue.url_invalid.detail',
+    fallbackTitle: 'Remote MCP endpoint URL is invalid',
+    fallbackDetail: 'Only http:// and https:// endpoint URLs with a valid host are supported.',
+  },
+  headersInvalidLines: {
+    titleKey: 'ai_settings.mcp_server.validation.issue.headers_invalid_lines.title',
+    detailKey: 'ai_settings.mcp_server.validation.issue.headers_invalid_lines.detail',
+    fallbackTitle: 'HTTP headers contain invalid lines',
+    fallbackDetail: ({ count, lines }: { count: number; lines: string }) =>
+      `Each line must be Header-Name: Value. ${count} line(s) will not be saved: ${lines}`,
   },
   commandMissing: {
     titleKey: 'ai_settings.mcp_server.validation.issue.command_missing.title',
@@ -133,15 +138,13 @@ const buildIssueCopy = (
   translate?: MCPServerValidationTranslator,
   params?: Record<string, string | number | boolean | null | undefined>,
 ): Pick<MCPServerDraftIssue, 'title' | 'detail'> => {
-  const title = translate ? translate(copy.titleKey, params) : copy.fallbackTitle;
-  const detail = translate
-    ? translate(copy.detailKey, params)
-    : typeof copy.fallbackDetail === 'function'
-      ? copy.fallbackDetail({
-          count: Number(params?.count || 0),
-          lines: String(params?.lines || ''),
-        })
-      : copy.fallbackDetail;
+  const translatedTitle = translate ? translate(copy.titleKey, params) : copy.fallbackTitle;
+  const title = translatedTitle && translatedTitle !== copy.titleKey ? translatedTitle : copy.fallbackTitle;
+  const fallbackText = typeof copy.fallbackDetail === 'function'
+    ? copy.fallbackDetail({ count: Number(params?.count || 0), lines: String(params?.lines || '') })
+    : copy.fallbackDetail;
+  const translatedDetail = translate ? translate(copy.detailKey, params) : fallbackText;
+  const detail = translatedDetail && translatedDetail !== copy.detailKey ? translatedDetail : fallbackText;
   return { title, detail };
 };
 
@@ -153,11 +156,7 @@ const pushIssue = (
   translate?: MCPServerValidationTranslator,
   params?: Record<string, string | number | boolean | null | undefined>,
 ) => {
-  issues.push({
-    key,
-    severity,
-    ...buildIssueCopy(copy, translate, params),
-  });
+  issues.push({ key, severity, ...buildIssueCopy(copy, translate, params) });
 };
 
 const firstShellToken = (value: string): string => {
@@ -170,10 +169,8 @@ const commandLooksLikeWholeLine = (command: string): boolean => {
   if (!text) return false;
   const { tokens } = splitShellLikeCommand(text);
   if (tokens.length <= 1) return false;
-
   const firstToken = toTrimmedString(tokens[0]).toLowerCase();
-  if (KNOWN_LAUNCHER_COMMANDS.has(firstToken)) return true;
-  if (ENV_ASSIGNMENT_RE.test(tokens[0])) return true;
+  if (KNOWN_LAUNCHER_COMMANDS.has(firstToken) || ENV_ASSIGNMENT_RE.test(tokens[0])) return true;
   return tokens.some((token, index) => index > 0 && String(token || '').startsWith('--'));
 };
 
@@ -185,47 +182,17 @@ const argsContainEnvOrShellGlue = (args: string[]): boolean =>
     return ENV_ASSIGNMENT_RE.test(text) || lower === 'env' || lower === 'set' || text === '&&' || text === ';';
   });
 
-const launcherUsuallyNeedsArgs = (command: string): boolean => {
-  const firstToken = firstShellToken(command);
-  return ['node', 'python', 'python3', 'py', 'uvx', 'npx', 'bun', 'deno', 'docker', 'go', 'java'].includes(firstToken);
-};
-
-const isDockerCommand = (command: string): boolean =>
-  firstShellToken(command) === 'docker';
-
-const hasDockerRunArg = (args: string[]): boolean =>
-  args.some((arg) => arg.toLowerCase() === 'run');
-
-const hasDockerInteractiveArg = (args: string[]): boolean =>
-  args.some((arg) => arg.toLowerCase() === '-i' || arg.toLowerCase() === '--interactive');
+const launcherUsuallyNeedsArgs = (command: string): boolean =>
+  ['node', 'python', 'python3', 'py', 'uvx', 'npx', 'bun', 'deno', 'docker', 'go', 'java'].includes(firstShellToken(command));
 
 const hasDockerImageArg = (args: string[]): boolean => {
   const runIndex = args.findIndex((arg) => arg.toLowerCase() === 'run');
   const candidates = runIndex >= 0 ? args.slice(runIndex + 1) : args;
+  const valuedFlags = new Set(['-e', '--env', '--name', '--network', '-v', '--volume', '-p', '--publish', '--entrypoint', '-w', '--workdir', '-u', '--user', '--platform', '-h', '--hostname']);
   for (let index = 0; index < candidates.length; index += 1) {
     const arg = candidates[index];
     if (!arg || arg.startsWith('-')) {
-      const lower = arg.toLowerCase();
-      if ([
-        '-e',
-        '--env',
-        '--name',
-        '--network',
-        '-v',
-        '--volume',
-        '-p',
-        '--publish',
-        '--entrypoint',
-        '-w',
-        '--workdir',
-        '-u',
-        '--user',
-        '--platform',
-        '-h',
-        '--hostname',
-      ].includes(lower)) {
-        index += 1;
-      }
+      if (valuedFlags.has(arg.toLowerCase())) index += 1;
       continue;
     }
     return true;
@@ -233,54 +200,91 @@ const hasDockerImageArg = (args: string[]): boolean => {
   return false;
 };
 
+const isValidHttpEndpointUrl = (rawUrl: string): boolean => {
+  try {
+    const parsed = new URL(rawUrl);
+    return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && Boolean(parsed.host);
+  } catch {
+    return false;
+  }
+};
+
 export const validateMCPServerDraft = (
-  server: Pick<AIMCPServerConfig, 'name' | 'transport' | 'command' | 'args' | 'timeoutSeconds'>,
+  server: Pick<AIMCPServerConfig, 'name' | 'transport' | 'command' | 'args' | 'url' | 'timeoutSeconds'>,
   parsedEnvDraft?: Pick<ParsedMCPEnvDraft, 'invalidLines'>,
   translate?: MCPServerValidationTranslator,
+  parsedHeadersDraft?: Pick<ParsedMCPHeadersDraft, 'invalidLines'>,
 ): MCPServerDraftValidation => {
   const issues: MCPServerDraftIssue[] = [];
-  const command = toTrimmedString(server.command);
-  const args = Array.isArray(server.args) ? server.args.map(toTrimmedString).filter(Boolean) : [];
   const timeoutSeconds = Number(server.timeoutSeconds);
+  const isRemote = server.transport === 'streamable-http' || server.transport === 'sse';
 
   if (!toTrimmedString(server.name)) {
     pushIssue(issues, 'name-missing', 'warning', ISSUE_COPY.nameMissing, translate);
   }
 
-  if (server.transport !== 'stdio') {
+  if (server.transport !== 'stdio' && !isRemote) {
     pushIssue(issues, 'transport-unsupported', 'error', ISSUE_COPY.transportUnsupported, translate);
   }
 
-  if (!command) {
-    pushIssue(issues, 'command-missing', 'error', ISSUE_COPY.commandMissing, translate);
-  } else if (commandLooksLikeWholeLine(command)) {
-    pushIssue(issues, 'command-whole-line', 'warning', ISSUE_COPY.commandWholeLine, translate);
-  }
-
-  if (command && launcherUsuallyNeedsArgs(command) && args.length === 0) {
-    pushIssue(issues, 'args-missing-for-launcher', 'warning', ISSUE_COPY.argsMissingForLauncher, translate);
-  }
-
-  if (command && isDockerCommand(command)) {
-    if (!hasDockerRunArg(args)) {
-      pushIssue(issues, 'docker-run-missing', 'warning', ISSUE_COPY.dockerRunMissing, translate);
+  if (isRemote) {
+    const endpointUrl = toTrimmedString(server.url);
+    if (!endpointUrl) {
+      pushIssue(issues, 'url-missing', 'error', ISSUE_COPY.urlMissing, translate);
+    } else if (!isValidHttpEndpointUrl(endpointUrl)) {
+      pushIssue(issues, 'url-invalid', 'error', ISSUE_COPY.urlInvalid, translate);
     }
-    if (!hasDockerInteractiveArg(args)) {
-      pushIssue(issues, 'docker-interactive-missing', 'warning', ISSUE_COPY.dockerInteractiveMissing, translate);
+    const invalidHeaderLines = parsedHeadersDraft?.invalidLines || [];
+    if (invalidHeaderLines.length > 0) {
+      pushIssue(issues, 'headers-invalid-lines', 'error', ISSUE_COPY.headersInvalidLines, translate, {
+        count: invalidHeaderLines.length,
+        lines: invalidHeaderLines.slice(0, 2).join(' / '),
+      });
     }
-    if (!hasDockerImageArg(args)) {
-      pushIssue(issues, 'docker-image-missing', 'warning', ISSUE_COPY.dockerImageMissing, translate);
-    }
-  }
-
-  if (argsContainEnvOrShellGlue(args)) {
-    pushIssue(issues, 'args-contain-env-or-shell-glue', 'warning', ISSUE_COPY.argsContainEnvOrShellGlue, translate);
+  } else {
+    validateStdioDraftFields(server, parsedEnvDraft, issues, translate);
   }
 
   if (!Number.isFinite(timeoutSeconds) || timeoutSeconds < 3 || timeoutSeconds > 120) {
     pushIssue(issues, 'timeout-out-of-range', 'warning', ISSUE_COPY.timeoutOutOfRange, translate);
   }
 
+  const errorCount = countIssues(issues, 'error');
+  const warningCount = countIssues(issues, 'warning');
+  const infoCount = countIssues(issues, 'info');
+  return { issues, errorCount, warningCount, infoCount, canTest: errorCount === 0, canSave: errorCount === 0 };
+};
+
+const validateStdioDraftFields = (
+  server: Pick<AIMCPServerConfig, 'command' | 'args'>,
+  parsedEnvDraft: Pick<ParsedMCPEnvDraft, 'invalidLines'> | undefined,
+  issues: MCPServerDraftIssue[],
+  translate?: MCPServerValidationTranslator,
+) => {
+  const command = toTrimmedString(server.command);
+  const args = Array.isArray(server.args) ? server.args.map(toTrimmedString).filter(Boolean) : [];
+  if (!command) {
+    pushIssue(issues, 'command-missing', 'error', ISSUE_COPY.commandMissing, translate);
+  } else if (commandLooksLikeWholeLine(command)) {
+    pushIssue(issues, 'command-whole-line', 'warning', ISSUE_COPY.commandWholeLine, translate);
+  }
+  if (command && launcherUsuallyNeedsArgs(command) && args.length === 0) {
+    pushIssue(issues, 'args-missing-for-launcher', 'warning', ISSUE_COPY.argsMissingForLauncher, translate);
+  }
+  if (command && firstShellToken(command) === 'docker') {
+    if (!args.some((arg) => arg.toLowerCase() === 'run')) {
+      pushIssue(issues, 'docker-run-missing', 'warning', ISSUE_COPY.dockerRunMissing, translate);
+    }
+    if (!args.some((arg) => arg.toLowerCase() === '-i' || arg.toLowerCase() === '--interactive')) {
+      pushIssue(issues, 'docker-interactive-missing', 'warning', ISSUE_COPY.dockerInteractiveMissing, translate);
+    }
+    if (!hasDockerImageArg(args)) {
+      pushIssue(issues, 'docker-image-missing', 'warning', ISSUE_COPY.dockerImageMissing, translate);
+    }
+  }
+  if (argsContainEnvOrShellGlue(args)) {
+    pushIssue(issues, 'args-contain-env-or-shell-glue', 'warning', ISSUE_COPY.argsContainEnvOrShellGlue, translate);
+  }
   const invalidEnvLines = parsedEnvDraft?.invalidLines || [];
   if (invalidEnvLines.length > 0) {
     pushIssue(issues, 'env-invalid-lines', 'error', ISSUE_COPY.envInvalidLines, translate, {
@@ -288,17 +292,4 @@ export const validateMCPServerDraft = (
       lines: invalidEnvLines.slice(0, 2).join(' / '),
     });
   }
-
-  const errorCount = countIssues(issues, 'error');
-  const warningCount = countIssues(issues, 'warning');
-  const infoCount = countIssues(issues, 'info');
-
-  return {
-    issues,
-    errorCount,
-    warningCount,
-    infoCount,
-    canTest: errorCount === 0,
-    canSave: errorCount === 0,
-  };
 };

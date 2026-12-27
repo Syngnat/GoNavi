@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	"GoNavi-Wails/internal/ai"
 	"GoNavi-Wails/internal/ai/runharness"
 	appcore "GoNavi-Wails/internal/app"
 	"GoNavi-Wails/internal/connection"
@@ -42,9 +43,17 @@ func (b *AppBackend) InspectSource(ctx context.Context, config connection.Connec
 }
 
 func (s *Service) InspectSource(ctx context.Context, _ *mcp.CallToolRequest, args inspectSourceArgs) (*mcp.CallToolResult, inspectSourceResult, error) {
-	view, errResult := s.resolveConnection(args.ConnectionID)
+	view, errResult := s.resolveConnectionContext(ctx, args.ConnectionID)
 	if errResult != nil {
 		return errResult, inspectSourceResult{}, nil
+	}
+	maskSettings, fence, fenceErr := s.effectiveResultMaskingForConnection(view)
+	if fenceErr != nil {
+		return toolError("加载脱敏与隐私围栏配置失败: %v", fenceErr), inspectSourceResult{}, nil
+	}
+	isEntryRead := strings.EqualFold(strings.TrimSpace(args.Kind), "get_entry")
+	if isEntryRead && (s.schemaOnlyServer || fence.Mode == ai.FenceModeSchemaOnly) {
+		return toolError("连接 %q 处于仅结构模式，禁止通过 inspect_source 读取键值或配置正文", view.Name), inspectSourceResult{}, nil
 	}
 	inspector, ok := s.backend.(sourceInspectBackend)
 	if !ok {
@@ -62,12 +71,13 @@ func (s *Service) InspectSource(ctx context.Context, _ *mcp.CallToolRequest, arg
 	if !result.Success {
 		return toolError("%s", strings.TrimSpace(result.Message)), inspectSourceResult{}, nil
 	}
+	data := scrubArbitraryDataPII(result.Data, maskSettings)
 	return successResult(), inspectSourceResult{
 		ConnectionID: view.ID,
 		Type:         strings.TrimSpace(view.Config.Type),
 		Family:       family,
 		Kind:         strings.TrimSpace(query.Kind),
-		Data:         result.Data,
+		Data:         data,
 	}, nil
 }
 

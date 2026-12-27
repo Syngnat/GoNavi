@@ -23,14 +23,19 @@ func TestUsageWritersDocumentTheirSubmode(t *testing.T) {
 			wantParts: []string{"mcp-server", "stdio", "http", "remote-config"},
 		},
 		{
+			name:      "stdio",
+			write:     func(buf *bytes.Buffer) { WriteStdioServerUsage(buf) },
+			wantParts: []string{"mcp-server", "--schema-only", "--access-mode", "--allow-connections"},
+		},
+		{
 			name:      "http",
 			write:     func(buf *bytes.Buffer) { WriteHTTPServerUsage(buf) },
-			wantParts: []string{"mcp-server http", "--addr", "--token", "--schema-only"},
+			wantParts: []string{"mcp-server http", "--addr", "--token", "--schema-only", "--access-mode", "--allow-connections"},
 		},
 		{
 			name:      "remote-config",
 			write:     func(buf *bytes.Buffer) { WriteRemoteMCPClientConfigUsage(buf) },
-			wantParts: []string{"remote-config", "--client", "--url", "--token"},
+			wantParts: []string{"remote-config", "--client", "dify", "n8n", "--url", "--token"},
 		},
 	}
 
@@ -55,6 +60,7 @@ func TestUsageWritersDocumentTheirSubmode(t *testing.T) {
 // 用法输出目标为 nil 时不能 panic：调用方在某些路径下并不接终端。
 func TestUsageWritersTolerateNilWriter(t *testing.T) {
 	WriteAppMCPServerUsage(nil)
+	WriteStdioServerUsage(nil)
 	WriteHTTPServerUsage(nil)
 	WriteRemoteMCPClientConfigUsage(nil)
 }
@@ -62,6 +68,9 @@ func TestUsageWritersTolerateNilWriter(t *testing.T) {
 // -h 解析后必须返回 flag.ErrHelp，调用方（main.go 的 reportUsageHelp）
 // 靠它把「求助」与「参数写错」区分开：前者退出码 0，后者仍是非零。
 func TestHelpFlagReturnsErrHelp(t *testing.T) {
+	if _, err := ParseStdioServerOptions([]string{"--help"}); !errors.Is(err, flag.ErrHelp) {
+		t.Fatalf("ParseStdioServerOptions(--help) error = %v, want flag.ErrHelp", err)
+	}
 	if _, err := ParseHTTPServerOptions([]string{"--help"}); !errors.Is(err, flag.ErrHelp) {
 		t.Fatalf("ParseHTTPServerOptions(--help) error = %v, want flag.ErrHelp", err)
 	}

@@ -113,4 +113,14 @@ describe('AIMCPHTTPServerPanel', () => {
     expect(markup).toContain('Full mode');
     expect(markup).not.toContain('Read-only mode');
   });
+
+  it('renders opt-in gateway switches defaulting to off', () => {
+    const markup = renderToStaticMarkup(
+      <AIMCPHTTPServerPanel {...buildPanelProps()} />,
+    );
+
+    expect(markup).toContain('Opt-in Gateway Extensions');
+    expect(markup).toContain('Expose workspace context &amp; saved queries');
+    expect(markup).toContain('Expose enabled plugin tools &amp; skills');
+  });
 });

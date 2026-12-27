@@ -11,12 +11,14 @@ interface UseAISlashCommandMenuParams {
   setInput: (val: string) => void;
   textareaRef: React.RefObject<HTMLTextAreaElement>;
   translate?: AISlashCommandTranslate;
+  onImmediateCommand?: (cmd: string) => boolean;
 }
 
 export const useAISlashCommandMenu = ({
   setInput,
   textareaRef,
   translate,
+  onImmediateCommand,
 }: UseAISlashCommandMenuParams) => {
   const [showSlashMenu, setShowSlashMenu] = React.useState(false);
   const [slashFilter, setSlashFilter] = React.useState('');
@@ -53,10 +55,16 @@ export const useAISlashCommandMenu = ({
   }, [hideSlashMenu, setInput]);
 
   const handleSelectSlashCommand = React.useCallback((command: AISlashCommandDefinition) => {
+    if (onImmediateCommand?.(command.cmd)) {
+      setInput('');
+      hideSlashMenu();
+      textareaRef.current?.focus();
+      return;
+    }
     setInput(command.prompt);
     hideSlashMenu();
     textareaRef.current?.focus();
-  }, [hideSlashMenu, setInput, textareaRef]);
+  }, [hideSlashMenu, onImmediateCommand, setInput, textareaRef]);
 
   const handleOpenSlashMenu = React.useCallback(() => {
     setInput('/');

@@ -6,13 +6,9 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"io"
 	"net"
-	"net/http"
-	"os"
-	"os/exec"
+	"reflect"
 	"strings"
-	"sync"
 	"time"
 
 	"GoNavi-Wails/internal/ai"
@@ -39,10 +35,14 @@ type mcpHTTPStartAttempt struct {
 }
 
 type mcpHTTPProcessStartOptions struct {
-	Addr       string
-	Path       string
-	Token      string
-	SchemaOnly bool
+	Addr                   string
+	Path                   string
+	Token                  string
+	SchemaOnly             bool
+	AccessMode             string
+	AllowedConnectionIDs   []string
+	ExposeWorkspaceContext bool
+	ExposePluginTools      bool
 }
 
 type mcpHTTPProcess interface {
@@ -99,32 +99,54 @@ func (s *Service) AIStartMCPHTTPServer(options ai.MCPHTTPServerOptions) (ai.MCPH
 	return s.startMCPHTTPServer(options)
 }
 
+func mcpHTTPStartOptionsMatchStatus(options mcpHTTPProcessStartOptions, status ai.MCPHTTPServerStatus) bool {
+	return options.Addr == strings.TrimSpace(status.Addr) &&
+		options.Path == strings.TrimSpace(status.Path) &&
+		options.Token == strings.TrimSpace(status.Token) &&
+		options.SchemaOnly == status.SchemaOnly &&
+		options.AccessMode == strings.TrimSpace(status.AccessMode) &&
+		reflect.DeepEqual(options.AllowedConnectionIDs, normalizeMCPAllowedConnectionIDs(status.AllowedConnectionIDs)) &&
+		options.ExposeWorkspaceContext == status.ExposeWorkspaceContext &&
+		options.ExposePluginTools == status.ExposePluginTools
+}
+
 func (s *Service) startMCPHTTPServer(options ai.MCPHTTPServerOptions) (ai.MCPHTTPServerStatus, error) {
 	s.mcpHTTPOpMu.Lock()
 	defer s.mcpHTTPOpMu.Unlock()
 
+	textLookup := s.serviceText
 	s.mcpHTTPMu.Lock()
+	var activeStatus *ai.MCPHTTPServerStatus
 	if s.mcpHTTP != nil {
-		status := s.mcpHTTP.status
-		status.Running = true
-		s.mcpHTTPMu.Unlock()
-		if err := s.persistMCPHTTPServerConfig(mcpHTTPServerConfigFromStatus(status, true)); err != nil {
-			err = localizeMCPHTTPError(s.serviceText, "ai_service.backend.error.mcp_http_start_failed", nil, err)
-			status.Message = err.Error()
-			return status, err
-		}
-		status.Enabled = true
-		return status, nil
+		copied := s.mcpHTTP.status
+		activeStatus = &copied
 	}
 	s.mcpHTTPMu.Unlock()
 
-	textLookup := s.serviceText
+	if activeStatus != nil && strings.TrimSpace(options.Token) == "" && strings.TrimSpace(activeStatus.Token) != "" {
+		options.Token = activeStatus.Token
+	}
 	startOptions, token, err := normalizeInAppMCPHTTPOptions(options, textLookup)
 	if err != nil {
 		err = localizeMCPHTTPError(textLookup, "ai_service.backend.error.mcp_http_start_failed", nil, err)
 		status := mcpHTTPStatusFromConfig(s.currentMCPHTTPServerConfig(), err.Error())
 		s.setMCPHTTPLastStatus(status)
 		return status, err
+	}
+
+	if activeStatus != nil {
+		if mcpHTTPStartOptionsMatchStatus(startOptions, *activeStatus) {
+			status := *activeStatus
+			status.Running = true
+			if err := s.persistMCPHTTPServerConfig(mcpHTTPServerConfigFromStatus(status, true)); err != nil {
+				err = localizeMCPHTTPError(s.serviceText, "ai_service.backend.error.mcp_http_start_failed", nil, err)
+				status.Message = err.Error()
+				return status, err
+			}
+			status.Enabled = true
+			return status, nil
+		}
+		_, _ = s.stopMCPHTTPServer(context.Background(), s.serviceText("ai_settings.mcp_http.message.stopped", nil))
 	}
 
 	ctx := s.ctx
@@ -374,7 +396,7 @@ func (s *Service) persistMCPHTTPServerConfig(config ai.MCPHTTPServerConfig) erro
 	config = normalizeMCPHTTPServerConfig(config)
 
 	s.mu.Lock()
-	if s.mcpHTTPConfig == config {
+	if reflect.DeepEqual(s.mcpHTTPConfig, config) {
 		s.mu.Unlock()
 		return nil
 	}
@@ -400,30 +422,42 @@ func (s *Service) setMCPHTTPLastStatus(status ai.MCPHTTPServerStatus) {
 func mcpHTTPServerOptionsFromConfig(config ai.MCPHTTPServerConfig) ai.MCPHTTPServerOptions {
 	config = normalizeMCPHTTPServerConfig(config)
 	return ai.MCPHTTPServerOptions{
-		Addr:       config.Addr,
-		Path:       config.Path,
-		Token:      config.Token,
-		SchemaOnly: config.SchemaOnly,
+		Addr:                   config.Addr,
+		Path:                   config.Path,
+		Token:                  config.Token,
+		SchemaOnly:             config.SchemaOnly,
+		AccessMode:             config.AccessMode,
+		AllowedConnectionIDs:   append([]string(nil), config.AllowedConnectionIDs...),
+		ExposeWorkspaceContext: config.ExposeWorkspaceContext,
+		ExposePluginTools:      config.ExposePluginTools,
 	}
 }
 
 func mcpHTTPServerConfigFromStartOptions(options mcpHTTPProcessStartOptions) ai.MCPHTTPServerConfig {
 	return normalizeMCPHTTPServerConfig(ai.MCPHTTPServerConfig{
-		Enabled:    true,
-		Addr:       options.Addr,
-		Path:       options.Path,
-		SchemaOnly: options.SchemaOnly,
-		Token:      options.Token,
+		Enabled:                true,
+		Addr:                   options.Addr,
+		Path:                   options.Path,
+		SchemaOnly:             options.SchemaOnly,
+		AccessMode:             options.AccessMode,
+		AllowedConnectionIDs:   append([]string(nil), options.AllowedConnectionIDs...),
+		ExposeWorkspaceContext: options.ExposeWorkspaceContext,
+		ExposePluginTools:      options.ExposePluginTools,
+		Token:                  options.Token,
 	})
 }
 
 func mcpHTTPServerConfigFromStatus(status ai.MCPHTTPServerStatus, enabled bool) ai.MCPHTTPServerConfig {
 	return normalizeMCPHTTPServerConfig(ai.MCPHTTPServerConfig{
-		Enabled:    enabled,
-		Addr:       status.Addr,
-		Path:       status.Path,
-		SchemaOnly: status.SchemaOnly,
-		Token:      status.Token,
+		Enabled:                enabled,
+		Addr:                   status.Addr,
+		Path:                   status.Path,
+		SchemaOnly:             status.SchemaOnly,
+		AccessMode:             status.AccessMode,
+		AllowedConnectionIDs:   append([]string(nil), status.AllowedConnectionIDs...),
+		ExposeWorkspaceContext: status.ExposeWorkspaceContext,
+		ExposePluginTools:      status.ExposePluginTools,
+		Token:                  status.Token,
 	})
 }
 
@@ -439,6 +473,15 @@ func normalizeMCPHTTPServerConfig(config ai.MCPHTTPServerConfig) ai.MCPHTTPServe
 	if !strings.HasPrefix(config.Path, "/") {
 		config.Path = "/" + config.Path
 	}
+	if mode, err := normalizeMCPAccessMode(config.AccessMode); err == nil {
+		config.AccessMode = mode
+	} else {
+		config.AccessMode = ""
+	}
+	if config.AccessMode == "schema-only" {
+		config.SchemaOnly = true
+	}
+	config.AllowedConnectionIDs = normalizeMCPAllowedConnectionIDs(config.AllowedConnectionIDs)
 	config.Token = strings.TrimSpace(config.Token)
 	return config
 }
@@ -446,14 +489,18 @@ func normalizeMCPHTTPServerConfig(config ai.MCPHTTPServerConfig) ai.MCPHTTPServe
 func mcpHTTPStatusFromConfig(config ai.MCPHTTPServerConfig, message string) ai.MCPHTTPServerStatus {
 	config = normalizeMCPHTTPServerConfig(config)
 	status := ai.MCPHTTPServerStatus{
-		Enabled:    config.Enabled,
-		Running:    false,
-		Addr:       config.Addr,
-		Path:       config.Path,
-		URL:        buildMCPHTTPURL(config.Addr, config.Path),
-		SchemaOnly: config.SchemaOnly,
-		Token:      config.Token,
-		Message:    message,
+		Enabled:                config.Enabled,
+		Running:                false,
+		Addr:                   config.Addr,
+		Path:                   config.Path,
+		URL:                    buildMCPHTTPURL(config.Addr, config.Path),
+		SchemaOnly:             config.SchemaOnly,
+		AccessMode:             config.AccessMode,
+		AllowedConnectionIDs:   append([]string(nil), config.AllowedConnectionIDs...),
+		ExposeWorkspaceContext: config.ExposeWorkspaceContext,
+		ExposePluginTools:      config.ExposePluginTools,
+		Token:                  config.Token,
+		Message:                message,
 	}
 	if config.Token != "" {
 		status.AuthorizationHeader = "Bearer " + config.Token
@@ -473,6 +520,16 @@ func normalizeInAppMCPHTTPOptions(options ai.MCPHTTPServerOptions, textLookup mc
 	if !strings.HasPrefix(path, "/") {
 		path = "/" + path
 	}
+	accessMode, err := normalizeMCPAccessMode(options.AccessMode)
+	if err != nil {
+		return mcpHTTPProcessStartOptions{}, "", fmt.Errorf("%s", localizeMCPHTTPText(textLookup, "ai.service.mcp_client.install.unsupported_access_mode", map[string]any{
+			"mode": strings.TrimSpace(options.AccessMode),
+		}))
+	}
+	schemaOnly := options.SchemaOnly || accessMode == "schema-only"
+	if schemaOnly && accessMode == "" {
+		accessMode = "schema-only"
+	}
 	token := strings.TrimSpace(options.Token)
 	if token == "" {
 		generated, err := generateMCPHTTPToken(textLookup)
@@ -487,215 +544,30 @@ func normalizeInAppMCPHTTPOptions(options ai.MCPHTTPServerOptions, textLookup mc
 		Path:  path,
 		Token: token,
 		// 默认开放 execute_sql，与内置助手共用安全控制；schemaOnly=true 时只暴露结构工具。
-		SchemaOnly: options.SchemaOnly,
+		SchemaOnly:             schemaOnly,
+		AccessMode:             accessMode,
+		AllowedConnectionIDs:   normalizeMCPAllowedConnectionIDs(options.AllowedConnectionIDs),
+		ExposeWorkspaceContext: options.ExposeWorkspaceContext,
+		ExposePluginTools:      options.ExposePluginTools,
 	}, token, nil
-}
-
-// startMCPHTTPProcessForOptions 优先使用宿主注入的进程内实现；它不可用或
-// 启动失败时回退到独立子进程，保证 MCP 功能不受宿主能力影响。
-func startMCPHTTPProcessForOptions(ctx context.Context, options mcpHTTPProcessStartOptions, textLookup mcpHTTPTextLookup) (mcpHTTPProcess, error) {
-	if startMCPHTTPInProcess != nil {
-		process, err := startMCPHTTPInProcess(ctx, options)
-		if err == nil {
-			return process, nil
-		}
-		logger.Warnf("进程内 MCP HTTP 服务启动失败，回退到子进程：%v", err)
-	}
-	return startMCPHTTPProcess(ctx, options, textLookup)
-}
-
-func startMCPHTTPCommandProcess(ctx context.Context, options mcpHTTPProcessStartOptions, textLookup mcpHTTPTextLookup) (mcpHTTPProcess, error) {
-	executable, err := os.Executable()
-	if err != nil {
-		return nil, localizeMCPHTTPError(textLookup, "ai_service.backend.error.mcp_http_executable_resolve_failed", nil, err)
-	}
-	command, args, err := resolveMCPHTTPCommand(executable, options, textLookup)
-	if err != nil {
-		return nil, localizeMCPHTTPError(textLookup, "ai_service.backend.error.mcp_http_executable_resolve_failed", nil, err)
-	}
-	if ctx != nil {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-	}
-	// 子进程生命周期只由 Stop/Shutdown 取消，不绑 Wails OnStartup ctx。
-	// 启动阶段 ctx 若被替换或短暂取消，否则会把刚拉起的 MCP HTTP 一起杀掉。
-	processCtx, cancel := context.WithCancel(context.Background())
-	cmd := exec.CommandContext(processCtx, command, args...)
-	cmd.Env = append(os.Environ(), "GONAVI_MCP_HTTP_TOKEN="+options.Token)
-	cmd.Stdout = io.Discard
-	cmd.Stderr = io.Discard
-	if err := cmd.Start(); err != nil {
-		cancel()
-		return nil, err
-	}
-
-	process := &mcpHTTPCommandProcess{
-		cancel: cancel,
-		cmd:    cmd,
-		done:   make(chan struct{}),
-	}
-	go process.wait()
-	return process, nil
-}
-
-// resolveMCPHTTPCommand keeps the production command as
-// "<GoNavi> mcp-server http ..." while redirecting a Wails development build
-// to its independent MCP server binary. The latter is deliberately not
-// GoNavi-dev.exe because Wails must replace that file on every backend reload.
-func resolveMCPHTTPCommand(executablePath string, options mcpHTTPProcessStartOptions, textLookup mcpHTTPTextLookup) (string, []string, error) {
-	command, prefixArgs, err := resolveLocalMCPCommand(executablePath, mcpClientInstallTextFunc(textLookup))
-	if err != nil {
-		return "", nil, err
-	}
-
-	args := make([]string, 0, len(prefixArgs)+6)
-	args = append(args, prefixArgs...)
-	args = append(args, "http", "--addr", options.Addr, "--path", options.Path)
-	if options.SchemaOnly {
-		args = append(args, "--schema-only")
-	}
-	return command, args, nil
-}
-
-type mcpHTTPCommandProcess struct {
-	cancel context.CancelFunc
-	cmd    *exec.Cmd
-	done   chan struct{}
-	mu     sync.Mutex
-	err    error
-}
-
-func (p *mcpHTTPCommandProcess) Done() <-chan struct{} {
-	return p.done
-}
-
-func (p *mcpHTTPCommandProcess) Stop(ctx context.Context) error {
-	if p == nil {
-		return nil
-	}
-	select {
-	case <-p.done:
-		return p.waitErr()
-	default:
-	}
-	if p.cancel != nil {
-		p.cancel()
-	}
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	select {
-	case <-p.done:
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-}
-
-func (p *mcpHTTPCommandProcess) Wait() error {
-	if p == nil {
-		return nil
-	}
-	<-p.done
-	return p.waitErr()
-}
-
-func (p *mcpHTTPCommandProcess) wait() {
-	err := p.cmd.Wait()
-	p.mu.Lock()
-	p.err = err
-	p.mu.Unlock()
-	close(p.done)
-}
-
-func (p *mcpHTTPCommandProcess) waitErr() error {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return p.err
-}
-
-func waitForMCPHTTPReady(ctx context.Context, process mcpHTTPProcess, status ai.MCPHTTPServerStatus, textLookup mcpHTTPTextLookup) error {
-	readyCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
-	defer cancel()
-
-	healthErrCh := make(chan error, 1)
-	go func() {
-		healthErrCh <- waitMCPHTTPHealth(readyCtx, buildMCPHTTPURL(status.Addr, "/healthz"), textLookup)
-	}()
-
-	select {
-	case err := <-healthErrCh:
-		return firstMCPHTTPReadyError(process, err, textLookup)
-	case <-process.Done():
-		return mcpHTTPProcessExitError(process, textLookup)
-	case <-readyCtx.Done():
-		return firstMCPHTTPReadyError(process, readyCtx.Err(), textLookup)
-	}
-}
-
-func firstMCPHTTPReadyError(process mcpHTTPProcess, err error, textLookup mcpHTTPTextLookup) error {
-	select {
-	case <-process.Done():
-		return mcpHTTPProcessExitError(process, textLookup)
-	default:
-		return err
-	}
-}
-
-func mcpHTTPProcessExitError(process mcpHTTPProcess, textLookup mcpHTTPTextLookup) error {
-	if process != nil {
-		if err := process.Wait(); err != nil {
-			return err
-		}
-	}
-	return fmt.Errorf("%s", localizeMCPHTTPText(textLookup, "ai_service.backend.error.mcp_http_subprocess_exited", nil))
-}
-
-func waitMCPHTTPHealthEndpoint(ctx context.Context, healthURL string, textLookup mcpHTTPTextLookup) error {
-	client := http.Client{Timeout: 300 * time.Millisecond}
-	var lastErr error
-	for {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, healthURL, nil)
-		if err != nil {
-			return err
-		}
-		resp, err := client.Do(req)
-		if err == nil {
-			_ = resp.Body.Close()
-			if resp.StatusCode == http.StatusOK {
-				return nil
-			}
-			lastErr = fmt.Errorf("%s", localizeMCPHTTPText(textLookup, "ai_service.backend.error.mcp_http_health_status_failed", map[string]any{
-				"statusCode": resp.StatusCode,
-			}))
-		} else {
-			lastErr = err
-		}
-
-		select {
-		case <-ctx.Done():
-			if lastErr != nil {
-				return lastErr
-			}
-			return ctx.Err()
-		case <-time.After(120 * time.Millisecond):
-		}
-	}
 }
 
 func statusFromMCPHTTPOptions(options mcpHTTPProcessStartOptions, token string, textLookup mcpHTTPTextLookup) ai.MCPHTTPServerStatus {
 	return ai.MCPHTTPServerStatus{
-		Enabled:             true,
-		Running:             true,
-		Addr:                options.Addr,
-		Path:                options.Path,
-		URL:                 buildMCPHTTPURL(options.Addr, options.Path),
-		SchemaOnly:          options.SchemaOnly,
-		Token:               token,
-		AuthorizationHeader: "Bearer " + token,
-		StartedAt:           time.Now().UnixMilli(),
-		Message:             localizeMCPHTTPText(textLookup, "ai_settings.mcp_http.message.started", nil),
+		Enabled:                true,
+		Running:                true,
+		Addr:                   options.Addr,
+		Path:                   options.Path,
+		URL:                    buildMCPHTTPURL(options.Addr, options.Path),
+		SchemaOnly:             options.SchemaOnly,
+		AccessMode:             options.AccessMode,
+		AllowedConnectionIDs:   append([]string(nil), options.AllowedConnectionIDs...),
+		ExposeWorkspaceContext: options.ExposeWorkspaceContext,
+		ExposePluginTools:      options.ExposePluginTools,
+		Token:                  token,
+		AuthorizationHeader:    "Bearer " + token,
+		StartedAt:              time.Now().UnixMilli(),
+		Message:                localizeMCPHTTPText(textLookup, "ai_settings.mcp_http.message.started", nil),
 	}
 }
 

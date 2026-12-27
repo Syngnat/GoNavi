@@ -1,0 +1,527 @@
+/* GoNavi MCP Settings Cockpit — Scheme A Master-Detail & Outbound Tool Sources */
+
+.gonavi-ai-mcp-section {
+  container: mcp-cockpit / inline-size;
+  gap: 12px;
+}
+
+.gonavi-ai-mcp-cockpit-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.gonavi-ai-mcp-tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 19px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.065);
+  font-family: var(--gn-font-mono, Consolas, monospace);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  line-height: 1;
+}
+
+.gonavi-ai-mcp-tab.is-active .gonavi-ai-mcp-tab-badge {
+  background: color-mix(in srgb, var(--gn-mcp-accent, #16a34a) 16%, transparent);
+  color: var(--gn-mcp-accent, #16a34a);
+}
+
+body[data-theme='dark'] .gonavi-ai-mcp-tab-badge {
+  background: rgba(255, 255, 255, 0.09);
+}
+
+/* Single-card HTTP Gateway Status Strip */
+.gonavi-ai-mcp-http-panel {
+  padding: 12px 14px;
+  border: 1px solid rgba(15, 23, 42, 0.09);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.78);
+}
+
+body[data-theme='dark'] .gonavi-ai-mcp-http-panel {
+  border-color: rgba(148, 163, 184, 0.16);
+  background: rgba(15, 23, 42, 0.42);
+}
+
+.gonavi-ai-mcp-gateway-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.gonavi-ai-mcp-gateway-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.gonavi-ai-mcp-gateway-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #94a3b8;
+  flex: 0 0 8px;
+}
+
+.gonavi-ai-mcp-gateway-dot.is-running {
+  background: #16a34a;
+  box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.16);
+}
+
+.gonavi-ai-mcp-gateway-url-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2px 4px 2px 8px;
+  border: 1px solid rgba(15, 23, 42, 0.09);
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.035);
+  font-family: var(--gn-font-mono, Consolas, monospace);
+  font-size: 12px;
+}
+
+body[data-theme='dark'] .gonavi-ai-mcp-gateway-url-pill {
+  border-color: rgba(148, 163, 184, 0.18);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.gonavi-ai-mcp-http-panel .gonavi-ai-mcp-http-disclosure > summary {
+  min-height: 38px;
+  padding: 4px 8px 4px 10px;
+}
+
+/* Scheme A: 2-Column Master-Detail Split Cockpit */
+.gonavi-ai-mcp-cockpit-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+@container mcp-cockpit (inline-size >= 560px) {
+  .gonavi-ai-mcp-cockpit-grid {
+    grid-template-columns: minmax(0, 1.05fr) minmax(260px, 0.95fr);
+  }
+}
+
+@supports not (container-type: inline-size) {
+  @media (min-width: 860px) {
+    .gonavi-ai-mcp-cockpit-grid {
+      grid-template-columns: minmax(0, 1.05fr) minmax(260px, 0.95fr);
+    }
+  }
+}
+
+.gonavi-ai-mcp-master-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.gonavi-ai-mcp-search-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.gonavi-ai-mcp-filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.gonavi-ai-mcp-filter-pill {
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  background: rgba(15, 23, 42, 0.035);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.45;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.gonavi-ai-mcp-filter-pill.is-active {
+  border-color: var(--gn-mcp-accent, #16a34a);
+  background: var(--gn-mcp-accent-bg, rgba(22, 163, 74, 0.12));
+  font-weight: 700;
+}
+
+body[data-theme='dark'] .gonavi-ai-mcp-filter-pill {
+  border-color: rgba(148, 163, 184, 0.16);
+  background: rgba(255, 255, 255, 0.045);
+}
+
+.gonavi-ai-mcp-group-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 2px 2px 0;
+}
+
+.gonavi-ai-mcp-group-title {
+  font-size: 12px;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+}
+
+.gonavi-ai-mcp-client-radiogroup {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.gonavi-ai-mcp-client-featured-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+/* Compact 2-column matrix inside the left master column */
+.gonavi-ai-mcp-cockpit-grid .gonavi-ai-mcp-client-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+@container mcp-cockpit (inline-size < 460px) {
+  .gonavi-ai-mcp-cockpit-grid .gonavi-ai-mcp-client-options {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Featured vs Compact Client Option Cards */
+.gonavi-ai-mcp-client-option[data-variant='featured'] {
+  min-height: 56px;
+  padding: 9px 12px;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.88);
+}
+
+.gonavi-ai-mcp-client-option[data-variant='compact'] {
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 1px solid rgba(15, 23, 42, 0.06);
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.024);
+}
+
+body[data-theme='dark'] .gonavi-ai-mcp-client-option[data-variant='featured'] {
+  border-color: rgba(148, 163, 184, 0.16);
+  background: rgba(15, 23, 42, 0.52);
+}
+
+body[data-theme='dark'] .gonavi-ai-mcp-client-option[data-variant='compact'] {
+  border-color: rgba(148, 163, 184, 0.1);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.gonavi-ai-mcp-client-option.is-active,
+.gonavi-ai-mcp-client-option[data-variant].is-active {
+  border-color: var(--gn-mcp-accent, #16a34a);
+  background: var(--gn-mcp-accent-bg, rgba(22, 163, 74, 0.11));
+}
+
+body[data-theme='dark'] .gonavi-ai-mcp-client-option[data-variant].is-active {
+  border-color: var(--gn-mcp-accent, #16a34a);
+  background: var(--gn-mcp-accent-bg, rgba(34, 197, 94, 0.14));
+}
+
+.gonavi-ai-mcp-client-card-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.gonavi-ai-mcp-client-card-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.gonavi-ai-mcp-client-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.gonavi-ai-mcp-client-category {
+  font-size: 11px;
+  font-weight: 500;
+  opacity: 0.72;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.gonavi-ai-mcp-client-subpath {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--gn-font-mono, Consolas, monospace);
+  font-size: 11px;
+  opacity: 0.75;
+}
+
+.gonavi-ai-mcp-state-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+/* Collapsible Uninstalled & Remote Group */
+.gonavi-ai-mcp-uninstalled-group {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.gonavi-ai-mcp-uninstalled-group > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 2px;
+  font-size: 12px;
+  font-weight: 700;
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+}
+
+.gonavi-ai-mcp-uninstalled-group > summary::-webkit-details-marker {
+  display: none;
+}
+
+.gonavi-ai-mcp-uninstalled-chevron {
+  font-size: 12px;
+  opacity: 0.7;
+  transition: transform 150ms ease;
+}
+
+.gonavi-ai-mcp-uninstalled-group[open] .gonavi-ai-mcp-uninstalled-chevron {
+  transform: rotate(180deg);
+}
+
+/* Right Sticky Detail Inspector Card */
+.gonavi-ai-mcp-inspector-card {
+  position: sticky;
+  top: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 15px 16px;
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+}
+
+body[data-theme='dark'] .gonavi-ai-mcp-inspector-card {
+  border-color: rgba(148, 163, 184, 0.18);
+  background: rgba(15, 23, 42, 0.56);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.22);
+}
+
+.gonavi-ai-mcp-inspector-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.07);
+}
+
+body[data-theme='dark'] .gonavi-ai-mcp-inspector-header {
+  border-bottom-color: rgba(148, 163, 184, 0.14);
+}
+
+.gonavi-ai-mcp-inspector-path-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px 6px 10px;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.03);
+}
+
+body[data-theme='dark'] .gonavi-ai-mcp-inspector-path-box {
+  border-color: rgba(148, 163, 184, 0.16);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.gonavi-ai-mcp-segmented-pills {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: 4px;
+  padding: 3px;
+  border-radius: 7px;
+  background: rgba(15, 23, 42, 0.045);
+}
+
+body[data-theme='dark'] .gonavi-ai-mcp-segmented-pills {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.gonavi-ai-mcp-segmented-pill {
+  min-height: 28px;
+  padding: 3px 8px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.gonavi-ai-mcp-segmented-pill.is-active {
+  border-color: var(--gn-mcp-accent, #16a34a);
+  background: rgba(255, 255, 255, 0.96);
+  color: var(--gn-mcp-accent, #16a34a);
+  font-weight: 700;
+}
+
+body[data-theme='dark'] .gonavi-ai-mcp-segmented-pill.is-active {
+  background: rgba(15, 23, 42, 0.85);
+}
+
+.gonavi-ai-mcp-segmented-pill:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.gonavi-ai-mcp-inspector-footer {
+  padding-top: 10px;
+  border-top: 1px solid rgba(15, 23, 42, 0.07);
+}
+
+body[data-theme='dark'] .gonavi-ai-mcp-inspector-footer {
+  border-top-color: rgba(148, 163, 184, 0.14);
+}
+
+/* Outbound Tab: Tool Sources Cards & Quick Templates */
+.gonavi-ai-mcp-outbound-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+body[data-theme='dark'] .gonavi-ai-mcp-outbound-toolbar {
+  border-color: rgba(148, 163, 184, 0.15);
+  background: rgba(15, 23, 42, 0.42);
+}
+
+.gonavi-ai-mcp-server-row.gonavi-ai-mcp-disclosure {
+  border-top: 1px solid rgba(15, 23, 42, 0.08);
+  border-right: 1px solid rgba(15, 23, 42, 0.08);
+  border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+  border-radius: 8px;
+}
+
+body[data-theme='dark'] .gonavi-ai-mcp-server-row.gonavi-ai-mcp-disclosure {
+  border-top-color: rgba(148, 163, 184, 0.16);
+  border-right-color: rgba(148, 163, 184, 0.16);
+  border-bottom-color: rgba(148, 163, 184, 0.16);
+}
+
+.gonavi-ai-mcp-server-summary-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.gonavi-ai-mcp-meta-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: rgba(15, 23, 42, 0.055);
+  font-family: var(--gn-font-mono, Consolas, monospace);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+body[data-theme='dark'] .gonavi-ai-mcp-meta-chip {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.gonavi-ai-mcp-template-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-height: 46px;
+  padding: 8px 10px;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.78);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.gonavi-ai-mcp-template-tile:hover {
+  border-color: var(--gn-mcp-accent, #16a34a);
+  background: var(--gn-mcp-accent-bg, rgba(22, 163, 74, 0.08));
+}
+
+body[data-theme='dark'] .gonavi-ai-mcp-template-tile {
+  border-color: rgba(148, 163, 184, 0.16);
+  background: rgba(15, 23, 42, 0.45);
+}
+
+body[data-theme='dark'] .gonavi-ai-mcp-template-tile:hover {
+  border-color: var(--gn-mcp-accent, #16a34a);
+  background: var(--gn-mcp-accent-bg, rgba(34, 197, 94, 0.12));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gonavi-ai-mcp-filter-pill,
+  .gonavi-ai-mcp-uninstalled-chevron,
+  .gonavi-ai-mcp-segmented-pill,
+  .gonavi-ai-mcp-template-tile {
+    transition: none;
+  }
+}
