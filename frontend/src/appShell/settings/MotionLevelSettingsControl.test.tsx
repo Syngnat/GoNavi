@@ -5,6 +5,7 @@ import type { PluginStatus } from '../../plugins/types';
 import { DEFAULT_APPEARANCE } from '../../store/storeConstants';
 import type { AppearanceSettings } from '../../store/storeStateTypes';
 import { MotionLevelSettingsControl } from './MotionLevelSettingsControl';
+import { SettingsCenterAnimatedPane } from './SettingsCenterAnimatedPane';
 import {
   extractSettingsSlotTargets,
   HOST_SETTINGS_PLUGIN_SLOTS,
@@ -125,6 +126,113 @@ describe('MotionLevelSettingsControl', () => {
       (node) => node.type === 'div' && node.props['data-motion-low-spec-override'] === 'true',
     );
     expect(clearedHints).toHaveLength(0);
+    act(() => view.unmount());
+  });
+
+  it('renders interactive motion showcase stage with nav switching, directional pane, popover toggle, replay, and reduced-mode auto-loop disable', () => {
+    const setAppearance = vi.fn();
+    let view!: ReactTestRenderer;
+    act(() => {
+      view = create(
+        <MotionLevelSettingsControl
+          appearance={{ motionLevel: 'fluid', reduceMotion: false, lowSpecMode: false }}
+          setAppearance={setAppearance}
+          t={mockTranslate}
+          lowSpecAutoDetected={false}
+        />,
+      );
+    });
+
+    const stage = view.root.findByProps({ 'data-motion-preview': 'fluid' });
+    expect(stage.props['data-motion-preview']).toBe('fluid');
+
+    const aiNav = view.root.findByProps({ 'data-motion-preview-nav': 'ai_mcp' });
+    act(() => {
+      aiNav.props.onClick();
+    });
+    expect(aiNav.props['aria-selected']).toBe(true);
+    expect(view.root.findByProps({ role: 'tabpanel' }).props['data-pane-dir']).toBe('down');
+
+    const generalNav = view.root.findByProps({ 'data-motion-preview-nav': 'general' });
+    act(() => {
+      generalNav.props.onClick();
+    });
+    expect(generalNav.props['aria-selected']).toBe(true);
+    expect(view.root.findByProps({ role: 'tabpanel' }).props['data-pane-dir']).toBe('up');
+
+    const popToggle = view.root.findByProps({ 'data-motion-preview-popover-toggle': 'true' });
+    act(() => {
+      popToggle.props.onClick();
+    });
+    expect(popToggle.props['aria-expanded']).toBe(true);
+    expect(view.root.findByProps({ 'data-motion-preview-popover': 'open' })).toBeTruthy();
+
+    // Replay advances from general (index 0) -> performance (index 1).
+    const replayBtn = view.root.findByProps({ 'data-motion-preview-replay': 'true' });
+    act(() => {
+      replayBtn.props.onClick();
+    });
+    expect(view.root.findByProps({ 'data-motion-preview-nav': 'performance' }).props['aria-selected']).toBe(true);
+
+    // Switching to reduced disables and unchecks auto-loop.
+    act(() => {
+      view.update(
+        <MotionLevelSettingsControl
+          appearance={{ motionLevel: 'reduced', reduceMotion: true, lowSpecMode: false }}
+          setAppearance={setAppearance}
+          t={mockTranslate}
+          lowSpecAutoDetected={false}
+        />,
+      );
+    });
+    const autoLoopInput = view.root.findByProps({ 'data-motion-preview-autoloop': 'true' });
+    expect(autoLoopInput.props.checked).toBe(false);
+    expect(autoLoopInput.props.disabled).toBe(true);
+
+    act(() => view.unmount());
+  });
+});
+
+describe('SettingsCenterAnimatedPane', () => {
+  it('computes down, up, and none transition directions cleanly via layout effect', () => {
+    const order = ['general', 'appearance', 'fonts', 'ai-providers', 'ai-mcp'];
+    let view!: ReactTestRenderer;
+    act(() => {
+      view = create(
+        <SettingsCenterAnimatedPane paneKey="general" orderKey="general" orderedKeys={order}>
+          <span>General</span>
+        </SettingsCenterAnimatedPane>,
+      );
+    });
+    expect(view.root.findByProps({ className: 'gn-settings-pane-stage' }).props['data-pane-transition-dir']).toBe('none');
+
+    act(() => {
+      view.update(
+        <SettingsCenterAnimatedPane paneKey="fonts" orderKey="fonts" orderedKeys={order}>
+          <span>Fonts</span>
+        </SettingsCenterAnimatedPane>,
+      );
+    });
+    expect(view.root.findByProps({ className: 'gn-settings-pane-stage' }).props['data-pane-transition-dir']).toBe('down');
+
+    act(() => {
+      view.update(
+        <SettingsCenterAnimatedPane paneKey="appearance" orderKey="appearance" orderedKeys={order}>
+          <span>Appearance</span>
+        </SettingsCenterAnimatedPane>,
+      );
+    });
+    expect(view.root.findByProps({ className: 'gn-settings-pane-stage' }).props['data-pane-transition-dir']).toBe('up');
+
+    act(() => {
+      view.update(
+        <SettingsCenterAnimatedPane paneKey="appearance-v2" orderKey="appearance" orderedKeys={order}>
+          <span>Appearance v2</span>
+        </SettingsCenterAnimatedPane>,
+      );
+    });
+    expect(view.root.findByProps({ className: 'gn-settings-pane-stage' }).props['data-pane-transition-dir']).toBe('none');
+
     act(() => view.unmount());
   });
 });

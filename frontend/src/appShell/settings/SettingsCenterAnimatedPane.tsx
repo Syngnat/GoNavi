@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 
 export type SettingsPaneTransitionDirection = 'down' | 'up' | 'none';
 
@@ -11,9 +11,8 @@ export interface SettingsCenterAnimatedPaneProps {
 }
 
 /**
- * Wraps the active Settings Center detail body and tracks vertical navigation
- * direction synchronously on prop change so the newly mounted pane starts
- * gliding from the matching edge on its very first frame.
+ * Wraps the active Settings Center detail body and updates vertical transition
+ * direction inside useLayoutEffect (before browser paint) while keeping render pure.
  */
 export const SettingsCenterAnimatedPane: React.FC<SettingsCenterAnimatedPaneProps> = ({
   paneKey,
@@ -22,32 +21,33 @@ export const SettingsCenterAnimatedPane: React.FC<SettingsCenterAnimatedPaneProp
   style,
   children,
 }) => {
-  const [navState, setNavState] = useState<{
-    lastOrderKey: string;
-    direction: SettingsPaneTransitionDirection;
-  }>({
-    lastOrderKey: orderKey,
-    direction: 'none',
-  });
+  const prevRef = useRef<{ paneKey: string; orderKey: string }>({ paneKey, orderKey });
+  const [direction, setDirection] = useState<SettingsPaneTransitionDirection>('none');
 
-  let activeDirection = navState.direction;
-  if (navState.lastOrderKey !== orderKey) {
-    const prevIdx = orderedKeys.indexOf(navState.lastOrderKey);
-    const nextIdx = orderedKeys.indexOf(orderKey);
-    activeDirection = prevIdx >= 0 && nextIdx >= 0 && prevIdx !== nextIdx
-      ? (nextIdx > prevIdx ? 'down' : 'up')
-      : 'down';
-    setNavState({
-      lastOrderKey: orderKey,
-      direction: activeDirection,
-    });
-  }
+  useLayoutEffect(() => {
+    const prev = prevRef.current;
+    if (prev.orderKey === orderKey && prev.paneKey === paneKey) {
+      return;
+    }
+    if (prev.orderKey !== orderKey) {
+      const prevIdx = orderedKeys.indexOf(prev.orderKey);
+      const nextIdx = orderedKeys.indexOf(orderKey);
+      const nextDir: SettingsPaneTransitionDirection = prevIdx >= 0 && nextIdx >= 0 && prevIdx !== nextIdx
+        ? (nextIdx > prevIdx ? 'down' : 'up')
+        : 'down';
+      prevRef.current = { paneKey, orderKey };
+      setDirection(nextDir);
+      return;
+    }
+    prevRef.current = { paneKey, orderKey };
+    setDirection('none');
+  }, [orderKey, orderedKeys, paneKey]);
 
   return (
     <div
       key={paneKey}
       className="gn-settings-pane-stage"
-      data-pane-transition-dir={activeDirection}
+      data-pane-transition-dir={direction}
       style={style}
     >
       {children}

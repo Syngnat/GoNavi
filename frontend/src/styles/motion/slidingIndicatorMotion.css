@@ -101,7 +101,10 @@ body[data-theme="dark"] .gn-settings-pills-active-pill {
 }
 
 body .gonavi-theme-settings .gonavi-settings-pills[data-has-sliding-indicator="true"] > .gonavi-settings-pill.is-active,
-body[data-theme="dark"] .gonavi-theme-settings .gonavi-settings-pills[data-has-sliding-indicator="true"] > .gonavi-settings-pill.is-active {
+body[data-theme="dark"] .gonavi-theme-settings .gonavi-settings-pills[data-has-sliding-indicator="true"] > .gonavi-settings-pill.is-active,
+.gn-preference-section .gonavi-settings-pills[data-has-sliding-indicator="true"] > .gonavi-settings-pill.is-active,
+.gn-quick-preferences .gonavi-settings-pills[data-has-sliding-indicator="true"] > .gonavi-settings-pill.is-active,
+.gonavi-settings-pills[data-has-sliding-indicator="true"] > .gonavi-settings-pill.is-active {
   background: transparent;
   border-color: transparent;
 }

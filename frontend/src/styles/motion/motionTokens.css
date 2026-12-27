@@ -1,8 +1,7 @@
 /* GoNavi Three-Tier Motion Tokens
- * Tiers:
- *   - fluid (default): Tactile spatial depth, spring overshoot on popups/buttons, silky panel glides
- *   - snappy: Crisp desktop responsiveness with tighter travel and faster settle
- *   - reduced: Preserves gentle color feedback while neutralizing spatial motion (1ms WebKitGTK-safe)
+ * Every interactive hover/press/enter spatial value flows through these custom properties
+ * so Fluid, Snappy, Reduced, gn-low-spec, and OS prefers-reduced-motion stay 100% unified
+ * with zero CSS specificity conflicts.
  */
 
 @layer tokens {
@@ -21,8 +20,13 @@
     --gn-motion-distance-dock: 26px;
     --gn-motion-scale-enter: 0.945;
     --gn-motion-press-scale: 0.96;
+    --gn-motion-card-press-scale: 0.985;
     --gn-motion-hover-lift: -1.5px;
+    --gn-motion-card-hover-lift: -2px;
     --gn-motion-hover-nudge: 2.5px;
+    --gn-motion-icon-hover-scale: 1.1;
+    --gn-motion-rail-hover-scale: 1.07;
+    --gn-motion-rail-press-scale: 0.93;
     --gn-stagger-step: 32ms;
   }
 
@@ -41,8 +45,13 @@
     --gn-motion-distance-dock: 26px;
     --gn-motion-scale-enter: 0.945;
     --gn-motion-press-scale: 0.96;
+    --gn-motion-card-press-scale: 0.985;
     --gn-motion-hover-lift: -1.5px;
+    --gn-motion-card-hover-lift: -2px;
     --gn-motion-hover-nudge: 2.5px;
+    --gn-motion-icon-hover-scale: 1.1;
+    --gn-motion-rail-hover-scale: 1.07;
+    --gn-motion-rail-press-scale: 0.93;
     --gn-stagger-step: 32ms;
   }
 
@@ -73,8 +82,13 @@
     --gn-motion-distance-dock: 14px;
     --gn-motion-scale-enter: 0.975;
     --gn-motion-press-scale: 0.98;
+    --gn-motion-card-press-scale: 0.992;
     --gn-motion-hover-lift: -1px;
+    --gn-motion-card-hover-lift: -1px;
     --gn-motion-hover-nudge: 1.5px;
+    --gn-motion-icon-hover-scale: 1.06;
+    --gn-motion-rail-hover-scale: 1.04;
+    --gn-motion-rail-press-scale: 0.96;
     --gn-stagger-step: 16ms;
   }
 
@@ -95,8 +109,13 @@
       --gn-motion-distance-dock: 0px;
       --gn-motion-scale-enter: 1;
       --gn-motion-press-scale: 1;
+      --gn-motion-card-press-scale: 1;
       --gn-motion-hover-lift: 0px;
+      --gn-motion-card-hover-lift: 0px;
       --gn-motion-hover-nudge: 0px;
+      --gn-motion-icon-hover-scale: 1;
+      --gn-motion-rail-hover-scale: 1;
+      --gn-motion-rail-press-scale: 1;
       --gn-stagger-step: 0ms;
     }
   }
@@ -118,8 +137,13 @@
     --gn-motion-distance-dock: 0px;
     --gn-motion-scale-enter: 1;
     --gn-motion-press-scale: 1;
+    --gn-motion-card-press-scale: 1;
     --gn-motion-hover-lift: 0px;
+    --gn-motion-card-hover-lift: 0px;
     --gn-motion-hover-nudge: 0px;
+    --gn-motion-icon-hover-scale: 1;
+    --gn-motion-rail-hover-scale: 1;
+    --gn-motion-rail-press-scale: 1;
     --gn-stagger-step: 0ms;
   }
 }

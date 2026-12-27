@@ -22,7 +22,7 @@ export const SLIDING_SURFACE_RULES: readonly SlidingSurfaceRule[] = [
     activeSelector: '.ant-tabs-tab-active',
     edge: 'top',
     maxDistancePx: 1400,
-    animateContentPanel: true,
+    animateContentPanel: false,
   },
   {
     id: 'antd-tabs',
@@ -138,6 +138,17 @@ export function shouldSkipContainerForFlight(container: HTMLElement): boolean {
     || container.classList.contains('gn-segmented-switch')
   ) {
     return true;
+  }
+  // Skip AntD line-tab bars that already render a visible native .ant-tabs-ink-bar (e.g. Modal/Drawer tabs)
+  // so two bottom bars never double-animate simultaneously.
+  if (container.classList.contains('ant-tabs-nav-list')) {
+    const inkBar = container.querySelector<HTMLElement>(':scope > .ant-tabs-ink-bar');
+    if (inkBar && typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+      const style = window.getComputedStyle(inkBar);
+      if (style.display !== 'none' && style.visibility !== 'hidden' && inkBar.getBoundingClientRect().height > 0) {
+        return true;
+      }
+    }
   }
   return Boolean(container.closest('.ant-segmented, .gn-segmented-switch'));
 }

@@ -2,7 +2,8 @@
  * 1. Animates inner visual surfaces starting at scale >= 0.94 (never scale(0)) so rc-trigger
  *    bounding-box alignment always measures non-zero dimensions on WebKitGTK and WebView2.
  * 2. Splits opacity (smooth ease-out) from transform (spring pop) so opacity never flickers.
- * 3. Ends every animation at transform: none so fixed descendants stay viewport-anchored.
+ * 3. Animates .ant-popover-content / .ant-tooltip-content so popup arrows stay aligned.
+ * 4. All interactive hover/active shifts use token variables (identity in reduced/low-spec).
  */
 
 @keyframes gn-overlay-opacity-in {
@@ -72,19 +73,19 @@ body[data-ui-version="v2"] .monaco-menu {
 }
 
 body[data-ui-version="v2"] .gn-v2-context-menu-submenu-flyout,
-body[data-ui-version="v2"] .gn-v2-sidebar-context-menu-portal .ant-menu-submenu-popup > .ant-menu,
-body[data-ui-version="v2"] .ant-dropdown-menu-submenu-popup > .ant-dropdown-menu {
+body[data-ui-version="v2"] .gn-v2-sidebar-context-menu-portal .ant-menu-submenu-popup:not(.ant-menu-submenu-hidden) > .ant-menu,
+body[data-ui-version="v2"] .ant-dropdown-menu-submenu-popup:not(.ant-dropdown-menu-submenu-popup-hidden) > .ant-dropdown-menu {
   transform-origin: left top;
   animation:
     gn-overlay-opacity-in var(--gn-dur-fast, 180ms) var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards,
     gn-submenu-flyout-transform-in var(--gn-dur-base, 260ms) var(--gn-ease-pop, cubic-bezier(0.34, 1.32, 0.64, 1)) backwards;
 }
 
-/* 2. AntD Dropdowns, Selects, Popovers, Tooltips, Date Pickers & Cascaders (Inner Surface) */
+/* 2. AntD Dropdowns, Selects, Popovers, Tooltips, Date Pickers & Cascaders */
 body[data-ui-version="v2"] .ant-dropdown:not(.ant-dropdown-hidden) > .ant-dropdown-menu,
-body[data-ui-version="v2"] .ant-select-dropdown:not(.ant-select-dropdown-hidden) > div,
-body[data-ui-version="v2"] .ant-popover:not(.ant-popover-hidden) .ant-popover-inner,
-body[data-ui-version="v2"] .ant-tooltip:not(.ant-tooltip-hidden) .ant-tooltip-inner,
+body[data-ui-version="v2"] .ant-select-dropdown:not(.ant-select-dropdown-hidden),
+body[data-ui-version="v2"] .ant-popover:not(.ant-popover-hidden) .ant-popover-content,
+body[data-ui-version="v2"] .ant-tooltip:not(.ant-tooltip-hidden) .ant-tooltip-content,
 body[data-ui-version="v2"] .ant-picker-dropdown:not(.ant-picker-dropdown-hidden) .ant-picker-panel-container,
 body[data-ui-version="v2"] .ant-cascader-dropdown:not(.ant-cascader-dropdown-hidden) .ant-cascader-menus {
   transform-origin: top center;
@@ -138,7 +139,7 @@ body[data-ui-version="v2"] .ant-notification-notice {
     gn-menu-surface-transform-in var(--gn-dur-base, 260ms) var(--gn-ease-pop, cubic-bezier(0.34, 1.32, 0.64, 1)) backwards;
 }
 
-/* 4. Tactile Menu Row Hover Glide & Icon Pop (outer hit-box stays stationary) */
+/* 4. Tactile Menu Row Hover Glide & Icon Pop (token-driven for zero reduced-motion drift) */
 body[data-ui-version="v2"] .gn-v2-context-menu-item,
 body[data-ui-version="v2"] .ant-dropdown-menu-item,
 body[data-ui-version="v2"] .ant-dropdown-menu-submenu-title,
@@ -163,35 +164,24 @@ body[data-ui-version="v2"] .ant-select-item-option-content {
   transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
-body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-v2-context-menu-item:hover:not(.is-disabled):not(:disabled) .gn-v2-context-menu-item-title,
-body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .ant-dropdown-menu-item:hover:not(.ant-dropdown-menu-item-disabled) .ant-dropdown-menu-title-content,
-body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .ant-dropdown-menu-submenu-title:hover .ant-dropdown-menu-title-content,
-body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .ant-select-item-option-active:not(.ant-select-item-option-disabled) .ant-select-item-option-content {
+body[data-ui-version="v2"] .gn-v2-context-menu-item:hover:not(.is-disabled):not(:disabled) .gn-v2-context-menu-item-title,
+body[data-ui-version="v2"] .ant-dropdown-menu-item:hover:not(.ant-dropdown-menu-item-disabled) .ant-dropdown-menu-title-content,
+body[data-ui-version="v2"] .ant-dropdown-menu-submenu:not(.ant-dropdown-menu-submenu-disabled) > .ant-dropdown-menu-submenu-title:hover .ant-dropdown-menu-title-content,
+body[data-ui-version="v2"] .ant-select-item-option-active:not(.ant-select-item-option-disabled) .ant-select-item-option-content {
   transform: translate3d(var(--gn-motion-hover-nudge, 2.5px), 0, 0);
 }
 
-body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-v2-context-menu-item:hover:not(.is-disabled):not(:disabled) .gn-v2-context-menu-item-icon,
-body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .ant-dropdown-menu-item:hover:not(.ant-dropdown-menu-item-disabled) .ant-dropdown-menu-item-icon {
-  transform: scale(1.1);
+body[data-ui-version="v2"] .gn-v2-context-menu-item:hover:not(.is-disabled):not(:disabled) .gn-v2-context-menu-item-icon,
+body[data-ui-version="v2"] .ant-dropdown-menu-item:hover:not(.ant-dropdown-menu-item-disabled) .ant-dropdown-menu-item-icon {
+  transform: scale(var(--gn-motion-icon-hover-scale, 1.1));
 }
 
-body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-v2-context-menu-item:hover:not(.is-disabled):not(:disabled) .gn-v2-context-menu-submenu-arrow,
-body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-v2-context-menu-submenu-trigger.is-submenu-open .gn-v2-context-menu-submenu-arrow {
-  transform: translate3d(2px, 0, 0);
+body[data-ui-version="v2"] .gn-v2-context-menu-item:hover:not(.is-disabled):not(:disabled) .gn-v2-context-menu-submenu-arrow,
+body[data-ui-version="v2"] .gn-v2-context-menu-submenu-trigger.is-submenu-open .gn-v2-context-menu-submenu-arrow {
+  transform: translate3d(var(--gn-motion-hover-nudge, 2.5px), 0, 0);
 }
 
-body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-v2-context-menu-item:active:not(.is-disabled):not(:disabled) .gn-v2-context-menu-item-title,
-body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .ant-dropdown-menu-item:active:not(.ant-dropdown-menu-item-disabled) .ant-dropdown-menu-title-content {
-  transform: translate3d(1px, 0, 0) scale(0.985);
-}
-
-/* Reduced motion safety override */
-@media (prefers-reduced-motion: reduce) {
-  body[data-ui-version="v2"]:not([data-motion-level="fluid"]):not([data-motion-level="snappy"]) .gn-v2-context-menu-item:hover .gn-v2-context-menu-item-title,
-  body[data-ui-version="v2"]:not([data-motion-level="fluid"]):not([data-motion-level="snappy"]) .ant-dropdown-menu-item:hover .ant-dropdown-menu-title-content,
-  body[data-ui-version="v2"]:not([data-motion-level="fluid"]):not([data-motion-level="snappy"]) .ant-select-item-option-active .ant-select-item-option-content,
-  body[data-ui-version="v2"]:not([data-motion-level="fluid"]):not([data-motion-level="snappy"]) .gn-v2-context-menu-item:hover .gn-v2-context-menu-item-icon,
-  body[data-ui-version="v2"]:not([data-motion-level="fluid"]):not([data-motion-level="snappy"]) .ant-dropdown-menu-item:hover .ant-dropdown-menu-item-icon {
-    transform: none;
-  }
+body[data-ui-version="v2"] .gn-v2-context-menu-item:active:not(.is-disabled):not(:disabled) .gn-v2-context-menu-item-title,
+body[data-ui-version="v2"] .ant-dropdown-menu-item:active:not(.ant-dropdown-menu-item-disabled) .ant-dropdown-menu-title-content {
+  transform: scale(var(--gn-motion-card-press-scale, 0.985));
 }

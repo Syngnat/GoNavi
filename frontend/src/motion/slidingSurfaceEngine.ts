@@ -21,30 +21,22 @@ interface TrackedSurfaceState {
   rect: RectSnapshot | null;
 }
 
+interface DocumentEngineEntry {
+  count: number;
+  teardown: () => void;
+}
+
 const INTERACTIVE_KEYS = new Set([
-  'Enter',
-  ' ',
-  'ArrowLeft',
-  'ArrowRight',
-  'ArrowUp',
-  'ArrowDown',
-  'Home',
-  'End',
+  'Enter', ' ', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End',
 ]);
 
-let activeMountCount = 0;
-let teardownSingleton: (() => void) | null = null;
+const controllersByDoc = new WeakMap<Document, DocumentEngineEntry>();
 
 function findActiveInContainer(container: HTMLElement, rule: SlidingSurfaceRule): HTMLElement | null {
   const active = container.querySelector<HTMLElement>(rule.activeSelector);
-  if (!active) {
-    return null;
-  }
+  if (!active) return null;
   const nestedOwner = active.closest<HTMLElement>(rule.containerSelector);
-  if (nestedOwner && nestedOwner !== container) {
-    return null;
-  }
-  return active;
+  return nestedOwner && nestedOwner !== container ? null : active;
 }
 
 function primeMountedSurfaces(doc: Document, tracked: WeakMap<HTMLElement, TrackedSurfaceState>): void {
@@ -54,46 +46,76 @@ function primeMountedSurfaces(doc: Document, tracked: WeakMap<HTMLElement, Track
       if (shouldSkipContainerForFlight(container)) return;
       const activeEl = findActiveInContainer(container, rule);
       const rect = activeEl ? readRectSnapshot(activeEl) : null;
-      if (activeEl && rect) {
-        tracked.set(container, { rule, activeEl, rect });
-      }
+      if (activeEl && rect) tracked.set(container, { rule, activeEl, rect });
     });
   }
+}
+
+function evaluateContainerSurface(
+  doc: Document,
+  container: HTMLElement,
+  rule: SlidingSurfaceRule,
+  tracked: WeakMap<HTMLElement, TrackedSurfaceState>,
+  activeFlights: WeakMap<HTMLElement, ActiveFlightHandle>,
+  activeFlightSet: Set<ActiveFlightHandle>,
+): void {
+  if (!container.isConnected || shouldSkipContainerForFlight(container)) return;
+  const nextActiveEl = findActiveInContainer(container, rule);
+  const nextRect = nextActiveEl ? readRectSnapshot(nextActiveEl) : null;
+  const prev = tracked.get(container);
+
+  if (
+    nextActiveEl
+    && nextRect
+    && prev?.rect
+    && prev.activeEl
+    && prev.activeEl.isConnected
+    && prev.activeEl !== nextActiveEl
+  ) {
+    launchSurfaceFlight({
+      doc, container, rule, rawFromRect: prev.rect, nextActiveEl, toRect: nextRect, activeFlights, activeFlightSet,
+    });
+  }
+
+  if (nextActiveEl && nextRect) {
+    tracked.set(container, { rule, activeEl: nextActiveEl, rect: nextRect });
+  } else {
+    tracked.set(container, { rule, activeEl: null, rect: null });
+  }
+}
+
+function attachSurfaceObserver(
+  doc: Document,
+  scheduleEvaluation: (match: MatchedSlidingSurface) => void,
+): MutationObserver | null {
+  if (typeof MutationObserver !== 'function' || !doc.body) return null;
+  const observer = new MutationObserver((mutations) => {
+    if (doc.body && (doc.body.classList.contains('gn-reduce-motion') || doc.body.classList.contains('gn-low-spec'))) {
+      return;
+    }
+    for (const mutation of mutations) {
+      const target = mutation.target;
+      if (!(target instanceof Element)) continue;
+      if (target.id === GLIDE_FLIGHT_LAYER_ID || target.closest(`#${GLIDE_FLIGHT_LAYER_ID}`)) continue;
+      const match = findMatchingSlidingSurface(target);
+      if (match) scheduleEvaluation(match);
+    }
+  });
+  observer.observe(doc.body, {
+    subtree: true,
+    attributes: true,
+    attributeFilter: [...SLIDING_MUTATION_ATTRIBUTES],
+  });
+  return observer;
 }
 
 function createSlidingSurfaceController(doc: Document): () => void {
   const tracked = new WeakMap<HTMLElement, TrackedSurfaceState>();
   const activeFlights = new WeakMap<HTMLElement, ActiveFlightHandle>();
+  const activeFlightSet = new Set<ActiveFlightHandle>();
   const pendingSurfaces = new Map<HTMLElement, SlidingSurfaceRule>();
   let framePending = false;
   let scheduledFrame: number | null = null;
-
-  const evaluateSurface = (container: HTMLElement, rule: SlidingSurfaceRule) => {
-    if (!container.isConnected || shouldSkipContainerForFlight(container)) {
-      return;
-    }
-    const nextActiveEl = findActiveInContainer(container, rule);
-    const nextRect = nextActiveEl ? readRectSnapshot(nextActiveEl) : null;
-    const prev = tracked.get(container);
-
-    if (nextActiveEl && nextRect && prev?.rect && prev.activeEl && prev.activeEl !== nextActiveEl) {
-      launchSurfaceFlight({
-        doc,
-        container,
-        rule,
-        rawFromRect: prev.rect,
-        nextActiveEl,
-        toRect: nextRect,
-        activeFlights,
-      });
-    }
-
-    if (nextActiveEl && nextRect) {
-      tracked.set(container, { rule, activeEl: nextActiveEl, rect: nextRect });
-    } else if (!nextActiveEl) {
-      tracked.set(container, { rule, activeEl: null, rect: null });
-    }
-  };
 
   const flushPending = () => {
     framePending = false;
@@ -101,7 +123,7 @@ function createSlidingSurfaceController(doc: Document): () => void {
     const batch = Array.from(pendingSurfaces.entries());
     pendingSurfaces.clear();
     for (const [container, rule] of batch) {
-      evaluateSurface(container, rule);
+      evaluateContainerSurface(doc, container, rule, tracked, activeFlights, activeFlightSet);
     }
   };
 
@@ -111,9 +133,7 @@ function createSlidingSurfaceController(doc: Document): () => void {
     framePending = true;
     if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
       const id = window.requestAnimationFrame(flushPending);
-      if (framePending) {
-        scheduledFrame = id;
-      }
+      if (framePending) scheduledFrame = id;
     } else {
       flushPending();
     }
@@ -124,13 +144,13 @@ function createSlidingSurfaceController(doc: Document): () => void {
     if (!match || isMotionReducedForElement(match.container)) return;
     const currentActive = findActiveInContainer(match.container, match.rule);
     const prev = tracked.get(match.container);
-    // Refresh rect for the currently tracked item, or seed when first interacted.
-    // Never overwrite a stale prev.activeEl before evaluateSurface launches its flight.
-    if (currentActive && (!prev || prev.activeEl === currentActive)) {
-      const rect = readRectSnapshot(currentActive);
-      if (rect) {
-        tracked.set(match.container, { rule: match.rule, activeEl: currentActive, rect });
+    if (!currentActive) {
+      if (prev?.activeEl && !prev.activeEl.isConnected) {
+        tracked.set(match.container, { rule: match.rule, activeEl: null, rect: null });
       }
+    } else if (!prev || !prev.activeEl?.isConnected || prev.activeEl === currentActive) {
+      const rect = readRectSnapshot(currentActive);
+      if (rect) tracked.set(match.container, { rule: match.rule, activeEl: currentActive, rect });
     }
     scheduleEvaluation(match);
   };
@@ -142,36 +162,13 @@ function createSlidingSurfaceController(doc: Document): () => void {
   };
 
   const handleKeyDown = (event: KeyboardEvent) => {
-    if (INTERACTIVE_KEYS.has(event.key)) {
-      capturePreInteractionSnapshot(event);
-    }
+    if (INTERACTIVE_KEYS.has(event.key)) capturePreInteractionSnapshot(event);
   };
 
   doc.addEventListener('pointerdown', capturePreInteractionSnapshot, true);
   doc.addEventListener('click', handlePostClickEvaluation, true);
   doc.addEventListener('keydown', handleKeyDown, true);
-
-  let observer: MutationObserver | null = null;
-  if (typeof MutationObserver === 'function' && doc.body) {
-    observer = new MutationObserver((mutations) => {
-      if (doc.body && (doc.body.classList.contains('gn-reduce-motion') || doc.body.classList.contains('gn-low-spec'))) {
-        return;
-      }
-      for (const mutation of mutations) {
-        const target = mutation.target;
-        if (!(target instanceof Element)) continue;
-        if (target.id === GLIDE_FLIGHT_LAYER_ID || target.closest(`#${GLIDE_FLIGHT_LAYER_ID}`)) continue;
-        const match = findMatchingSlidingSurface(target);
-        if (match) scheduleEvaluation(match);
-      }
-    });
-    observer.observe(doc.body, {
-      subtree: true,
-      attributes: true,
-      attributeFilter: [...SLIDING_MUTATION_ATTRIBUTES],
-    });
-  }
-
+  const observer = attachSurfaceObserver(doc, scheduleEvaluation);
   primeMountedSurfaces(doc, tracked);
 
   return () => {
@@ -179,36 +176,41 @@ function createSlidingSurfaceController(doc: Document): () => void {
     doc.removeEventListener('click', handlePostClickEvaluation, true);
     doc.removeEventListener('keydown', handleKeyDown, true);
     observer?.disconnect();
+    framePending = false;
     if (scheduledFrame !== null && typeof window !== 'undefined' && typeof window.cancelAnimationFrame === 'function') {
       window.cancelAnimationFrame(scheduledFrame);
       scheduledFrame = null;
     }
     pendingSurfaces.clear();
+    Array.from(activeFlightSet).forEach((handle) => handle.cleanup());
+    activeFlightSet.clear();
     doc.getElementById(GLIDE_FLIGHT_LAYER_ID)?.remove();
   };
 }
 
 /**
- * Ref-counted global installer so host shell and plugin theme roots share one
- * lightweight sliding-surface flight engine without duplicate observers.
+ * Per-Document ref-counted installer so host shell and embedded/standalone plugin
+ * documents each maintain a single lightweight sliding-surface flight controller.
  */
 export function installSlidingSurfaceEngine(doc?: Document): () => void {
   const targetDoc = doc ?? (typeof document !== 'undefined' ? document : null);
-  if (!targetDoc || !targetDoc.body) {
-    return () => {};
+  if (!targetDoc || !targetDoc.body) return () => {};
+  let entry = controllersByDoc.get(targetDoc);
+  if (!entry) {
+    entry = { count: 0, teardown: createSlidingSurfaceController(targetDoc) };
+    controllersByDoc.set(targetDoc, entry);
   }
-  activeMountCount += 1;
-  if (!teardownSingleton) {
-    teardownSingleton = createSlidingSurfaceController(targetDoc);
-  }
+  entry.count += 1;
   let released = false;
   return () => {
     if (released) return;
     released = true;
-    activeMountCount = Math.max(0, activeMountCount - 1);
-    if (activeMountCount === 0 && teardownSingleton) {
-      teardownSingleton();
-      teardownSingleton = null;
+    const current = controllersByDoc.get(targetDoc);
+    if (!current) return;
+    current.count = Math.max(0, current.count - 1);
+    if (current.count === 0) {
+      current.teardown();
+      controllersByDoc.delete(targetDoc);
     }
   };
 }

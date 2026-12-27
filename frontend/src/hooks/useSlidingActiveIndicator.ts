@@ -113,6 +113,18 @@ export function useSlidingActiveIndicator({
   }, [measure, ...deps]);
 
   useEffect(() => {
+    if (!hasVisibleMeasureRef.current) {
+      measure(true);
+    }
+    return () => {
+      hasVisibleMeasureRef.current = false;
+    };
+    // Run once after commit so child primitives (e.g. GonaviSlidingActivePill)
+    // can measure once their parent containerRef has been attached.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
     const container = containerRef.current;
     if (!container || typeof ResizeObserver !== 'function') {
       return undefined;

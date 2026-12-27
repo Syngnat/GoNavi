@@ -58,6 +58,7 @@ describe('antd motion tokens', () => {
       '../../styles/motion/controlsAndWorkspacesMotion.css',
       '../../styles/motion/slidingIndicatorMotion.css',
       '../../motion/slidingSurfaceEngine.css',
+      '../settings/motionLevelPreview.css',
     ];
     for (const relPath of motionFiles) {
       const css = readFileSync(new URL(relPath, import.meta.url), 'utf8');
@@ -72,6 +73,7 @@ describe('antd motion tokens', () => {
     expect(strippedShell).toContain("body[data-motion-level='snappy']");
     expect(strippedShell).toContain("body[data-motion-level='reduced']");
     const tabPaneFadeMatch = strippedShell.match(/@keyframes\s+gn-workbench-tabpane-fade\s*\{([\s\S]*?)\}\s*\}/);
-    expect(tabPaneFadeMatch?.[1] ?? '').not.toContain('transform');
+    expect(tabPaneFadeMatch).not.toBeNull();
+    expect(tabPaneFadeMatch![1]).not.toContain('transform');
   });
 });

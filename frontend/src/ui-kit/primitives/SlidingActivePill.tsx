@@ -15,8 +15,8 @@ export interface GonaviSlidingActivePillProps extends UseSlidingActiveIndicatorO
 /**
  * Unified gliding active-highlight indicator primitive shared across host menus,
  * pill bars, tab strips, and plugin UI surfaces.
- * Automatically toggles `[data-has-sliding-indicator="true"]` on the parent
- * container whenever valid geometry is measured.
+ * Automatically manages `[data-has-sliding-indicator="true"]` on the parent
+ * container and cleans up cleanly on unmount so global flight fallback resumes.
  */
 export const GonaviSlidingActivePill: React.FC<GonaviSlidingActivePillProps> = ({
   containerRef,
@@ -38,13 +38,16 @@ export const GonaviSlidingActivePill: React.FC<GonaviSlidingActivePillProps> = (
   React.useLayoutEffect(() => {
     const container = containerRef.current;
     if (!container) {
-      return;
+      return undefined;
     }
     if (indicator.visible) {
       container.setAttribute('data-has-sliding-indicator', 'true');
     } else {
       container.removeAttribute('data-has-sliding-indicator');
     }
+    return () => {
+      container.removeAttribute('data-has-sliding-indicator');
+    };
   }, [containerRef, indicator.visible]);
 
   if (!indicator.visible) {

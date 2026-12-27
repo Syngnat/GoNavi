@@ -53,9 +53,7 @@ function resolveFlightEdge(
   toRect: RectSnapshot,
   edge: SlidingSurfaceEdge,
 ): Exclude<SlidingSurfaceEdge, 'auto'> {
-  if (edge !== 'auto') {
-    return edge;
-  }
+  if (edge !== 'auto') return edge;
   const orientation = container.getAttribute('aria-orientation');
   if (orientation === 'vertical') return 'left';
   if (orientation === 'horizontal') return 'bottom';
@@ -109,15 +107,88 @@ function resolveBarMetrics(rect: RectSnapshot, edge: Exclude<SlidingSurfaceEdge,
 
 function ensureFlightLayer(doc: Document): HTMLElement {
   const existing = doc.getElementById(GLIDE_FLIGHT_LAYER_ID);
-  if (existing) {
-    return existing;
-  }
+  if (existing) return existing;
   const layer = doc.createElement('div');
   layer.id = GLIDE_FLIGHT_LAYER_ID;
   layer.className = 'gn-glide-flight-layer';
   layer.setAttribute('aria-hidden', 'true');
   doc.body.appendChild(layer);
   return layer;
+}
+
+function createClipContainer(doc: Document, container: HTMLElement): {
+  clipEl: HTMLElement;
+  originLeft: number;
+  originTop: number;
+} {
+  const clipEl = doc.createElement('div');
+  clipEl.className = 'gn-glide-flight-clip';
+  const clipParent = container.closest<HTMLElement>('.ant-tabs-nav-wrap') ?? container;
+  const clipRect = clipParent.getBoundingClientRect();
+  const originLeft = clipRect.width > 0 ? Math.max(0, clipRect.left - 4) : 0;
+  const originTop = clipRect.height > 0 ? Math.max(0, clipRect.top - 4) : 0;
+  if (clipRect.width > 0 && clipRect.height > 0) {
+    clipEl.style.left = `${originLeft}px`;
+    clipEl.style.top = `${originTop}px`;
+    clipEl.style.width = `${clipRect.width + 8}px`;
+    clipEl.style.height = `${clipRect.height + 8}px`;
+  } else {
+    clipEl.style.inset = '0';
+  }
+  return { clipEl, originLeft, originTop };
+}
+
+function buildFlightAnimations(
+  doc: Document,
+  clipEl: HTMLElement,
+  originLeft: number,
+  originTop: number,
+  fromRect: RectSnapshot,
+  toRect: RectSnapshot,
+  edge: Exclude<SlidingSurfaceEdge, 'auto'>,
+  duration: number,
+  easing: string,
+  barEasing: string,
+): { washEl: HTMLElement; animations: Animation[] } {
+  const washEl = doc.createElement('div');
+  washEl.className = 'gn-glide-flight-wash';
+  clipEl.appendChild(washEl);
+  const animations: Animation[] = [];
+
+  if (typeof washEl.animate === 'function') {
+    animations.push(
+      washEl.animate(
+        [
+          { transform: `translate3d(${fromRect.left - originLeft}px, ${fromRect.top - originTop}px, 0)`, width: `${fromRect.width}px`, height: `${fromRect.height}px`, borderRadius: fromRect.radius, opacity: 0.92 },
+          { transform: `translate3d(${toRect.left - originLeft}px, ${toRect.top - originTop}px, 0)`, width: `${toRect.width}px`, height: `${toRect.height}px`, borderRadius: toRect.radius, opacity: 0.55, offset: 0.72 },
+          { transform: `translate3d(${toRect.left - originLeft}px, ${toRect.top - originTop}px, 0)`, width: `${toRect.width}px`, height: `${toRect.height}px`, borderRadius: toRect.radius, opacity: 0 },
+        ],
+        { duration, easing, fill: 'forwards' },
+      ),
+    );
+  }
+
+  if (edge !== 'pill') {
+    const barEl = doc.createElement('div');
+    barEl.className = 'gn-glide-flight-bar';
+    clipEl.appendChild(barEl);
+    const fromBar = resolveBarMetrics(fromRect, edge);
+    const toBar = resolveBarMetrics(toRect, edge);
+    if (typeof barEl.animate === 'function') {
+      animations.push(
+        barEl.animate(
+          [
+            { transform: `translate3d(${fromBar.left - originLeft}px, ${fromBar.top - originTop}px, 0)`, width: `${fromBar.width}px`, height: `${fromBar.height}px`, borderRadius: fromBar.radius, opacity: 1 },
+            { transform: `translate3d(${toBar.left - originLeft}px, ${toBar.top - originTop}px, 0)`, width: `${toBar.width}px`, height: `${toBar.height}px`, borderRadius: toBar.radius, opacity: 0.95, offset: 0.82 },
+            { transform: `translate3d(${toBar.left - originLeft}px, ${toBar.top - originTop}px, 0)`, width: `${toBar.width}px`, height: `${toBar.height}px`, borderRadius: toBar.radius, opacity: 0 },
+          ],
+          { duration, easing: barEasing, fill: 'forwards' },
+        ),
+      );
+    }
+  }
+
+  return { washEl, animations };
 }
 
 function animateDirectionalPanel(
@@ -168,6 +239,7 @@ export interface LaunchSurfaceFlightInput {
   nextActiveEl: HTMLElement;
   toRect: RectSnapshot;
   activeFlights: WeakMap<HTMLElement, ActiveFlightHandle>;
+  activeFlightSet: Set<ActiveFlightHandle>;
 }
 
 export function launchSurfaceFlight({
@@ -178,105 +250,45 @@ export function launchSurfaceFlight({
   nextActiveEl,
   toRect,
   activeFlights,
+  activeFlightSet,
 }: LaunchSurfaceFlightInput): void {
-  if (isMotionReducedForElement(container)) {
-    return;
-  }
+  if (isMotionReducedForElement(container)) return;
   const existingFlight = activeFlights.get(container);
   let fromRect = rawFromRect;
   if (existingFlight) {
-    const liveRect = readRectSnapshot(existingFlight.washEl);
-    if (liveRect) {
-      fromRect = liveRect;
-    }
+    fromRect = readRectSnapshot(existingFlight.washEl) ?? rawFromRect;
     existingFlight.cleanup();
     activeFlights.delete(container);
   }
 
   const distance = Math.hypot(toRect.left - fromRect.left, toRect.top - fromRect.top);
-  if (distance < 2 || distance > (rule.maxDistancePx ?? 960)) {
-    return;
-  }
+  if (distance < 2 || distance > (rule.maxDistancePx ?? 960)) return;
 
   const { duration, easing, barEasing } = resolveMotionTiming(container);
   const edge = resolveFlightEdge(container, fromRect, toRect, rule.edge);
-  const layer = ensureFlightLayer(doc);
-
-  const clipEl = doc.createElement('div');
-  clipEl.className = 'gn-glide-flight-clip';
-  const clipParent = container.closest<HTMLElement>('.ant-tabs-nav-wrap') ?? container;
-  const clipRect = clipParent.getBoundingClientRect();
-  const originLeft = clipRect.width > 0 ? Math.max(0, clipRect.left - 4) : 0;
-  const originTop = clipRect.height > 0 ? Math.max(0, clipRect.top - 4) : 0;
-  if (clipRect.width > 0 && clipRect.height > 0) {
-    clipEl.style.left = `${originLeft}px`;
-    clipEl.style.top = `${originTop}px`;
-    clipEl.style.width = `${clipRect.width + 8}px`;
-    clipEl.style.height = `${clipRect.height + 8}px`;
-  } else {
-    clipEl.style.inset = '0';
-  }
-
-  const washEl = doc.createElement('div');
-  washEl.className = 'gn-glide-flight-wash';
-  clipEl.appendChild(washEl);
-
-  const animations: Animation[] = [];
-  if (typeof washEl.animate === 'function') {
-    animations.push(
-      washEl.animate(
-        [
-          { transform: `translate3d(${fromRect.left - originLeft}px, ${fromRect.top - originTop}px, 0)`, width: `${fromRect.width}px`, height: `${fromRect.height}px`, borderRadius: fromRect.radius, opacity: 0.92 },
-          { transform: `translate3d(${toRect.left - originLeft}px, ${toRect.top - originTop}px, 0)`, width: `${toRect.width}px`, height: `${toRect.height}px`, borderRadius: toRect.radius, opacity: 0.55, offset: 0.72 },
-          { transform: `translate3d(${toRect.left - originLeft}px, ${toRect.top - originTop}px, 0)`, width: `${toRect.width}px`, height: `${toRect.height}px`, borderRadius: toRect.radius, opacity: 0 },
-        ],
-        { duration, easing, fill: 'forwards' },
-      ),
-    );
-  }
-
-  if (edge !== 'pill') {
-    const barEl = doc.createElement('div');
-    barEl.className = 'gn-glide-flight-bar';
-    clipEl.appendChild(barEl);
-    const fromBar = resolveBarMetrics(fromRect, edge);
-    const toBar = resolveBarMetrics(toRect, edge);
-    if (typeof barEl.animate === 'function') {
-      animations.push(
-        barEl.animate(
-          [
-            { transform: `translate3d(${fromBar.left - originLeft}px, ${fromBar.top - originTop}px, 0)`, width: `${fromBar.width}px`, height: `${fromBar.height}px`, borderRadius: fromBar.radius, opacity: 1 },
-            { transform: `translate3d(${toBar.left - originLeft}px, ${toBar.top - originTop}px, 0)`, width: `${toBar.width}px`, height: `${toBar.height}px`, borderRadius: toBar.radius, opacity: 0.95, offset: 0.82 },
-            { transform: `translate3d(${toBar.left - originLeft}px, ${toBar.top - originTop}px, 0)`, width: `${toBar.width}px`, height: `${toBar.height}px`, borderRadius: toBar.radius, opacity: 0 },
-          ],
-          { duration, easing: barEasing, fill: 'forwards' },
-        ),
-      );
-    }
-  }
-
-  layer.appendChild(clipEl);
+  const { clipEl, originLeft, originTop } = createClipContainer(doc, container);
+  const { washEl, animations } = buildFlightAnimations(
+    doc, clipEl, originLeft, originTop, fromRect, toRect, edge, duration, easing, barEasing,
+  );
+  ensureFlightLayer(doc).appendChild(clipEl);
 
   let disposed = false;
   let fallbackTimer: ReturnType<typeof setTimeout> | undefined;
   const cleanup = () => {
     if (disposed) return;
     disposed = true;
-    if (fallbackTimer !== undefined) {
-      clearTimeout(fallbackTimer);
-      fallbackTimer = undefined;
-    }
+    if (fallbackTimer !== undefined) clearTimeout(fallbackTimer);
     animations.forEach((anim) => {
       try { anim.cancel(); } catch { /* ignore */ }
     });
     clipEl.remove();
-    if (activeFlights.get(container) === handle) {
-      activeFlights.delete(container);
-    }
+    activeFlightSet.delete(handle);
+    if (activeFlights.get(container) === handle) activeFlights.delete(container);
   };
 
   const handle: ActiveFlightHandle = { clipEl, washEl, animations, cleanup };
   activeFlights.set(container, handle);
+  activeFlightSet.add(handle);
 
   const primaryAnim = animations[animations.length - 1];
   if (primaryAnim) {

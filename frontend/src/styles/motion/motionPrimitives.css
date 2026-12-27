@@ -107,7 +107,9 @@ body[data-theme="dark"] .gn-ui-shimmer,
   }
 
   body[data-motion-level="reduced"] .gn-ui-shimmer,
-  [data-motion-level="reduced"] .gn-ui-shimmer {
+  [data-motion-level="reduced"] .gn-ui-shimmer,
+  body.gn-reduce-motion .gn-ui-shimmer,
+  body.gn-low-spec .gn-ui-shimmer {
     background-image: none;
     animation: none;
   }
@@ -152,7 +154,9 @@ details[open] > .gn-ui-disclosure-grid:not([data-open="false"]) {
 }
 
 body[data-motion-level="reduced"] .gn-ui-disclosure-grid,
-[data-motion-level="reduced"] .gn-ui-disclosure-grid {
+[data-motion-level="reduced"] .gn-ui-disclosure-grid,
+body.gn-reduce-motion .gn-ui-disclosure-grid,
+body.gn-low-spec .gn-ui-disclosure-grid {
   transition-property: opacity;
   transition-duration: var(--gn-dur-fast, 80ms);
 }
@@ -183,17 +187,19 @@ body[data-motion-level="reduced"] .gn-ui-disclosure-grid,
   }
 
   body[data-motion-level="reduced"] .gn-ui-pulse-dot[data-pulse="true"]::after,
-  [data-motion-level="reduced"] .gn-ui-pulse-dot[data-pulse="true"]::after {
+  [data-motion-level="reduced"] .gn-ui-pulse-dot[data-pulse="true"]::after,
+  body.gn-reduce-motion .gn-ui-pulse-dot[data-pulse="true"]::after,
+  body.gn-low-spec .gn-ui-pulse-dot[data-pulse="true"]::after {
     animation: none;
     opacity: 0;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  body[data-motion-level="fluid"] .gn-ui-pulse-dot[data-pulse="true"]::after,
-  body[data-motion-level="snappy"] .gn-ui-pulse-dot[data-pulse="true"]::after,
-  [data-motion-level="fluid"] .gn-ui-pulse-dot[data-pulse="true"]::after,
-  [data-motion-level="snappy"] .gn-ui-pulse-dot[data-pulse="true"]::after {
+  body[data-motion-level="fluid"]:not(.gn-reduce-motion):not(.gn-low-spec) .gn-ui-pulse-dot[data-pulse="true"]::after,
+  body[data-motion-level="snappy"]:not(.gn-reduce-motion):not(.gn-low-spec) .gn-ui-pulse-dot[data-pulse="true"]::after,
+  body:not(.gn-reduce-motion):not(.gn-low-spec) [data-motion-level="fluid"] .gn-ui-pulse-dot[data-pulse="true"]::after,
+  body:not(.gn-reduce-motion):not(.gn-low-spec) [data-motion-level="snappy"] .gn-ui-pulse-dot[data-pulse="true"]::after {
     animation: gn-ui-pulse-ring 1.9s var(--gn-ease-out, cubic-bezier(0.2, 0, 0, 1)) infinite;
   }
 }

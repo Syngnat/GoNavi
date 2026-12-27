@@ -2,7 +2,7 @@
  * 1. Directional slide-in for AI dock, bottom log panel, and right/bottom plugin docks.
  * 2. Smooth settings sub-branch expansion, tree item hover nudge, and pane glide transitions.
  * 3. Staggered welcome/empty-workspace cards with hover elevation and arrow nudge.
- * 4. All panel animations end at transform: none so fixed descendants stay anchored.
+ * 4. All interactive spatial values flow from motionTokens.css (identity in reduced/low-spec).
  */
 
 @keyframes gn-panel-fade-in {
@@ -46,7 +46,8 @@
 @keyframes gn-tab-item-slide-in {
   from {
     opacity: 0;
-    transform: translate3d(calc(var(--gn-motion-distance-sm, 8px) * -1), 0, 0) scale(0.96);
+    transform: translate3d(calc(var(--gn-motion-distance-sm, 8px) * -1), 0, 0)
+      scale(var(--gn-motion-scale-enter, 0.945));
   }
   to {
     opacity: 1;
@@ -95,8 +96,8 @@ body[data-ui-version="v2"] .gn-v2-ai-panel-backdrop {
   transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
-body:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-plugin-view-dock-tab:active,
-body:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-plugin-view-dock-close:active {
+.gn-plugin-view-dock-tab:active:not(:disabled),
+.gn-plugin-view-dock-close:active:not(:disabled) {
   transform: scale(var(--gn-motion-press-scale, 0.96));
 }
 
@@ -111,12 +112,12 @@ body:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec)
   transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
-body:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gonavi-settings-center-tree-node:hover:not(.is-active) .gonavi-settings-center-tree-label {
+.gonavi-settings-center-tree-node:hover:not(.is-active) .gonavi-settings-center-tree-label {
   transform: translate3d(var(--gn-motion-hover-nudge, 2.5px), 0, 0);
 }
 
-body:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gonavi-settings-center-tree-node:active .gonavi-settings-center-tree-label {
-  transform: translate3d(1px, 0, 0) scale(0.985);
+.gonavi-settings-center-tree-node:active .gonavi-settings-center-tree-label {
+  transform: scale(var(--gn-motion-card-press-scale, 0.985));
 }
 
 /* 4. Workbench Tab Bar Entrance, Hover Lift & Close Button Micro-Motion */
@@ -130,12 +131,12 @@ body[data-ui-version="v2"] .gn-v2-tab-close {
   transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
-body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-v2-tab-close:hover {
-  transform: scale(1.12);
+body[data-ui-version="v2"] .gn-v2-tab-close:hover:not(:disabled) {
+  transform: scale(var(--gn-motion-icon-hover-scale, 1.1));
 }
 
-body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-v2-tab-close:active {
-  transform: scale(0.92);
+body[data-ui-version="v2"] .gn-v2-tab-close:active:not(:disabled) {
+  transform: scale(var(--gn-motion-rail-press-scale, 0.93));
 }
 
 /* 5. Empty Workspace Hero & Staggered Cards */
@@ -165,8 +166,8 @@ body[data-ui-version="v2"] .gn-v2-empty-recent-card:nth-child(3) {
   animation-delay: calc(var(--gn-stagger-step, 32ms) * 3);
 }
 
-body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-v2-empty-recent-card:hover,
-body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-v2-empty-resource-card:hover {
+body[data-ui-version="v2"] .gn-v2-empty-recent-card:hover,
+body[data-ui-version="v2"] .gn-v2-empty-resource-card:hover {
   transform: translate3d(0, var(--gn-motion-hover-lift, -1.5px), 0);
   border-color: var(--gn-br-2);
   box-shadow: var(--gn-shadow-md);
@@ -186,26 +187,15 @@ body[data-ui-version="v2"] .gn-v2-empty-recent-item > .anticon:first-child {
   transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
-body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-v2-empty-recent-item:hover:not(:disabled) > span {
+body[data-ui-version="v2"] .gn-v2-empty-recent-item:hover:not(:disabled) > span {
   transform: translate3d(var(--gn-motion-hover-nudge, 2.5px), 0, 0);
 }
 
-body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-v2-empty-recent-item:hover:not(:disabled) .gn-v2-empty-recent-arrow {
-  transform: translate3d(3px, 0, 0);
+body[data-ui-version="v2"] .gn-v2-empty-recent-item:hover:not(:disabled) .gn-v2-empty-recent-arrow {
+  transform: translate3d(var(--gn-motion-hover-nudge, 2.5px), 0, 0);
   color: var(--gn-accent);
 }
 
-body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-v2-empty-recent-item:hover:not(:disabled) > .anticon:first-child {
-  transform: scale(1.08);
-}
-
-/* Reduced motion safety override */
-@media (prefers-reduced-motion: reduce) {
-  body[data-ui-version="v2"]:not([data-motion-level="fluid"]):not([data-motion-level="snappy"]) .gonavi-settings-center-tree-node:hover .gonavi-settings-center-tree-label,
-  body[data-ui-version="v2"]:not([data-motion-level="fluid"]):not([data-motion-level="snappy"]) .gn-v2-empty-recent-card:hover,
-  body[data-ui-version="v2"]:not([data-motion-level="fluid"]):not([data-motion-level="snappy"]) .gn-v2-empty-resource-card:hover,
-  body[data-ui-version="v2"]:not([data-motion-level="fluid"]):not([data-motion-level="snappy"]) .gn-v2-empty-recent-item:hover > span,
-  body[data-ui-version="v2"]:not([data-motion-level="fluid"]):not([data-motion-level="snappy"]) .gn-v2-empty-recent-item:hover .gn-v2-empty-recent-arrow {
-    transform: none;
-  }
+body[data-ui-version="v2"] .gn-v2-empty-recent-item:hover:not(:disabled) > .anticon:first-child {
+  transform: scale(var(--gn-motion-icon-hover-scale, 1.1));
 }

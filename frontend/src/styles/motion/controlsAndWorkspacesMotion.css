@@ -1,14 +1,15 @@
 /* GoNavi Global Controls, Toolbars, Sidebar, AI Chat, DataGrid, MCP & Plugin Motion
- * 1. Tactile hover lift, icon pop, and physical press recoil on buttons, pills, and toolbar tools.
- * 2. Smooth spring feedback on switches, segmented thumbs, checkboxes, radios, and collapse panels.
- * 3. Sidebar rail & explorer tree micro-interactions (safe for 10k-node virtualized trees).
- * 4. AI chat message bubble & tool/probe card float-in, MCP cockpit cards, and plugin/market cards.
+ * 1. Tactile hover lift, icon pop, and physical press recoil driven purely by motionTokens.css
+ *    so reduced-motion, low-spec, and OS prefers-reduced-motion automatically resolve to identity.
+ * 2. Preserves rotated toolbar chevrons (.gn-v2-query-toolbar-format-toggle[aria-expanded="true"]).
+ * 3. Uses finite connect pulse (WCAG 2.2.2 compliant — no unpausable infinite loops).
  */
 
 @keyframes gn-chat-bubble-float-in {
   from {
     opacity: 0;
-    transform: translate3d(0, var(--gn-motion-distance-sm, 8px), 0) scale(0.985);
+    transform: translate3d(0, var(--gn-motion-distance-sm, 8px), 0)
+      scale(var(--gn-motion-scale-enter, 0.945));
   }
   to {
     opacity: 1;
@@ -16,12 +17,15 @@
   }
 }
 
-@keyframes gn-connected-dot-breathe {
-  0%, 100% {
-    box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.24);
+@keyframes gn-connected-dot-pulse-once {
+  0% {
+    box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.42);
   }
-  50% {
+  65% {
     box-shadow: 0 0 0 5px rgba(34, 197, 94, 0.08);
+  }
+  100% {
+    box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.22);
   }
 }
 
@@ -42,47 +46,48 @@ body[data-ui-version="v2"] .gn-v2-query-running-chip,
 
 body[data-ui-version="v2"] .gn-titlebar-toolbar .gn-titlebar-toolbar-item-icon,
 body[data-ui-version="v2"] .gn-v2-data-grid .data-grid-toolbar-scroll .ant-btn .anticon,
-body[data-ui-version="v2"] .gn-v2-query-toolbar .ant-btn .anticon,
+body[data-ui-version="v2"] .gn-v2-query-toolbar .ant-btn:not(.gn-v2-query-toolbar-format-toggle) .anticon,
 body[data-ui-version="v2"] .gn-v2-explorer-tool .anticon {
   transition-property: transform, color;
   transition-duration: var(--gn-dur-fast, 180ms);
   transition-timing-function: var(--gn-ease-pop, cubic-bezier(0.34, 1.32, 0.64, 1));
 }
 
-body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .ant-btn:not(.ant-btn-link):not(.titlebar-window-control-btn):not(:disabled):not(.ant-btn-disabled):hover,
-body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-titlebar-toolbar .gonavi-titlebar-primary-action:not(:disabled):hover,
-body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-titlebar-toolbar .gn-v2-titlebar-quick-action:not(:disabled):hover,
-body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-titlebar-toolbar .gn-v2-titlebar-quick-more:not(:disabled):hover,
-body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-v2-titlebar .gonavi-titlebar-primary-action:not(:disabled):hover,
-body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-v2-titlebar .gn-v2-titlebar-quick-action:not(:disabled):hover,
-body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-v2-explorer-tool:not(:disabled):hover,
-body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-v2-query-running-chip:hover {
+body[data-ui-version="v2"] .ant-btn:not(.ant-btn-link):not(.titlebar-window-control-btn):not(:disabled):not(.ant-btn-disabled):hover,
+body[data-ui-version="v2"] .gn-titlebar-toolbar .gonavi-titlebar-primary-action:not(:disabled):hover,
+body[data-ui-version="v2"] .gn-titlebar-toolbar .gn-v2-titlebar-quick-action:not(:disabled):hover,
+body[data-ui-version="v2"] .gn-titlebar-toolbar .gn-v2-titlebar-quick-more:not(:disabled):hover,
+body[data-ui-version="v2"] .gn-v2-titlebar .gonavi-titlebar-primary-action:not(:disabled):hover,
+body[data-ui-version="v2"] .gn-v2-titlebar .gn-v2-titlebar-quick-action:not(:disabled):hover,
+body[data-ui-version="v2"] .gn-v2-explorer-tool:not(:disabled):not(.ant-btn-disabled):hover,
+body[data-ui-version="v2"] .gn-v2-query-running-chip:not(:disabled):hover {
   transform: translate3d(0, var(--gn-motion-hover-lift, -1.5px), 0);
 }
 
-body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-titlebar-toolbar .gonavi-titlebar-primary-action:not(:disabled):hover .gn-titlebar-toolbar-item-icon,
-body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-titlebar-toolbar .gn-v2-titlebar-quick-action:not(:disabled):hover .gn-titlebar-toolbar-item-icon,
-body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-v2-data-grid .data-grid-toolbar-scroll .ant-btn:not(:disabled):hover .anticon,
-body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-v2-query-toolbar .ant-btn:not(:disabled):hover .anticon,
-body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-v2-explorer-tool:not(:disabled):hover .anticon {
-  transform: scale(1.1);
+body[data-ui-version="v2"] .gn-titlebar-toolbar .gonavi-titlebar-primary-action:not(:disabled):hover .gn-titlebar-toolbar-item-icon,
+body[data-ui-version="v2"] .gn-titlebar-toolbar .gn-v2-titlebar-quick-action:not(:disabled):hover .gn-titlebar-toolbar-item-icon,
+body[data-ui-version="v2"] .gn-v2-data-grid .data-grid-toolbar-scroll .ant-btn:not(:disabled):not(.ant-btn-disabled):hover .anticon,
+body[data-ui-version="v2"] .gn-v2-query-toolbar .ant-btn:not(.gn-v2-query-toolbar-format-toggle):not(:disabled):not(.ant-btn-disabled):hover .anticon,
+body[data-ui-version="v2"] .gn-v2-explorer-tool:not(:disabled):not(.ant-btn-disabled):hover .anticon {
+  transform: scale(var(--gn-motion-icon-hover-scale, 1.1));
 }
 
-body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .ant-btn:not(.ant-btn-link):not(.titlebar-window-control-btn):not(:disabled):not(.ant-btn-disabled):active,
-body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-titlebar-toolbar .gonavi-titlebar-primary-action:not(:disabled):active,
-body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-titlebar-toolbar .gn-v2-titlebar-quick-action:not(:disabled):active,
-body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-titlebar-toolbar .gn-v2-titlebar-quick-more:not(:disabled):active,
-body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-v2-titlebar .gonavi-titlebar-primary-action:not(:disabled):active,
-body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-v2-titlebar .gn-v2-titlebar-quick-action:not(:disabled):active,
-body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-v2-explorer-tool:not(:disabled):active,
-body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-v2-query-running-chip:active,
-body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .log-panel-row-action:active {
+body[data-ui-version="v2"] .ant-btn:not(.ant-btn-link):not(.titlebar-window-control-btn):not(:disabled):not(.ant-btn-disabled):active,
+body[data-ui-version="v2"] .gn-titlebar-toolbar .gonavi-titlebar-primary-action:not(:disabled):active,
+body[data-ui-version="v2"] .gn-titlebar-toolbar .gn-v2-titlebar-quick-action:not(:disabled):active,
+body[data-ui-version="v2"] .gn-titlebar-toolbar .gn-v2-titlebar-quick-more:not(:disabled):active,
+body[data-ui-version="v2"] .gn-v2-titlebar .gonavi-titlebar-primary-action:not(:disabled):active,
+body[data-ui-version="v2"] .gn-v2-titlebar .gn-v2-titlebar-quick-action:not(:disabled):active,
+body[data-ui-version="v2"] .gn-v2-explorer-tool:not(:disabled):not(.ant-btn-disabled):active,
+body[data-ui-version="v2"] .gn-v2-query-running-chip:not(:disabled):active,
+.log-panel-row-action:not(:disabled):active {
   transform: scale(var(--gn-motion-press-scale, 0.96));
   transition-duration: var(--gn-dur-instant, 90ms);
 }
 
 /* 2. Settings Pills, Filter Pills, Segmented, Switches, Checkboxes & Collapse */
 body .gonavi-theme-settings .gonavi-settings-pill,
+.gonavi-settings-pill,
 .gonavi-ai-mcp-filter-pill,
 .plugin-market-category-pill {
   transition-property: transform, background-color, border-color, color, box-shadow;
@@ -90,15 +95,17 @@ body .gonavi-theme-settings .gonavi-settings-pill,
   transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
-body:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gonavi-theme-settings .gonavi-settings-pill:hover,
-body:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gonavi-ai-mcp-filter-pill:hover,
-body:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .plugin-market-category-pill:hover {
+body .gonavi-theme-settings .gonavi-settings-pill:not(:disabled):hover,
+.gonavi-settings-pill:not(:disabled):hover,
+.gonavi-ai-mcp-filter-pill:not(:disabled):hover,
+.plugin-market-category-pill:not(:disabled):hover {
   transform: translate3d(0, var(--gn-motion-hover-lift, -1.5px), 0);
 }
 
-body:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gonavi-theme-settings .gonavi-settings-pill:active,
-body:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gonavi-ai-mcp-filter-pill:active,
-body:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .plugin-market-category-pill:active {
+body .gonavi-theme-settings .gonavi-settings-pill:not(:disabled):active,
+.gonavi-settings-pill:not(:disabled):active,
+.gonavi-ai-mcp-filter-pill:not(:disabled):active,
+.plugin-market-category-pill:not(:disabled):active {
   transform: scale(var(--gn-motion-press-scale, 0.96));
   transition-duration: var(--gn-dur-instant, 90ms);
 }
@@ -131,14 +138,14 @@ body[data-ui-version="v2"] .gn-v2-rail-tool {
   transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
-body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-v2-rail-item:hover,
-body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-v2-rail-tool:hover:not(:disabled) {
-  transform: scale(1.07);
+body[data-ui-version="v2"] .gn-v2-rail-item:not(:disabled):hover,
+body[data-ui-version="v2"] .gn-v2-rail-tool:not(:disabled):hover {
+  transform: scale(var(--gn-motion-rail-hover-scale, 1.07));
 }
 
-body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-v2-rail-item:active,
-body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-v2-rail-tool:active:not(:disabled) {
-  transform: scale(0.93);
+body[data-ui-version="v2"] .gn-v2-rail-item:not(:disabled):active,
+body[data-ui-version="v2"] .gn-v2-rail-tool:not(:disabled):active {
+  transform: scale(var(--gn-motion-rail-press-scale, 0.93));
   transition-duration: var(--gn-dur-instant, 90ms);
 }
 
@@ -148,13 +155,13 @@ body[data-ui-version="v2"] .gn-v2-explorer-tree-shell .gn-v2-tree-title {
   transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
-body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-v2-explorer-tree-shell:not(.is-host-tree-dragging):not(.is-object-tree-dragging) .ant-tree-node-content-wrapper:hover .gn-v2-tree-title {
+body[data-ui-version="v2"] .gn-v2-explorer-tree-shell:not(.is-host-tree-dragging):not(.is-object-tree-dragging) .ant-tree-node-content-wrapper:hover .gn-v2-tree-title {
   transform: translate3d(var(--gn-motion-hover-nudge, 2.5px), 0, 0);
 }
 
 @media (prefers-reduced-motion: no-preference) {
   body[data-ui-version="v2"][data-motion-level="fluid"]:not(.gn-reduce-motion):not(.gn-low-spec) .gn-v2-tree-status.is-success::before {
-    animation: gn-connected-dot-breathe 2.8s ease-in-out infinite;
+    animation: gn-connected-dot-pulse-once 1.4s var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) 1;
   }
 }
 
@@ -175,8 +182,8 @@ body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-mot
   transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
-body:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .ai-slash-item[data-active="true"],
-body:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .ai-slash-item:hover {
+.ai-slash-item[data-active="true"],
+.ai-slash-item:not(:disabled):hover {
   transform: translate3d(var(--gn-motion-hover-nudge, 2.5px), 0, 0);
 }
 
@@ -197,14 +204,14 @@ body:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec)
   transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
-body:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gonavi-ai-mcp-client-card:hover,
-body:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gonavi-ai-mcp-tool-card:hover {
+.gonavi-ai-mcp-client-card:not(:disabled):hover,
+.gonavi-ai-mcp-tool-card:not(:disabled):hover {
   transform: translate3d(0, var(--gn-motion-hover-lift, -1.5px), 0);
 }
 
-body:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gonavi-ai-mcp-client-card:active,
-body:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gonavi-ai-mcp-tool-card:active {
-  transform: scale(0.985);
+.gonavi-ai-mcp-client-card:not(:disabled):active,
+.gonavi-ai-mcp-tool-card:not(:disabled):active {
+  transform: scale(var(--gn-motion-card-press-scale, 0.985));
 }
 
 /* 5. DataGrid Rows & Plugin Center / Market Cards */
@@ -220,30 +227,17 @@ body[data-ui-version="v2"] .ant-table-tbody > tr > td {
   transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
-body:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .plugin-market .plugin-market-card:hover,
-body:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .plugin-installed-card:hover {
-  transform: translate3d(0, -2px, 0);
+.plugin-market .plugin-market-card:hover,
+.plugin-installed-card:hover {
+  transform: translate3d(0, var(--gn-motion-card-hover-lift, -2px), 0);
   box-shadow: var(--gn-shadow-md);
 }
 
-body:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .plugin-market .plugin-market-card:active,
-body:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .plugin-installed-card:active {
-  transform: scale(0.988);
+.plugin-market .plugin-market-card:active,
+.plugin-installed-card:active {
+  transform: scale(var(--gn-motion-card-press-scale, 0.985));
 }
 
 .plugin-inspector-pane {
   animation: gn-chat-bubble-float-in var(--gn-dur-base, 260ms) var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
-}
-
-/* Reduced motion safety override */
-@media (prefers-reduced-motion: reduce) {
-  body[data-ui-version="v2"]:not([data-motion-level="fluid"]):not([data-motion-level="snappy"]) .ant-btn:hover,
-  body[data-ui-version="v2"]:not([data-motion-level="fluid"]):not([data-motion-level="snappy"]) .ant-btn:active,
-  body[data-ui-version="v2"]:not([data-motion-level="fluid"]):not([data-motion-level="snappy"]) .gn-v2-rail-item:hover,
-  body[data-ui-version="v2"]:not([data-motion-level="fluid"]):not([data-motion-level="snappy"]) .gn-v2-rail-tool:hover,
-  body[data-ui-version="v2"]:not([data-motion-level="fluid"]):not([data-motion-level="snappy"]) .gn-v2-explorer-tree-shell .ant-tree-node-content-wrapper:hover .gn-v2-tree-title,
-  body[data-ui-version="v2"]:not([data-motion-level="fluid"]):not([data-motion-level="snappy"]) .plugin-market .plugin-market-card:hover,
-  body[data-ui-version="v2"]:not([data-motion-level="fluid"]):not([data-motion-level="snappy"]) .plugin-installed-card:hover {
-    transform: none;
-  }
 }
