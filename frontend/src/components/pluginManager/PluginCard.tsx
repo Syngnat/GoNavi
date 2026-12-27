@@ -1,19 +1,13 @@
+import { useState } from 'react';
 import { Alert, Button, Drawer, Tag, Typography } from 'antd';
 import { useI18n } from '../../i18n/provider';
 import type { PluginStatus } from '../../plugins/types';
 import type { PluginManagerState } from '../../plugins/usePluginManager';
+import { pluginStateTag } from '../../plugins/pluginStateTag';
+import { usePluginInvocation } from '../../plugins/usePluginInvocation';
 import { PluginLifecycleControls } from './PluginLifecycleControls';
 import { PluginLogo } from './PluginLogo';
-import { PluginCommandsPanel } from './PluginCommandsPanel';
-import { PluginWindowAction } from './PluginWindowAction';
-import { PluginDataSourceSummary } from './PluginDataSourceSummary';
-import { PluginAIProviderSummary } from './PluginAIProviderSummary';
-import { PluginExporterSummary } from './PluginExporterSummary';
-import { PluginSkillSummary } from './PluginSkillSummary';
-import { PluginPageList } from './PluginPageList';
-import { publicPluginCommands } from '../../plugins/dataSource/reservedCommands';
-import { usePluginInvocation } from '../../plugins/usePluginInvocation';
-import { pluginPermissionText } from '../../plugins/permissionLabel';
+import { copyDiagnosticText, PluginInspectorPane } from './PluginInspectorPane';
 
 interface Props {
   plugin: PluginStatus;
@@ -23,54 +17,89 @@ interface Props {
   update?: { version: string; sourceLabel: string };
   onUpdate?: () => void;
   updateDisabled?: boolean;
-  // 包内没有图标时用于回退的市场 Logo 候选；未安装/无声明时为空。
+  // Market logo candidates used when the installed package has no embedded icon.
   logoSources?: string[];
 }
-export function PluginCard({ plugin, manager, expanded, onToggle, update, onUpdate, updateDisabled = false, logoSources }: Props) {
+
+export function PluginCard({
+  plugin,
+  manager,
+  expanded,
+  onToggle,
+  update,
+  onUpdate,
+  updateDisabled = false,
+  logoSources,
+}: Props) {
   const { t } = useI18n();
+  const [copiedError, setCopiedError] = useState(false);
   const id = plugin.manifest.id;
   const active = plugin.state === 'running' && plugin.desiredEnabled && !manager.revoked.has(id);
   const webRuntime = manager.runtime.webRuntime === true;
-  const permissions = plugin.manifest.permissions ?? [];
-  const windowInvocation = usePluginInvocation(id, plugin.generation, active && manager.runtime.managementAllowed);
-  return <article className="plugin-card plugin-installed-card">
-    <header className="plugin-card-header">
-      <div className="plugin-installed-heading">
-        <PluginLogo pluginId={id} name={plugin.manifest.name} version={plugin.manifest.version}
-          installed remoteSources={logoSources} />
-        <div className="plugin-installed-heading-text">
-          <Typography.Title level={5}>{plugin.manifest.name}</Typography.Title>
-          <code className="plugin-identity">{id}</code>
-          <div className="plugin-installed-version-row">
-            <Tag className="plugin-installed-version">{plugin.manifest.version}</Tag>
-            {update && <Tag className="plugin-update-available">{t('plugin.update.available', { version: update.version })}</Tag>}
+  const stateTag = plugin.state ? pluginStateTag(plugin.state, Boolean(plugin.desiredEnabled)) : null;
+  const isPulseState = plugin.state === 'running' || plugin.state === 'starting';
+  const windowInvocation = usePluginInvocation(
+    id,
+    plugin.generation,
+    active && manager.runtime.managementAllowed,
+  );
+
+  const handleCopyCardError = async () => {
+    if (!plugin.lastError) return;
+    const ok = await copyDiagnosticText(`[${id}@${plugin.manifest.version}] ${plugin.lastError}`);
+    if (ok) setCopiedError(true);
+  };
+
+  return (
+    <article className="plugin-card plugin-installed-card" data-state={plugin.state} data-selected={expanded ? 'true' : undefined}>
+      <header className="plugin-card-header">
+        <div className="plugin-installed-heading">
+          <PluginLogo pluginId={id} name={plugin.manifest.name} version={plugin.manifest.version} installed remoteSources={logoSources} />
+          <div className="plugin-installed-heading-text">
+            <Typography.Title level={5}>{plugin.manifest.name}</Typography.Title>
+            <code className="plugin-identity">{id}</code>
+            <div className="plugin-installed-version-row">
+              <Tag className="plugin-installed-version">{plugin.manifest.version}</Tag>
+              {update && <Tag className="plugin-update-available">{t('plugin.update.available', { version: update.version })}</Tag>}
+              {stateTag && (
+                <span className="plugin-live-status-badge" data-state={stateTag.key} data-pulse={isPulseState ? 'true' : undefined}>
+                  <span className="plugin-live-status-dot" aria-hidden="true" />
+                  <span>{t('plugin.state.' + stateTag.key)}</span>
+                </span>
+              )}
+              {(plugin.generation ?? 0) > 0 && <span className="plugin-generation-chip">#{plugin.generation}</span>}
+            </div>
           </div>
         </div>
-      </div>
-      <Button type="link" size="small" aria-haspopup="dialog" aria-expanded={expanded} onClick={onToggle}>
-        {t('plugin.market.details')}
-      </Button>
-    </header>
-    {plugin.manifestDegraded && <Alert showIcon type="warning" message={t('plugin.card.manifest_incompatible')}
-      description={t('plugin.card.manifest_incompatible_hint')} />}
-    {plugin.lastError && <Alert showIcon type="error" message={t('plugin.card.last_error')} description={plugin.lastError} />}
-    <PluginLifecycleControls plugin={plugin} allowed={manager.runtime.managementAllowed} safeMode={manager.runtime.safeMode}
-      busy={Boolean(manager.busy[id])} onEnabled={(enabled) => void manager.setEnabled(id, enabled)} onRemove={() => void manager.remove(id, false)}
-      update={update ? { label: t('plugin.update.action_short'), disabled: updateDisabled || !onUpdate, onClick: () => { if (!updateDisabled) onUpdate?.(); } } : undefined} />
-    {expanded && <Drawer open title={plugin.manifest.name} width="min(720px, 100vw)" onClose={onToggle}
-      rootClassName="plugin-installed-details" destroyOnClose>
-      <div className="plugin-card-details">
-      {plugin.manifest.description && <Typography.Paragraph type="secondary">{plugin.manifest.description}</Typography.Paragraph>}
-      {permissions.length > 0 && <div className="plugin-permissions">{permissions.map((permission) => <Tag key={permission}>{pluginPermissionText(permission, t, plugin.manifest.permissionNotes?.[permission])}</Tag>)}</div>}
-      {update && <p className="plugin-update-source">{t('plugin.update.source', { source: update.sourceLabel })}</p>}
-      <PluginDataSourceSummary manifest={plugin.manifest} />
-      <PluginAIProviderSummary manifest={plugin.manifest} />
-      <PluginExporterSummary manifest={plugin.manifest} />
-      <PluginSkillSummary manifest={plugin.manifest} />
-      <PluginPageList plugin={plugin} active={active} managementAllowed={manager.runtime.managementAllowed} webRuntime={webRuntime} />
-      {plugin.manifest.window && !webRuntime && <PluginWindowAction disabled={!active || !manager.runtime.managementAllowed} onOpen={() => void windowInvocation.openWindow()} />}
-      {publicPluginCommands(plugin.manifest).length > 0 && <PluginCommandsPanel key={id + ':' + plugin.generation} plugin={plugin} allowed={manager.runtime.managementAllowed} webRuntime={webRuntime} />}
-      </div>
-    </Drawer>}
-  </article>;
+        <Button type="link" size="small" aria-haspopup="dialog" aria-expanded={expanded} onClick={onToggle}>{t('plugin.market.details')}</Button>
+      </header>
+      {plugin.manifestDegraded && (
+        <Alert showIcon type="warning" message={t('plugin.card.manifest_incompatible')} description={t('plugin.card.manifest_incompatible_hint')} />
+      )}
+      {plugin.lastError && (
+        <div className="plugin-card-error-wrap">
+          <Alert showIcon type="error" message={t('plugin.card.last_error')} description={plugin.lastError} />
+          <div className="plugin-card-error-actions">
+            <button type="button" className="plugin-error-copy-btn" data-testid="plugin-card-copy-error" onClick={() => void handleCopyCardError()}>
+              {copiedError ? t('plugin.inspector.error_copied', { defaultValue: 'Copied' }) : t('plugin.inspector.copy_error', { defaultValue: 'Copy Diagnostics' })}
+            </button>
+          </div>
+        </div>
+      )}
+      <PluginLifecycleControls
+        plugin={plugin}
+        allowed={manager.runtime.managementAllowed}
+        safeMode={manager.runtime.safeMode}
+        busy={Boolean(manager.busy[id])}
+        onEnabled={(enabled) => void manager.setEnabled(id, enabled)}
+        onRemove={() => void manager.remove(id, false)}
+        update={update ? { label: t('plugin.update.action_short'), disabled: updateDisabled || !onUpdate, onClick: () => { if (!updateDisabled) onUpdate?.(); } } : undefined}
+      />
+      {expanded && (
+        <Drawer open title={plugin.manifest.name} width="min(760px, 100vw)" onClose={onToggle} rootClassName="plugin-installed-details" destroyOnClose>
+          <PluginInspectorPane plugin={plugin} manager={manager} active={active} webRuntime={webRuntime} update={update} onOpenWindow={() => void windowInvocation.openWindow()} />
+        </Drawer>
+      )}
+    </article>
+  );
 }

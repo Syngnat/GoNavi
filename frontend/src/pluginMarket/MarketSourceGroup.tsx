@@ -3,6 +3,7 @@ import { useI18n } from '../i18n/provider';
 import { useSourceCatalog } from './useSourceCatalog';
 import { MarketSourceHeader } from './MarketSourceHeader';
 import { MarketPluginCard } from './MarketPluginCard';
+import { MarketSkeletonGrid } from './MarketSkeletonGrid';
 import { SourceErrorNotice } from './SourceErrorNotice';
 import type { MarketPlugin, MarketSource, MarketSort } from './types';
 import type { CatalogFilters } from './catalogFilters';
@@ -18,7 +19,7 @@ export function MarketSourceGroup({ source, query, sort, revision, allowed, inst
     {catalog.warning && <Alert type="warning" showIcon message={catalog.warning} />}
     {catalog.error && <SourceErrorNotice source={source.baseUrl} error={catalog.error} onRetry={catalog.reload} />}
     <div className="plugin-market-group-body" aria-busy={catalog.loading || catalog.refreshing}>
-      {catalog.loading && <div className="plugin-market-loading"><Spin /></div>}
+      {catalog.loading && <MarketSkeletonGrid />}
       {!catalog.loading && !catalog.error && catalog.items.length === 0 && <div className="plugin-market-empty">
         <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t(query ? 'plugin.market.empty_search' : 'plugin.market.empty')}>
           <Button onClick={query ? onClearSearch : catalog.reload}>{t(query ? 'plugin.market.reset_search' : 'plugin.action.refresh')}</Button>
