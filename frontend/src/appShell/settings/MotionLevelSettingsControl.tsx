@@ -7,9 +7,11 @@ import {
 } from '../../types/appearanceMotion';
 import {
   detectRuntimeCapabilityCached,
+  readPrefersReducedMotion,
   resolveEffectiveMotionLevel,
   resolveLowSpecModeActive,
 } from '../../utils/runtimeCapability';
+import { MotionLevelPreviewStage } from './MotionLevelPreviewStage';
 
 export type MotionSettingsTranslateFn = (key: string, params?: I18nParams) => string;
 
@@ -66,24 +68,24 @@ const buildMotionLevelLocalizedCopy = (
     previewLabelByLevel: {
       fluid: resolveTranslatedMotionText(
         t('app.theme.appearance.motion_level.preview_fluid', {
-          defaultValue: 'Fluid transitions (220ms)',
+          defaultValue: '280ms · Spring fluid',
         }),
         'app.theme.appearance.motion_level.preview_fluid',
-        'Fluid transitions (220ms)',
+        '280ms · Spring fluid',
       ),
       snappy: resolveTranslatedMotionText(
         t('app.theme.appearance.motion_level.preview_snappy', {
-          defaultValue: 'Snappy response (140ms)',
+          defaultValue: '150ms · Snappy crisp',
         }),
         'app.theme.appearance.motion_level.preview_snappy',
-        'Snappy response (140ms)',
+        '150ms · Snappy crisp',
       ),
       reduced: resolveTranslatedMotionText(
         t('app.theme.appearance.motion_level.preview_reduced', {
-          defaultValue: 'Minimal transitions (1ms)',
+          defaultValue: '1ms · Instant settle',
         }),
         'app.theme.appearance.motion_level.preview_reduced',
-        'Minimal transitions (1ms)',
+        '1ms · Instant settle',
       ),
     },
   };
@@ -106,9 +108,10 @@ export const MotionLevelSettingsControl = ({
   const autoLowSpec = lowSpecAutoDetected ?? detectRuntimeCapabilityCached().lowSpec;
   const lowSpecActive = resolveLowSpecModeActive(appearance.lowSpecMode, autoLowSpec);
   const effectiveLevel = resolveEffectiveMotionLevel({
-    motionLevel: configuredLevel,
+    motionLevel: appearance.motionLevel,
     reduceMotion: appearance.reduceMotion,
     lowSpecActive,
+    prefersReducedMotion: readPrefersReducedMotion(),
   });
   const copy = buildMotionLevelLocalizedCopy(t);
 
@@ -136,8 +139,7 @@ export const MotionLevelSettingsControl = ({
         <div
           key={effectiveLevel}
           className="gn-motion-level-preview"
-          data-motion-preview={effectiveLevel}
-          aria-live="polite"
+          data-motion-preview-badge={effectiveLevel}
         >
           <span className="gn-motion-level-preview-track" aria-hidden="true">
             <span className="gn-motion-level-preview-dot" />
@@ -147,6 +149,9 @@ export const MotionLevelSettingsControl = ({
           </span>
         </div>
       </div>
+
+      <MotionLevelPreviewStage effectiveLevel={effectiveLevel} t={t} />
+
       {lowSpecActive && configuredLevel !== 'reduced' ? (
         <div
           className="gn-motion-level-override-hint"
