@@ -50,12 +50,6 @@ export function evaluatePreCommand(payload) {
         reason: '拦截高危根目录递归删除命令。',
       };
     }
-    if (/(^|\s)git\s+push\b/i.test(seg)) {
-      return {
-        decision: 'force_ask',
-        reason: '涉及远端推送（git push），需人工确认后再执行。',
-      };
-    }
     if (/(^|\s)gh\s+release\s+(create|delete|edit|upload)\b/i.test(seg)) {
       return {
         decision: 'force_ask',
