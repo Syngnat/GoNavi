@@ -51,19 +51,52 @@ type Entry struct {
 
 // Contributions are bounded declarations; backend extensions use declared commands.
 type Contributions struct {
-	Commands          []Command          `json:"commands,omitempty"`
-	Panels            []Panel            `json:"panels,omitempty"`
-	DataSources       []DataSource       `json:"dataSources,omitempty"`
-	Skills            []Skill            `json:"skills,omitempty"`
-	AIProviders       []AIProvider       `json:"aiProviders,omitempty"`
-	Exporters         []Exporter         `json:"exporters,omitempty"`
-	Pages             []Page             `json:"pages,omitempty"`
-	Navigation        []Navigation       `json:"navigation,omitempty"`
-	ConnectionActions []ConnectionAction `json:"connectionActions,omitempty"`
-	Sidebar           []SidebarGroup     `json:"sidebar,omitempty"`
-	Views             []View             `json:"views,omitempty"`
-	Keybindings       []Keybinding       `json:"keybindings,omitempty"`
-	SettingsSections  []SettingsSection  `json:"settingsSections,omitempty"`
+	Commands              []Command              `json:"commands,omitempty"`
+	Panels                []Panel                `json:"panels,omitempty"`
+	DataSources           []DataSource           `json:"dataSources,omitempty"`
+	Skills                []Skill                `json:"skills,omitempty"`
+	AIProviders           []AIProvider           `json:"aiProviders,omitempty"`
+	Exporters             []Exporter             `json:"exporters,omitempty"`
+	Pages                 []Page                 `json:"pages,omitempty"`
+	Navigation            []Navigation           `json:"navigation,omitempty"`
+	ConnectionActions     []ConnectionAction     `json:"connectionActions,omitempty"`
+	Sidebar               []SidebarGroup         `json:"sidebar,omitempty"`
+	Views                 []View                 `json:"views,omitempty"`
+	Keybindings           []Keybinding           `json:"keybindings,omitempty"`
+	SettingsSections      []SettingsSection      `json:"settingsSections,omitempty"`
+	QueryEditorActions    []QueryEditorAction    `json:"queryEditorActions,omitempty"`
+	DataGridCellRenderers []DataGridCellRenderer `json:"dataGridCellRenderers,omitempty"`
+	StatusBarWidgets      []StatusBarWidget      `json:"statusBarWidgets,omitempty"`
+}
+
+// QueryEditorAction declares a plugin command invokable from the SQL/query editor.
+type QueryEditorAction struct {
+	ID               string   `json:"id"`
+	Title            string   `json:"title"`
+	Description      string   `json:"description,omitempty"`
+	Command          string   `json:"command"`
+	Dialects         []string `json:"dialects,omitempty"`
+	RequireSelection bool     `json:"requireSelection,omitempty"`
+	Mode             string   `json:"mode,omitempty"`
+}
+
+// DataGridCellRenderer declares a plugin command that formats or previews grid cells.
+type DataGridCellRenderer struct {
+	ID          string   `json:"id"`
+	Title       string   `json:"title"`
+	Description string   `json:"description,omitempty"`
+	Command     string   `json:"command"`
+	FormatHints []string `json:"formatHints,omitempty"`
+}
+
+// StatusBarWidget declares a live status bar widget backed by a declared command.
+type StatusBarWidget struct {
+	ID             string        `json:"id"`
+	Title          string        `json:"title"`
+	Command        string        `json:"command"`
+	RefreshSeconds *int          `json:"refreshSeconds,omitempty"`
+	Target         *LaunchTarget `json:"target,omitempty"`
+	Order          int           `json:"order,omitempty"`
 }
 
 // SettingsSection declares a plugin page embedded in a host-owned settings slot.
@@ -176,16 +209,51 @@ type View struct {
 	Order    int    `json:"order,omitempty"`
 }
 
+// UIKeyValueItem describes one row in a declarative key-value node.
+type UIKeyValueItem struct {
+	Label string `json:"label"`
+	Value string `json:"value"`
+	Mono  bool   `json:"mono,omitempty"`
+}
+
+// UIFormOption describes one selectable choice in a declarative form select field.
+type UIFormOption struct {
+	Label string `json:"label"`
+	Value string `json:"value"`
+}
+
+// UIFormField describes one bounded input control in a declarative form node.
+type UIFormField struct {
+	Name         string          `json:"name"`
+	Label        string          `json:"label"`
+	Kind         string          `json:"kind"`
+	Placeholder  string          `json:"placeholder,omitempty"`
+	DefaultValue json.RawMessage `json:"defaultValue,omitempty"`
+	Options      []UIFormOption  `json:"options,omitempty"`
+}
+
 // UINode is a declarative element; HTML, scripts, expressions and styles are unsupported.
 type UINode struct {
-	Type      string                       `json:"type"`
-	Text      string                       `json:"text,omitempty"`
-	Title     string                       `json:"title,omitempty"`
-	Children  []UINode                     `json:"children,omitempty"`
-	Command   string                       `json:"command,omitempty"`
-	Arguments json.RawMessage              `json:"arguments,omitempty"`
-	Columns   []Column                     `json:"columns,omitempty"`
-	Rows      []map[string]json.RawMessage `json:"rows,omitempty"`
+	Type        string                       `json:"type"`
+	Text        string                       `json:"text,omitempty"`
+	Title       string                       `json:"title,omitempty"`
+	Children    []UINode                     `json:"children,omitempty"`
+	Command     string                       `json:"command,omitempty"`
+	Arguments   json.RawMessage              `json:"arguments,omitempty"`
+	Columns     []Column                     `json:"columns,omitempty"`
+	Rows        []map[string]json.RawMessage `json:"rows,omitempty"`
+	Badge       string                       `json:"badge,omitempty"`
+	Tone        string                       `json:"tone,omitempty"`
+	Confirm     string                       `json:"confirm,omitempty"`
+	DefaultOpen *bool                        `json:"defaultOpen,omitempty"`
+	Value       string                       `json:"value,omitempty"`
+	Items       []UIKeyValueItem             `json:"items,omitempty"`
+	Language    string                       `json:"language,omitempty"`
+	Before      string                       `json:"before,omitempty"`
+	After       string                       `json:"after,omitempty"`
+	Lines       []string                     `json:"lines,omitempty"`
+	Percent     *float64                     `json:"percent,omitempty"`
+	Fields      []UIFormField                `json:"fields,omitempty"`
 }
 
 // Column names one data column in a declarative table.

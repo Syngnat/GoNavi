@@ -146,7 +146,7 @@ func toSDKContributions(c Contributions) sdk.Contributions {
 		shared.ConnectionActions = append(shared.ConnectionActions, sdk.ConnectionAction{
 			ID: action.ID, Title: action.Title, Description: action.Description,
 			ConnectionTypes: action.ConnectionTypes, Scopes: action.Scopes,
-			Target: sdk.LaunchTarget{Type: action.Target.Type, Page: action.Target.Page},
+			Target: sdk.LaunchTarget{Type: action.Target.Type, Page: action.Target.Page, View: action.Target.View},
 		})
 	}
 	for _, group := range c.Sidebar {
@@ -162,7 +162,7 @@ func toSDKContributions(c Contributions) sdk.Contributions {
 	for _, binding := range c.Keybindings {
 		shared.Keybindings = append(shared.Keybindings, sdk.Keybinding{
 			ID: binding.ID, Title: binding.Title, Keys: binding.Keys,
-			Target: sdk.LaunchTarget{Type: binding.Target.Type, Page: binding.Target.Page},
+			Target: sdk.LaunchTarget{Type: binding.Target.Type, Page: binding.Target.Page, View: binding.Target.View},
 		})
 	}
 	for _, view := range c.Views {
@@ -170,6 +170,40 @@ func toSDKContributions(c Contributions) sdk.Contributions {
 			ID: view.ID, Title: view.Title, Page: view.Page, Location: view.Location,
 			Icon: view.Icon, Order: view.Order,
 		})
+	}
+	for _, section := range c.SettingsSections {
+		shared.SettingsSections = append(shared.SettingsSections, sdk.SettingsSection{
+			ID: section.ID, Slot: section.Slot, Page: section.Page,
+			Title: section.Title, Description: section.Description, Order: section.Order,
+		})
+	}
+	for _, action := range c.QueryEditorActions {
+		shared.QueryEditorActions = append(shared.QueryEditorActions, sdk.QueryEditorAction{
+			ID: action.ID, Title: action.Title, Description: action.Description,
+			Command: action.Command, Dialects: append([]string(nil), action.Dialects...),
+			RequireSelection: action.RequireSelection, Mode: action.Mode,
+		})
+	}
+	for _, renderer := range c.DataGridCellRenderers {
+		shared.DataGridCellRenderers = append(shared.DataGridCellRenderers, sdk.DataGridCellRenderer{
+			ID: renderer.ID, Title: renderer.Title, Description: renderer.Description,
+			Command: renderer.Command, FormatHints: append([]string(nil), renderer.FormatHints...),
+		})
+	}
+	for _, widget := range c.StatusBarWidgets {
+		converted := sdk.StatusBarWidget{
+			ID: widget.ID, Title: widget.Title, Command: widget.Command, Order: widget.Order,
+		}
+		if widget.RefreshSeconds != nil {
+			refresh := *widget.RefreshSeconds
+			converted.RefreshSeconds = &refresh
+		}
+		if widget.Target != nil {
+			converted.Target = &sdk.LaunchTarget{
+				Type: widget.Target.Type, Page: widget.Target.Page, View: widget.Target.View,
+			}
+		}
+		shared.StatusBarWidgets = append(shared.StatusBarWidgets, converted)
 	}
 	return shared
 }
@@ -185,6 +219,37 @@ func toSDKUINode(node UINode) sdk.UINode {
 	shared := sdk.UINode{
 		Type: node.Type, Text: node.Text, Title: node.Title,
 		Command: node.Command, Arguments: node.Arguments,
+		Badge: node.Badge, Tone: node.Tone, Confirm: node.Confirm,
+		Value: node.Value, Language: node.Language,
+		Before: node.Before, After: node.After,
+	}
+	if node.DefaultOpen != nil {
+		open := *node.DefaultOpen
+		shared.DefaultOpen = &open
+	}
+	if node.Percent != nil {
+		percent := *node.Percent
+		shared.Percent = &percent
+	}
+	if len(node.Lines) > 0 {
+		shared.Lines = append([]string(nil), node.Lines...)
+	}
+	for _, item := range node.Items {
+		shared.Items = append(shared.Items, sdk.UIKeyValueItem{
+			Label: item.Label, Value: item.Value, Mono: item.Mono,
+		})
+	}
+	for _, field := range node.Fields {
+		convertedField := sdk.UIFormField{
+			Name: field.Name, Label: field.Label, Kind: field.Kind,
+			Placeholder: field.Placeholder, DefaultValue: field.DefaultValue,
+		}
+		for _, opt := range field.Options {
+			convertedField.Options = append(convertedField.Options, sdk.UIFormOption{
+				Label: opt.Label, Value: opt.Value,
+			})
+		}
+		shared.Fields = append(shared.Fields, convertedField)
 	}
 	for _, child := range node.Children {
 		shared.Children = append(shared.Children, toSDKUINode(child))

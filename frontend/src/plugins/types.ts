@@ -7,8 +7,33 @@ export interface PluginCommand {
   inputSchema?: JSONValue;
   effect?: 'read' | 'write' | 'unknown';
 }
+export type UITone = 'default' | 'info' | 'success' | 'warning' | 'danger';
+export type UICodeLanguage = 'sql' | 'json' | 'javascript' | 'text' | 'yaml';
+export type UINodeType =
+  | 'text' | 'alert' | 'column' | 'row' | 'button' | 'table'
+  | 'section' | 'card' | 'split' | 'tabs' | 'collapsible'
+  | 'stat' | 'key-value' | 'code' | 'diff' | 'log' | 'badge' | 'progress' | 'empty'
+  | 'form';
+export interface UIKeyValueItem {
+  label: string;
+  value: string;
+  mono?: boolean;
+}
+export type UIFormFieldKind = 'text' | 'number' | 'select' | 'switch';
+export interface UIFormOption {
+  label: string;
+  value: string;
+}
+export interface UIFormField {
+  name: string;
+  label: string;
+  kind: UIFormFieldKind;
+  placeholder?: string;
+  defaultValue?: string | number | boolean;
+  options?: UIFormOption[];
+}
 export interface UINode {
-  type: 'text' | 'alert' | 'column' | 'row' | 'button' | 'table';
+  type: UINodeType;
   text?: string;
   title?: string;
   children?: UINode[];
@@ -16,6 +41,18 @@ export interface UINode {
   arguments?: JSONValue;
   columns?: { key: string; title: string }[];
   rows?: Record<string, JSONValue>[];
+  badge?: string;
+  tone?: UITone;
+  confirm?: string;
+  defaultOpen?: boolean;
+  value?: string;
+  items?: UIKeyValueItem[];
+  language?: UICodeLanguage;
+  before?: string;
+  after?: string;
+  lines?: string[];
+  percent?: number;
+  fields?: UIFormField[];
 }
 export interface PluginPanel {
   id: string;
@@ -52,7 +89,24 @@ export interface PluginManifest {
   permissions: string[];
   permissionNotes?: Record<string, string>;
   requires?: { id: string; minVersion?: string; optional?: boolean }[];
-  contributes?: { commands?: PluginCommand[]; panels?: PluginPanel[]; dataSources?: { id: string; name: string; dialect: string; command: string; defaultPort?: number; readOnly: boolean }[]; aiProviders?: { id: string; name: string; command: string; icon?: string; supportsTools: boolean; supportsImages: boolean; models: { id: string; name: string; contextWindow: number; maxOutputTokens: number }[] }[]; exporters?: { id: string; name: string; command: string; extension: string; contentType: string; streaming?: boolean }[]; skills?: { id: string; name: string; description: string; entry: string; resources?: string[] }[]; pages?: PluginPage[]; navigation?: PluginNavigation[]; connectionActions?: PluginConnectionAction[]; sidebar?: PluginSidebarGroup[]; views?: PluginView[]; keybindings?: PluginKeybinding[]; settingsSections?: PluginSettingsSection[] };
+  contributes?: {
+    commands?: PluginCommand[];
+    panels?: PluginPanel[];
+    dataSources?: { id: string; name: string; dialect: string; command: string; defaultPort?: number; readOnly: boolean }[];
+    aiProviders?: { id: string; name: string; command: string; icon?: string; defaultBaseUrl?: string; supportsTools: boolean; supportsImages: boolean; models: { id: string; name: string; contextWindow: number; maxOutputTokens: number }[] }[];
+    exporters?: { id: string; name: string; command: string; extension: string; contentType: string; streaming?: boolean }[];
+    skills?: { id: string; name: string; description: string; entry: string; resources?: string[] }[];
+    pages?: PluginPage[];
+    navigation?: PluginNavigation[];
+    connectionActions?: PluginConnectionAction[];
+    sidebar?: PluginSidebarGroup[];
+    views?: PluginView[];
+    keybindings?: PluginKeybinding[];
+    settingsSections?: PluginSettingsSection[];
+    queryEditorActions?: PluginQueryEditorAction[];
+    dataGridCellRenderers?: PluginDataGridCellRenderer[];
+    statusBarWidgets?: PluginStatusBarWidget[];
+  };
   backend?: { default?: { executable: string; args?: string[]; runtime?: string }; platforms?: Record<string, { executable: string; args?: string[]; runtime?: string }> };
   window?: { entry: string; title?: string; width?: number; height?: number };
 }
@@ -85,19 +139,60 @@ export interface PluginKeybinding {
   target: { type: 'page' | 'window'; page?: string };
 }
 
-/**
- * One plugin page embedded in a host-owned settings slot. The host keeps the
- * slot position and fallback entry, so the setting stays in place whether or not
- * a plugin provides it.
- */
+export type PluginSettingsSlot =
+  | 'appearance.background'
+  | 'ai.providers.extra'
+  | 'editor.formatting'
+  | 'security.audit'
+  | 'diagnostics.tools';
+
+// One plugin page embedded in a host-owned settings slot. The host keeps the
+// slot position and fallback entry, so the setting stays in place whether or not
+// a plugin provides it.
 export interface PluginSettingsSection {
   id: string;
-  slot: 'appearance.background';
+  slot: PluginSettingsSlot;
   page: string;
   title?: string;
   description?: string;
   order?: number;
 }
+
+export interface PluginLaunchTarget {
+  type: 'window' | 'page';
+  page?: string;
+}
+
+export interface PluginQueryEditorAction {
+  id: string;
+  title: string;
+  description?: string;
+  command: string;
+  dialects?: string[];
+  requireSelection?: boolean;
+  mode?: 'replace-selection' | 'inspect-result';
+}
+
+export interface PluginDataGridCellRenderer {
+  id: string;
+  title: string;
+  description?: string;
+  command: string;
+  formatHints?: string[];
+}
+
+export interface PluginStatusBarWidget {
+  id: string;
+  title: string;
+  command: string;
+  refreshSeconds?: number;
+  target?: PluginLaunchTarget;
+  order?: number;
+}
+
+export type QueryEditorAction = PluginQueryEditorAction;
+export type DataGridCellRenderer = PluginDataGridCellRenderer;
+export type StatusBarWidget = PluginStatusBarWidget;
 
 /** One page docked to a host surface; version one supports the right dock. */
 export interface PluginView {
@@ -117,11 +212,8 @@ export interface PluginStatus {
   generation: number;
   lastError?: string;
   installedAt: string;
-  /**
-   * 清单已无法按当前契约解码：宿主升级后新增的校验会拒绝早期已安装的插件（例如
-   * 声明 window 却没带 ui.html-panel）。此时 manifest 只保留身份字段，其余声明
-   * 一律不可信也不渲染；该条目的用途只剩「展示原因 + 允许卸载」。
-   */
+  // Manifest failed current contract decoding after a host upgrade; keep only
+  // identity fields so the UI can display the quarantine reason and allow removal.
   manifestDegraded?: boolean;
 }
 export interface PluginInspection {

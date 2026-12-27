@@ -2,7 +2,11 @@ import type { Manifest } from './types.js';
 
 const topLevel = ['schemaVersion', 'apiVersion', 'id', 'name', 'version', 'description', 'author', 'license', 'icon', 'minHostVersion', 'permissions', 'permissionNotes', 'requires', 'backend', 'contributes', 'window'];
 const entryKeys = ['executable', 'args', 'runtime'];
-const nodeKeys = ['type', 'text', 'title', 'children', 'command', 'arguments', 'columns', 'rows'];
+const nodeKeys = [
+  'type', 'text', 'title', 'children', 'command', 'arguments', 'columns', 'rows',
+  'badge', 'tone', 'confirm', 'defaultOpen', 'value', 'items', 'language', 'before', 'after',
+  'lines', 'percent', 'fields',
+];
 
 function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -22,6 +26,18 @@ function node(value: unknown): void {
   if (Array.isArray(value.columns)) for (const column of value.columns) {
     if (!record(column)) throw new Error('invalid manifest JSON');
     only(column, ['key', 'title']);
+  }
+  if (Array.isArray(value.items)) for (const item of value.items) {
+    if (!record(item)) throw new Error('invalid manifest JSON');
+    only(item, ['label', 'value', 'mono']);
+  }
+  if (Array.isArray(value.fields)) for (const field of value.fields) {
+    if (!record(field)) throw new Error('invalid manifest JSON');
+    only(field, ['name', 'label', 'kind', 'placeholder', 'defaultValue', 'options']);
+    if (Array.isArray(field.options)) for (const option of field.options) {
+      if (!record(option)) throw new Error('invalid manifest JSON');
+      only(option, ['label', 'value']);
+    }
   }
 }
 function list(value: unknown, check: (item: Record<string, unknown>) => void): void {
@@ -51,8 +67,21 @@ export function parseManifest(data: unknown): Manifest {
   }
   if (record(data.contributes)) {
     const contributes = data.contributes;
-    only(contributes, ['commands', 'panels', 'dataSources', 'skills', 'aiProviders', 'exporters', 'pages', 'navigation', 'connectionActions', 'sidebar', 'views', 'keybindings', 'settingsSections']);
+    only(contributes, [
+      'commands', 'panels', 'dataSources', 'skills', 'aiProviders', 'exporters',
+      'pages', 'navigation', 'connectionActions', 'sidebar', 'views', 'keybindings',
+      'settingsSections', 'queryEditorActions', 'dataGridCellRenderers', 'statusBarWidgets',
+    ]);
     if (contributes.settingsSections != null) list(contributes.settingsSections, (item) => only(item, ['id', 'slot', 'page', 'title', 'description', 'order']));
+    if (contributes.queryEditorActions != null) list(contributes.queryEditorActions, (item) => only(item, ['id', 'title', 'description', 'command', 'dialects', 'requireSelection', 'mode']));
+    if (contributes.dataGridCellRenderers != null) list(contributes.dataGridCellRenderers, (item) => only(item, ['id', 'title', 'description', 'command', 'formatHints']));
+    if (contributes.statusBarWidgets != null) list(contributes.statusBarWidgets, (item) => {
+      only(item, ['id', 'title', 'command', 'refreshSeconds', 'target', 'order']);
+      if (item.target != null) {
+        if (!record(item.target)) throw new Error('invalid manifest JSON');
+        only(item.target, ['type', 'page']);
+      }
+    });
     if (contributes.commands != null) list(contributes.commands, (item) => only(item, ['id', 'title', 'description', 'inputSchema', 'effect']));
     if (contributes.panels != null) list(contributes.panels, (item) => {
       only(item, ['id', 'title', 'body', 'html']);
@@ -68,7 +97,7 @@ export function parseManifest(data: unknown): Manifest {
       only(item, ['id', 'title', 'keys', 'target']);
       if (item.target != null) {
         if (!record(item.target)) throw new Error('invalid manifest JSON');
-        only(item.target, ['type', 'page', 'view']);
+        only(item.target, ['type', 'page']);
       }
     });
     if (contributes.sidebar != null) list(contributes.sidebar, (item) => {
@@ -81,7 +110,7 @@ export function parseManifest(data: unknown): Manifest {
     if (contributes.skills != null) list(contributes.skills, (item) => only(item, ['id', 'name', 'description', 'entry', 'resources']));
     if (contributes.exporters != null) list(contributes.exporters, (item) => only(item, ['id', 'name', 'command', 'extension', 'contentType', 'streaming']));
     if (contributes.aiProviders != null) list(contributes.aiProviders, (item) => {
-      only(item, ['id', 'name', 'command', 'icon', 'models', 'supportsTools', 'supportsImages']);
+      only(item, ['id', 'name', 'command', 'icon', 'defaultBaseUrl', 'models', 'supportsTools', 'supportsImages']);
       if (item.models != null) list(item.models, (model) => only(model, ['id', 'name', 'contextWindow', 'maxOutputTokens']));
     });
     if (contributes.pages != null) list(contributes.pages, (item) => {
