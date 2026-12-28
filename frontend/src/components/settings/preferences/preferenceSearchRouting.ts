@@ -11,7 +11,7 @@ export function routePreferenceSearchEntry(entry: SettingsCenterSearchEntrySourc
       : /titlebar_actions_placement|sidebar_actions_placement/.test(label) ? 'layout-settings' : 'colors-settings';
   }
   if (entry.item === 'theme-appearance') {
-    page = /single_database_expansion|workbench_sidebar_auto_collapse/.test(label) ? 'sidebar-settings'
+    page = /single_database_expansion|workbench_sidebar_auto_collapse|sidebar_auto_open_overview/.test(label) ? 'sidebar-settings'
       : label.includes('navicat_layout') ? 'layout-settings' : 'fonts-settings';
   }
   if (entry.item === 'theme-workspace') page = /tab_display|tab_appearance/.test(label) ? 'tabs-settings' : 'editor-settings';

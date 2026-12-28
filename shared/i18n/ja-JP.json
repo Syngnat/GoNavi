@@ -15331,5 +15331,11 @@
   "app.theme.appearance.motion_level.curve_reduced_title": "アニメーション抑制 · 即時切替",
   "app.theme.appearance.motion_level.curve_reduced_desc": "空間移動や拡縮を抑え、明確な色変化のみ維持",
   "app.settings.plugin_slot.missing": "この設定拡張を提供する実行中のプラグインはありません。",
-  "app.settings.plugin_slot.open_manager": "プラグイン管理を開く"
+  "app.settings.plugin_slot.open_manager": "プラグイン管理を開く",
+  "app.theme.appearance.sidebar_auto_open_overview_title": "サイドバーのグループクリックでオブジェクト概要を自動表示",
+  "app.theme.appearance.sidebar_auto_open_overview_hint": "有効にすると、サイドバーのテーブル／ビュー／関数／イベントグループをクリックしたとき、または Navicat レイアウトでデータベース／スキーマをダブルクリックしたときに概要タブを自動で開きます。大規模データベースでの誤操作を防ぐにはオフにしてください（右クリックメニューやツールバーからは随時開けます）。",
+  "sidebar.menu.open_table_overview": "テーブル概要を開く",
+  "sidebar.menu.open_views_overview": "ビュー概要を開く",
+  "sidebar.menu.open_routines_overview": "関数概要を開く",
+  "sidebar.menu.open_events_overview": "イベント概要を開く"
 }

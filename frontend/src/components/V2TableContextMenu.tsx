@@ -64,6 +64,7 @@ export { V2TableContextMenuView, type V2TableContextMenuActionKey } from './v2Co
 export { V2MultiTableContextMenuView, type V2MultiTableContextMenuActionKey } from './v2ContextMenu/V2MultiTableContextMenuView';
 
 export type V2TableGroupContextMenuActionKey =
+  | 'open-overview'
   | 'new-table'
   | 'view-er'
   | 'refresh'
@@ -114,6 +115,7 @@ export const V2TableGroupContextMenuView: React.FC<{
 
       <div className="gn-v2-context-menu-body">
         {renderItems([
+          { action: 'open-overview', icon: <AppstoreOutlined />, title: t('sidebar.menu.open_table_overview'), featured: true },
           { action: 'new-table', icon: <TableOutlined />, title: t('sidebar.menu.create_table'), kbd: primaryShortcut('N', shortcutPlatform), featured: true },
           ...(supportsErDiagram ? [{ action: 'view-er' as const, icon: <ApartmentOutlined />, title: t('sidebar.v2_database_menu.view_er') }] : []),
           { action: 'refresh', icon: <ReloadOutlined />, title: t('sidebar.menu.refresh'), kbd: primaryShortcut('R', shortcutPlatform), featured: true },

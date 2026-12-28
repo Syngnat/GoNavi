@@ -15331,5 +15331,11 @@
   "app.theme.appearance.motion_level.curve_reduced_title": "減弱動畫 · 低配/無障礙直達",
   "app.theme.appearance.motion_level.curve_reduced_desc": "關閉空間位移與彈性縮放，保留清晰配色回饋",
   "app.settings.plugin_slot.missing": "目前沒有執行中的擴充外掛提供此設定項。",
-  "app.settings.plugin_slot.open_manager": "開啟外掛管理"
+  "app.settings.plugin_slot.open_manager": "開啟外掛管理",
+  "app.theme.appearance.sidebar_auto_open_overview_title": "側欄點擊分組自動開啟物件概覽",
+  "app.theme.appearance.sidebar_auto_open_overview_hint": "開啟後，單擊側欄資料表/檢視/函式/事件分組，或在 Navicat 版面雙擊資料庫/結構描述時自動開啟對應概覽頁；關閉可避免大庫誤觸，仍可透過右鍵選單或工具列按需開啟。",
+  "sidebar.menu.open_table_overview": "開啟資料表概覽",
+  "sidebar.menu.open_views_overview": "開啟檢視概覽",
+  "sidebar.menu.open_routines_overview": "開啟函式概覽",
+  "sidebar.menu.open_events_overview": "開啟事件概覽"
 }

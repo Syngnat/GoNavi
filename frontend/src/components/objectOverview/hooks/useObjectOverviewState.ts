@@ -14,7 +14,9 @@ import {
   type ObjectListKind,
   type ObjectOverviewRow,
   buildObjectOpenTab,
+  matchesObjectOverviewSchema,
 } from '../objectOverviewModel';
+import { resolveObjectMetadataDialect } from '../../../utils/objectMetadataDialect';
 import type { ObjectOverviewProps } from '../ObjectOverview';
 
 export interface UseObjectOverviewStateInput {
@@ -36,6 +38,26 @@ export const useObjectOverviewState = ({ tab }: UseObjectOverviewStateInput) => 
     () => connections.find(c => c.id === tab.connectionId),
     [connections, tab.connectionId],
   );
+  const metadataDialect = useMemo(
+    () => resolveObjectMetadataDialect(
+      connection?.config?.type || '',
+      connection?.config?.driver,
+      connection?.config?.oceanBaseProtocol,
+    ),
+    [connection?.config?.driver, connection?.config?.oceanBaseProtocol, connection?.config?.type],
+  );
+  const scopedConnection = useMemo(() => {
+    if (!connection || !schemaName) return connection;
+    const targetDb = String(tab.dbName || connection.config?.database || '').trim();
+    if (!targetDb) return connection;
+    return {
+      ...connection,
+      schemaVisibilityByDatabase: {
+        ...connection.schemaVisibilityByDatabase,
+        [targetDb]: { mode: 'include' as const, schemas: [schemaName] },
+      },
+    };
+  }, [connection, schemaName, tab.dbName]);
 
   const [rows, setRows] = useState<ObjectOverviewRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -48,7 +70,7 @@ export const useObjectOverviewState = ({ tab }: UseObjectOverviewStateInput) => 
     const requestId = loadRequestIdRef.current + 1;
     loadRequestIdRef.current = requestId;
     const isLatestRequest = () => loadRequestIdRef.current === requestId;
-    if (!connection) {
+    if (!scopedConnection) {
       setLoading(false);
       return;
     }
@@ -56,10 +78,14 @@ export const useObjectOverviewState = ({ tab }: UseObjectOverviewStateInput) => 
     setUnsupported(false);
     try {
       if (kind === 'views') {
-        const result = await loadViews(connection, tab.dbName || '');
+        const result = await loadViews(scopedConnection, tab.dbName || '');
         if (!isLatestRequest()) return;
         setUnsupported(!result.supported);
-        setRows(result.views.map(view => ({ name: view.viewName })));
+        setRows(
+          result.views
+            .filter(view => matchesObjectOverviewSchema(metadataDialect, view.schemaName, view.viewName, schemaName))
+            .map(view => ({ name: view.viewName })),
+        );
         if (!result.supported && result.failureMessage) {
           message.warning(t('object_overview.message.unsupported', {
             detail: result.failureMessage,
@@ -68,10 +94,14 @@ export const useObjectOverviewState = ({ tab }: UseObjectOverviewStateInput) => 
         return;
       }
       if (kind === 'events') {
-        const result = await loadDatabaseEvents(connection, tab.dbName || '');
+        const result = await loadDatabaseEvents(scopedConnection, tab.dbName || '');
         if (!isLatestRequest()) return;
         setUnsupported(!result.supported);
-        setRows(result.events.map(event => ({ name: event.eventName })));
+        setRows(
+          result.events
+            .filter(event => matchesObjectOverviewSchema(metadataDialect, event.schemaName, event.eventName, schemaName))
+            .map(event => ({ name: event.eventName })),
+        );
         if (!result.supported && result.failureMessage) {
           message.warning(t('object_overview.message.unsupported', {
             detail: result.failureMessage,
@@ -79,13 +109,17 @@ export const useObjectOverviewState = ({ tab }: UseObjectOverviewStateInput) => 
         }
         return;
       }
-      const result = await loadFunctions(connection, tab.dbName || '');
+      const result = await loadFunctions(scopedConnection, tab.dbName || '');
       if (!isLatestRequest()) return;
       setUnsupported(!result.supported);
-      setRows(result.routines.map(routine => ({
-        name: routine.routineName,
-        subType: routine.routineType,
-      })));
+      setRows(
+        result.routines
+          .filter(routine => matchesObjectOverviewSchema(metadataDialect, undefined, routine.routineName, schemaName))
+          .map(routine => ({
+            name: routine.routineName,
+            subType: routine.routineType,
+          })),
+      );
       if (!result.supported && result.failureMessage) {
         message.warning(t('object_overview.message.unsupported', {
           detail: result.failureMessage,
@@ -101,7 +135,7 @@ export const useObjectOverviewState = ({ tab }: UseObjectOverviewStateInput) => 
         setLoading(false);
       }
     }
-  }, [connection, kind, tab.dbName]);
+  }, [kind, metadataDialect, schemaName, scopedConnection, tab.dbName]);
 
   useEffect(() => {
     if (!autoFetchVisible) return;

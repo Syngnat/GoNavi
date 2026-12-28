@@ -15331,5 +15331,11 @@
   "app.theme.appearance.motion_level.curve_reduced_title": "Reduziert · Sofort & barrierefrei",
   "app.theme.appearance.motion_level.curve_reduced_desc": "Keine Raumbewegung, klare Farb- und Fokus-Rückmeldung",
   "app.settings.plugin_slot.missing": "Kein laufendes Plugin stellt derzeit diese Einstellungserweiterung bereit.",
-  "app.settings.plugin_slot.open_manager": "Plugin-Verwaltung öffnen"
+  "app.settings.plugin_slot.open_manager": "Plugin-Verwaltung öffnen",
+  "app.theme.appearance.sidebar_auto_open_overview_title": "Objektübersicht beim Klick auf Seitenleistengruppen automatisch öffnen",
+  "app.theme.appearance.sidebar_auto_open_overview_hint": "Wenn aktiviert, öffnet ein Klick auf Tabellen-/Ansichten-/Funktionen-/Ereignis-Gruppen (bzw. ein Doppelklick auf Datenbank/Schema im Navicat-Layout) automatisch die Übersicht. Deaktiviert schützt vor versehentlicher Last bei großen Datenbanken; weiterhin über Kontextmenü oder Symbolleiste erreichbar.",
+  "sidebar.menu.open_table_overview": "Tabellenübersicht öffnen",
+  "sidebar.menu.open_views_overview": "Ansichtenübersicht öffnen",
+  "sidebar.menu.open_routines_overview": "Funktionsübersicht öffnen",
+  "sidebar.menu.open_events_overview": "Ereignisübersicht öffnen"
 }

@@ -117,6 +117,7 @@ export interface AppearanceSettings
   topToolbarCustomization: ToolbarCustomization;
   queryToolbarCustomization: ToolbarCustomization;
   sidebarSingleDatabaseExpansion: boolean;
+  sidebarAutoOpenObjectOverview: boolean;
   workbenchSidebarAutoCollapse: boolean;
   favoriteSettings: string[];
   sidebarHiddenObjectGroups: SidebarObjectGroupKey[];

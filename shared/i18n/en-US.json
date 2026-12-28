@@ -15331,5 +15331,11 @@
   "app.theme.appearance.motion_level.curve_reduced_title": "Reduced · Instant & accessible",
   "app.theme.appearance.motion_level.curve_reduced_desc": "Removes spatial travel while preserving clear visual states",
   "app.settings.plugin_slot.missing": "No running plugin currently provides this settings extension.",
-  "app.settings.plugin_slot.open_manager": "Open Plugin Manager"
+  "app.settings.plugin_slot.open_manager": "Open Plugin Manager",
+  "app.theme.appearance.sidebar_auto_open_overview_title": "Auto-open object overview on sidebar group click",
+  "app.theme.appearance.sidebar_auto_open_overview_hint": "When enabled, clicking Tables/Views/Functions/Events groups (or double-clicking a database/schema in Navicat layout) automatically opens the overview tab. Keep off to prevent heavy queries on large databases; overviews remain available from the context menu or toolbar.",
+  "sidebar.menu.open_table_overview": "Open Table Overview",
+  "sidebar.menu.open_views_overview": "Open Views Overview",
+  "sidebar.menu.open_routines_overview": "Open Functions Overview",
+  "sidebar.menu.open_events_overview": "Open Events Overview"
 }

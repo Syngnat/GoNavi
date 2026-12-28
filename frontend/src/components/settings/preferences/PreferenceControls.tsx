@@ -18,7 +18,7 @@ import { resolveLowSpecModeActive, detectRuntimeCapabilityCached } from '../../.
 export { QUICK_PREFERENCE_KEYS as PREFERENCE_CONTROL_KEYS } from '../../../utils/favoriteSettings';
 export type { QuickPreference as PreferenceControl } from '../../../utils/favoriteSettings';
 import { QUICK_PREFERENCE_KEYS as PREFERENCE_CONTROL_KEYS, type QuickPreference as PreferenceControl, toggleFavoriteSetting, DEFAULT_FAVORITE_SETTINGS } from '../../../utils/favoriteSettings';
-const booleanFields = { collapse: 'workbenchSidebarAutoCollapse', singleDatabase: 'sidebarSingleDatabaseExpansion', rows: 'showDataTableRowNumber', borders: 'showDataTableVerticalBorders', motion: 'reduceMotion' } as const;
+const booleanFields = { collapse: 'workbenchSidebarAutoCollapse', singleDatabase: 'sidebarSingleDatabaseExpansion', autoOpenOverview: 'sidebarAutoOpenObjectOverview', rows: 'showDataTableRowNumber', borders: 'showDataTableVerticalBorders', motion: 'reduceMotion' } as const;
 
 export function PreferenceControls({ controls, compact = false, tablePreview, collapsiblePreviews = false }: { controls: readonly PreferenceControl[]; compact?: boolean; tablePreview?: boolean; collapsiblePreviews?: boolean }) {
   const [previewOpen, setPreviewOpen] = useState(false);
