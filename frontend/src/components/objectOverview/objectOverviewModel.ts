@@ -1,4 +1,6 @@
 import type { SavedConnection, TabData } from '../../types';
+import { normalizeMetadataIdentityPart } from '../../utils/metadataIdentity';
+import { splitQualifiedName } from '../../utils/qualifiedName';
 
 /**
  * 「视图 / 函数」对象列表页（object-overview tab）的领域模型。
@@ -36,6 +38,22 @@ export const isObjectListKind = (value: unknown): value is ObjectListKind => (
 export const resolveObjectListKind = (value: unknown): ObjectListKind => (
   isObjectListKind(value) ? value : 'views'
 );
+
+// Filters loaded object rows to the requested schema while honoring dialect case sensitivity.
+export const matchesObjectOverviewSchema = (
+  dialect: string,
+  entrySchema: string | undefined,
+  objectName: string,
+  targetSchema: string | undefined,
+): boolean => {
+  const expected = normalizeMetadataIdentityPart(dialect, targetSchema);
+  if (!expected) return true;
+  const resolvedSchema = String(entrySchema || '').trim()
+    || splitQualifiedName(objectName, dialect).parentPath;
+  const actual = normalizeMetadataIdentityPart(dialect, resolvedSchema);
+  if (!actual) return true;
+  return actual === expected;
+};
 
 export type ObjectDoubleClickAction = 'open-data' | 'open-design';
 

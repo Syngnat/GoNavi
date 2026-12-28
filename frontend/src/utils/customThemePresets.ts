@@ -498,9 +498,15 @@ body[data-custom-theme][data-ui-version="v2"] .gn-v2-tree-status.is-success::bef
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--gn-status-connected) 22%, transparent) !important;
 }
 
-body[data-custom-theme][data-ui-version="v2"] .gn-v2-live-dot.is-loading,
-body[data-custom-theme][data-ui-version="v2"] .gn-v2-tree-status.is-loading::before {
+body[data-custom-theme][data-ui-version="v2"] .gn-v2-live-dot.is-loading {
   border-color: var(--gn-info) !important;
+}
+
+body[data-custom-theme][data-ui-version="v2"] .gn-v2-tree-status.is-loading::before {
+  border-color: rgba(37, 99, 235, 0.2) !important;
+  border-color: color-mix(in srgb, var(--gn-info) 20%, transparent) !important;
+  border-top-color: var(--gn-info) !important;
+  border-right-color: var(--gn-info) !important;
 }
 
 body[data-custom-theme][data-ui-version="v2"] .gn-v2-tab-label-part-host {

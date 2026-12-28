@@ -576,6 +576,8 @@ export const sanitizeAppearance = (
     favoriteSettings: sanitizeFavoriteSettings(appearance.favoriteSettings),
     sidebarSingleDatabaseExpansion:
       appearance.sidebarSingleDatabaseExpansion === true,
+    sidebarAutoOpenObjectOverview:
+      appearance.sidebarAutoOpenObjectOverview === true,
     sidebarHiddenObjectGroups: sanitizeSidebarHiddenObjectGroups(
       appearance.sidebarHiddenObjectGroups,
     ),

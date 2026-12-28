@@ -15331,5 +15331,11 @@
   "app.theme.appearance.motion_level.curve_reduced_title": "Минимум · Мгновенный переход",
   "app.theme.appearance.motion_level.curve_reduced_desc": "Без смещения и масштаба, сохраняется чёткая подсветка",
   "app.settings.plugin_slot.missing": "Нет запущенных плагинов, предоставляющих это расширение настроек.",
-  "app.settings.plugin_slot.open_manager": "Открыть менеджер плагинов"
+  "app.settings.plugin_slot.open_manager": "Открыть менеджер плагинов",
+  "app.theme.appearance.sidebar_auto_open_overview_title": "Автооткрытие обзора объектов при клике по группе в боковой панели",
+  "app.theme.appearance.sidebar_auto_open_overview_hint": "Если включено, клик по группам «Таблицы / Представления / Функции / События» (или двойной клик по базе/схеме в режиме Navicat) автоматически открывает вкладку обзора. Отключите, чтобы избежать случайной нагрузки на крупных БД; обзор всегда доступен из контекстного меню и панели инструментов.",
+  "sidebar.menu.open_table_overview": "Открыть обзор таблиц",
+  "sidebar.menu.open_views_overview": "Открыть обзор представлений",
+  "sidebar.menu.open_routines_overview": "Открыть обзор функций",
+  "sidebar.menu.open_events_overview": "Открыть обзор событий"
 }

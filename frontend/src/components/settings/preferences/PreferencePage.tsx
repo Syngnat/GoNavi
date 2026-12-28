@@ -41,7 +41,7 @@ export function PreferencePage({ page, renderTheme, metadata, objects }: Props) 
       <ActionPlacementPreferencePreview area="sidebar" />
     </>}
     {page === 'sidebar-settings' && <>
-      <PreferenceControls controls={['collapse', 'singleDatabase', 'doubleClick']} />
+      <PreferenceControls controls={['collapse', 'singleDatabase', 'autoOpenOverview', 'doubleClick']} />
       {section('app.theme.ui_version.sidebar_search.title', <SidebarSearchModeSettings />)}
       {section('app.settings.sidebar_metadata.title', metadata())}
       {section('app.settings.sidebar_objects.title', objects())}

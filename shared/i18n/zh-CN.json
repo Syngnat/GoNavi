@@ -15331,5 +15331,11 @@
   "app.theme.appearance.motion_level.curve_reduced_title": "减弱动画 · 低配/无障碍直达",
   "app.theme.appearance.motion_level.curve_reduced_desc": "关闭空间位移与弹性缩放，保留清晰配色反馈",
   "app.settings.plugin_slot.missing": "当前没有运行中的扩展插件提供此设置项。",
-  "app.settings.plugin_slot.open_manager": "打开插件管理"
+  "app.settings.plugin_slot.open_manager": "打开插件管理",
+  "app.theme.appearance.sidebar_auto_open_overview_title": "侧栏点击分组自动打开对象概览",
+  "app.theme.appearance.sidebar_auto_open_overview_hint": "开启后，单击侧栏表/视图/函数/事件分组，或在 Navicat 布局双击数据库/模式时自动打开对应概览页；关闭可避免大库误触，仍可通过右键菜单或工具条按需打开。",
+  "sidebar.menu.open_table_overview": "打开表概览",
+  "sidebar.menu.open_views_overview": "打开视图概览",
+  "sidebar.menu.open_routines_overview": "打开函数概览",
+  "sidebar.menu.open_events_overview": "打开事件概览"
 }

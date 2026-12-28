@@ -5,7 +5,7 @@ import { Input, Tooltip, Tree } from 'antd';
 import { noAutoCapInputProps } from '../../utils/inputAutoCap';
 import { t } from '../../i18n';
 import { useStore } from '../../store';
-import { SearchOutlined, ReloadOutlined } from '@ant-design/icons';
+import { CaretDownFilled, LoadingOutlined, SearchOutlined, ReloadOutlined } from '@ant-design/icons';
 import SidebarFilterSlot from './SidebarFilterSlot';
 import * as sidebarTreeDrag from './sidebarTreeDragOrder';
 import { type SidebarTreeNode as TreeNode, resolveSidebarTreeRowHeight } from '../sidebarV2Utils';
@@ -19,6 +19,13 @@ import type { SidebarTreeEventsApi } from './useSidebarTreeEvents';
 import type { SidebarContextMenusApi } from './useSidebarContextMenus';
 import type { SidebarJvmAndSavedQueriesApi } from './useSidebarJvmAndSavedQueries';
 import type { SidebarProps } from '../Sidebar';
+
+const SIDEBAR_TREE_SWITCHER_LOADING_ICON = (
+  <span className="gn-v2-tree-switcher-loading-host">
+    <LoadingOutlined className="gn-v2-tree-switcher-loading" spin />
+    <CaretDownFilled className="ant-tree-switcher-icon gn-v2-tree-switcher-caret-fallback" />
+  </span>
+);
 
 export interface SidebarObjectExplorerProps {
   v2RailSystemActionsLabel: SidebarToolbarModelApi['v2RailSystemActionsLabel'];
@@ -239,6 +246,7 @@ export const SidebarObjectExplorer = ({
               onSelect={onSelect}
               titleRender={titleRender}
               switcherIcon={renderSidebarSwitcherIcon}
+              switcherLoadingIcon={SIDEBAR_TREE_SWITCHER_LOADING_ICON}
               expandedKeys={expandedKeys}
               onExpand={onExpand}
               loadedKeys={loadedKeys}

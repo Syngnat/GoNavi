@@ -14,6 +14,7 @@ import { buildElasticsearchConsoleTemplates } from '../../utils/elasticsearchCon
 import { buildUserManagementWorkbenchTab } from '../../utils/userManagementTab';
 import { buildMockDataWorkbenchTab } from '../../utils/mockDataTab';
 import { buildDatabaseErDiagramTab } from '../../utils/erDiagramTab';
+import { openObjectOverview } from '../objectOverview/objectOverviewActions';
 import {
   buildTableSelectQuery,
   isElasticsearchDbType,
@@ -392,6 +393,19 @@ export const useSidebarV2ActionHandlers = ({
 
   const handleV2TableGroupContextMenuAction = (node: any, action: V2TableGroupContextMenuActionKey) => {
     switch (action) {
+      case 'open-overview': {
+        const groupData = node?.dataRef || {};
+        const connectionId = resolveSidebarNodeConnectionId(
+          node,
+          connections.map((candidate) => candidate.id),
+        ) || String(groupData.id || '').trim();
+        openObjectOverview(addTab, 'tables', {
+          connectionId,
+          dbName: String(groupData.dbName || '').trim(),
+          schemaName: String(groupData.schemaName || '').trim() || undefined,
+        });
+        return;
+      }
       case 'new-table':
         openNewTableDesign(node);
         return;

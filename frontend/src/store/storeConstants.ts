@@ -67,6 +67,7 @@ export const DEFAULT_APPEARANCE: AppearanceSettings = {
     order: [...DEFAULT_TOOLBAR_CUSTOMIZATION.order],
   },
   sidebarSingleDatabaseExpansion: false,
+  sidebarAutoOpenObjectOverview: false,
   workbenchSidebarAutoCollapse: false,
   closeWindowWhenNoTabs: false,
   favoriteSettings: [...DEFAULT_FAVORITE_SETTINGS],

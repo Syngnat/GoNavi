@@ -171,6 +171,16 @@ export const ThemeAppearanceSettingsSection = ({
                       />
                   ),
               })}
+              {renderThemeSettingsRow({
+                  label: t('app.theme.appearance.sidebar_auto_open_overview_title'),
+                  hint: t('app.theme.appearance.sidebar_auto_open_overview_hint'),
+                  control: (
+                      <Switch
+                          checked={appearance.sidebarAutoOpenObjectOverview === true}
+                          onChange={(checked) => setAppearance({ sidebarAutoOpenObjectOverview: checked })}
+                      />
+                  ),
+              })}
               </>}
           </>,
       )}

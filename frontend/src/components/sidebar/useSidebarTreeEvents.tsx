@@ -103,8 +103,9 @@ export const useSidebarTreeEvents = ({
   tableDoubleClickAction, resolveSavedQueryDisplayName, openExternalSQLFile, openJVMOverviewTab,
   openJVMResourceTab, openJVMMonitoringTab, openJVMDiagnosticTab, expandedKeys,
 }: UseSidebarTreeEventsInput) => {
-  // Navicat 布局开关：双击库/Schema 打开表预览等行为只在 navicat 模式生效。
-  const navicatLayout = useStore(state => state.appearance.uiLayoutMode === 'navicat');
+  // Navicat 布局开关与自动打开对象概览开关：均受侧栏偏好控制，默认不自动打开以防大库误触。
+  const navicatLayout = useStore(state => state.appearance?.uiLayoutMode === 'navicat');
+  const autoOpenObjectOverview = useStore(state => state.appearance?.sidebarAutoOpenObjectOverview === true);
   const onLoadData = async ({ key, children, dataRef, type }: any) => {
     if (type === 'tag' || type === 'all-saved-queries' || type === 'saved-query-group' || type === 'saved-query-manual-group' || type === 'unmatched-saved-queries') return;
     if (hasSidebarLazyChildren(children)) return;
@@ -344,7 +345,7 @@ export const useSidebarTreeEvents = ({
           setActiveContext({ connectionId: key, dbName: '' });
       } else if (type === 'database' || type === 'message-namespace') {
           setActiveContext({ connectionId: nodeConnectionId || dataRef.id, dbName: dataRef.dbName });
-      } else if (type === 'object-group' && dataRef?.groupKey === 'schema') {
+      } else if (type === 'object-group' && (dataRef?.groupKey === 'schema' || dataRef?.dbName)) {
           setActiveContext({
               connectionId: nodeConnectionId || dataRef.id,
               dbName: dataRef.dbName,
@@ -398,8 +399,12 @@ export const useSidebarTreeEvents = ({
       else if (type === 'folder-indexes') openDesign(info.node, 'indexes', false);
       else if (type === 'folder-fks') openDesign(info.node, 'foreignKeys', false);
       else if (type === 'folder-triggers') openDesign(info.node, 'triggers', false);
-      else if (type === 'object-group' && (dataRef?.groupKey === 'tables' || dataRef?.groupKey === 'views' || dataRef?.groupKey === 'routines' || dataRef?.groupKey === 'events')) {
-          // 单击延迟打开对象列表（表/视图/函数），双击时会取消此定时器
+      else if (
+          autoOpenObjectOverview
+          && type === 'object-group'
+          && (dataRef?.groupKey === 'tables' || dataRef?.groupKey === 'views' || dataRef?.groupKey === 'routines' || dataRef?.groupKey === 'events')
+      ) {
+          // 单击延迟打开对象列表（表/视图/函数/事件），双击时会取消此定时器
           if (clickTimerRef.current) clearTimeout(clickTimerRef.current);
           const { id, dbName: gDbName, schemaName } = dataRef;
           const overviewKind = dataRef.groupKey;
@@ -482,7 +487,7 @@ export const useSidebarTreeEvents = ({
           setActiveContext({ connectionId: nodeKey, dbName: '' });
       } else if (type === 'database' || type === 'message-namespace') {
           setActiveContext({ connectionId: nodeConnectionId || dataRef.id, dbName: dataRef.dbName });
-      } else if (type === 'object-group' && dataRef?.groupKey === 'schema') {
+      } else if (type === 'object-group' && (dataRef?.groupKey === 'schema' || dataRef?.dbName)) {
           setActiveContext({
               connectionId: nodeConnectionId || dataRef.id,
               dbName: dataRef.dbName,
@@ -516,10 +521,11 @@ export const useSidebarTreeEvents = ({
           });
       }
 
-      // Navicat 布局：双击数据库 / Schema 节点时，主区直接打开该库的表对象预览页。
+      // Navicat 布局且开启「自动打开对象概览」时，双击数据库 / Schema 节点才在主区打开表概览。
       // 树的展开切换保持原行为；表是否为空由预览页自身的空态呈现。
       if (
           navicatLayout
+          && autoOpenObjectOverview
           && (type === 'database'
               || (type === 'object-group' && dataRef?.groupKey === 'schema'))
       ) {

@@ -2,7 +2,7 @@ import type { MenuProps } from 'antd';
 import { t } from '../../i18n';
 import { GnNewConnectionIcon, GnNewQueryIcon } from '../icons/gnIcons';
 import {
-  EditOutlined, FolderAddOutlined, DeleteOutlined, PlusOutlined, TableOutlined, ReloadOutlined,
+  AppstoreOutlined, EditOutlined, FolderAddOutlined, DeleteOutlined, PlusOutlined, TableOutlined, ReloadOutlined,
   CheckSquareOutlined, ExportOutlined, SaveOutlined,
 } from '@ant-design/icons';
 import Modal from '../common/ResizableDraggableModal';
@@ -10,6 +10,37 @@ import type { SidebarNodeMenuContext } from './sidebarNodeMenuHelpers';
 import type { SavedConnection } from '../../types';
 import { openEventManagement, supportsEventManagement } from './sidebarEventManagement';
 import { resolveSidebarTableGroupRefreshTarget } from './sidebarTableGroupRefresh';
+import {
+  type ObjectOverviewKind,
+  openObjectOverview,
+} from '../objectOverview/objectOverviewActions';
+
+interface SidebarObjectOverviewMenuNode {
+  dataRef?: {
+    id?: unknown;
+    dbName?: unknown;
+    schemaName?: unknown;
+  };
+}
+
+const buildOpenObjectOverviewMenuItem = (
+  node: SidebarObjectOverviewMenuNode,
+  addTab: SidebarNodeMenuContext['addTab'],
+  kind: ObjectOverviewKind,
+  labelKey: string,
+) => ({
+  key: `open-${kind}-overview`,
+  label: t(labelKey),
+  icon: <AppstoreOutlined />,
+  onClick: () => {
+    if (typeof addTab !== 'function') return;
+    openObjectOverview(addTab, kind, {
+      connectionId: String(node?.dataRef?.id || '').trim(),
+      dbName: String(node?.dataRef?.dbName || '').trim(),
+      schemaName: String(node?.dataRef?.schemaName || '').trim() || undefined,
+    });
+  },
+});
 
 export interface BuildTagNodeMenuItemsInput {
   node: any;
@@ -90,6 +121,8 @@ export interface BuildEventsGroupMenuItemsInput {
 export const buildEventsGroupMenuItems = ({ node, context }: BuildEventsGroupMenuItemsInput): MenuProps['items'] => {
   const { addTab } = context;
   return [
+      buildOpenObjectOverviewMenuItem(node, addTab, 'events', 'sidebar.menu.open_events_overview'),
+      { type: 'divider' },
       {
           key: 'create-event-query',
           label: t('sidebar.menu.create_event'),
@@ -116,9 +149,11 @@ export interface BuildRoutinesGroupMenuItemsInput {
 }
 
 export const buildRoutinesGroupMenuItems = ({ node, context }: BuildRoutinesGroupMenuItemsInput): MenuProps['items'] => {
-  const { getMetadataDialect, openCreateRoutine } = context;
+  const { addTab, getMetadataDialect, openCreateRoutine } = context;
   const dialect = getMetadataDialect(node.dataRef as SavedConnection);
   const routineMenu: MenuProps['items'] = [
+      buildOpenObjectOverviewMenuItem(node, addTab, 'routines', 'sidebar.menu.open_routines_overview'),
+      { type: 'divider' },
       {
           key: 'create-function',
           label: t('sidebar.tab.create_function'),
@@ -160,8 +195,10 @@ export interface BuildViewsGroupMenuItemsInput {
 }
 
 export const buildViewsGroupMenuItems = ({ node, context }: BuildViewsGroupMenuItemsInput): MenuProps['items'] => {
-  const { openCreateView } = context;
+  const { addTab, openCreateView } = context;
   return [
+      buildOpenObjectOverviewMenuItem(node, addTab, 'views', 'sidebar.menu.open_views_overview'),
+      { type: 'divider' },
       {
           key: 'create-view',
           label: t('sidebar.menu.create_view'),
@@ -178,7 +215,7 @@ export interface BuildTablesGroupMenuItemsInput {
 
 export const buildTablesGroupMenuItems = ({ node, context }: BuildTablesGroupMenuItemsInput): MenuProps['items'] => {
   const {
-    tableSortPreference, isStructureOnlyDbType, openNewTableDesign, loadTables,
+    addTab, tableSortPreference, isStructureOnlyDbType, openNewTableDesign, loadTables,
     handleTableGroupSortAction,
   } = context;
   const groupData = node.dataRef; // { ...conn, dbName, groupKey }
@@ -187,6 +224,8 @@ export const buildTablesGroupMenuItems = ({ node, context }: BuildTablesGroupMen
   const canCreateTable = !isStructureOnlyDbType(String(groupData.id || ''));
 
   return [
+      buildOpenObjectOverviewMenuItem(node, addTab, 'tables', 'sidebar.menu.open_table_overview'),
+      { type: 'divider' },
       ...(canCreateTable ? [{
           key: 'new-table',
           label: t('sidebar.menu.new_table'),

@@ -211,17 +211,19 @@ export const renderSidebarV2TreeTitle = ({
             </span>
           ) : null}
         </span>
-        {statusDot}
       </span>
     );
     return (
-      <MetadataHoverTooltip
-        content={renderMetadataHoverContent(node, displayTitle)}
-        mouseEnterDelay={1.2}
-        rootClassName="gn-v2-tab-hover-tooltip gn-v2-sidebar-table-hover-tooltip"
-      >
-        {connectionTitleNode}
-      </MetadataHoverTooltip>
+      <>
+        <MetadataHoverTooltip
+          content={renderMetadataHoverContent(node, displayTitle)}
+          mouseEnterDelay={1.2}
+          rootClassName="gn-v2-tab-hover-tooltip gn-v2-sidebar-table-hover-tooltip"
+        >
+          {connectionTitleNode}
+        </MetadataHoverTooltip>
+        {statusDot}
+      </>
     );
   }
   const titleNode = (
@@ -262,7 +264,6 @@ export const renderSidebarV2TreeTitle = ({
         />
       ) : null}
       {metaText && <span className="gn-v2-tree-count">{metaText}</span>}
-      {statusDot}
     </span>
   );
 
@@ -280,6 +281,7 @@ export const renderSidebarV2TreeTitle = ({
     <>
       {wrappedTitleNode}
       {pinIndicator}
+      {statusDot}
     </>
   );
 };
