@@ -85,3 +85,18 @@ export const shouldKeepSidebarSwitcherCollapsedWhileLoading = (
   node: SidebarTreeSwitcherNodeLike | null | undefined,
   loadingKeys: ReadonlySet<string>,
 ): boolean => isSidebarSwitcherLoading(node, loadingKeys);
+
+// Connection and database rows render their dedicated loading/connected/error
+// indicator in the trailing .gn-v2-tree-status slot, so their leading switcher
+// stays as the expand caret instead of duplicating a second spinner.
+export const hasSidebarTrailingStatusSlot = (
+  node: SidebarTreeSwitcherNodeLike | null | undefined,
+): boolean => {
+  const nodeType = node?.data?.type;
+  return nodeType === 'connection' || nodeType === 'database';
+};
+
+export const shouldRenderSidebarSwitcherSpinner = (
+  node: SidebarTreeSwitcherNodeLike | null | undefined,
+  loadingKeys: ReadonlySet<string>,
+): boolean => !hasSidebarTrailingStatusSlot(node) && isSidebarSwitcherLoading(node, loadingKeys);

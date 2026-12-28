@@ -211,14 +211,15 @@ body[data-ui-version="v2"] .gn-v2-tree-status.is-success::before {
 }
 
 body[data-ui-version="v2"] .gn-v2-tree-status.is-loading::before {
-  width: 10px;
-  height: 10px;
-  flex: 0 0 10px;
-  border: 2px solid rgba(37, 99, 235, 0.58);
+  width: 11px;
+  height: 11px;
+  flex: 0 0 11px;
+  border: 1.75px solid rgba(37, 99, 235, 0.18);
   border-top-color: #2563eb;
+  border-right-color: #2563eb;
   background: transparent;
   box-shadow: none;
-  animation: gn-v2-tree-status-spin 0.8s linear infinite;
+  animation: gn-v2-tree-status-spin 0.75s linear infinite;
 }
 
 body[data-ui-version="v2"] .gn-v2-tree-status.is-error::before {

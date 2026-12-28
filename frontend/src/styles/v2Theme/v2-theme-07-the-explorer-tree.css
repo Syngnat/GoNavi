@@ -65,6 +65,24 @@ body[data-ui-version="v2"] .gn-v2-explorer-tree-shell .ant-tree-switcher .gn-v2-
   animation: gn-v2-tree-switcher-spin 0.8s linear infinite;
 }
 
+body[data-ui-version="v2"] .gn-v2-explorer-tree-shell .ant-tree-switcher .gn-v2-tree-switcher-loading-host {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+body[data-ui-version="v2"] .gn-v2-explorer-tree-shell .ant-tree-switcher .gn-v2-tree-switcher-caret-fallback {
+  display: none;
+}
+
+body[data-ui-version="v2"] .gn-v2-explorer-tree-shell .ant-tree-treenode:has(.gn-v2-tree-title[data-sidebar-connection-status]) .ant-tree-switcher .gn-v2-tree-switcher-loading {
+  display: none;
+}
+
+body[data-ui-version="v2"] .gn-v2-explorer-tree-shell .ant-tree-treenode:has(.gn-v2-tree-title[data-sidebar-connection-status]) .ant-tree-switcher .gn-v2-tree-switcher-caret-fallback {
+  display: inline-flex;
+}
+
 @keyframes gn-v2-tree-switcher-spin {
   from {
     transform: rotate(0deg);

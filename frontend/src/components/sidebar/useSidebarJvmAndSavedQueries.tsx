@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from 'react';
-import { type SidebarTreeSwitcherNodeLike, isSidebarSwitcherLoading } from './sidebarSwitcherState';
+import { type SidebarTreeSwitcherNodeLike, shouldRenderSidebarSwitcherSpinner } from './sidebarSwitcherState';
 import { LoadingOutlined, CaretDownFilled, DashboardOutlined } from '@ant-design/icons';
 import { buildRpcConnectionConfig } from '../../utils/connectionRpcConfig';
 import { resolveSidebarRuntimeDatabase } from '../../utils/sidebarMetadata';
@@ -57,9 +57,9 @@ export const useSidebarJvmAndSavedQueries = ({
       if (node.isLeaf) {
           return null;
       }
-      // 懒加载期间给出转圈反馈；Nacos 命名空间下双击「配置管理」「服务管理」
-      // 走手动 onLoadData，rc-tree 的 node.loading 不会置位，只能靠 loadingNodesRef。
-      if (isSidebarSwitcherLoading(node, loadingNodesRef.current)) {
+      // Connection and database rows show their spinner in the trailing status slot;
+      // other lazy-loaded nodes (schema / Nacos / JVM) keep the leading switcher spinner.
+      if (shouldRenderSidebarSwitcherSpinner(node, loadingNodesRef.current)) {
           return <LoadingOutlined className="gn-v2-tree-switcher-loading" spin />;
       }
       return <CaretDownFilled />;
