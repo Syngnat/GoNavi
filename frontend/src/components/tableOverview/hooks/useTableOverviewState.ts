@@ -46,6 +46,7 @@ import {
   DBShowCreateTable,
 } from '../../../../wailsjs/go/app/App';
 import { buildRpcConnectionConfig } from '../../../utils/connectionRpcConfig';
+import { buildMetadataDiscoveryScope, scopeMetadataQuery } from '../../../utils/metadataDiscoveryScope';
 import { extractTableNameFromMetadataRow } from '../../../utils/tableMetadataRows';
 import { t } from '../../../i18n';
 import { resolveTableSelectQuery } from '../../../utils/objectQueryTemplates';
@@ -60,11 +61,13 @@ import {
 } from '../../../utils/tableOverviewCompactColumns';
 import { resolveConnectionHostSummary } from '../../../utils/tabDisplay';
 
+const toWailsConnectionConfig = (
+  rpcConfig: ReturnType<typeof buildRpcConnectionConfig>,
+): Parameters<typeof DBQuery>[0] => rpcConfig as unknown as Parameters<typeof DBQuery>[0];
+
 export interface UseTableOverviewStateInput {
   tab: TableOverviewProps['tab'];
 }
-
-type TableOverviewRuntimeConfig = Parameters<typeof buildRpcConnectionConfig>[0];
 
 export const useTableOverviewState = ({ tab }: UseTableOverviewStateInput) => {
   const connections = useStore(state => state.connections);
@@ -129,7 +132,7 @@ export const useTableOverviewState = ({ tab }: UseTableOverviewStateInput) => {
   const schemaName = String((tab as any).schemaName || '').trim();
   const overviewSchemaName = isSchemaScopedTableOverviewDialect(metadataDialect)
       ? (schemaName || 'public')
-      : '';
+      : schemaName;
   const dataSourceCapabilities = getDataSourceCapabilities(connection?.config);
   const supportsDesignWrite = !dataSourceCapabilities.forceReadOnlyStructureDesigner;
   const supportsCopyTable = dataSourceCapabilities.supportsCopyTable;
@@ -141,7 +144,7 @@ export const useTableOverviewState = ({ tab }: UseTableOverviewStateInput) => {
   const loadDataRequestIdRef = useRef(0);
 
   const enrichDamengTableStats = useCallback((
-      config: TableOverviewRuntimeConfig,
+      metadataRpcConfig: ReturnType<typeof buildRpcConnectionConfig>,
       isLatestRequest: () => boolean,
       rows: TableStatRow[],
   ) => {
@@ -149,7 +152,7 @@ export const useTableOverviewState = ({ tab }: UseTableOverviewStateInput) => {
           return;
       }
       void DBQuery(
-          buildRpcConnectionConfig(config) as any,
+          toWailsConnectionConfig(metadataRpcConfig),
           tab.dbName,
           buildDamengTableLiveStatsSQL(tab.dbName, schemaName),
       ).then((res) => {
@@ -178,6 +181,12 @@ export const useTableOverviewState = ({ tab }: UseTableOverviewStateInput) => {
               useSSH: connection.config.useSSH || false,
               ssh: connection.config.ssh || { host: '', port: 22, user: '', password: '', keyPath: '' },
           };
+          // 表概览全部元数据查询走独立元数据通道（metadataScope 非空），避免与用户查询共用连接池/代理管道。
+          const discoveryScope = buildMetadataDiscoveryScope(connection, tab.dbName || '');
+          const metadataRpcConfig = buildRpcConnectionConfig(config, {
+              id: connection.id,
+              metadataScope: discoveryScope || {},
+          });
           const enrichMySQLUpdateTimes = (rows: TableStatRow[]) => {
               if (
                   metadataDialect !== 'mysql'
@@ -188,7 +197,7 @@ export const useTableOverviewState = ({ tab }: UseTableOverviewStateInput) => {
                   return;
               }
               void DBQuery(
-                  buildRpcConnectionConfig(config) as any,
+                  toWailsConnectionConfig(metadataRpcConfig),
                   tab.dbName,
                   buildMySQLTableUpdateTimesSQL(tab.dbName),
               ).then((res) => {
@@ -201,7 +210,7 @@ export const useTableOverviewState = ({ tab }: UseTableOverviewStateInput) => {
               });
           };
           if (usesTableListOverview(metadataDialect, connection?.config?.type)) {
-              const res = await DBGetTables(buildRpcConnectionConfig(config) as any, tab.dbName || '');
+              const res = await DBGetTables(toWailsConnectionConfig(metadataRpcConfig), tab.dbName || '');
               if (!isLatestRequest()) return;
               if (res.success && Array.isArray(res.data)) {
                   setTables(parseTableStats(metadataDialect, res.data));
@@ -211,7 +220,7 @@ export const useTableOverviewState = ({ tab }: UseTableOverviewStateInput) => {
                           .map((row: Record<string, any>) => extractTableNameFromMetadataRow(row))
                           .filter((tableName: string) => tableName !== '');
                       const refreshed = await DBRefreshTableStats(
-                          buildRpcConnectionConfig(config) as any,
+                          toWailsConnectionConfig(metadataRpcConfig),
                           tab.dbName || '',
                           tableNames,
                       ).catch(() => null);
@@ -227,14 +236,17 @@ export const useTableOverviewState = ({ tab }: UseTableOverviewStateInput) => {
               }
               return;
           }
-          const sql = buildTableStatusSQL(metadataDialect, tab.dbName || '', schemaName, connection?.config?.type, await ensureTableStatsServerVersion(connection));
-          const res = await DBQuery(buildRpcConnectionConfig(config) as any, tab.dbName || '', sql);
+          const rawSql = buildTableStatusSQL(metadataDialect, tab.dbName || '', schemaName, connection?.config?.type, await ensureTableStatsServerVersion(connection));
+          const sql = metadataDialect === 'sqlserver' && !schemaName
+              ? scopeMetadataQuery(rawSql, 's.name', discoveryScope?.schemas, metadataDialect)
+              : rawSql;
+          const res = await DBQuery(toWailsConnectionConfig(metadataRpcConfig), tab.dbName || '', sql);
           if (!isLatestRequest()) return;
           if (res.success && Array.isArray(res.data)) {
               const rows = parseTableStats(metadataDialect, res.data);
               setTables(rows);
               enrichMySQLUpdateTimes(rows);
-              enrichDamengTableStats(config, isLatestRequest, rows);
+              enrichDamengTableStats(metadataRpcConfig, isLatestRequest, rows);
           } else {
               message.error(t('table_overview.message.load_tables_failed', {
                   detail: res.message || t('table_overview.message.unknown_error'),
@@ -260,8 +272,8 @@ export const useTableOverviewState = ({ tab }: UseTableOverviewStateInput) => {
   }, [autoFetchVisible, loadData]);
 
   const tableSearchIndex = useMemo(
-      () => buildTableOverviewSearchIndex(tables, (table) => getTableOverviewDisplayName(metadataDialect, table.name)),
-      [metadataDialect, tables],
+      () => buildTableOverviewSearchIndex(tables, (table) => getTableOverviewDisplayName(metadataDialect, table.name, overviewSchemaName)),
+      [metadataDialect, overviewSchemaName, tables],
   );
 
   const sortedFiltered = useMemo(() => (

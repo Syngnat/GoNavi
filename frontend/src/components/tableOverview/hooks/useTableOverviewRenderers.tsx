@@ -221,7 +221,7 @@ export const useTableOverviewRenderers = ({
   }, [darkMode, formatOverviewTimestamp, t, textPrimary, textSecondary]);
 
   const renderCardTable = (table: TableStatRow) => {
-      const displayName = getTableOverviewDisplayName(metadataDialect, table.name);
+      const displayName = getTableOverviewDisplayName(metadataDialect, table.name, schemaName);
       return (
           <React.Fragment key={table.name}>
               {renderMetadataHover(
@@ -250,7 +250,7 @@ export const useTableOverviewRenderers = ({
 
   const renderListTable = (table: TableStatRow) => {
       const combinedSize = getCombinedTableSize(table);
-      const displayName = getTableOverviewDisplayName(metadataDialect, table.name);
+      const displayName = getTableOverviewDisplayName(metadataDialect, table.name, schemaName);
       const sizeRatio = maxCombinedSize > 0 && hasKnownTableSize(table) ? combinedSize / maxCombinedSize : 0;
       const fillWidth = maxCombinedSize > 0 && hasKnownTableSize(table) ? `${Math.max(10, Math.round(sizeRatio * 100))}%` : '0%';
       const fillColor = 'var(--gn-accent-soft, rgba(34, 197, 94, 0.16))';
@@ -363,7 +363,7 @@ export const useTableOverviewRenderers = ({
   );
 
   const renderCompactTableRow = useCallback((table: TableStatRow) => {
-      const displayName = getTableOverviewDisplayName(metadataDialect, table.name);
+      const displayName = getTableOverviewDisplayName(metadataDialect, table.name, schemaName);
       return (
           <TableOverviewCompactRow
               key={table.name}
@@ -385,6 +385,7 @@ export const useTableOverviewRenderers = ({
       openTableByDefaultAction,
       openV2OverviewContextMenu,
       renderMetadataHover,
+      schemaName,
   ]);
   return {
     renderOverviewSectionTitle, renderCardTable, renderListTable, renderCompactTableHeader,
