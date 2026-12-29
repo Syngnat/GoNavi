@@ -23,11 +23,12 @@ func (a *App) CloudBackupListRestorePoints() ([]CloudBackupRestorePoint, error) 
 	if err != nil {
 		return nil, err
 	}
-	remote, err := a.cloudBackupRemote(config, secrets)
+	remote, closeRemote, err := a.cloudBackupRemote(config, secrets)
 	if err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	defer closeRemote()
+	ctx, cancel := context.WithTimeout(a.cloudBackupOperationParentContext(), 45*time.Second)
 	defer cancel()
 	metadata, err := remote.Head(ctx)
 	if err != nil {
@@ -51,22 +52,53 @@ func (a *App) readCloudBackupPayload() (cloudBackupPayload, error) {
 	if err != nil {
 		return cloudBackupPayload{}, err
 	}
-	remote, err := a.cloudBackupRemote(config, secrets)
+	remote, closeRemote, err := a.cloudBackupRemote(config, secrets)
 	if err != nil {
 		return cloudBackupPayload{}, err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	defer closeRemote()
+	ctx, cancel := context.WithTimeout(a.cloudBackupOperationParentContext(), 120*time.Second)
 	defer cancel()
-	envelope, metadata, err := remote.Get(ctx)
+
+	cached, hasCached := a.loadCloudBackupRemoteSnapshotCache(config, secrets.EncryptionPassword)
+	var envelope []byte
+	var metadata cloudbackup.ObjectMetadata
+	if hasCached && (cached.etag != "" || cached.lastModified != "") {
+		if conditionalRemote, ok := remote.(cloudbackup.ConditionalGetter); ok {
+			envelope, metadata, err = conditionalRemote.GetIfChanged(ctx, cached.etag, cached.lastModified)
+			if errors.Is(err, cloudbackup.ErrRemoteNotModified) {
+				updatedAt := metadata.LastModified
+				if updatedAt == "" {
+					updatedAt = cached.lastModified
+				}
+				a.recordCloudBackupRemoteAvailability(config, true, updatedAt)
+				return decodeCloudBackupPayloadEnvelope(cached.envelope, secrets.EncryptionPassword)
+			}
+		} else {
+			envelope, metadata, err = remote.Get(ctx)
+		}
+	} else {
+		envelope, metadata, err = remote.Get(ctx)
+	}
 	if err != nil {
 		a.recordCloudBackupRemoteAvailability(config, false, "")
 		return cloudBackupPayload{}, err
 	}
 	a.recordCloudBackupRemoteAvailability(config, true, metadata.LastModified)
-	plain, err := cloudbackup.Decrypt(envelope, secrets.EncryptionPassword)
+	payload, err := decodeCloudBackupPayloadEnvelope(envelope, secrets.EncryptionPassword)
 	if err != nil {
 		return cloudBackupPayload{}, err
 	}
+	a.storeCloudBackupRemoteSnapshotCache(config, secrets.EncryptionPassword, metadata, envelope)
+	return payload, nil
+}
+
+func decodeCloudBackupPayloadEnvelope(envelope []byte, encryptionPassword string) (cloudBackupPayload, error) {
+	plain, err := cloudbackup.Decrypt(envelope, encryptionPassword)
+	if err != nil {
+		return cloudBackupPayload{}, err
+	}
+	defer clear(plain)
 	var payload cloudBackupPayload
 	if err := json.Unmarshal(plain, &payload); err != nil || payload.SchemaVersion != cloudBackupPayloadSchemaVersion {
 		return cloudBackupPayload{}, errors.New("unsupported cloud backup payload")
@@ -87,6 +119,7 @@ func (a *App) CloudBackupPreviewRestore() (CloudBackupRestorePreview, error) {
 	if err != nil {
 		return CloudBackupRestorePreview{}, err
 	}
+	a.cacheCloudBackupPreviewPayload(preview.ConfirmationToken, payload)
 	return preview, nil
 }
 
@@ -243,6 +276,9 @@ func buildCloudBackupRestorePreview(payload cloudBackupPayload, selectedCategori
 				continue
 			}
 			preview.ConnectionCount = category.ItemCount
+			if payload.ConnectionSidebarLayout != nil {
+				preview.ConnectionSidebarLayout = deepCloneConnectionSidebarLayout(payload.ConnectionSidebarLayout)
+			}
 			category.Connections = make([]CloudBackupConnectionSummary, 0, category.ItemCount)
 			for _, item := range payload.Connections.Connections {
 				id := strings.TrimSpace(item.ID)
@@ -250,9 +286,12 @@ func buildCloudBackupRestorePreview(payload cloudBackupPayload, selectedCategori
 					id = strings.TrimSpace(item.Config.ID)
 				}
 				category.Connections = append(category.Connections, CloudBackupConnectionSummary{
-					ID:   id,
-					Name: strings.TrimSpace(item.Name),
-					Host: strings.TrimSpace(item.Config.Host),
+					ID:        id,
+					Name:      strings.TrimSpace(item.Name),
+					Type:      strings.TrimSpace(item.Config.Type),
+					IconType:  strings.TrimSpace(item.IconType),
+					IconColor: strings.TrimSpace(item.IconColor),
+					Host:      strings.TrimSpace(item.Config.Host),
 				})
 			}
 		} else {

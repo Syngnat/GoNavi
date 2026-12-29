@@ -2,9 +2,12 @@ package app
 
 import (
 	"context"
+	"errors"
 	"time"
 
+	"GoNavi-Wails/internal/cloudbackup"
 	"GoNavi-Wails/internal/logger"
+	"GoNavi-Wails/internal/secretstore"
 )
 
 func (a *App) initializeCloudBackup(ctx context.Context) {
@@ -56,6 +59,9 @@ func (a *App) restartCloudBackupScheduler() {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
+				if dirty, _ := a.cloudBackupDirtyState(); !dirty {
+					continue
+				}
 				if _, err := a.cloudBackupSync(ctx); err != nil {
 					logger.Warnf("自动同步云端备份失败：%v", err)
 				}
@@ -114,6 +120,45 @@ func (a *App) cloudBackupLifecycleContextLocked(parent context.Context) context.
 	a.cloudBackupLifecycleCtx, a.cloudBackupLifecycleCancel = context.WithCancel(parent)
 	a.cloudBackupImmediateSignal = make(chan struct{}, 1)
 	return a.cloudBackupLifecycleCtx
+}
+
+func (a *App) cloudBackupOperationParentContext() context.Context {
+	if a == nil {
+		return context.Background()
+	}
+	a.cloudBackupLifecycleMu.Lock()
+	ctx := a.cloudBackupLifecycleCtx
+	a.cloudBackupLifecycleMu.Unlock()
+	if ctx != nil {
+		return ctx
+	}
+	if a.ctx != nil {
+		return a.ctx
+	}
+	return context.Background()
+}
+
+func (a *App) beginCloudBackupOperation() (context.Context, func(), error) {
+	if a == nil {
+		return nil, func() {}, errors.New("application is unavailable")
+	}
+	a.cloudBackupLifecycleMu.Lock()
+	if a.cloudBackupShuttingDown {
+		a.cloudBackupLifecycleMu.Unlock()
+		return nil, func() {}, errors.New("cloud backup is shutting down")
+	}
+	parent := a.ctx
+	if parent == nil {
+		parent = context.Background()
+	}
+	ctx := a.cloudBackupLifecycleContextLocked(parent)
+	if ctx.Err() != nil {
+		a.cloudBackupLifecycleMu.Unlock()
+		return nil, func() {}, ctx.Err()
+	}
+	a.cloudBackupBackgroundWG.Add(1)
+	a.cloudBackupLifecycleMu.Unlock()
+	return ctx, a.cloudBackupBackgroundWG.Done, nil
 }
 
 func (a *App) queueImmediateCloudBackup() {
@@ -176,7 +221,17 @@ func (a *App) clearCloudBackupDirty(revision uint64) {
 }
 
 func (a *App) shutdownCloudBackup() {
-	if a == nil || a.headlessRuntime {
+	if a == nil {
+		return
+	}
+	defer func() {
+		a.clearCloudBackupRuntimeCaches()
+		cloudbackup.ClearDerivedKeyCache()
+		closeSharedDirectCloudBackupTransport()
+		invalidateSavedConnectionSnapshotCache(a.configDir)
+		secretstore.ClearCache(a.secretStore)
+	}()
+	if a.headlessRuntime {
 		return
 	}
 	a.cloudBackupSchedulerMu.Lock()
@@ -197,6 +252,9 @@ func (a *App) shutdownCloudBackup() {
 	}
 	config, err := a.loadCloudBackupConfig()
 	if err != nil || !config.Enabled || config.Schedule != CloudBackupScheduleOnExit {
+		return
+	}
+	if dirty, _ := a.cloudBackupDirtyState(); !dirty {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

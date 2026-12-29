@@ -1,18 +1,23 @@
-import React from 'react';
-import { Typography } from 'antd';
+import React, { useMemo, useState } from 'react';
+import { Tooltip, Typography } from 'antd';
 import {
-  CloudOutlined,
-  DatabaseOutlined,
-  FileTextOutlined,
-  FolderOpenOutlined,
-  ReloadOutlined,
-} from '@ant-design/icons';
-
+  GnChevronDownIcon,
+  GnConfigFileIcon,
+  GnDatabaseIcon,
+  GnFolderOpenIcon,
+  GnRefreshIcon,
+} from './icons/gnIcons';
+import { RedisOverflowTooltip } from './redisViewer/RedisInspectorControls';
 import type { CloudBackupRestorePreview } from './CloudBackupRestoreDialog';
 import {
   getCloudBackupCategoryCountLabel,
   getCloudBackupCategoryLabel,
 } from './CloudBackupCategorySelector';
+import {
+  buildCloudBackupConnectionPreviewTree,
+  collectCloudBackupConnectionGroupIds,
+} from './cloudBackup/cloudBackupConnectionTree';
+import { CloudBackupConnectionPreviewTree } from './cloudBackup/CloudBackupConnectionPreviewTree';
 
 type Translate = (key: string, params?: any) => string;
 
@@ -20,6 +25,10 @@ type Props = {
   preview: CloudBackupRestorePreview;
   providerLabel: string;
   t: Translate;
+  embedded?: boolean;
+  activeItemKey?: string | null;
+  loadingItemKey?: string | null;
+  onSelectItem?: (category: string, itemKey: string) => void;
 };
 
 const fallback = (t: Translate, key: string, value: string, params?: any): string => {
@@ -45,9 +54,61 @@ const splitFilePath = (value: string): { directory: string; name: string } => {
   };
 };
 
-export default function CloudBackupRemotePreview({ preview, providerLabel, t }: Props) {
+export default function CloudBackupRemotePreview({
+  preview,
+  providerLabel,
+  t,
+  embedded = false,
+  activeItemKey = null,
+  loadingItemKey = null,
+  onSelectItem,
+}: Props) {
   const backupTime = formatTimestamp(preview.createdAt);
-  const categories = Array.isArray(preview.categories) ? preview.categories : [];
+  const categories = useMemo(
+    () => (Array.isArray(preview.categories) ? preview.categories : []),
+    [preview.categories],
+  );
+  const connectionCategory = useMemo(
+    () => categories.find((cat) => cat.id === 'connections'),
+    [categories],
+  );
+  const connectionTreeNodes = useMemo(
+    () => buildCloudBackupConnectionPreviewTree(
+      Array.isArray(connectionCategory?.connections) ? connectionCategory.connections : [],
+      preview.connectionSidebarLayout,
+    ),
+    [connectionCategory?.connections, preview.connectionSidebarLayout],
+  );
+  const connectionGroupIds = useMemo(
+    () => collectCloudBackupConnectionGroupIds(connectionTreeNodes),
+    [connectionTreeNodes],
+  );
+  const [collapsedMap, setCollapsedMap] = useState<Record<string, boolean>>({});
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  const allCollapsed = categories.length > 0 && categories.every((cat) => Boolean(collapsedMap[cat.id]));
+
+  const toggleCategory = (id: string) => {
+    setCollapsedMap((current) => ({ ...current, [id]: !current[id] }));
+  };
+
+  const toggleConnectionGroup = (groupId: string) => {
+    setCollapsedGroups((current) => ({ ...current, [groupId]: !current[groupId] }));
+  };
+
+  const toggleAllCategories = () => {
+    if (allCollapsed) {
+      setCollapsedMap({});
+      setCollapsedGroups({});
+      return;
+    }
+    const next: Record<string, boolean> = {};
+    categories.forEach((cat) => { next[cat.id] = true; });
+    setCollapsedMap(next);
+    const nextGroups: Record<string, boolean> = {};
+    connectionGroupIds.forEach((groupId) => { nextGroups[groupId] = true; });
+    setCollapsedGroups(nextGroups);
+  };
+
   const connectionCount = getCloudBackupCategoryCountLabel(t, {
     id: 'connections',
     itemCount: preview.connectionCount,
@@ -56,20 +117,24 @@ export default function CloudBackupRemotePreview({ preview, providerLabel, t }: 
     id: 'saved_queries',
     itemCount: preview.fileCount,
   });
+  const restartTooltip = fallback(
+    t,
+    'app.cloud_backup.preview.restart_tooltip',
+    'Restoring this category writes config files that are loaded on startup. Restart GoNavi after restore to take full effect (connections and queries apply immediately).',
+  );
 
   return (
     <section
-      className="gonavi-cloud-backup-remote-preview"
+      className={`gonavi-cloud-backup-remote-preview${embedded ? ' is-embedded' : ''}`}
       aria-label={fallback(t, 'app.cloud_backup.preview.title', 'Remote backup contents')}
     >
       <header className="gonavi-cloud-backup-remote-preview__header">
-        <span className="gonavi-cloud-backup-remote-preview__icon" aria-hidden="true">
-          <CloudOutlined />
-        </span>
         <div className="gonavi-cloud-backup-remote-preview__heading">
-          <Typography.Text strong>
-            {fallback(t, 'app.cloud_backup.preview.title', 'Remote backup contents')}
-          </Typography.Text>
+          {!embedded ? (
+            <Typography.Text strong>
+              {fallback(t, 'app.cloud_backup.preview.title', 'Remote backup contents')}
+            </Typography.Text>
+          ) : null}
           <Typography.Text type="secondary">
             {fallback(
               t,
@@ -80,8 +145,19 @@ export default function CloudBackupRemotePreview({ preview, providerLabel, t }: 
           </Typography.Text>
         </div>
         <div className="gonavi-cloud-backup-remote-preview__metrics">
-          <span><DatabaseOutlined aria-hidden="true" />{connectionCount}</span>
-          <span><FileTextOutlined aria-hidden="true" />{fileCount}</span>
+          <span><GnDatabaseIcon aria-hidden="true" />{connectionCount}</span>
+          <span><GnConfigFileIcon aria-hidden="true" />{fileCount}</span>
+          {categories.length > 1 ? (
+            <button
+              type="button"
+              className="gonavi-cloud-backup-remote-preview__collapse-all"
+              onClick={toggleAllCategories}
+            >
+              {allCollapsed
+                ? fallback(t, 'app.cloud_backup.preview.expand_all', 'Expand all')
+                : fallback(t, 'app.cloud_backup.preview.collapse_all', 'Collapse all')}
+            </button>
+          ) : null}
         </div>
       </header>
 
@@ -94,40 +170,72 @@ export default function CloudBackupRemotePreview({ preview, providerLabel, t }: 
           const files = Array.isArray(category.files) ? category.files : [];
           const connections = Array.isArray(category.connections) ? category.connections : [];
           const categoryLabel = getCloudBackupCategoryLabel(t, category.id);
+          const collapsed = Boolean(collapsedMap[category.id]);
           return (
             <section
-              className="gonavi-cloud-backup-remote-preview__category"
+              className={`gonavi-cloud-backup-remote-preview__category${collapsed ? ' is-collapsed' : ''}`}
               aria-label={categoryLabel}
               key={category.id}
             >
-              <div className="gonavi-cloud-backup-remote-preview__category-heading">
+              <button
+                type="button"
+                className="gonavi-cloud-backup-remote-preview__category-heading"
+                aria-expanded={!collapsed}
+                onClick={() => toggleCategory(category.id)}
+              >
                 <span className="gonavi-cloud-backup-remote-preview__category-name">
+                  <GnChevronDownIcon
+                    className={`gonavi-cloud-backup-remote-preview__chevron${collapsed ? ' is-collapsed' : ''}`}
+                    aria-hidden="true"
+                  />
                   {category.id === 'connections'
-                    ? <DatabaseOutlined aria-hidden="true" />
-                    : <FolderOpenOutlined aria-hidden="true" />}
+                    ? <GnDatabaseIcon aria-hidden="true" />
+                    : <GnFolderOpenIcon aria-hidden="true" />}
                   <span>{categoryLabel}</span>
                 </span>
                 <Typography.Text type="secondary">
                   {getCloudBackupCategoryCountLabel(t, category)}
                 </Typography.Text>
                 {category.restartRequired ? (
-                  <span className="gonavi-cloud-backup-remote-preview__restart">
-                    <ReloadOutlined aria-hidden="true" />
-                    {fallback(t, 'app.cloud_backup.preview.restart_required', 'Restart required')}
-                  </span>
+                  <Tooltip title={restartTooltip}>
+                    <span
+                      className="gonavi-cloud-backup-remote-preview__restart"
+                      onClick={(event) => event.stopPropagation()}
+                    >
+                      <GnRefreshIcon aria-hidden="true" />
+                      {fallback(t, 'app.cloud_backup.preview.restart_required', 'Restart required')}
+                    </span>
+                  </Tooltip>
                 ) : null}
-              </div>
-              {files.length > 0 ? (
+              </button>
+
+              {!collapsed && files.length > 0 ? (
                 <ul className="gonavi-cloud-backup-remote-preview__files">
                   {files.map((filePath) => {
                     const file = splitFilePath(filePath);
+                    const compositeKey = `${category.id}:${filePath}`;
+                    const isActive = activeItemKey === compositeKey;
+                    const isLoading = loadingItemKey === compositeKey;
                     return (
-                      <li key={filePath} title={filePath}>
-                        <FileTextOutlined aria-hidden="true" />
+                      <li
+                        key={filePath}
+                        title={filePath}
+                        className={[
+                          onSelectItem ? 'is-selectable' : '',
+                          isActive ? 'is-active' : '',
+                          isLoading ? 'is-loading' : '',
+                        ].filter(Boolean).join(' ') || undefined}
+                        onClick={onSelectItem ? () => onSelectItem(category.id, filePath) : undefined}
+                      >
+                        <GnConfigFileIcon aria-hidden="true" />
                         <span className="gonavi-cloud-backup-remote-preview__file-copy">
-                          <span className="gonavi-cloud-backup-remote-preview__file-name">{file.name}</span>
+                          <RedisOverflowTooltip text={file.name} monospace>
+                            <span className="gonavi-cloud-backup-remote-preview__file-name">{file.name}</span>
+                          </RedisOverflowTooltip>
                           {file.directory ? (
-                            <span className="gonavi-cloud-backup-remote-preview__file-directory">{file.directory}</span>
+                            <RedisOverflowTooltip text={filePath} monospace>
+                              <span className="gonavi-cloud-backup-remote-preview__file-directory">{file.directory}</span>
+                            </RedisOverflowTooltip>
                           ) : null}
                         </span>
                       </li>
@@ -135,26 +243,17 @@ export default function CloudBackupRemotePreview({ preview, providerLabel, t }: 
                   })}
                 </ul>
               ) : null}
-              {connections.length > 0 ? (
-                <ul className="gonavi-cloud-backup-remote-preview__files gonavi-cloud-backup-remote-preview__connections">
-                  {connections.map((connection, index) => {
-                    const id = String(connection.id || '').trim();
-                    const name = String(connection.name || '').trim() || id;
-                    const host = String(connection.host || '').trim();
-                    const title = host ? `${name} · ${host}` : name;
-                    return (
-                      <li key={`${id || name}:${index}`} title={title}>
-                        <DatabaseOutlined aria-hidden="true" />
-                        <span className="gonavi-cloud-backup-remote-preview__file-copy">
-                          <span className="gonavi-cloud-backup-remote-preview__connection-name">{name}</span>
-                          {host ? (
-                            <span className="gonavi-cloud-backup-remote-preview__connection-host">{host}</span>
-                          ) : null}
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ul>
+
+              {!collapsed && connections.length > 0 ? (
+                <CloudBackupConnectionPreviewTree
+                  nodes={connectionTreeNodes}
+                  categoryId={category.id}
+                  collapsedGroups={collapsedGroups}
+                  activeItemKey={activeItemKey}
+                  loadingItemKey={loadingItemKey}
+                  onToggleGroup={toggleConnectionGroup}
+                  onSelectItem={onSelectItem}
+                />
               ) : null}
             </section>
           );

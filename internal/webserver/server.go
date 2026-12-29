@@ -128,6 +128,7 @@ var desktopOnlyAppMethods = map[string]struct{}{
 var desktopOnlyCredentialAppMethods = map[string]struct{}{
 	"RevealSavedConnectionPrimaryPassword":        {},
 	"RevealSavedConnectionProfilePrimaryPassword": {},
+	"CloudBackupRevealSecret":                     {},
 }
 
 type Options struct {

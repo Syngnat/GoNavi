@@ -3,11 +3,20 @@ package app
 import (
 	"encoding/json"
 	"strings"
+
+	"GoNavi-Wails/internal/connection"
 )
 
 const (
 	CloudBackupProviderWebDAV = "webdav"
 	CloudBackupProviderS3     = "s3"
+
+	CloudBackupProxyModeDirect = "direct"
+	CloudBackupProxyModeGlobal = "global"
+
+	CloudBackupS3AddressingAuto        = "auto"
+	CloudBackupS3AddressingVirtualHost = "virtual-host"
+	CloudBackupS3AddressingPath        = "path"
 
 	CloudBackupCategoryConnections    = "connections"
 	CloudBackupCategorySavedQueries   = "saved_queries"
@@ -33,11 +42,16 @@ type CloudBackupConfig struct {
 	S3Bucket              string   `json:"s3Bucket,omitempty"`
 	S3Region              string   `json:"s3Region,omitempty"`
 	S3ObjectKey           string   `json:"s3ObjectKey,omitempty"`
+	S3AddressingStyle     string   `json:"s3AddressingStyle,omitempty"`
+	ProxyMode             string   `json:"proxyMode,omitempty"`
+	AllowInsecureHTTP     bool     `json:"allowInsecureHttp,omitempty"`
 	Schedule              string   `json:"schedule"`
 	BackupCategories      []string `json:"backupCategories"`
 	HasWebDAVCredential   bool     `json:"hasWebdavCredential,omitempty"`
 	HasS3Credential       bool     `json:"hasS3Credential,omitempty"`
 	HasEncryptionKey      bool     `json:"hasEncryptionKey,omitempty"`
+	WebDAVUsernameHint    string   `json:"webdavUsernameHint,omitempty"`
+	S3AccessKeyHint       string   `json:"s3AccessKeyHint,omitempty"`
 	WebDAVLastSyncAt      string   `json:"webdavLastSyncAt,omitempty"`
 	WebDAVLastSyncSuccess bool     `json:"webdavLastSyncSuccess"`
 	WebDAVLastSyncError   string   `json:"webdavLastSyncError,omitempty"`
@@ -62,6 +76,9 @@ func (config *CloudBackupConfig) UnmarshalJSON(data []byte) error {
 		S3Bucket              string   `json:"s3Bucket"`
 		S3Region              string   `json:"s3Region"`
 		S3ObjectKey           string   `json:"s3ObjectKey"`
+		S3AddressingStyle     string   `json:"s3AddressingStyle"`
+		ProxyMode             string   `json:"proxyMode"`
+		AllowInsecureHTTP     bool     `json:"allowInsecureHttp"`
 		LegacyEndpoint        string   `json:"endpoint"`
 		LegacyBucket          string   `json:"bucket"`
 		LegacyRegion          string   `json:"region"`
@@ -95,6 +112,7 @@ func (config *CloudBackupConfig) UnmarshalJSON(data []byte) error {
 		Enabled: raw.Enabled, Provider: raw.Provider,
 		WebDAVEndpoint: raw.WebDAVEndpoint, WebDAVFilePath: raw.WebDAVFilePath,
 		S3Endpoint: raw.S3Endpoint, S3Bucket: raw.S3Bucket, S3Region: raw.S3Region, S3ObjectKey: raw.S3ObjectKey,
+		S3AddressingStyle: raw.S3AddressingStyle, ProxyMode: raw.ProxyMode, AllowInsecureHTTP: raw.AllowInsecureHTTP,
 		Schedule: raw.Schedule, BackupCategories: append([]string(nil), raw.BackupCategories...),
 		HasWebDAVCredential: raw.HasWebDAVCredential, HasS3Credential: raw.HasS3Credential, HasEncryptionKey: raw.HasEncryptionKey,
 		WebDAVLastSyncAt: raw.WebDAVLastSyncAt, WebDAVLastSyncSuccess: raw.WebDAVLastSyncSuccess,
@@ -144,6 +162,9 @@ type CloudBackupConfigInput struct {
 	S3Bucket              string   `json:"s3Bucket,omitempty"`
 	S3Region              string   `json:"s3Region,omitempty"`
 	S3ObjectKey           string   `json:"s3ObjectKey,omitempty"`
+	S3AddressingStyle     string   `json:"s3AddressingStyle,omitempty"`
+	ProxyMode             string   `json:"proxyMode,omitempty"`
+	AllowInsecureHTTP     bool     `json:"allowInsecureHttp,omitempty"`
 	Schedule              string   `json:"schedule"`
 	BackupCategories      []string `json:"backupCategories"`
 	WebDAVUsername        string   `json:"webdavUsername,omitempty"`
@@ -179,13 +200,14 @@ type CloudBackupRestorePoint struct {
 }
 
 type CloudBackupRestorePreview struct {
-	CreatedAt         string                `json:"createdAt"`
-	ConnectionCount   int                   `json:"connectionCount"`
-	FileCount         int                   `json:"fileCount"`
-	Files             []string              `json:"files"`
-	RestartRequired   bool                  `json:"restartRequired"`
-	Categories        []CloudBackupCategory `json:"categories"`
-	ConfirmationToken string                `json:"confirmationToken,omitempty"`
+	CreatedAt               string                              `json:"createdAt"`
+	ConnectionCount         int                                 `json:"connectionCount"`
+	FileCount               int                                 `json:"fileCount"`
+	Files                   []string                            `json:"files"`
+	RestartRequired         bool                                `json:"restartRequired"`
+	Categories              []CloudBackupCategory               `json:"categories"`
+	ConnectionSidebarLayout *connection.ConnectionSidebarLayout `json:"connectionSidebarLayout,omitempty"`
+	ConfirmationToken       string                              `json:"confirmationToken,omitempty"`
 }
 
 type CloudBackupCategory struct {
@@ -197,12 +219,29 @@ type CloudBackupCategory struct {
 }
 
 type CloudBackupConnectionSummary struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-	Host string `json:"host,omitempty"`
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Type      string `json:"type,omitempty"`
+	IconType  string `json:"iconType,omitempty"`
+	IconColor string `json:"iconColor,omitempty"`
+	Host      string `json:"host,omitempty"`
 }
 
 type CloudBackupRestoreRequest struct {
 	ConfirmationToken string   `json:"confirmationToken"`
 	Categories        []string `json:"categories"`
+}
+
+// CloudBackupTestResult describes a non-destructive remote connectivity probe.
+type CloudBackupTestResult struct {
+	Success         bool   `json:"success"`
+	Provider        string `json:"provider"`
+	Endpoint        string `json:"endpoint"`
+	RemoteExists    bool   `json:"remoteExists"`
+	RemoteSize      int64  `json:"remoteSize,omitempty"`
+	RemoteUpdatedAt string `json:"remoteUpdatedAt,omitempty"`
+	RemoteETag      string `json:"remoteEtag,omitempty"`
+	LatencyMs       int64  `json:"latencyMs"`
+	Message         string `json:"message,omitempty"`
+	Hint            string `json:"hint,omitempty"`
 }
