@@ -2,6 +2,7 @@ import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import DataGrid, { GONAVI_ROW_KEY } from './DataGrid';
+import type { DataGridColumnFilterConfig } from './DataGridColumnTitle';
 import DataGridToolbarFrame from './DataGridToolbarFrame';
 import { t } from '../i18n';
 import { backendApp, messageApi, storeState, testRenderState } from './dataGridDdlTestState';
@@ -45,11 +46,15 @@ describe('DataGrid context-menu NULL on columns with surrounding spaces', () => 
     backendApp.DBGetColumns.mockResolvedValue({ success: true, data: columns });
     backendApp.PreviewChanges.mockResolvedValue({ success: true, data: { inserts: [], updates: [], deletes: [] } });
     backendApp.ApplyChanges.mockResolvedValue({ success: true, data: { inserts: [], updates: [], deletes: [] } });
-    const row = { [GONAVI_ROW_KEY]: 'row-1', id: 1, ...(onlyPadded ? {} : { code: 'A123' }), ' code ': 'B456' };
+    const rows = [
+      { [GONAVI_ROW_KEY]: 'row-1', id: 1, ...(onlyPadded ? {} : { code: 'A123' }), ' code ': 'B456' },
+      { [GONAVI_ROW_KEY]: 'row-2', id: 2, ...(onlyPadded ? {} : { code: 'A789' }), ' code ': 'B012' },
+    ];
+    const onApplyFilter = vi.fn();
     await act(async () => {
       renderer = create(
         <DataGrid
-          data={[row]}
+          data={rows}
           columnNames={columns.map(({ name }) => name)}
           loading={false}
           tableName="demo"
@@ -58,11 +63,12 @@ describe('DataGrid context-menu NULL on columns with surrounding spaces', () => 
           dbName="main"
           connectionId="conn-1"
           pkColumns={['id']}
-          onApplyFilter={vi.fn()}
+          onApplyFilter={onApplyFilter}
         />,
       );
     });
     await waitForEffects();
+    return onApplyFilter;
   };
 
   afterEach(() => {
@@ -70,24 +76,23 @@ describe('DataGrid context-menu NULL on columns with surrounding spaces', () => 
     tearDownDataGridDdlTest();
   });
 
-  const clickAction = async (name: string, selected: boolean, label: string) => {
-    const column = () => testRenderState.latestColumns.find((item) => item.key === name);
+  const column = (name: string) => testRenderState.latestColumns.find((item) => item.key === name);
+  const clickAction = async (name: string, selected: boolean, label: string, selection = name) => {
     if (selected) {
-      // The grid contains one row, so selecting this column selects exactly the clicked cell.
       messageApi.info.mockResolvedValueOnce(undefined);
       await act(async () => { toolbar().onToggleCellEditMode(); });
       await act(async () => {
-        const header = column();
+        const header = column(selection);
         header.onHeaderCell(header).onClickCapture({
           target: { closest: () => null }, preventDefault: vi.fn(), stopPropagation: vi.fn(),
         });
       });
     }
-    expect(toolbar().selectedCellsSize).toBe(selected ? 1 : 0);
+    expect(toolbar().selectedCellsSize).toBe(selected ? 2 : 0);
     const row = testRenderState.latestTableProps.dataSource[0];
     const target = createRenderedCellTarget(row[GONAVI_ROW_KEY], name);
     await act(async () => {
-      column().onCell(row).onContextMenu({
+      column(name).onCell(row).onContextMenu({
         currentTarget: target, target, clientX: 120, clientY: 88,
         preventDefault: vi.fn(), stopPropagation: vi.fn(),
       });
@@ -102,14 +107,18 @@ describe('DataGrid context-menu NULL on columns with surrounding spaces', () => 
   const setNull = (name: string) => clickAction(name, false, t('data_grid.batch_fill.set_null'));
 
   it.each([
-    { selected: false, action: 'set_null' },
-    { selected: true, action: 'set_null' },
-    { selected: true, action: 'set_null_selected' },
-  ] as const)('previews and saves the exact SQLite column via $action (selected=$selected)', async ({ selected, action }) => {
+    { selected: false, action: 'set_null', clicked: ' code ' },
+    { selected: true, action: 'set_null', clicked: ' code ' },
+    { selected: true, action: 'set_null_selected', clicked: 'code' },
+  ] as const)('previews and saves the exact SQLite column via $action (selected=$selected)', async ({ selected, action, clicked }) => {
     await renderGrid();
-    await clickAction(' code ', selected, t(`data_grid.batch_fill.${action}`));
-    expect.soft(testRenderState.latestTableProps.dataSource[0]).toMatchObject({ code: 'A123', ' code ': null });
+    await clickAction(clicked, selected, t(`data_grid.batch_fill.${action}`), ' code ');
+    expect.soft(testRenderState.latestTableProps.dataSource).toMatchObject([
+      { code: 'A123', ' code ': null },
+      { code: 'A789', ' code ': selected ? null : 'B012' },
+    ]);
     const updates = [{ keys: { id: 1 }, values: { ' code ': null }, previousValues: { ' code ': 'B456' } }];
+    if (selected) updates.push({ keys: { id: 2 }, values: { ' code ': null }, previousValues: { ' code ': 'B012' } });
     await act(async () => { await toolbar().onPreviewChanges(); });
     expect.soft(backendApp.PreviewChanges.mock.calls[0]?.[3].updates).toEqual(updates);
     await act(async () => { await toolbar().onCommit(); });
@@ -153,10 +162,31 @@ describe('DataGrid context-menu NULL on columns with surrounding spaces', () => 
     }]);
   });
 
-  it.each([true, false])('retains the default text filter (only padded = %s)', async (onlyPadded) => {
-    await renderGrid('sqlite', 'table', 'table', onlyPadded);
-    const column = testRenderState.latestColumns.find((item) => item.key === ' code ');
-    expect(column.title.props.columnFilter.defaultOperator).toBe('CONTAINS');
+  const filter = (name: string): DataGridColumnFilterConfig => column(name).title.props.columnFilter;
+
+  it.each([true, false])('applies and clears the exact text filter (only padded = %s)', async (onlyPadded) => {
+    const onApplyFilter = await renderGrid('sqlite', 'table', 'table', onlyPadded);
+    expect(filter(' code ').defaultOperator).toBe('CONTAINS');
+    await act(async () => { filter(' code ').onApply({ op: 'CONTAINS', value: 'B456' }); });
+    expect(onApplyFilter).toHaveBeenLastCalledWith([expect.objectContaining({ column: ' code ', value: 'B456' })]);
+    expect(filter(' code ')).toMatchObject({ active: true, initialValue: 'B456' });
+    if (!onlyPadded) expect(filter('code').active).toBe(false);
+    await act(async () => { filter(' code ').onClear(); });
+    expect(onApplyFilter).toHaveBeenLastCalledWith([]);
+    expect(filter(' code ').active).toBe(false);
+  });
+
+  it('keeps the ordinary filter when applying and clearing the padded filter', async () => {
+    const onApplyFilter = await renderGrid();
+    await act(async () => { filter('code').onApply({ op: '=', value: '42' }); });
+    expect(filter(' code ')).toMatchObject({ active: false, initialValue: '' });
+    await act(async () => { filter(' code ').onApply({ op: 'CONTAINS', value: 'B' }); });
+    expect(filter('code')).toMatchObject({ active: true, initialValue: '42' });
+    expect(filter(' code ')).toMatchObject({ active: true, initialValue: 'B' });
+    await act(async () => { filter(' code ').onClear(); });
+    expect(onApplyFilter).toHaveBeenLastCalledWith([expect.objectContaining({ column: 'code', value: '42' })]);
+    expect(filter('code').active).toBe(true);
+    expect(filter(' code ').active).toBe(false);
   });
 
   it.each([
@@ -171,9 +201,9 @@ describe('DataGrid context-menu NULL on columns with surrounding spaces', () => 
     expect(messageApi.error).toHaveBeenCalledWith(expect.stringContaining('" code "'));
   });
 
-  it('submits only the ordinary column when it is the clicked cell', async () => {
+  it.each([false, true])('submits only the clicked ordinary cell (padded column selected = %s)', async (selected) => {
     await renderGrid();
-    await setNull('code');
+    await clickAction('code', selected, t('data_grid.batch_fill.set_null'), ' code ');
     expect(testRenderState.latestTableProps.dataSource[0]).toMatchObject({ code: null, ' code ': 'B456' });
     await act(async () => { await toolbar().onCommit(); });
     expect(backendApp.ApplyChanges).toHaveBeenCalledTimes(1);

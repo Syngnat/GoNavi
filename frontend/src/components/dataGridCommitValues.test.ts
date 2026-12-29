@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildDataGridCommitChangeSet } from './dataGrid/core/dataGridCommitChangeSet';
+import { buildDataGridCommitChangeSet, shouldCommitDataGridColumn } from './dataGrid/core/dataGridCommitChangeSet';
 import { GONAVI_ROW_KEY } from './dataGrid/core/dataGridCellKeys';
 import { normalizeDataGridCommitCellValue } from './dataGridCommitValues';
 
@@ -172,6 +172,70 @@ describe('commit column names with surrounding whitespace', () => {
       expect(result.ok && result.changes.updates).toEqual([{
         keys: { id: 1 }, values: changes, previousValues: { code: 'first', ' code ': 'second' },
       }]);
+    }
+  });
+
+  const blank = {
+    ...input,
+    data: [{ [GONAVI_ROW_KEY]: 1, id: 1, code: 'A123', '   ': 'B456' }],
+    visibleColumnNames: ['id', 'code', '   '],
+    shouldCommitColumn: (column: string) => shouldCommitDataGridColumn(column, input.editLocator, false),
+  };
+  const edits = { code: 'changed', '   ': null };
+
+  it.each([
+    { label: 'non-SQLite update', changes: { modifiedRows: { '1': edits } } },
+    { label: 'mixed SQLite batch', changes: { isSQLiteTable: true, addedRows: [{ id: 2 }], modifiedRows: { '1': edits } } },
+    { label: 'SQLite key change', changes: { isSQLiteTable: true, modifiedRows: { '1': { ...edits, id: 2 } } } },
+    { label: 'insert', changes: { addedRows: [edits] } },
+    { label: 'delete snapshot', changes: { deletedRowKeys: new Set(['1']) } },
+  ])('rejects the entire $label instead of dropping a whitespace-only column', ({ changes }) => {
+    const result = buildDataGridCommitChangeSet({
+      ...blank, ...changes,
+      shouldCommitColumn: (column) => shouldCommitDataGridColumn(column, input.editLocator, !!changes.isSQLiteTable),
+    });
+    expect(result).toEqual({ ok: false, error: expect.stringContaining('"   "') });
+  });
+
+  it('retains a whitespace-only SQLite update key in both images when it can be quoted exactly', () => {
+    const result = buildDataGridCommitChangeSet({
+      ...blank, isSQLiteTable: true, modifiedRows: { '1': edits },
+      shouldCommitColumn: (column) => shouldCommitDataGridColumn(column, input.editLocator, true),
+    });
+    expect(result.ok && result.changes.updates).toEqual([{
+      keys: { id: 1 }, values: edits, previousValues: { code: 'A123', '   ': 'B456' },
+    }]);
+  });
+
+  it('keeps ordinary edits when the whitespace-only column is untouched and skips virtual fields', () => {
+    const result = buildDataGridCommitChangeSet({
+      ...blank,
+      modifiedRows: { '1': { ...blank.data[0], code: 'changed', hidden: 'virtual' } },
+      visibleColumnNames: [...blank.visibleColumnNames, 'hidden'],
+      shouldCommitColumn: (column) => column !== 'hidden' && blank.shouldCommitColumn(column),
+    });
+    expect(result.ok && result.changes.updates).toEqual([{
+      keys: { id: 1 }, values: { code: 'changed' }, previousValues: { code: 'A123' },
+    }]);
+  });
+
+  it('does not override a negative writable check for a whitespace-only SQLite column', () => {
+    const result = buildDataGridCommitChangeSet({ ...blank, isSQLiteTable: true, modifiedRows: { '1': edits } });
+    expect(result).toEqual({ ok: false, error: expect.stringContaining('"   "') });
+  });
+
+  it.each(['code', ' label '])('rejects a whitespace-only target mapped from %j in edits and deletes', (alias) => {
+    const editLocator = { ...input.editLocator, writableColumns: { id: 'id', [alias]: '   ' } };
+    const mapped = {
+      ...input,
+      data: [{ [GONAVI_ROW_KEY]: 1, id: 1, [alias]: 'A123' }],
+      visibleColumnNames: ['id', alias],
+      editLocator,
+      shouldCommitColumn: (column: string) => shouldCommitDataGridColumn(column, editLocator, false),
+    };
+    for (const changes of [{ modifiedRows: { '1': { [alias]: null } } }, { deletedRowKeys: new Set(['1']) }]) {
+      const result = buildDataGridCommitChangeSet({ ...mapped, ...changes });
+      expect.soft(result).toEqual({ ok: false, error: expect.stringContaining('"   "') });
     }
   });
 

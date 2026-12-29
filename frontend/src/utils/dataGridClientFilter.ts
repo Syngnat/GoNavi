@@ -130,7 +130,7 @@ const matchSingleCondition = (row: Record<string, any>, condition: FilterConditi
   if (condition?.enabled === false) return true;
 
   const op = String(condition?.op || '').trim();
-  const column = String(condition?.column || '').trim();
+  const column = String(condition?.column || '');
   const value = String(condition?.value ?? '');
   const value2 = String(condition?.value2 ?? '');
 

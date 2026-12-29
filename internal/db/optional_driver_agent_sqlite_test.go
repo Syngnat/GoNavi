@@ -3,12 +3,38 @@ package db
 import (
 	"bufio"
 	"encoding/json"
-	"fmt"
 	"strings"
 	"testing"
 
 	"GoNavi-Wails/internal/connection"
 )
+
+func TestOptionalDriverAgentSQLiteCapabilityPerConnection(t *testing.T) {
+	const frame = `{"id":1,"success":true,"data":{"protocolSchema":"json-lines-v2","rawSQLiteUpdateColumns":true}}`
+	client := &optionalDriverAgentClient{
+		stdin:  &optionalAgentTestWriteCloser{},
+		reader: bufio.NewReader(strings.NewReader(frame + "\n")),
+		driver: "sqlite",
+	}
+	var info optionalAgentConnectionInfo
+	req := newOptionalAgentConnectRequest(connection.ConnectionConfig{Type: "sqlite", Database: ":memory:"})
+	if err := client.call(req, &info, nil, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	client.setConnectionCapabilities(info)
+	if !client.supportsRawSQLiteUpdateColumns() {
+		t.Fatal("connect did not enable raw SQLite update columns")
+	}
+	client.setConnectionCapabilities(optionalAgentConnectionInfo{InFlightCancel: true})
+	if !client.supportsRawSQLiteUpdateColumns() {
+		t.Error("partial connection info cleared raw SQLite update columns")
+	}
+	next := &optionalDriverAgentClient{driver: "sqlite"}
+	next.setConnectionCapabilities(optionalAgentConnectionInfo{ProtocolSchema: OptionalDriverAgentProtocolSchemaV2})
+	if next.supportsRawSQLiteUpdateColumns() {
+		t.Fatal("new connection inherited raw SQLite update columns")
+	}
+}
 
 func TestOptionalDriverAgentSQLiteExactUpdateColumns(t *testing.T) {
 	const legacy = `{"protocolSchema":"json-lines-v2"}`
@@ -19,7 +45,7 @@ func TestOptionalDriverAgentSQLiteExactUpdateColumns(t *testing.T) {
 		connect string
 		reject  bool
 	}{
-		{name: "matching revision without capability", column: " code ", connect: legacy, reject: true},
+		{name: "missing capability", column: " code ", connect: legacy, reject: true},
 		{name: "explicit false", column: " code ", connect: `{"rawSQLiteUpdateColumns":false}`, reject: true},
 		{name: "leading BOM", column: "\ufeffcode", connect: legacy, reject: true},
 		{name: "literal quotes", column: `"code"`, connect: legacy, reject: true},
@@ -28,12 +54,9 @@ func TestOptionalDriverAgentSQLiteExactUpdateColumns(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var stdin optionalAgentTestWriteCloser
-			// A metadata probe would report a matching revision, even on the old agent.
-			frames := fmt.Sprintf(`{"id":1,"success":true,"data":{"driverType":"sqlite","agentRevision":%q}}`+"\n", OptionalDriverAgentRevision("sqlite"))
-			frames += `{"id":2,"success":true}` + "\n"
 			client := &optionalDriverAgentClient{
 				stdin:  &stdin,
-				reader: bufio.NewReader(strings.NewReader(frames)),
+				reader: bufio.NewReader(strings.NewReader(`{"id":1,"success":true}` + "\n")),
 				driver: "sqlite",
 			}
 			var info optionalAgentConnectionInfo
