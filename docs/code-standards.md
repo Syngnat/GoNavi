@@ -38,12 +38,13 @@
   SQL Server、DuckDB、Redis Cluster 等不能只靠 mock。
 - 不能真机验证时，PR 必须明确写“未运行/未验证”，不能写“已修复”。
 
-## 5. 前端与 i18n
+## 5. 前端、动效与 i18n
 
+- 改任何前端页面、弹窗、列表或监控图表前，必须按 [`FRONTEND_STYLE.md`](../FRONTEND_STYLE.md) 一次性完成三档动效（滑动表面注册、`key={activeTab}` 切页、`<RollingNumber />`、图表 `resolveChartMotionConfig()` 禁写死 `isAnimationActive={false}`）、主题适配、截断悬浮全文与危险按钮隔离，不得遗漏。
 - 用户可见文案走 `t()` / `shared/i18n`，六种语言同步：`de-DE`、`en-US`、`ja-JP`、
   `ru-RU`、`zh-CN`、`zh-TW`。
 - 改 `shared/i18n/*.json` 必须同提交重新生成 `shared/i18n/catalog.zip`。
-- 改 UI 至少跑受影响 Vitest；布局/共享组件变更跑对应页面在 Chromium 和 WebKit 的测试。
+- 改 UI 至少跑受影响 Vitest（含 `useAppAntdTheme.motion.test.ts` 与 `slidingSurfaceEngine.test.ts`）；布局/共享组件变更跑对应页面在 Chromium 和 WebKit 的测试。
 - 不手改 `frontend/wailsjs/`；用 Wails 生成并检查 diff。
 
 ## 6. 数据库与凭据安全

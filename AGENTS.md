@@ -1,6 +1,6 @@
 # GoNavi 编码规约
 
-> **精简索引**：本文件只保留目录地图、必读入口、验证命令、不可违背硬红线与专题 Skill 路由；详细专题已拆分至 `.agents/skills/` 按需加载。配套入口：`CLAUDE.md`、`.cursor/rules/*.mdc`、[`GO_STYLE.md`](./GO_STYLE.md)（改 `*.go` 必读）。
+> **精简索引**：本文件只保留目录地图、必读入口、验证命令、不可违背硬红线与专题 Skill 路由；详细专题已拆分至 `.agents/skills/` 按需加载。配套入口：`CLAUDE.md`、`.cursor/rules/*.mdc`、[`GO_STYLE.md`](./GO_STYLE.md)（改 `*.go` 必读）、[`FRONTEND_STYLE.md`](./FRONTEND_STYLE.md)（改前端 UI / 动效 / 图表必读）。
 
 ## 1. 项目与分层（Wails v3 + Go + React 18，Go module `GoNavi-Wails`，默认分支 `dev`）
 
@@ -14,14 +14,14 @@
 
 ## 2. 改代码前必读顺序
 
-1. [`LESSONS.md`](./LESSONS.md)（工程错题本）→ 2. [`docs/code-standards.md`](./docs/code-standards.md)（完成/合并/发版硬标准）→ 3. 对应 [`docs/subsystems/`](./docs/subsystems/README.md) → 4. 改 Go 读 [`GO_STYLE.md`](./GO_STYLE.md)。
+1. [`LESSONS.md`](./LESSONS.md)（工程错题本）→ 2. [`docs/code-standards.md`](./docs/code-standards.md)（完成/合并/发版硬标准）→ 3. 对应 [`docs/subsystems/`](./docs/subsystems/README.md) → 4. 改 Go 读 [`GO_STYLE.md`](./GO_STYLE.md)；**改前端（`frontend/src/**`）必读 [`FRONTEND_STYLE.md`](./FRONTEND_STYLE.md)**。
 
 ## 3. 【强制】不可违背红线（CI 与 `.agents/hooks.json` 共同执门）
 
 1. **体积与拆分（最高优先级）**：新建生产源文件 ≤ 800 行（推荐 ≤ 400）、函数/组件 ≤ 120 行、测试 ≤ 1500 行。以下 9 个存量债务文件**禁止净增行数**（新逻辑抽独立文件，旧文件仅接线）：
    `QueryEditor.tsx`、`App.tsx`、`store.ts`、`DataGrid.tsx`、`Sidebar.tsx`、`queryEditor/QueryEditorHelpers.ts`、`internal/app/methods_file.go`、`methods_db.go`、`app.go`。
 2. **Go 约束**：`context.Context` 为第一参数并透传（连接超时 ≠ 查询超时）；`internal/app` 与 `internal/db` 禁止 `panic`；领域层 `fmt.Errorf("...: %w", err)`；日志走 `internal/logger` 禁打密码/DSN；单测同包表驱动、不连生产库。
-3. **前端与 i18n 约束**：用户可见文案一律 `t()` 走 `shared/i18n` 并同步六语言 + `catalog.zip`；禁止 `any` 作为新代码默认类型；**禁止在 `/* */` 或 JSX `{/* */}` 块注释中写中文**（统一用 `//` 或英文，否则触发 CI i18n 门禁误报）；Vitest 单测按场景拆文件，不往巨型测试文件续堆。
+3. **前端、动效与 i18n 约束**：改任何界面/面板/图表前必须按 [`FRONTEND_STYLE.md`](./FRONTEND_STYLE.md) 一次性配齐默认清爽实体面与可选 Liquid Glass 质感（`appearance.liquidGlass` 默认关闭、`body[data-liquid-glass="on"]` 下复用 `--gn-glass-*` 且严禁嵌套 `backdrop-filter`）及三档动效（自定义开关用 `<GonaviSlidingActivePill />` 并入 `slidingSurfaceRegistry.ts`、卡片错峰与切页过渡、实时 KPI 用 `<RollingNumber />`、图表统一走 `resolveChartMotionConfig()` 且实时轮询图表用 `{ mode: 'live' }` + `dot={false}` 禁无限脉冲与常驻 `will-change`）、截断文本溢出悬浮全文、危险按钮与刷新隔离；用户可见文案一律 `t()` 走 `shared/i18n` 并同步六语言 + `catalog.zip`；禁止 `any` 作为新代码默认类型；**禁止在 `/* */` 或 JSX `{/* */}` 块注释中写中文**（统一用 `//` 或英文，否则触发 CI i18n 门禁误报）；Vitest 单测按场景拆文件，不往巨型测试文件续堆。
 4. **安全与契约**：不提交密钥/凭据；不得绕过 `secretstore`、`connectionReadOnly`、`productionRiskConfirm`、SQL 审计；不随意破坏 Wails 方法签名与 `QueryResult` JSON 契约；未要求时不要 commit/push；PR 不得绕过 `CI Gate`。
 
 ## 4. 常用验证命令
