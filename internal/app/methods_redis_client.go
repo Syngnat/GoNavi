@@ -14,6 +14,63 @@ import (
 	"GoNavi-Wails/internal/redis"
 )
 
+const redisCachePingTTL = 15 * time.Second
+
+// evictRedisClientIfUnhealthy verifies the handle actually failed a health check
+// before removing it from redisCache, so ACL/command errors on healthy shared
+// connections never evict or close in-flight callers' handles.
+func evictRedisClientIfUnhealthy(target redis.RedisClient) bool {
+	if target == nil {
+		return false
+	}
+	if err := target.Ping(); err == nil {
+		return false
+	}
+	var evicted redis.RedisClient
+	redisCacheMu.Lock()
+	for key, cached := range redisCache {
+		if cached == target {
+			evicted = cached
+			delete(redisCache, key)
+			delete(redisCacheConfigs, key)
+			delete(redisCacheLastUsed, key)
+			delete(redisCacheLastPinged, key)
+			break
+		}
+	}
+	redisCacheMu.Unlock()
+	if evicted != nil {
+		go func(c redis.RedisClient) {
+			_ = c.Close()
+		}(evicted)
+	}
+	return true
+}
+
+func withRedisReadRetry[T any](
+	a *App,
+	config connection.ConnectionConfig,
+	op func(redis.RedisClient) (T, error),
+) (T, error) {
+	var zero T
+	client, err := a.getRedisClient(config)
+	if err != nil {
+		return zero, err
+	}
+	res, err := op(client)
+	if err == nil {
+		return res, nil
+	}
+	if !evictRedisClientIfUnhealthy(client) {
+		return zero, err
+	}
+	retryClient, retryDialErr := a.getRedisClient(config)
+	if retryDialErr != nil {
+		return zero, err
+	}
+	return op(retryClient)
+}
+
 // getRedisClient gets or creates a Redis client from cache
 func (a *App) getRedisClient(config connection.ConnectionConfig) (redis.RedisClient, error) {
 	if a != nil && a.metadataSession != nil {
@@ -40,16 +97,21 @@ func (a *App) getRedisClient(config connection.ConnectionConfig) (redis.RedisCli
 	if len(shortKey) > 12 {
 		shortKey = shortKey[:12]
 	}
-	logger.Infof("获取 Redis 连接：%s 缓存Key=%s", formatRedisConnSummary(effectiveConfig), shortKey)
 
 	redisCacheMu.Lock()
 	defer redisCacheMu.Unlock()
 
 	if client, ok := redisCache[key]; ok {
-		logger.Infof("命中 Redis 连接缓存，开始检测可用性：缓存Key=%s", shortKey)
+		now := time.Now()
+		// Gate ping skipping strictly on last verified ping/dial timestamp (never sliding on
+		// skipped hits) so active traffic still probes connection health at least every 15s.
+		if lastPinged, hasPing := redisCacheLastPinged[key]; hasPing && now.Sub(lastPinged) < redisCachePingTTL {
+			redisCacheLastUsed[key] = now
+			return client, nil
+		}
 		if err := client.Ping(); err == nil {
-			redisCacheLastUsed[key] = time.Now()
-			logger.Infof("缓存 Redis 连接可用：缓存Key=%s", shortKey)
+			redisCacheLastUsed[key] = now
+			redisCacheLastPinged[key] = now
 			return client, nil
 		} else {
 			logger.Error(err, "缓存 Redis 连接不可用，准备重建：缓存Key=%s", shortKey)
@@ -58,9 +120,10 @@ func (a *App) getRedisClient(config connection.ConnectionConfig) (redis.RedisCli
 		delete(redisCache, key)
 		delete(redisCacheConfigs, key)
 		delete(redisCacheLastUsed, key)
+		delete(redisCacheLastPinged, key)
 	}
 
-	logger.Infof("创建 Redis 客户端实例：缓存Key=%s", shortKey)
+	logger.Infof("创建 Redis 客户端实例：%s 缓存Key=%s", formatRedisConnSummary(effectiveConfig), shortKey)
 	client, connectedConfig, connectErr := connectRedisClientWithLegacyRootFallback(connectConfig)
 	if connectErr != nil {
 		wrapped := wrapConnectError(connectedConfig, connectErr)
@@ -68,9 +131,11 @@ func (a *App) getRedisClient(config connection.ConnectionConfig) (redis.RedisCli
 		return nil, wrapped
 	}
 
+	now := time.Now()
 	redisCache[key] = client
 	redisCacheConfigs[key] = normalizeCacheKeyConfig(connectedConfig)
-	redisCacheLastUsed[key] = time.Now()
+	redisCacheLastUsed[key] = now
+	redisCacheLastPinged[key] = now
 	logger.Infof("Redis 连接成功并写入缓存：%s 缓存Key=%s", formatRedisConnSummary(connectedConfig), shortKey)
 	return client, nil
 }
@@ -192,6 +257,7 @@ func (a *App) releaseRedisClientsForConfig(config connection.ConnectionConfig) (
 		delete(redisCache, key)
 		delete(redisCacheConfigs, key)
 		delete(redisCacheLastUsed, key)
+		delete(redisCacheLastPinged, key)
 		closed++
 	}
 	return closed, nil
@@ -260,6 +326,7 @@ func CloseAllRedisClients() {
 	redisCache = make(map[string]redis.RedisClient)
 	redisCacheConfigs = make(map[string]connection.ConnectionConfig)
 	redisCacheLastUsed = make(map[string]time.Time)
+	redisCacheLastPinged = make(map[string]time.Time)
 }
 
 func evictIdleRedisClients(now time.Time, ttl time.Duration) int {
@@ -278,6 +345,7 @@ func evictIdleRedisClients(now time.Time, ttl time.Duration) int {
 			delete(redisCache, key)
 			delete(redisCacheConfigs, key)
 			delete(redisCacheLastUsed, key)
+			delete(redisCacheLastPinged, key)
 			continue
 		}
 		lastUsed := redisCacheLastUsed[key]
@@ -291,6 +359,7 @@ func evictIdleRedisClients(now time.Time, ttl time.Duration) int {
 		delete(redisCache, key)
 		delete(redisCacheConfigs, key)
 		delete(redisCacheLastUsed, key)
+		delete(redisCacheLastPinged, key)
 		stale = append(stale, staleRedis{key: key, client: client})
 	}
 	redisCacheMu.Unlock()

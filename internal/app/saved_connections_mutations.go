@@ -90,20 +90,35 @@ func (r *savedConnectionRepository) loadConnectionSnapshot(id string) (connectio
 }
 
 func (r *savedConnectionRepository) loadConnectionSnapshotContext(ctx context.Context, id string) (connection.SavedConnectionView, connectionSecretBundle, error) {
-	var view connection.SavedConnectionView
-	var bundle connectionSecretBundle
-	err := r.withWriteLockContext(ctx, func() error {
+	if ctx != nil && ctx.Err() != nil {
+		return connection.SavedConnectionView{}, connectionSecretBundle{}, ctx.Err()
+	}
+	connectionID := strings.TrimSpace(id)
+	if cachedView, cachedBundle, hit := r.loadCachedSnapshotIfUnchanged(connectionID, "", false); hit {
+		return cachedView, cachedBundle, nil
+	}
+
+	var (
+		view   connection.SavedConnectionView
+		bundle connectionSecretBundle
+	)
+	err := r.withReadLockContext(ctx, func() error {
 		connections, err := r.load()
 		if err != nil {
 			return err
 		}
-		connectionID := strings.TrimSpace(id)
 		for _, item := range connections {
 			if item.ID != connectionID {
 				continue
 			}
 			view, bundle, err = r.loadActiveProfileSnapshotUnlocked(item)
-			return err
+			if err != nil {
+				return err
+			}
+			if connectionsStat, secretsStat, ok := r.captureSnapshotStatFingerprints(); ok {
+				r.storeSnapshotCacheWithStats(connectionID, "", false, view, bundle, connectionsStat, secretsStat)
+			}
+			return nil
 		}
 		return fmt.Errorf("saved connection not found: %s", id)
 	})

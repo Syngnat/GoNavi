@@ -217,19 +217,28 @@ func (r *savedConnectionRepository) loadConnectionProfileSnapshot(connectionID, 
 }
 
 func (r *savedConnectionRepository) loadConnectionProfileSnapshotContext(ctx context.Context, connectionID, profileID string) (connection.SavedConnectionView, connectionSecretBundle, error) {
-	var view connection.SavedConnectionView
-	var bundle connectionSecretBundle
-	err := r.withWriteLockContext(ctx, func() error {
+	if ctx != nil && ctx.Err() != nil {
+		return connection.SavedConnectionView{}, connectionSecretBundle{}, ctx.Err()
+	}
+	targetConnID := strings.TrimSpace(connectionID)
+	normalizedProfileID := normalizeConnectionProfileID(profileID)
+	if cachedView, cachedBundle, hit := r.loadCachedSnapshotIfUnchanged(targetConnID, normalizedProfileID, true); hit {
+		return cachedView, cachedBundle, nil
+	}
+
+	var (
+		view   connection.SavedConnectionView
+		bundle connectionSecretBundle
+	)
+	err := r.withReadLockContext(ctx, func() error {
 		connections, loadErr := r.load()
 		if loadErr != nil {
 			return loadErr
 		}
-		targetConnID := strings.TrimSpace(connectionID)
 		for _, item := range connections {
 			if item.ID != targetConnID {
 				continue
 			}
-			normalizedProfileID := normalizeConnectionProfileID(profileID)
 			if normalizedProfileID == "" {
 				var err error
 				bundle, err = r.loadSecretBundle(item)
@@ -237,6 +246,9 @@ func (r *savedConnectionRepository) loadConnectionProfileSnapshotContext(ctx con
 					return err
 				}
 				view = projectSavedConnectionViewForProfile(item, "")
+				if connectionsStat, secretsStat, ok := r.captureSnapshotStatFingerprints(); ok {
+					r.storeSnapshotCacheWithStats(targetConnID, normalizedProfileID, true, view, bundle, connectionsStat, secretsStat)
+				}
 				return nil
 			}
 			idx := findConnectionProfileIndex(item.Profiles, normalizedProfileID)
@@ -249,6 +261,9 @@ func (r *savedConnectionRepository) loadConnectionProfileSnapshotContext(ctx con
 				return err
 			}
 			view = projectSavedConnectionViewForProfile(item, normalizedProfileID)
+			if connectionsStat, secretsStat, ok := r.captureSnapshotStatFingerprints(); ok {
+				r.storeSnapshotCacheWithStats(targetConnID, normalizedProfileID, true, view, bundle, connectionsStat, secretsStat)
+			}
 			return nil
 		}
 		return fmt.Errorf("saved connection not found: %s", connectionID)

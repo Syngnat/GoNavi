@@ -9,6 +9,7 @@ import (
 
 	"GoNavi-Wails/internal/connection"
 	"GoNavi-Wails/internal/logger"
+	"GoNavi-Wails/internal/redis"
 )
 
 // RedisConnect tests a Redis connection
@@ -52,18 +53,15 @@ func (a *App) RedisTestConnection(config connection.ConnectionConfig) connection
 // RedisScanKeys scans keys matching a pattern
 func (a *App) RedisScanKeys(config connection.ConnectionConfig, pattern string, cursor any, count int64) connection.QueryResult {
 	config.Type = "redis"
-	client, err := a.getRedisClient(config)
-	if err != nil {
-		return connection.QueryResult{Success: false, Message: err.Error()}
-	}
-
 	parsedCursor, err := parseRedisScanCursor(cursor)
 	if err != nil {
 		logger.Warnf("RedisScanKeys 游标解析失败，已回退到起始游标：cursor=%v err=%v", cursor, err)
 		parsedCursor = 0
 	}
 
-	result, err := client.ScanKeys(pattern, parsedCursor, count)
+	result, err := withRedisReadRetry(a, config, func(client redis.RedisClient) (*redis.RedisScanResult, error) {
+		return client.ScanKeys(pattern, parsedCursor, count)
+	})
 	if err != nil {
 		logger.Error(err, "RedisScanKeys 扫描失败：pattern=%s", pattern)
 		return connection.QueryResult{Success: false, Message: err.Error()}
@@ -151,12 +149,9 @@ func parseRedisScanCursorFromFloat(value float64) (uint64, error) {
 // RedisGetValue gets the value of a key
 func (a *App) RedisGetValue(config connection.ConnectionConfig, key string) connection.QueryResult {
 	config.Type = "redis"
-	client, err := a.getRedisClient(config)
-	if err != nil {
-		return connection.QueryResult{Success: false, Message: err.Error()}
-	}
-
-	value, err := client.GetValue(key)
+	value, err := withRedisReadRetry(a, config, func(client redis.RedisClient) (*redis.RedisValue, error) {
+		return client.GetValue(key)
+	})
 	if err != nil {
 		logger.Error(err, "RedisGetValue 获取失败：key=%s", key)
 		return connection.QueryResult{Success: false, Message: err.Error()}
@@ -168,52 +163,59 @@ func (a *App) RedisGetValue(config connection.ConnectionConfig, key string) conn
 // RedisGetListValue gets a list in its requested display order.
 func (a *App) RedisGetListValue(config connection.ConnectionConfig, key string, descending bool) connection.QueryResult {
 	config.Type = "redis"
-	client, err := a.getRedisClient(config)
-	if err != nil {
-		return connection.QueryResult{Success: false, Message: err.Error()}
+	type listResult struct {
+		value  *redis.RedisValue
+		errMsg string
 	}
+	res, err := withRedisReadRetry(a, config, func(client redis.RedisClient) (listResult, error) {
+		value, err := client.GetValue(key)
+		if err != nil {
+			return listResult{}, err
+		}
+		if value.Type != "list" {
+			return listResult{errMsg: a.appText("redis.backend.error.argument_invalid_type", map[string]any{"name": "Redis Key"})}, nil
+		}
 
-	value, err := client.GetValue(key)
+		values, ok := value.Value.([]string)
+		if !ok {
+			return listResult{errMsg: a.appText("redis.backend.error.argument_invalid_type", map[string]any{"name": "Redis List"})}, nil
+		}
+		if !descending {
+			return listResult{value: value}, nil
+		}
+
+		windowSize := int64(len(values))
+		needsTailFetch := value.Length > windowSize
+		if windowSize == 0 && value.Length > 0 {
+			windowSize = 1000
+			if value.Length < windowSize {
+				windowSize = value.Length
+			}
+			needsTailFetch = true
+		}
+		if needsTailFetch {
+			values, err = client.GetList(key, value.Length-windowSize, -1)
+			if err != nil {
+				return listResult{}, err
+			}
+		} else {
+			values = append([]string(nil), values...)
+		}
+		for left, right := 0, len(values)-1; left < right; left, right = left+1, right-1 {
+			values[left], values[right] = values[right], values[left]
+		}
+		value.Value = values
+		return listResult{value: value}, nil
+	})
 	if err != nil {
 		logger.Error(err, "RedisGetListValue 获取失败：key=%s", key)
 		return connection.QueryResult{Success: false, Message: err.Error()}
 	}
-	if value.Type != "list" {
-		return connection.QueryResult{Success: false, Message: a.appText("redis.backend.error.argument_invalid_type", map[string]any{"name": "Redis Key"})}
+	if res.errMsg != "" {
+		return connection.QueryResult{Success: false, Message: res.errMsg}
 	}
 
-	values, ok := value.Value.([]string)
-	if !ok {
-		return connection.QueryResult{Success: false, Message: a.appText("redis.backend.error.argument_invalid_type", map[string]any{"name": "Redis List"})}
-	}
-	if !descending {
-		return connection.QueryResult{Success: true, Data: value}
-	}
-
-	windowSize := int64(len(values))
-	needsTailFetch := value.Length > windowSize
-	if windowSize == 0 && value.Length > 0 {
-		windowSize = 1000
-		if value.Length < windowSize {
-			windowSize = value.Length
-		}
-		needsTailFetch = true
-	}
-	if needsTailFetch {
-		values, err = client.GetList(key, value.Length-windowSize, -1)
-		if err != nil {
-			logger.Error(err, "RedisGetListValue 获取尾部数据失败：key=%s", key)
-			return connection.QueryResult{Success: false, Message: err.Error()}
-		}
-	} else {
-		values = append([]string(nil), values...)
-	}
-	for left, right := 0, len(values)-1; left < right; left, right = left+1, right-1 {
-		values[left], values[right] = values[right], values[left]
-	}
-	value.Value = values
-
-	return connection.QueryResult{Success: true, Data: value}
+	return connection.QueryResult{Success: true, Data: res.value}
 }
 
 // RedisSetString sets a string value
@@ -225,6 +227,7 @@ func (a *App) RedisSetString(config connection.ConnectionConfig, key, value stri
 	}
 
 	if err := client.SetString(key, value, ttl); err != nil {
+		evictRedisClientIfUnhealthy(client)
 		logger.Error(err, "RedisSetString 设置失败：key=%s", key)
 		return connection.QueryResult{Success: false, Message: err.Error()}
 	}
@@ -241,6 +244,7 @@ func (a *App) RedisSetHashField(config connection.ConnectionConfig, key, field, 
 	}
 
 	if err := client.SetHashField(key, field, value); err != nil {
+		evictRedisClientIfUnhealthy(client)
 		logger.Error(err, "RedisSetHashField 设置失败：key=%s field=%s", key, field)
 		return connection.QueryResult{Success: false, Message: err.Error()}
 	}
@@ -258,6 +262,7 @@ func (a *App) RedisDeleteKeys(config connection.ConnectionConfig, keys []string)
 
 	deleted, err := client.DeleteKeys(keys)
 	if err != nil {
+		evictRedisClientIfUnhealthy(client)
 		logger.Error(err, "RedisDeleteKeys 删除失败：keys=%v", keys)
 		return connection.QueryResult{Success: false, Message: err.Error()}
 	}
@@ -274,6 +279,7 @@ func (a *App) RedisSetTTL(config connection.ConnectionConfig, key string, ttl in
 	}
 
 	if err := client.SetTTL(key, ttl); err != nil {
+		evictRedisClientIfUnhealthy(client)
 		logger.Error(err, "RedisSetTTL 设置失败：key=%s ttl=%d", key, ttl)
 		return connection.QueryResult{Success: false, Message: err.Error()}
 	}
