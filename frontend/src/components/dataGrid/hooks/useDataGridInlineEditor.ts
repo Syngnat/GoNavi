@@ -263,7 +263,7 @@ export const useDataGridInlineEditor = ({
         } else {
             const initialValue = isMongoDBConnection
                 ? mongoAwareEditableText(raw, dataIndex)
-                : (typeof raw === 'string' ? normalizeDateTimeString(raw) : raw);
+                : (typeof raw === 'string' ? normalizeDateTimeString(raw, columnType) : raw);
             setCellFieldValue(form, fieldName, initialValue);
         }
         const rowKeyText = rowKeyStr(rowKey);

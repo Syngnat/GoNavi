@@ -346,8 +346,8 @@ export const useDataGridCoreState = ({
         isMongoDBConnection ? formatMongoEditableValue(value, columnName) : toEditableText(value)
     ), [isMongoDBConnection]);
 
-    const mongoAwareFormText = useCallback((value: any, columnName?: string): string => (
-        isMongoDBConnection ? formatMongoEditableValue(value, columnName) : toFormText(value)
+    const mongoAwareFormText = useCallback((value: any, columnName?: string, columnType?: string): string => (
+        isMongoDBConnection ? formatMongoEditableValue(value, columnName) : toFormText(value, columnType)
     ), [isMongoDBConnection]);
 
     const normalizeMongoEditedCellValue = useCallback((columnName: string, value: any, currentValue?: any) => (

@@ -234,7 +234,7 @@ export const EditableCell: React.FC<EditableCellProps> = React.memo(({
         const dayjsVal = parseToDayjs(raw, pickerType);
         setCellFieldValue(form, fieldName, dayjsVal);
       } else {
-        const initialValue = typeof raw === 'string' ? normalizeDateTimeString(raw) : raw;
+        const initialValue = typeof raw === 'string' ? normalizeDateTimeString(raw, columnType) : raw;
         setCellFieldValue(form, fieldName, initialValue);
       }
       inputRef.current?.focus();

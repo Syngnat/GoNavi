@@ -27,8 +27,13 @@ export const looksLikeDateTimeText = (val: string): boolean => {
 // Normalize common datetime strings to `YYYY-MM-DD HH:mm:ss[.fraction]` for display/editing.
 // Handles RFC3339 and Go-style datetime text like `2024-05-13 08:32:47 +0800 CST`.
 // Also keep invalid datetime values like `0000-00-00 00:00:00` unchanged.
-export const normalizeDateTimeString = (val: string) => {
+export const normalizeDateTimeString = (val: string, columnType?: string) => {
     if (!looksLikeDateTimeText(val)) {
+        return val;
+    }
+
+    // 缓存只按原值索引。同一个值也可能出现在普通文本列，不能复用日期列的显示结果。
+    if (columnType && /^\s*(?:(?:tiny|medium|long)?text|n?char|n?varchar2?|character|n?clob|string)\b/i.test(columnType)) {
         return val;
     }
 
