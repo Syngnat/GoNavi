@@ -3,9 +3,13 @@ import { GONAVI_MONACO_LANGUAGE_LOADERS } from '../monacoLanguageLoaders';
 import { isTestRuntime, installMonacoWorkerEnvironment } from './monacoWorkerEnvironment';
 
 let monacoConfiguredPromise: Promise<void> | null = null;
+let monacoConfigured = false;
+
+export const isMonacoConfigured = (): boolean => isTestRuntime() || monacoConfigured;
 
 export const ensureMonacoConfigured = (): Promise<void> => {
   if (isTestRuntime()) {
+    monacoConfigured = true;
     return Promise.resolve();
   }
 
@@ -25,6 +29,7 @@ export const ensureMonacoConfigured = (): Promise<void> => {
           json: () => new jsonWorker.default(),
         });
         loader.config({ monaco });
+        monacoConfigured = true;
       });
   }
 

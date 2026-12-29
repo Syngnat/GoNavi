@@ -1,11 +1,6 @@
-import Modal from './common/ResizableDraggableModal';
-import React from 'react';
+import React, { useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { Input, Button, Tag, Spin, message, Form, InputNumber, Popconfirm, Tooltip, Radio } from 'antd';
-import { ReloadOutlined, DeleteOutlined, ClockCircleOutlined, CopyOutlined } from '@ant-design/icons';
-import Editor from './MonacoEditor';
-import { noAutoCapInputProps } from '../utils/inputAutoCap';
-import { formatRedisStringValue } from '../utils/redisValueDisplay';
+import { Spin, Tooltip } from 'antd';
 import RedisResizableDivider from './RedisResizableDivider';
 import { useRedisViewerState } from './redisViewer/useRedisViewerState';
 import { useRedisViewerStyles } from './redisViewer/useRedisViewerStyles';
@@ -22,6 +17,9 @@ import { createRedisZSetValueView } from './redisViewer/redisZSetValueView';
 import { createRedisStreamValueView } from './redisViewer/redisStreamValueView';
 import { createRedisKeyViewLabels } from './redisViewer/redisKeyViewLabels';
 import { RedisViewerSidebar } from './redisViewer/RedisViewerSidebar';
+import { RedisKeyDetailHeader } from './redisViewer/RedisKeyDetailHeader';
+import { RedisKeyModals } from './redisViewer/RedisKeyModals';
+import { PanelExpandRightIcon } from './redisViewer/RedisWorkbenchIcons';
 import { RedisNewKeyModal } from './redisViewer/RedisNewKeyModal';
 import { RedisJsonEditModal } from './redisViewer/RedisJsonEditModal';
 import { RedisKeyContextMenu } from './redisViewer/RedisKeyContextMenu';
@@ -121,6 +119,18 @@ const RedisViewer: React.FC<RedisViewerProps> = ({ connectionId, redisDB }) => {
         latestLoadRequestIdRef,
         leftPanelWidth,
         setLeftPanelWidth,
+        sidebarCollapsed,
+        setSidebarCollapsed,
+        inspectorLayout,
+        setInspectorLayout,
+        hashPrefixFolded,
+        setHashPrefixFolded,
+        hashFieldColumnWidth,
+        setHashFieldColumnWidth,
+        selectedEntryId,
+        setSelectedEntryId,
+        selectedRowKeys,
+        setSelectedRowKeys,
         leftPanelRef,
         treeContainerRef,
         showTreeKeyTTL,
@@ -311,6 +321,31 @@ const RedisViewer: React.FC<RedisViewerProps> = ({ connectionId, redisDB }) => {
         keyAccentColor,
     });
 
+    const handleExpandSidebar = useCallback(() => {
+        setSidebarCollapsed(false);
+    }, [setSidebarCollapsed]);
+
+    const handleOpenCurrentTtlModal = useCallback(() => {
+        if (!keyValue) return;
+        ttlForm.setFieldsValue({ ttl: keyValue.ttl > 0 ? keyValue.ttl : -1 });
+        setTtlModalOpen(true);
+    }, [keyValue, setTtlModalOpen, ttlForm]);
+
+    const handleOpenCurrentRenameModal = useCallback(() => {
+        if (!selectedKey) return;
+        openRenameKeyModal(selectedKey);
+    }, [openRenameKeyModal, selectedKey]);
+
+    const handleRefreshCurrentKey = useCallback(() => {
+        if (!selectedKey) return;
+        void loadKeyValue(selectedKey);
+    }, [loadKeyValue, selectedKey]);
+
+    const { keyViewOptions, keyColumnTitle, keyMetaColumnTitle } = useMemo(
+        () => createRedisKeyViewLabels({ tr, keyViewMode, showTreeKeyTTL }),
+        [keyViewMode, showTreeKeyTTL, tr],
+    );
+
     const renderValueEditor = () => {
         const { processValueForCurrentView } = createRedisValueFormatter({ viewMode });
 
@@ -327,167 +362,207 @@ const RedisViewer: React.FC<RedisViewerProps> = ({ connectionId, redisDB }) => {
                         background: workbenchTheme.contentEmptyBg,
                         color: workbenchTheme.textMuted,
                         padding: 24,
+                        position: 'relative',
                     }}
                 >
+                    {sidebarCollapsed && (
+                        <Tooltip title={tr('redis_viewer.action.expand_sidebar')}>
+                            <button
+                                type="button"
+                                className="gn-v2-redis-header-icon-btn gn-v2-redis-empty-expand-btn"
+                                data-redis-sidebar-expand="true"
+                                aria-label={tr('redis_viewer.action.expand_sidebar')}
+                                onClick={() => setSidebarCollapsed(false)}
+                            >
+                                <PanelExpandRightIcon />
+                            </button>
+                        </Tooltip>
+                    )}
                     {tr('redis_viewer.state.empty_selection')}
                 </div>
             );
         }
 
-        const { renderStringValue } = createRedisStringValueView({
-            keyValue,
-            valueToolbarBg,
-            valueToolbarBorder,
-            valueToolbarText,
-            tr,
-            darkMode,
-            viewMode,
-            setEditValue,
-            setEditModalOpen,
-            processValueForCurrentView,
-        });
+        const renderActiveValueContent = () => {
+            switch (keyValue.type) {
+                case 'string':
+                    return createRedisStringValueView({
+                        selectedKey,
+                        keyValue,
+                        valueToolbarBg,
+                        valueToolbarBorder,
+                        valueToolbarText,
+                        tr,
+                        darkMode,
+                        viewMode,
+                        setViewMode,
+                        setEditValue,
+                        setEditModalOpen,
+                        handleSaveString,
+                        processValueForCurrentView,
+                    }).renderStringValue();
+                case 'hash':
+                    return createRedisHashValueView({
+                        hashFieldFilter,
+                        hashValueFilter,
+                        hashPrefixFolded,
+                        setHashPrefixFolded,
+                        hashFieldColumnWidth,
+                        setHashFieldColumnWidth,
+                        inspectorLayout,
+                        setInspectorLayout,
+                        selectedEntryId,
+                        setSelectedEntryId,
+                        selectedRowKeys,
+                        setSelectedRowKeys,
+                        viewMode,
+                        setViewMode,
+                        darkMode,
+                        keyValue,
+                        getConfig,
+                        confirmRedisMutation,
+                        redisDB,
+                        selectedKey,
+                        loadKeyValue,
+                        tr,
+                        actionButtonStyle,
+                        setHashFieldFilter,
+                        setHashValueFilter,
+                        jsonAccentColor,
+                        jsonEditValueRef,
+                        setJsonEditConfig,
+                        setJsonEditModalOpen,
+                        processValueForCurrentView,
+                    }).renderHashValue();
+                case 'list':
+                    return createRedisListValueView({
+                        keyValue,
+                        listSortOrder,
+                        inspectorLayout,
+                        setInspectorLayout,
+                        selectedEntryId,
+                        setSelectedEntryId,
+                        selectedRowKeys,
+                        setSelectedRowKeys,
+                        viewMode,
+                        setViewMode,
+                        darkMode,
+                        getConfig,
+                        confirmRedisMutation,
+                        redisDB,
+                        selectedKey,
+                        loadKeyValue,
+                        tr,
+                        actionButtonStyle,
+                        jsonAccentColor,
+                        jsonEditValueRef,
+                        setJsonEditConfig,
+                        setJsonEditModalOpen,
+                        processValueForCurrentView,
+                    }).renderListValue();
+                case 'set':
+                    return createRedisSetValueView({
+                        keyValue,
+                        inspectorLayout,
+                        setInspectorLayout,
+                        selectedEntryId,
+                        setSelectedEntryId,
+                        selectedRowKeys,
+                        setSelectedRowKeys,
+                        viewMode,
+                        setViewMode,
+                        darkMode,
+                        getConfig,
+                        confirmRedisMutation,
+                        redisDB,
+                        selectedKey,
+                        loadKeyValue,
+                        tr,
+                        actionButtonStyle,
+                        jsonAccentColor,
+                        processValueForCurrentView,
+                    }).renderSetValue();
+                case 'zset':
+                    return createRedisZSetValueView({
+                        keyValue,
+                        inspectorLayout,
+                        setInspectorLayout,
+                        selectedEntryId,
+                        setSelectedEntryId,
+                        selectedRowKeys,
+                        setSelectedRowKeys,
+                        viewMode,
+                        setViewMode,
+                        darkMode,
+                        getConfig,
+                        confirmRedisMutation,
+                        redisDB,
+                        selectedKey,
+                        loadKeyValue,
+                        tr,
+                        actionButtonStyle,
+                        jsonAccentColor,
+                        processValueForCurrentView,
+                    }).renderZSetValue();
+                case 'stream':
+                    return createRedisStreamValueView({
+                        keyValue,
+                        inspectorLayout,
+                        setInspectorLayout,
+                        selectedEntryId,
+                        setSelectedEntryId,
+                        selectedRowKeys,
+                        setSelectedRowKeys,
+                        viewMode,
+                        setViewMode,
+                        darkMode,
+                        getConfig,
+                        tr,
+                        confirmRedisMutation,
+                        redisDB,
+                        selectedKey,
+                        loadKeyValue,
+                        actionButtonStyle,
+                        jsonAccentColor,
+                        processValueForCurrentView,
+                    }).renderStreamValue();
+                default:
+                    return null;
+            }
+        };
 
-        const { renderHashValue } = createRedisHashValueView({
-            hashFieldFilter,
-            hashValueFilter,
-            keyValue,
-            getConfig,
-            confirmRedisMutation,
-            redisDB,
-            selectedKey,
-            loadKeyValue,
-            tr,
-            actionButtonStyle,
-            setHashFieldFilter,
-            setHashValueFilter,
-            jsonAccentColor,
-            jsonEditValueRef,
-            setJsonEditConfig,
-            setJsonEditModalOpen,
-            processValueForCurrentView,
-        });
-
-        const { renderListValue } = createRedisListValueView({
-            keyValue,
-            listSortOrder,
-            getConfig,
-            confirmRedisMutation,
-            redisDB,
-            selectedKey,
-            loadKeyValue,
-            tr,
-            actionButtonStyle,
-            jsonAccentColor,
-            jsonEditValueRef,
-            setJsonEditConfig,
-            setJsonEditModalOpen,
-            processValueForCurrentView,
-        });
-
-        const { renderSetValue } = createRedisSetValueView({
-            keyValue,
-            getConfig,
-            confirmRedisMutation,
-            redisDB,
-            selectedKey,
-            loadKeyValue,
-            tr,
-            actionButtonStyle,
-            jsonAccentColor,
-            processValueForCurrentView,
-        });
-
-        const { renderZSetValue } = createRedisZSetValueView({
-            keyValue,
-            getConfig,
-            confirmRedisMutation,
-            redisDB,
-            selectedKey,
-            loadKeyValue,
-            tr,
-            actionButtonStyle,
-            jsonAccentColor,
-            processValueForCurrentView,
-        });
-
-        const { renderStreamValue } = createRedisStreamValueView({
-            keyValue,
-            getConfig,
-            tr,
-            confirmRedisMutation,
-            redisDB,
-            selectedKey,
-            loadKeyValue,
-            actionButtonStyle,
-            jsonAccentColor,
-            processValueForCurrentView,
-        });
+        const isInspectorVisible = keyValue.type === 'string' || inspectorLayout !== 'table-only';
 
         return (
-            <div className={'gn-v2-redis-value-layout'} style={{ height: '100%', display: 'flex', flexDirection: 'column', gap: 12 }}>
-                <div className="redis-key-detail-top gn-v2-redis-value-top" style={{ display: 'flex', flexDirection: 'column', gap: 12, flexShrink: 0 }}>
-                    <div className="redis-key-detail-header gn-v2-redis-value-header" style={{ ...workbenchCardStyle, padding: 18, display: 'flex', flexDirection: 'column', gap: 16, flexShrink: 0 }}>
-                        <div className="redis-key-detail-summary" style={{ display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0, width: '100%' }}>
-                            <span style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: '.08em', color: workbenchTheme.textMuted, fontWeight: 600 }}>
-                                {tr('redis_viewer.title.active_key')}
-                            </span>
-                            <div className="redis-key-detail-identity" style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, width: '100%' }}>
-                                <Tooltip title={selectedKey}>
-                                    <strong data-redis-active-key="true" style={{ flex: '0 1 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 26, color: workbenchTheme.textPrimary }}>
-                                        {selectedKey}
-                                    </strong>
-                                </Tooltip>
-                                <Tooltip title={tr('redis_viewer.tooltip.copy_key_name')}>
-                                    <Button
-                                        type="text"
-                                        size="small"
-                                        icon={<CopyOutlined />}
-                                        style={{ padding: '0 4px', display: 'flex', alignItems: 'center', color: workbenchTheme.textMuted, flex: '0 0 auto' }}
-                                        onClick={() => {
-                                            navigator.clipboard.writeText(selectedKey).then(() => {
-                                                message.success(tr('redis_viewer.message.key_name_copied'));
-                                            }).catch(() => {
-                                                message.error(tr('redis_viewer.message.copy_failed'));
-                                            });
-                                        }}
-                                    />
-                                </Tooltip>
-                            </div>
-                            <div className="redis-key-detail-metadata" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', minWidth: 0 }}>
-                                <Tag color={getTypeColor(keyValue.type)} style={pillTagStyle}>{keyValue.type}</Tag>
-                                <Tag icon={<ClockCircleOutlined />} style={mutedPillTagStyle}>{formatTTL(keyValue.ttl)}</Tag>
-                                {keyValue.length > 0 && <Tag style={mutedPillTagStyle}>{tr('redis_viewer.label.length', { count: keyValue.length })}</Tag>}
-                            </div>
-                            <div className="redis-key-detail-actions" style={{ display: 'flex', gap: 4, alignItems: 'center', alignSelf: 'flex-start', flexWrap: 'wrap', maxWidth: '100%' }}>
-                                <Button size="small" style={actionButtonStyle} onClick={() => {
-                                    ttlForm.setFieldsValue({ ttl: keyValue.ttl > 0 ? keyValue.ttl : -1 });
-                                    setTtlModalOpen(true);
-                                }}>{tr('redis_viewer.action.set_ttl')}</Button>
-                                <Button size="small" style={actionButtonStyle} onClick={() => loadKeyValue(selectedKey)} icon={<ReloadOutlined />}>{tr('redis_viewer.action.refresh')}</Button>
-                                <Popconfirm title={tr('redis_viewer.confirm.delete_key', { key: selectedKey })} onConfirm={handleDeleteCurrentKey}>
-                                    <Button size="small" style={dangerActionButtonStyle} icon={<DeleteOutlined />}>{tr('redis_viewer.action.delete_key')}</Button>
-                                </Popconfirm>
-                            </div>
-                        </div>
-                    </div>
-                    <div className="redis-key-view-mode gn-v2-redis-view-mode" style={{ ...workbenchSubCardStyle, padding: 6, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexShrink: 0 }}>
-                        <span style={{ paddingInline: 10, fontSize: 12, color: workbenchTheme.textMuted }}>{tr('redis_viewer.view.title')}</span>
-                        <Radio.Group size="small" value={viewMode} onChange={(e) => setViewMode(e.target.value)}>
-                            <Radio.Button value="auto">{tr('redis_viewer.view.auto')}</Radio.Button>
-                            <Radio.Button value="text">{tr('redis_viewer.view.text')}</Radio.Button>
-                            <Radio.Button value="utf8">UTF-8</Radio.Button>
-                            <Radio.Button value="hex">{tr('redis_viewer.view.hex')}</Radio.Button>
-                        </Radio.Group>
-                    </div>
-                </div>
+            <div
+                className={`gn-v2-redis-value-layout${isInspectorVisible ? ' is-inspector-visible' : ''}`}
+                style={{ height: '100%', display: 'flex', flexDirection: 'column', gap: 12 }}
+            >
+                <RedisKeyDetailHeader
+                    selectedKey={selectedKey}
+                    keyValue={keyValue}
+                    sidebarCollapsed={sidebarCollapsed}
+                    onExpandSidebar={handleExpandSidebar}
+                    viewMode={viewMode}
+                    setViewMode={setViewMode}
+                    workbenchCardStyle={workbenchCardStyle}
+                    workbenchSubCardStyle={workbenchSubCardStyle}
+                    workbenchTheme={workbenchTheme}
+                    pillTagStyle={pillTagStyle}
+                    mutedPillTagStyle={mutedPillTagStyle}
+                    actionButtonStyle={actionButtonStyle}
+                    dangerActionButtonStyle={dangerActionButtonStyle}
+                    tr={tr}
+                    getTypeColor={getTypeColor}
+                    formatTTL={formatTTL}
+                    onOpenTtlModal={handleOpenCurrentTtlModal}
+                    onOpenRenameModal={handleOpenCurrentRenameModal}
+                    onRefreshKey={handleRefreshCurrentKey}
+                    onDeleteCurrentKey={handleDeleteCurrentKey}
+                />
                 <div className={'gn-v2-redis-value-card'} style={{ ...workbenchCardStyle, padding: 14, flex: 1, minHeight: 0, overflow: 'hidden' }}>
                     <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', height: '100%' }}>
-                        {keyValue.type === 'string' && renderStringValue()}
-                        {keyValue.type === 'hash' && renderHashValue()}
-                        {keyValue.type === 'list' && renderListValue()}
-                        {keyValue.type === 'set' && renderSetValue()}
-                        {keyValue.type === 'zset' && renderZSetValue()}
-                        {keyValue.type === 'stream' && renderStreamValue()}
+                        {renderActiveValueContent()}
                     </div>
                 </div>
             </div>
@@ -498,11 +573,10 @@ const RedisViewer: React.FC<RedisViewerProps> = ({ connectionId, redisDB }) => {
         return <div style={{ padding: 20 }}>{tr('redis_viewer.state.connection_not_found')}</div>;
     }
 
-    const { keyViewOptions, keyColumnTitle, keyMetaColumnTitle } = createRedisKeyViewLabels({ tr, keyViewMode, showTreeKeyTTL });
-
     return (
         <div
-            className="redis-viewer-workbench gn-v2-redis-workbench"
+            className={`redis-viewer-workbench gn-v2-redis-workbench${sidebarCollapsed ? ' is-sidebar-collapsed' : ''}`}
+            data-redis-sidebar-collapsed={sidebarCollapsed ? 'true' : 'false'}
             style={{
                 display: 'flex',
                 height: '100%',
@@ -518,6 +592,8 @@ const RedisViewer: React.FC<RedisViewerProps> = ({ connectionId, redisDB }) => {
             <RedisViewerSidebar
                 leftPanelRef={leftPanelRef}
                 leftPanelWidth={leftPanelWidth}
+                sidebarCollapsed={sidebarCollapsed}
+                setSidebarCollapsed={setSidebarCollapsed}
                 workbenchCardStyle={workbenchCardStyle}
                 workbenchTheme={workbenchTheme}
                 tr={tr}
@@ -576,6 +652,7 @@ const RedisViewer: React.FC<RedisViewerProps> = ({ connectionId, redisDB }) => {
             <RedisResizableDivider
                 targetRef={leftPanelRef}
                 onResizeEnd={setLeftPanelWidth}
+                minWidth={240}
                 maxReservedWidth={361}
                 containerWidthCssVariable={'--gn-redis-sidebar-width'}
                 title={tr('redis_viewer.tooltip.resize_panels')}
@@ -584,12 +661,14 @@ const RedisViewer: React.FC<RedisViewerProps> = ({ connectionId, redisDB }) => {
             {/* Right: Value Viewer */}
             <div
                 className={'gn-v2-redis-value-pane'}
+                data-gonavi-editor-find-scope={keyValue ? 'true' : undefined}
                 aria-busy={valueLoading}
                 style={{ flex: 1, overflow: 'hidden', minWidth: 300, position: 'relative' }}
             >
                 {renderValueEditor()}
                 {valueLoading && (
                     <div
+                        className="gn-v2-redis-value-loading-overlay"
                         data-redis-value-loading-overlay="true"
                         role="status"
                         aria-live="polite"
@@ -615,66 +694,31 @@ const RedisViewer: React.FC<RedisViewerProps> = ({ connectionId, redisDB }) => {
                 )}
             </div>
 
-            {/* Edit String Modal */}
-            <Modal
-                title={tr('redis_viewer.modal.edit_value')}
-                open={editModalOpen}
-                onOk={handleSaveString}
-                onCancel={() => setEditModalOpen(false)}
-                width={800}
-                styles={{
-                    content: redisModalContentStyle,
-                    header: { background: 'transparent', borderBottom: 'none', color: workbenchTheme.textPrimary, flex: '0 0 auto' },
-                    body: {
-                        flex: '1 1 auto',
-                        paddingTop: 8,
-                        display: 'flex',
-                        flexDirection: 'column',
-                        overflow: 'hidden',
-                    },
-                    footer: { background: 'transparent', borderTop: 'none', flex: '0 0 auto' },
-                }}
-            >
-                <div className="gn-modal-fill-body">
-                    <Editor
-                        height="100%"
-                        gonaviTypography="data"
-                        language={formatRedisStringValue(editValue).isJson ? 'json' : 'plaintext'}
-                        theme={darkMode ? 'transparent-dark' : 'transparent-light'}
-                        value={editValue}
-                        onChange={(value) => setEditValue(value || '')}
-                        options={{
-                            minimap: { enabled: false },
-                            lineNumbers: 'on',
-                            wordWrap: 'on',
-                            scrollBeyondLastLine: false,
-                            automaticLayout: true,
-                            folding: true
-                        }}
-                    />
-                </div>
-            </Modal>
-
-            {/* New Key Modal */}
-            <Modal
-                title={tr('redis_viewer.modal.new_key')}
-                open={newKeyModalOpen}
-                onOk={handleCreateKey}
-                onCancel={() => setNewKeyModalOpen(false)}
-                styles={{ content: redisModalContentStyle, header: { background: 'transparent', borderBottom: 'none', color: workbenchTheme.textPrimary }, body: { paddingTop: 8 }, footer: { background: 'transparent', borderTop: 'none' } }}
-            >
-                <Form form={newKeyForm} layout="vertical" initialValues={{ ttl: -1 }}>
-                    <Form.Item name="key" label={tr('redis_viewer.field.key')} rules={[{ required: true, message: tr('redis_viewer.validation.key_required') }]}>
-                        <Input {...noAutoCapInputProps} placeholder={tr('redis_viewer.placeholder.key_name')} />
-                    </Form.Item>
-                    <Form.Item name="value" label={tr('redis_viewer.field.value')} rules={[{ required: true, message: tr('redis_viewer.validation.value_required') }]}>
-                        <Input.TextArea rows={4} placeholder={tr('redis_viewer.placeholder.value')} />
-                    </Form.Item>
-                    <Form.Item name="ttl" label={tr('redis_viewer.field.ttl_seconds')} help={tr('redis_viewer.help.ttl_forever')}>
-                        <InputNumber style={{ width: '100%' }} min={-1} />
-                    </Form.Item>
-                </Form>
-            </Modal>
+            <RedisKeyModals
+                tr={tr}
+                darkMode={darkMode}
+                workbenchTheme={workbenchTheme}
+                redisModalContentStyle={redisModalContentStyle}
+                editModalOpen={editModalOpen}
+                setEditModalOpen={setEditModalOpen}
+                editValue={editValue}
+                setEditValue={setEditValue}
+                handleSaveString={handleSaveString}
+                newKeyModalOpen={newKeyModalOpen}
+                setNewKeyModalOpen={setNewKeyModalOpen}
+                newKeyForm={newKeyForm}
+                handleCreateKey={handleCreateKey}
+                renameKeyModalOpen={renameKeyModalOpen}
+                setRenameKeyModalOpen={setRenameKeyModalOpen}
+                renameKeyForm={renameKeyForm}
+                renameTargetKey={renameTargetKey}
+                setRenameTargetKey={setRenameTargetKey}
+                handleRenameKey={handleRenameKey}
+                ttlModalOpen={ttlModalOpen}
+                setTtlModalOpen={setTtlModalOpen}
+                ttlForm={ttlForm}
+                handleSetTTL={handleSetTTL}
+            />
 
             <RedisNewKeyModal
                 tr={tr}
@@ -709,44 +753,6 @@ const RedisViewer: React.FC<RedisViewerProps> = ({ connectionId, redisDB }) => {
                 reset={resetExportProgress}
                 cancelExport={cancelExport}
             />
-
-            {/* TTL Modal */}
-            <Modal
-                title={tr('redis_viewer.modal.rename_key')}
-                open={renameKeyModalOpen}
-                onOk={handleRenameKey}
-                onCancel={() => {
-                    setRenameKeyModalOpen(false);
-                    setRenameTargetKey(null);
-                    renameKeyForm.resetFields();
-                }}
-                styles={{ content: redisModalContentStyle, header: { background: 'transparent', borderBottom: 'none', color: workbenchTheme.textPrimary }, body: { paddingTop: 8 }, footer: { background: 'transparent', borderTop: 'none' } }}
-            >
-                <Form form={renameKeyForm} layout="vertical">
-                    <Form.Item
-                        name="key"
-                        label={tr('redis_viewer.field.new_key_name')}
-                        rules={[{ required: true, message: tr('redis_viewer.validation.new_key_name_required') }]}
-                        extra={renameTargetKey ? tr('redis_viewer.label.original_key', { key: renameTargetKey }) : undefined}
-                    >
-                        <Input {...noAutoCapInputProps} placeholder={tr('redis_viewer.placeholder.new_key_name')} />
-                    </Form.Item>
-                </Form>
-            </Modal>
-
-            <Modal
-                title={tr('redis_viewer.modal.set_ttl')}
-                open={ttlModalOpen}
-                onOk={handleSetTTL}
-                onCancel={() => setTtlModalOpen(false)}
-                styles={{ content: redisModalContentStyle, header: { background: 'transparent', borderBottom: 'none', color: workbenchTheme.textPrimary }, body: { paddingTop: 8 }, footer: { background: 'transparent', borderTop: 'none' } }}
-            >
-                <Form form={ttlForm} layout="vertical">
-                    <Form.Item name="ttl" label={tr('redis_viewer.field.ttl_seconds')} help={tr('redis_viewer.help.ttl_forever')}>
-                        <InputNumber style={{ width: '100%' }} min={-1} />
-                    </Form.Item>
-                </Form>
-            </Modal>
 
             {/* JSON / field Edit Modal with Monaco Editor */}
             <RedisJsonEditModal

@@ -14,6 +14,10 @@ import {
     normalizeRedisSearchInput,
     normalizeRedisSearchDraftChange,
 } from '../../utils/redisSearchPattern';
+import {
+    foldRedisDatabaseRowsOverview,
+    setRedisSidebarOverviewCache,
+} from '../sidebar/redisSidebarOverviewCache';
 import type { RedisViewerStateApi } from './useRedisViewerState';
 import type { RedisViewerStylesApi } from './useRedisViewerStyles';
 import type { RedisViewerProps } from '../RedisViewer';
@@ -175,6 +179,32 @@ export const useRedisViewerKeyLoading = ({
         }
     }, [getConfig, redisTopology, scanRedisKeysPage, tr]);
 
+    const syncSidebarOverview = useCallback(async (isCancelled?: () => boolean) => {
+        if (!connection) return;
+        const config = getConfig();
+        if (!config) return;
+        const getDatabases = (window as any)?.go?.app?.App?.RedisGetDatabases;
+        if (typeof getDatabases !== 'function') return;
+        try {
+            const res = await getDatabases(buildRpcConnectionConfig(config));
+            if (isCancelled?.() || !res?.success || !Array.isArray(res.data)) return;
+            const overview = foldRedisDatabaseRowsOverview(res.data, connection.includeRedisDatabases);
+            if (overview) {
+                setRedisSidebarOverviewCache(connection, overview);
+            }
+        } catch {
+            // Best-effort sidebar keyspace summary sync; never block key browsing.
+        }
+    }, [connection, getConfig]);
+
+    useEffect(() => {
+        let cancelled = false;
+        void syncSidebarOverview(() => cancelled);
+        return () => {
+            cancelled = true;
+        };
+    }, [syncSidebarOverview]);
+
     useEffect(() => {
         loadKeys(
             searchPattern,
@@ -199,11 +229,11 @@ export const useRedisViewerKeyLoading = ({
         );
     }, [loadKeys, redisTopology, searchMode]);
 
-    const handleSearch = (value: string) => {
+    const handleSearch = useCallback((value: string) => {
         executeSearch(value);
-    };
+    }, [executeSearch]);
 
-    const handleSearchInputChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const handleSearchInputChange = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
         const normalized = normalizeRedisSearchDraftChange(event.target.value, searchMode);
         setSearchInput(normalized.keyword);
         if (!normalized.shouldSearchImmediately) {
@@ -218,20 +248,20 @@ export const useRedisViewerKeyLoading = ({
             getRedisScanLoadCount(normalized.pattern, false, redisTopology === 'cluster'),
             searchMode !== 'exact' && normalized.keyword !== ''
         );
-    };
+    }, [loadKeys, redisTopology, searchMode, setCursor, setSearchInput, setSearchPattern]);
 
     const handleSearchModeChange = useCallback((event: RadioChangeEvent) => {
         const nextMode = event.target.value as RedisSearchMode;
         setSearchMode(nextMode);
         executeSearch(searchInput, nextMode);
-    }, [executeSearch, searchInput]);
+    }, [executeSearch, searchInput, setSearchMode]);
 
-    const handleLoadMore = () => {
+    const handleLoadMore = useCallback(() => {
         if (!hasMore || loading) {
             return;
         }
         loadKeys(searchPattern, cursor, true, getRedisScanLoadCount(searchPattern, true, redisTopology === 'cluster'));
-    };
+    }, [cursor, hasMore, loadKeys, loading, redisTopology, searchPattern]);
 
     const handleLoadAllKeys = useCallback(async () => {
         const config = getConfig();
@@ -289,8 +319,9 @@ export const useRedisViewerKeyLoading = ({
         }
     }, [getConfig, hasMore, loading, redisTopology, scanRedisKeysPage, searchPattern, tr]);
 
-    const handleRefresh = () => {
+    const handleRefresh = useCallback(() => {
         setCursor('0');
+        void syncSidebarOverview();
         return loadKeys(
             searchPattern,
             '0',
@@ -298,7 +329,7 @@ export const useRedisViewerKeyLoading = ({
             getRedisScanLoadCount(searchPattern, false, redisTopology === 'cluster'),
             searchMode !== 'exact' && searchPattern !== '*'
         );
-    };
+    }, [loadKeys, redisTopology, searchMode, searchPattern, setCursor, syncSidebarOverview]);
 
     const handleSelectAllLoadedKeys = useCallback(() => {
         setSelectedKeys(keys.map((item) => item.key));

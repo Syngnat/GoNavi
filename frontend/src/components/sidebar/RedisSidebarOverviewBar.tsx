@@ -2,17 +2,37 @@ import React from 'react';
 
 import { t } from '../../i18n';
 import {
+  isRedisConnection,
   resolveRedisSidebarOverview,
   type RedisSidebarOverview,
 } from './redisSidebarOverview';
+import {
+  buildRedisSeedAddresses,
+  getRedisTopologyTagLabel,
+  resolveRedisTopology,
+} from '../redisViewer/redisViewerHelpers';
+import { resolveConnectionHostSummary } from '../../utils/tabDisplay';
+
+interface RedisSidebarOverviewConnectionConfig {
+  type?: string;
+  host?: string;
+  port?: number | string;
+  hosts?: string[];
+  topology?: string;
+  dsn?: string;
+  uri?: string;
+}
 
 type RedisSidebarOverviewBarProps = {
-  /** The currently active connection, or null when no host is selected. */
-  connection?: { id?: unknown; config?: { type?: unknown } } | null;
-  /** The sidebar tree; the connection's children are read out of it. */
-  treeData?: ReadonlyArray<any> | null;
-  /** Precomputed overview when the parent already resolved it for slot gating. */
+  // The currently active connection, or null when no host is selected.
+  connection?: { id?: unknown; config?: RedisSidebarOverviewConnectionConfig } | null;
+  // The sidebar tree; the connection's children are read out of it.
+  treeData?: ReadonlyArray<unknown> | null;
+  // Precomputed overview when the parent already resolved it for slot gating.
   overview?: RedisSidebarOverview | null;
+  // When true (Classic layout's fixed top slot), render factual local connection
+  // metadata instead of an empty 44px void while database counts are unmeasured.
+  showConnectionFallback?: boolean;
 };
 
 /**
@@ -37,11 +57,36 @@ const RedisSidebarOverviewBar = React.memo(({
   connection,
   treeData,
   overview,
+  showConnectionFallback = false,
 }: RedisSidebarOverviewBarProps) => {
   const resolvedOverview = overview !== undefined
     ? overview
     : resolveRedisSidebarOverview(connection, treeData);
-  if (!resolvedOverview) return null;
+  if (!resolvedOverview) {
+    if (!showConnectionFallback || !isRedisConnection(connection)) {
+      return null;
+    }
+    const topology = resolveRedisTopology(connection ?? undefined);
+    const topologyLabel = getRedisTopologyTagLabel(topology);
+    const seedAddresses = buildRedisSeedAddresses(connection ?? undefined);
+    const hostSummary = resolveConnectionHostSummary(connection?.config);
+    const endpointLabel = topology !== 'single'
+      ? t('redis_viewer.label.node_count', { count: Math.max(seedAddresses.length, 1) })
+      : hostSummary;
+
+    return (
+      <div
+        className="gn-v2-explorer-redis-overview is-fallback"
+        data-redis-sidebar-fallback="true"
+      >
+        <span className="gn-v2-explorer-redis-overview-item">Redis</span>
+        <span className="gn-v2-explorer-redis-overview-item">{topologyLabel}</span>
+        {endpointLabel && (
+          <span className="gn-v2-explorer-redis-overview-item">{endpointLabel}</span>
+        )}
+      </div>
+    );
+  }
 
   const { totalKeys, usedDatabases, totalDatabases } = resolvedOverview;
   const keysLabel = t('redis_sidebar.overview.total_keys', { count: totalKeys.toLocaleString() });

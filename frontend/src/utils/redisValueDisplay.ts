@@ -88,9 +88,13 @@ const tryDecodeValue = (value: string): { displayValue: string; encoding: string
   return { displayValue: toHexDisplay(value), encoding: 'HEX', needsHex: true };
 };
 
+const isJsonWhitespaceCode = (code: number): boolean => (
+  code === 32 || code === 10 || code === 13 || code === 9
+);
+
 const findNextNonWhitespace = (value: string, startIndex: number): string => {
   for (let i = startIndex; i < value.length; i++) {
-    if (!/\s/.test(value[i])) {
+    if (!isJsonWhitespaceCode(value.charCodeAt(i))) {
       return value[i];
     }
   }
@@ -101,18 +105,18 @@ const readJsonStringToken = (value: string, startIndex: number): { token: string
   let index = startIndex + 1;
   let escaped = false;
   while (index < value.length) {
-    const char = value[index];
+    const code = value.charCodeAt(index);
     if (escaped) {
       escaped = false;
       index++;
       continue;
     }
-    if (char === '\\') {
+    if (code === 92) { // '\\'
       escaped = true;
       index++;
       continue;
     }
-    if (char === '"') {
+    if (code === 34) { // '"'
       return { token: value.slice(startIndex, index + 1), nextIndex: index + 1 };
     }
     index++;
@@ -122,18 +126,32 @@ const readJsonStringToken = (value: string, startIndex: number): { token: string
 
 const readJsonPrimitiveToken = (value: string, startIndex: number): { token: string; nextIndex: number } => {
   let index = startIndex;
-  while (index < value.length && !/[\s,\]}]/.test(value[index])) {
+  while (index < value.length) {
+    const code = value.charCodeAt(index);
+    if (isJsonWhitespaceCode(code) || code === 44 || code === 93 || code === 125) {
+      break;
+    }
     index++;
   }
   return { token: value.slice(startIndex, index), nextIndex: index };
 };
 
 const formatJsonStringToken = (token: string): string => {
+  if (!token.includes('\\')) {
+    return token;
+  }
   try {
     return JSON.stringify(JSON.parse(token));
   } catch {
     return token;
   }
+};
+
+const INDENT_CACHE: string[] = ['', '  ', '    ', '      ', '        ', '          ', '            '];
+const getIndent = (depth: number): string => {
+  if (depth <= 0) return '';
+  if (depth < INDENT_CACHE.length) return INDENT_CACHE[depth];
+  return '  '.repeat(depth);
 };
 
 const formatJsonPreservingNumberLiterals = (value: string): string | null => {
@@ -143,72 +161,70 @@ const formatJsonPreservingNumberLiterals = (value: string): string | null => {
     return null;
   }
 
-  const indentUnit = '  ';
-  const indent = (depth: number) => indentUnit.repeat(Math.max(0, depth));
-  let result = '';
+  const parts: string[] = [];
   let depth = 0;
   let index = 0;
   let lastToken: 'open' | 'value' | 'close' | 'comma' | 'colon' | '' = '';
 
   while (index < value.length) {
-    const char = value[index];
-    if (/\s/.test(char)) {
+    const code = value.charCodeAt(index);
+    if (isJsonWhitespaceCode(code)) {
       index++;
       continue;
     }
 
-    if (char === '"') {
+    if (code === 34) { // '"'
       const { token, nextIndex } = readJsonStringToken(value, index);
-      result += formatJsonStringToken(token);
+      parts.push(formatJsonStringToken(token));
       lastToken = 'value';
       index = nextIndex;
       continue;
     }
 
-    if (char === '{' || char === '[') {
-      const closeChar = char === '{' ? '}' : ']';
-      result += char;
+    if (code === 123 || code === 91) { // '{' or '['
+      const closeChar = code === 123 ? '}' : ']';
+      parts.push(code === 123 ? '{' : '[');
       depth++;
       lastToken = 'open';
       if (findNextNonWhitespace(value, index + 1) !== closeChar) {
-        result += `\n${indent(depth)}`;
+        parts.push('\n', getIndent(depth));
       }
       index++;
       continue;
     }
 
-    if (char === '}' || char === ']') {
+    if (code === 125 || code === 93) { // '}' or ']'
       depth--;
       if (lastToken !== 'open') {
-        result += `\n${indent(depth)}`;
+        parts.push('\n', getIndent(depth));
       }
-      result += char;
+      parts.push(code === 125 ? '}' : ']');
       lastToken = 'close';
       index++;
       continue;
     }
 
-    if (char === ',') {
-      result += `,\n${indent(depth)}`;
+    if (code === 44) { // ','
+      parts.push(',\n', getIndent(depth));
       lastToken = 'comma';
       index++;
       continue;
     }
 
-    if (char === ':') {
-      result += ': ';
+    if (code === 58) { // ':'
+      parts.push(': ');
       lastToken = 'colon';
       index++;
       continue;
     }
 
     const { token, nextIndex } = readJsonPrimitiveToken(value, index);
-    result += token;
+    parts.push(token);
     lastToken = 'value';
     index = nextIndex;
   }
 
-  return result;
+  return parts.join('');
 };
 
 const tryFormatJson = (value: string): { isJson: boolean; formatted: string } => {

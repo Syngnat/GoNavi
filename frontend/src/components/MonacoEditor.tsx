@@ -23,8 +23,7 @@ import {
   GONAVI_MONACO_BG_CSS_VAR,
   GONAVI_MONACO_SURFACE_CLASS,
 } from './monacoEditor/monacoEditorConstants';
-import { isTestRuntime } from './monacoEditor/monacoWorkerEnvironment';
-import { ensureMonacoConfigured } from './monacoEditor/monacoConfiguration';
+import { ensureMonacoConfigured, isMonacoConfigured } from './monacoEditor/monacoConfiguration';
 import {
   installOceanBaseOracleNavigationFallback,
 } from './monacoEditor/oceanBaseNavigationFallback';
@@ -57,7 +56,7 @@ const MonacoEditor: React.FC<MonacoEditorProps> = ({
   theme,
   ...props
 }) => {
-  const [ready, setReady] = useState(isTestRuntime);
+  const [ready, setReady] = useState(isMonacoConfigured);
   const appTheme = useStore((state) => state.theme);
   const dataTableFontSize = useStore((state) => state.appearance.dataTableFontSize);
   const dataTableFontSizeFollowGlobal = useStore((state) => state.appearance.dataTableFontSizeFollowGlobal);
@@ -73,6 +72,9 @@ const MonacoEditor: React.FC<MonacoEditorProps> = ({
     ?? (appTheme === 'dark' ? 'transparent-dark' : 'transparent-light');
 
   useEffect(() => {
+    if (ready) {
+      return undefined;
+    }
     let cancelled = false;
 
     void ensureMonacoConfigured()
@@ -91,7 +93,7 @@ const MonacoEditor: React.FC<MonacoEditorProps> = ({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [ready]);
 
   const handleBeforeMount: BeforeMount = useCallback((monaco) => {
     registerGonaviMonacoThemes(monaco);

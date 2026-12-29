@@ -9,6 +9,18 @@ import type { RedisViewerImportExportApi } from './useRedisViewerImportExport';
 import type { RedisViewerKeyLoadingApi } from './useRedisViewerKeyLoading';
 import type { RedisViewerProps } from '../RedisViewer';
 
+const getRedisTypeColor = (type: string) => {
+    switch (type) {
+        case 'string': return 'green';
+        case 'hash': return 'blue';
+        case 'list': return 'orange';
+        case 'set': return 'purple';
+        case 'zset': return 'magenta';
+        case 'stream': return 'cyan';
+        default: return 'default';
+    }
+};
+
 export interface UseRedisViewerKeyActionsInput {
     listSortOrder: RedisViewerStateApi['listSortOrder'];
     setListSortOrder: RedisViewerStateApi['setListSortOrder'];
@@ -107,7 +119,7 @@ export const useRedisViewerKeyActions = ({
         }
     };
 
-    const handleDeleteKeys = async (keysToDelete: string[]) => {
+    const handleDeleteKeys = useCallback(async (keysToDelete: string[]) => {
         const config = getConfig();
         if (!config) return;
         if (!await confirmRedisMutation(`db${redisDB} / ${keysToDelete.join(', ')}`)) return;
@@ -129,12 +141,12 @@ export const useRedisViewerKeyActions = ({
         } catch (e: any) {
             message.error(tr('redis_viewer.message.delete_failed', { detail: e?.message || String(e) }));
         }
-    };
+    }, [confirmRedisMutation, getConfig, redisDB, selectedKey, setKeyValue, setKeys, setListSortOrder, setSelectedKey, setSelectedKeys, tr]);
 
-    const handleDeleteCurrentKey = async () => {
+    const handleDeleteCurrentKey = useCallback(async () => {
         if (!selectedKey) return;
         await handleDeleteKeys([selectedKey]);
-    };
+    }, [handleDeleteKeys, selectedKey]);
 
     const handleSetTTL = async () => {
         const config = getConfig();
@@ -156,13 +168,14 @@ export const useRedisViewerKeyActions = ({
         }
     };
 
-    const handleSaveString = async () => {
+    const handleSaveString = async (overrideValue?: unknown) => {
         const config = getConfig();
         if (!config || !selectedKey) return;
+        const nextStringValue = typeof overrideValue === 'string' ? overrideValue : editValue;
 
         try {
             if (!await confirmRedisMutation(`db${redisDB} / ${selectedKey}`)) return;
-            const res = await (window as any).go.app.App.RedisSetString(buildRpcConnectionConfig(config), selectedKey, editValue, keyValue?.ttl || -1);
+            const res = await (window as any).go.app.App.RedisSetString(buildRpcConnectionConfig(config), selectedKey, nextStringValue, keyValue?.ttl || -1);
             if (res.success) {
                 setEditModalOpen(false);
                 await loadKeyValue(selectedKey);
@@ -260,17 +273,7 @@ export const useRedisViewerKeyActions = ({
         }
     };
 
-    const getTypeColor = (type: string) => {
-        switch (type) {
-            case 'string': return 'green';
-            case 'hash': return 'blue';
-            case 'list': return 'orange';
-            case 'set': return 'purple';
-            case 'zset': return 'magenta';
-            case 'stream': return 'cyan';
-            default: return 'default';
-        }
-    };
+    const getTypeColor = getRedisTypeColor;
 
     const formatTTL = useCallback((ttl: number) => {
         if (ttl === -1) return tr('redis_viewer.ttl.forever');

@@ -1,6 +1,6 @@
 import { useStore } from '../../store';
 import { useOptionalI18n } from '../../i18n/provider';
-import { useCallback, useMemo, useState, useRef, useEffect } from 'react';
+import React, { useCallback, useMemo, useState, useRef, useEffect } from 'react';
 import { type I18nParams, t } from '../../i18n';
 import {
     resolveAppearanceValues,
@@ -23,6 +23,7 @@ import {
 import { isConnectionDataImportRestricted } from '../../utils/connectionReadOnly';
 import { RedisKeyInfo, RedisValue } from '../../types';
 import type { RedisSearchMode } from '../../utils/redisSearchPattern';
+import type { RedisInspectorLayoutMode } from './RedisMasterDetailSplit';
 import { Form } from 'antd';
 import type { RedisViewerProps } from '../RedisViewer';
 
@@ -111,8 +112,14 @@ export const useRedisViewerState = ({ connectionId, redisDB }: UseRedisViewerSta
     const jsonEditValueRef = useRef<string>('');
     const latestLoadRequestIdRef = useRef(0);
 
-    // Left pane width defaults to 50%.
-    const [leftPanelWidth, setLeftPanelWidth] = useState<number | string>('50%');
+    // Left pane defaults to compact 26% so Hash fields and JSON inspector have ample horizontal room.
+    const [leftPanelWidth, setLeftPanelWidth] = useState<number | string>('26%');
+    const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+    const [inspectorLayout, setInspectorLayout] = useState<RedisInspectorLayoutMode>('split-vertical');
+    const [hashPrefixFolded, setHashPrefixFolded] = useState(true);
+    const [hashFieldColumnWidth, setHashFieldColumnWidth] = useState(300);
+    const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
+    const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
     const leftPanelRef = useRef<HTMLDivElement>(null);
     const treeContainerRef = useRef<HTMLDivElement>(null);
     const [showTreeKeyTTL, setShowTreeKeyTTL] = useState(true);
@@ -123,7 +130,14 @@ export const useRedisViewerState = ({ connectionId, redisDB }: UseRedisViewerSta
     useEffect(() => {
         setHashFieldFilter('');
         setHashValueFilter('');
+        setSelectedEntryId(null);
+        setSelectedRowKeys([]);
+        setHashPrefixFolded(true);
     }, [connectionId, redisDB, selectedKey]);
+
+    useEffect(() => {
+        setSelectedRowKeys([]);
+    }, [hashFieldFilter, hashValueFilter, listSortOrder]);
     return {
         tr,
         darkMode,
@@ -212,6 +226,18 @@ export const useRedisViewerState = ({ connectionId, redisDB }: UseRedisViewerSta
         latestLoadRequestIdRef,
         leftPanelWidth,
         setLeftPanelWidth,
+        sidebarCollapsed,
+        setSidebarCollapsed,
+        inspectorLayout,
+        setInspectorLayout,
+        hashPrefixFolded,
+        setHashPrefixFolded,
+        hashFieldColumnWidth,
+        setHashFieldColumnWidth,
+        selectedEntryId,
+        setSelectedEntryId,
+        selectedRowKeys,
+        setSelectedRowKeys,
         leftPanelRef,
         treeContainerRef,
         showTreeKeyTTL,
