@@ -43,7 +43,7 @@ export const RollingNumber: React.FC<RollingNumberProps> = React.memo(({
                             <span
                                 className="gn-rolling-number-reel"
                                 data-digit={digit}
-                                style={{ transform: `translate3d(0, ${digit * -10}%, 0)` }}
+                                style={{ transform: `translateY(${digit * -10}%)` }}
                             >
                                 {DIGIT_REEL.map((n) => (
                                     <span key={n} className="gn-rolling-number-digit">

@@ -1,8 +1,13 @@
-import React, { useLayoutEffect, useSyncExternalStore } from 'react';
+import React, { useCallback, useLayoutEffect, useSyncExternalStore } from 'react';
 
 type SettingsCenterWorkbenchRenderer = (() => React.ReactNode) | null;
 
-let renderer: SettingsCenterWorkbenchRenderer = null;
+interface RendererSnapshot {
+  renderer: SettingsCenterWorkbenchRenderer;
+  version: number;
+}
+
+let snapshot: RendererSnapshot = { renderer: null, version: 0 };
 let rendererOwner: symbol | null = null;
 let workbenchActive = true;
 let rendererDirtyWhileInactive = false;
@@ -21,7 +26,10 @@ export const setSettingsCenterWorkbenchRenderer = (
   next: SettingsCenterWorkbenchRenderer,
   owner: symbol | null = null,
 ): void => {
-  renderer = next;
+  snapshot = {
+    renderer: next,
+    version: snapshot.version + 1,
+  };
   rendererOwner = next ? owner : null;
   rendererDirtyWhileInactive = false;
   emit();
@@ -30,10 +38,13 @@ export const setSettingsCenterWorkbenchRenderer = (
 export const setSettingsCenterWorkbenchActive = (active: boolean): void => {
   const changed = workbenchActive !== active;
   workbenchActive = active;
-  if (active && rendererDirtyWhileInactive && renderer) {
+  if (active && rendererDirtyWhileInactive && snapshot.renderer) {
     rendererDirtyWhileInactive = false;
-    const latest = renderer;
-    renderer = () => latest();
+    // Increment snapshot version instead of wrapping renderer in nested closures.
+    snapshot = {
+      renderer: snapshot.renderer,
+      version: snapshot.version + 1,
+    };
     emit();
   }
   if (changed) {
@@ -55,11 +66,11 @@ const subscribeActive = (onStoreChange: () => void): (() => void) => {
   };
 };
 
-const getSnapshot = (): SettingsCenterWorkbenchRenderer => renderer;
+const getSnapshot = (): RendererSnapshot => snapshot;
 const getActiveSnapshot = (): boolean => workbenchActive;
 
 export const useSettingsCenterWorkbenchRenderer = (): SettingsCenterWorkbenchRenderer => (
-  useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
+  useSyncExternalStore(subscribe, getSnapshot, getSnapshot).renderer
 );
 
 export const useSettingsCenterWorkbenchActive = (): boolean => (
@@ -76,28 +87,39 @@ export const SettingsCenterWorkbenchRegistrar: React.FC<SettingsCenterWorkbenchR
 }) => {
   const childrenRef = React.useRef(children);
   childrenRef.current = children;
-  const ownerRef = React.useRef<symbol>(Symbol('SettingsCenterWorkbenchRegistrar'));
+  const ownerRef = React.useRef<symbol | null>(null);
+  if (ownerRef.current === null) {
+    ownerRef.current = Symbol('SettingsCenterWorkbenchRegistrar');
+  }
+  const mountedRef = React.useRef(false);
+  const renderChildren = useCallback(() => childrenRef.current, []);
+
+  // Consolidate initial registration and active updates into a single emit path;
+  // defer updates while inactive until the workbench tab becomes active again.
+  useLayoutEffect(() => {
+    const owner = ownerRef.current!;
+    if (!mountedRef.current) {
+      mountedRef.current = true;
+      setSettingsCenterWorkbenchRenderer(renderChildren, owner);
+      return;
+    }
+    if (!workbenchActive) {
+      rendererDirtyWhileInactive = true;
+      return;
+    }
+    setSettingsCenterWorkbenchRenderer(renderChildren, owner);
+  });
 
   useLayoutEffect(() => {
-    const owner = ownerRef.current;
-    setSettingsCenterWorkbenchRenderer(() => childrenRef.current, owner);
+    const owner = ownerRef.current!;
     return () => {
+      mountedRef.current = false;
       // Only clear the global bridge slot if this registrar still owns it.
       if (rendererOwner === owner) {
         setSettingsCenterWorkbenchRenderer(null);
       }
     };
   }, []);
-
-  // Avoid forcing hidden Settings Center re-renders on unrelated App.tsx updates;
-  // mark dirty so reactivating the tab flushes the latest children immediately.
-  useLayoutEffect(() => {
-    if (!workbenchActive) {
-      rendererDirtyWhileInactive = true;
-      return;
-    }
-    setSettingsCenterWorkbenchRenderer(() => childrenRef.current, ownerRef.current);
-  });
 
   return null;
 };

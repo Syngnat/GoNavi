@@ -96,6 +96,132 @@ describe('slidingSurfaceEngine & registry', () => {
     expect(findMatchingSlidingSurface(root.querySelector('[data-custom="generic"] button'))?.rule.id).toBe('generic-aria-or-opt-in-surface');
   });
 
+  it('matches dedicated Redis workbench sliding surfaces for switches and key tree', () => {
+    root.innerHTML = `
+      <div class="gn-v2-redis-key-view-switch">
+        <button class="gn-v2-redis-key-view-switch-btn is-active">Tree</button>
+      </div>
+      <div class="gn-v2-redis-layout-switch">
+        <button class="gn-v2-redis-layout-switch-btn is-active">Split</button>
+      </div>
+      <div class="gn-v2-redis-segmented">
+        <button class="gn-v2-redis-segmented-btn is-active">Auto</button>
+      </div>
+      <div class="gn-v2-redis-tree-shell">
+        <div class="ant-tree-list-holder-inner">
+          <div class="ant-tree-treenode ant-tree-treenode-selected"><span>Dialog:L66666</span></div>
+        </div>
+      </div>
+    `;
+
+    expect(findMatchingSlidingSurface(root.querySelector('.gn-v2-redis-key-view-switch-btn'))?.rule).toMatchObject({
+      id: 'redis-key-view-switch',
+      edge: 'pill',
+    });
+    expect(findMatchingSlidingSurface(root.querySelector('.gn-v2-redis-layout-switch-btn'))?.rule).toMatchObject({
+      id: 'redis-layout-switch',
+      edge: 'pill',
+    });
+    expect(findMatchingSlidingSurface(root.querySelector('.gn-v2-redis-segmented-btn'))?.rule).toMatchObject({
+      id: 'redis-inspector-view-mode',
+      edge: 'pill',
+    });
+    expect(findMatchingSlidingSurface(root.querySelector('.ant-tree-treenode span'))?.rule).toMatchObject({
+      id: 'redis-key-explorer-tree',
+      edge: 'left',
+    });
+
+    root.innerHTML = `
+      <div class="gn-v2-redis-monitor-tabs">
+        <button class="gn-v2-redis-monitor-tab is-active">Overview</button>
+      </div>
+      <div class="gn-v2-redis-monitor-interval">
+        <button class="gn-v2-redis-monitor-seg-btn is-active">2s</button>
+      </div>
+      <div class="gn-v2-redis-monitor-info-cats">
+        <button class="gn-v2-redis-monitor-seg-btn is-active">All</button>
+      </div>
+    `;
+
+    expect(findMatchingSlidingSurface(root.querySelector('.gn-v2-redis-monitor-tab'))?.rule).toMatchObject({
+      id: 'redis-monitor-tabs',
+      edge: 'bottom',
+    });
+    expect(findMatchingSlidingSurface(root.querySelector('.gn-v2-redis-monitor-interval button'))?.rule).toMatchObject({
+      id: 'redis-monitor-interval',
+      edge: 'pill',
+    });
+    expect(findMatchingSlidingSurface(root.querySelector('.gn-v2-redis-monitor-info-cats button'))?.rule).toMatchObject({
+      id: 'redis-monitor-info-cats',
+      edge: 'pill',
+    });
+
+    root.innerHTML = `
+      <div class="gn-v2-cloud-backup-provider-switch">
+        <button class="gn-v2-cloud-backup-switch-btn is-active">WebDAV</button>
+      </div>
+      <div class="gn-v2-cloud-backup-proxy-switch">
+        <button class="gn-v2-cloud-backup-switch-btn is-active">Direct</button>
+      </div>
+      <div class="gn-v2-cloud-backup-s3-addressing-switch">
+        <button class="gn-v2-cloud-backup-switch-btn is-active">Auto</button>
+      </div>
+    `;
+
+    expect(findMatchingSlidingSurface(root.querySelector('.gn-v2-cloud-backup-provider-switch button'))?.rule).toMatchObject({
+      id: 'cloud-backup-provider-switch',
+      edge: 'pill',
+    });
+    expect(findMatchingSlidingSurface(root.querySelector('.gn-v2-cloud-backup-proxy-switch button'))?.rule).toMatchObject({
+      id: 'cloud-backup-proxy-switch',
+      edge: 'pill',
+    });
+    expect(findMatchingSlidingSurface(root.querySelector('.gn-v2-cloud-backup-s3-addressing-switch button'))?.rule).toMatchObject({
+      id: 'cloud-backup-s3-addressing-switch',
+      edge: 'pill',
+    });
+
+    root.innerHTML = `
+      <div class="driver-manager-filterbar">
+        <button class="driver-manager-filter-chip is-active">All</button>
+      </div>
+      <div class="driver-manager-list">
+        <button class="driver-manager-list-item is-selected">Hive</button>
+      </div>
+    `;
+
+    expect(findMatchingSlidingSurface(root.querySelector('.driver-manager-filter-chip'))?.rule).toMatchObject({
+      id: 'driver-manager-filter-bar',
+      edge: 'pill',
+    });
+    expect(findMatchingSlidingSurface(root.querySelector('.driver-manager-list-item'))?.rule).toMatchObject({
+      id: 'driver-manager-list',
+      edge: 'left',
+    });
+
+    root.innerHTML = `
+      <div class="gn-user-mgmt-list-items" role="listbox">
+        <div class="gn-user-mgmt-list-item is-selected" role="option" aria-selected="true">root@localhost</div>
+      </div>
+    `;
+    expect(findMatchingSlidingSurface(root.querySelector('.gn-user-mgmt-list-item'))?.rule).toMatchObject({
+      id: 'user-management-principal-list',
+      edge: 'left',
+      animateContentPanel: false,
+    });
+
+    root.innerHTML = `
+      <div class="gn-session-slice-group">
+        <div class="gn-session-slice-item is-active"><button class="gn-session-slice-btn">All</button></div>
+      </div>
+    `;
+    expect(findMatchingSlidingSurface(root.querySelector('.gn-session-slice-btn'))?.rule).toMatchObject({
+      id: 'session-workbench-quick-slices',
+      edge: 'pill',
+      animateContentPanel: false,
+    });
+  });
+
   it('launches GPU WAAPI flight with directional panel keyframes and cancels cleanly on teardown', () => {
     root.innerHTML = `
       <div class="ant-tabs">
@@ -141,23 +267,33 @@ describe('slidingSurfaceEngine & registry', () => {
     tab2.dispatchEvent(new Event('click', { bubbles: true }));
     flushRaf();
 
-    // Expect wash + bar + directional panel animations.
+    // Expect compositor-only wash + bar + directional panel animations (no layout width/height keyframes).
     expect(animateSpy).toHaveBeenCalledTimes(3);
+    const washKeyframes = animateSpy.mock.calls[0][0] as Array<Record<string, unknown>>;
+    const barKeyframes = animateSpy.mock.calls[1][0] as Array<Record<string, unknown>>;
+    for (const frame of [...washKeyframes, ...barKeyframes]) {
+      expect(frame).not.toHaveProperty('width');
+      expect(frame).not.toHaveProperty('height');
+      expect(typeof frame.transform).toBe('string');
+      expect(String(frame.transform)).toContain('scaleX(');
+      expect(String(frame.transform)).toContain('scaleY(');
+    }
     const panelKeyframes = animateSpy.mock.calls[2][0] as Array<Record<string, unknown>>;
     expect(panelKeyframes[0].transform).toBe('translate3d(14px, 0px, 0)');
     expect(panelKeyframes[1].transform).toBe('none');
     expect(document.getElementById('gn-glide-flight-layer')).not.toBeNull();
 
-    // First ref-counted release keeps engine alive; second tears down and cancels running animations.
+    // First ref-counted release keeps engine alive; second tears down and cancels wash, bar, and panel animations.
     release1();
     expect(document.getElementById('gn-glide-flight-layer')).not.toBeNull();
 
-    // Queue a pending rAF then release final mount to assert cancelAnimationFrame + flight cleanup.
+    // Queue a pending rAF then release final mount to assert cancelAnimationFrame + flight & panel cleanup.
     tab1.dispatchEvent(new Event('click', { bubbles: true }));
     release2();
     expect(cancelRafSpy).toHaveBeenCalled();
     expect(createdAnims[0].cancel).toHaveBeenCalled();
     expect(createdAnims[1].cancel).toHaveBeenCalled();
+    expect(createdAnims[2].cancel).toHaveBeenCalled();
     expect(document.getElementById('gn-glide-flight-layer')).toBeNull();
   });
 
@@ -249,5 +385,154 @@ describe('slidingSurfaceEngine & registry', () => {
 
     expect(animateSpy).not.toHaveBeenCalled();
     expect(document.getElementById('gn-glide-flight-layer')).toBeNull();
+  });
+
+  it('never animates an enclosing workbench ant-tabs-tabpane when switching options in an embedded listbox', () => {
+    root.innerHTML = `
+      <div class="ant-tabs gn-v2-main-tabs">
+        <div class="ant-tabs-content-holder">
+          <div class="ant-tabs-content">
+            <div class="ant-tabs-tabpane ant-tabs-tabpane-active" data-outer-pane="true">
+              <div role="listbox" class="custom-embedded-listbox">
+                <div role="option" aria-selected="true" data-opt="1">User A</div>
+                <div role="option" aria-selected="false" data-opt="2">User B</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+    const outerPane = root.querySelector('[data-outer-pane="true"]') as HTMLElement;
+    const listbox = root.querySelector('.custom-embedded-listbox') as HTMLElement;
+    const opt1 = root.querySelector('[data-opt="1"]') as HTMLElement;
+    const opt2 = root.querySelector('[data-opt="2"]') as HTMLElement;
+    vi.spyOn(listbox, 'getBoundingClientRect').mockReturnValue(makeRect(0, 0, 260, 200));
+    vi.spyOn(opt1, 'getBoundingClientRect').mockReturnValue(makeRect(0, 0, 240, 34));
+    vi.spyOn(opt2, 'getBoundingClientRect').mockReturnValue(makeRect(0, 40, 240, 34));
+
+    const outerPaneAnimateSpy = vi.fn();
+    outerPane.animate = outerPaneAnimateSpy as unknown as typeof HTMLElement.prototype.animate;
+    HTMLElement.prototype.animate = vi.fn().mockImplementation(() => ({
+      cancel: vi.fn(),
+      onfinish: null,
+      oncancel: null,
+    })) as unknown as typeof HTMLElement.prototype.animate;
+
+    uninstallFns.push(installSlidingSurfaceEngine(document));
+
+    opt2.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    flushRaf();
+    opt1.setAttribute('aria-selected', 'false');
+    opt2.setAttribute('aria-selected', 'true');
+    opt2.dispatchEvent(new Event('click', { bubbles: true }));
+    flushRaf();
+
+    expect(outerPaneAnimateSpy).not.toHaveBeenCalled();
+  });
+
+  it('cancels prior directional panel animation on rapid tab switches and skips layout reads when active selection is unchanged', async () => {
+    root.innerHTML = `
+      <div class="ant-tabs">
+        <div class="ant-tabs-nav">
+          <div class="ant-tabs-nav-wrap">
+            <div class="ant-tabs-nav-list">
+              <div class="ant-tabs-tab ant-tabs-tab-active" data-tab="1">Tab 1</div>
+              <div class="ant-tabs-tab" data-tab="2">Tab 2</div>
+              <div class="ant-tabs-tab" data-tab="3">Tab 3</div>
+            </div>
+          </div>
+        </div>
+        <div class="ant-tabs-content-holder">
+          <div class="ant-tabs-content">
+            <div class="ant-tabs-tabpane ant-tabs-tabpane-active" data-panel="shared">Shared Panel</div>
+          </div>
+        </div>
+      </div>
+      <div class="gn-v2-redis-tree-shell">
+        <div class="ant-tree-list-holder-inner">
+          <div class="ant-tree-treenode ant-tree-treenode-selected" data-node="selected">Selected</div>
+          <div class="ant-tree-treenode" data-node="hover">Hover Row</div>
+        </div>
+      </div>
+    `;
+
+    const navList = root.querySelector('.ant-tabs-nav-list') as HTMLElement;
+    const tab1 = root.querySelector('[data-tab="1"]') as HTMLElement;
+    const tab2 = root.querySelector('[data-tab="2"]') as HTMLElement;
+    const tab3 = root.querySelector('[data-tab="3"]') as HTMLElement;
+    const sharedPanel = root.querySelector('[data-panel="shared"]') as HTMLElement;
+    const selectedNode = root.querySelector('[data-node="selected"]') as HTMLElement;
+    const hoverNode = root.querySelector('[data-node="hover"]') as HTMLElement;
+
+    vi.spyOn(navList, 'getBoundingClientRect').mockReturnValue(makeRect(0, 0, 420, 36));
+    vi.spyOn(tab1, 'getBoundingClientRect').mockReturnValue(makeRect(0, 0, 120, 36));
+    vi.spyOn(tab2, 'getBoundingClientRect').mockReturnValue(makeRect(130, 0, 120, 36));
+    vi.spyOn(tab3, 'getBoundingClientRect').mockReturnValue(makeRect(260, 0, 120, 36));
+    const selectedRectSpy = vi.spyOn(selectedNode, 'getBoundingClientRect').mockReturnValue(makeRect(0, 0, 220, 28));
+
+    const panelAnims: MockAnimation[] = [];
+    sharedPanel.animate = vi.fn().mockImplementation(() => {
+      const anim: MockAnimation = { cancel: vi.fn(), onfinish: null, oncancel: null };
+      panelAnims.push(anim);
+      return anim;
+    }) as unknown as typeof HTMLElement.prototype.animate;
+    HTMLElement.prototype.animate = vi.fn().mockImplementation(() => ({
+      cancel: vi.fn(),
+      onfinish: null,
+      oncancel: null,
+    })) as unknown as typeof HTMLElement.prototype.animate;
+
+    uninstallFns.push(installSlidingSurfaceEngine(document));
+
+    // Rapid switch 1 -> 2 -> 3 cancels the first panel animation before starting the second.
+    tab1.classList.remove('ant-tabs-tab-active');
+    tab2.classList.add('ant-tabs-tab-active');
+    tab2.dispatchEvent(new Event('click', { bubbles: true }));
+    flushRaf();
+    expect(panelAnims).toHaveLength(1);
+
+    tab2.classList.remove('ant-tabs-tab-active');
+    tab3.classList.add('ant-tabs-tab-active');
+    tab3.dispatchEvent(new Event('click', { bubbles: true }));
+    flushRaf();
+    expect(panelAnims).toHaveLength(2);
+    expect(panelAnims[0].cancel).toHaveBeenCalledTimes(1);
+
+    // Non-selection class churn inside redis-key-explorer-tree must not trigger getBoundingClientRect on selected node.
+    selectedRectSpy.mockClear();
+    hoverNode.classList.add('ant-tree-treenode-hover');
+    hoverNode.classList.remove('ant-tree-treenode-hover');
+    await Promise.resolve();
+    flushRaf();
+    expect(selectedRectSpy).not.toHaveBeenCalled();
+  });
+
+  it('defers ant-tabs-ink-bar geometry checks out of MutationObserver into rAF flush', async () => {
+    root.innerHTML = `
+      <div class="ant-tabs">
+        <div class="ant-tabs-nav">
+          <div class="ant-tabs-nav-list">
+            <div class="ant-tabs-tab ant-tabs-tab-active" data-tab="a">A</div>
+            <div class="ant-tabs-tab" data-tab="b">B</div>
+            <div class="ant-tabs-ink-bar" style="display: block; visibility: visible;"></div>
+          </div>
+        </div>
+      </div>
+    `;
+    const tabB = root.querySelector('[data-tab="b"]') as HTMLElement;
+    const inkBar = root.querySelector('.ant-tabs-ink-bar') as HTMLElement;
+    const inkRectSpy = vi.spyOn(inkBar, 'getBoundingClientRect').mockReturnValue(makeRect(0, 34, 80, 2));
+
+    uninstallFns.push(installSlidingSurfaceEngine(document));
+    inkRectSpy.mockClear();
+
+    // Mutate class inside ant-tabs-nav-list; MutationObserver microtask must NOT read inkBar geometry.
+    tabB.classList.add('ant-tabs-tab-hover');
+    await Promise.resolve();
+    expect(inkRectSpy).not.toHaveBeenCalled();
+
+    // Geometry check runs cleanly during the batched rAF flush.
+    flushRaf();
+    expect(inkRectSpy).toHaveBeenCalledTimes(1);
   });
 });

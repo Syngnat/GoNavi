@@ -58,6 +58,9 @@ export function useSlidingActiveIndicator({
 }: UseSlidingActiveIndicatorOptions): SlidingActiveIndicatorResult {
   const [rect, setRect] = useState<SlidingIndicatorRect>(HIDDEN_INDICATOR);
   const hasVisibleMeasureRef = useRef(false);
+  const resizeObserverRef = useRef<ResizeObserver | null>(null);
+  const observedContainerRef = useRef<HTMLElement | null>(null);
+  const observedTargetsRef = useRef<Set<Element>>(new Set());
 
   const measure = useCallback((allowAnimate: boolean) => {
     const container = containerRef.current;
@@ -106,10 +109,18 @@ export function useSlidingActiveIndicator({
     setRect((prev) => (rectsEqual(prev, next) ? prev : next));
   }, [activeSelector, containerRef, insetX, insetY]);
 
+  const measureRef = useRef(measure);
+  measureRef.current = measure;
+
   useLayoutEffect(() => {
     measure(true);
-    // Re-measure on next animation frame in case fonts or layout settle asynchronously.
-    if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') {
+    // Only schedule a deferred rAF retry when synchronous measurement has not yet
+    // produced visible geometry (e.g. fonts or parent ref not yet settled).
+    if (
+      hasVisibleMeasureRef.current
+      || typeof window === 'undefined'
+      || typeof window.requestAnimationFrame !== 'function'
+    ) {
       return undefined;
     }
     const rafId = window.requestAnimationFrame(() => measure(true));
@@ -117,27 +128,80 @@ export function useSlidingActiveIndicator({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [measure, ...deps]);
 
-  useEffect(() => {
-    if (!hasVisibleMeasureRef.current) {
-      measure(true);
-    }
-    return () => {
-      hasVisibleMeasureRef.current = false;
-    };
-    // Run once after commit so child primitives (e.g. GonaviSlidingActivePill)
-    // can measure once their parent containerRef has been attached.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
+  // Synchronize ResizeObserver whenever the container ref attaches/changes or
+  // compact tab/segment children change size (e.g. live badge counts updating).
   useEffect(() => {
     const container = containerRef.current;
-    if (!container || typeof ResizeObserver !== 'function') {
-      return undefined;
+    if (!container) {
+      if (resizeObserverRef.current) {
+        resizeObserverRef.current.disconnect();
+        resizeObserverRef.current = null;
+      }
+      observedContainerRef.current = null;
+      observedTargetsRef.current.clear();
+      return;
     }
-    const observer = new ResizeObserver(() => measure(false));
-    observer.observe(container);
-    return () => observer.disconnect();
-  }, [containerRef, measure]);
+
+    const containerChanged = observedContainerRef.current !== container;
+    if (containerChanged) {
+      observedContainerRef.current = container;
+      if (!hasVisibleMeasureRef.current) {
+        measureRef.current(true);
+      }
+    }
+
+    if (typeof ResizeObserver !== 'function') {
+      return;
+    }
+
+    const desiredTargets = new Set<Element>([container]);
+    const activeEl = typeof container.querySelector === 'function'
+      ? container.querySelector<HTMLElement>(activeSelector)
+      : null;
+    if (activeEl) {
+      desiredTargets.add(activeEl);
+    }
+    if (container.children && container.children.length <= 16) {
+      for (const child of Array.from(container.children)) {
+        if (!child.classList.contains('gn-sliding-active-pill')) {
+          desiredTargets.add(child);
+        }
+      }
+    }
+
+    if (containerChanged || !resizeObserverRef.current) {
+      resizeObserverRef.current?.disconnect();
+      const observer = new ResizeObserver(() => measureRef.current(false));
+      desiredTargets.forEach((target) => observer.observe(target));
+      resizeObserverRef.current = observer;
+      observedTargetsRef.current = desiredTargets;
+      return;
+    }
+
+    const observer = resizeObserverRef.current;
+    const prevTargets = observedTargetsRef.current;
+    desiredTargets.forEach((target) => {
+      if (!prevTargets.has(target)) {
+        observer.observe(target);
+      }
+    });
+    if (typeof observer.unobserve === 'function') {
+      prevTargets.forEach((target) => {
+        if (!desiredTargets.has(target)) {
+          observer.unobserve(target);
+        }
+      });
+    }
+    observedTargetsRef.current = desiredTargets;
+  });
+
+  useEffect(() => () => {
+    hasVisibleMeasureRef.current = false;
+    resizeObserverRef.current?.disconnect();
+    resizeObserverRef.current = null;
+    observedContainerRef.current = null;
+    observedTargetsRef.current.clear();
+  }, []);
 
   const style: CSSProperties = {
     transform: `translate3d(${rect.x}px, ${rect.y}px, 0)`,

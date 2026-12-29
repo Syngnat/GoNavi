@@ -18,17 +18,17 @@ describe('RollingNumber & chartMotion', () => {
 
         const reels = renderer!.root.findAllByProps({ className: 'gn-rolling-number-reel' });
         expect(reels.map((node) => node.props['data-digit'])).toEqual([3, 7, 5]);
-        expect(reels[0].props.style.transform).toBe('translate3d(0, -30%, 0)');
-        expect(reels[1].props.style.transform).toBe('translate3d(0, -70%, 0)');
-        expect(reels[2].props.style.transform).toBe('translate3d(0, -50%, 0)');
+        expect(reels[0].props.style.transform).toBe('translateY(-30%)');
+        expect(reels[1].props.style.transform).toBe('translateY(-70%)');
+        expect(reels[2].props.style.transform).toBe('translateY(-50%)');
 
         act(() => {
             renderer!.update(<RollingNumber value="3.82 MB" />);
         });
         const updatedReels = renderer!.root.findAllByProps({ className: 'gn-rolling-number-reel' });
         expect(updatedReels.map((node) => node.props['data-digit'])).toEqual([3, 8, 2]);
-        expect(updatedReels[1].props.style.transform).toBe('translate3d(0, -80%, 0)');
-        expect(updatedReels[2].props.style.transform).toBe('translate3d(0, -20%, 0)');
+        expect(updatedReels[1].props.style.transform).toBe('translateY(-80%)');
+        expect(updatedReels[2].props.style.transform).toBe('translateY(-20%)');
 
         renderer!.unmount();
     });

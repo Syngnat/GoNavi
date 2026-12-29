@@ -1,0 +1,316 @@
+/* V2 Redis Instance Monitor Diagnostic Toolbars, Tables & All-INFO Grid */
+
+.gn-v2-redis-monitor-diag-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.gn-v2-redis-monitor-diag-toolbar.is-wrap {
+  flex-wrap: wrap;
+}
+
+.gn-v2-redis-monitor-diag-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.gn-v2-redis-monitor-search {
+  width: 240px !important;
+  max-width: 100%;
+}
+
+.gn-v2-redis-monitor-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.gn-v2-redis-monitor-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  table-layout: fixed;
+}
+
+.gn-v2-redis-monitor-table th {
+  text-align: left;
+  padding: 7px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--gn-fg-4);
+  border-bottom: 1px solid var(--gn-br-1);
+  white-space: nowrap;
+}
+
+.gn-v2-redis-monitor-table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--gn-br-1);
+  color: var(--gn-fg-2);
+  vertical-align: middle;
+}
+
+.gn-v2-redis-monitor-table tbody tr {
+  transition-property: background-color;
+  transition-duration: var(--gn-dur-instant, 90ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.gn-v2-redis-monitor-table tbody tr:hover {
+  background: var(--gn-bg-hover);
+}
+
+.gn-v2-redis-monitor-table td.is-mono {
+  font-family: var(--gn-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.gn-v2-redis-monitor-table td.is-strong {
+  color: var(--gn-fg-1);
+  font-weight: 600;
+}
+
+.gn-v2-redis-monitor-cmd-cell {
+  max-width: 0;
+}
+
+.gn-v2-redis-monitor-inline-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gn-v2-redis-monitor-inline-bar .gn-v2-redis-monitor-progress-track {
+  flex: 1 1 auto;
+}
+
+.gn-v2-redis-monitor-empty,
+.gn-v2-redis-monitor-notice {
+  padding: 20px 14px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--gn-fg-4);
+  border-radius: 8px;
+  background: var(--gn-bg-hover);
+}
+
+.gn-v2-redis-monitor-notice.is-warn {
+  color: #b45309;
+  background: rgba(245, 158, 11, 0.1);
+  border: 1px solid rgba(245, 158, 11, 0.25);
+}
+
+body[data-theme="dark"] .gn-v2-redis-monitor-notice.is-warn {
+  color: #fbbf24;
+}
+
+.gn-v2-redis-monitor-info-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 4px 20px;
+}
+
+.gn-v2-redis-monitor-info-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 4px;
+  border-bottom: 1px dashed var(--gn-br-1);
+  font-size: 12px;
+  min-width: 0;
+}
+
+.gn-v2-redis-monitor-info-key {
+  font-family: var(--gn-font-mono);
+  color: var(--gn-fg-4);
+  flex-shrink: 0;
+}
+
+.gn-v2-redis-monitor-info-val {
+  font-family: var(--gn-font-mono);
+  font-weight: 600;
+  color: var(--gn-fg-1);
+  text-align: right;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Opt-In Liquid Glass Material for Monitor Header Pills, Segmented Tracks, Buttons & Tabs */
+body[data-liquid-glass="on"] .gn-v2-redis-monitor-tabs {
+  padding: 5px 10px !important;
+  gap: 5px !important;
+}
+
+body[data-liquid-glass="on"] .gn-v2-redis-monitor-tab {
+  height: 30px !important;
+  padding: 0 11px !important;
+  border-radius: 8px;
+}
+
+body[data-liquid-glass="on"] .gn-v2-redis-monitor-tab:hover:not(.is-active) {
+  background: var(--gn-glass-bg-control);
+}
+
+body[data-liquid-glass="on"] .gn-v2-redis-monitor-meta-pill,
+body[data-liquid-glass="on"] .gn-v2-redis-monitor-status-pill,
+body[data-liquid-glass="on"] .gn-v2-redis-monitor-chip,
+body[data-liquid-glass="on"] .gn-v2-redis-monitor-kpi-head-unit,
+body[data-liquid-glass="on"] .gn-v2-redis-monitor-kpi-right-pill,
+body[data-liquid-glass="on"] .gn-v2-redis-monitor-tab-badge {
+  border-radius: 999px !important;
+  border: 1px solid var(--gn-glass-border) !important;
+  background: var(--gn-glass-bg-control) !important;
+  box-shadow: var(--gn-glass-shadow-control);
+}
+
+body[data-liquid-glass="on"] .gn-v2-redis-monitor-meta-pill.is-accent,
+body[data-liquid-glass="on"] .gn-v2-redis-monitor-chip.is-accent,
+body[data-liquid-glass="on"] .gn-v2-redis-monitor-tab.is-active .gn-v2-redis-monitor-tab-badge {
+  border-color: color-mix(in srgb, var(--gn-accent) 34%, transparent) !important;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--gn-accent) 16%, transparent) 0%,
+    color-mix(in srgb, var(--gn-accent) 9%, transparent) 100%
+  ) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 1px 4px color-mix(in srgb, var(--gn-accent) 10%, transparent);
+}
+
+body[data-liquid-glass="on"][data-theme="dark"] .gn-v2-redis-monitor-meta-pill.is-accent,
+body[data-liquid-glass="on"][data-theme="dark"] .gn-v2-redis-monitor-chip.is-accent,
+body[data-liquid-glass="on"][data-theme="dark"] .gn-v2-redis-monitor-tab.is-active .gn-v2-redis-monitor-tab-badge {
+  border-color: color-mix(in srgb, var(--gn-accent) 42%, rgba(255, 255, 255, 0.06)) !important;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--gn-accent) 22%, rgba(12, 16, 26, 0.52)) 0%,
+    color-mix(in srgb, var(--gn-accent) 13%, rgba(12, 16, 26, 0.42)) 100%
+  ) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+body[data-liquid-glass="on"] .gn-v2-redis-monitor-meta-pill.is-success,
+body[data-liquid-glass="on"] .gn-v2-redis-monitor-status-pill.is-live,
+body[data-liquid-glass="on"] .gn-v2-redis-monitor-chip.is-success {
+  border-color: rgba(16, 185, 129, 0.34) !important;
+  background: linear-gradient(
+    180deg,
+    rgba(16, 185, 129, 0.16) 0%,
+    rgba(16, 185, 129, 0.08) 100%
+  ) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 1px 4px rgba(16, 185, 129, 0.1);
+}
+
+body[data-liquid-glass="on"][data-theme="dark"] .gn-v2-redis-monitor-meta-pill.is-success,
+body[data-liquid-glass="on"][data-theme="dark"] .gn-v2-redis-monitor-status-pill.is-live,
+body[data-liquid-glass="on"][data-theme="dark"] .gn-v2-redis-monitor-chip.is-success {
+  border-color: rgba(52, 211, 153, 0.34) !important;
+  background: linear-gradient(
+    180deg,
+    rgba(16, 185, 129, 0.2) 0%,
+    rgba(16, 185, 129, 0.1) 100%
+  ) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+body[data-liquid-glass="on"] .gn-v2-redis-monitor-meta-pill.is-warn,
+body[data-liquid-glass="on"] .gn-v2-redis-monitor-chip.is-warn {
+  border-color: rgba(245, 158, 11, 0.36) !important;
+  background: linear-gradient(
+    180deg,
+    rgba(245, 158, 11, 0.17) 0%,
+    rgba(245, 158, 11, 0.09) 100%
+  ) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 1px 4px rgba(245, 158, 11, 0.1);
+}
+
+body[data-liquid-glass="on"][data-theme="dark"] .gn-v2-redis-monitor-meta-pill.is-warn,
+body[data-liquid-glass="on"][data-theme="dark"] .gn-v2-redis-monitor-chip.is-warn {
+  border-color: rgba(251, 191, 36, 0.34) !important;
+  background: linear-gradient(
+    180deg,
+    rgba(245, 158, 11, 0.2) 0%,
+    rgba(245, 158, 11, 0.1) 100%
+  ) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+body[data-liquid-glass="on"] .gn-v2-redis-monitor-chip.is-danger {
+  border-color: color-mix(in srgb, var(--gn-danger, #dc2626) 36%, transparent) !important;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--gn-danger, #dc2626) 16%, transparent) 0%,
+    color-mix(in srgb, var(--gn-danger, #dc2626) 8%, transparent) 100%
+  ) !important;
+}
+
+body[data-liquid-glass="on"][data-theme="dark"] .gn-v2-redis-monitor-chip.is-danger {
+  border-color: color-mix(in srgb, var(--gn-danger, #ef4444) 40%, rgba(255, 255, 255, 0.06)) !important;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--gn-danger, #ef4444) 22%, rgba(12, 16, 26, 0.5)) 0%,
+    color-mix(in srgb, var(--gn-danger, #ef4444) 12%, rgba(12, 16, 26, 0.4)) 100%
+  ) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+body[data-liquid-glass="on"] .gn-v2-redis-monitor-interval,
+body[data-liquid-glass="on"] .gn-v2-redis-monitor-cpu-mode,
+body[data-liquid-glass="on"] .gn-v2-redis-monitor-seg-group,
+body[data-liquid-glass="on"] .gn-v2-redis-monitor-info-cats {
+  border-radius: 9px !important;
+  padding: 2.5px !important;
+  border: 1px solid var(--gn-glass-border) !important;
+  background: var(--gn-glass-bg-track) !important;
+  box-shadow: var(--gn-glass-track-shadow);
+}
+
+body[data-liquid-glass="on"] .gn-v2-redis-monitor-seg-btn {
+  border-radius: 6.5px !important;
+}
+
+.gn-v2-redis-monitor-shell .ant-btn:not(.ant-btn-text):not(.ant-btn-link) {
+  border-radius: 7px !important;
+  height: 26px !important;
+  padding: 0 10px !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+}
+
+body[data-liquid-glass="on"] .gn-v2-redis-monitor-shell .ant-btn:not(.ant-btn-text):not(.ant-btn-link) {
+  border-radius: 8px !important;
+}
+
+body[data-liquid-glass="on"] .gn-v2-redis-monitor-shell .ant-btn-default:not(:where(.ant-btn-text, .ant-btn-link, .ant-btn-dangerous, :disabled, .ant-btn-disabled)) {
+  border: 1px solid var(--gn-glass-border) !important;
+  background: var(--gn-glass-bg-control) !important;
+  color: var(--gn-fg-2) !important;
+  box-shadow: var(--gn-glass-shadow-control) !important;
+}
+
+body[data-liquid-glass="on"] .gn-v2-redis-monitor-shell .ant-btn-default:not(:where(.ant-btn-text, .ant-btn-link, .ant-btn-dangerous, :disabled, .ant-btn-disabled)):hover {
+  border-color: var(--gn-glass-border-strong) !important;
+  background: var(--gn-glass-bg-control-hover) !important;
+  color: var(--gn-fg-1) !important;
+  box-shadow: var(--gn-glass-shadow-control-hover) !important;
+}
+
+body[data-liquid-glass="on"][data-theme="dark"] .gn-v2-redis-monitor-shell .ant-btn-default:not(:where(.ant-btn-text, .ant-btn-link, .ant-btn-dangerous, :disabled, .ant-btn-disabled)) {
+  color: var(--gn-fg-1) !important;
+}
+
+/* Primary and dangerous glass buttons inherit guarded global rules from liquidGlassControls.css. */
+
+body.gn-low-spec .gn-v2-redis-monitor-shell .ant-btn,
+body.gn-low-spec .gn-v2-redis-monitor-meta-pill,
+body.gn-low-spec .gn-v2-redis-monitor-status-pill,
+body.gn-low-spec .gn-v2-redis-monitor-chip,
+body.gn-low-spec .gn-redis-seg-active-pill,
+body.gn-low-spec .gn-redis-tab-active-pill {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
