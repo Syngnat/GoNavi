@@ -42,6 +42,27 @@ const buildLocatorColumns = (locator: EditRowLocator): { key: string; valueColum
     return columns;
 };
 
+const hasOuterWhitespace = (name: string): boolean => name !== name.trim();
+
+const findUnsafeWritableColumn = (
+    column: string,
+    writableColumns: Record<string, string> | undefined,
+    writableEntries: Array<[string, string]>,
+): string | undefined => {
+    if (hasOuterWhitespace(column)) return column;
+    if (!writableColumns) return undefined;
+    // 与 resolveWritableColumnName 保持相同顺序匹配，只拦截实际命中或抢先遮蔽普通键的空白条目。
+    const normalizedLower = column.trim().toLowerCase();
+    const matchedEntry = writableEntries.find(([alias]) => (
+        alias.trim().toLowerCase() === normalizedLower
+    ));
+    if (!matchedEntry) return undefined;
+    const [alias, target] = matchedEntry;
+    if (hasOuterWhitespace(target)) return target;
+    if (hasOuterWhitespace(alias)) return alias;
+    return undefined;
+};
+
 export const buildDataGridCommitChangeSet = ({
     addedRows,
     modifiedRows,
@@ -52,6 +73,7 @@ export const buildDataGridCommitChangeSet = ({
     rowKeyToString,
     normalizeCommitCellValue,
     shouldCommitColumn,
+    getColumnType,
     rowLocatorMessages,
 }: {
     addedRows: any[];
@@ -63,6 +85,7 @@ export const buildDataGridCommitChangeSet = ({
     rowKeyToString: (key: any) => string;
     normalizeCommitCellValue: NormalizeCommitCellValue;
     shouldCommitColumn: (columnName: string) => boolean;
+    getColumnType?: (columnName: string) => string | undefined;
     rowLocatorMessages?: RowLocatorMessages;
 }): { ok: true; changes: DataGridCommitChangeSet } | { ok: false; error: string } => {
     if (!editLocator || editLocator.readOnly || editLocator.strategy === 'none') {
@@ -71,22 +94,16 @@ export const buildDataGridCommitChangeSet = ({
 
     // 部分驱动在引用列名时也会 trim，不能只靠前端保留原名。拒绝有歧义的整批写入，
     // 避免把 " code " 写到 code，或为删除操作生成指向错误列的还原快照。
-    const hasOuterWhitespace = (name: string) => name !== name.trim();
-    const unsafeMappings = new Map<string, string>();
-    Object.entries(editLocator.writableColumns || {}).forEach(([alias, target]) => {
-        if (hasOuterWhitespace(alias) || hasOuterWhitespace(target)) {
-            unsafeMappings.set(alias.trim().toLowerCase(), hasOuterWhitespace(target) ? target : alias);
-        }
-    });
+    const writableEntries = Object.entries(editLocator.writableColumns || {});
     const locatorNames = [...editLocator.columns, ...editLocator.valueColumns];
-    let unsafeColumn = locatorNames.find(hasOuterWhitespace) ?? visibleColumnNames.find((name) =>
-        hasOuterWhitespace(name) && locatorNames.includes(name.trim())
-    );
+    const locatorNamesLower = new Set(locatorNames.map((name) => name.trim().toLowerCase()));
+    let unsafeColumn = locatorNames.find(hasOuterWhitespace) ?? visibleColumnNames.find((name) => (
+        hasOuterWhitespace(name) && locatorNamesLower.has(name.trim().toLowerCase())
+    ));
     const resolveCommitColumn = (column: string) => {
         const target = resolveWritableColumnName(column, editLocator);
         if (!target) return undefined;
-        if (hasOuterWhitespace(column)) unsafeColumn ??= column;
-        else if (unsafeMappings.size) unsafeColumn ??= unsafeMappings.get(column.toLowerCase());
+        unsafeColumn ??= findUnsafeWritableColumn(column, editLocator.writableColumns, writableEntries);
         return target;
     };
 
@@ -186,7 +203,7 @@ export const buildDataGridCommitChangeSet = ({
             visibleColumnNames.forEach((col) => {
                 const nextVal = (newRow as any)?.[col];
                 const prevVal = (originalRow as any)?.[col];
-                if (!isCellValueEqualForDiff(prevVal, nextVal)) {
+                if (!isCellValueEqualForDiff(prevVal, nextVal, getColumnType?.(col))) {
                     values[col] = nextVal;
                 }
             });

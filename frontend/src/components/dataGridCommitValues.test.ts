@@ -198,4 +198,91 @@ describe('commit column names with surrounding whitespace', () => {
     });
     expect(result.ok && result.changes.updates[0].values).toEqual({ code: 'edited' });
   });
+
+  it('allows editing the ordinary column when writableColumns also contains a later padded column', () => {
+    const result = buildDataGridCommitChangeSet({
+      ...input,
+      editLocator: { ...input.editLocator, writableColumns: { code: 'code', ' code ': ' code ' } },
+      modifiedRows: { '1': { ...input.data[0], code: 'edited' } },
+    });
+    expect(result.ok && result.changes.updates[0].values).toEqual({ code: 'edited' });
+  });
+
+  it('rejects editing when a padded writableColumns key shadows the ordinary key', () => {
+    const shadowed = buildDataGridCommitChangeSet({
+      ...input,
+      editLocator: { ...input.editLocator, writableColumns: { ' code ': ' code ', code: 'code' } },
+      modifiedRows: { '1': { code: 'edited' } },
+    });
+    expect(shadowed.ok).toBe(false);
+    if (!shadowed.ok) expect(shadowed.error).toContain('" code "');
+
+    const paddedAlias = buildDataGridCommitChangeSet({
+      ...input,
+      editLocator: { ...input.editLocator, writableColumns: { ' label ': 'code' } },
+      modifiedRows: { '1': { label: 'edited' } },
+    });
+    expect(paddedAlias.ok).toBe(false);
+    if (!paddedAlias.ok) expect(paddedAlias.error).toContain('" label "');
+  });
+
+  it('still rejects editing the padded column when writableColumns lists the ordinary column first', () => {
+    const result = buildDataGridCommitChangeSet({
+      ...input,
+      editLocator: { ...input.editLocator, writableColumns: { code: 'code', ' code ': ' code ' } },
+      modifiedRows: { '1': { code: 'keep', ' code ': 'edited' } },
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toContain('" code "');
+  });
+
+  it('rejects a locator collision regardless of letter casing', () => {
+    const result = buildDataGridCommitChangeSet({
+      ...input,
+      data: [{ [GONAVI_ROW_KEY]: 1, id: 1, CODE: 'first', ' code ': 'second' }],
+      visibleColumnNames: ['id', 'CODE', ' code '],
+      editLocator: { ...input.editLocator, columns: ['CODE'], valueColumns: ['CODE'] },
+      modifiedRows: { '1': { id: 2 } },
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toContain('" code "');
+  });
+
+  it('rejects an all-columns locator collision regardless of letter casing', () => {
+    const result = buildDataGridCommitChangeSet({
+      ...input,
+      data: [{ [GONAVI_ROW_KEY]: 1, ID: 1, CODE: 'first', ' code ': 'second' }],
+      visibleColumnNames: ['ID', 'CODE', ' code '],
+      editLocator: { strategy: 'all-columns', columns: ['ID', 'CODE'], valueColumns: ['ID', 'CODE'], readOnly: false },
+      modifiedRows: { '1': { ID: 2 } },
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toContain('" code "');
+  });
+
+  it('rejects a clean alias mapped to a padded target column in updates and delete snapshots', () => {
+    const mappedLocator = {
+      ...input.editLocator,
+      writableColumns: { id: 'id', label: ' code ' },
+    };
+    const updateResult = buildDataGridCommitChangeSet({
+      ...input,
+      data: [{ [GONAVI_ROW_KEY]: 1, id: 1, label: 'first' }],
+      visibleColumnNames: ['id', 'label'],
+      editLocator: mappedLocator,
+      modifiedRows: { '1': { label: 'edited' } },
+    });
+    expect(updateResult.ok).toBe(false);
+    if (!updateResult.ok) expect(updateResult.error).toContain('" code "');
+
+    const deleteResult = buildDataGridCommitChangeSet({
+      ...input,
+      data: [{ [GONAVI_ROW_KEY]: 1, id: 1, label: 'first' }],
+      visibleColumnNames: ['id', 'label'],
+      editLocator: mappedLocator,
+      deletedRowKeys: new Set(['1']),
+    });
+    expect(deleteResult.ok).toBe(false);
+    if (!deleteResult.ok) expect(deleteResult.error).toContain('" code "');
+  });
 });

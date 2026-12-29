@@ -116,7 +116,7 @@ export const areEditableCellPropsEqual = (prevProps: EditableCellProps, nextProp
   if (hasDataGridFindRenderVersionChanged(nextRecord, prevRecord)) {
       return false;
   }
-  if (!isCellValueEqualForRender(prevRecord?.[prevProps.dataIndex], nextRecord?.[nextProps.dataIndex])) {
+  if (!isCellValueEqualForRender(prevRecord?.[prevProps.dataIndex], nextRecord?.[nextProps.dataIndex], nextProps.columnType)) {
       return false;
   }
   if (isEditableCellDeleted(prevRecord, prevProps.deletedRowKeys, prevProps.rowKeyStr) !== isEditableCellDeleted(nextRecord, nextProps.deletedRowKeys, nextProps.rowKeyStr)) {
@@ -271,7 +271,7 @@ export const EditableCell: React.FC<EditableCellProps> = React.memo(({
       }
       closeEditing(saveSessionId);
       // 仅当值发生变化时才标记为修改，避免“双击-失焦”导致整行进入 modified 状态（蓝色高亮不清除）。
-      if (!isCellValueEqualForDiff(record?.[dataIndex], nextValue)) {
+      if (!isCellValueEqualForDiff(record?.[dataIndex], nextValue, columnType)) {
         handleSave({ ...record, [dataIndex]: nextValue });
       }
       // 保存后移除焦点

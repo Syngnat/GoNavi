@@ -55,7 +55,8 @@ export const useDataGridRowEditorApply = (input: RowEditorApplyInput) => {
         visibleColumnNames.forEach(column => {
             if (!isWritableResultColumn(column, effectiveEditLocator)) return;
             const value = normalizeValue(column, values[column]);
-            if (!isCellValueEqualForDiff(baseRawMap[column], value)) builtPatch[column] = value;
+            const meta = columnMetaMap[column] || columnMetaMapByLowerName[column.toLowerCase()];
+            if (!isCellValueEqualForDiff(baseRawMap[column], value, meta?.type)) builtPatch[column] = value;
         });
         // Row edits bypass cell saving; truncated baseline values must remain unwritable.
         const { patch, skippedColumns } = omitTruncatedPatchEntries(builtPatch, baseRawMap);

@@ -202,6 +202,7 @@ export const useDataGridCommit = ({
             rowKeyToString: rowKeyStr,
             normalizeCommitCellValue,
             shouldCommitColumn,
+            getColumnType: (columnName) => (columnMetaMap[columnName] || columnMetaMapByLowerName[columnName.toLowerCase()])?.type,
             rowLocatorMessages,
         });
         if (!changeSetResult.ok) {
@@ -340,6 +341,8 @@ export const useDataGridCommit = ({
         rowKeyStr,
         normalizeCommitCellValue,
         shouldCommitColumn,
+        columnMetaMap,
+        columnMetaMapByLowerName,
         dbName,
         dbType,
         supportsSqlQueryExport,

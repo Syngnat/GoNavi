@@ -41,7 +41,7 @@ export const createCellSelectionHandlers = ({
     markCellSelectionDeleteEligible, markCellSelectionUserSelection, isDraggingRef,
     CELL_SELECTION_DRAG_THRESHOLD_PX, cellSelectionPointerRef, cellSelectionRafRef,
     cancelAnimationFrame, cellSelectionScrollRafRef, requestAnimationFrame, updateCellSelection,
-    splitCellKey, addedRows, modifiedRows, deletedRowKeys, isCellValueEqualForDiff,
+    splitCellKey, addedRows, modifiedRows, deletedRowKeys, isCellValueEqualForDiff, getColumnType,
     translateDataGrid, setAddedRows, setModifiedRows, setModifiedColumns,
   } = ctx;
   const onKeyDown = (event: KeyboardEvent) => {
@@ -319,7 +319,9 @@ export const createCellSelectionHandlers = ({
       modifiedRows,
       deletedRowKeys,
       isWritableColumn: (columnName) => isWritableResultColumn(columnName, effectiveEditLocator),
-      isValueEqual: isCellValueEqualForDiff,
+      isValueEqual: (left, right, columnName) => (
+        isCellValueEqualForDiff(left, right, columnName ? getColumnType?.(columnName) : undefined)
+      ),
     });
 
     // 截断预览值禁写回：目标格当前值是后端截断预览时跳过该格（粘贴值会覆盖数据库原始 LOB）。

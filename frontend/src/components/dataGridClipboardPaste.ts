@@ -249,7 +249,7 @@ export const buildDataGridClipboardPasteRows = ({
   modifiedRows: Record<string, any>;
   deletedRowKeys: Set<string>;
   isWritableColumn: (columnName: string) => boolean;
-  isValueEqual: (left: any, right: any) => boolean;
+  isValueEqual: (left: any, right: any, columnName?: string) => boolean;
 }): { rows: DataGridClipboardPasteRow[]; updatedCellCount: number } => {
   if (!matrix.length || startRowIndex < 0 || startColumnIndex < 0) {
     return { rows: [], updatedCellCount: 0 };
@@ -290,7 +290,7 @@ export const buildDataGridClipboardPasteRows = ({
     targetValues.forEach(({ columnIndex, value }) => {
       const columnName = columnNames[columnIndex];
       if (!columnName || !isWritableColumn(columnName)) return;
-      if (isValueEqual(currentRow?.[columnName], value)) return;
+      if (isValueEqual(currentRow?.[columnName], value, columnName)) return;
       values[columnName] = value;
       updatedCellCount += 1;
     });
@@ -302,7 +302,7 @@ export const buildDataGridClipboardPasteRows = ({
     if (!addedRowKeys.has(rowKey)) {
       const candidateValues = { ...existing, ...values };
       Object.keys(candidateValues).forEach((columnName) => {
-        if (!isValueEqual(baseRow?.[columnName], candidateValues[columnName])) {
+        if (!isValueEqual(baseRow?.[columnName], candidateValues[columnName], columnName)) {
           modifiedValues[columnName] = candidateValues[columnName];
           modifiedColumnNames.push(columnName);
         }

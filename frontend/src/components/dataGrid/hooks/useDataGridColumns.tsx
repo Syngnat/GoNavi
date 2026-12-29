@@ -180,7 +180,7 @@ export const useDataGridColumns = ({
                 if (hasDataGridDisplayRenderVersionChanged(record, prevRecord)) return true;
                 if (hasDataGridFindRenderVersionChanged(record, prevRecord)) return true;
                 if (hasDataGridVirtualEditRenderVersionChanged(record, prevRecord)) return true;
-                return !isCellValueEqualForRender(record?.[key], prevRecord?.[key]);
+                return !isCellValueEqualForRender(record?.[key], prevRecord?.[key], displayColumnTypeMap[key]);
             },
             onHeaderCell: (column: any) => ({
                 id: key,

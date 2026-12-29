@@ -322,6 +322,9 @@ export const useDataGridInlineEditor = ({
         });
     }, [displayData, modifiedRows, deletedRowKeys]);
     mergedDisplayDataRef.current = mergedDisplayData;
+    const getPreviewColumnType = useCallback((columnName: string) => (
+        (columnMetaMap[columnName] || columnMetaMapByLowerName[columnName.toLowerCase()])?.type
+    ), [columnMetaMap, columnMetaMapByLowerName]);
     const {
         dataPanelOpen,
         dataPanelOpenRef,
@@ -341,6 +344,7 @@ export const useDataGridInlineEditor = ({
         toEditableText: mongoAwareEditableText,
         looksLikeJsonText,
         normalizeDateTimeString,
+        getColumnType: getPreviewColumnType,
     });
     useReportDataGridPendingChanges(hasChanges || cellEditMode || virtualEditingCell !== null || dataPanelDirtyRef.current, sessionState?.onPendingChangesChange);
     const focusedCellWritable = useMemo(() => (

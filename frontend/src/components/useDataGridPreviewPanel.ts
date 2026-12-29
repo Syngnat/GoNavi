@@ -13,7 +13,8 @@ interface UseDataGridPreviewPanelParams {
   sourceData?: readonly unknown[];
   toEditableText: (value: any, columnName?: string) => string;
   looksLikeJsonText: (text: string) => boolean;
-  normalizeDateTimeString: (value: string) => string;
+  normalizeDateTimeString: (value: string, columnType?: string) => string;
+  getColumnType?: (columnName: string) => string | undefined;
 }
 
 export interface UseDataGridPreviewPanelResult {
@@ -37,6 +38,7 @@ export const useDataGridPreviewPanel = ({
   toEditableText,
   looksLikeJsonText,
   normalizeDateTimeString,
+  getColumnType,
 }: UseDataGridPreviewPanelParams): UseDataGridPreviewPanelResult => {
   const [dataPanelOpen, setDataPanelOpen] = React.useState(false);
   const dataPanelOpenRef = React.useRef(false);
@@ -67,7 +69,7 @@ export const useDataGridPreviewPanel = ({
     const raw = record?.[dataIndex];
     let text = toEditableText(raw, dataIndex);
     if (typeof raw === 'string' && text === raw) {
-      text = normalizeDateTimeString(raw);
+      text = normalizeDateTimeString(raw, getColumnType?.(dataIndex));
     }
     const isJson = looksLikeJsonText(text);
     setFocusedCellInfo({ record, dataIndex, title: dataIndex });
@@ -76,7 +78,7 @@ export const useDataGridPreviewPanel = ({
     setDataPanelValue(text);
     setDataPanelIsJson(isJson);
     dataPanelDirtyRef.current = false;
-  }, [looksLikeJsonText, normalizeDateTimeString, sourceData, toEditableText]);
+  }, [getColumnType, looksLikeJsonText, normalizeDateTimeString, sourceData, toEditableText]);
 
   const isFocusedCellSourceCurrent = React.useCallback(() => (
     focusedCellInfo !== null
