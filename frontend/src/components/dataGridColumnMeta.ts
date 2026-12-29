@@ -4,7 +4,7 @@ import {
   getColumnDefinitionDefault,
   getColumnDefinitionExtra,
   getColumnDefinitionKey,
-  getColumnDefinitionName,
+  getRawColumnDefinitionName,
   getColumnDefinitionNullable,
   getColumnDefinitionType,
   hasColumnDefinitionDefault,
@@ -23,7 +23,7 @@ export type ColumnMeta = {
 export const buildColumnMetaMap = (columns: ColumnDefinition[]): Record<string, ColumnMeta> => {
   const nextMap: Record<string, ColumnMeta> = {};
   (columns || []).forEach((column: ColumnDefinition) => {
-    const name = getColumnDefinitionName(column);
+    const name = getRawColumnDefinitionName(column);
     if (!name) return;
     nextMap[name] = {
       type: getColumnDefinitionType(column),
@@ -52,9 +52,8 @@ export const createColumnCommentLookup = (
   metaMap: Record<string, ColumnMeta> | undefined,
   metaMapByLowerName: Record<string, ColumnMeta> | undefined,
 ) => (columnName: string): string => {
-  const normalizedName = String(columnName || '').trim();
-  if (!normalizedName) return '';
-  const meta = metaMap?.[normalizedName] || metaMapByLowerName?.[normalizedName.toLowerCase()];
+  if (!columnName) return '';
+  const meta = metaMap?.[columnName] || metaMapByLowerName?.[columnName.toLowerCase()];
   return String(meta?.comment || '').trim();
 };
 

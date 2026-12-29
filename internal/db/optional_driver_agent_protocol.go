@@ -24,6 +24,7 @@ type optionalAgentConnectionInfo struct {
 	ElasticsearchServerMajor int    `json:"elasticsearchServerMajor,omitempty"`
 	ProtocolSchema           string `json:"protocolSchema,omitempty"`
 	InFlightCancel           bool   `json:"inFlightCancel,omitempty"`
+	RawSQLiteUpdateColumns   bool   `json:"rawSQLiteUpdateColumns,omitempty"`
 	DriverVariant            string `json:"driverVariant,omitempty"`
 	ServerVersion            string `json:"serverVersion,omitempty"`
 }

@@ -161,9 +161,8 @@ export const useDataGridTableMetrics = ({
     const displayColumnTypeMap = useMemo(() => {
         const next: Record<string, string> = {};
         displayColumnNames.forEach((columnName) => {
-            const normalizedName = String(columnName || '').trim();
-            if (!normalizedName) return;
-            next[normalizedName] = columnMetaMap[normalizedName]?.type || columnTypeMapByLowerName[normalizedName.toLowerCase()] || '';
+            if (!columnName) return;
+            next[columnName] = columnMetaMap[columnName]?.type || columnTypeMapByLowerName[columnName.toLowerCase()] || '';
         });
         return next;
     }, [displayColumnNames, columnMetaMap, columnTypeMapByLowerName]);
@@ -260,10 +259,9 @@ export const useDataGridTableMetrics = ({
             if (isMongoDBConnection) {
                 return parseMongoEditedValue(columnName, value, undefined);
             }
-            const normalizedName = String(columnName || '').trim();
-            const meta = columnMetaMap[normalizedName] || columnMetaMapByLowerName[normalizedName.toLowerCase()];
+            const meta = columnMetaMap[columnName] || columnMetaMapByLowerName[columnName.toLowerCase()];
             return normalizeDataGridCommitCellValue({
-                columnName: normalizedName,
+                columnName,
                 value,
                 mode,
                 dbType,

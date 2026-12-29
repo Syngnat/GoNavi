@@ -31,6 +31,25 @@ const createFilterHookProps = (
 });
 
 describe('useDataGridFilters', () => {
+  it('accepts a whitespace-only column name but rejects the empty identifier', () => {
+    const props = createFilterHookProps({ displayColumnNames: [' '], allTableColumnNames: [' '] });
+    let filters!: UseDataGridFiltersResult;
+    const Harness = () => {
+      filters = useDataGridFilters(props);
+      return null;
+    };
+    let tree!: ReactTestRenderer;
+    act(() => { tree = create(<Harness />); });
+    try {
+      act(() => { expect(filters.applyColumnFilter({ column: '', op: 'IS_NULL' })).toBe(false); });
+      act(() => { expect(filters.applyColumnFilter({ column: ' ', op: 'IS_NULL' })).toBe(true); });
+      act(() => { expect(filters.clearColumnFilter('')).toBe(false); });
+      expect(filters.filterConditions).toMatchObject([{ column: ' ', op: 'IS_NULL' }]);
+      act(() => { expect(filters.clearColumnFilter(' ')).toBe(true); });
+      expect(filters.filterConditions).toEqual([]);
+    } finally { act(() => tree.unmount()); }
+  });
+
   it('renders initial filters once and still synchronizes replacement filters', () => {
     const props = createFilterHookProps();
     const snapshots: UseDataGridFiltersResult[] = [];

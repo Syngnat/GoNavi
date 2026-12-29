@@ -83,6 +83,43 @@ func TestGenerateChangePreview_Updates(t *testing.T) {
 	}
 }
 
+func TestSQLiteUpdatePreviewAndReverseKeepRawColumnNames(t *testing.T) {
+	// The app's general SQL quoter accepts delimited identifiers. A ChangeSet
+	// key, however, is the actual column name, including any literal quotes.
+	quote := func(name string) string {
+		if parts := SplitSQLIdentifierPathForDialect(name, "sqlite"); len(parts) == 1 && parts[0].Quoted {
+			name = parts[0].Value
+		}
+		return `"` + strings.ReplaceAll(name, `"`, `""`) + `"`
+	}
+	for _, test := range []struct {
+		name   string
+		column string
+		quoted string
+	}{
+		{name: "spaces", column: " code ", quoted: `" code "`},
+		{name: "literal quotes", column: ` "code" `, quoted: `" ""code"" "`},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			changes := connection.ChangeSet{Updates: []connection.UpdateRow{{
+				Keys:           map[string]interface{}{"id": 1},
+				Values:         map[string]interface{}{"code": "A789", test.column: nil},
+				PreviousValues: map[string]interface{}{"code": "A123", test.column: "B456"},
+			}}}
+			_, updates, _ := GenerateChangePreviewWithDialect("demo", changes, "sqlite", quote, quote)
+			want := `UPDATE "demo" SET ` + test.quoted + ` = NULL, "code" = 'A789' WHERE "id" = 1;`
+			if len(updates) != 1 || updates[0] != want {
+				t.Errorf("preview = %q, want %q", updates, want)
+			}
+			reverse := GenerateChangeReverseWithDialect("demo", changes, "sqlite", quote, quote)
+			want = `UPDATE "demo" SET ` + test.quoted + ` = 'B456', "code" = 'A123' WHERE "id" = 1;`
+			if !reverse.Complete || len(reverse.Updates) != 1 || reverse.Updates[0] != want {
+				t.Errorf("reverse = %#v, want %q", reverse, want)
+			}
+		})
+	}
+}
+
 func TestGenerateChangePreview_EmptyChanges(t *testing.T) {
 	deletes, updates, inserts := GenerateChangePreview("t", connection.ChangeSet{}, mysqlQuote)
 	if len(deletes) != 0 || len(updates) != 0 || len(inserts) != 0 {

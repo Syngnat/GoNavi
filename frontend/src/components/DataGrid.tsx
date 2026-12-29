@@ -113,7 +113,7 @@ const DataGrid: React.FC<DataGridProps> = ({
       dataChangeOutputColumnNames, sensors, columnOrderDragScopeRef, reorderVisibleColumns,
       selectionColumnWidth, currentConnConfig, prefersManualTotalCount, selectionColumnMode,
       supportsApproximateTableCount, supportsApproximateTotalPages, designerReadOnly, dbType,
-      isMongoDBConnection, supportsCopyInsert, supportsSqlQueryExport, isQueryResultExport,
+      isMongoDBConnection, isSQLiteTable, supportsCopyInsert, supportsSqlQueryExport, isQueryResultExport,
       canImport, canExport, resolvedDdlDbName, resolvedDdlTableName, canViewDdl,
       canOpenObjectDesigner, hasFilteredExportSql, mongoAwareEditableText, mongoAwareFormText,
       normalizeMongoEditedCellValue, normalizeMongoEditedRow, themeStyles, dataGridFilterMessageApi,
@@ -369,7 +369,7 @@ const DataGrid: React.FC<DataGridProps> = ({
       selectedRowKeys, copiedRowsForPaste, pastedRowSequenceRef, setSelectedRowKeys,
       deleteTargetRowKeys, addedRowKeySet, deletedRowKeys, setDeletedRowKeys, cellEditMode,
       resetCellSelection, connectionId, tableName, dbName, connections, addedRows, modifiedRows,
-      baseData, normalizeCommitCellValue, shouldCommitColumn, columnMetaMap, columnMetaMapByLowerName, rowLocatorMessages, setPreviewSqlData,
+      baseData, normalizeCommitCellValue, shouldCommitColumn, isSQLiteTable, columnMetaMap, columnMetaMapByLowerName, rowLocatorMessages, setPreviewSqlData,
       setPreviewModalOpen,
   });
 
@@ -384,7 +384,7 @@ const DataGrid: React.FC<DataGridProps> = ({
       connectionId, tableName, dbName, schemaName, onReload, clearAutoCommitTimer, connections, addedRows,
       setAddedRows, modifiedRows, setModifiedRows, deletedRowKeys, setDeletedRowKeys, baseData,
       effectiveEditLocator, visibleColumnNames, rowKeyStr, normalizeCommitCellValue,
-      shouldCommitColumn, rowLocatorMessages, translateDataGrid, dbType, autoCommitFailedTokenRef,
+      shouldCommitColumn, isSQLiteTable, rowLocatorMessages, translateDataGrid, dbType, autoCommitFailedTokenRef,
       addSqlLog, setModifiedColumns, autoCommitChangeTokenRef, isActive, isTableSurfaceActive,
       canModifyData, hasChanges, activeShortcutPlatform, rootRef, workbenchTabId, dataPanelDirtyRef,
       setDataPanelValue, dataPanelOriginalRef, handleDataPanelSave, dataEditCommitMode,

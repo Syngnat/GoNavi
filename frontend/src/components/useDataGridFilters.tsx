@@ -369,7 +369,7 @@ export const useDataGridFilters = ({
   }, [applyQuickWhereCondition, filterConditions, onApplyFilter]);
 
   const applyColumnFilter = React.useCallback((draft: GridColumnFilterDraft): boolean => {
-    const column = String(draft?.column || '').trim();
+    const column = draft?.column;
     if (!column) return false;
     if (!applyQuickWhereCondition()) return false;
 
@@ -419,8 +419,7 @@ export const useDataGridFilters = ({
     resolveDefaultGridFilterOperator,
   ]);
 
-  const clearColumnFilter = React.useCallback((columnName: string): boolean => {
-    const column = String(columnName || '').trim();
+  const clearColumnFilter = React.useCallback((column: string): boolean => {
     if (!column) return false;
 
     const nextConditions = filterConditions.filter((cond) => !(
