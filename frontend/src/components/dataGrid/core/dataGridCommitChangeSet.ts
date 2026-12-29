@@ -69,6 +69,27 @@ export const buildDataGridCommitChangeSet = ({
         return { ok: false, error: editLocator?.reason || rowLocatorMessages?.noSafeLocator?.() || 'No safe row locator is available for this result set.' };
     }
 
+    // 部分驱动在引用列名时也会 trim，不能只靠前端保留原名。拒绝有歧义的整批写入，
+    // 避免把 " code " 写到 code，或为删除操作生成指向错误列的还原快照。
+    const hasOuterWhitespace = (name: string) => name !== name.trim();
+    const unsafeMappings = new Map<string, string>();
+    Object.entries(editLocator.writableColumns || {}).forEach(([alias, target]) => {
+        if (hasOuterWhitespace(alias) || hasOuterWhitespace(target)) {
+            unsafeMappings.set(alias.trim().toLowerCase(), hasOuterWhitespace(target) ? target : alias);
+        }
+    });
+    const locatorNames = [...editLocator.columns, ...editLocator.valueColumns];
+    let unsafeColumn = locatorNames.find(hasOuterWhitespace) ?? visibleColumnNames.find((name) =>
+        hasOuterWhitespace(name) && locatorNames.includes(name.trim())
+    );
+    const resolveCommitColumn = (column: string) => {
+        const target = resolveWritableColumnName(column, editLocator);
+        if (!target) return undefined;
+        if (hasOuterWhitespace(column)) unsafeColumn ??= column;
+        else if (unsafeMappings.size) unsafeColumn ??= unsafeMappings.get(column.toLowerCase());
+        return target;
+    };
+
     // source 为行数据里的**原始单元格值**；更新路径下用于同步采集变更前值（before-image）。
     // 两个结果在**同一次遍历**中产出，保证 previousValues 的列名与 values 严格对齐 ——
     // 后端按列名配对生成反向语句，错位会静默产出错误的还原语句。
@@ -81,7 +102,7 @@ export const buildDataGridCommitChangeSet = ({
         const previousValues: Record<string, any> = {};
         Object.entries(values).forEach(([col, val]) => {
             if (!shouldCommitColumn(col)) return;
-            const commitColumnName = resolveWritableColumnName(col, editLocator);
+            const commitColumnName = resolveCommitColumn(col);
             if (!commitColumnName) return;
             // 基准值才携带截断标记，编辑后的文本可能已完全替换它。
             if (source && isTruncatedPreviewValue(source[col])) return;
@@ -142,7 +163,7 @@ export const buildDataGridCommitChangeSet = ({
         // 因此与 Values 走同一套 resolveWritableColumnName 映射；隐藏的定位伪列在此被过滤掉。
         const snapshot: Record<string, any> = {};
         visibleColumnNames.forEach((col) => {
-            const commitColumnName = resolveWritableColumnName(col, editLocator);
+            const commitColumnName = resolveCommitColumn(col);
             if (!commitColumnName) return;
             snapshot[commitColumnName] = (originalRow as any)?.[col];
         });
@@ -180,6 +201,11 @@ export const buildDataGridCommitChangeSet = ({
             values: normalized.values,
             previousValues: normalized.previous,
         });
+    }
+
+    if (unsafeColumn !== undefined) {
+        const reason = rowLocatorMessages?.noSafeLocator?.() || 'Cannot safely submit changes for this column.';
+        return { ok: false, error: `${reason} ${JSON.stringify(unsafeColumn)}` };
     }
 
     return {
