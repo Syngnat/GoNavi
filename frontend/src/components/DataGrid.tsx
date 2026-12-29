@@ -369,7 +369,7 @@ const DataGrid: React.FC<DataGridProps> = ({
       selectedRowKeys, copiedRowsForPaste, pastedRowSequenceRef, setSelectedRowKeys,
       deleteTargetRowKeys, addedRowKeySet, deletedRowKeys, setDeletedRowKeys, cellEditMode,
       resetCellSelection, connectionId, tableName, dbName, connections, addedRows, modifiedRows,
-      baseData, normalizeCommitCellValue, shouldCommitColumn, rowLocatorMessages, setPreviewSqlData,
+      baseData, normalizeCommitCellValue, shouldCommitColumn, columnMetaMap, columnMetaMapByLowerName, rowLocatorMessages, setPreviewSqlData,
       setPreviewModalOpen,
   });
 

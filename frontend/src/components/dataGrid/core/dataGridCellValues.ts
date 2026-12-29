@@ -1,5 +1,19 @@
 import { normalizedDateTimeCache, DATE_TIME_CACHE_LIMIT, GONAVI_ROW_KEY } from './dataGridCellKeys';
+import {
+    isStringLikeGridFilterColumnType,
+    normalizeGridFilterColumnType,
+} from './dataGridGridFilters';
 import type { Item } from './dataGridTypes';
+
+const STRING_LIKE_COLUMN_TYPE_FALLBACK_RE = /^(?:(?:tiny|medium|long|n)?text|n?char(?:\s+varying)?|n?varchar2?|character(?:\s+(?:varying|large\s+object))?|national\s+(?:char(?:acter)?(?:\s+varying)?|varchar)|n?clob|fixedstring|citext|bpchar|string|long\s+n?varchar|sysname)\b/i;
+
+const EXPLICIT_JSON_DATETIME_OFFSET_RE = /(Z|[+-]\d{2}:?\d{2})(?:\s+[A-Za-z_\/+\-]+)?$/;
+
+export const isStringLikeColumnType = (columnType?: string): boolean => {
+    if (!columnType) return false;
+    if (isStringLikeGridFilterColumnType(columnType)) return true;
+    return STRING_LIKE_COLUMN_TYPE_FALLBACK_RE.test(normalizeGridFilterColumnType(columnType));
+};
 
 export const trimSimpleCache = (cache: Map<string, string>, limit: number) => {
     if (cache.size < limit) return;
@@ -33,7 +47,7 @@ export const normalizeDateTimeString = (val: string, columnType?: string) => {
     }
 
     // 缓存只按原值索引。同一个值也可能出现在普通文本列，不能复用日期列的显示结果。
-    if (columnType && /^\s*(?:(?:tiny|medium|long)?text|n?char|n?varchar2?|character|n?clob|string)\b/i.test(columnType)) {
+    if (isStringLikeColumnType(columnType)) {
         return val;
     }
 
@@ -96,11 +110,11 @@ export const isPlainObject = (value: any): value is Record<string, any> => {
     return Object.prototype.toString.call(value) === '[object Object]';
 };
 
-export const normalizeValueForJsonView = (value: any): any => {
+export const normalizeValueForJsonView = (value: any, columnType?: string): any => {
     if (value === null || value === undefined) return value;
 
     if (typeof value === 'string') {
-        const normalizedText = normalizeDateTimeString(value);
+        const normalizedText = normalizeDateTimeString(value, columnType);
         if (!looksLikeJsonText(normalizedText)) return normalizedText;
         try {
             return normalizeValueForJsonView(JSON.parse(normalizedText));
@@ -124,11 +138,30 @@ export const normalizeValueForJsonView = (value: any): any => {
     return value;
 };
 
-export const isJsonViewValueEqual = (left: any, right: any): boolean => {
-    const leftNormalized = normalizeValueForJsonView(left);
-    const rightNormalized = normalizeValueForJsonView(right);
+export const normalizeRowForJsonView = (
+    row: Record<string, any>,
+    getColumnType?: (columnName: string) => string | undefined,
+): Record<string, any> => {
+    if (!isPlainObject(row)) return normalizeValueForJsonView(row);
+    const next: Record<string, any> = {};
+    Object.entries(row).forEach(([key, val]) => {
+        next[key] = normalizeValueForJsonView(val, getColumnType?.(key));
+    });
+    return next;
+};
 
-    if (leftNormalized === rightNormalized) return true;
+export const isJsonViewValueEqual = (left: any, right: any, columnType?: string): boolean => {
+    const leftNormalized = normalizeValueForJsonView(left, columnType);
+    const rightNormalized = normalizeValueForJsonView(right, columnType);
+
+    if (leftNormalized === rightNormalized) {
+        if (typeof left === 'string' && typeof right === 'string' && !isStringLikeColumnType(columnType)) {
+            const leftOffset = EXPLICIT_JSON_DATETIME_OFFSET_RE.exec(left)?.[1];
+            const rightOffset = EXPLICIT_JSON_DATETIME_OFFSET_RE.exec(right)?.[1];
+            if (leftOffset && rightOffset && leftOffset !== rightOffset) return false;
+        }
+        return true;
+    }
     if (leftNormalized === null || rightNormalized === null) return leftNormalized === rightNormalized;
     if (leftNormalized === undefined || rightNormalized === undefined) return leftNormalized === rightNormalized;
 
@@ -143,9 +176,9 @@ export const isJsonViewValueEqual = (left: any, right: any): boolean => {
     }
 };
 
-export const coerceJsonEditorValueForStorage = (currentValue: any, editedValue: any): any => {
+export const coerceJsonEditorValueForStorage = (currentValue: any, editedValue: any, columnType?: string): any => {
     // JSON 视图可能已转换长整数、嵌套字符串或日期。未编辑的列必须保留原值（包括已有草稿）。
-    if (isJsonViewValueEqual(currentValue, editedValue)) return currentValue;
+    if (isJsonViewValueEqual(currentValue, editedValue, columnType)) return currentValue;
 
     if (typeof currentValue === 'string') {
         const raw = currentValue.trim();

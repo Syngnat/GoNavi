@@ -501,4 +501,53 @@ describe('dataGridClipboardPaste helpers', () => {
       isValueEqual,
     })).toEqual({ rows: [], updatedCellCount: 0 });
   });
+
+  it('passes columnName to isValueEqual so text-column offset edits are pasted and preserved', () => {
+    const columnTypes: Record<string, string> = { note: 'TEXT', title: 'TEXT' };
+    const equalWithColumn = (left: unknown, right: unknown, columnName?: string) => (
+      columnName && columnTypes[columnName] === 'TEXT' ? left === right : isValueEqual(left, right)
+    );
+    const original = '2026-01-01T12:00:00+08:00';
+    const stripped = '2026-01-01 12:00:00';
+
+    const directPaste = buildDataGridClipboardPasteRows({
+      matrix: [[stripped]],
+      rows: [{ rowKey: 'row-1', note: original, title: 'keep' }],
+      columnNames: ['note', 'title'],
+      startRowIndex: 0,
+      startColumnIndex: 0,
+      rowKeyField: 'rowKey',
+      addedRowKeys: new Set(),
+      modifiedRows: {},
+      deletedRowKeys: new Set(),
+      isWritableColumn: () => true,
+      isValueEqual: equalWithColumn,
+    });
+    expect(directPaste.updatedCellCount).toBe(1);
+    expect(directPaste.rows[0]?.modifiedValues).toEqual({ note: stripped });
+
+    const seenColumns: string[] = [];
+    const siblingPaste = buildDataGridClipboardPasteRows({
+      matrix: [['updated-title']],
+      rows: [{ rowKey: 'row-1', note: original, title: 'keep' }],
+      columnNames: ['note', 'title'],
+      startRowIndex: 0,
+      startColumnIndex: 1,
+      rowKeyField: 'rowKey',
+      addedRowKeys: new Set(),
+      modifiedRows: { 'row-1': { note: stripped } },
+      deletedRowKeys: new Set(),
+      isWritableColumn: () => true,
+      isValueEqual: (left, right, columnName) => {
+        if (columnName) seenColumns.push(columnName);
+        return equalWithColumn(left, right, columnName);
+      },
+    });
+    expect(seenColumns).toContain('note');
+    expect(seenColumns).toContain('title');
+    expect(siblingPaste.rows[0]?.modifiedValues).toEqual({
+      note: stripped,
+      title: 'updated-title',
+    });
+  });
 });

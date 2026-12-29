@@ -64,6 +64,8 @@ export interface UseDataGridRowActionsInput {
     baseData: DataGridColumnTitlesApi['baseData'];
     normalizeCommitCellValue: DataGridTableMetricsApi['normalizeCommitCellValue'];
     shouldCommitColumn: DataGridCoreStateApi['shouldCommitColumn'];
+    columnMetaMap: DataGridTableMetricsApi['columnMetaMap'];
+    columnMetaMapByLowerName: DataGridTableMetricsApi['columnMetaMapByLowerName'];
     rowLocatorMessages: DataGridCoreStateApi['rowLocatorMessages'];
     setPreviewSqlData: DataGridTableMetricsApi['setPreviewSqlData'];
     setPreviewModalOpen: DataGridTableMetricsApi['setPreviewModalOpen'];
@@ -78,7 +80,7 @@ export const useDataGridRowActions = ({
     selectedRowKeys, copiedRowsForPaste, pastedRowSequenceRef, setSelectedRowKeys,
     deleteTargetRowKeys, addedRowKeySet, deletedRowKeys, setDeletedRowKeys, cellEditMode,
     resetCellSelection, connectionId, tableName, dbName, connections, addedRows, modifiedRows,
-    baseData, normalizeCommitCellValue, shouldCommitColumn, rowLocatorMessages, setPreviewSqlData,
+    baseData, normalizeCommitCellValue, shouldCommitColumn, columnMetaMap, columnMetaMapByLowerName, rowLocatorMessages, setPreviewSqlData,
     setPreviewModalOpen,
 }: UseDataGridRowActionsInput) => {
     const rowNumberColumn = useMemo<ColumnType<any>>(() => ({
@@ -316,6 +318,7 @@ export const useDataGridRowActions = ({
             rowKeyToString: rowKeyStr,
             normalizeCommitCellValue,
             shouldCommitColumn,
+            getColumnType: (columnName) => (columnMetaMap[columnName] || columnMetaMapByLowerName[columnName.toLowerCase()])?.type,
             rowLocatorMessages,
         });
         if (!changeSetResult.ok) {
@@ -359,6 +362,7 @@ export const useDataGridRowActions = ({
         }
     }, [addedRows, modifiedRows, deletedRowKeys, baseData, effectiveEditLocator,
         visibleColumnNames, rowKeyStr, normalizeCommitCellValue, shouldCommitColumn,
+        columnMetaMap, columnMetaMapByLowerName,
         connectionId, tableName, connections, rowLocatorMessages, translateDataGrid]);
     return {
         tableColumns, handleAddRow, copyRowsForPaste, handlePasteCopiedRowsAsNew,

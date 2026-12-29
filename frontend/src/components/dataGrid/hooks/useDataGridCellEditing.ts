@@ -181,7 +181,11 @@ export const useDataGridCellEditing = ({
         && cellSelectionSourceDataRef.current === data;
 
     // 批量填充选中的单元格
-      const {
+      const getColumnType = useCallback((columnName: string) => (
+        (columnMetaMap[columnName] || columnMetaMapByLowerName[columnName.toLowerCase()])?.type
+    ), [columnMetaMap, columnMetaMapByLowerName]);
+
+    const {
       handleBatchFillCells,
       handleSetNullForSelectedCells,
       handleCopySelectedColumnsFromRow,
@@ -212,6 +216,7 @@ export const useDataGridCellEditing = ({
       displayColumnNames,
       displayDataRef,
       effectiveEditLocator,
+      getColumnType,
       isCellValueEqualForDiff,
       isDraggingRef,
       isActive,
@@ -521,11 +526,12 @@ export const useDataGridCellEditing = ({
                 // 写回会把「预览标记 + 截断片段」当成新值覆盖数据库原始 LOB（后端提交路径不校验），
                 // 因此在此拦住。本函数覆盖内联编辑器/数据面板/撤销三条走 handleCellSave 的路径；
                 // 行编辑器直填走 applyRowEditor，不经过这里，它自己带同源守卫。
+                const colType = (columnMetaMap[col] || columnMetaMapByLowerName[col.toLowerCase()])?.type;
                 if (isTruncatedPreviewValue(originalRow[col])) {
-                    if (!isCellValueEqualForDiff(originalRow[col], normalizedRow[col])) skippedTruncatedCount += 1;
+                    if (!isCellValueEqualForDiff(originalRow[col], normalizedRow[col], colType)) skippedTruncatedCount += 1;
                     continue;
                 }
-                if (!isCellValueEqualForDiff(originalRow[col], normalizedRow[col])) {
+                if (!isCellValueEqualForDiff(originalRow[col], normalizedRow[col], colType)) {
                     changedFields[col] = normalizedRow[col];
                 }
             }
@@ -561,7 +567,7 @@ export const useDataGridCellEditing = ({
             });
             setModifiedRows(prev => ({ ...prev, [keyStr]: normalizedRow }));
         }
-    }, [addedRows, baseData, rowKeyStr, deletedRowKeys, effectiveEditLocator, modifiedRows, normalizeMongoEditedRow, translateDataGrid]);
+    }, [addedRows, baseData, columnMetaMap, columnMetaMapByLowerName, rowKeyStr, deletedRowKeys, effectiveEditLocator, modifiedRows, normalizeMongoEditedRow, translateDataGrid]);
     const handleCellSaveRef = useRef(handleCellSave);
     handleCellSaveRef.current = handleCellSave;
 

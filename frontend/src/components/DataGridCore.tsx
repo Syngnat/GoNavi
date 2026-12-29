@@ -44,6 +44,7 @@ export {
     looksLikeJsonText,
     isPlainObject,
     normalizeValueForJsonView,
+    normalizeRowForJsonView,
     isJsonViewValueEqual,
     coerceJsonEditorValueForStorage,
 } from './dataGrid/core/dataGridCellValues';
