@@ -48,10 +48,11 @@ func toCommandArgs(args []string) []any {
 
 // Topology 返回当前连接的拓扑：standalone / cluster / sentinel。
 func (r *RedisClientImpl) Topology() string {
+	snap := r.snapshot()
 	switch {
-	case r.isCluster:
+	case snap.isCluster:
 		return TopologyCluster
-	case strings.EqualFold(strings.TrimSpace(r.config.Topology), TopologySentinel):
+	case strings.EqualFold(strings.TrimSpace(snap.config.Topology), TopologySentinel):
 		return TopologySentinel
 	default:
 		return TopologyStandalone
@@ -60,13 +61,14 @@ func (r *RedisClientImpl) Topology() string {
 
 // ExecuteContext 在当前连接上执行命令（集群下由路由选择节点），不做命名空间改写。
 func (r *RedisClientImpl) ExecuteContext(ctx context.Context, args []string) (any, error) {
-	if r.client == nil {
+	snap := r.snapshot()
+	if snap.client == nil {
 		return nil, errRedisNotConnected
 	}
 	if len(args) == 0 {
 		return nil, errors.New("redis command is empty")
 	}
-	result, err := r.client.Do(ctx, toCommandArgs(args)...).Result()
+	result, err := snap.client.Do(ctx, toCommandArgs(args)...).Result()
 	if err != nil {
 		return nil, err
 	}
@@ -76,15 +78,16 @@ func (r *RedisClientImpl) ExecuteContext(ctx context.Context, args []string) (an
 // ExecuteOnEachNode 在集群的每个主从节点上执行命令；单机/哨兵只执行一次（哨兵为主节点）。
 // 单个节点失败不会中断其他节点，结果中逐节点携带错误。
 func (r *RedisClientImpl) ExecuteOnEachNode(ctx context.Context, args []string) ([]NodeCommandResult, error) {
-	if r.client == nil {
+	snap := r.snapshot()
+	if snap.client == nil {
 		return nil, errRedisNotConnected
 	}
 	if len(args) == 0 {
 		return nil, errors.New("redis command is empty")
 	}
-	if !r.isCluster || r.clusterClient == nil {
-		result, err := r.client.Do(ctx, toCommandArgs(args)...).Result()
-		node := NodeCommandResult{Addr: r.primaryAddr(), Role: "master", Err: err}
+	if !snap.isCluster || snap.clusterClient == nil {
+		result, err := snap.client.Do(ctx, toCommandArgs(args)...).Result()
+		node := NodeCommandResult{Addr: snap.primaryAddr(), Role: "master", Err: err}
 		if err == nil {
 			node.Result = formatCommandResult(result)
 		}
@@ -92,14 +95,14 @@ func (r *RedisClientImpl) ExecuteOnEachNode(ctx context.Context, args []string) 
 	}
 	masters := map[string]bool{}
 	var mu sync.Mutex
-	_ = r.clusterClient.ForEachMaster(ctx, func(_ context.Context, node *goredis.Client) error {
+	_ = snap.clusterClient.ForEachMaster(ctx, func(_ context.Context, node *goredis.Client) error {
 		mu.Lock()
 		masters[node.Options().Addr] = true
 		mu.Unlock()
 		return nil
 	})
 	results := make([]NodeCommandResult, 0, 8)
-	err := r.clusterClient.ForEachShard(ctx, func(nodeCtx context.Context, node *goredis.Client) error {
+	err := snap.clusterClient.ForEachShard(ctx, func(nodeCtx context.Context, node *goredis.Client) error {
 		addr := node.Options().Addr
 		value, nodeErr := node.Do(nodeCtx, toCommandArgs(args)...).Result()
 		item := NodeCommandResult{Addr: addr, Role: "replica", Err: nodeErr}
@@ -117,12 +120,12 @@ func (r *RedisClientImpl) ExecuteOnEachNode(ctx context.Context, args []string) 
 	return results, err
 }
 
-func (r *RedisClientImpl) primaryAddr() string {
-	if r.singleClient != nil {
-		return r.singleClient.Options().Addr
+func (s redisClientSnapshot) primaryAddr() string {
+	if s.singleClient != nil {
+		return s.singleClient.Options().Addr
 	}
-	if len(r.seedAddrs) > 0 {
-		return r.seedAddrs[0]
+	if len(s.seedAddrs) > 0 {
+		return s.seedAddrs[0]
 	}
 	return ""
 }

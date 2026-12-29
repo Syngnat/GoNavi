@@ -18,6 +18,19 @@ type SecretStore interface {
 	HealthCheck() error
 }
 
+// CacheClearer is optionally implemented by SecretStore implementations that
+// maintain an in-memory secret cache.
+type CacheClearer interface {
+	Clear()
+}
+
+// ClearCache erases and removes any in-memory cached secrets held by store.
+func ClearCache(store SecretStore) {
+	if clearer, ok := store.(CacheClearer); ok && clearer != nil {
+		clearer.Clear()
+	}
+}
+
 type StoreStatus string
 
 const (

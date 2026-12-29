@@ -39,9 +39,17 @@ func (a *App) RedisGetDatabases(config connection.ConnectionConfig) connection.Q
 
 // RedisSelectDB selects a database
 func (a *App) RedisSelectDB(config connection.ConnectionConfig, dbIndex int) connection.QueryResult {
+	if dbIndex < 0 {
+		return connection.QueryResult{Success: false, Message: "数据库索引必须大于等于 0"}
+	}
 	config.Type = "redis"
 	config.RedisDB = dbIndex
 	_, err := withRedisReadRetry(a, config, func(client redis.RedisClient) (struct{}, error) {
+		// getRedisClient already keys and dials standalone/sentinel/cluster handles by config.RedisDB.
+		// Avoid re-dialing and mutating a shared cached handle when it already points at dbIndex.
+		if client.GetCurrentDB() == dbIndex {
+			return struct{}{}, client.Ping()
+		}
 		return struct{}{}, client.SelectDB(dbIndex)
 	})
 	if err != nil {

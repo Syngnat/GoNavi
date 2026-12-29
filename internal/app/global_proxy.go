@@ -416,6 +416,18 @@ func (t *localProxyTLSFallbackTransport) RoundTrip(req *http.Request) (*http.Res
 	return t.fallback.RoundTrip(retryReq)
 }
 
+func (t *localProxyTLSFallbackTransport) CloseIdleConnections() {
+	if t == nil {
+		return
+	}
+	if t.primary != nil {
+		t.primary.CloseIdleConnections()
+	}
+	if t.fallback != nil {
+		t.fallback.CloseIdleConnections()
+	}
+}
+
 func isTLSFallbackCandidate(method string, err error) bool {
 	if !isIdempotentRequestMethod(method) {
 		return false
@@ -545,6 +557,7 @@ func (a *App) TestGlobalProxyConnection(input connection.TestGlobalProxyInput) c
 			return connection.QueryResult{Success: false, Message: err.Error()}
 		}
 		client.Transport = transport
+		defer client.CloseIdleConnections()
 	}
 
 	req, err := http.NewRequest(http.MethodGet, targetURL, nil)

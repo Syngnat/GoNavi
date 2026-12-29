@@ -3,6 +3,9 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -185,5 +188,184 @@ func TestRedisClientPingTTLAndSelectiveEviction(t *testing.T) {
 	}
 	if dialCount != 2 {
 		t.Fatalf("expected exactly 1 reconnect dial, got %d", dialCount)
+	}
+}
+
+func TestSavedConnectionSnapshotCacheDeepClonesAllReferenceFields(t *testing.T) {
+	configDir := t.TempDir()
+	// Create dummy files so stat fingerprint succeeds.
+	repo := newSavedConnectionRepository(configDir, nil)
+	if err := os.WriteFile(repo.connectionsPath(), []byte(`{"connections":[]}`), 0o644); err != nil {
+		t.Fatalf("write connections file: %v", err)
+	}
+	if err := os.WriteFile(repo.dailySecrets().Path(), []byte(`{}`), 0o600); err != nil {
+		t.Fatalf("write daily secrets file: %v", err)
+	}
+	t.Cleanup(func() { invalidateSavedConnectionSnapshotCache(configDir) })
+
+	connStat, secStat, ok := repo.captureSnapshotStatFingerprints()
+	if !ok {
+		t.Fatal("captureSnapshotStatFingerprints failed")
+	}
+
+	encodeBase64 := true
+	jvmReadOnly := true
+	profileEncodeBase64 := false
+	profileJVMReadOnly := false
+
+	sourceView := connection.SavedConnectionView{
+		ID:   "conn-deep",
+		Name: "Deep Clone Test",
+		Config: connection.ConnectionConfig{
+			ID:    "conn-deep",
+			Type:  "mysql",
+			Host:  "db.local",
+			Port:  3306,
+			Hosts: []string{"db1.local:3306", "db2.local:3306"},
+			MetadataScope: &connection.MetadataDiscoveryScope{
+				ForceRefresh: true,
+				Schemas: &connection.MetadataSchemaScope{
+					Mode:  "include",
+					Names: []string{"app_schema"},
+				},
+			},
+			SSH: connection.SSHConfig{Host: "bastion.local", Port: 22, User: "ops"}.
+				WithManagedHostKeyTrustStore("/tmp/trust-a").
+				WithHostKeyIdentity("orig-ssh.local", 2222),
+			HTTPTunnel: connection.HTTPTunnelConfig{
+				Host:         "tunnel.local",
+				EncodeBase64: &encodeBase64,
+			},
+			JVM: connection.JVMConfig{
+				ReadOnly:     &jvmReadOnly,
+				AllowedModes: []string{"jmx", "agent"},
+				JMX: connection.JVMJMXConfig{
+					DomainAllowlist: []string{"java.lang"},
+				},
+			},
+		},
+		Profiles: []connection.ConnectionProfile{
+			{
+				ID:   "prof-1",
+				Name: "RO Profile",
+				Config: connection.ConnectionConfig{
+					Hosts: []string{"ro.local:3306"},
+					HTTPTunnel: connection.HTTPTunnelConfig{
+						EncodeBase64: &profileEncodeBase64,
+					},
+					JVM: connection.JVMConfig{
+						ReadOnly:     &profileJVMReadOnly,
+						AllowedModes: []string{"endpoint"},
+						JMX: connection.JVMJMXConfig{
+							DomainAllowlist: []string{"com.example"},
+						},
+					},
+				},
+			},
+		},
+	}
+
+	repo.storeSnapshotCacheWithStats("conn-deep", "", false, sourceView, connectionSecretBundle{Password: "pw"}, connStat, secStat)
+
+	// Load using an uncleaned configDir variant to verify filepath.Clean key normalization.
+	uncleanedRepo := newSavedConnectionRepository(configDir+string(filepath.Separator)+".", nil)
+	first, _, hit := uncleanedRepo.loadCachedSnapshotIfUnchanged("conn-deep", "", false)
+	if !hit {
+		t.Fatal("expected cache hit with uncleaned configDir path")
+	}
+
+	// Mutate EVERY reference field on the returned clone.
+	first.Config.Hosts[0] = "MUTATED"
+	first.Config.MetadataScope.ForceRefresh = false
+	first.Config.MetadataScope.Schemas.Names[0] = "MUTATED_SCHEMA"
+	*first.Config.HTTPTunnel.EncodeBase64 = false
+	*first.Config.JVM.ReadOnly = false
+	first.Config.JVM.AllowedModes[0] = "MUTATED_MODE"
+	first.Config.JVM.JMX.DomainAllowlist[0] = "MUTATED_DOMAIN"
+	first.Config.SSH = first.Config.SSH.WithManagedHostKeyTrustStore("/tmp/MUTATED").WithHostKeyIdentity("mutated.local", 9999)
+	first.Profiles[0].Config.Hosts[0] = "MUTATED_RO"
+	*first.Profiles[0].Config.HTTPTunnel.EncodeBase64 = true
+	*first.Profiles[0].Config.JVM.ReadOnly = true
+	first.Profiles[0].Config.JVM.AllowedModes[0] = "MUTATED_PROF_MODE"
+	first.Profiles[0].Config.JVM.JMX.DomainAllowlist[0] = "MUTATED_PROF_DOMAIN"
+
+	second, _, hit := repo.loadCachedSnapshotIfUnchanged("conn-deep", "", false)
+	if !hit {
+		t.Fatal("expected second cache hit")
+	}
+	if second.Config.Hosts[0] != "db1.local:3306" {
+		t.Fatalf("Config.Hosts aliased: got %q", second.Config.Hosts[0])
+	}
+	if second.Config.MetadataScope == nil || !second.Config.MetadataScope.ForceRefresh || second.Config.MetadataScope.Schemas.Names[0] != "app_schema" {
+		t.Fatalf("Config.MetadataScope aliased: %#v", second.Config.MetadataScope)
+	}
+	if second.Config.HTTPTunnel.EncodeBase64 == nil || !*second.Config.HTTPTunnel.EncodeBase64 {
+		t.Fatalf("Config.HTTPTunnel.EncodeBase64 aliased: %#v", second.Config.HTTPTunnel.EncodeBase64)
+	}
+	if second.Config.JVM.ReadOnly == nil || !*second.Config.JVM.ReadOnly {
+		t.Fatalf("Config.JVM.ReadOnly aliased: %#v", second.Config.JVM.ReadOnly)
+	}
+	if second.Config.JVM.AllowedModes[0] != "jmx" || second.Config.JVM.JMX.DomainAllowlist[0] != "java.lang" {
+		t.Fatalf("Config.JVM slices aliased: modes=%v allowlist=%v", second.Config.JVM.AllowedModes, second.Config.JVM.JMX.DomainAllowlist)
+	}
+	if second.Config.SSH.ManagedHostKeyTrustStorePath() != "/tmp/trust-a" {
+		t.Fatalf("Config.SSH.runtime trust store aliased: got %q", second.Config.SSH.ManagedHostKeyTrustStorePath())
+	}
+	if h, p := second.Config.SSH.HostKeyIdentity(); h != "orig-ssh.local" || p != 2222 {
+		t.Fatalf("Config.SSH.runtime identity aliased: got %s:%d", h, p)
+	}
+	if second.Profiles[0].Config.Hosts[0] != "ro.local:3306" ||
+		*second.Profiles[0].Config.HTTPTunnel.EncodeBase64 != false ||
+		*second.Profiles[0].Config.JVM.ReadOnly != false ||
+		second.Profiles[0].Config.JVM.AllowedModes[0] != "endpoint" ||
+		second.Profiles[0].Config.JVM.JMX.DomainAllowlist[0] != "com.example" {
+		t.Fatalf("Profile Config fields aliased: %#v", second.Profiles[0].Config)
+	}
+}
+
+func TestSavedConnectionSnapshotCacheEvictsLRUWitoutFullCliffAndClearsOnIdle(t *testing.T) {
+	configDir := t.TempDir()
+	repo := newSavedConnectionRepository(configDir, nil)
+	if err := os.WriteFile(repo.connectionsPath(), []byte(`{"connections":[]}`), 0o644); err != nil {
+		t.Fatalf("write connections file: %v", err)
+	}
+	if err := os.WriteFile(repo.dailySecrets().Path(), []byte(`{}`), 0o600); err != nil {
+		t.Fatalf("write daily secrets file: %v", err)
+	}
+	origNow := savedConnectionSnapshotCacheNow
+	t.Cleanup(func() {
+		savedConnectionSnapshotCacheNow = origNow
+		invalidateSavedConnectionSnapshotCache(configDir)
+	})
+
+	connStat, secStat, ok := repo.captureSnapshotStatFingerprints()
+	if !ok {
+		t.Fatal("captureSnapshotStatFingerprints failed")
+	}
+
+	baseTime := time.Now()
+	savedConnectionSnapshotCacheMu.Lock()
+	clear(savedConnectionSnapshotCache)
+	savedConnectionSnapshotCacheMu.Unlock()
+
+	for i := 0; i < maxSavedConnectionSnapshotCacheEntries+5; i++ {
+		ts := baseTime.Add(time.Duration(i) * time.Millisecond)
+		savedConnectionSnapshotCacheNow = func() time.Time { return ts }
+		id := fmt.Sprintf("conn-%03d", i)
+		repo.storeSnapshotCacheWithStats(id, "", false, connection.SavedConnectionView{ID: id}, connectionSecretBundle{Password: "pw"}, connStat, secStat)
+	}
+
+	savedConnectionSnapshotCacheMu.RLock()
+	count := len(savedConnectionSnapshotCache)
+	savedConnectionSnapshotCacheMu.RUnlock()
+	if count != maxSavedConnectionSnapshotCacheEntries {
+		t.Fatalf("expected LRU eviction to preserve %d entries without full clear cliff, got %d", maxSavedConnectionSnapshotCacheEntries, count)
+	}
+
+	// Idle memory trim must clear cached plaintext snapshots for the App's configDir.
+	app := &App{configDir: configDir}
+	app.reclaimIdleRuntimeCaches(time.Now())
+	if _, _, hit := repo.loadCachedSnapshotIfUnchanged(fmt.Sprintf("conn-%03d", maxSavedConnectionSnapshotCacheEntries+4), "", false); hit {
+		t.Fatal("expected reclaimIdleRuntimeCaches to clear saved connection snapshot cache")
 	}
 }

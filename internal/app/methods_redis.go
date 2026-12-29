@@ -12,6 +12,8 @@ import (
 	"GoNavi-Wails/internal/logger"
 	"GoNavi-Wails/internal/redis"
 	"GoNavi-Wails/internal/sqlaudit"
+
+	"golang.org/x/sync/singleflight"
 )
 
 // Redis client cache
@@ -21,6 +23,9 @@ var (
 	redisCacheLastUsed   = make(map[string]time.Time)
 	redisCacheLastPinged = make(map[string]time.Time)
 	redisCacheMu         sync.Mutex
+	redisCacheCloseEpoch uint64
+	redisDialGroup       singleflight.Group
+	redisCloseWG         sync.WaitGroup
 	newRedisClientFunc   = redis.NewRedisClient
 )
 

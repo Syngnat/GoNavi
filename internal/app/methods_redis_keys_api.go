@@ -168,6 +168,19 @@ func (a *App) RedisGetListValue(config connection.ConnectionConfig, key string, 
 		errMsg string
 	}
 	res, err := withRedisReadRetry(a, config, func(client redis.RedisClient) (listResult, error) {
+		if descending {
+			if directReader, ok := client.(redis.ListDescendingValueReader); ok {
+				value, err := directReader.GetListValueDescending(key, 1000)
+				if err != nil {
+					return listResult{}, err
+				}
+				if value.Type != "list" {
+					return listResult{errMsg: a.appText("redis.backend.error.argument_invalid_type", map[string]any{"name": "Redis Key"})}, nil
+				}
+				return listResult{value: value}, nil
+			}
+		}
+
 		value, err := client.GetValue(key)
 		if err != nil {
 			return listResult{}, err

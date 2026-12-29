@@ -10,188 +10,219 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
+type redisScanPlan struct {
+	physicalPattern  string
+	exactPhysicalKey string
+	isExactPattern   bool
+	isSearchPattern  bool
+	targetCount      int64
+	scanStepCount    int64
+	maxRounds        int
+	maxDuration      time.Duration
+}
+
 // ScanKeys scans keys matching a pattern
 func (r *RedisClientImpl) ScanKeys(pattern string, cursor uint64, count int64) (*RedisScanResult, error) {
-	if r.client == nil {
-		return nil, fmt.Errorf("Redis 客户端未连接")
+	snap, err := r.connectedSnapshot()
+	if err != nil {
+		return nil, err
 	}
 
+	plan, empty := snap.buildScanPlan(pattern, count)
+	if empty {
+		return &RedisScanResult{Keys: []RedisKeyInfo{}, Cursor: "0"}, nil
+	}
+
+	parentCtx := metadataContextFor(r)
+	if snap.isCluster && snap.clusterClient != nil {
+		return snap.scanClusterKeys(parentCtx, plan)
+	}
+	return snap.scanStandaloneKeys(parentCtx, cursor, plan)
+}
+
+func (s redisClientSnapshot) buildScanPlan(pattern string, count int64) (redisScanPlan, bool) {
 	if pattern == "" {
 		pattern = "*"
 	}
-	exactPhysicalKey := ""
-	isExactPattern := false
+	plan := redisScanPlan{
+		targetCount: normalizeRedisScanTargetCount(count),
+		maxRounds:   redisScanMaxRounds,
+		maxDuration: redisScanMaxDuration,
+	}
 	if literalKey, ok := redisGlobPatternLiteralKey(pattern); ok {
-		isExactPattern = true
+		plan.isExactPattern = true
 		exactKey, namespacePattern := redisExactSearchPattern(literalKey)
-		exactPhysicalKey = r.toPhysicalKey(exactKey)
-		if exactPhysicalKey == "" {
-			return &RedisScanResult{Keys: []RedisKeyInfo{}, Cursor: "0"}, nil
+		plan.exactPhysicalKey = s.toPhysicalKey(exactKey)
+		if plan.exactPhysicalKey == "" {
+			return redisScanPlan{}, true
 		}
 		pattern = namespacePattern
 	}
-	physicalPattern := r.toPhysicalPattern(pattern)
-
-	isSearchPattern := pattern != "*"
-	targetCount := normalizeRedisScanTargetCount(count)
-	scanStepCount := normalizeRedisScanStepCount(targetCount)
-	maxRounds := redisScanMaxRounds
-	maxDuration := redisScanMaxDuration
-	if isSearchPattern {
-		if targetCount > redisSearchMaxTargetCount {
-			targetCount = redisSearchMaxTargetCount
+	plan.physicalPattern = s.toPhysicalPattern(pattern)
+	plan.isSearchPattern = pattern != "*"
+	plan.scanStepCount = normalizeRedisScanStepCount(plan.targetCount)
+	if plan.isSearchPattern {
+		if plan.targetCount > redisSearchMaxTargetCount {
+			plan.targetCount = redisSearchMaxTargetCount
 		}
-		if scanStepCount > redisSearchMaxStepCount {
-			scanStepCount = redisSearchMaxStepCount
+		if plan.scanStepCount > redisSearchMaxStepCount {
+			plan.scanStepCount = redisSearchMaxStepCount
 		}
 		// SCAN MATCH 可能连续返回空批次，但后续 cursor 页仍然存在匹配 key。
 		// 搜索模式不使用固定轮数限制，改由 maxDuration 和 targetCount 兜底。
-		maxRounds = 0
-		maxDuration = redisSearchMaxDuration
+		plan.maxRounds = 0
+		plan.maxDuration = redisSearchMaxDuration
 	}
+	return plan, false
+}
 
-	ctx, cancel := context.WithTimeout(metadataContextFor(r), maxDuration+5*time.Second)
+func (s redisClientSnapshot) scanClusterKeys(parentCtx context.Context, plan redisScanPlan) (*RedisScanResult, error) {
+	if plan.isSearchPattern && !plan.isExactPattern {
+		return s.scanClusterKeysStrictSearch(parentCtx, plan)
+	}
+	ctx, cancel := context.WithTimeout(parentCtx, plan.maxDuration+5*time.Second)
 	defer cancel()
 
-	// 集群模式：逐 master 节点 SCAN 后合并去重
-	if r.isCluster && r.clusterClient != nil {
-		if isSearchPattern && !isExactPattern {
-			searchCtx, searchCancel := context.WithTimeout(metadataContextFor(r), maxDuration)
-			defer searchCancel()
-
-			keys := make([]string, 0, int(targetCount))
-			seen := make(map[string]struct{}, int(targetCount))
-			var mu sync.Mutex
-			if exactPhysicalKey != "" {
-				exists, err := r.client.Exists(searchCtx, exactPhysicalKey).Result()
-				if err != nil {
-					return nil, fmt.Errorf("Redis 集群搜索检查精确 Key 失败: %w", err)
-				}
-				if exists > 0 {
-					keys = append(keys, exactPhysicalKey)
-					seen[exactPhysicalKey] = struct{}{}
-				}
-			}
-
-			err := r.clusterClient.ForEachMaster(searchCtx, func(nodeCtx context.Context, node *redis.Client) error {
-				var nodeCursor uint64
-				for {
-					batch, nextCursor, err := node.Scan(nodeCtx, nodeCursor, physicalPattern, scanStepCount).Result()
-					if err != nil {
-						searchCancel()
-						return err
-					}
-
-					mu.Lock()
-					for _, key := range batch {
-						if _, ok := seen[key]; ok {
-							continue
-						}
-						if len(keys) >= redisSearchMaxResultCount {
-							mu.Unlock()
-							searchCancel()
-							return fmt.Errorf("Redis 集群搜索结果超过安全上限 %d", redisSearchMaxResultCount)
-						}
-						seen[key] = struct{}{}
-						keys = append(keys, key)
-					}
-					mu.Unlock()
-
-					nodeCursor = nextCursor
-					if nodeCursor == 0 {
-						return nil
-					}
-				}
-			})
-			if err != nil {
-				return nil, fmt.Errorf("Redis 集群搜索未完成: %w", err)
-			}
-
-			keyInfos, err := r.loadRedisKeyInfosStrict(searchCtx, keys)
-			if err != nil {
-				return nil, fmt.Errorf("Redis 集群搜索读取 Key 元数据失败: %w", err)
-			}
-			return &RedisScanResult{Keys: keyInfos, Cursor: "0"}, nil
-		}
-
-		keys := make([]string, 0, int(targetCount))
-		seen := make(map[string]struct{}, int(targetCount))
-		var mu sync.Mutex
-		if exactPhysicalKey != "" {
-			keys = append(keys, exactPhysicalKey)
-			seen[exactPhysicalKey] = struct{}{}
-		}
-
-		err := r.clusterClient.ForEachMaster(ctx, func(nodeCtx context.Context, node *redis.Client) error {
-			var nodeCursor uint64
-			round := 0
-			scanStartedAt := time.Now()
-			for {
-				if time.Since(scanStartedAt) >= maxDuration {
-					break
-				}
-				mu.Lock()
-				enough := len(keys) >= int(targetCount)
-				mu.Unlock()
-				if enough {
-					break
-				}
-
-				batch, nextCursor, err := node.Scan(nodeCtx, nodeCursor, physicalPattern, scanStepCount).Result()
-				if err != nil {
-					return err
-				}
-
-				mu.Lock()
-				for _, key := range batch {
-					if _, ok := seen[key]; ok {
-						continue
-					}
-					seen[key] = struct{}{}
-					keys = append(keys, key)
-					if len(keys) >= int(targetCount) {
-						break
-					}
-				}
-				mu.Unlock()
-
-				nodeCursor = nextCursor
-				round++
-				if nodeCursor == 0 || (maxRounds > 0 && round >= maxRounds) {
-					break
-				}
-			}
-			return nil
-		})
-		if err != nil {
-			return nil, err
-		}
-
-		// 集群模式 cursor 无意义，始终返回 "0" 表示扫描完成
-		return &RedisScanResult{
-			Keys:   r.loadRedisKeyInfos(ctx, keys),
-			Cursor: "0",
-		}, nil
+	keys := make([]string, 0, int(plan.targetCount))
+	seen := make(map[string]struct{}, int(plan.targetCount))
+	var mu sync.Mutex
+	if plan.exactPhysicalKey != "" {
+		keys = append(keys, plan.exactPhysicalKey)
+		seen[plan.exactPhysicalKey] = struct{}{}
 	}
 
-	// 非集群模式：原逻辑
+	err := s.clusterClient.ForEachMaster(ctx, func(nodeCtx context.Context, node *redis.Client) error {
+		var nodeCursor uint64
+		round := 0
+		scanStartedAt := time.Now()
+		for {
+			if time.Since(scanStartedAt) >= plan.maxDuration {
+				break
+			}
+			mu.Lock()
+			enough := len(keys) >= int(plan.targetCount)
+			mu.Unlock()
+			if enough {
+				break
+			}
+
+			batch, nextCursor, err := node.Scan(nodeCtx, nodeCursor, plan.physicalPattern, plan.scanStepCount).Result()
+			if err != nil {
+				return err
+			}
+
+			mu.Lock()
+			for _, key := range batch {
+				if _, ok := seen[key]; ok {
+					continue
+				}
+				seen[key] = struct{}{}
+				keys = append(keys, key)
+				if len(keys) >= int(plan.targetCount) {
+					break
+				}
+			}
+			mu.Unlock()
+
+			nodeCursor = nextCursor
+			round++
+			if nodeCursor == 0 || (plan.maxRounds > 0 && round >= plan.maxRounds) {
+				break
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	// 集群模式 cursor 无意义，始终返回 "0" 表示扫描完成
+	return &RedisScanResult{
+		Keys:   s.loadRedisKeyInfos(ctx, keys),
+		Cursor: "0",
+	}, nil
+}
+
+func (s redisClientSnapshot) scanClusterKeysStrictSearch(parentCtx context.Context, plan redisScanPlan) (*RedisScanResult, error) {
+	searchCtx, searchCancel := context.WithTimeout(parentCtx, plan.maxDuration)
+	defer searchCancel()
+
+	keys := make([]string, 0, int(plan.targetCount))
+	seen := make(map[string]struct{}, int(plan.targetCount))
+	var mu sync.Mutex
+	if plan.exactPhysicalKey != "" {
+		exists, err := s.client.Exists(searchCtx, plan.exactPhysicalKey).Result()
+		if err != nil {
+			return nil, fmt.Errorf("Redis 集群搜索检查精确 Key 失败: %w", err)
+		}
+		if exists > 0 {
+			keys = append(keys, plan.exactPhysicalKey)
+			seen[plan.exactPhysicalKey] = struct{}{}
+		}
+	}
+
+	err := s.clusterClient.ForEachMaster(searchCtx, func(nodeCtx context.Context, node *redis.Client) error {
+		var nodeCursor uint64
+		for {
+			batch, nextCursor, err := node.Scan(nodeCtx, nodeCursor, plan.physicalPattern, plan.scanStepCount).Result()
+			if err != nil {
+				searchCancel()
+				return err
+			}
+
+			mu.Lock()
+			for _, key := range batch {
+				if _, ok := seen[key]; ok {
+					continue
+				}
+				if len(keys) >= redisSearchMaxResultCount {
+					mu.Unlock()
+					searchCancel()
+					return fmt.Errorf("Redis 集群搜索结果超过安全上限 %d", redisSearchMaxResultCount)
+				}
+				seen[key] = struct{}{}
+				keys = append(keys, key)
+			}
+			mu.Unlock()
+
+			nodeCursor = nextCursor
+			if nodeCursor == 0 {
+				return nil
+			}
+		}
+	})
+	if err != nil {
+		return nil, fmt.Errorf("Redis 集群搜索未完成: %w", err)
+	}
+
+	keyInfos, err := s.loadRedisKeyInfosStrict(searchCtx, keys)
+	if err != nil {
+		return nil, fmt.Errorf("Redis 集群搜索读取 Key 元数据失败: %w", err)
+	}
+	return &RedisScanResult{Keys: keyInfos, Cursor: "0"}, nil
+}
+
+func (s redisClientSnapshot) scanStandaloneKeys(parentCtx context.Context, cursor uint64, plan redisScanPlan) (*RedisScanResult, error) {
+	ctx, cancel := context.WithTimeout(parentCtx, plan.maxDuration+5*time.Second)
+	defer cancel()
+
 	currentCursor := cursor
 	round := 0
 	scanStartedAt := time.Now()
 
-	keys := make([]string, 0, int(targetCount))
-	seen := make(map[string]struct{}, int(targetCount))
-	if exactPhysicalKey != "" && currentCursor == 0 {
-		keys = append(keys, exactPhysicalKey)
-		seen[exactPhysicalKey] = struct{}{}
+	keys := make([]string, 0, int(plan.targetCount))
+	seen := make(map[string]struct{}, int(plan.targetCount))
+	if plan.exactPhysicalKey != "" && currentCursor == 0 {
+		keys = append(keys, plan.exactPhysicalKey)
+		seen[plan.exactPhysicalKey] = struct{}{}
 	}
 
-	for len(keys) < int(targetCount) {
-		if time.Since(scanStartedAt) >= maxDuration {
+	for len(keys) < int(plan.targetCount) {
+		if time.Since(scanStartedAt) >= plan.maxDuration {
 			break
 		}
 
-		batch, nextCursor, err := r.client.Scan(ctx, currentCursor, physicalPattern, scanStepCount).Result()
+		batch, nextCursor, err := s.client.Scan(ctx, currentCursor, plan.physicalPattern, plan.scanStepCount).Result()
 		if err != nil {
 			return nil, err
 		}
@@ -206,13 +237,13 @@ func (r *RedisClientImpl) ScanKeys(pattern string, cursor uint64, count int64) (
 
 		currentCursor = nextCursor
 		round++
-		if currentCursor == 0 || (maxRounds > 0 && round >= maxRounds) {
+		if currentCursor == 0 || (plan.maxRounds > 0 && round >= plan.maxRounds) {
 			break
 		}
 	}
 
 	return &RedisScanResult{
-		Keys:   r.loadRedisKeyInfos(ctx, keys),
+		Keys:   s.loadRedisKeyInfos(ctx, keys),
 		Cursor: strconv.FormatUint(currentCursor, 10),
 	}, nil
 }
@@ -237,13 +268,13 @@ func normalizeRedisScanStepCount(targetCount int64) int64 {
 	return targetCount
 }
 
-func (r *RedisClientImpl) loadRedisKeyInfosStrict(ctx context.Context, keys []string) ([]RedisKeyInfo, error) {
+func (s redisClientSnapshot) loadRedisKeyInfosStrict(ctx context.Context, keys []string) ([]RedisKeyInfo, error) {
 	result := make([]RedisKeyInfo, 0, len(keys))
 	if len(keys) == 0 {
 		return result, nil
 	}
 
-	pipe := r.client.Pipeline()
+	pipe := s.client.Pipeline()
 	typeResults := make([]*redis.StatusCmd, len(keys))
 	ttlResults := make([]*redis.DurationCmd, len(keys))
 	for i, key := range keys {
@@ -268,7 +299,7 @@ func (r *RedisClientImpl) loadRedisKeyInfosStrict(ctx context.Context, keys []st
 			continue
 		}
 		result = append(result, RedisKeyInfo{
-			Key:  r.toDisplayKey(key),
+			Key:  s.toDisplayKey(key),
 			Type: keyType,
 			TTL:  ttlSeconds,
 		})
@@ -276,13 +307,13 @@ func (r *RedisClientImpl) loadRedisKeyInfosStrict(ctx context.Context, keys []st
 	return result, nil
 }
 
-func (r *RedisClientImpl) loadRedisKeyInfos(ctx context.Context, keys []string) []RedisKeyInfo {
+func (s redisClientSnapshot) loadRedisKeyInfos(ctx context.Context, keys []string) []RedisKeyInfo {
 	result := make([]RedisKeyInfo, 0, len(keys))
 	if len(keys) == 0 {
 		return result
 	}
 
-	pipe := r.client.Pipeline()
+	pipe := s.client.Pipeline()
 	typeResults := make([]*redis.StatusCmd, len(keys))
 	ttlResults := make([]*redis.DurationCmd, len(keys))
 
@@ -294,11 +325,11 @@ func (r *RedisClientImpl) loadRedisKeyInfos(ctx context.Context, keys []string) 
 	_, err := pipe.Exec(ctx)
 	if err != nil && err != redis.Nil {
 		for _, key := range keys {
-			keyType, typeErr := r.client.Type(ctx, key).Result()
+			keyType, typeErr := s.client.Type(ctx, key).Result()
 			if typeErr != nil && typeErr != redis.Nil {
 				keyType = ""
 			}
-			ttlValue, ttlErr := r.client.TTL(ctx, key).Result()
+			ttlValue, ttlErr := s.client.TTL(ctx, key).Result()
 			if ttlErr != nil && ttlErr != redis.Nil {
 				ttlValue = -2
 			}
@@ -307,7 +338,7 @@ func (r *RedisClientImpl) loadRedisKeyInfos(ctx context.Context, keys []string) 
 				continue
 			}
 			result = append(result, RedisKeyInfo{
-				Key:  r.toDisplayKey(key),
+				Key:  s.toDisplayKey(key),
 				Type: keyType,
 				TTL:  ttlSeconds,
 			})
@@ -322,7 +353,7 @@ func (r *RedisClientImpl) loadRedisKeyInfos(ctx context.Context, keys []string) 
 			continue
 		}
 		result = append(result, RedisKeyInfo{
-			Key:  r.toDisplayKey(key),
+			Key:  s.toDisplayKey(key),
 			Type: keyType,
 			TTL:  ttlSeconds,
 		})

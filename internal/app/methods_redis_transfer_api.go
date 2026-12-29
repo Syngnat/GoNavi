@@ -100,6 +100,7 @@ func (a *App) RedisExportKeys(config connection.ConnectionConfig, options RedisE
 		if errors.Is(err, errRedisExportNoKeys) {
 			return connection.QueryResult{Success: false, Message: a.appText("redis.backend.error.export_no_keys", nil)}
 		}
+		evictRedisClientIfUnhealthy(client)
 		return connection.QueryResult{Success: false, Message: err.Error()}
 	}
 	if err := exportCtx.Err(); err != nil {
@@ -254,6 +255,7 @@ func (a *App) RedisImportKeys(config connection.ConnectionConfig, options RedisI
 		if errors.Is(err, errRedisImportNoKeysSelected) {
 			return connection.QueryResult{Success: false, Message: a.appText("redis.backend.error.import_no_keys_selected", nil)}
 		}
+		evictRedisClientIfUnhealthy(client)
 		return connection.QueryResult{Success: false, Message: err.Error()}
 	}
 
