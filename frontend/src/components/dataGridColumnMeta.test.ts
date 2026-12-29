@@ -28,6 +28,17 @@ describe('dataGridColumnMeta', () => {
     expect(hasUsableColumnMeta(metaMap)).toBe(true);
   });
 
+  it('keeps separate type metadata for names that differ only in surrounding spaces', () => {
+    const fields = { nullable: 'YES', key: '', extra: '', comment: '' };
+    const meta = buildColumnMetaMap([
+      { ...fields, name: 'code', type: 'INTEGER' },
+      { ...fields, name: ' code ', type: 'TEXT', comment: 'padded' },
+    ]);
+    expect(meta.code.type).toBe('INTEGER');
+    expect(meta[' code '].type).toBe('TEXT');
+    expect(createColumnCommentLookup(meta, {})(' code ')).toBe('padded');
+  });
+
   it('still omits blank generated columns from inserts', () => {
     expect(shouldOmitBlankDataGridInsertValue('', 'insert', {
       extra: 'auto_increment',

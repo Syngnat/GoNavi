@@ -56,7 +56,7 @@ export const conditionProducesPredicate = (
   if (!condition || condition.enabled === false) return false;
 
   const op = String(condition.op || '').trim();
-  const column = String(condition.column || '').trim();
+  const column = String(condition.column || '');
   const value = String(condition.value ?? '').trim();
   const isMongo = String(dbType || '').toLowerCase() === 'mongodb';
 
@@ -66,7 +66,7 @@ export const conditionProducesPredicate = (
     return isMongo ? mongoCustomProducesPredicate(value) : true;
   }
 
-  if (!op || !column) return false;
+  if (!op || !column || (isMongo && !column.trim())) return false;
 
   const selection = condition.valueSelection;
   if (selection) {

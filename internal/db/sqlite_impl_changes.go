@@ -78,7 +78,7 @@ func (s *SQLiteDB) ApplyChangesContext(ctx context.Context, tableName string, ch
 
 		for _, k := range sortedChangeMapKeys(update.Values) {
 			v := update.Values[k]
-			sets = append(sets, fmt.Sprintf("%s = ?", quoteIdent(k)))
+			sets = append(sets, fmt.Sprintf("%s = ?", quoteSQLiteChangeColumn(k)))
 			args = append(args, v)
 		}
 

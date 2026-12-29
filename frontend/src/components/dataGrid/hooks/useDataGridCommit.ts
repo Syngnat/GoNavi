@@ -78,6 +78,7 @@ export interface UseDataGridCommitInput {
     rowKeyStr: DataGridColumnTitlesApi['rowKeyStr'];
     normalizeCommitCellValue: DataGridTableMetricsApi['normalizeCommitCellValue'];
     shouldCommitColumn: DataGridCoreStateApi['shouldCommitColumn'];
+    isSQLiteTable: DataGridCoreStateApi['isSQLiteTable'];
     rowLocatorMessages: DataGridCoreStateApi['rowLocatorMessages'];
     translateDataGrid: DataGridCoreStateApi['translateDataGrid'];
     dbType: DataGridCoreStateApi['dbType'];
@@ -165,7 +166,7 @@ export const useDataGridCommit = ({
     connectionId, tableName, dbName, schemaName, onReload, clearAutoCommitTimer, connections, addedRows,
     setAddedRows, modifiedRows, setModifiedRows, deletedRowKeys, setDeletedRowKeys, baseData,
     effectiveEditLocator, visibleColumnNames, rowKeyStr, normalizeCommitCellValue,
-    shouldCommitColumn, rowLocatorMessages, translateDataGrid, dbType, autoCommitFailedTokenRef,
+    shouldCommitColumn, isSQLiteTable, rowLocatorMessages, translateDataGrid, dbType, autoCommitFailedTokenRef,
     addSqlLog, setModifiedColumns, autoCommitChangeTokenRef, isActive, isTableSurfaceActive,
     canModifyData, hasChanges, activeShortcutPlatform, rootRef, workbenchTabId, dataPanelDirtyRef,
     setDataPanelValue, dataPanelOriginalRef, handleDataPanelSave, dataEditCommitMode,
@@ -198,6 +199,7 @@ export const useDataGridCommit = ({
             deletedRowKeys,
             data: baseData,
             editLocator: effectiveEditLocator,
+            isSQLiteTable,
             visibleColumnNames,
             rowKeyToString: rowKeyStr,
             normalizeCommitCellValue,
@@ -341,6 +343,7 @@ export const useDataGridCommit = ({
         rowKeyStr,
         normalizeCommitCellValue,
         shouldCommitColumn,
+        isSQLiteTable,
         columnMetaMap,
         columnMetaMapByLowerName,
         dbName,

@@ -101,6 +101,9 @@ func (c *optionalDriverAgentClient) setConnectionCapabilities(info optionalAgent
 	if info.InFlightCancel {
 		c.inFlightCancel = true
 	}
+	if info.RawSQLiteUpdateColumns {
+		c.rawSQLiteUpdateColumns = true
+	}
 }
 
 // beginRequest 分配请求 ID 并把它登记为在途请求，返回释放函数。

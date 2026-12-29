@@ -92,6 +92,7 @@ func GenerateChangeReverseWithDialect(
 	}
 
 	// Updates 的反向：用旧值覆盖新值，WHERE 沿用正向定位器。
+	quoteUpdateColumn := updateColumnQuoter(dbType, quoteIdent)
 	for index, row := range changes.Updates {
 		if len(row.PreviousValues) == 0 {
 			result.Skipped = append(result.Skipped, SkippedReverseRow{
@@ -113,7 +114,7 @@ func GenerateChangeReverseWithDialect(
 			if !present {
 				continue
 			}
-			sets = append(sets, quoteIdent(column)+" = "+format(previousValue))
+			sets = append(sets, quoteUpdateColumn(column)+" = "+format(previousValue))
 		}
 		if len(sets) == 0 {
 			result.Skipped = append(result.Skipped, SkippedReverseRow{

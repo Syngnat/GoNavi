@@ -37,8 +37,10 @@ const needsQuote = (ident: string): boolean => {
   return reserved.includes(ident.toLowerCase());
 };
 
-export const quoteIdentPart = (dbType: string, ident: string) => {
-  const raw = normalizeIdentPart(ident);
+export const quoteIdentPart = (dbType: string, ident: string) =>
+  quoteRawIdentPart(dbType, normalizeIdentPart(ident));
+
+const quoteRawIdentPart = (dbType: string, raw: string) => {
   if (!raw) return raw;
   const dbTypeLower = (dbType || '').toLowerCase();
   const registryQuoting = resolveRegistryQuoting(dbTypeLower);
@@ -50,7 +52,7 @@ export const quoteIdentPart = (dbType: string, ident: string) => {
   // IRIS/Caché 的双引号只在服务端开启 DelimitedIds 时才是标识符定界符，关闭时被当成
   // 字符串字面量（`FROM "BDA_Store"` 报 LITERAL ('BDA_Store') found）。裸名在两种配置下
   // 都能解析且大小写不敏感，因此与 PostgreSQL 不同：只有无法裸写的名字才加引号。
-  if (isInterSystemsDialect(dbTypeLower)) {
+  if (isInterSystemsDialect(dbTypeLower) && raw === raw.trim()) {
     return quoteInterSystemsIdent(raw);
   }
 
@@ -409,7 +411,7 @@ export const buildWhereSQL = (dbType: string, conditions: FilterCondition[]) => 
     if (cond?.enabled === false) return;
 
     const op = (cond?.op || '').trim();
-    const column = (cond?.column || '').trim();
+    const column = cond?.column || '';
     const value = (cond?.value ?? '').toString();
     const value2 = (cond?.value2 ?? '').toString();
     const logic = normalizeConditionLogic(cond?.logic);
@@ -428,7 +430,8 @@ export const buildWhereSQL = (dbType: string, conditions: FilterCondition[]) => 
 
     if (!column) return;
 
-    const col = quoteIdentPart(dbType, column);
+    // 筛选列来自元数据，首尾空格和引号都是列名的一部分。
+    const col = quoteRawIdentPart(dbType, column);
     const valueSelection = cond?.valueSelection;
     if (valueSelection) {
       const selectedValues = Array.from(new Set((valueSelection.values || []).map((item) => String(item))));

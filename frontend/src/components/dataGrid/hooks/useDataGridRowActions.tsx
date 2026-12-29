@@ -64,6 +64,7 @@ export interface UseDataGridRowActionsInput {
     baseData: DataGridColumnTitlesApi['baseData'];
     normalizeCommitCellValue: DataGridTableMetricsApi['normalizeCommitCellValue'];
     shouldCommitColumn: DataGridCoreStateApi['shouldCommitColumn'];
+    isSQLiteTable: DataGridCoreStateApi['isSQLiteTable'];
     columnMetaMap: DataGridTableMetricsApi['columnMetaMap'];
     columnMetaMapByLowerName: DataGridTableMetricsApi['columnMetaMapByLowerName'];
     rowLocatorMessages: DataGridCoreStateApi['rowLocatorMessages'];
@@ -80,7 +81,7 @@ export const useDataGridRowActions = ({
     selectedRowKeys, copiedRowsForPaste, pastedRowSequenceRef, setSelectedRowKeys,
     deleteTargetRowKeys, addedRowKeySet, deletedRowKeys, setDeletedRowKeys, cellEditMode,
     resetCellSelection, connectionId, tableName, dbName, connections, addedRows, modifiedRows,
-    baseData, normalizeCommitCellValue, shouldCommitColumn, columnMetaMap, columnMetaMapByLowerName, rowLocatorMessages, setPreviewSqlData,
+    baseData, normalizeCommitCellValue, shouldCommitColumn, isSQLiteTable, columnMetaMap, columnMetaMapByLowerName, rowLocatorMessages, setPreviewSqlData,
     setPreviewModalOpen,
 }: UseDataGridRowActionsInput) => {
     const rowNumberColumn = useMemo<ColumnType<any>>(() => ({
@@ -314,6 +315,7 @@ export const useDataGridRowActions = ({
             deletedRowKeys,
             data: baseData,
             editLocator: effectiveEditLocator,
+            isSQLiteTable,
             visibleColumnNames,
             rowKeyToString: rowKeyStr,
             normalizeCommitCellValue,
@@ -361,7 +363,7 @@ export const useDataGridRowActions = ({
             void message.error(translateDataGrid('data_grid.message.preview_sql_failed_detail', { detail: rawErrorMessage }));
         }
     }, [addedRows, modifiedRows, deletedRowKeys, baseData, effectiveEditLocator,
-        visibleColumnNames, rowKeyStr, normalizeCommitCellValue, shouldCommitColumn,
+        visibleColumnNames, rowKeyStr, normalizeCommitCellValue, shouldCommitColumn, isSQLiteTable,
         columnMetaMap, columnMetaMapByLowerName,
         connectionId, tableName, connections, rowLocatorMessages, translateDataGrid]);
     return {
