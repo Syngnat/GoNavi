@@ -543,6 +543,7 @@ export const sanitizeAppearance = (
         : DEFAULT_APPEARANCE.blur,
     lowSpecMode: sanitizeLowSpecMode(appearance.lowSpecMode),
     ...sanitizeAppearanceMotionFields(appearance, sanitizeReduceMotion),
+    liquidGlass: appearance.liquidGlass === true,
     uiLayoutMode: sanitizeUiLayoutMode(appearance.uiLayoutMode),
     tableDoubleClickAction: sanitizeTableDoubleClickAction(
       appearance.tableDoubleClickAction,

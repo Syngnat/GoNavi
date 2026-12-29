@@ -104,6 +104,8 @@ export interface AppearanceSettings
   reduceMotion: boolean;
   // Global three-tier motion preference synchronized with reduceMotion for backwards compatibility.
   motionLevel?: AppearanceMotionLevel;
+  // Opt-in Liquid Glass translucent frosted surface for cards, tabs, segmented switches, and buttons (default off).
+  liquidGlass: boolean;
   tableDoubleClickAction: TableDoubleClickAction;
   queryTableCtrlClickAction: QueryTableCtrlClickAction;
   v2SidebarSearchMode: "command" | "filter";
@@ -317,8 +319,7 @@ export interface AppState {
 
   agentIntegrations: AgentIntegrationSummaryView[];
   agentIntegrationsLoading: boolean;
-  /** 已完成过至少一次加载。空列表既可能是「还没加载」也可能是「一个都没
-      添加」，调用方要区分这两种情况时用它。 */
+  // Loaded at least once; callers use this to distinguish "not loaded yet" from "loaded empty".
   agentIntegrationsLoaded: boolean;
   refreshAgentIntegrations: () => Promise<void>;
 
@@ -384,14 +385,14 @@ export interface AppState {
   closeTabsToRight: (id: string) => void;
   closeTabsByConnection: (connectionId: string) => void;
   closeTabsByDatabase: (connectionId: string, dbName: string) => void;
-  /** 关闭已删除表的数据页签；查询页和设计页不会被连带关闭。 */
+  // Close data tabs for dropped tables without affecting query or table-designer tabs.
   closeTabsByDroppedTables: (
     connectionId: string,
     dbName: string,
     tableNames: string[],
     schemaName?: string,
   ) => void;
-  /** 关闭智能体已不存在的会话工作台页签（传入当前仍存在的智能体列表）。 */
+  // Close agent session tabs whose integration no longer exists in the live list.
   closeStaleAgentAssetsTabs: (liveIntegrationIds: string[]) => void;
   moveTab: (sourceId: string, targetId: string) => void;
   closeAllTabs: () => void;

@@ -6,6 +6,7 @@ import { DEFAULT_APPEARANCE } from '../../store/storeConstants';
 import type { AppearanceSettings } from '../../store/storeStateTypes';
 import { MotionLevelSettingsControl } from './MotionLevelSettingsControl';
 import { SettingsCenterAnimatedPane } from './SettingsCenterAnimatedPane';
+import { setSettingsCenterWorkbenchActive } from '../../components/settings/SettingsCenterWorkbenchBridge';
 import {
   extractSettingsSlotTargets,
   HOST_SETTINGS_PLUGIN_SLOTS,
@@ -190,6 +191,47 @@ describe('MotionLevelSettingsControl', () => {
     expect(autoLoopInput.props.disabled).toBe(true);
 
     act(() => view.unmount());
+  });
+
+  it('pauses motion preview auto-loop timer when Settings Center tab is inactive', () => {
+    vi.useFakeTimers();
+    try {
+      setSettingsCenterWorkbenchActive(false);
+      let view!: ReactTestRenderer;
+      act(() => {
+        view = create(
+          <MotionLevelSettingsControl
+            appearance={{ motionLevel: 'fluid', reduceMotion: false, lowSpecMode: false }}
+            setAppearance={vi.fn()}
+            t={mockTranslate}
+            lowSpecAutoDetected={false}
+          />,
+        );
+      });
+
+      const generalNav = () => view.root.findByProps({ 'data-motion-preview-nav': 'general' });
+      expect(generalNav().props['aria-selected']).toBe(true);
+
+      // While Settings Center tab is hidden, 10s elapses with zero background auto-loop beats.
+      act(() => {
+        vi.advanceTimersByTime(10_000);
+      });
+      expect(generalNav().props['aria-selected']).toBe(true);
+
+      // Reactivating the Settings Center tab resumes auto-loop on the next 2400ms beat.
+      act(() => {
+        setSettingsCenterWorkbenchActive(true);
+      });
+      act(() => {
+        vi.advanceTimersByTime(2_500);
+      });
+      expect(generalNav().props['aria-selected']).toBe(false);
+
+      act(() => view.unmount());
+    } finally {
+      setSettingsCenterWorkbenchActive(true);
+      vi.useRealTimers();
+    }
   });
 });
 

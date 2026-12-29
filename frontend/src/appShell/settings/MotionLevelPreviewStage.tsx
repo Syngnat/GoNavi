@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { I18nParams } from '../../i18n/types';
 import type { AppearanceMotionLevel } from '../../types/appearanceMotion';
+import { isDocumentHidden, subscribeDocumentVisibility } from '../../utils/documentVisibilityPause';
+import { useSettingsCenterWorkbenchActive } from '../../components/settings/SettingsCenterWorkbenchBridge';
 import { GonaviSlidingActivePill } from '../../ui-kit/primitives/SlidingActivePill';
 import './motionLevelPreview.css';
 
@@ -94,8 +96,10 @@ function useMotionCurveBead(
   dotRef: React.RefObject<SVGCircleElement>,
   level: AppearanceMotionLevel,
   beatNonce: number,
+  active: boolean,
 ): void {
   useEffect(() => {
+    if (!active) return undefined;
     const pathEl = pathRef.current;
     const dotEl = dotRef.current;
     if (!pathEl || !dotEl || typeof pathEl.getTotalLength !== 'function' || typeof pathEl.getPointAtLength !== 'function') {
@@ -143,7 +147,7 @@ function useMotionCurveBead(
         window.cancelAnimationFrame(rafId);
       }
     };
-  }, [beatNonce, dotRef, level, pathRef]);
+  }, [active, beatNonce, dotRef, level, pathRef]);
 }
 
 const MotionPreviewHeader: React.FC<{
@@ -356,10 +360,40 @@ export const MotionLevelPreviewStage: React.FC<MotionLevelPreviewStageProps> = (
 
   const [stage, setStage] = useState<StageState>(INITIAL_STAGE_STATE);
   const [autoLoop, setAutoLoop] = useState(effectiveLevel !== 'reduced');
+  const isWorkbenchActive = useSettingsCenterWorkbenchActive();
+  const [documentHidden, setDocumentHidden] = useState(() => isDocumentHidden());
+  const [windowBlurred, setWindowBlurred] = useState(() => (
+    typeof window !== 'undefined'
+    && typeof document !== 'undefined'
+    && typeof document.hasFocus === 'function'
+    && !/jsdom/i.test(window.navigator?.userAgent || '')
+      ? !document.hasFocus()
+      : false
+  ));
+  const stageActive = isWorkbenchActive && !documentHidden && !windowBlurred;
   const meta = TIER_VISUAL_META[effectiveLevel];
 
   const triggerBeat = useCallback(() => {
     setStage(advanceStageBeat);
+  }, []);
+
+  useEffect(() => {
+    const unsubscribeVisibility = subscribeDocumentVisibility((hidden) => {
+      setDocumentHidden(hidden);
+    });
+    const handleBlur = () => setWindowBlurred(true);
+    const handleFocus = () => setWindowBlurred(false);
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('blur', handleBlur);
+      window.addEventListener('focus', handleFocus);
+    }
+    return () => {
+      unsubscribeVisibility();
+      if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+        window.removeEventListener('blur', handleBlur);
+        window.removeEventListener('focus', handleFocus);
+      }
+    };
   }, []);
 
   useEffect(() => {
@@ -371,13 +405,13 @@ export const MotionLevelPreviewStage: React.FC<MotionLevelPreviewStageProps> = (
     }
   }, [effectiveLevel]);
 
-  useMotionCurveBead(curvePathRef, curveDotRef, effectiveLevel, stage.beatNonce);
+  useMotionCurveBead(curvePathRef, curveDotRef, effectiveLevel, stage.beatNonce, stageActive);
 
   useEffect(() => {
-    if (!autoLoop || effectiveLevel === 'reduced') return undefined;
+    if (!stageActive || !autoLoop || effectiveLevel === 'reduced') return undefined;
     const timer = setTimeout(triggerBeat, 2400);
     return () => clearTimeout(timer);
-  }, [autoLoop, effectiveLevel, stage.beatNonce, triggerBeat]);
+  }, [autoLoop, effectiveLevel, stage.beatNonce, stageActive, triggerBeat]);
 
   return (
     <div className="gn-motion-stage" data-motion-preview={effectiveLevel}>

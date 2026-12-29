@@ -36,6 +36,7 @@ export const PREFERENCES_SEARCH_ENTRIES: ReadonlyArray<SettingsCenterSearchEntry
     ['app.theme.appearance.ui_scale_title', 'app.theme.appearance.ui_scale_hint'],
     'app.theme.appearance.font_size_title',
     ['app.theme.appearance.sidebar_rail_scale_title', 'app.theme.appearance.sidebar_rail_scale_hint'],
+    ['app.theme.appearance.liquid_glass', 'app.theme.appearance.liquid_glass_hint'],
     ['app.theme.appearance.workbench_sidebar_auto_collapse_title', 'app.theme.appearance.workbench_sidebar_auto_collapse_hint'],
     ['app.theme.appearance.single_database_expansion_title', 'app.theme.appearance.single_database_expansion_hint'],
     ['app.theme.appearance.sidebar_auto_open_overview_title', 'app.theme.appearance.sidebar_auto_open_overview_hint'],

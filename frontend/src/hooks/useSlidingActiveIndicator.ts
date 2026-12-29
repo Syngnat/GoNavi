@@ -85,8 +85,13 @@ export function useSlidingActiveIndicator({
       return;
     }
 
-    const x = roundHalfPixel(activeRect.left - containerRect.left + container.scrollLeft + insetX);
-    const y = roundHalfPixel(activeRect.top - containerRect.top + container.scrollTop + insetY);
+    // Position relative to the container padding box so 1px bordered tracks never offset the pill.
+    const x = roundHalfPixel(
+      activeRect.left - containerRect.left - (container.clientLeft || 0) + container.scrollLeft + insetX,
+    );
+    const y = roundHalfPixel(
+      activeRect.top - containerRect.top - (container.clientTop || 0) + container.scrollTop + insetY,
+    );
     const shouldAnimate = allowAnimate && hasVisibleMeasureRef.current;
     hasVisibleMeasureRef.current = true;
 

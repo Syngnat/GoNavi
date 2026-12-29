@@ -146,6 +146,16 @@ export const ThemeAppearanceSettingsSection = ({
                   ),
               })}
               {renderThemeSettingsRow({
+                  label: t('app.theme.appearance.liquid_glass'),
+                  hint: t('app.theme.appearance.liquid_glass_hint'),
+                  control: (
+                      <Switch
+                          checked={appearance.liquidGlass === true}
+                          onChange={(checked) => setAppearance({ liquidGlass: checked })}
+                      />
+                  ),
+              })}
+              {renderThemeSettingsRow({
                   label: t('app.theme.appearance.low_spec_mode'),
                   hint: t('app.theme.appearance.low_spec_mode_hint'),
                   // 三态回显：未显式设置（null）时显示自动检测结果，用户点击后才落库为布尔值。

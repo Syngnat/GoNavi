@@ -8,12 +8,12 @@
   :root,
   .gonavi-plugin-root {
     --gn-dur-instant: 90ms;
-    --gn-dur-fast: 180ms;
-    --gn-dur-base: 260ms;
-    --gn-dur-panel: 320ms;
-    --gn-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-    --gn-ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
-    --gn-ease-pop: cubic-bezier(0.34, 1.32, 0.64, 1);
+    --gn-dur-fast: 200ms;
+    --gn-dur-base: 320ms;
+    --gn-dur-panel: 380ms;
+    --gn-ease-out: cubic-bezier(0.22, 0.9, 0.32, 1);
+    --gn-ease-spring: cubic-bezier(0.22, 0.9, 0.32, 1);
+    --gn-ease-pop: cubic-bezier(0.26, 1.18, 0.42, 1);
     --gn-ease-in-out: cubic-bezier(0.32, 0.72, 0, 1);
     --gn-motion-distance-sm: 8px;
     --gn-motion-distance-md: 14px;
@@ -33,12 +33,12 @@
   body[data-motion-level="fluid"],
   [data-motion-level="fluid"] {
     --gn-dur-instant: 90ms;
-    --gn-dur-fast: 180ms;
-    --gn-dur-base: 260ms;
-    --gn-dur-panel: 320ms;
-    --gn-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-    --gn-ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
-    --gn-ease-pop: cubic-bezier(0.34, 1.32, 0.64, 1);
+    --gn-dur-fast: 200ms;
+    --gn-dur-base: 320ms;
+    --gn-dur-panel: 380ms;
+    --gn-ease-out: cubic-bezier(0.22, 0.9, 0.32, 1);
+    --gn-ease-spring: cubic-bezier(0.22, 0.9, 0.32, 1);
+    --gn-ease-pop: cubic-bezier(0.26, 1.18, 0.42, 1);
     --gn-ease-in-out: cubic-bezier(0.32, 0.72, 0, 1);
     --gn-motion-distance-sm: 8px;
     --gn-motion-distance-md: 14px;
@@ -62,7 +62,7 @@
     body[data-motion-level="fluid"],
     [data-motion-level="fluid"] {
       --gn-ease-pop: linear(
-        0, 0.25 12%, 0.68 28%, 0.98 46%, 1.045 60%, 1.018 76%, 0.996 90%, 1
+        0, 0.14 14%, 0.46 32%, 0.8 52%, 0.98 68%, 1.032 81%, 1.008 92%, 1
       );
     }
   }
