@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import { confirmProductionMutation } from '../../utils/productionRiskConfirm';
 import { RedisKeyInfo } from '../../types';
 import { buildRpcConnectionConfig } from '../../utils/connectionRpcConfig';
@@ -6,6 +6,7 @@ import {
     normalizeRedisCursor,
     getRedisScanLoadCount,
     REDIS_KEY_SEARCH_MAX_RESULT_COUNT,
+    REDIS_LOAD_ALL_MAX_KEY_COUNT,
     mergeRedisKeyInfoLists,
 } from './redisViewerHelpers';
 import { message, type RadioChangeEvent } from 'antd';
@@ -15,6 +16,7 @@ import {
     normalizeRedisSearchDraftChange,
 } from '../../utils/redisSearchPattern';
 import {
+    buildRedisOverviewConfigSignature,
     foldRedisDatabaseRowsOverview,
     setRedisSidebarOverviewCache,
 } from '../sidebar/redisSidebarOverviewCache';
@@ -71,23 +73,51 @@ export const useRedisViewerKeyLoading = ({
     setSelectedKeys,
     keys,
 }: UseRedisViewerKeyLoadingInput) => {
+    const trRef = useRef(tr);
+    trRef.current = tr;
+    const getConfigRef = useRef(getConfig);
+    getConfigRef.current = getConfig;
+    const connectionRef = useRef(connection);
+    connectionRef.current = connection;
+    const redisTopologyRef = useRef(redisTopology);
+    redisTopologyRef.current = redisTopology;
+    const searchPatternRef = useRef(searchPattern);
+    searchPatternRef.current = searchPattern;
+    const searchModeRef = useRef(searchMode);
+    searchModeRef.current = searchMode;
+
+    const connectionRpcSignature = useMemo(() => {
+        if (!connection) return '';
+        const cfg = connection.config;
+        const overviewSig = buildRedisOverviewConfigSignature(connection);
+        const id = String(connection.id || '').trim();
+        const user = String(cfg?.user || '').trim();
+        const password = String(cfg?.password || '');
+        const useSSL = cfg?.useSSL ? `1:${String(cfg?.sslMode || '')}` : '0';
+        const useProxy = cfg?.useProxy ? `1:${String(cfg?.proxy?.host || '')}:${String(cfg?.proxy?.port ?? '')}` : '0';
+        const useHttpTunnel = cfg?.useHttpTunnel
+            ? `1:${String(cfg?.httpTunnel?.host || '')}:${String(cfg?.httpTunnel?.port ?? '')}`
+            : '0';
+        return `${id}|${overviewSig}|${user}|${password}|${useSSL}|${useProxy}|${useHttpTunnel}`;
+    }, [connection]);
+
     const confirmRedisMutation = useCallback((target: string) => (
         confirmProductionMutation(
-            connection,
-            tr('connection.production_risk.action.modify_data'),
+            connectionRef.current,
+            trRef.current('connection.production_risk.action.modify_data'),
             target,
-            tr,
+            trRef.current,
         )
-    ), [connection, tr]);
+    ), []);
 
     const scanRedisKeysPage = useCallback(async (
-        config: Record<string, any>,
+        config: Record<string, unknown>,
         pattern: string,
         fromCursor: string,
         targetCount: number
     ): Promise<{ scannedKeys: RedisKeyInfo[]; nextCursor: string }> => {
         const res = await (window as any).go.app.App.RedisScanKeys(
-            buildRpcConnectionConfig(config),
+            buildRpcConnectionConfig(config as Parameters<typeof buildRpcConnectionConfig>[0]),
             pattern,
             fromCursor,
             targetCount
@@ -109,11 +139,15 @@ export const useRedisViewerKeyLoading = ({
         targetCount?: number,
         scanToCompletion: boolean = false
     ) => {
-        const config = getConfig();
+        const config = getConfigRef.current();
         if (!config) return;
 
         const normalizedPattern = pattern.trim() || '*';
-        const effectiveTargetCount = targetCount ?? getRedisScanLoadCount(normalizedPattern, append, redisTopology === 'cluster');
+        const effectiveTargetCount = targetCount ?? getRedisScanLoadCount(
+            normalizedPattern,
+            append,
+            redisTopologyRef.current === 'cluster',
+        );
         const requestId = latestLoadRequestIdRef.current + 1;
         latestLoadRequestIdRef.current = requestId;
 
@@ -167,53 +201,60 @@ export const useRedisViewerKeyLoading = ({
             }
             setCursor(nextCursor);
             setHasMore(nextCursor !== '0');
-        } catch (e: any) {
+        } catch (e: unknown) {
             if (requestId !== latestLoadRequestIdRef.current) {
                 return;
             }
-            message.error(tr('redis_viewer.message.load_keys_failed', { detail: e?.message || String(e) }));
+            message.error(trRef.current('redis_viewer.message.load_keys_failed', {
+                detail: e instanceof Error ? e.message : String(e),
+            }));
         } finally {
             if (requestId === latestLoadRequestIdRef.current) {
                 setLoading(false);
             }
         }
-    }, [getConfig, redisTopology, scanRedisKeysPage, tr]);
+    }, [latestLoadRequestIdRef, scanRedisKeysPage, setCursor, setHasMore, setKeys, setLoading, setLoadingAllKeys]);
 
     const syncSidebarOverview = useCallback(async (isCancelled?: () => boolean) => {
-        if (!connection) return;
-        const config = getConfig();
+        const activeConnection = connectionRef.current;
+        if (!activeConnection) return;
+        const config = getConfigRef.current();
         if (!config) return;
         const getDatabases = (window as any)?.go?.app?.App?.RedisGetDatabases;
         if (typeof getDatabases !== 'function') return;
         try {
             const res = await getDatabases(buildRpcConnectionConfig(config));
             if (isCancelled?.() || !res?.success || !Array.isArray(res.data)) return;
-            const overview = foldRedisDatabaseRowsOverview(res.data, connection.includeRedisDatabases);
+            const overview = foldRedisDatabaseRowsOverview(res.data, activeConnection.includeRedisDatabases);
             if (overview) {
-                setRedisSidebarOverviewCache(connection, overview);
+                setRedisSidebarOverviewCache(activeConnection, overview);
             }
         } catch {
             // Best-effort sidebar keyspace summary sync; never block key browsing.
         }
-    }, [connection, getConfig]);
+    }, []);
 
     useEffect(() => {
+        if (!connectionRpcSignature) return;
         let cancelled = false;
         void syncSidebarOverview(() => cancelled);
         return () => {
             cancelled = true;
         };
-    }, [syncSidebarOverview]);
+    }, [connectionRpcSignature, syncSidebarOverview]);
 
     useEffect(() => {
-        loadKeys(
-            searchPattern,
+        if (!connectionRpcSignature) return;
+        const activePattern = searchPatternRef.current;
+        const activeMode = searchModeRef.current;
+        void loadKeys(
+            activePattern,
             '0',
             false,
-            getRedisScanLoadCount(searchPattern, false, redisTopology === 'cluster'),
-            searchMode !== 'exact' && searchPattern !== '*'
+            getRedisScanLoadCount(activePattern, false, redisTopologyRef.current === 'cluster'),
+            activeMode !== 'exact' && activePattern !== '*'
         );
-    }, [loadKeys, redisDB]);
+    }, [connectionRpcSignature, loadKeys, redisDB]);
 
     const executeSearch = useCallback((value: string, mode: RedisSearchMode = searchMode) => {
         const normalized = normalizeRedisSearchInput(value, mode);
@@ -264,13 +305,13 @@ export const useRedisViewerKeyLoading = ({
     }, [cursor, hasMore, loadKeys, loading, redisTopology, searchPattern]);
 
     const handleLoadAllKeys = useCallback(async () => {
-        const config = getConfig();
+        const config = getConfigRef.current();
         if (!config || loading || !hasMore) {
             return;
         }
 
         const normalizedPattern = searchPattern.trim() || '*';
-        const batchSize = getRedisScanLoadCount(normalizedPattern, true, redisTopology === 'cluster');
+        const batchSize = getRedisScanLoadCount(normalizedPattern, true, redisTopologyRef.current === 'cluster');
         const requestId = latestLoadRequestIdRef.current + 1;
         latestLoadRequestIdRef.current = requestId;
 
@@ -278,6 +319,7 @@ export const useRedisViewerKeyLoading = ({
         setLoadingAllKeys(true);
         try {
             let nextCursor = '0';
+            let reachedCap = false;
             const keyMap = new Map<string, RedisKeyInfo>();
             const visitedCursors = new Set<string>();
 
@@ -296,28 +338,47 @@ export const useRedisViewerKeyLoading = ({
                 if (requestId !== latestLoadRequestIdRef.current) {
                     return;
                 }
-                scannedKeys.forEach((item) => keyMap.set(item.key, item));
+                for (const item of scannedKeys) {
+                    if (keyMap.size >= REDIS_LOAD_ALL_MAX_KEY_COUNT && !keyMap.has(item.key)) {
+                        reachedCap = true;
+                        break;
+                    }
+                    keyMap.set(item.key, item);
+                }
                 if (scannedCursor !== '0' && scannedCursor === nextCursor) {
                     throw new Error(`Redis scan cursor repeated: ${scannedCursor}`);
                 }
                 nextCursor = scannedCursor;
+                if (reachedCap || (keyMap.size >= REDIS_LOAD_ALL_MAX_KEY_COUNT && nextCursor !== '0')) {
+                    reachedCap = true;
+                    break;
+                }
             } while (nextCursor !== '0');
 
             setKeys(Array.from(keyMap.values()));
-            setCursor('0');
-            setHasMore(false);
-        } catch (e: any) {
+            setCursor(nextCursor);
+            setHasMore(nextCursor !== '0');
+            if (reachedCap) {
+                message.warning(
+                    trRef.current('redis_viewer.message.load_keys_failed', {
+                        detail: `Load limit reached (${REDIS_LOAD_ALL_MAX_KEY_COUNT} Keys)`,
+                    }),
+                );
+            }
+        } catch (e: unknown) {
             if (requestId !== latestLoadRequestIdRef.current) {
                 return;
             }
-            message.error(tr('redis_viewer.message.load_keys_failed', { detail: e?.message || String(e) }));
+            message.error(trRef.current('redis_viewer.message.load_keys_failed', {
+                detail: e instanceof Error ? e.message : String(e),
+            }));
         } finally {
             if (requestId === latestLoadRequestIdRef.current) {
                 setLoading(false);
                 setLoadingAllKeys(false);
             }
         }
-    }, [getConfig, hasMore, loading, redisTopology, scanRedisKeysPage, searchPattern, tr]);
+    }, [hasMore, latestLoadRequestIdRef, loading, scanRedisKeysPage, searchPattern, setCursor, setHasMore, setKeys, setLoading, setLoadingAllKeys]);
 
     const handleRefresh = useCallback(() => {
         setCursor('0');

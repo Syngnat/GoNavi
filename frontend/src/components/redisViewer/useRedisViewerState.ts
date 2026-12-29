@@ -33,7 +33,12 @@ export interface UseRedisViewerStateInput {
 }
 
 export const useRedisViewerState = ({ connectionId, redisDB }: UseRedisViewerStateInput) => {
-    const connections = useStore(state => state.connections);
+    const connection = useStore(
+        useCallback(
+            (state) => state.connections.find((c) => c.id === connectionId),
+            [connectionId],
+        ),
+    );
     const theme = useStore(state => state.theme);
     const appearance = useStore(state => state.appearance);
     const i18n = useOptionalI18n();
@@ -43,7 +48,6 @@ export const useRedisViewerState = ({ connectionId, redisDB }: UseRedisViewerSta
     const resolvedAppearance = resolveAppearanceValues(appearance);
     const blur = normalizeBlurForPlatform(resolvedAppearance.blur);
     const disableLocalBackdropFilter = isMacLikePlatform();
-    const connection = connections.find(c => c.id === connectionId);
     const workbenchTheme = useMemo(
         () => buildRedisWorkbenchTheme({ darkMode, blur, disableBackdropFilter: disableLocalBackdropFilter }),
         [blur, darkMode, disableLocalBackdropFilter],
@@ -93,7 +97,7 @@ export const useRedisViewerState = ({ connectionId, redisDB }: UseRedisViewerSta
     const [importPreview, setImportPreview] = useState<RedisImportPreview | null>(null);
     const [importSelectedKeys, setImportSelectedKeys] = useState<string[]>([]);
     const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
-    const [editValue, setEditValue] = useState('');
+    const [editModalInitial, setEditModalInitial] = useState<{ value: string; isJson: boolean } | null>(null);
     const [treeContextMenu, setTreeContextMenu] = useState<{ x: number; y: number; rawKey: string } | null>(null);
     const [keyViewMode, setKeyViewMode] = useState<RedisKeyViewMode>('tree');
 
@@ -111,6 +115,9 @@ export const useRedisViewerState = ({ connectionId, redisDB }: UseRedisViewerSta
     } | null>(null);
     const jsonEditValueRef = useRef<string>('');
     const latestLoadRequestIdRef = useRef(0);
+    const latestValueRequestIdRef = useRef(0);
+    const mountedRef = useRef(true);
+    const targetDbKeyRef = useRef(`${connectionId}:${redisDB}`);
 
     // Left pane defaults to compact 26% so Hash fields and JSON inspector have ample horizontal room.
     const [leftPanelWidth, setLeftPanelWidth] = useState<number | string>('26%');
@@ -126,6 +133,31 @@ export const useRedisViewerState = ({ connectionId, redisDB }: UseRedisViewerSta
     const [treeHeight, setTreeHeight] = useState(500);
     const [expandedTreeGroupKeys, setExpandedTreeGroupKeys] = useState<string[]>([]);
     const [expandedTypeGroupKeys, setExpandedTypeGroupKeys] = useState<string[]>([]);
+
+    useEffect(() => {
+        mountedRef.current = true;
+        return () => {
+            mountedRef.current = false;
+            latestLoadRequestIdRef.current += 1;
+            latestValueRequestIdRef.current += 1;
+        };
+    }, []);
+
+    useEffect(() => {
+        const nextTargetKey = `${connectionId}:${redisDB}`;
+        if (targetDbKeyRef.current === nextTargetKey) return;
+        targetDbKeyRef.current = nextTargetKey;
+        latestValueRequestIdRef.current += 1;
+        setSelectedKey(null);
+        setKeyValue(null);
+        setListSortOrder(null);
+        setValueLoading(false);
+        setEditModalOpen(false);
+        setEditModalInitial(null);
+        setJsonEditModalOpen(false);
+        setTreeContextMenu(null);
+        setSelectedKeys([]);
+    }, [connectionId, redisDB]);
 
     useEffect(() => {
         setHashFieldFilter('');
@@ -210,8 +242,8 @@ export const useRedisViewerState = ({ connectionId, redisDB }: UseRedisViewerSta
         setImportSelectedKeys,
         selectedKeys,
         setSelectedKeys,
-        editValue,
-        setEditValue,
+        editModalInitial,
+        setEditModalInitial,
         treeContextMenu,
         setTreeContextMenu,
         keyViewMode,
@@ -224,6 +256,8 @@ export const useRedisViewerState = ({ connectionId, redisDB }: UseRedisViewerSta
         setJsonEditConfig,
         jsonEditValueRef,
         latestLoadRequestIdRef,
+        latestValueRequestIdRef,
+        mountedRef,
         leftPanelWidth,
         setLeftPanelWidth,
         sidebarCollapsed,

@@ -616,9 +616,11 @@ body.gn-low-spec .gn-v2-redis-monitor-card {
 
 .gn-v2-redis-monitor-progress-fill {
   display: block;
+  width: 100%;
   height: 100%;
   border-radius: 999px;
-  transition-property: width, background-color;
+  transform-origin: left center;
+  transition-property: transform, background-color;
   transition-duration: var(--gn-dur-base, 260ms);
   transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
 }
@@ -723,8 +725,8 @@ body.gn-low-spec .gn-v2-redis-monitor-card {
 
 .gn-v2-redis-monitor-keyspace-seg {
   height: 100%;
-  transition-property: width;
-  transition-duration: var(--gn-dur-base, 260ms);
+  transition-property: background-color, opacity;
+  transition-duration: var(--gn-dur-fast, 180ms);
   transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
 }
 

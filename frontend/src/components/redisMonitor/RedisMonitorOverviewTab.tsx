@@ -28,6 +28,13 @@ import { RollingNumber } from '../common/RollingNumber';
 import { RedisOverflowTooltip } from '../redisViewer/RedisInspectorControls';
 import type { GonaviMotionLevel } from '../../utils/motionRuntime';
 
+const toProgressScaleTransform = (percent: number): string => {
+    const ratio = Number.isFinite(percent)
+        ? Math.min(1, Math.max(0, percent / 100))
+        : 0;
+    return `scaleX(${ratio})`;
+};
+
 interface RedisMonitorOverviewTabProps {
     history: RedisMonitorMetricPoint[];
     currentInfo: Record<string, string>;
@@ -186,7 +193,7 @@ export const RedisMonitorOverviewTab: React.FC<RedisMonitorOverviewTabProps> = R
                     <div className="gn-v2-redis-monitor-progress-track">
                         <span
                             className={`gn-v2-redis-monitor-progress-fill${memBarPct >= 85 ? ' is-danger' : ' is-accent'}`}
-                            style={{ width: `${memBarPct}%` }}
+                            style={{ transform: toProgressScaleTransform(memBarPct) }}
                         />
                     </div>
                     <div className="gn-v2-redis-monitor-kpi-foot">
@@ -212,7 +219,7 @@ export const RedisMonitorOverviewTab: React.FC<RedisMonitorOverviewTabProps> = R
                     <div className="gn-v2-redis-monitor-progress-track">
                         <span
                             className={`gn-v2-redis-monitor-progress-fill${hitRate >= 80 || hits + misses === 0 ? ' is-success' : ' is-warn'}`}
-                            style={{ width: `${Math.min(100, Math.max(0, hitRate))}%` }}
+                            style={{ transform: toProgressScaleTransform(hitRate) }}
                         />
                     </div>
                     <div className="gn-v2-redis-monitor-kpi-foot">
@@ -412,7 +419,7 @@ export const RedisMonitorOverviewTab: React.FC<RedisMonitorOverviewTabProps> = R
                                                 <div className="gn-v2-redis-monitor-progress-track">
                                                     <span
                                                         className="gn-v2-redis-monitor-progress-fill is-accent"
-                                                        style={{ width: `${Math.min(100, row.sharePct)}%` }}
+                                                        style={{ transform: toProgressScaleTransform(row.sharePct) }}
                                                     />
                                                 </div>
                                                 <span className="is-mono">{row.sharePct.toFixed(1)}%</span>

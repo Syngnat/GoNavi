@@ -207,6 +207,16 @@ export const useRedisViewerKeyTree = ({
         return buildCheckedTreeNodeState(selectedKeys, keyTree);
     }, [keyTree, selectedKeys]);
 
+    const checkedTreeNodeKeySet = useMemo(
+        () => new Set(checkedTreeNodeKeys.checked),
+        [checkedTreeNodeKeys.checked],
+    );
+
+    const expandedGroupKeySet = useMemo(
+        () => new Set(expandedGroupKeys),
+        [expandedGroupKeys],
+    );
+
     useEffect(() => {
         const existingKeySet = new Set(keys.map(item => item.key));
         setSelectedKeys(prev => prev.filter(rawKey => existingKeySet.has(rawKey)));
@@ -321,9 +331,9 @@ export const useRedisViewerKeyTree = ({
         const treeNode = nodeData as RedisTreeDataNode;
 
         if (treeNode.nodeType === 'group') {
-            const groupFullyChecked = isGroupFullyChecked(treeNode, selectedKeys);
             const groupNodeKey = String(treeNode.key ?? '');
-            const isExpanded = expandedGroupKeys.includes(groupNodeKey);
+            const groupFullyChecked = checkedTreeNodeKeySet.has(groupNodeKey);
+            const isExpanded = expandedGroupKeySet.has(groupNodeKey);
             const isTypeGroup = treeNode.groupKind === 'type';
             return (
                 <div
@@ -555,7 +565,7 @@ export const useRedisViewerKeyTree = ({
                 )}
             </div>
         );
-    }, [expandedGroupKeys, formatTTL, getTypeColor, handleFilterByGroup, handleSelectGroupDescendants, handleToggleGroupExpand, isLargeKeyspace, keyAccentColor, keyViewMode, selectedKeys, showTreeKeyTTL, tr, workbenchTheme]);
+    }, [checkedTreeNodeKeySet, expandedGroupKeySet, formatTTL, getTypeColor, handleFilterByGroup, handleSelectGroupDescendants, handleToggleGroupExpand, isLargeKeyspace, keyAccentColor, keyViewMode, showTreeKeyTTL, tr, workbenchTheme]);
 
     const handleTreeExpand = useCallback((nextExpandedKeys: React.Key[]) => {
         const validGroupKeys = nextExpandedKeys

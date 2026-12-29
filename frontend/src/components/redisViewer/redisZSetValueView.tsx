@@ -1,4 +1,5 @@
 import { buildRpcConnectionConfig } from '../../utils/connectionRpcConfig';
+import { isRedisValueBinary } from '../../utils/redisValueDisplay';
 import { message, Button, InputNumber, Input, Tooltip, Space, Popconfirm } from 'antd';
 import { PlusOutlined, CopyOutlined, EditOutlined, DeleteOutlined } from '@ant-design/icons';
 import Modal from '../common/ResizableDraggableModal';
@@ -163,7 +164,7 @@ export const createRedisZSetValueView = ({
                 onSelectRow={(record) => setSelectedEntryId(String(record.index))}
                 onDoubleClickRow={showActionColumn
                     ? (record) => {
-                        if (!processValueForCurrentView(record.member).isBinary) {
+                        if (!isRedisValueBinary(record.member, viewMode)) {
                             openUpdateScoreModal(record);
                         }
                     }
@@ -205,7 +206,7 @@ export const createRedisZSetValueView = ({
                             key: 'action',
                             width: 108,
                             render: (_: unknown, record: { index: number; member: string; score: number }) => {
-                                const formatted = processValueForCurrentView(record.member);
+                                const isBinary = isRedisValueBinary(record.member, viewMode);
                                 return (
                                     <Space size={2} className="gn-v2-redis-row-actions">
                                         <Tooltip title={tr('redis_viewer.tooltip.copy_value')}>
@@ -217,7 +218,7 @@ export const createRedisZSetValueView = ({
                                                 });
                                             }} />
                                         </Tooltip>
-                                        {!formatted.isBinary && (
+                                        {!isBinary && (
                                             <Button type="text" size="small" icon={<EditOutlined />} onClick={() => openUpdateScoreModal(record)} />
                                         )}
                                         <Popconfirm title={tr('redis_viewer.confirm.delete_member')} onConfirm={() => handleRemoveZSetMember(record.member)}>

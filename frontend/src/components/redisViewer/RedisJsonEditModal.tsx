@@ -60,6 +60,9 @@ export const RedisJsonEditModal = ({
     useEffect(() => {
         if (!jsonEditModalOpen || typeof window === 'undefined') {
             editorRef.current = null;
+            if (!jsonEditModalOpen) {
+                jsonEditValueRef.current = '';
+            }
             return;
         }
         const handleModalFindShortcut = (event: KeyboardEvent) => {
@@ -73,7 +76,7 @@ export const RedisJsonEditModal = ({
         return () => {
             window.removeEventListener('keydown', handleModalFindShortcut);
         };
-    }, [jsonEditModalOpen]);
+    }, [jsonEditModalOpen, jsonEditValueRef]);
 
     return (
     <Modal
@@ -115,8 +118,13 @@ export const RedisJsonEditModal = ({
                         if (editor.getValue() !== initial) {
                             editor.setValue(initial);
                         }
+                        editor.onDidDispose?.(() => {
+                            if (editorRef.current === editor) {
+                                editorRef.current = null;
+                            }
+                        });
                         // Relayout once after modal frame settles.
-                        window.requestAnimationFrame(() => {
+                        window.requestAnimationFrame?.(() => {
                             try { editor.layout(); } catch { /* ignore */ }
                         });
                     }}

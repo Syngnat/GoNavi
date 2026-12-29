@@ -103,8 +103,8 @@ const RedisViewer: React.FC<RedisViewerProps> = ({ connectionId, redisDB }) => {
         setImportSelectedKeys,
         selectedKeys,
         setSelectedKeys,
-        editValue,
-        setEditValue,
+        editModalInitial,
+        setEditModalInitial,
         treeContextMenu,
         setTreeContextMenu,
         keyViewMode,
@@ -117,6 +117,8 @@ const RedisViewer: React.FC<RedisViewerProps> = ({ connectionId, redisDB }) => {
         setJsonEditConfig,
         jsonEditValueRef,
         latestLoadRequestIdRef,
+        latestValueRequestIdRef,
+        mountedRef,
         leftPanelWidth,
         setLeftPanelWidth,
         sidebarCollapsed,
@@ -266,9 +268,11 @@ const RedisViewer: React.FC<RedisViewerProps> = ({ connectionId, redisDB }) => {
         ttlForm,
         setTtlModalOpen,
         handleRefresh,
-        editValue,
         keyValue,
         setEditModalOpen,
+        setEditModalInitial,
+        latestValueRequestIdRef,
+        mountedRef,
         newKeyForm,
         setNewKeyModalOpen,
         setTreeContextMenu,
@@ -346,9 +350,12 @@ const RedisViewer: React.FC<RedisViewerProps> = ({ connectionId, redisDB }) => {
         [keyViewMode, showTreeKeyTTL, tr],
     );
 
-    const renderValueEditor = () => {
-        const { processValueForCurrentView } = createRedisValueFormatter({ viewMode });
+    const { processValueForCurrentView } = useMemo(
+        () => createRedisValueFormatter({ viewMode }),
+        [viewMode],
+    );
 
+    const renderValueEditor = () => {
         if (!keyValue || !selectedKey) {
             return (
                 <div
@@ -396,7 +403,7 @@ const RedisViewer: React.FC<RedisViewerProps> = ({ connectionId, redisDB }) => {
                         darkMode,
                         viewMode,
                         setViewMode,
-                        setEditValue,
+                        setEditModalInitial,
                         setEditModalOpen,
                         handleSaveString,
                         processValueForCurrentView,
@@ -701,8 +708,8 @@ const RedisViewer: React.FC<RedisViewerProps> = ({ connectionId, redisDB }) => {
                 redisModalContentStyle={redisModalContentStyle}
                 editModalOpen={editModalOpen}
                 setEditModalOpen={setEditModalOpen}
-                editValue={editValue}
-                setEditValue={setEditValue}
+                editModalInitial={editModalInitial}
+                setEditModalInitial={setEditModalInitial}
                 handleSaveString={handleSaveString}
                 newKeyModalOpen={newKeyModalOpen}
                 setNewKeyModalOpen={setNewKeyModalOpen}

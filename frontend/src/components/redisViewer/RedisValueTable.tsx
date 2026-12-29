@@ -78,6 +78,8 @@ export function RedisValueTable<TRecord extends object = Record<string, unknown>
         }
     }, [paginationResetKey]);
 
+    const scheduleMeasureRef = useRef<(() => void) | null>(null);
+
     useEffect(() => {
         const shell = shellRef.current;
         if (!shell) return;
@@ -103,17 +105,23 @@ export function RedisValueTable<TRecord extends object = Record<string, unknown>
             });
         };
 
+        scheduleMeasureRef.current = scheduleMeasure;
         scheduleMeasure();
         const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(scheduleMeasure) : null;
         observer?.observe(shell);
         window.addEventListener('resize', scheduleMeasure);
         window.addEventListener('gonavi:redis-resize-settled', scheduleMeasure);
         return () => {
+            scheduleMeasureRef.current = null;
             if (animationFrame) window.cancelAnimationFrame(animationFrame);
             observer?.disconnect();
             window.removeEventListener('resize', scheduleMeasure);
             window.removeEventListener('gonavi:redis-resize-settled', scheduleMeasure);
         };
+    }, []);
+
+    useEffect(() => {
+        scheduleMeasureRef.current?.();
     }, [dataSource?.length]);
 
     const resolvedRowClassName = useCallback((record: TRecord, index: number, indent: number): string => {

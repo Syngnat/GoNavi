@@ -18,6 +18,13 @@ import {
     type RedisSlowlogEntry,
 } from './redisMonitorParsers';
 
+const toProgressScaleTransform = (percent: number): string => {
+    const ratio = Number.isFinite(percent)
+        ? Math.min(1, Math.max(0, percent / 100))
+        : 0;
+    return `scaleX(${ratio})`;
+};
+
 interface DiagnosticPanelBaseProps {
     loading: boolean;
     error: string | null;
@@ -292,7 +299,7 @@ export const RedisCommandStatsPanel: React.FC<RedisCommandStatsPanelProps> = Rea
                                                     <div className="gn-v2-redis-monitor-progress-track">
                                                         <span
                                                             className="gn-v2-redis-monitor-progress-fill is-accent"
-                                                            style={{ width: `${Math.min(100, item.sharePct)}%` }}
+                                                            style={{ transform: toProgressScaleTransform(item.sharePct) }}
                                                         />
                                                     </div>
                                                     <span className="is-mono">{item.sharePct.toFixed(1)}%</span>

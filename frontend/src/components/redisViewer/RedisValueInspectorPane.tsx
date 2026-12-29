@@ -14,6 +14,7 @@ import {
     formatByteSize,
     getUtf8ByteLength,
 } from './redisFieldInspectorUtils';
+import { formatJsonPreservingNumberLiterals } from '../../utils/redisValueDisplay';
 import { FormatJsonIcon, SaveIcon } from './RedisWorkbenchIcons';
 import { RedisOverflowTooltip } from './RedisInspectorControls';
 import { GonaviSlidingActivePill } from '../../ui-kit/primitives/SlidingActivePill';
@@ -62,17 +63,18 @@ export const RedisValueInspectorPane: React.FC<RedisValueInspectorPaneProps> = (
     darkMode,
     tr,
 }) => {
+    const hasEntry = Boolean(entry);
+    const entryId = entry?.id ?? '';
     const canEditNow = Boolean(entry?.editable && entry?.onSave && !entry.isBinary && viewMode === 'auto');
-    const baselineText = useMemo(() => {
-        if (!entry) return '';
-        return entry.displayValue;
-    }, [entry]);
+    const baselineText = entry ? entry.displayValue : '';
 
-    const syncToken = `${entry?.id ?? ''}\u0000${baselineText}`;
-    const [syncedToken, setSyncedToken] = useState(syncToken);
+    const [syncedState, setSyncedState] = useState<{ id: string; baseline: string }>({
+        id: entryId,
+        baseline: baselineText,
+    });
     const [draftValue, setDraftValue] = useState(baselineText);
-    if (syncedToken !== syncToken) {
-        setSyncedToken(syncToken);
+    if (syncedState.id !== entryId || syncedState.baseline !== baselineText) {
+        setSyncedState({ id: entryId, baseline: baselineText });
         setDraftValue(baselineText);
     }
     const [saving, setSaving] = useState(false);
@@ -92,8 +94,10 @@ export const RedisValueInspectorPane: React.FC<RedisValueInspectorPaneProps> = (
     }), [canEditNow, isBinaryEntry]);
 
     const activeText = entry ? (canEditNow ? draftValue : entry.displayValue) : '';
+    const rawText = entry ? (canEditNow ? draftValue : entry.rawValue) : '';
     const statsText = useDeferredValue(activeText);
-    const rawStatsText = useDeferredValue(entry ? (canEditNow ? draftValue : entry.rawValue) : '');
+    const deferredSeparateRawText = useDeferredValue(rawText === activeText ? '' : rawText);
+    const rawStatsText = rawText === activeText ? statsText : deferredSeparateRawText;
     const byteCount = useMemo(() => getUtf8ByteLength(rawStatsText), [rawStatsText]);
     const lineCount = useMemo(() => countTextLines(statsText), [statsText]);
 
@@ -102,7 +106,11 @@ export const RedisValueInspectorPane: React.FC<RedisValueInspectorPaneProps> = (
     }, []);
 
     useEffect(() => {
-        if (!entry || typeof window === 'undefined') return;
+        if (!hasEntry) {
+            editorRef.current = null;
+            return;
+        }
+        if (typeof window === 'undefined') return;
         const handleWindowFindShortcut = (event: KeyboardEvent) => {
             if (!isEditorFindShortcutEvent(event)) return;
             if (typeof document !== 'undefined' && hasOpenEditorFindModal(document)) return;
@@ -125,7 +133,7 @@ export const RedisValueInspectorPane: React.FC<RedisValueInspectorPaneProps> = (
         return () => {
             window.removeEventListener('keydown', handleWindowFindShortcut);
         };
-    }, [entry]);
+    }, [hasEntry]);
 
     const isDirty = canEditNow && draftValue !== baselineText;
 
@@ -141,12 +149,12 @@ export const RedisValueInspectorPane: React.FC<RedisValueInspectorPaneProps> = (
 
     const handleFormatJson = useCallback(() => {
         if (!canEditNow) return;
-        try {
-            const parsed = JSON.parse(draftValue);
-            setDraftValue(JSON.stringify(parsed, null, 2));
-        } catch {
+        const formatted = formatJsonPreservingNumberLiterals(draftValue);
+        if (formatted === null) {
             message.warning(tr('redis_viewer.message.fields_json_invalid'));
+            return;
         }
+        setDraftValue(formatted);
     }, [canEditNow, draftValue, tr]);
 
     const handleKeyDown = useCallback((event: React.KeyboardEvent<HTMLDivElement>) => {
@@ -339,6 +347,11 @@ export const RedisValueInspectorPane: React.FC<RedisValueInspectorPaneProps> = (
                     value={activeText}
                     onMount={(editor) => {
                         editorRef.current = editor;
+                        editor.onDidDispose?.(() => {
+                            if (editorRef.current === editor) {
+                                editorRef.current = null;
+                            }
+                        });
                     }}
                     onChange={(next) => {
                         if (canEditNow) {

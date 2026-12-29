@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useId, useMemo, useRef, useState } from 'react';
 import {
     Area,
     AreaChart,
@@ -67,6 +67,16 @@ export const RedisMonitorCharts: React.FC<RedisMonitorChartsProps> = React.memo(
 }) => {
     const [cpuMode, setCpuMode] = useState<'pct' | 'total'>('pct');
     const cpuModeRef = useRef<HTMLDivElement>(null);
+    const rawGradientId = useId();
+    const gradientIds = useMemo(() => {
+        const suffix = rawGradientId.replace(/[^a-zA-Z0-9_-]/g, '');
+        return {
+            qps: `gnRedisQpsGrad-${suffix}`,
+            netIn: `gnRedisNetInGrad-${suffix}`,
+            netOut: `gnRedisNetOutGrad-${suffix}`,
+            hitRate: `gnRedisHitRateGrad-${suffix}`,
+        };
+    }, [rawGradientId]);
 
     const chartMotion = useMemo(
         () => resolveChartMotionConfig(motionLevel, { mode: 'live' }),
@@ -147,7 +157,7 @@ export const RedisMonitorCharts: React.FC<RedisMonitorChartsProps> = React.memo(
                     <ResponsiveContainer width="100%" height="100%">
                         <AreaChart data={history} margin={STANDARD_CHART_MARGIN}>
                             <defs>
-                                <linearGradient id="gnRedisQpsGrad" x1="0" y1="0" x2="0" y2="1">
+                                <linearGradient id={gradientIds.qps} x1="0" y1="0" x2="0" y2="1">
                                     <stop offset="5%" stopColor="#2563eb" stopOpacity={0.28} />
                                     <stop offset="95%" stopColor="#2563eb" stopOpacity={0.01} />
                                 </linearGradient>
@@ -175,7 +185,7 @@ export const RedisMonitorCharts: React.FC<RedisMonitorChartsProps> = React.memo(
                                 stroke="#2563eb"
                                 strokeWidth={2}
                                 fillOpacity={1}
-                                fill="url(#gnRedisQpsGrad)"
+                                fill={`url(#${gradientIds.qps})`}
                                 dot={false}
                                 activeDot={activeDotStyle}
                                 {...seriesAnimProps}
@@ -257,11 +267,11 @@ export const RedisMonitorCharts: React.FC<RedisMonitorChartsProps> = React.memo(
                     <ResponsiveContainer width="100%" height="100%">
                         <AreaChart data={history} margin={STANDARD_CHART_MARGIN}>
                             <defs>
-                                <linearGradient id="gnRedisNetInGrad" x1="0" y1="0" x2="0" y2="1">
+                                <linearGradient id={gradientIds.netIn} x1="0" y1="0" x2="0" y2="1">
                                     <stop offset="5%" stopColor="#0891b2" stopOpacity={0.25} />
                                     <stop offset="95%" stopColor="#0891b2" stopOpacity={0.01} />
                                 </linearGradient>
-                                <linearGradient id="gnRedisNetOutGrad" x1="0" y1="0" x2="0" y2="1">
+                                <linearGradient id={gradientIds.netOut} x1="0" y1="0" x2="0" y2="1">
                                     <stop offset="5%" stopColor="#10b981" stopOpacity={0.24} />
                                     <stop offset="95%" stopColor="#10b981" stopOpacity={0.01} />
                                 </linearGradient>
@@ -294,7 +304,7 @@ export const RedisMonitorCharts: React.FC<RedisMonitorChartsProps> = React.memo(
                                 stroke="#0891b2"
                                 strokeWidth={2}
                                 fillOpacity={1}
-                                fill="url(#gnRedisNetInGrad)"
+                                fill={`url(#${gradientIds.netIn})`}
                                 dot={false}
                                 activeDot={activeDotStyle}
                                 {...seriesAnimProps}
@@ -306,7 +316,7 @@ export const RedisMonitorCharts: React.FC<RedisMonitorChartsProps> = React.memo(
                                 stroke="#10b981"
                                 strokeWidth={2}
                                 fillOpacity={1}
-                                fill="url(#gnRedisNetOutGrad)"
+                                fill={`url(#${gradientIds.netOut})`}
                                 dot={false}
                                 activeDot={activeDotStyle}
                                 {...seriesAnimProps}
@@ -413,7 +423,7 @@ export const RedisMonitorCharts: React.FC<RedisMonitorChartsProps> = React.memo(
                     <ResponsiveContainer width="100%" height="100%">
                         <AreaChart data={history} margin={STANDARD_CHART_MARGIN}>
                             <defs>
-                                <linearGradient id="gnRedisHitRateGrad" x1="0" y1="0" x2="0" y2="1">
+                                <linearGradient id={gradientIds.hitRate} x1="0" y1="0" x2="0" y2="1">
                                     <stop offset="5%" stopColor="#10b981" stopOpacity={0.28} />
                                     <stop offset="95%" stopColor="#10b981" stopOpacity={0.02} />
                                 </linearGradient>
@@ -445,7 +455,7 @@ export const RedisMonitorCharts: React.FC<RedisMonitorChartsProps> = React.memo(
                                 stroke="#10b981"
                                 strokeWidth={2}
                                 fillOpacity={1}
-                                fill="url(#gnRedisHitRateGrad)"
+                                fill={`url(#${gradientIds.hitRate})`}
                                 dot={false}
                                 activeDot={activeDotStyle}
                                 {...seriesAnimProps}

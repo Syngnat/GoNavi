@@ -1,4 +1,5 @@
 import { buildRpcConnectionConfig } from '../../utils/connectionRpcConfig';
+import { isRedisValueBinary } from '../../utils/redisValueDisplay';
 import { message, Space, Button, Input, Tooltip, Popconfirm } from 'antd';
 import { RedisListPush, RedisListRemove } from '../../../wailsjs/go/app/App';
 import {
@@ -233,7 +234,7 @@ export const createRedisListValueView = ({
                         key: 'action',
                         width: 140,
                         render: (_: unknown, record: { index: number; value: string }) => {
-                            const formatted = processValueForCurrentView(record.value);
+                            const isBinary = isRedisValueBinary(record.value, viewMode);
                             return (
                                 <Space size={2} className="gn-v2-redis-row-actions">
                                     <Tooltip title={tr('redis_viewer.tooltip.copy_value')}>
@@ -254,7 +255,7 @@ export const createRedisListValueView = ({
                                             onClick={() => openListItemModal(record, 'view')}
                                         />
                                     </Tooltip>
-                                    {!formatted.isBinary && (
+                                    {!isBinary && (
                                         <Button type="text" size="small" icon={<EditOutlined />} onClick={() => openListItemModal(record, 'edit')} />
                                     )}
                                     <Popconfirm title={tr('redis_viewer.confirm.delete_list_item')} onConfirm={() => handleDeleteListItem(record.index, record.value)}>

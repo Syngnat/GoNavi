@@ -15,7 +15,7 @@ export interface CreateRedisStringValueViewInput {
     darkMode: RedisViewerStateApi['darkMode'];
     viewMode: RedisViewerStateApi['viewMode'];
     setViewMode: RedisViewerStateApi['setViewMode'];
-    setEditValue: RedisViewerStateApi['setEditValue'];
+    setEditModalInitial: RedisViewerStateApi['setEditModalInitial'];
     setEditModalOpen: RedisViewerStateApi['setEditModalOpen'];
     handleSaveString: RedisViewerKeyActionsApi['handleSaveString'];
     processValueForCurrentView: RedisValueFormatterApi['processValueForCurrentView'];
@@ -31,7 +31,7 @@ export const createRedisStringValueView = ({
     darkMode,
     viewMode,
     setViewMode,
-    setEditValue,
+    setEditModalInitial,
     setEditModalOpen,
     handleSaveString,
     processValueForCurrentView,
@@ -80,7 +80,7 @@ export const createRedisStringValueView = ({
                         }}>{tr('redis_viewer.action.copy')}</Button>
                         {!isBinary && viewMode === 'auto' && (
                             <Button size="small" icon={<EditOutlined />} onClick={() => {
-                                setEditValue(displayValue);
+                                setEditModalInitial({ value: displayValue, isJson });
                                 setEditModalOpen(true);
                             }}>{tr('redis_viewer.action.edit')}</Button>
                         )}

@@ -47,9 +47,16 @@ interface RedisMonitorProps {
 
 const MAX_HISTORY_POINTS = 60;
 const DEFAULT_POLL_INTERVAL_MS: RedisMonitorIntervalMs = 2000;
+const INFO_PANEL_POLL_SYNC_INTERVAL_MS = 10_000;
+const EMPTY_KEYSPACE = parseRedisKeyspaceDbs({});
 
 const RedisMonitor: React.FC<RedisMonitorProps> = ({ connectionId, redisDB, isActive = true }) => {
-    const connections = useStore((state) => state.connections);
+    const connection = useStore(
+        useCallback(
+            (state) => state.connections.find((c: SavedConnection) => c.id === connectionId),
+            [connectionId],
+        ),
+    );
     const theme = useStore((state) => state.theme);
     const motionLevelPref = useStore((state) => state.appearance?.motionLevel);
     const reduceMotionPref = useStore((state) => state.appearance?.reduceMotion);
@@ -78,6 +85,7 @@ const RedisMonitor: React.FC<RedisMonitorProps> = ({ connectionId, redisDB, isAc
 
     const [history, setHistory] = useState<RedisMonitorMetricPoint[]>([]);
     const [currentInfo, setCurrentInfo] = useState<Record<string, string>>({});
+    const [infoPanelInfo, setInfoPanelInfo] = useState<Record<string, string>>({});
 
     const [slowlogLimit, setSlowlogLimit] = useState<32 | 64 | 128>(64);
     const [slowlogEntries, setSlowlogEntries] = useState<RedisSlowlogEntry[]>([]);
@@ -106,10 +114,24 @@ const RedisMonitor: React.FC<RedisMonitorProps> = ({ connectionId, redisDB, isAc
     const nextPollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const latestPointRef = useRef<RedisMonitorMetricPoint | null>(null);
     const requestMetricsRef = useRef<(generation: number, options?: { manual?: boolean }) => Promise<void>>(async () => undefined);
+    const slowlogRequestIdRef = useRef(0);
+    const commandStatsRequestIdRef = useRef(0);
+    const clientsRequestIdRef = useRef(0);
+    const activeTabRef = useRef<RedisMonitorTabKey>(activeTab);
+    activeTabRef.current = activeTab;
+    const slowlogLimitRef = useRef<32 | 64 | 128>(slowlogLimit);
+    slowlogLimitRef.current = slowlogLimit;
+    const isActiveRef = useRef(isActive);
+    isActiveRef.current = isActive;
+    const connectionRef = useRef(connection);
+    connectionRef.current = connection;
+    const currentInfoRef = useRef(currentInfo);
+    currentInfoRef.current = currentInfo;
+    const lastInfoPanelSyncAtRef = useRef(0);
+    const targetKeyRef = useRef(`${connectionId}:${redisDB}`);
 
     intervalMsRef.current = intervalMs;
 
-    const connection = connections.find((c: SavedConnection) => c.id === connectionId);
     const formatFetchError = useCallback(
         (detail?: unknown) => tr('redis_monitor.message.fetch_failed', {
             detail: String(detail || tr('common.unknown')),
@@ -143,9 +165,21 @@ const RedisMonitor: React.FC<RedisMonitorProps> = ({ connectionId, redisDB, isAc
 
             setError(null);
             const infoMap = (res.data || {}) as Record<string, string>;
+            const now = Date.now();
             setCurrentInfo(infoMap);
+            if (
+                isManual
+                || lastInfoPanelSyncAtRef.current === 0
+                || (
+                    activeTabRef.current === 'info'
+                    && now - lastInfoPanelSyncAtRef.current >= INFO_PANEL_POLL_SYNC_INTERVAL_MS
+                )
+            ) {
+                lastInfoPanelSyncAtRef.current = now;
+                setInfoPanelInfo(infoMap);
+            }
 
-            const point = parseRedisMetricPoint(infoMap, latestPointRef.current, Date.now());
+            const point = parseRedisMetricPoint(infoMap, latestPointRef.current, now);
             latestPointRef.current = point;
             setHistory((prev) => {
                 const next = [...prev, point];
@@ -212,13 +246,21 @@ const RedisMonitor: React.FC<RedisMonitorProps> = ({ connectionId, redisDB, isAc
     }, [clearNextPollTimer, fetchMetrics]);
     requestMetricsRef.current = requestMetrics;
 
-    const loadSlowlog = useCallback(async (limit: 32 | 64 | 128 = slowlogLimit) => {
+    const loadSlowlog = useCallback(async (limit: 32 | 64 | 128 = slowlogLimitRef.current) => {
         if (!connection) return;
+        const requestId = ++slowlogRequestIdRef.current;
+        const requestTargetKey = targetKeyRef.current;
         setSlowlogLoading(true);
         try {
             const config = buildRpcConnectionConfig(connection.config, { redisDB });
             const res = await RedisExecuteCommand(config, `SLOWLOG GET ${limit}`);
-            if (!mountedRef.current) return;
+            if (
+                !mountedRef.current
+                || slowlogRequestIdRef.current !== requestId
+                || targetKeyRef.current !== requestTargetKey
+            ) {
+                return;
+            }
             if (!res.success) {
                 setSlowlogError(res.message || tr('common.unknown'));
                 return;
@@ -227,21 +269,35 @@ const RedisMonitor: React.FC<RedisMonitorProps> = ({ connectionId, redisDB, isAc
             setSlowlogEntries(parseRedisSlowlog(res.data));
             setSlowlogLoaded(true);
         } catch (err: unknown) {
-            if (mountedRef.current) {
+            if (
+                mountedRef.current
+                && slowlogRequestIdRef.current === requestId
+                && targetKeyRef.current === requestTargetKey
+            ) {
                 setSlowlogError(err instanceof Error ? err.message : String(err));
             }
         } finally {
-            if (mountedRef.current) setSlowlogLoading(false);
+            if (mountedRef.current && slowlogRequestIdRef.current === requestId) {
+                setSlowlogLoading(false);
+            }
         }
-    }, [connection, redisDB, slowlogLimit, tr]);
+    }, [connection, redisDB, tr]);
 
     const loadCommandStats = useCallback(async () => {
         if (!connection) return;
+        const requestId = ++commandStatsRequestIdRef.current;
+        const requestTargetKey = targetKeyRef.current;
         setCommandStatsLoading(true);
         try {
             const config = buildRpcConnectionConfig(connection.config, { redisDB });
             const res = await RedisExecuteCommand(config, 'INFO COMMANDSTATS');
-            if (!mountedRef.current) return;
+            if (
+                !mountedRef.current
+                || commandStatsRequestIdRef.current !== requestId
+                || targetKeyRef.current !== requestTargetKey
+            ) {
+                return;
+            }
             if (!res.success) {
                 setCommandStatsError(res.message || tr('common.unknown'));
                 return;
@@ -250,21 +306,35 @@ const RedisMonitor: React.FC<RedisMonitorProps> = ({ connectionId, redisDB, isAc
             setCommandStats(parseRedisCommandStats(res.data));
             setCommandStatsLoaded(true);
         } catch (err: unknown) {
-            if (mountedRef.current) {
+            if (
+                mountedRef.current
+                && commandStatsRequestIdRef.current === requestId
+                && targetKeyRef.current === requestTargetKey
+            ) {
                 setCommandStatsError(err instanceof Error ? err.message : String(err));
             }
         } finally {
-            if (mountedRef.current) setCommandStatsLoading(false);
+            if (mountedRef.current && commandStatsRequestIdRef.current === requestId) {
+                setCommandStatsLoading(false);
+            }
         }
     }, [connection, redisDB, tr]);
 
     const loadClients = useCallback(async () => {
         if (!connection) return;
+        const requestId = ++clientsRequestIdRef.current;
+        const requestTargetKey = targetKeyRef.current;
         setClientsLoading(true);
         try {
             const config = buildRpcConnectionConfig(connection.config, { redisDB });
             const res = await RedisExecuteCommand(config, 'CLIENT LIST');
-            if (!mountedRef.current) return;
+            if (
+                !mountedRef.current
+                || clientsRequestIdRef.current !== requestId
+                || targetKeyRef.current !== requestTargetKey
+            ) {
+                return;
+            }
             if (!res.success) {
                 setClientsError(res.message || tr('common.unknown'));
                 return;
@@ -273,34 +343,74 @@ const RedisMonitor: React.FC<RedisMonitorProps> = ({ connectionId, redisDB, isAc
             setClientsList(parseRedisClientList(res.data));
             setClientsLoaded(true);
         } catch (err: unknown) {
-            if (mountedRef.current) {
+            if (
+                mountedRef.current
+                && clientsRequestIdRef.current === requestId
+                && targetKeyRef.current === requestTargetKey
+            ) {
                 setClientsError(err instanceof Error ? err.message : String(err));
             }
         } finally {
-            if (mountedRef.current) setClientsLoading(false);
+            if (mountedRef.current && clientsRequestIdRef.current === requestId) {
+                setClientsLoading(false);
+            }
         }
     }, [connection, redisDB, tr]);
 
-    const targetKeyRef = useRef(`${connectionId}:${redisDB}`);
+    const loadSlowlogRef = useRef(loadSlowlog);
+    loadSlowlogRef.current = loadSlowlog;
+    const loadCommandStatsRef = useRef(loadCommandStats);
+    loadCommandStatsRef.current = loadCommandStats;
+    const loadClientsRef = useRef(loadClients);
+    loadClientsRef.current = loadClients;
+
+    const frozenOverviewRef = useRef({
+        history,
+        currentInfo,
+        keyspace: EMPTY_KEYSPACE,
+    });
 
     useEffect(() => {
         const nextKey = `${connectionId}:${redisDB}`;
         if (targetKeyRef.current === nextKey) return;
         targetKeyRef.current = nextKey;
+        slowlogRequestIdRef.current += 1;
+        commandStatsRequestIdRef.current += 1;
+        clientsRequestIdRef.current += 1;
         latestPointRef.current = null;
+        lastInfoPanelSyncAtRef.current = 0;
+        frozenOverviewRef.current = {
+            history: [],
+            currentInfo: {},
+            keyspace: EMPTY_KEYSPACE,
+        };
         setHistory([]);
         setCurrentInfo({});
+        setInfoPanelInfo({});
         setError(null);
         setLoading(true);
         setSlowlogEntries([]);
         setSlowlogLoaded(false);
+        setSlowlogLoading(false);
         setSlowlogError(null);
         setCommandStats([]);
         setCommandStatsLoaded(false);
+        setCommandStatsLoading(false);
         setCommandStatsError(null);
         setClientsList([]);
         setClientsLoaded(false);
+        setClientsLoading(false);
         setClientsError(null);
+
+        if (isActiveRef.current && connectionRef.current) {
+            if (activeTabRef.current === 'slowlog') {
+                void loadSlowlogRef.current(slowlogLimitRef.current);
+            } else if (activeTabRef.current === 'commandstats') {
+                void loadCommandStatsRef.current();
+            } else if (activeTabRef.current === 'clients') {
+                void loadClientsRef.current();
+            }
+        }
     }, [connectionId, redisDB]);
 
     useEffect(() => {
@@ -310,6 +420,9 @@ const RedisMonitor: React.FC<RedisMonitorProps> = ({ connectionId, redisDB, isAc
             monitorActiveRef.current = false;
             autoRefreshEnabledRef.current = false;
             pollingGenerationRef.current += 1;
+            slowlogRequestIdRef.current += 1;
+            commandStatsRequestIdRef.current += 1;
+            clientsRequestIdRef.current += 1;
             inFlightGenerationsRef.current.clear();
             clearNextPollTimer();
         };
@@ -319,11 +432,24 @@ const RedisMonitor: React.FC<RedisMonitorProps> = ({ connectionId, redisDB, isAc
         clearNextPollTimer();
         markUserActivity();
         idleSuspendedRef.current = false;
+        windowBlurredRef.current = false;
         const generation = ++pollingGenerationRef.current;
         const monitorActive = isActive && Boolean(connection);
         monitorActiveRef.current = monitorActive;
         autoRefreshEnabledRef.current = monitorActive && isRunning;
-        if (autoRefreshEnabledRef.current && !isDocumentHidden() && !windowBlurredRef.current) {
+
+        if (!autoRefreshEnabledRef.current) {
+            return () => {
+                if (pollingGenerationRef.current !== generation) return;
+                pollingGenerationRef.current += 1;
+                monitorActiveRef.current = false;
+                autoRefreshEnabledRef.current = false;
+                inFlightGenerationsRef.current.delete(generation);
+                clearNextPollTimer();
+            };
+        }
+
+        if (!isDocumentHidden() && !windowBlurredRef.current) {
             void requestMetricsRef.current(generation);
         }
 
@@ -385,11 +511,14 @@ const RedisMonitor: React.FC<RedisMonitorProps> = ({ connectionId, redisDB, isAc
     const handleTabChange = useCallback((nextTab: RedisMonitorTabKey) => {
         setActiveTab(nextTab);
         if (nextTab === 'slowlog' && !slowlogLoaded && !slowlogLoading) {
-            void loadSlowlog(slowlogLimit);
+            void loadSlowlog(slowlogLimitRef.current);
         } else if (nextTab === 'commandstats' && !commandStatsLoaded && !commandStatsLoading) {
             void loadCommandStats();
         } else if (nextTab === 'clients' && !clientsLoaded && !clientsLoading) {
             void loadClients();
+        } else if (nextTab === 'info') {
+            lastInfoPanelSyncAtRef.current = Date.now();
+            setInfoPanelInfo(currentInfoRef.current);
         }
     }, [
         clientsLoaded,
@@ -399,7 +528,6 @@ const RedisMonitor: React.FC<RedisMonitorProps> = ({ connectionId, redisDB, isAc
         loadClients,
         loadCommandStats,
         loadSlowlog,
-        slowlogLimit,
         slowlogLoaded,
         slowlogLoading,
     ]);
@@ -412,26 +540,33 @@ const RedisMonitor: React.FC<RedisMonitorProps> = ({ connectionId, redisDB, isAc
         markUserActivity();
         idleSuspendedRef.current = false;
         void requestMetricsRef.current(pollingGenerationRef.current, { manual: true });
-        if (activeTab === 'slowlog') void loadSlowlog(slowlogLimit);
+        if (activeTab === 'slowlog') void loadSlowlog(slowlogLimitRef.current);
         if (activeTab === 'commandstats') void loadCommandStats();
         if (activeTab === 'clients') void loadClients();
-    }, [activeTab, loadClients, loadCommandStats, loadSlowlog, slowlogLimit]);
+    }, [activeTab, loadClients, loadCommandStats, loadSlowlog]);
 
     const handleSlowlogLimitChange = useCallback((nextLimit: 32 | 64 | 128) => {
         setSlowlogLimit(nextLimit);
         void loadSlowlog(nextLimit);
     }, [loadSlowlog]);
 
+    const handleReloadSlowlog = useCallback(() => {
+        void loadSlowlog(slowlogLimitRef.current);
+    }, [loadSlowlog]);
+
+    const handleReloadCommandStats = useCallback(() => {
+        void loadCommandStats();
+    }, [loadCommandStats]);
+
+    const handleReloadClients = useCallback(() => {
+        void loadClients();
+    }, [loadClients]);
+
     const keyspace = useMemo(() => parseRedisKeyspaceDbs(currentInfo), [currentInfo]);
     const infoFieldCount = useMemo(() => Object.keys(currentInfo).length, [currentInfo]);
     const clientsCount = Number.parseInt(currentInfo.connected_clients || '0', 10) || clientsList.length;
 
     const isOverviewVisible = isActive && activeTab === 'overview';
-    const frozenOverviewRef = useRef({
-        history,
-        currentInfo,
-        keyspace,
-    });
     if (isOverviewVisible) {
         frozenOverviewRef.current = {
             history,
@@ -497,7 +632,7 @@ const RedisMonitor: React.FC<RedisMonitorProps> = ({ connectionId, redisDB, isAc
                                         onLimitChange={handleSlowlogLimitChange}
                                         loading={slowlogLoading}
                                         error={slowlogError}
-                                        onReload={() => void loadSlowlog(slowlogLimit)}
+                                        onReload={handleReloadSlowlog}
                                         tr={tr}
                                     />
                                 )}
@@ -506,7 +641,7 @@ const RedisMonitor: React.FC<RedisMonitorProps> = ({ connectionId, redisDB, isAc
                                         entries={commandStats}
                                         loading={commandStatsLoading}
                                         error={commandStatsError}
-                                        onReload={() => void loadCommandStats()}
+                                        onReload={handleReloadCommandStats}
                                         tr={tr}
                                     />
                                 )}
@@ -515,12 +650,12 @@ const RedisMonitor: React.FC<RedisMonitorProps> = ({ connectionId, redisDB, isAc
                                         entries={clientsList}
                                         loading={clientsLoading}
                                         error={clientsError}
-                                        onReload={() => void loadClients()}
+                                        onReload={handleReloadClients}
                                         tr={tr}
                                     />
                                 )}
                                 {activeTab === 'info' && (
-                                    <RedisServerInfoPanel currentInfo={currentInfo} tr={tr} />
+                                    <RedisServerInfoPanel currentInfo={infoPanelInfo} tr={tr} />
                                 )}
                             </div>
                         )}

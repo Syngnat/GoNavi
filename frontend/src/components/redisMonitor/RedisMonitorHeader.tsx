@@ -167,7 +167,7 @@ export const RedisMonitorHeader: React.FC<RedisMonitorHeaderProps> = React.memo(
                     <GonaviSlidingActivePill
                         containerRef={tabsRef}
                         activeSelector=".gn-v2-redis-monitor-tab.is-active"
-                        deps={[activeTab, slowlogCount, commandStatsCount, clientsCount, infoFieldCount]}
+                        deps={[activeTab]}
                         className="gn-redis-tab-active-pill"
                     />
                     {tabs.map((tab) => {

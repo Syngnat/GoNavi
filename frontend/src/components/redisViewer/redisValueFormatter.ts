@@ -29,6 +29,11 @@ const MAX_FORMAT_CACHE_TOTAL_CHARS = 3_000_000;
 
 const formatCache = new Map<string, CachedFormatEntry>();
 let formatCacheTotalChars = 0;
+let lastOversizedEntry: {
+    viewMode: RedisViewerStateApi['viewMode'];
+    rawValue: string;
+    value: FormattedRedisValue;
+} | null = null;
 
 const evictOldestFormatCacheEntry = (): boolean => {
     const oldest = formatCache.entries().next().value as [string, CachedFormatEntry] | undefined;
@@ -39,9 +44,10 @@ const evictOldestFormatCacheEntry = (): boolean => {
 };
 
 export const clearRedisValueFormatCache = (): number => {
-    const count = formatCache.size;
+    const count = formatCache.size + (lastOversizedEntry ? 1 : 0);
     formatCache.clear();
     formatCacheTotalChars = 0;
+    lastOversizedEntry = null;
     return count;
 };
 
@@ -73,8 +79,17 @@ export const formatRedisValueCached = (
     value: string,
     viewMode: RedisViewerStateApi['viewMode'],
 ): FormattedRedisValue => {
+    if (
+        lastOversizedEntry
+        && lastOversizedEntry.viewMode === viewMode
+        && lastOversizedEntry.rawValue === value
+    ) {
+        return lastOversizedEntry.value;
+    }
     if (value.length > MAX_CACHEABLE_VALUE_LENGTH) {
-        return formatUncached(value, viewMode);
+        const computed = formatUncached(value, viewMode);
+        lastOversizedEntry = { viewMode, rawValue: value, value: computed };
+        return computed;
     }
     const cacheKey = `${viewMode}\u0000${value}`;
     const hit = formatCache.get(cacheKey);
@@ -86,6 +101,7 @@ export const formatRedisValueCached = (
     const computed = formatUncached(value, viewMode);
     const charCost = cacheKey.length + computed.displayValue.length;
     if (charCost > MAX_CACHEABLE_ENTRY_CHARS) {
+        lastOversizedEntry = { viewMode, rawValue: value, value: computed };
         return computed;
     }
     while (

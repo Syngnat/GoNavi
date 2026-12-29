@@ -417,4 +417,180 @@ describe('RedisMonitor polling & diagnostics', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('scopes SVG gradient IDs per instance with useId and drives progress fills with scaleX', async () => {
+    let dualRenderer: ReactTestRenderer | null = null;
+    try {
+      await act(async () => {
+        dualRenderer = create(
+          <div>
+            <div data-monitor-instance="1">
+              <RedisMonitor connectionId={connection.id} redisDB={0} isActive />
+            </div>
+            <div data-monitor-instance="2">
+              <RedisMonitor connectionId={connection.id} redisDB={1} isActive />
+            </div>
+          </div>,
+        );
+      });
+
+      const firstBox = dualRenderer!.root.findByProps({ 'data-monitor-instance': '1' });
+      const secondBox = dualRenderer!.root.findByProps({ 'data-monitor-instance': '2' });
+
+      const firstGradIds = firstBox.findAllByType('linearGradient').map((node) => String(node.props.id));
+      const secondGradIds = secondBox.findAllByType('linearGradient').map((node) => String(node.props.id));
+      expect(firstGradIds).toHaveLength(4);
+      expect(secondGradIds).toHaveLength(4);
+      expect(new Set([...firstGradIds, ...secondGradIds]).size).toBe(8);
+
+      const firstAreaFills = firstBox
+        .findAll((node) => typeof node.props.fill === 'string' && node.props.fill.startsWith('url(#'))
+        .map((node) => String(node.props.fill));
+      expect(firstAreaFills).toHaveLength(4);
+      for (const fill of firstAreaFills) {
+        const refId = fill.slice('url(#'.length, -1);
+        expect(firstGradIds).toContain(refId);
+      }
+
+      // All progress fill bars must use compositor-only scaleX transform without inline width.
+      const progressFills = firstBox.findAll(
+        (node) => typeof node.props.className === 'string'
+          && node.props.className.includes('gn-v2-redis-monitor-progress-fill'),
+      );
+      expect(progressFills.length).toBeGreaterThanOrEqual(3);
+      for (const fillNode of progressFills) {
+        expect(fillNode.props.style?.width).toBeUndefined();
+        expect(String(fillNode.props.style?.transform || '')).toMatch(/^scaleX\((0(\.\d+)?|1)\)$/);
+      }
+
+      // Header tab sliding pill deps must not include volatile poll counts (clientsCount/infoFieldCount).
+      const tabPill = firstBox.findByProps({ className: 'gn-redis-tab-active-pill' });
+      expect(tabPill.props.deps).toEqual(['overview']);
+    } finally {
+      act(() => {
+        dualRenderer?.unmount();
+      });
+    }
+  });
+
+  it('guards slowlog races, keeps memoized reload callbacks across poll ticks, and reloads diagnostic tab on DB switch', async () => {
+    const slowLimit128 = createDeferred<{ success: boolean; data: unknown }>();
+    const fastLimit32 = createDeferred<{ success: boolean; data: unknown }>();
+    redisApi.RedisExecuteCommand.mockImplementation(async (_cfg: unknown, cmd: string) => {
+      if (cmd === 'SLOWLOG GET 64') {
+        return {
+          success: true,
+          data: [[1, 1735450000, 1500, ['GET', 'initial-key'], '127.0.0.1:40000', '']],
+        };
+      }
+      if (cmd === 'SLOWLOG GET 128') {
+        return slowLimit128.promise;
+      }
+      if (cmd === 'SLOWLOG GET 32') {
+        return fastLimit32.promise;
+      }
+      return { success: true, data: '' };
+    });
+
+    await act(async () => {
+      renderer = create(<RedisMonitor connectionId={connection.id} redisDB={0} isActive />);
+    });
+
+    // Switch to slowlog tab while polling is still active.
+    await act(async () => {
+      renderer!.root.findByProps({ 'data-redis-monitor-tab': 'slowlog' }).props.onClick();
+    });
+    expect(redisApi.RedisExecuteCommand).toHaveBeenCalledWith(expect.any(Object), 'SLOWLOG GET 64');
+
+    // Verify slowlog reload button handler identity remains stable across background polling ticks.
+    const findDiagReloadBtn = () => renderer!.root.findAllByType('button').find(
+      (node) => node.props['data-redis-monitor-action'] !== 'refresh'
+        && node.props['data-redis-monitor-action'] !== 'toggle-run'
+        && typeof node.props.onClick === 'function'
+        && node.children.some((child) => child === 'redis_monitor.action.refresh_now'),
+    );
+    const reloadHandlerBeforePoll = findDiagReloadBtn()?.props.onClick;
+    expect(reloadHandlerBeforePoll).toBeTypeOf('function');
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_000);
+    });
+    expect(findDiagReloadBtn()?.props.onClick).toBe(reloadHandlerBeforePoll);
+
+    // Trigger SLOWLOG GET 128 then quickly SLOWLOG GET 32; resolve 32 first, then stale 128.
+    const limitBtn = (val: number) => renderer!.root.findAllByType('button').find(
+      (node) => node.props.role === 'radio' && node.children.includes(String(val)),
+    );
+    await act(async () => {
+      limitBtn(128)!.props.onClick();
+    });
+    await act(async () => {
+      limitBtn(32)!.props.onClick();
+    });
+    await act(async () => {
+      fastLimit32.resolve({
+        success: true,
+        data: [[2, 1735450010, 2500, ['GET', 'fresh-32-key'], '127.0.0.1:40001', '']],
+      });
+      await fastLimit32.promise;
+      await Promise.resolve();
+    });
+    await act(async () => {
+      slowLimit128.resolve({
+        success: true,
+        data: [[3, 1735450020, 9500, ['GET', 'stale-128-key'], '127.0.0.1:40002', '']],
+      });
+      await slowLimit128.promise;
+      await Promise.resolve();
+    });
+
+    const commandTexts = renderer!.root
+      .findAllByProps({ className: 'gn-v2-redis-monitor-cmd-cell' })
+      .map((cell) => cell.findByProps({ 'data-redis-overflow-text': 'true' }).children.join(''));
+    expect(commandTexts).toEqual(['GET fresh-32-key']);
+    expect(commandTexts.join(' ')).not.toContain('stale-128-key');
+
+    // Switching redisDB while on slowlog auto-reloads slowlog for the new DB.
+    const callsBeforeSwitch = redisApi.RedisExecuteCommand.mock.calls.length;
+    await act(async () => {
+      renderer!.update(<RedisMonitor connectionId={connection.id} redisDB={1} isActive />);
+    });
+    expect(redisApi.RedisExecuteCommand.mock.calls.length).toBe(callsBeforeSwitch + 1);
+    expect(redisApi.RedisExecuteCommand).toHaveBeenLastCalledWith(
+      expect.objectContaining({ options: { redisDB: 1 } }),
+      'SLOWLOG GET 32',
+    );
+  });
+
+  it('does not attach window blur/focus listeners when inactive or paused', async () => {
+    const addSpy = vi.fn();
+    const removeSpy = vi.fn();
+    vi.stubGlobal('window', {
+      addEventListener: addSpy,
+      removeEventListener: removeSpy,
+    });
+    try {
+      await act(async () => {
+        renderer = create(renderMonitor(false));
+      });
+      expect(addSpy).not.toHaveBeenCalled();
+
+      await act(async () => {
+        renderer!.update(renderMonitor(true));
+      });
+      expect(addSpy).toHaveBeenCalledWith('blur', expect.any(Function));
+      expect(addSpy).toHaveBeenCalledWith('focus', expect.any(Function));
+
+      addSpy.mockClear();
+      removeSpy.mockClear();
+      await act(async () => {
+        findToggleRunButton(renderer!).props.onClick();
+      });
+      expect(removeSpy).toHaveBeenCalledWith('blur', expect.any(Function));
+      expect(removeSpy).toHaveBeenCalledWith('focus', expect.any(Function));
+      expect(addSpy).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

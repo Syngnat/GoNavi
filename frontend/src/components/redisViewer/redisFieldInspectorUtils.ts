@@ -5,13 +5,34 @@ const SHARED_PREFIX_DELIMITERS = ['_', ':', '-', '/', '.'];
 const SHARED_PREFIX_BADGE_TAIL_LENGTH = 6;
 const SUMMARY_MAX_LENGTH = 140;
 const SUMMARY_MAX_FIELDS = 3;
+const MAX_SUMMARY_JSON_PARSE_LENGTH = 32_768;
 
-const utf8Encoder = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
-
+// Zero-allocation UTF-8 byte length calculation matching TextEncoder semantics (including surrogate pairs and lone surrogates -> U+FFFD).
 export const getUtf8ByteLength = (text: string): number => {
     if (!text) return 0;
-    if (utf8Encoder) return utf8Encoder.encode(text).length;
-    return unescape(encodeURIComponent(text)).length;
+    let bytes = 0;
+    const len = text.length;
+    for (let i = 0; i < len; i += 1) {
+        const code = text.charCodeAt(i);
+        if (code <= 0x7f) {
+            bytes += 1;
+        } else if (code <= 0x7ff) {
+            bytes += 2;
+        } else if (code >= 0xd800 && code <= 0xdbff) {
+            if (i + 1 < len) {
+                const next = text.charCodeAt(i + 1);
+                if (next >= 0xdc00 && next <= 0xdfff) {
+                    bytes += 4;
+                    i += 1;
+                    continue;
+                }
+            }
+            bytes += 3;
+        } else {
+            bytes += 3;
+        }
+    }
+    return bytes;
 };
 
 export const formatByteSize = (bytes: number): string => {
@@ -134,10 +155,71 @@ export interface RedisValueSummary {
     summary: string;
 }
 
+const isWhitespaceCharCode = (code: number): boolean => (
+    code === 32
+    || code === 9
+    || code === 10
+    || code === 13
+    || code === 11
+    || code === 12
+    || code === 160
+);
+
+// Single-pass bounded whitespace collapse so multi-MB values never allocate regex copies.
 const collapseWhitespace = (text: string): string => {
-    const singleLine = text.replace(/\s+/g, ' ').trim();
-    if (singleLine.length <= SUMMARY_MAX_LENGTH) return singleLine;
-    return `${singleLine.slice(0, SUMMARY_MAX_LENGTH - 1)}…`;
+    if (!text) return '';
+    const chars: string[] = [];
+    let pendingSpace = false;
+    let started = false;
+    let truncated = false;
+    for (let i = 0; i < text.length; i += 1) {
+        const code = text.charCodeAt(i);
+        if (isWhitespaceCharCode(code)) {
+            if (started) pendingSpace = true;
+            continue;
+        }
+        if (pendingSpace) {
+            if (chars.length >= SUMMARY_MAX_LENGTH) {
+                truncated = true;
+                break;
+            }
+            chars.push(' ');
+            pendingSpace = false;
+        }
+        if (chars.length >= SUMMARY_MAX_LENGTH) {
+            truncated = true;
+            break;
+        }
+        chars.push(text[i]);
+        started = true;
+    }
+    if (!truncated) {
+        return chars.join('');
+    }
+    return `${chars.slice(0, SUMMARY_MAX_LENGTH - 1).join('')}…`;
+};
+
+export const buildRedisObjectSummary = (record: Record<string, unknown>): RedisValueSummary => {
+    const rawClass = typeof record['@class'] === 'string'
+        ? record['@class']
+        : typeof record['@type'] === 'string'
+            ? record['@type']
+            : '';
+    const className = rawClass ? shortenJavaClassName(rawClass) : undefined;
+    const pairs: string[] = [];
+    for (const [key, val] of Object.entries(record)) {
+        if (key === '@class' || key === '@type') continue;
+        if (val === undefined) continue;
+        pairs.push(`${key}: ${formatInlineScalar(val)}`);
+        if (pairs.length >= SUMMARY_MAX_FIELDS) break;
+    }
+    if (pairs.length > 0) {
+        return { className, summary: pairs.join(' · ') };
+    }
+    if (className) {
+        return { className, summary: '{}' };
+    }
+    return { summary: '{}' };
 };
 
 export const buildRedisValueSummary = (
@@ -150,28 +232,22 @@ export const buildRedisValueSummary = (
         return { summary: collapseWhitespace(displayValue) };
     }
     if (isJson) {
+        if (rawValue.length > MAX_SUMMARY_JSON_PARSE_LENGTH) {
+            const head = rawValue.slice(0, 512);
+            const classMatch = head.match(/"@(?:class|type)"\s*:\s*"([^"]+)"/);
+            const className = classMatch?.[1] ? shortenJavaClassName(classMatch[1]) : undefined;
+            return {
+                ...(className ? { className } : {}),
+                summary: collapseWhitespace(displayValue),
+            };
+        }
         try {
             const parsed: unknown = JSON.parse(rawValue);
             if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
                 const record = parsed as Record<string, unknown>;
-                const rawClass = typeof record['@class'] === 'string'
-                    ? record['@class']
-                    : typeof record['@type'] === 'string'
-                        ? record['@type']
-                        : '';
-                const className = rawClass ? shortenJavaClassName(rawClass) : undefined;
-                const pairs: string[] = [];
-                for (const [key, val] of Object.entries(record)) {
-                    if (key === '@class' || key === '@type') continue;
-                    if (val === undefined) continue;
-                    pairs.push(`${key}: ${formatInlineScalar(val)}`);
-                    if (pairs.length >= SUMMARY_MAX_FIELDS) break;
-                }
-                if (pairs.length > 0) {
-                    return { className, summary: pairs.join(' · ') };
-                }
-                if (className) {
-                    return { className, summary: '{}' };
+                const objectSummary = buildRedisObjectSummary(record);
+                if (objectSummary.summary !== '{}' || objectSummary.className) {
+                    return objectSummary;
                 }
             } else if (Array.isArray(parsed)) {
                 const previewItems = parsed.slice(0, 3).map(formatInlineScalar).join(', ');

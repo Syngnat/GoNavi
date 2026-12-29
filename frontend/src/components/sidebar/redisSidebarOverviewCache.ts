@@ -15,6 +15,14 @@ type RedisOverviewConnectionLike = {
     topology?: unknown;
     redisTopology?: unknown;
     redisSentinelMaster?: unknown;
+    dsn?: unknown;
+    uri?: unknown;
+    useSSH?: unknown;
+    ssh?: {
+      host?: unknown;
+      port?: unknown;
+      user?: unknown;
+    } | null;
   };
 } | null | undefined;
 
@@ -47,10 +55,15 @@ export const buildRedisOverviewConfigSignature = (
   const hosts = Array.isArray(cfg?.hosts) ? cfg.hosts.map((item) => String(item || '').trim()).join(',') : '';
   const topology = String(cfg?.topology || cfg?.redisTopology || '').trim();
   const sentinelMaster = String(cfg?.redisSentinelMaster || '').trim();
+  const dsn = String(cfg?.dsn || '').trim();
+  const uri = String(cfg?.uri || '').trim();
+  const sshSignature = cfg?.useSSH
+    ? `1:${String(cfg?.ssh?.host || '').trim()}:${String(cfg?.ssh?.port ?? '').trim()}:${String(cfg?.ssh?.user || '').trim()}`
+    : '0';
   const included = Array.isArray(connection.includeRedisDatabases)
     ? connection.includeRedisDatabases.join(',')
     : '';
-  return `${host}|${port}|${hosts}|${topology}|${sentinelMaster}|${included}`;
+  return `${host}|${port}|${hosts}|${topology}|${sentinelMaster}|${dsn}|${uri}|${sshSignature}|${included}`;
 };
 
 export const foldRedisDatabaseRowsOverview = (
@@ -132,6 +145,30 @@ export const clearRedisSidebarOverviewCache = (connectionId?: string): void => {
     overviewCache.clear();
     emitChange();
   }
+};
+
+export const pruneRedisSidebarOverviewCache = (
+  keepConnectionIds?: ReadonlySet<string>,
+): number => {
+  if (!keepConnectionIds) {
+    const count = overviewCache.size;
+    if (count > 0) {
+      overviewCache.clear();
+      emitChange();
+    }
+    return count;
+  }
+  let evicted = 0;
+  for (const key of Array.from(overviewCache.keys())) {
+    if (!keepConnectionIds.has(key)) {
+      overviewCache.delete(key);
+      evicted += 1;
+    }
+  }
+  if (evicted > 0) {
+    emitChange();
+  }
+  return evicted;
 };
 
 export const useCachedRedisSidebarOverview = (

@@ -108,7 +108,9 @@ body[data-ui-version="v2"] .gn-v2-redis-keys-count.ant-tag {
   background: transparent;
   color: var(--gn-fg-3, #4b5563);
   cursor: pointer;
-  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+  transition-property: background-color, color, border-color;
+  transition-duration: var(--gn-dur-fast, 180ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 .gn-v2-redis-header-icon-btn:hover {
@@ -251,7 +253,9 @@ body[data-ui-version="v2"] .gn-v2-redis-search-input.ant-input-search > .ant-inp
   border: 1px solid var(--gn-br-2);
   background: var(--gn-bg-input);
   overflow: hidden;
-  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+  transition-property: border-color, box-shadow;
+  transition-duration: var(--gn-dur-fast, 180ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 body[data-ui-version="v2"] .gn-v2-redis-search-input.ant-input-search > .ant-input-group:focus-within {
@@ -333,7 +337,9 @@ body[data-ui-version="v2"] .gn-v2-redis-workbench .gn-v2-redis-mode-segmented .a
   font-size: 11.5px !important;
   font-weight: 500 !important;
   box-shadow: none !important;
-  transition: background 0.12s ease, color 0.12s ease;
+  transition-property: background-color, color;
+  transition-duration: var(--gn-dur-fast, 180ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 body[data-ui-version="v2"] .gn-v2-redis-workbench .gn-v2-redis-mode-segmented .ant-radio-button-wrapper::before {
@@ -488,7 +494,9 @@ body[data-ui-version="v2"] .gn-v2-redis-workbench .ant-tree .ant-tree-title {
 body[data-ui-version="v2"] .gn-v2-redis-workbench .ant-tree-checkbox {
   margin-block: 0 !important;
   margin-inline: 2px 4px !important;
-  transition: opacity 0.12s ease;
+  transition-property: opacity;
+  transition-duration: var(--gn-dur-fast, 180ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 body[data-ui-version="v2"] .gn-v2-redis-workbench .ant-tree-checkbox .ant-checkbox-inner {

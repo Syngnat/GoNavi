@@ -7,7 +7,12 @@ import { noAutoCapInputProps } from '../../utils/inputAutoCap';
 import { RedisValueTable } from './RedisValueTable';
 import { RedisMasterDetailSplit } from './RedisMasterDetailSplit';
 import { RedisValueInspectorPane, type RedisInspectedEntry } from './RedisValueInspectorPane';
-import { RedisBatchDeleteBar, RedisLayoutModeSwitch, RedisOverflowTooltip, RedisValuePreviewCell } from './RedisInspectorControls';
+import {
+    RedisBatchDeleteBar,
+    RedisLayoutModeSwitch,
+    RedisOverflowTooltip,
+    RedisStreamFieldsPreviewCell,
+} from './RedisInspectorControls';
 import type { RedisViewerStateApi } from './useRedisViewerState';
 import type { RedisViewerStylesApi } from './useRedisViewerStyles';
 import type { RedisViewerKeyLoadingApi } from './useRedisViewerKeyLoading';
@@ -196,8 +201,8 @@ export const createRedisStreamValueView = ({
                         key: 'fields',
                         ellipsis: { showTitle: false },
                         render: (_text: string, record: { id: string; fields: Record<string, string> }) => (
-                            <RedisValuePreviewCell
-                                rawValue={JSON.stringify(record.fields)}
+                            <RedisStreamFieldsPreviewCell
+                                fields={record.fields}
                                 viewMode={viewMode}
                                 jsonAccentColor={jsonAccentColor}
                             />

@@ -5,6 +5,7 @@ import {
     formatRedisValueCached,
     getRedisValueFormatCacheStats,
 } from './redisValueFormatter';
+import { MAX_HEX_DISPLAY_BYTES, toHexDisplay } from '../../utils/redisValueDisplay';
 import { reclaimFrontendMemoryOnIdle } from '../../utils/frontendIdleMemoryReclaim';
 
 describe('redisValueFormatter cache byte budget and idle reclaim', () => {
@@ -45,5 +46,27 @@ describe('redisValueFormatter cache byte budget and idle reclaim', () => {
 
         reclaimFrontendMemoryOnIdle({ deep: false });
         expect(getRedisValueFormatCacheStats()).toEqual({ entries: 0, totalChars: 0 });
+    });
+
+    it('reuses a single-entry cache for oversized (>200 KB) values across renders and clears it on idle reclaim', () => {
+        clearRedisValueFormatCache();
+        const oversizedJson = `{"payload":"${'x'.repeat(210_000)}"}`;
+
+        const first = formatRedisValueCached(oversizedJson, 'auto');
+        const second = formatRedisValueCached(oversizedJson, 'auto');
+        expect(second).toBe(first);
+        expect(getRedisValueFormatCacheStats().entries).toBe(0);
+
+        reclaimFrontendMemoryOnIdle({ deep: false });
+        const afterIdle = formatRedisValueCached(oversizedJson, 'auto');
+        expect(afterIdle).not.toBe(first);
+    });
+
+    it('caps hex dump output at MAX_HEX_DISPLAY_BYTES with a truncation notice', () => {
+        const largeBinary = '\x00\x01\x02\x03'.repeat(20_000); // 80,000 bytes
+        const hex = toHexDisplay(largeBinary);
+
+        expect(hex).toContain(`showing first ${MAX_HEX_DISPLAY_BYTES} of ${largeBinary.length} bytes`);
+        expect(hex.length).toBeLessThan(350_000);
     });
 });

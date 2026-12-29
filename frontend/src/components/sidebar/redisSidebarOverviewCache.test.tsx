@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { useStore } from '../../store';
 import { resolveActiveContextFromTab } from '../../store/storeWorkbenchSanitizers';
+import { reclaimFrontendMemoryOnIdle } from '../../utils/frontendIdleMemoryReclaim';
 import SidebarFilterSlot from './SidebarFilterSlot';
 import {
   clearRedisSidebarOverviewCache,
@@ -67,6 +68,51 @@ describe('redisSidebarOverviewCache & SidebarFilterSlot Redis empty-top fix', ()
       ...redisConn,
       config: { ...redisConn.config, host: '10.0.0.241' },
     })).toBeNull();
+
+    // Also invalidate when dsn, uri, or SSH tunnel config changes.
+    expect(getRedisSidebarOverviewCache({
+      ...redisConn,
+      config: { ...redisConn.config, dsn: 'redis://10.0.0.240:6379/0' },
+    })).toBeNull();
+    expect(getRedisSidebarOverviewCache({
+      ...redisConn,
+      config: { ...redisConn.config, uri: 'rediss://10.0.0.240:6379' },
+    })).toBeNull();
+    expect(getRedisSidebarOverviewCache({
+      ...redisConn,
+      config: { ...redisConn.config, useSSH: true, ssh: { host: 'bastion.local', port: 22, user: 'ops' } },
+    })).toBeNull();
+  });
+
+  it('prunes inactive/deleted connections on soft idle reclaim and clears all entries on deep reclaim', () => {
+    const activeConn = { ...redisConn, id: 'redis-active' };
+    const staleConn = { ...redisConn, id: 'redis-deleted' };
+
+    setRedisSidebarOverviewCache(activeConn, {
+      totalKeys: 100,
+      usedDatabases: 1,
+      totalDatabases: 16,
+    });
+    setRedisSidebarOverviewCache(staleConn, {
+      totalKeys: 200,
+      usedDatabases: 2,
+      totalDatabases: 16,
+    });
+
+    useStore.setState({
+      activeContext: { connectionId: 'redis-active', dbName: 'db0' },
+    });
+
+    reclaimFrontendMemoryOnIdle({ deep: false });
+    expect(getRedisSidebarOverviewCache(activeConn)).toEqual({
+      totalKeys: 100,
+      usedDatabases: 1,
+      totalDatabases: 16,
+    });
+    expect(getRedisSidebarOverviewCache(staleConn)).toBeNull();
+
+    reclaimFrontendMemoryOnIdle({ deep: true });
+    expect(getRedisSidebarOverviewCache(activeConn)).toBeNull();
   });
 
   it('shows factual Redis metadata fallback in Classic layout instead of a blank top slot, then upgrades to cached overview', () => {

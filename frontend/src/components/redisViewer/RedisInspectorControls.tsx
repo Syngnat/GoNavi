@@ -4,7 +4,7 @@ import { DeleteOutlined } from '@ant-design/icons';
 import type { I18nParams } from '../../i18n';
 import { GonaviSlidingActivePill } from '../../ui-kit/primitives/SlidingActivePill';
 import type { RedisInspectorLayoutMode } from './RedisMasterDetailSplit';
-import { buildRedisValueSummary } from './redisFieldInspectorUtils';
+import { buildRedisObjectSummary, buildRedisValueSummary } from './redisFieldInspectorUtils';
 import { formatRedisValueCached } from './redisValueFormatter';
 import {
     SplitVerticalIcon,
@@ -122,12 +122,17 @@ export const isElementTextOverflowing = (element: HTMLElement | null): boolean =
     return false;
 };
 
+interface RedisOverflowTriggerProps {
+    onMouseEnter?: React.MouseEventHandler<HTMLElement>;
+    onFocus?: React.FocusEventHandler<HTMLElement>;
+}
+
 interface RedisOverflowTooltipProps {
     text: string;
     alwaysShow?: boolean;
     monospace?: boolean;
     placement?: TooltipProps['placement'];
-    children: React.ReactElement<any>;
+    children: React.ReactElement<RedisOverflowTriggerProps>;
 }
 
 export const RedisOverflowTooltip: React.FC<RedisOverflowTooltipProps> = React.memo(({
@@ -274,6 +279,89 @@ export const RedisValuePreviewCell: React.FC<RedisValuePreviewCellProps> = React
                 )}
                 {parsedSummary.className && <span className="gn-v2-redis-value-sep">·</span>}
                 <span className="gn-v2-redis-value-summary">{parsedSummary.summary}</span>
+            </span>
+        </Tooltip>
+    );
+});
+
+interface RedisStreamFieldsPreviewCellProps {
+    fields: Record<string, string>;
+    viewMode?: 'auto' | 'text' | 'utf8' | 'hex';
+    jsonAccentColor: string;
+}
+
+export const RedisStreamFieldsPreviewCell: React.FC<RedisStreamFieldsPreviewCellProps> = React.memo(({
+    fields,
+    viewMode = 'auto',
+    jsonAccentColor,
+}) => {
+    const autoSummary = useMemo(
+        () => (viewMode === 'auto' ? buildRedisObjectSummary(fields) : null),
+        [fields, viewMode],
+    );
+
+    const nonAutoResolved = useMemo(() => {
+        if (viewMode === 'auto') return null;
+        const raw = JSON.stringify(fields);
+        const formatted = formatRedisValueCached(raw, viewMode);
+        const summary = buildRedisValueSummary(raw, formatted.displayValue, formatted.isJson, formatted.isBinary);
+        return { formatted, summary };
+    }, [fields, viewMode]);
+
+    const renderTooltip = useCallback(() => {
+        const displayValue = viewMode === 'auto'
+            ? JSON.stringify(fields, null, 2)
+            : (nonAutoResolved?.formatted.displayValue ?? '');
+        const encoding = viewMode === 'auto'
+            ? 'UTF-8'
+            : nonAutoResolved?.formatted.encoding;
+        const truncated = displayValue.length > MAX_TOOLTIP_PREVIEW_CHARS
+            ? `${displayValue.slice(0, MAX_TOOLTIP_PREVIEW_CHARS)}\n…`
+            : displayValue;
+        const tooltipContent = encoding && encoding !== 'UTF-8'
+            ? `[${encoding}]\n${truncated}`
+            : truncated;
+        return (
+            <pre
+                style={{
+                    maxHeight: 300,
+                    overflow: 'auto',
+                    margin: 0,
+                    fontSize: 12,
+                    whiteSpace: 'pre-wrap',
+                    wordBreak: 'break-word',
+                }}
+            >
+                {tooltipContent}
+            </pre>
+        );
+    }, [fields, nonAutoResolved, viewMode]);
+
+    const summary = autoSummary ?? nonAutoResolved?.summary ?? { summary: '{}' };
+    const isBinary = nonAutoResolved?.formatted.isBinary ?? false;
+    const isJson = viewMode === 'auto' || (nonAutoResolved?.formatted.isJson ?? false);
+
+    return (
+        <Tooltip
+            title={renderTooltip}
+            mouseEnterDelay={0.35}
+            styles={{ root: { maxWidth: 600 } }}
+        >
+            <span
+                className="gn-v2-redis-value-preview"
+                style={{
+                    color: isBinary ? '#d46b08' : undefined,
+                    fontFamily: isBinary || isJson ? 'var(--gn-font-mono)' : undefined,
+                    fontSize: isBinary ? 11 : undefined,
+                }}
+            >
+                {summary.className && (
+                    <span className="gn-v2-redis-value-class" style={{ color: jsonAccentColor }}>
+                        {summary.className}
+                    </span>
+                )}
+                {summary.className && <span className="gn-v2-redis-value-sep">·</span>}
+                <span className="gn-v2-redis-value-summary">{summary.summary}</span>
             </span>
         </Tooltip>
     );

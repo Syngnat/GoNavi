@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import { buildRpcConnectionConfig } from '../../utils/connectionRpcConfig';
 import { message, Button, Form, Input, Tooltip, Space, Popconfirm } from 'antd';
 import {
@@ -10,6 +10,7 @@ import {
 } from '@ant-design/icons';
 import Modal from '../common/ResizableDraggableModal';
 import { noAutoCapInputProps } from '../../utils/inputAutoCap';
+import { isRedisValueBinary } from '../../utils/redisValueDisplay';
 import { RedisValueTable } from './RedisValueTable';
 import { RedisMasterDetailSplit } from './RedisMasterDetailSplit';
 import { RedisValueInspectorPane, type RedisInspectedEntry } from './RedisValueInspectorPane';
@@ -26,6 +27,114 @@ import type { RedisViewerKeyLoadingApi } from './useRedisViewerKeyLoading';
 import type { RedisViewerKeyActionsApi } from './useRedisViewerKeyActions';
 import type { RedisValueFormatterApi } from './redisValueFormatter';
 import type { RedisViewerProps } from '../RedisViewer';
+
+interface MemoizedHashValueMeta {
+    allEntries: Array<[string, string]>;
+    sharedPrefix: string;
+}
+
+const hashValueMetaCache = new WeakMap<object, MemoizedHashValueMeta>();
+
+const getMemoizedHashValueMeta = (value: unknown): MemoizedHashValueMeta => {
+    if (!value || typeof value !== 'object') {
+        return { allEntries: [], sharedPrefix: '' };
+    }
+    const cached = hashValueMetaCache.get(value);
+    if (cached) {
+        return cached;
+    }
+    const allEntries = Object.entries(value as Record<string, string>);
+    const sharedPrefix = detectSharedFieldPrefix(allEntries.map(([field]) => field));
+    const computed: MemoizedHashValueMeta = { allEntries, sharedPrefix };
+    hashValueMetaCache.set(value, computed);
+    return computed;
+};
+
+interface RedisHashFieldColumnHeaderProps {
+    title: string;
+    resizeTooltip: string;
+    columnWidth: number;
+    onResizeWidth: (nextWidth: number) => void;
+}
+
+export const RedisHashFieldColumnHeader: React.FC<RedisHashFieldColumnHeaderProps> = React.memo(({
+    title,
+    resizeTooltip,
+    columnWidth,
+    onResizeWidth,
+}) => {
+    const cleanupRef = useRef<(() => void) | null>(null);
+    const onResizeWidthRef = useRef(onResizeWidth);
+    onResizeWidthRef.current = onResizeWidth;
+
+    useEffect(() => () => {
+        cleanupRef.current?.();
+        cleanupRef.current = null;
+    }, []);
+
+    const handleStartResize = useCallback((event: React.MouseEvent) => {
+        event.preventDefault();
+        event.stopPropagation();
+        cleanupRef.current?.();
+
+        const startX = event.clientX;
+        const startWidth = columnWidth;
+        let latestWidth = startWidth;
+        let rafId: number | null = null;
+        const canRaf = typeof window.requestAnimationFrame === 'function';
+
+        const detach = (commitWidth: boolean) => {
+            if (rafId !== null && typeof window.cancelAnimationFrame === 'function') {
+                window.cancelAnimationFrame(rafId);
+            }
+            rafId = null;
+            document.removeEventListener('mousemove', onMove);
+            document.removeEventListener('mouseup', onUp);
+            window.removeEventListener('blur', onUp);
+            cleanupRef.current = null;
+            if (commitWidth) {
+                onResizeWidthRef.current(latestWidth);
+            }
+        };
+
+        const onMove = (moveEvent: MouseEvent) => {
+            if (moveEvent.buttons === 0) {
+                detach(true);
+                return;
+            }
+            latestWidth = Math.max(140, Math.min(640, startWidth + (moveEvent.clientX - startX)));
+            if (!canRaf) {
+                onResizeWidthRef.current(latestWidth);
+                return;
+            }
+            if (rafId !== null) return;
+            rafId = window.requestAnimationFrame(() => {
+                rafId = null;
+                onResizeWidthRef.current(latestWidth);
+            });
+        };
+
+        const onUp = () => {
+            detach(true);
+        };
+
+        cleanupRef.current = () => detach(false);
+        document.addEventListener('mousemove', onMove);
+        document.addEventListener('mouseup', onUp);
+        window.addEventListener('blur', onUp);
+    }, [columnWidth]);
+
+    return (
+        <div className="gn-v2-redis-resizable-th">
+            <span>{title}</span>
+            <span
+                className="gn-v2-redis-col-resizer"
+                title={resizeTooltip}
+                onMouseDown={handleStartResize}
+            />
+        </div>
+    );
+});
 
 export interface CreateRedisHashValueViewInput {
     hashFieldFilter: RedisViewerStateApi['hashFieldFilter'];
@@ -96,8 +205,7 @@ export const createRedisHashValueView = ({
         const fieldQuery = hashFieldFilter.trim().toLowerCase();
         const valueQuery = hashValueFilter.trim().toLowerCase();
         const hasFilter = fieldQuery !== '' || valueQuery !== '';
-        const allEntries = Object.entries(keyValue.value as Record<string, string>);
-        const sharedPrefix = detectSharedFieldPrefix(allEntries.map(([field]) => field));
+        const { allEntries, sharedPrefix } = getMemoizedHashValueMeta(keyValue.value);
         const shouldFoldPrefix = Boolean(sharedPrefix && hashPrefixFolded);
         const foldedBadge = shouldFoldPrefix ? formatCollapsedPrefixBadge(sharedPrefix) : '';
         const filteredEntries = hasFilter
@@ -151,46 +259,6 @@ export const createRedisHashValueView = ({
             await handleDeleteHashFields([field]);
         };
 
-        const handleStartFieldColumnResize = (event: React.MouseEvent) => {
-            event.preventDefault();
-            event.stopPropagation();
-            const startX = event.clientX;
-            const startWidth = hashFieldColumnWidth;
-            let latestWidth = startWidth;
-            let rafId: number | null = null;
-            const canRaf = typeof window.requestAnimationFrame === 'function';
-
-            const onMove = (moveEvent: MouseEvent) => {
-                if (moveEvent.buttons === 0) {
-                    onUp();
-                    return;
-                }
-                latestWidth = Math.max(140, Math.min(640, startWidth + (moveEvent.clientX - startX)));
-                if (!canRaf) {
-                    setHashFieldColumnWidth(latestWidth);
-                    return;
-                }
-                if (rafId !== null) return;
-                rafId = window.requestAnimationFrame(() => {
-                    rafId = null;
-                    setHashFieldColumnWidth(latestWidth);
-                });
-            };
-            const onUp = () => {
-                if (rafId !== null && typeof window.cancelAnimationFrame === 'function') {
-                    window.cancelAnimationFrame(rafId);
-                }
-                rafId = null;
-                setHashFieldColumnWidth(latestWidth);
-                document.removeEventListener('mousemove', onMove);
-                document.removeEventListener('mouseup', onUp);
-                window.removeEventListener('blur', onUp);
-            };
-            document.addEventListener('mousemove', onMove);
-            document.addEventListener('mouseup', onUp);
-            window.addEventListener('blur', onUp);
-        };
-
         const openHashFieldEditModal = (record: { field: string; value: string }) => {
             const formatted = processValueForCurrentView(record.value);
             if (formatted.isBinary) return;
@@ -231,14 +299,12 @@ export const createRedisHashValueView = ({
             : null;
 
         const fieldColumnTitle = (
-            <div className="gn-v2-redis-resizable-th">
-                <span>{tr('redis_viewer.table.field')}</span>
-                <span
-                    className="gn-v2-redis-col-resizer"
-                    title={tr('redis_viewer.tooltip.resize_column')}
-                    onMouseDown={handleStartFieldColumnResize}
-                />
-            </div>
+            <RedisHashFieldColumnHeader
+                title={tr('redis_viewer.table.field')}
+                resizeTooltip={tr('redis_viewer.tooltip.resize_column')}
+                columnWidth={hashFieldColumnWidth}
+                onResizeWidth={setHashFieldColumnWidth}
+            />
         );
 
         const isTableOnly = inspectorLayout === 'table-only';
@@ -308,7 +374,7 @@ export const createRedisHashValueView = ({
                                 key: 'action',
                                 width: 108,
                                 render: (_: unknown, record: { field: string; value: string }) => {
-                                    const formatted = processValueForCurrentView(record.value);
+                                    const isBinary = isRedisValueBinary(record.value, viewMode);
                                     return (
                                         <Space size={2} className="gn-v2-redis-row-actions">
                                             <Tooltip title={tr('redis_viewer.tooltip.copy_value')}>
@@ -320,7 +386,7 @@ export const createRedisHashValueView = ({
                                                     });
                                                 }} />
                                             </Tooltip>
-                                            {!formatted.isBinary && (
+                                            {!isBinary && (
                                                 <Button type="text" size="small" icon={<EditOutlined />} onClick={() => openHashFieldEditModal(record)} />
                                             )}
                                             <Popconfirm title={tr('redis_viewer.confirm.delete_field')} onConfirm={() => handleDeleteHashField(record.field)}>

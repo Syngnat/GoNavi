@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { Form, Input, InputNumber } from 'antd';
 import Modal from '../common/ResizableDraggableModal';
 import Editor, { type OnMount } from '../MonacoEditor';
@@ -7,7 +7,6 @@ import {
     openMonacoEditorFind,
 } from '../../utils/editorFindShortcutGuard';
 import { noAutoCapInputProps } from '../../utils/inputAutoCap';
-import { formatRedisStringValue } from '../../utils/redisValueDisplay';
 import type { RedisViewerStateApi } from './useRedisViewerState';
 import type { RedisViewerStylesApi } from './useRedisViewerStyles';
 import type { RedisViewerKeyActionsApi } from './useRedisViewerKeyActions';
@@ -19,8 +18,8 @@ export interface RedisKeyModalsProps {
     redisModalContentStyle: RedisViewerStylesApi['redisModalContentStyle'];
     editModalOpen: RedisViewerStateApi['editModalOpen'];
     setEditModalOpen: RedisViewerStateApi['setEditModalOpen'];
-    editValue: RedisViewerStateApi['editValue'];
-    setEditValue: RedisViewerStateApi['setEditValue'];
+    editModalInitial: RedisViewerStateApi['editModalInitial'];
+    setEditModalInitial: RedisViewerStateApi['setEditModalInitial'];
     handleSaveString: RedisViewerKeyActionsApi['handleSaveString'];
     newKeyModalOpen: RedisViewerStateApi['newKeyModalOpen'];
     setNewKeyModalOpen: RedisViewerStateApi['setNewKeyModalOpen'];
@@ -45,8 +44,8 @@ export const RedisKeyModals: React.FC<RedisKeyModalsProps> = ({
     redisModalContentStyle,
     editModalOpen,
     setEditModalOpen,
-    editValue,
-    setEditValue,
+    editModalInitial,
+    setEditModalInitial,
     handleSaveString,
     newKeyModalOpen,
     setNewKeyModalOpen,
@@ -64,14 +63,21 @@ export const RedisKeyModals: React.FC<RedisKeyModalsProps> = ({
     handleSetTTL,
 }) => {
     const editEditorRef = useRef<Parameters<OnMount>[0] | null>(null);
-    const [editLanguage, setEditLanguage] = useState<'json' | 'plaintext'>('plaintext');
+    const editDraftValueRef = useRef<string>('');
+    const prevEditOpenRef = useRef(false);
+    const initialEditValue = editModalInitial?.value ?? '';
+    const editLanguage: 'json' | 'plaintext' = editModalInitial?.isJson ? 'json' : 'plaintext';
+
+    if (editModalOpen && !prevEditOpenRef.current) {
+        editDraftValueRef.current = initialEditValue;
+    }
+    prevEditOpenRef.current = editModalOpen;
 
     useEffect(() => {
         if (!editModalOpen) {
             editEditorRef.current = null;
-            return;
+            editDraftValueRef.current = '';
         }
-        setEditLanguage(formatRedisStringValue(editValue).isJson ? 'json' : 'plaintext');
     }, [editModalOpen]);
 
     useEffect(() => {
@@ -125,29 +131,49 @@ export const RedisKeyModals: React.FC<RedisKeyModalsProps> = ({
             <Modal
                 title={tr('redis_viewer.modal.edit_value')}
                 open={editModalOpen}
-                onOk={handleSaveString}
-                onCancel={() => setEditModalOpen(false)}
+                destroyOnHidden
+                onOk={() => handleSaveString(editDraftValueRef.current)}
+                onCancel={() => {
+                    setEditModalOpen(false);
+                    setEditModalInitial(null);
+                }}
                 width={800}
                 styles={editModalStyles}
             >
-                <div
-                    className="gn-modal-fill-body"
-                    data-gonavi-editor-find-modal="true"
-                    data-gonavi-editor-find-scope="true"
-                >
-                    <Editor
-                        height="100%"
-                        gonaviTypography="data"
-                        language={editLanguage}
-                        theme={darkMode ? 'transparent-dark' : 'transparent-light'}
-                        value={editValue}
-                        onMount={(editor) => {
-                            editEditorRef.current = editor;
-                        }}
-                        onChange={(value) => setEditValue(value || '')}
-                        options={editEditorOptions}
-                    />
-                </div>
+                {editModalOpen ? (
+                    <div
+                        className="gn-modal-fill-body"
+                        data-gonavi-editor-find-modal="true"
+                        data-gonavi-editor-find-scope="true"
+                    >
+                        <Editor
+                            height="100%"
+                            gonaviTypography="data"
+                            language={editLanguage}
+                            theme={darkMode ? 'transparent-dark' : 'transparent-light'}
+                            defaultValue={initialEditValue}
+                            onMount={(editor) => {
+                                editEditorRef.current = editor;
+                                editDraftValueRef.current = initialEditValue;
+                                if (editor.getValue() !== initialEditValue) {
+                                    editor.setValue(initialEditValue);
+                                }
+                                editor.onDidDispose?.(() => {
+                                    if (editEditorRef.current === editor) {
+                                        editEditorRef.current = null;
+                                    }
+                                });
+                                window.requestAnimationFrame?.(() => {
+                                    try { editor.layout(); } catch { /* ignore */ }
+                                });
+                            }}
+                            onChange={(value) => {
+                                editDraftValueRef.current = value || '';
+                            }}
+                            options={editEditorOptions}
+                        />
+                    </div>
+                ) : null}
             </Modal>
 
             <Modal

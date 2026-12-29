@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
+    buildRedisObjectSummary,
     buildRedisValueSummary,
     countTextLines,
     detectSharedFieldPrefix,
@@ -82,5 +83,55 @@ describe('redisFieldInspectorUtils', () => {
                 value: { f1: 'hello', f2: 'world' },
             }),
         ).toBe(14);
+    });
+
+    it('matches TextEncoder UTF-8 byte length across multi-byte and surrogate strings without allocating via TextEncoder', () => {
+        const encoder = new TextEncoder();
+        const encodeSpy = vi.spyOn(TextEncoder.prototype, 'encode');
+        const samples = [
+            '',
+            'ascii-12345',
+            'café naïve',
+            'Привет мир',
+            '你好世界',
+            '😀🚀✨',
+            'mix-é-中-😀!',
+            '\uD800',
+            '\uDC00',
+            '\uD800a',
+            'a\uDC00b',
+        ];
+        try {
+            for (const sample of samples) {
+                const zeroAllocLen = getUtf8ByteLength(sample);
+                expect(encodeSpy).not.toHaveBeenCalled();
+                expect(zeroAllocLen).toBe(encoder.encode(sample).length);
+                encodeSpy.mockClear();
+            }
+        } finally {
+            encodeSpy.mockRestore();
+        }
+    });
+
+    it('summarizes objects directly and avoids JSON.parse on oversized JSON previews', () => {
+        expect(buildRedisObjectSummary({
+            '@class': 'com.example.OrderPayload',
+            orderId: '9981',
+            state: 'PAID',
+        })).toEqual({
+            className: 'OrderPayload',
+            summary: 'orderId: "9981" · state: "PAID"',
+        });
+
+        const largeJson = `{"@class":"com.example.BigDoc","body":"${'x'.repeat(40_000)}"}`;
+        const parseSpy = vi.spyOn(JSON, 'parse');
+        try {
+            const summary = buildRedisValueSummary(largeJson, largeJson, true, false);
+            expect(parseSpy).not.toHaveBeenCalled();
+            expect(summary.className).toBe('BigDoc');
+            expect(summary.summary.length).toBeLessThanOrEqual(140);
+        } finally {
+            parseSpy.mockRestore();
+        }
     });
 });
