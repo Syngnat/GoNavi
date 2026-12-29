@@ -11,7 +11,7 @@ import type { PrincipalRef, UMOverview, UMPrincipalDetail } from './userManageme
 
 type Translate = (key: string, params?: Record<string, string | number>) => string;
 
-/** 加载探测结果与主体列表；请求序号守卫保证只有最后一次刷新落地。 */
+// Loads server probe profile and principal list; request sequence guard keeps only the latest refresh.
 export const useUserManagementOverview = (
   backend: UserManagementBackend,
   config: RpcConnectionConfig | null,
@@ -23,11 +23,18 @@ export const useUserManagementOverview = (
   const [error, setError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
   const requestRef = useRef(0);
+  const tRef = useRef(t);
+  tRef.current = t;
 
   useEffect(() => {
-    if (!config) return;
     const requestId = requestRef.current + 1;
     requestRef.current = requestId;
+    if (!config) {
+      setLoading(false);
+      return () => {
+        requestRef.current += 1;
+      };
+    }
     setLoading(true);
     setError('');
     const load = async () => {
@@ -38,19 +45,25 @@ export const useUserManagementOverview = (
         setOverview(normalizeOverview(data));
       } catch (err) {
         if (requestRef.current !== requestId) return;
-        setError(resolveUserManagementErrorMessage(err, t('user_management.error.load_failed')));
+        setError(resolveUserManagementErrorMessage(err, tRef.current('user_management.error.load_failed')));
       } finally {
         if (requestRef.current === requestId) setLoading(false);
       }
     };
     void load();
-  }, [backend, config, database, reloadKey, t]);
+    return () => {
+      requestRef.current += 1;
+    };
+  }, [backend, config, database, reloadKey]);
 
   const reload = useCallback(() => setReloadKey((key) => key + 1), []);
   return { overview, loading, error, reload };
 };
 
-/** 加载选中主体的详情；ref 为 null（新建或未选中）时清空。 */
+const DETAIL_LOADING_DELAY_MS = 160;
+
+// Loads the selected principal detail; preserves previous detail during switches
+// and delays the loading mask by 160ms so fast responses never blank or flash the editor.
 export const usePrincipalDetail = (
   backend: UserManagementBackend,
   config: RpcConnectionConfig | null,
@@ -60,21 +73,34 @@ export const usePrincipalDetail = (
 ) => {
   const [detail, setDetail] = useState<UMPrincipalDetail | null>(null);
   const [loading, setLoading] = useState(false);
+  const [showLoading, setShowLoading] = useState(false);
   const [error, setError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
+  const [settledRequestKey, setSettledRequestKey] = useState('');
   const requestRef = useRef(0);
+  const tRef = useRef(t);
+  tRef.current = t;
   const refKey = ref ? JSON.stringify(ref) : '';
+  const requestKey = config && refKey ? `${database}\0${refKey}\0${reloadKey}` : '';
 
   useEffect(() => {
     const requestId = requestRef.current + 1;
     requestRef.current = requestId;
-    setDetail(null);
     setError('');
     if (!config || !refKey) {
+      setDetail(null);
       setLoading(false);
-      return;
+      setShowLoading(false);
+      setSettledRequestKey('');
+      return () => {
+        requestRef.current += 1;
+      };
     }
     setLoading(true);
+    setShowLoading(false);
+    const delayTimer = window.setTimeout(() => {
+      if (requestRef.current === requestId) setShowLoading(true);
+    }, DETAIL_LOADING_DELAY_MS);
     const load = async () => {
       try {
         const call = requireUserManagementMethod(backend, 'UserMgmtDescribePrincipal');
@@ -86,14 +112,27 @@ export const usePrincipalDetail = (
         setDetail(normalizeDetail(data));
       } catch (err) {
         if (requestRef.current !== requestId) return;
-        setError(resolveUserManagementErrorMessage(err, t('user_management.error.detail_failed')));
+        setDetail(null);
+        setError(resolveUserManagementErrorMessage(err, tRef.current('user_management.error.detail_failed')));
       } finally {
-        if (requestRef.current === requestId) setLoading(false);
+        window.clearTimeout(delayTimer);
+        if (requestRef.current === requestId) {
+          setSettledRequestKey(requestKey);
+          setLoading(false);
+          setShowLoading(false);
+        }
       }
     };
     void load();
-  }, [backend, config, database, refKey, reloadKey, t]);
+    return () => {
+      requestRef.current += 1;
+      window.clearTimeout(delayTimer);
+    };
+  }, [backend, config, database, refKey, reloadKey, requestKey]);
 
   const reload = useCallback(() => setReloadKey((key) => key + 1), []);
-  return { detail, loading, error, reload };
+  // Treat the synchronous transition frame before useEffect starts as loading too
+  // so stale drafts from the previous principal cannot be edited or applied.
+  const effectiveLoading = Boolean(requestKey) && (loading || settledRequestKey !== requestKey);
+  return { detail, loading: effectiveLoading, showLoading, error, reload };
 };

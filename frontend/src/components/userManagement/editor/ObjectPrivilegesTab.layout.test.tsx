@@ -276,4 +276,124 @@ describe('ObjectPrivilegesTab split scroll and unified tree layout', () => {
     expect(Array.from(treePane.querySelectorAll<HTMLElement>('.gn-user-mgmt-object-node-name')).map((el) => el.textContent))
       .toEqual(['sales', 'orders']);
   });
+
+  it('keeps a node expandable and retryable when fetchChildren fails', async () => {
+    const loadTables = vi.fn()
+      .mockRejectedValueOnce(new Error('temporary catalog timeout'))
+      .mockResolvedValueOnce(['orders', 'users']);
+    const loadObjects = vi.fn(async () => []);
+
+    await act(async () => {
+      root.render(
+        <I18nProvider preference="en-US" systemLanguages={['en-US']} onPreferenceChange={vi.fn()}>
+          <ObjectPrivilegesTab
+            profile={mysqlProfile}
+            draft={makeDraft([])}
+            inherited={[]}
+            writable
+            database=""
+            databases={['sales']}
+            loadTables={loadTables}
+            loadColumns={vi.fn(async () => [])}
+            loadObjects={loadObjects}
+            onGrantsChange={vi.fn()}
+          />
+        </I18nProvider>,
+      );
+    });
+    await flush();
+
+    const treePane = container.querySelector('.gn-user-mgmt-object-tree')!;
+    const findSalesSwitcher = () => {
+      const salesNode = Array.from(treePane.querySelectorAll<HTMLElement>('.gn-user-mgmt-object-node'))
+        .find((node) => node.querySelector('.gn-user-mgmt-object-node-name')?.textContent === 'sales')!;
+      return salesNode.closest('.ant-tree-treenode')!.querySelector('.ant-tree-switcher') as HTMLElement;
+    };
+
+    // First expand fails: error is surfaced, node is NOT locked as a leaf.
+    await act(async () => {
+      findSalesSwitcher().click();
+    });
+    await flush();
+
+    expect(loadTables).toHaveBeenCalledTimes(1);
+    expect(treePane.textContent).toContain('temporary catalog timeout');
+    expect(findSalesSwitcher().classList.contains('ant-tree-switcher-noop')).toBe(false);
+
+    // Re-expanding the same node retries fetchChildren and loads children on success.
+    await act(async () => {
+      findSalesSwitcher().click();
+    });
+    await flush();
+
+    expect(loadTables).toHaveBeenCalledTimes(2);
+    expect(treePane.textContent).not.toContain('temporary catalog timeout');
+    expect(Array.from(treePane.querySelectorAll<HTMLElement>('.gn-user-mgmt-object-node-name')).map((el) => el.textContent))
+      .toEqual(['sales', 'orders', 'users']);
+  });
+
+  it('drops stale in-flight fetchChildren responses after switching database', async () => {
+    const pgProfile = normalizeProfile({
+      supported: true,
+      family: 'postgres',
+      features: { grantOption: true, databaseScoped: true },
+      privileges: [{ name: 'SELECT', scopes: ['database', 'schema', 'table'] }],
+      objectScopes: ['database', 'schema', 'table'],
+    });
+
+    let resolveDbA!: (tables: string[]) => void;
+    const loadTables = vi.fn((db: string) => {
+      if (db === 'db_a') {
+        return new Promise<string[]>((resolve) => {
+          resolveDbA = resolve;
+        });
+      }
+      return Promise.resolve(['public.fresh_b_table']);
+    });
+    const loadObjects = vi.fn(async () => []);
+
+    const renderForDatabase = async (db: string) => {
+      await act(async () => {
+        root.render(
+          <I18nProvider preference="en-US" systemLanguages={['en-US']} onPreferenceChange={vi.fn()}>
+            <ObjectPrivilegesTab
+              profile={pgProfile}
+              draft={makeDraft([])}
+              inherited={[]}
+              writable
+              database={db}
+              databases={['db_a', 'db_b']}
+              loadTables={loadTables}
+              loadColumns={vi.fn(async () => [])}
+              loadObjects={loadObjects}
+              onGrantsChange={vi.fn()}
+            />
+          </I18nProvider>,
+        );
+      });
+      await flush();
+    };
+
+    await renderForDatabase('db_a');
+    const treePane = container.querySelector('.gn-user-mgmt-object-tree')!;
+    const dbASwitcher = treePane.querySelector('.ant-tree-switcher') as HTMLElement;
+    await act(async () => {
+      dbASwitcher.click();
+    });
+    expect(loadTables).toHaveBeenCalledWith('db_a');
+
+    // Switch database while db_a fetch is still pending.
+    await renderForDatabase('db_b');
+
+    // Now resolve stale db_a fetch: its schemas/tables must not leak into db_b.
+    await act(async () => {
+      resolveDbA(['stale_schema.stale_table']);
+    });
+    await flush();
+
+    expect(Array.from(treePane.querySelectorAll<HTMLElement>('.gn-user-mgmt-object-node-name')).map((el) => el.textContent))
+      .toEqual(['db_b']);
+    expect(treePane.textContent).not.toContain('stale_schema');
+    expect(treePane.textContent).not.toContain('stale_table');
+  });
 });

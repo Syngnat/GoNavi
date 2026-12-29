@@ -13,6 +13,7 @@
 
 语言手册不要混用：
 
+- **前端（React / TS / CSS / 动效 / 图表）**：[`FRONTEND_STYLE.md`](./FRONTEND_STYLE.md)（改任何界面必读，含三档动效、滚动数字、图表动效、截断悬浮、安全操作与主题规范）。
 - **Go**：[`GO_STYLE.md`](./GO_STYLE.md)（Uber / Google / Effective Go + 本仓库）。**不是**阿里巴巴 Java 手册。
 - **Java**：阿里巴巴 Java 开发手册（仅 `tools/jmx-helper`、`internal/jvm/testdata`）。
 

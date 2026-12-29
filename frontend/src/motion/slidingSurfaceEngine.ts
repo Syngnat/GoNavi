@@ -58,26 +58,49 @@ function evaluateContainerSurface(
   tracked: WeakMap<HTMLElement, TrackedSurfaceState>,
   activeFlights: WeakMap<HTMLElement, ActiveFlightHandle>,
   activeFlightSet: Set<ActiveFlightHandle>,
+  activePanelAnimations: WeakMap<HTMLElement, Animation>,
+  activePanelAnimationSet: Set<Animation>,
 ): void {
   if (!container.isConnected || shouldSkipContainerForFlight(container)) return;
   const nextActiveEl = findActiveInContainer(container, rule);
-  const nextRect = nextActiveEl ? readRectSnapshot(nextActiveEl) : null;
   const prev = tracked.get(container);
 
+  if (!nextActiveEl) {
+    if (prev?.activeEl !== null) {
+      tracked.set(container, { rule, activeEl: null, rect: null });
+    }
+    return;
+  }
+
+  // Skip forced layout reads when selection has not changed (e.g. virtualized tree scroll churn).
+  if (prev?.activeEl === nextActiveEl && prev.rect) {
+    return;
+  }
+
+  const nextRect = readRectSnapshot(nextActiveEl);
+
   if (
-    nextActiveEl
-    && nextRect
+    nextRect
     && prev?.rect
     && prev.activeEl
     && prev.activeEl.isConnected
     && prev.activeEl !== nextActiveEl
   ) {
     launchSurfaceFlight({
-      doc, container, rule, rawFromRect: prev.rect, nextActiveEl, toRect: nextRect, activeFlights, activeFlightSet,
+      doc,
+      container,
+      rule,
+      rawFromRect: prev.rect,
+      nextActiveEl,
+      toRect: nextRect,
+      activeFlights,
+      activeFlightSet,
+      activePanelAnimations,
+      activePanelAnimationSet,
     });
   }
 
-  if (nextActiveEl && nextRect) {
+  if (nextRect) {
     tracked.set(container, { rule, activeEl: nextActiveEl, rect: nextRect });
   } else {
     tracked.set(container, { rule, activeEl: null, rect: null });
@@ -93,12 +116,19 @@ function attachSurfaceObserver(
     if (doc.body && (doc.body.classList.contains('gn-reduce-motion') || doc.body.classList.contains('gn-low-spec'))) {
       return;
     }
+    const flightLayer = doc.getElementById(GLIDE_FLIGHT_LAYER_ID);
+    const seenTargets = new Set<Element>();
+    const seenContainers = new Set<HTMLElement>();
     for (const mutation of mutations) {
       const target = mutation.target;
-      if (!(target instanceof Element)) continue;
-      if (target.id === GLIDE_FLIGHT_LAYER_ID || target.closest(`#${GLIDE_FLIGHT_LAYER_ID}`)) continue;
-      const match = findMatchingSlidingSurface(target);
-      if (match) scheduleEvaluation(match);
+      if (!(target instanceof Element) || seenTargets.has(target)) continue;
+      seenTargets.add(target);
+      if (flightLayer && (target === flightLayer || flightLayer.contains(target))) continue;
+      const match = findMatchingSlidingSurface(target, { deferGeometryChecks: true });
+      if (match && !seenContainers.has(match.container)) {
+        seenContainers.add(match.container);
+        scheduleEvaluation(match);
+      }
     }
   });
   observer.observe(doc.body, {
@@ -113,6 +143,8 @@ function createSlidingSurfaceController(doc: Document): () => void {
   const tracked = new WeakMap<HTMLElement, TrackedSurfaceState>();
   const activeFlights = new WeakMap<HTMLElement, ActiveFlightHandle>();
   const activeFlightSet = new Set<ActiveFlightHandle>();
+  const activePanelAnimations = new WeakMap<HTMLElement, Animation>();
+  const activePanelAnimationSet = new Set<Animation>();
   const pendingSurfaces = new Map<HTMLElement, SlidingSurfaceRule>();
   let framePending = false;
   let scheduledFrame: number | null = null;
@@ -123,7 +155,16 @@ function createSlidingSurfaceController(doc: Document): () => void {
     const batch = Array.from(pendingSurfaces.entries());
     pendingSurfaces.clear();
     for (const [container, rule] of batch) {
-      evaluateContainerSurface(doc, container, rule, tracked, activeFlights, activeFlightSet);
+      evaluateContainerSurface(
+        doc,
+        container,
+        rule,
+        tracked,
+        activeFlights,
+        activeFlightSet,
+        activePanelAnimations,
+        activePanelAnimationSet,
+      );
     }
   };
 
@@ -184,6 +225,10 @@ function createSlidingSurfaceController(doc: Document): () => void {
     pendingSurfaces.clear();
     Array.from(activeFlightSet).forEach((handle) => handle.cleanup());
     activeFlightSet.clear();
+    Array.from(activePanelAnimationSet).forEach((anim) => {
+      try { anim.cancel(); } catch { /* ignore */ }
+    });
+    activePanelAnimationSet.clear();
     doc.getElementById(GLIDE_FLIGHT_LAYER_ID)?.remove();
   };
 }

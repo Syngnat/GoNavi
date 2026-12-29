@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"GoNavi-Wails/internal/cloudbackup"
 	"GoNavi-Wails/internal/connection"
 )
 
@@ -144,6 +145,13 @@ func normalizeCloudBackupConfig(config CloudBackupConfig) CloudBackupConfig {
 	config.S3Bucket = strings.TrimSpace(config.S3Bucket)
 	config.S3Region = strings.TrimSpace(config.S3Region)
 	config.S3ObjectKey = strings.Trim(strings.TrimSpace(config.S3ObjectKey), "/")
+	config.S3AddressingStyle = cloudbackup.NormalizeS3AddressingStyle(config.S3AddressingStyle)
+	switch strings.ToLower(strings.TrimSpace(config.ProxyMode)) {
+	case CloudBackupProxyModeGlobal:
+		config.ProxyMode = CloudBackupProxyModeGlobal
+	default:
+		config.ProxyMode = CloudBackupProxyModeDirect
+	}
 	config.BackupCategories = normalizeCloudBackupCategories(config.BackupCategories)
 	if config.WebDAVFilePath == "" {
 		config.WebDAVFilePath = cloudBackupDefaultWebDAVFilePath

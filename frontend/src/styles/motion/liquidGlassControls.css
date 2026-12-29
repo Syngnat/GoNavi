@@ -1,0 +1,472 @@
+/* GoNavi Global Liquid Glass Material System (Opt-In, Default Off)
+ * Unified frosted glass tokens & controls for V2 tabs, segmented switches,
+ * sliding pills, radio button groups, and action buttons.
+ * Strictly gated by body[data-liquid-glass="on"] (user setting appearance.liquidGlass).
+ * Performance rule: never nest backdrop-filter (depth <= 1, lightweight blur radius <= 8px).
+ * Inner pills, badges, and buttons achieve glass depth via translucent gradients + specular rims.
+ * Auto-disabled on gn-low-spec.
+ */
+
+body[data-ui-version="v2"][data-liquid-glass="on"],
+body[data-liquid-glass="on"] .gonavi-plugin-root {
+  --gn-glass-blur: blur(8px) saturate(135%);
+  --gn-glass-bg-card: linear-gradient(
+    155deg,
+    color-mix(in srgb, var(--gn-bg-panel-2, #f8fafc) 82%, rgba(255, 255, 255, 0.34)) 0%,
+    color-mix(in srgb, var(--gn-bg-panel-2, #f1f5f9) 68%, transparent) 100%
+  );
+  --gn-glass-bg-control: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--gn-bg-panel-2, #f8fafc) 78%, rgba(255, 255, 255, 0.28)) 0%,
+    color-mix(in srgb, var(--gn-bg-active, #e2e8f0) 36%, transparent) 100%
+  );
+  --gn-glass-bg-control-hover: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--gn-bg-input, #ffffff) 82%, color-mix(in srgb, var(--gn-accent, #2563eb) 5%, transparent)) 0%,
+    color-mix(in srgb, var(--gn-bg-panel-2, #f1f5f9) 70%, transparent) 100%
+  );
+  --gn-glass-bg-pill: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--gn-bg-input, #ffffff) 82%, color-mix(in srgb, var(--gn-accent, #2563eb) 6%, transparent)) 0%,
+    color-mix(in srgb, var(--gn-bg-panel-2, #eef2f6) 72%, transparent) 100%
+  );
+  --gn-glass-bg-tab-active: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--gn-bg-input, #ffffff) 78%, color-mix(in srgb, var(--gn-accent, #2563eb) 7%, transparent)) 0%,
+    color-mix(in srgb, var(--gn-bg-panel-2, #eef2f6) 68%, transparent) 100%
+  );
+  --gn-glass-bg-track: color-mix(in srgb, var(--gn-bg-active, rgba(15, 23, 42, 0.06)) 74%, transparent);
+  --gn-glass-border: color-mix(in srgb, var(--gn-br-2, rgba(15, 23, 42, 0.14)) 72%, rgba(255, 255, 255, 0.36));
+  --gn-glass-border-strong: color-mix(in srgb, var(--gn-accent, #2563eb) 28%, var(--gn-br-2, rgba(15, 23, 42, 0.16)));
+  --gn-glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.56);
+  --gn-glass-track-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.07), inset 0 -1px 0 rgba(255, 255, 255, 0.48);
+  --gn-glass-shadow-control: inset 0 1px 0 rgba(255, 255, 255, 0.54), 0 2px 6px rgba(15, 23, 42, 0.055);
+  --gn-glass-shadow-control-hover: inset 0 1px 0 rgba(255, 255, 255, 0.68), 0 4px 11px rgba(15, 23, 42, 0.085);
+  --gn-glass-shadow-pill: inset 0 1px 0 rgba(255, 255, 255, 0.62), 0 2px 8px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"][data-theme="dark"],
+body[data-liquid-glass="on"][data-theme="dark"] .gonavi-plugin-root {
+  --gn-glass-blur: blur(8px) saturate(130%);
+  --gn-glass-bg-card: linear-gradient(
+    155deg,
+    color-mix(in srgb, var(--gn-bg-panel-2, #181c24) 84%, rgba(255, 255, 255, 0.02)) 0%,
+    color-mix(in srgb, var(--gn-bg-canvas, #11141b) 76%, transparent) 100%
+  );
+  --gn-glass-bg-control: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--gn-bg-panel-2, #1d222d) 82%, rgba(255, 255, 255, 0.025)) 0%,
+    color-mix(in srgb, var(--gn-bg-canvas, #12151c) 78%, transparent) 100%
+  );
+  --gn-glass-bg-control-hover: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--gn-bg-panel-2, #232a38) 86%, rgba(255, 255, 255, 0.045)) 0%,
+    color-mix(in srgb, var(--gn-bg-panel-2, #191e28) 82%, transparent) 100%
+  );
+  --gn-glass-bg-pill: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--gn-bg-panel-2, #232a38) 86%, color-mix(in srgb, var(--gn-accent, #3b82f6) 9%, transparent)) 0%,
+    color-mix(in srgb, var(--gn-bg-canvas, #141821) 84%, transparent) 100%
+  );
+  --gn-glass-bg-tab-active: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--gn-bg-panel-2, #202633) 86%, color-mix(in srgb, var(--gn-accent, #3b82f6) 10%, transparent)) 0%,
+    color-mix(in srgb, var(--gn-bg-canvas, #131720) 84%, transparent) 100%
+  );
+  --gn-glass-bg-track: rgba(0, 0, 0, 0.28);
+  --gn-glass-border: rgba(255, 255, 255, 0.075);
+  --gn-glass-border-strong: color-mix(in srgb, var(--gn-accent, #3b82f6) 36%, rgba(255, 255, 255, 0.09));
+  --gn-glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.065);
+  --gn-glass-track-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.46), inset 0 -1px 0 rgba(255, 255, 255, 0.035);
+  --gn-glass-shadow-control: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 2px 8px rgba(0, 0, 0, 0.34);
+  --gn-glass-shadow-control-hover: inset 0 1px 0 rgba(255, 255, 255, 0.095), 0 4px 14px rgba(0, 0, 0, 0.44);
+  --gn-glass-shadow-pill: inset 0 1px 0 rgba(255, 255, 255, 0.085), 0 3px 12px rgba(0, 0, 0, 0.46);
+}
+
+/* Prevent nested backdrop-filter (depth >= 2) when root window appearance.blur > 0 */
+body[data-liquid-glass="on"][data-window-blur="on"],
+body[data-ui-version="v2"][data-liquid-glass="on"][data-window-blur="on"],
+body[data-ui-version="v2"][data-liquid-glass="on"][data-theme="dark"][data-window-blur="on"],
+body[data-liquid-glass="on"][data-window-blur="on"] .gonavi-plugin-root,
+body[data-liquid-glass="on"][data-theme="dark"][data-window-blur="on"] .gonavi-plugin-root {
+  --gn-glass-blur: none;
+}
+
+/* 1. Workbench Main Tabs, Generic AntD Tabs & Plugin Dock Tabs */
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-main-tabs > .ant-tabs-nav .ant-tabs-tab {
+  transition-property: background-color, border-color, box-shadow, color, opacity;
+  transition-duration: var(--gn-dur-fast, 200ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 0.9, 0.32, 1));
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-main-tabs > .ant-tabs-nav .ant-tabs-tab:not(.ant-tabs-tab-active) {
+  background: color-mix(in srgb, var(--gn-bg-panel-2, #f8fafc) 45%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--gn-br-2, rgba(15, 23, 42, 0.14)) 72%, transparent) !important;
+  opacity: 0.78;
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"][data-theme="dark"] .gn-v2-main-tabs > .ant-tabs-nav .ant-tabs-tab:not(.ant-tabs-tab-active) {
+  background: rgba(255, 255, 255, 0.025) !important;
+  border: 1px solid rgba(255, 255, 255, 0.09) !important;
+  opacity: 0.76;
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-main-tabs > .ant-tabs-nav .ant-tabs-tab:hover:not(.ant-tabs-tab-active) {
+  background: var(--gn-glass-bg-control) !important;
+  border-color: var(--gn-glass-border-strong) !important;
+  box-shadow: var(--gn-glass-specular);
+  opacity: 0.96;
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-main-tabs > .ant-tabs-nav .ant-tabs-tab.ant-tabs-tab-active {
+  opacity: 1;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--gn-bg-input, #ffffff) 92%, color-mix(in srgb, var(--gn-accent, #2563eb) 18%, transparent)) 0%,
+    color-mix(in srgb, var(--gn-bg-panel-2, #eef2f6) 80%, color-mix(in srgb, var(--gn-accent, #2563eb) 14%, transparent)) 100%
+  ) !important;
+  border: 1px solid color-mix(in srgb, var(--gn-accent, #2563eb) 46%, var(--gn-br-2, rgba(15, 23, 42, 0.16))) !important;
+  backdrop-filter: var(--gn-glass-blur);
+  -webkit-backdrop-filter: var(--gn-glass-blur);
+  box-shadow:
+    inset 0 2px 0 var(--gn-accent, #2563eb),
+    inset 0 1px 0 rgba(255, 255, 255, 0.65),
+    0 4px 14px color-mix(in srgb, var(--gn-accent, #2563eb) 20%, rgba(15, 23, 42, 0.08)) !important;
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"][data-theme="dark"] .gn-v2-main-tabs > .ant-tabs-nav .ant-tabs-tab.ant-tabs-tab-active {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--gn-bg-panel-2, #262e3d) 74%, color-mix(in srgb, var(--gn-accent, #3b82f6) 30%, transparent)) 0%,
+    color-mix(in srgb, var(--gn-bg-canvas, #151923) 82%, color-mix(in srgb, var(--gn-accent, #3b82f6) 16%, transparent)) 100%
+  ) !important;
+  border-color: color-mix(in srgb, var(--gn-accent, #3b82f6) 58%, rgba(255, 255, 255, 0.14)) !important;
+  box-shadow:
+    inset 0 2px 0 var(--gn-accent, #3b82f6),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 4px 16px color-mix(in srgb, var(--gn-accent, #3b82f6) 24%, rgba(0, 0, 0, 0.46)) !important;
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-main-tabs > .ant-tabs-nav .ant-tabs-tab.ant-tabs-tab-active .gn-v2-tab-label-main {
+  color: var(--gn-fg-1) !important;
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-main-tabs > .ant-tabs-nav .ant-tabs-tab.ant-tabs-tab-active .gn-v2-tab-kind-badge {
+  border-color: color-mix(in srgb, var(--gn-accent, #2563eb) 36%, transparent);
+  background: color-mix(in srgb, var(--gn-accent, #2563eb) 16%, transparent);
+  color: var(--gn-accent, #2563eb);
+}
+
+/* Reconcile Navicat flush-tab layout with Liquid Glass: borderless inactive tabs + top-rounded active glass tab */
+body[data-ui-layout="navicat"][data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-main-tabs > .ant-tabs-nav .ant-tabs-tab:not(.ant-tabs-tab-active) {
+  border: 0 !important;
+  border-radius: 6px 6px 0 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  opacity: 0.82;
+}
+
+body[data-ui-layout="navicat"][data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-main-tabs > .ant-tabs-nav .ant-tabs-tab:hover:not(.ant-tabs-tab-active) {
+  border: 0 !important;
+  border-radius: 6px 6px 0 0 !important;
+  background: var(--gn-glass-bg-control) !important;
+  box-shadow: var(--gn-glass-specular) !important;
+  opacity: 0.96;
+}
+
+body[data-ui-layout="navicat"][data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-main-tabs > .ant-tabs-nav .ant-tabs-tab.ant-tabs-tab-active,
+body[data-ui-layout="navicat"][data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-main-tabs > .ant-tabs-nav .ant-tabs-tab.ant-tabs-tab-active:hover {
+  border-radius: 6px 6px 0 0 !important;
+  border: 1px solid color-mix(in srgb, var(--gn-accent, #2563eb) 42%, var(--gn-glass-border)) !important;
+  border-bottom-color: transparent !important;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--gn-bg-input, #ffffff) 92%, color-mix(in srgb, var(--gn-accent, #2563eb) 18%, transparent)) 0%,
+    color-mix(in srgb, var(--gn-bg-panel-2, #eef2f6) 80%, color-mix(in srgb, var(--gn-accent, #2563eb) 14%, transparent)) 100%
+  ) !important;
+}
+
+body[data-ui-layout="navicat"][data-ui-version="v2"][data-liquid-glass="on"][data-theme="dark"] .gn-v2-main-tabs > .ant-tabs-nav .ant-tabs-tab.ant-tabs-tab-active,
+body[data-ui-layout="navicat"][data-ui-version="v2"][data-liquid-glass="on"][data-theme="dark"] .gn-v2-main-tabs > .ant-tabs-nav .ant-tabs-tab.ant-tabs-tab-active:hover {
+  border-color: color-mix(in srgb, var(--gn-accent, #3b82f6) 54%, rgba(255, 255, 255, 0.14)) !important;
+  border-bottom-color: transparent !important;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--gn-bg-panel-2, #262e3d) 74%, color-mix(in srgb, var(--gn-accent, #3b82f6) 30%, transparent)) 0%,
+    color-mix(in srgb, var(--gn-bg-canvas, #151923) 82%, color-mix(in srgb, var(--gn-accent, #3b82f6) 16%, transparent)) 100%
+  ) !important;
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"] .ant-tabs-top:not(.gn-v2-main-tabs):not(.ant-tabs-card) > .ant-tabs-nav .ant-tabs-tab {
+  padding: 6px 12px;
+  margin-block: 4px;
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"] .ant-tabs:not(.gn-v2-main-tabs) > .ant-tabs-nav .ant-tabs-tab {
+  border-radius: 8px;
+  border: 1px solid transparent;
+  transition-property: background-color, border-color, box-shadow, color;
+  transition-duration: var(--gn-dur-fast, 200ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 0.9, 0.32, 1));
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"] .ant-tabs:not(.gn-v2-main-tabs) > .ant-tabs-nav .ant-tabs-tab:hover:not(.ant-tabs-tab-active) {
+  background: var(--gn-glass-bg-control);
+  box-shadow: var(--gn-glass-specular);
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"] .ant-tabs:not(.gn-v2-main-tabs) > .ant-tabs-nav .ant-tabs-tab.ant-tabs-tab-active {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--gn-bg-input, #ffffff) 88%, color-mix(in srgb, var(--gn-accent, #2563eb) 16%, transparent)) 0%,
+    color-mix(in srgb, var(--gn-bg-panel-2, #eef2f6) 76%, color-mix(in srgb, var(--gn-accent, #2563eb) 12%, transparent)) 100%
+  );
+  border-color: color-mix(in srgb, var(--gn-accent, #2563eb) 44%, var(--gn-glass-border));
+  box-shadow:
+    var(--gn-glass-shadow-pill),
+    inset 0 2px 0 var(--gn-accent, #2563eb);
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"][data-theme="dark"] .ant-tabs:not(.gn-v2-main-tabs) > .ant-tabs-nav .ant-tabs-tab.ant-tabs-tab-active {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--gn-bg-panel-2, #262e3d) 74%, color-mix(in srgb, var(--gn-accent, #3b82f6) 28%, transparent)) 0%,
+    color-mix(in srgb, var(--gn-bg-canvas, #151923) 82%, color-mix(in srgb, var(--gn-accent, #3b82f6) 15%, transparent)) 100%
+  );
+  border-color: color-mix(in srgb, var(--gn-accent, #3b82f6) 54%, rgba(255, 255, 255, 0.12));
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-plugin-view-dock-tab.is-active {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--gn-bg-input, #ffffff) 88%, color-mix(in srgb, var(--gn-accent, #2563eb) 16%, transparent)) 0%,
+    color-mix(in srgb, var(--gn-bg-panel-2, #eef2f6) 76%, color-mix(in srgb, var(--gn-accent, #2563eb) 12%, transparent)) 100%
+  );
+  border: 1px solid color-mix(in srgb, var(--gn-accent, #2563eb) 48%, var(--gn-glass-border));
+  backdrop-filter: var(--gn-glass-blur);
+  -webkit-backdrop-filter: var(--gn-glass-blur);
+  box-shadow:
+    var(--gn-glass-shadow-pill),
+    inset 0 2px 0 var(--gn-accent, #2563eb);
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"][data-theme="dark"] .gn-plugin-view-dock-tab.is-active {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--gn-bg-panel-2, #262e3d) 74%, color-mix(in srgb, var(--gn-accent, #3b82f6) 28%, transparent)) 0%,
+    color-mix(in srgb, var(--gn-bg-canvas, #151923) 82%, color-mix(in srgb, var(--gn-accent, #3b82f6) 15%, transparent)) 100%
+  );
+  border-color: color-mix(in srgb, var(--gn-accent, #3b82f6) 56%, rgba(255, 255, 255, 0.14));
+}
+
+/* 2. Frosted Glass Segmented Tracks & Sliding Active Pills Across All Panels (Single-Layer Blur) */
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-explorer-filter-slot[data-object-kind-filter-visible="true"] {
+  display: flex;
+  align-items: center;
+  padding: 0 calc(10px * var(--gn-v2-explorer-scale, 1));
+  box-sizing: border-box;
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-explorer-filter-tabs {
+  flex: 1 1 auto;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 3px;
+  border-radius: calc(9px * var(--gn-v2-explorer-scale, 1));
+  border: 1px solid var(--gn-glass-border) !important;
+  background: var(--gn-glass-bg-track) !important;
+  box-shadow: var(--gn-glass-track-shadow);
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"] .ant-segmented,
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-redis-layout-switch,
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-redis-segmented,
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-redis-key-view-switch,
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-redis-workbench .gn-v2-redis-mode-segmented.ant-radio-group,
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-redis-view-mode .ant-radio-group,
+body[data-ui-version="v2"][data-liquid-glass="on"] .gonavi-ai-mcp-tabs,
+body[data-ui-version="v2"][data-liquid-glass="on"] .plugin-market-category-pills,
+body[data-liquid-glass="on"] .gn-filter-pill-bar {
+  border: 1px solid var(--gn-glass-border) !important;
+  background: var(--gn-glass-bg-track) !important;
+  box-shadow: var(--gn-glass-track-shadow);
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"] .ant-segmented-thumb,
+body[data-ui-version="v2"][data-liquid-glass="on"] .ant-segmented-item-selected,
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-redis-workbench .gn-v2-redis-mode-segmented .ant-radio-button-wrapper-checked:not(.ant-radio-button-wrapper-disabled),
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-redis-view-mode .ant-radio-button-wrapper-checked:not(.ant-radio-button-wrapper-disabled),
+body[data-liquid-glass="on"] .gn-settings-pills-active-pill,
+body[data-liquid-glass="on"] .gn-mcp-tabs-active-pill,
+body[data-liquid-glass="on"] .gn-explorer-filter-active-pill,
+body[data-liquid-glass="on"] .gn-market-pills-active-pill,
+body[data-liquid-glass="on"] .gn-filter-pill-active-pill {
+  border: 1px solid var(--gn-glass-border-strong) !important;
+  background: var(--gn-glass-bg-pill) !important;
+  box-shadow: var(--gn-glass-shadow-pill) !important;
+}
+
+body[data-liquid-glass="on"] .gn-settings-tree-active-pill,
+body[data-liquid-glass="on"] .gn-ai-sidebar-active-pill {
+  border: 1px solid var(--gn-glass-border);
+  background: var(--gn-glass-bg-control);
+  box-shadow: var(--gn-glass-shadow-control);
+}
+
+/* 3. Global Liquid Glass Pill & Action Buttons (Zero Nested Blur, Specular Glass Gradients) */
+body[data-ui-version="v2"][data-liquid-glass="on"] .ant-btn-default:not(:where(.ant-btn-text, .ant-btn-link, .ant-btn-dangerous, :disabled, .ant-btn-disabled, .titlebar-window-control-btn, .ant-input-search-button, .gn-v2-redis-icon-only-btn, .gn-v2-redis-new-key-btn, .gn-v2-redis-primary-btn, .gn-v2-redis-delete-key-btn, .gn-v2-redis-batch-delete-btn)),
+body[data-ui-version="v2"][data-liquid-glass="on"] .gonavi-settings-pill,
+body[data-ui-version="v2"][data-liquid-glass="on"] .gonavi-ai-mcp-filter-pill,
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-redis-prefix-pill {
+  border-color: var(--gn-glass-border) !important;
+  background: var(--gn-glass-bg-control) !important;
+  box-shadow: var(--gn-glass-shadow-control) !important;
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"] .plugin-market-category-pills > .plugin-market-category-pill:not([data-active="true"]) {
+  border-color: transparent !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"] .ant-btn-default:not(:where(.ant-btn-text, .ant-btn-link, .ant-btn-dangerous, :disabled, .ant-btn-disabled, .titlebar-window-control-btn, .ant-input-search-button, .gn-v2-redis-icon-only-btn, .gn-v2-redis-new-key-btn, .gn-v2-redis-primary-btn, .gn-v2-redis-delete-key-btn, .gn-v2-redis-batch-delete-btn)):hover,
+body[data-ui-version="v2"][data-liquid-glass="on"] .gonavi-settings-pill:not(:disabled):hover,
+body[data-ui-version="v2"][data-liquid-glass="on"] .gonavi-ai-mcp-filter-pill:not(:disabled):hover,
+body[data-ui-version="v2"][data-liquid-glass="on"] .plugin-market-category-pill:not(:disabled):not([data-active="true"]):hover,
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-redis-prefix-pill:not(:disabled):hover {
+  border-color: var(--gn-glass-border-strong) !important;
+  background: var(--gn-glass-bg-control-hover) !important;
+  box-shadow: var(--gn-glass-shadow-control-hover) !important;
+}
+
+/* Primary action buttons: saturated jewel-toned translucent glass */
+body[data-ui-version="v2"][data-liquid-glass="on"] .ant-btn-primary:not(:where(.ant-btn-dangerous, .ant-btn-background-ghost, :disabled, .ant-btn-disabled)) {
+  border-color: color-mix(in srgb, var(--gn-accent, #2563eb) 78%, rgba(255, 255, 255, 0.22)) !important;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--gn-accent, #2563eb) 90%, transparent) 0%,
+    color-mix(in srgb, var(--gn-accent-strong, var(--gn-accent, #1d4ed8)) 96%, transparent) 100%
+  ) !important;
+  color: var(--gn-ant-on-primary, #ffffff) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.14),
+    0 4px 12px color-mix(in srgb, var(--gn-accent, #2563eb) 28%, transparent) !important;
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"] .ant-btn-primary:not(:where(.ant-btn-dangerous, .ant-btn-background-ghost, :disabled, .ant-btn-disabled)):hover {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--gn-accent, #2563eb) 96%, transparent) 0%,
+    var(--gn-accent-strong, var(--gn-accent, #1d4ed8)) 100%
+  ) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 5px 16px color-mix(in srgb, var(--gn-accent, #2563eb) 36%, transparent) !important;
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"][data-theme="dark"] .ant-btn-primary:not(:where(.ant-btn-dangerous, .ant-btn-background-ghost, :disabled, .ant-btn-disabled)) {
+  border-color: color-mix(in srgb, var(--gn-accent, #3b82f6) 58%, rgba(255, 255, 255, 0.14)) !important;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--gn-accent, #3b82f6) 68%, #0b1220) 0%,
+    color-mix(in srgb, var(--gn-accent-strong, var(--gn-accent, #2563eb)) 78%, #070d18) 100%
+  ) !important;
+  color: #ffffff !important;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.25);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.35),
+    0 4px 14px rgba(0, 0, 0, 0.38) !important;
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"][data-theme="dark"] .ant-btn-primary:not(:where(.ant-btn-dangerous, .ant-btn-background-ghost, :disabled, .ant-btn-disabled)):hover {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--gn-accent, #3b82f6) 76%, #0b1220) 0%,
+    color-mix(in srgb, var(--gn-accent-strong, var(--gn-accent, #2563eb)) 84%, #070d18) 100%
+  ) !important;
+  color: #ffffff !important;
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"] .ant-btn-dangerous:not(:where(.ant-btn-text, .ant-btn-link, .ant-btn-primary, :disabled, .ant-btn-disabled)) {
+  border-color: color-mix(in srgb, var(--gn-danger, #dc2626) 36%, transparent) !important;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--gn-danger, #dc2626) 14%, transparent) 0%,
+    color-mix(in srgb, var(--gn-danger, #dc2626) 7%, transparent) 100%
+  ) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 2px 6px color-mix(in srgb, var(--gn-danger, #dc2626) 10%, transparent) !important;
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"] .ant-btn-dangerous:not(:where(.ant-btn-text, .ant-btn-link, .ant-btn-primary, :disabled, .ant-btn-disabled)):hover {
+  border-color: color-mix(in srgb, var(--gn-danger, #dc2626) 56%, transparent) !important;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--gn-danger, #dc2626) 20%, transparent) 0%,
+    color-mix(in srgb, var(--gn-danger, #dc2626) 11%, transparent) 100%
+  ) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 4px 12px color-mix(in srgb, var(--gn-danger, #dc2626) 16%, transparent) !important;
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"][data-theme="dark"] .ant-btn-dangerous:not(:where(.ant-btn-text, .ant-btn-link, .ant-btn-primary, :disabled, .ant-btn-disabled)) {
+  border-color: color-mix(in srgb, var(--gn-danger, #ef4444) 42%, rgba(255, 255, 255, 0.06)) !important;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--gn-danger, #ef4444) 22%, rgba(15, 20, 30, 0.5)) 0%,
+    color-mix(in srgb, var(--gn-danger, #ef4444) 12%, rgba(15, 20, 30, 0.4)) 100%
+  ) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 8px rgba(0, 0, 0, 0.32) !important;
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"][data-theme="dark"] .ant-btn-dangerous:not(:where(.ant-btn-text, .ant-btn-link, .ant-btn-primary, :disabled, .ant-btn-disabled)):hover {
+  border-color: color-mix(in srgb, var(--gn-danger, #ef4444) 60%, rgba(255, 255, 255, 0.1)) !important;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--gn-danger, #ef4444) 30%, rgba(15, 20, 30, 0.54)) 0%,
+    color-mix(in srgb, var(--gn-danger, #ef4444) 18%, rgba(15, 20, 30, 0.44)) 100%
+  ) !important;
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-redis-new-key-btn.ant-btn,
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-redis-value-actionbar .gn-v2-redis-primary-btn.ant-btn {
+  border-color: color-mix(in srgb, var(--gn-accent) 34%, transparent) !important;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--gn-accent) 16%, transparent) 0%,
+    color-mix(in srgb, var(--gn-accent) 9%, transparent) 100%
+  ) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 2px 8px color-mix(in srgb, var(--gn-accent) 12%, transparent) !important;
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"][data-theme="dark"] .gn-v2-redis-new-key-btn.ant-btn,
+body[data-ui-version="v2"][data-liquid-glass="on"][data-theme="dark"] .gn-v2-redis-value-actionbar .gn-v2-redis-primary-btn.ant-btn {
+  border-color: color-mix(in srgb, var(--gn-accent) 42%, rgba(255, 255, 255, 0.08)) !important;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--gn-accent) 22%, rgba(15, 20, 30, 0.5)) 0%,
+    color-mix(in srgb, var(--gn-accent) 13%, rgba(15, 20, 30, 0.4)) 100%
+  ) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 2px 8px rgba(0, 0, 0, 0.32) !important;
+}
+
+/* Keep sliding-pill active buttons transparent so the gliding Liquid Glass pill shows through */
+body[data-ui-version="v2"][data-liquid-glass="on"] .gonavi-settings-pills[data-has-sliding-indicator="true"] > .gonavi-settings-pill.is-active,
+body[data-ui-version="v2"][data-liquid-glass="on"] .gonavi-ai-mcp-tabs[data-has-sliding-indicator="true"] > .gonavi-ai-mcp-tab.is-active,
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-explorer-filter-tabs[data-has-sliding-indicator="true"] > button.is-active,
+body[data-ui-version="v2"][data-liquid-glass="on"] .plugin-market-category-pills[data-has-sliding-indicator="true"] > .plugin-market-category-pill[data-active="true"] {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+/* 4. Low-spec GPU fallback (defense-in-depth alongside JS data-liquid-glass="off") */
+body.gn-low-spec {
+  --gn-glass-blur: none;
+}
+
+body.gn-low-spec .gn-v2-main-tabs > .ant-tabs-nav .ant-tabs-tab,
+body.gn-low-spec .gn-plugin-view-dock-tab {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}

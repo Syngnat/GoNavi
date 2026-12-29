@@ -11,7 +11,11 @@ import {
   V2_EXPLORER_FILTER_ORDER,
   type V2ExplorerFilter,
 } from './sidebarExplorerFilter';
-import { resolveRedisSidebarOverview } from './redisSidebarOverview';
+import {
+  isRedisConnection,
+  resolveRedisSidebarOverview,
+} from './redisSidebarOverview';
+import { useCachedRedisSidebarOverview } from './redisSidebarOverviewCache';
 import RedisSidebarOverviewBar from './RedisSidebarOverviewBar';
 import { renderSidebarObjectIcon } from './sidebarObjectIcons';
 
@@ -68,10 +72,14 @@ const SidebarFilterSlot = React.memo(({
   // Nacos 双分支页签与已展开的 Redis 概览放在树下方，仅在有内容时挂载，
   // 既避免树上方出现空白条，也不影响双击时树顶部的纵向起点。
   const navicatLayout = useStore(state => state.appearance.uiLayoutMode === 'navicat');
+  const liquidGlass = useStore(state => state.appearance.liquidGlass === true);
   const filterTabsRef = useRef<HTMLDivElement>(null);
   const family = resolveExplorerFilterFamily(activeConnection);
   const options = resolveExplorerFilterOrder(family, activeConnection);
-  const redisOverview = resolveRedisSidebarOverview(activeConnection, treeData);
+  const cachedRedisOverview = useCachedRedisSidebarOverview(
+    isRedisConnection(activeConnection) ? activeConnection : null,
+  );
+  const redisOverview = resolveRedisSidebarOverview(activeConnection, treeData) ?? cachedRedisOverview;
   const showTabs = navicatLayout
     ? family === 'nacos' && options.length > 0
     : options.length > 0 || (!activeConnection && hasRelationalFilterConnection);
@@ -92,7 +100,11 @@ const SidebarFilterSlot = React.memo(({
       data-object-kind-filter-visible={showTabs ? 'true' : 'false'}
       data-object-kind-filter-placement={navicatLayout ? 'bottom' : 'top'}
     >
-      <RedisSidebarOverviewBar overview={redisOverview} />
+      <RedisSidebarOverviewBar
+        connection={activeConnection}
+        overview={redisOverview}
+        showConnectionFallback={!navicatLayout}
+      />
       {showTabs && (
         <div
           ref={filterTabsRef}
@@ -102,7 +114,7 @@ const SidebarFilterSlot = React.memo(({
           <GonaviSlidingActivePill
             containerRef={filterTabsRef}
             activeSelector="button.is-active"
-            deps={[activeFilter, effectiveOptions.join('|'), showTabs, navicatLayout]}
+            deps={[activeFilter, effectiveOptions.join('|'), showTabs, navicatLayout, liquidGlass]}
             className="gn-explorer-filter-active-pill"
           />
           {effectiveOptions.map((key) => {

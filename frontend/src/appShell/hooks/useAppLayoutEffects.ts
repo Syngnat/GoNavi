@@ -13,9 +13,11 @@ import '../../styles/motion/menuOverlayMotion.css';
 import '../../styles/motion/workbenchPanelsMotion.css';
 import '../../styles/motion/controlsAndWorkspacesMotion.css';
 import '../../styles/motion/slidingIndicatorMotion.css';
+import '../../styles/motion/liquidGlassControls.css';
 import '../../motion/slidingSurfaceEngine.css';
 import '../../styles/low-spec-runtime.css';
 import { installSlidingSurfaceEngine } from '../../motion/slidingSurfaceEngine';
+import { normalizeBlurForPlatform, resolveAppearanceValues } from '../../utils/appearance';
 import {
   detectRuntimeCapabilityCached,
   readPrefersReducedMotion,
@@ -45,6 +47,7 @@ import {
   resolveDockedActiveTabId,
   dispatchCloseActiveResultTab,
 } from '../../utils/closeTabShortcut';
+import { shouldYieldFocusSidebarSearchToEditorFind } from '../../utils/editorFindShortcutGuard';
 import { isWebRuntime } from '../../utils/browserFileTransfer';
 import { TABLE_TABS_DROPPED_EVENT } from '../../utils/sidebarDatabaseRefresh';
 import { closeTabsForDroppedTableEvent } from '../tableTabsDropped';
@@ -167,13 +170,16 @@ export const useAppLayoutEffects = ({
   useEffect(() => (isMacRuntime ? installPointerClickFallback() : undefined), [isMacRuntime]);
   useEffect(() => installSlidingSurfaceEngine(), []);
 
-  // 低配档位 / 减少动画：单字段 selector 订阅，避免外观对象其它字段变化时连带重渲染整个根组件。
+  // 低配档位 / 减少动画 / Liquid Glass / 窗口模糊：单字段 selector 订阅，避免外观对象其它字段变化时连带重渲染整个根组件。
   const lowSpecModePreference = useStore((state) => state.appearance.lowSpecMode);
   const reduceMotionPreference = useStore((state) => state.appearance.reduceMotion);
   const motionLevelPreference = useStore((state) => state.appearance.motionLevel);
+  const liquidGlassPreference = useStore((state) => state.appearance.liquidGlass);
+  const appearanceEnabled = useStore((state) => state.appearance.enabled);
+  const appearanceBlur = useStore((state) => state.appearance.blur);
 
-  // 低配/减少动画的 body 类切换放在这里（App.tsx 有未提交 WIP，不在此包白名单内）。
-  // 用 layout effect 而非 effect：首帧就要带上 gn-low-spec，否则低配机会先画一帧带动画/模糊的界面。
+  // 低配/减少动画/Liquid Glass/窗口模糊的 body 标记放在这里（App.tsx 有未提交 WIP，不在此包白名单内）。
+  // 用 layout effect 而非 effect：首帧就要带上 gn-low-spec、data-liquid-glass 与 data-window-blur，避免首帧闪烁与双层模糊。
   useLayoutEffect(() => {
     const syncBodyMotionState = () => {
       const lowSpecActive = resolveLowSpecModeActive(
@@ -186,7 +192,15 @@ export const useAppLayoutEffects = ({
         lowSpecActive,
         prefersReducedMotion: readPrefersReducedMotion(),
       });
+      const liquidGlassActive = liquidGlassPreference === true && !lowSpecActive;
+      const effectiveWindowBlur = uiLayoutMode === 'navicat'
+        ? 0
+        : normalizeBlurForPlatform(
+            resolveAppearanceValues({ enabled: appearanceEnabled, blur: appearanceBlur }).blur,
+          );
       document.body.dataset.motionLevel = effectiveMotionLevel;
+      document.body.dataset.liquidGlass = liquidGlassActive ? 'on' : 'off';
+      document.body.dataset.windowBlur = effectiveWindowBlur > 0 ? 'on' : 'off';
       document.body.classList.toggle('gn-low-spec', lowSpecActive);
       document.body.classList.toggle(
         'gn-reduce-motion',
@@ -207,7 +221,15 @@ export const useAppLayoutEffects = ({
     return () => {
       mediaQuery.removeEventListener('change', syncBodyMotionState);
     };
-  }, [lowSpecModePreference, motionLevelPreference, reduceMotionPreference]);
+  }, [
+    appearanceBlur,
+    appearanceEnabled,
+    liquidGlassPreference,
+    lowSpecModePreference,
+    motionLevelPreference,
+    reduceMotionPreference,
+    uiLayoutMode,
+  ]);
 
   useEffect(() => {
       const handleOpenShortcutSettingsEvent = () => {
@@ -374,6 +396,13 @@ export const useAppLayoutEffects = ({
           });
 
           if (!matchedAction) {
+              return;
+          }
+
+          if (
+              matchedAction === 'focusSidebarSearch'
+              && shouldYieldFocusSidebarSearchToEditorFind(event, document)
+          ) {
               return;
           }
 

@@ -2,6 +2,26 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { resolveAntdMotionTokens } from '../antdMotionTokens';
+import { DEFAULT_APPEARANCE } from '../../store/storeConstants';
+import { sanitizeAppearance } from '../../store/storeSettingsSanitizers';
+import { resolveChartMotionConfig } from '../../utils/chartMotion';
+
+const splitTopLevel = (input: string, delimiter: string): string[] => {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < input.length; i += 1) {
+    const ch = input[i];
+    if (ch === '(' || ch === '[') depth += 1;
+    else if (ch === ')' || ch === ']') depth = Math.max(0, depth - 1);
+    else if (depth === 0 && ch === delimiter) {
+      parts.push(input.slice(start, i));
+      start = i + 1;
+    }
+  }
+  parts.push(input.slice(start));
+  return parts;
+};
 
 describe('antd motion tokens', () => {
   it('keeps the motion lifecycle enabled with 1ms duration when animations should be reduced', () => {
@@ -57,6 +77,17 @@ describe('antd motion tokens', () => {
       '../../styles/motion/workbenchPanelsMotion.css',
       '../../styles/motion/controlsAndWorkspacesMotion.css',
       '../../styles/motion/slidingIndicatorMotion.css',
+      '../../styles/motion/liquidGlassControls.css',
+      '../../styles/v2ThemeWorkbench/v2-theme-workbench-06-v2-redis-inspector.css',
+      '../../styles/v2ThemeWorkbench/v2-theme-workbench-07-v2-redis-sidebar.css',
+      '../../styles/v2ThemeWorkbench/v2-theme-workbench-08-v2-redis-motion.css',
+      '../../styles/v2ThemeWorkbench/v2-theme-workbench-09-v2-redis-monitor.css',
+      '../../styles/v2ThemeWorkbench/v2-theme-workbench-10-v2-redis-monitor-tables.css',
+      '../../styles/v2ThemeWorkbench/v2-theme-workbench-11-v2-cloud-backup.css',
+      '../../styles/v2ThemeWorkbench/v2-theme-workbench-12-v2-cloud-backup-controls.css',
+      '../../components/driverManager/DriverManagerLiquidGlass.css',
+      '../../components/userManagement/UserManagementLiquidGlass.css',
+      '../../components/sessionWorkbench/SessionWorkbenchLiquidGlass.css',
       '../../motion/slidingSurfaceEngine.css',
       '../settings/motionLevelPreview.css',
     ];
@@ -86,24 +117,8 @@ describe('antd motion tokens', () => {
       '../../styles/motion/workbenchPanelsMotion.css',
       '../../styles/motion/controlsAndWorkspacesMotion.css',
       '../../styles/motion/slidingIndicatorMotion.css',
+      '../../styles/motion/liquidGlassControls.css',
     ];
-
-    const splitTopLevel = (input: string, delimiter: string): string[] => {
-      const parts: string[] = [];
-      let depth = 0;
-      let start = 0;
-      for (let i = 0; i < input.length; i += 1) {
-        const ch = input[i];
-        if (ch === '(' || ch === '[') depth += 1;
-        else if (ch === ')' || ch === ']') depth = Math.max(0, depth - 1);
-        else if (depth === 0 && ch === delimiter) {
-          parts.push(input.slice(start, i));
-          start = i + 1;
-        }
-      }
-      parts.push(input.slice(start));
-      return parts;
-    };
 
     const getSubjectCompound = (selector: string): string => {
       let depth = 0;
@@ -142,5 +157,182 @@ describe('antd motion tokens', () => {
 
     const overlayCss = readFileSync(new URL('../../styles/motion/menuOverlayMotion.css', import.meta.url), 'utf8');
     expect(overlayCss).toContain('.ant-select-dropdown:not(.ant-select-dropdown-hidden):not(.ant-cascader-dropdown) > div');
+  });
+
+  it('never attaches a resting animation to rc-motion modal or drawer masks that replays after enter', () => {
+    const maskClassPattern = /\.(?:ant-modal-mask|ant-drawer-mask)(?![\w-])/;
+    const motionFiles = [
+      '../../styles/shellMotionEnhancements.css',
+      '../../styles/motion/motionPrimitives.css',
+      '../../styles/motion/menuOverlayMotion.css',
+      '../../styles/motion/workbenchPanelsMotion.css',
+      '../../styles/motion/controlsAndWorkspacesMotion.css',
+      '../../styles/motion/slidingIndicatorMotion.css',
+      '../../styles/motion/liquidGlassControls.css',
+    ];
+
+    const violations: string[] = [];
+    for (const relPath of motionFiles) {
+      const css = readFileSync(new URL(relPath, import.meta.url), 'utf8')
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/@keyframes\s+[^{]+\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '');
+      const ruleRegex = /([^{}@]+)\{([^{}]+)\}/g;
+      for (const match of css.matchAll(ruleRegex)) {
+        const [, rawSelector, body] = match;
+        if (!/\b(?:animation|animation-name)\s*:/i.test(body)) continue;
+        for (const sel of splitTopLevel(rawSelector, ',')) {
+          if (maskClassPattern.test(sel)) {
+            violations.push(`${relPath}: ${sel.trim()}`);
+          }
+        }
+      }
+    }
+
+    expect(violations).toEqual([]);
+  });
+
+  it('enforces resolveChartMotionConfig (live mode disables per-tick re-animation), zero nested glass blur, and FRONTEND_STYLE handbook linkage', () => {
+    expect(resolveChartMotionConfig('fluid')).toMatchObject({
+      mode: 'static',
+      isAnimationActive: true,
+      animationDuration: 420,
+    });
+    expect(resolveChartMotionConfig('snappy')).toMatchObject({
+      mode: 'static',
+      isAnimationActive: true,
+      animationDuration: 220,
+    });
+    expect(resolveChartMotionConfig('fluid', { mode: 'live' })).toMatchObject({
+      mode: 'live',
+      isAnimationActive: false,
+      animationDuration: 0,
+      showLiveTipPulse: false,
+    });
+
+    const redisChartsSource = readFileSync(
+      new URL('../../components/redisMonitor/RedisMonitorCharts.tsx', import.meta.url),
+      'utf8',
+    );
+    expect(redisChartsSource).toContain("resolveChartMotionConfig(motionLevel, { mode: 'live' })");
+    expect(redisChartsSource).not.toContain('createLiveTipDot');
+    expect(redisChartsSource).not.toMatch(/isAnimationActive\s*=\s*\{\s*false\s*\}/);
+
+    // Ensure idle RollingNumber reels and sliding active pills do not hold permanent GPU will-change layers.
+    const redisMotionCss = readFileSync(
+      new URL('../../styles/v2ThemeWorkbench/v2-theme-workbench-08-v2-redis-motion.css', import.meta.url),
+      'utf8',
+    );
+    expect(redisMotionCss).not.toMatch(/\.gn-rolling-number-reel\s*\{[^}]*will-change/s);
+    expect(redisMotionCss).not.toContain('gn-redis-chart-tip-pulse');
+
+    const slidingCss = readFileSync(
+      new URL('../../styles/motion/slidingIndicatorMotion.css', import.meta.url),
+      'utf8',
+    );
+    expect(slidingCss).not.toMatch(/\.gn-sliding-active-pill\s*\{[^}]*will-change/s);
+    expect(slidingCss).not.toMatch(/transition-property\s*:[^;]*\b(?:width|height)\b/i);
+
+    const monitorCss = readFileSync(
+      new URL('../../styles/v2ThemeWorkbench/v2-theme-workbench-09-v2-redis-monitor.css', import.meta.url),
+      'utf8',
+    ).replace(/\/\*[\s\S]*?\*\//g, '');
+    const progressFillRule = monitorCss.match(/\.gn-v2-redis-monitor-progress-fill\s*\{([^}]+)\}/);
+    expect(progressFillRule).not.toBeNull();
+    expect(progressFillRule![1]).toContain('width: 100%;');
+    expect(progressFillRule![1]).toContain('transform-origin: left center;');
+    expect(progressFillRule![1]).toMatch(/transition-property\s*:\s*transform,\s*background-color/);
+    const keyspaceSegRule = monitorCss.match(/\.gn-v2-redis-monitor-keyspace-seg\s*\{([^}]+)\}/);
+    expect(keyspaceSegRule).not.toBeNull();
+    expect(keyspaceSegRule![1]).not.toMatch(/transition-property\s*:[^;]*\bwidth\b/i);
+
+    const cbControlsCss = readFileSync(
+      new URL('../../styles/v2ThemeWorkbench/v2-theme-workbench-12-v2-cloud-backup-controls.css', import.meta.url),
+      'utf8',
+    ).replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(cbControlsCss).toMatch(/@property\s+--gn-cb-preview-height\s*\{[^}]*inherits\s*:\s*false/s);
+    expect(cbControlsCss).toContain('[data-cb-preview-resizing="true"]');
+
+    const app09Css = readFileSync(
+      new URL('../../styles/app/app-09-provider-add-is.css', import.meta.url),
+      'utf8',
+    );
+    expect(app09Css).not.toContain('0.01ms');
+
+    // Ensure full-viewport interactive/scrolling/input Liquid Glass sheets do not apply backdrop-filter.
+    const noFullSheetBlurFiles = [
+      '../../components/driverManager/DriverManagerLiquidGlass.css',
+      '../../components/userManagement/UserManagementLiquidGlass.css',
+      '../../components/sessionWorkbench/SessionWorkbenchLiquidGlass.css',
+      '../../styles/v2ThemeWorkbench/v2-theme-workbench-12-v2-cloud-backup-controls.css',
+      '../../styles/v2ThemeWorkbench/v2-theme-workbench-10-v2-redis-monitor-tables.css',
+    ];
+    for (const relPath of noFullSheetBlurFiles) {
+      const sheetCss = readFileSync(new URL(relPath, import.meta.url), 'utf8')
+        .replace(/\/\*[\s\S]*?\*\//g, '');
+      expect(sheetCss, relPath).not.toMatch(/backdrop-filter:\s*(?!none\b)\S/i);
+    }
+
+    const agentsDoc = readFileSync(new URL('../../../../AGENTS.md', import.meta.url), 'utf8');
+    expect(agentsDoc).toContain('FRONTEND_STYLE.md');
+    const frontendStyleDoc = readFileSync(new URL('../../../../FRONTEND_STYLE.md', import.meta.url), 'utf8');
+    expect(frontendStyleDoc).toContain('slidingSurfaceRegistry.ts');
+    expect(frontendStyleDoc).toContain('resolveChartMotionConfig');
+    expect(frontendStyleDoc).toContain('RollingNumber');
+    expect(frontendStyleDoc).toContain('liquidGlassControls.css');
+    expect(frontendStyleDoc).toContain('data-liquid-glass="on"');
+  });
+
+  it('defaults Liquid Glass off in appearance store and strictly gates all glass CSS behind data-liquid-glass="on"', () => {
+    expect(DEFAULT_APPEARANCE.liquidGlass).toBe(false);
+    expect(sanitizeAppearance(undefined, 99).liquidGlass).toBe(false);
+    expect(sanitizeAppearance({ liquidGlass: false }, 99).liquidGlass).toBe(false);
+    expect(sanitizeAppearance({ liquidGlass: true }, 99).liquidGlass).toBe(true);
+
+    const glassCss = readFileSync(new URL('../../styles/motion/liquidGlassControls.css', import.meta.url), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '');
+    const ruleRegex = /([^{}@]+)\{([^{}]+)\}/g;
+    const ungatedGlobalSelectors: string[] = [];
+    for (const match of glassCss.matchAll(ruleRegex)) {
+      const [, rawSelector] = match;
+      for (const sel of splitTopLevel(rawSelector, ',')) {
+        const trimmed = sel.trim();
+        if (!trimmed) continue;
+        if (!trimmed.includes('[data-liquid-glass="on"]') && !trimmed.startsWith('body.gn-low-spec')) {
+          ungatedGlobalSelectors.push(trimmed);
+        }
+      }
+    }
+    expect(ungatedGlobalSelectors).toEqual([]);
+    expect(glassCss).toContain('[data-window-blur="on"]');
+    expect(glassCss).toContain('[data-ui-layout="navicat"][data-ui-version="v2"][data-liquid-glass="on"]');
+    expect(glassCss).toMatch(/\.ant-btn-default:not\(:where\([^)]*\.ant-btn-dangerous[^)]*:disabled[^)]*\.ant-btn-disabled/);
+
+    const monitorGlassFiles = [
+      '../../styles/v2ThemeWorkbench/v2-theme-workbench-08-v2-redis-motion.css',
+      '../../styles/v2ThemeWorkbench/v2-theme-workbench-09-v2-redis-monitor.css',
+      '../../styles/v2ThemeWorkbench/v2-theme-workbench-10-v2-redis-monitor-tables.css',
+      '../../styles/v2ThemeWorkbench/v2-theme-workbench-11-v2-cloud-backup.css',
+      '../../styles/v2ThemeWorkbench/v2-theme-workbench-12-v2-cloud-backup-controls.css',
+      '../../components/driverManager/DriverManagerLiquidGlass.css',
+      '../../components/userManagement/UserManagementLiquidGlass.css',
+      '../../components/sessionWorkbench/SessionWorkbenchLiquidGlass.css',
+    ];
+    const ungatedBackdropSelectors: string[] = [];
+    for (const relPath of monitorGlassFiles) {
+      const css = readFileSync(new URL(relPath, import.meta.url), 'utf8')
+        .replace(/\/\*[\s\S]*?\*\//g, '');
+      for (const match of css.matchAll(ruleRegex)) {
+        const [, rawSelector, body] = match;
+        if (!/backdrop-filter\s*:/i.test(body)) continue;
+        if (/backdrop-filter\s*:\s*none/i.test(body)) continue;
+        for (const sel of splitTopLevel(rawSelector, ',')) {
+          const trimmed = sel.trim();
+          if (trimmed && !trimmed.includes('[data-liquid-glass="on"]')) {
+            ungatedBackdropSelectors.push(`${relPath}: ${trimmed}`);
+          }
+        }
+      }
+    }
+    expect(ungatedBackdropSelectors).toEqual([]);
   });
 });

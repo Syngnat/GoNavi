@@ -70,3 +70,11 @@ commit、PR、失败 CI、reopen 的 issue，或一次真实的用户复现。
 - **Seen**：1×（2026-11-24）
 - **正确做法**：保留 `pr-review` 的 forbidden growth 检查；把 `CI Gate` 设为 required；
   新增超标文件时先拆文件，而不是加 `//nolint` 或换行。
+
+### L-005 前端新面板与监控图表必须一次性按 `FRONTEND_STYLE.md` 配齐三档动效
+
+- **规则**：凡新增或重设计前端页面、面板、KPI 指标与趋势图，交付前必须完成 [`FRONTEND_STYLE.md`](./FRONTEND_STYLE.md) §2 的 6 项动效核对，严禁在 Recharts 图表写死 `isAnimationActive={false}`，严禁遗漏滑动选择器注册、`key={activeTab}` 切页过渡或 `<RollingNumber />` 滚动数字。
+- **原因**：多次在重做 Redis 面板和监控图表时遗漏三档动效或沿用旧代码 `isAnimationActive={false}`，导致用户需要反复口头提醒。
+- **证据**：2026-12-29 Redis 工作台与 Redis 实例监控重设计迭代反馈；新增 [`FRONTEND_STYLE.md`](./FRONTEND_STYLE.md)、`frontend/src/utils/chartMotion.ts`、`frontend/src/components/common/RollingNumber.tsx` 与 `useAppAntdTheme.motion.test.ts` 图表动效静态门禁。
+- **Seen**：1×（2026-12-29）
+- **正确做法**：改 `frontend/src/**` 前先按 `FRONTEND_STYLE.md` §2 核对，新增动效样式同步加入 `useAppAntdTheme.motion.test.ts` 与 `slidingSurfaceEngine.test.ts` 门禁。

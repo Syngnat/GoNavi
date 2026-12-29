@@ -143,6 +143,13 @@ type RedisClient interface {
 	FlushDB() error
 }
 
+// ListDescendingValueReader is optionally implemented by Redis clients that can
+// read a list's tail window directly in descending display order without first
+// fetching and discarding the head window.
+type ListDescendingValueReader interface {
+	GetListValueDescending(key string, limit int64) (*RedisValue, error)
+}
+
 // ZSetMember represents a member in a sorted set
 type ZSetMember struct {
 	Member string  `json:"member"`

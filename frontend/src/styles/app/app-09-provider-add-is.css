@@ -87,32 +87,34 @@ body[data-ui-version] .gonavi-settings-center-modal .ant-btn-link {
 }
 
 .gonavi-cloud-backup-remote-preview {
+  width: 100%;
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--gn-br-2, rgba(15, 23, 42, 0.12));
   border-radius: 6px;
-  background: var(--gn-bg-panel, #fff);
+  background: var(--gn-bg-panel-2, #fafaf8);
+  box-sizing: border-box;
+}
+
+.gonavi-cloud-backup-remote-preview .anticon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  vertical-align: 0;
+}
+
+.gonavi-cloud-backup-remote-preview .anticon svg {
+  display: block;
 }
 
 .gonavi-cloud-backup-remote-preview__header {
   display: grid;
-  grid-template-columns: 32px minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
-  padding: 12px 14px;
+  padding: 10px 14px;
   background: var(--gn-bg-panel-2, #fafaf8);
-}
-
-.gonavi-cloud-backup-remote-preview__icon {
-  display: inline-grid;
-  width: 32px;
-  height: 32px;
-  place-items: center;
-  border: 1px solid color-mix(in srgb, var(--gn-accent, #15803d) 28%, transparent);
-  border-radius: 6px;
-  background: var(--gn-accent-soft, #dcfce7);
-  color: var(--gn-accent-2, #166534);
-  font-size: 16px;
 }
 
 .gonavi-cloud-backup-remote-preview__heading {
@@ -156,24 +158,72 @@ body[data-ui-version] .gonavi-settings-center-modal .ant-btn-link {
 }
 
 .gonavi-cloud-backup-remote-preview__category-heading {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: 12px;
-  min-height: 38px;
-  padding: 7px 14px;
+  gap: 8px;
+  min-height: 34px;
+  padding: 5px 12px;
+  transition-property: background-color;
+  transition-duration: 140ms;
+}
+
+.gonavi-cloud-backup-remote-preview__category-heading:hover {
+  background: var(--gn-bg-hover, rgba(15, 23, 42, 0.045));
+}
+
+.gonavi-cloud-backup-remote-preview__chevron {
+  width: 14px;
+  height: 14px;
+  font-size: 11px;
+  color: var(--gn-fg-4, #6b7280) !important;
+  transition-property: transform;
+  transition-duration: 160ms;
+}
+
+.gonavi-cloud-backup-remote-preview__chevron.is-collapsed {
+  transform: rotate(-90deg);
+}
+
+.gonavi-cloud-backup-remote-preview__collapse-all {
+  border: 0;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--gn-accent, #2563eb);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.gonavi-cloud-backup-remote-preview__collapse-all:hover {
+  background: var(--gn-accent-soft, rgba(37, 99, 235, 0.1));
 }
 
 .gonavi-cloud-backup-remote-preview__category-name {
-  display: inline-flex;
+  display: grid;
+  grid-template-columns: 14px 16px minmax(0, 1fr);
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
-  color: var(--gn-fg-2, #1f2937);
+  color: var(--gn-fg-1, #111827);
+  font-size: 12.5px;
   font-weight: 600;
+  line-height: 1.3;
 }
 
-.gonavi-cloud-backup-remote-preview__category-name .anticon {
+.gonavi-cloud-backup-remote-preview__category-name .anticon:not(.gonavi-cloud-backup-remote-preview__chevron) {
+  width: 16px;
+  height: 16px;
+  font-size: 15px;
   flex: 0 0 auto;
   color: var(--gn-accent, #15803d);
 }
@@ -183,35 +233,63 @@ body[data-ui-version] .gonavi-settings-center-modal .ant-btn-link {
   align-items: center;
   gap: 4px;
   color: var(--gn-warn, #d97706);
-  font-size: var(--gn-settings-font-caption, 12px);
+  font-size: 11.5px;
   white-space: nowrap;
 }
 
 .gonavi-cloud-backup-remote-preview__files {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1px;
   margin: 0;
-  padding: 0 14px 8px 36px;
+  padding: 2px 10px 8px 26px;
   list-style: none;
+  box-sizing: border-box;
 }
 
-.gonavi-cloud-backup-remote-preview__files li {
+.gonavi-cloud-backup-remote-preview__files > li:not(.gn-v2-cb-conn-group) {
   display: grid;
   grid-template-columns: 16px minmax(0, 1fr);
   align-items: center;
   gap: 7px;
-  min-height: 30px;
+  min-width: 0;
+  min-height: 28px;
   padding: 4px 8px;
-  border-radius: 4px;
+  border-radius: 6px;
   color: var(--gn-fg-4, #6b7280);
+  transition-property: background-color, color;
+  transition-duration: 130ms;
+}
+
+.gonavi-cloud-backup-remote-preview__files > li:not(.gn-v2-cb-conn-group) > .anticon {
+  width: 16px;
+  height: 16px;
+  font-size: 14px;
+  margin-top: 0;
+}
+
+.gonavi-cloud-backup-remote-preview__files li.is-selectable {
+  cursor: pointer;
+}
+
+.gonavi-cloud-backup-remote-preview__files li.is-active {
+  background: var(--gn-bg-selected, rgba(37, 99, 235, 0.12));
+  color: var(--gn-accent, #2563eb);
 }
 
 .gonavi-cloud-backup-remote-preview__files li:hover {
   background: var(--gn-bg-hover, rgba(15, 23, 42, 0.045));
 }
 
+.gonavi-cloud-backup-remote-preview__files li.is-active:hover {
+  background: var(--gn-bg-selected, rgba(37, 99, 235, 0.14));
+}
+
 .gonavi-cloud-backup-remote-preview__file-copy {
   display: flex;
-  align-items: baseline;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
   gap: 8px;
   min-width: 0;
 }
@@ -226,29 +304,43 @@ body[data-ui-version] .gonavi-settings-center-modal .ant-btn-link {
 }
 
 .gonavi-cloud-backup-remote-preview__file-name {
-  flex: 0 1 auto;
+  flex: 1 1 auto;
+  min-width: 0;
   color: var(--gn-fg-2, #1f2937);
-  font-family: var(--gn-font-mono, Consolas, monospace);
-  font-size: var(--gn-font-size-mono, 12px);
+  font-family: var(--gn-font-sans, inherit);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
 }
 
 .gonavi-cloud-backup-remote-preview__file-directory {
-  flex: 1 1 auto;
+  flex: 0 1 38%;
+  min-width: 0;
+  text-align: right;
   color: var(--gn-fg-5, #9ca3af);
-  font-size: var(--gn-font-size-xs, 11px);
+  font-family: var(--gn-font-mono, Consolas, monospace);
+  font-size: 11px;
+  line-height: 1.3;
 }
 
 .gonavi-cloud-backup-remote-preview__connection-name {
-  flex: 0 1 auto;
-  color: var(--gn-fg-2, #1f2937);
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--gn-fg-1, #111827);
+  font-family: var(--gn-font-sans, inherit);
+  font-size: 12.5px;
   font-weight: 500;
+  line-height: 1.3;
 }
 
 .gonavi-cloud-backup-remote-preview__connection-host {
-  flex: 1 1 auto;
-  color: var(--gn-fg-5, #9ca3af);
+  flex: 0 1 46%;
+  min-width: 0;
+  text-align: right;
+  color: var(--gn-fg-4, #6b7280);
   font-family: var(--gn-font-mono, Consolas, monospace);
-  font-size: var(--gn-font-size-xs, 11px);
+  font-size: 11px;
+  line-height: 1.3;
 }
 
 .gonavi-cloud-backup-remote-preview__empty {
@@ -263,12 +355,11 @@ body[data-theme='dark'] .gonavi-cloud-backup-feedback__title {
 
 @media (max-width: 760px) {
   .gonavi-cloud-backup-remote-preview__header {
-    grid-template-columns: 32px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .gonavi-cloud-backup-remote-preview__metrics {
     grid-column: 1 / -1;
-    padding-left: 42px;
   }
 
   .gonavi-cloud-backup-remote-preview__category-heading {
@@ -316,17 +407,17 @@ body[data-theme='dark'] .gonavi-settings-center-entry:hover {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .gonavi-settings-center-modal *,
-  .gonavi-settings-center-modal *::before,
-  .gonavi-settings-center-modal *::after {
+  body:not([data-motion-level="fluid"]):not([data-motion-level="snappy"]) .gonavi-settings-center-modal *,
+  body:not([data-motion-level="fluid"]):not([data-motion-level="snappy"]) .gonavi-settings-center-modal *::before,
+  body:not([data-motion-level="fluid"]):not([data-motion-level="snappy"]) .gonavi-settings-center-modal *::after {
     scroll-behavior: auto !important;
-    transition-duration: 0.01ms !important;
-    animation-duration: 0.01ms !important;
+    transition-duration: 1ms !important;
+    animation-duration: 1ms !important;
     animation-iteration-count: 1 !important;
   }
 
   /* Loading indicators communicate ongoing work, rather than decorative motion. */
-  .gonavi-settings-center-modal .ant-btn-loading-icon .anticon-spin {
+  body:not([data-motion-level="fluid"]):not([data-motion-level="snappy"]) .gonavi-settings-center-modal .ant-btn-loading-icon .anticon-spin {
     animation-duration: 1s !important;
     animation-iteration-count: infinite !important;
   }

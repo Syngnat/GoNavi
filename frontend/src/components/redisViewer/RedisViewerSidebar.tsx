@@ -1,10 +1,13 @@
-import { Tag, Space, Radio, Input, Button, Popconfirm, Tooltip, Spin, Tree } from 'antd';
+import React, { useEffect, useRef, useState } from 'react';
+import { Tag, Radio, Input, Button, Popconfirm, Tooltip, Spin, Tree } from 'antd';
 import {
     getRedisTopologyTagLabel,
     REDIS_LARGE_KEYSPACE_MAX_EXPANDED_GROUPS,
 } from './redisViewerHelpers';
 import { noAutoCapInputProps } from '../../utils/inputAutoCap';
 import { SearchOutlined, ReloadOutlined, PlusOutlined, DeleteOutlined } from '@ant-design/icons';
+import { MoreHorizontalIcon, PanelCollapseLeftIcon } from './RedisWorkbenchIcons';
+import { GonaviSlidingActivePill } from '../../ui-kit/primitives/SlidingActivePill';
 import type { RedisViewerStateApi } from './useRedisViewerState';
 import type { RedisViewerStylesApi } from './useRedisViewerStyles';
 import type { RedisViewerKeyLoadingApi } from './useRedisViewerKeyLoading';
@@ -15,10 +18,14 @@ import type { RedisViewerKeyTreeApi } from './useRedisViewerKeyTree';
 import type { RedisViewerProps } from '../RedisViewer';
 
 const { Search } = Input;
+const renderNullSwitcherIcon = () => null;
+const TREE_INLINE_STYLE = { padding: '2px 0' };
 
 export interface RedisViewerSidebarProps {
     leftPanelRef: RedisViewerStateApi['leftPanelRef'];
     leftPanelWidth: RedisViewerStateApi['leftPanelWidth'];
+    sidebarCollapsed: RedisViewerStateApi['sidebarCollapsed'];
+    setSidebarCollapsed: RedisViewerStateApi['setSidebarCollapsed'];
     workbenchCardStyle: RedisViewerStylesApi['workbenchCardStyle'];
     workbenchTheme: RedisViewerStateApi['workbenchTheme'];
     tr: RedisViewerStateApi['tr'];
@@ -73,9 +80,11 @@ export interface RedisViewerSidebarProps {
     handleLoadMore: RedisViewerKeyLoadingApi['handleLoadMore'];
 }
 
-export const RedisViewerSidebar = ({
+export const RedisViewerSidebar = React.memo(({
     leftPanelRef,
     leftPanelWidth,
+    sidebarCollapsed,
+    setSidebarCollapsed,
     workbenchCardStyle,
     workbenchTheme,
     tr,
@@ -128,170 +137,378 @@ export const RedisViewerSidebar = ({
     handleTreeCheck,
     handleTreeRightClick,
     handleLoadMore,
-}: RedisViewerSidebarProps) => (
-    <div ref={leftPanelRef} className={'gn-v2-redis-sidebar'} style={{ width: leftPanelWidth, minWidth: 300, display: 'flex', flexDirection: 'column', flexShrink: 0, gap: 12 }}>
-        <div className={'gn-v2-redis-header'} style={{ ...workbenchCardStyle, padding: 12 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, marginBottom: 12 }}>
-                <div>
-                    <div style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: '.08em', color: workbenchTheme.textMuted, fontWeight: 600 }}>{tr('redis_viewer.title.key_explorer')}</div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
-                        <div style={{ fontSize: 24, fontWeight: 700, color: workbenchTheme.textPrimary }}>db{redisDB}</div>
-                        <Tag style={mutedPillTagStyle}>{getRedisTopologyTagLabel(redisTopology)}</Tag>
+}: RedisViewerSidebarProps) => {
+    const [overflowMenuOpen, setOverflowMenuOpen] = useState(false);
+    const overflowMenuRef = useRef<HTMLDivElement>(null);
+    const keyViewSwitchRef = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        if (!overflowMenuOpen) return;
+        const handleOutsideMouseDown = (event: MouseEvent) => {
+            if (overflowMenuRef.current && !overflowMenuRef.current.contains(event.target as Node)) {
+                setOverflowMenuOpen(false);
+            }
+        };
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') {
+                setOverflowMenuOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', handleOutsideMouseDown);
+        document.addEventListener('keydown', handleKeyDown);
+        return () => {
+            document.removeEventListener('mousedown', handleOutsideMouseDown);
+            document.removeEventListener('keydown', handleKeyDown);
+        };
+    }, [overflowMenuOpen]);
+
+    return (
+        <div
+            ref={leftPanelRef}
+            className="gn-v2-redis-sidebar"
+            style={{
+                width: leftPanelWidth,
+                minWidth: 240,
+                display: 'flex',
+                flexDirection: 'column',
+                flexShrink: 0,
+                gap: 12,
+            }}
+        >
+            <div className="gn-v2-redis-header" style={{ ...workbenchCardStyle, padding: 12 }}>
+                <div className="gn-v2-redis-header-top">
+                    <div className="gn-v2-redis-header-db">
+                        <span className="gn-v2-redis-db-title" style={{ color: workbenchTheme.textPrimary }}>
+                            db{redisDB}
+                        </span>
+                        <Tag className="gn-v2-redis-topology-tag" style={mutedPillTagStyle}>
+                            {getRedisTopologyTagLabel(redisTopology)}
+                        </Tag>
                         {redisTopology !== 'single' && (
-                            <Tag style={mutedPillTagStyle}>{Math.max(redisSeedAddresses.length, 1)} nodes</Tag>
+                            <Tag className="gn-v2-redis-topology-tag" style={mutedPillTagStyle}>
+                                {Math.max(redisSeedAddresses.length, 1)} nodes
+                            </Tag>
                         )}
                         {redisSentinelMaster && (
-                            <Tag style={mutedPillTagStyle}>master: {redisSentinelMaster}</Tag>
+                            <Tag className="gn-v2-redis-topology-tag" style={mutedPillTagStyle}>
+                                master: {redisSentinelMaster}
+                            </Tag>
                         )}
+                        <Tag className="gn-v2-redis-keys-count" style={mutedPillTagStyle}>
+                            {tr('redis_viewer.label.keys_count', { count: keys.length })}
+                        </Tag>
                     </div>
-                </div>
-                <Tag style={mutedPillTagStyle}>{tr('redis_viewer.label.keys_count', { count: keys.length })}</Tag>
-            </div>
-            <Space.Compact style={{ width: '100%' }}>
-                <Radio.Group
-                    value={searchMode}
-                    onChange={handleSearchModeChange}
-                    buttonStyle="solid"
-                    style={{ flexShrink: 0 }}
-                >
-                    <Radio.Button value="prefix">{tr('redis_viewer.search.prefix')}</Radio.Button>
-                    <Radio.Button value="fuzzy">{tr('redis_viewer.search.fuzzy')}</Radio.Button>
-                    <Radio.Button value="exact">{tr('redis_viewer.search.exact')}</Radio.Button>
-                </Radio.Group>
-                <Search
-                    {...noAutoCapInputProps}
-                    style={{ flex: 1 }}
-                    placeholder={searchMode === 'exact'
-                        ? tr('redis_viewer.placeholder.search_exact')
-                        : searchMode === 'fuzzy'
-                            ? tr('redis_viewer.placeholder.search_fuzzy')
-                            : tr('redis_viewer.placeholder.search_prefix')}
-                    value={searchInput}
-                    onChange={handleSearchInputChange}
-                    onSearch={handleSearch}
-                    allowClear
-                    enterButton={<SearchOutlined />}
-                />
-            </Space.Compact>
-            <div className={'gn-v2-redis-toolbar'} style={{ marginTop: 12, display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-                <Space wrap size={8}>
-                    <Button size="small" style={actionButtonStyle} icon={<ReloadOutlined />} onClick={handleRefresh}>{tr('redis_viewer.action.refresh')}</Button>
-                    <Button size="small" style={actionButtonStyle} icon={<PlusOutlined />} onClick={() => setNewKeyModalOpen(true)}>{tr('redis_viewer.action.new_key')}</Button>
-                    <Button size="small" style={primaryActionButtonStyle} onClick={handleSelectAllLoadedKeys} disabled={keys.length === 0}>{tr('redis_viewer.action.select_all_loaded')}</Button>
-                    <Button size="small" style={actionButtonStyle} onClick={handleLoadAllKeys} disabled={!hasMore || loading} loading={loadingAllKeys}>{tr('redis_viewer.action.load_all')}</Button>
-                    <Button size="small" style={actionButtonStyle} onClick={handleClearAllSelectedKeys} disabled={selectedKeys.length === 0}>{tr('redis_viewer.action.clear_selection')}</Button>
-                    <Button
-                        size="small"
-                        style={actionButtonStyle}
-                        onClick={() => void handleExportKeys('all')}
-                        loading={exportingScope === 'all'}
-                    >
-                        {tr('redis_viewer.action.export_all')}
-                    </Button>
-                    <Button
-                        size="small"
-                        style={actionButtonStyle}
-                        onClick={() => void handleExportKeys('selected')}
-                        disabled={selectedKeys.length === 0}
-                        loading={exportingScope === 'selected'}
-                    >
-                        {tr('redis_viewer.action.export_selected')}
-                    </Button>
-                    <Button
-                        size="small"
-                        style={primaryActionButtonStyle}
-                        onClick={handleOpenImportModal}
-                        disabled={importRestricted}
-                        loading={importingKeys}
-                    >
-                        {tr('redis_viewer.action.import')}
-                    </Button>
-                </Space>
-                <Popconfirm
-                    title={tr('redis_viewer.confirm.delete_selected', { count: selectedKeys.length })}
-                    onConfirm={() => handleDeleteKeys(selectedKeys)}
-                    disabled={selectedKeys.length === 0}
-                >
-                    <Button size="small" style={dangerActionButtonStyle} icon={<DeleteOutlined />} disabled={selectedKeys.length === 0}>
-                        {tr('redis_viewer.action.delete_selected', { count: selectedKeys.length })}
-                    </Button>
-                </Popconfirm>
-            </div>
-        </div>
-        <div className={'gn-v2-redis-tree-card'} style={{ ...workbenchCardStyle, flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', padding: 10 }}>
-            <div
-                style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 10,
-                    padding: '0 4px 8px',
-                }}
-            >
-                <span style={{ color: workbenchTheme.textMuted, fontSize: 12, fontWeight: 600 }}>
-                    {tr('redis_viewer.key_view.title')}
-                </span>
-                <div
-                    role="group"
-                    aria-label={tr('redis_viewer.key_view.title')}
-                    className="gn-v2-redis-key-view-switch"
-                    style={undefined}
-                >
-                    {keyViewOptions.map(({ mode, label, icon }) => (
-                        <Tooltip title={label} key={mode}>
+                    <div className="gn-v2-redis-header-actions">
+                        <Tooltip title={tr('redis_viewer.action.refresh')}>
+                            <Button
+                                size="small"
+                                className="gn-v2-redis-icon-only-btn"
+                                style={actionButtonStyle}
+                                icon={<ReloadOutlined />}
+                                onClick={handleRefresh}
+                            >
+                                {tr('redis_viewer.action.refresh')}
+                            </Button>
+                        </Tooltip>
+                        <Button
+                            size="small"
+                            className="gn-v2-redis-new-key-btn"
+                            style={primaryActionButtonStyle}
+                            icon={<PlusOutlined />}
+                            onClick={() => setNewKeyModalOpen(true)}
+                        >
+                            {tr('redis_viewer.action.new_key')}
+                        </Button>
+                        <div className="gn-v2-redis-overflow-wrap" ref={overflowMenuRef}>
+                            <Tooltip title={tr('redis_viewer.action.more_actions')}>
+                                <button
+                                    type="button"
+                                    className={`gn-v2-redis-header-icon-btn${overflowMenuOpen ? ' is-active' : ''}`}
+                                    data-redis-sidebar-overflow-trigger="true"
+                                    aria-label={tr('redis_viewer.action.more_actions')}
+                                    aria-expanded={overflowMenuOpen}
+                                    onClick={() => setOverflowMenuOpen((prev) => !prev)}
+                                >
+                                    <MoreHorizontalIcon />
+                                </button>
+                            </Tooltip>
+                            <div
+                                className={`gn-v2-redis-overflow-menu gn-v2-redis-toolbar${overflowMenuOpen ? ' is-open' : ''}`}
+                                data-redis-sidebar-overflow-menu="true"
+                                role="menu"
+                            >
+                                <Button
+                                    size="small"
+                                    type="text"
+                                    className="gn-v2-redis-overflow-item"
+                                    onClick={() => {
+                                        setOverflowMenuOpen(false);
+                                        handleLoadAllKeys();
+                                    }}
+                                    disabled={!hasMore || loading}
+                                    loading={loadingAllKeys}
+                                >
+                                    {tr('redis_viewer.action.load_all')}
+                                </Button>
+                                <Button
+                                    size="small"
+                                    type="text"
+                                    className="gn-v2-redis-overflow-item"
+                                    onClick={() => {
+                                        setOverflowMenuOpen(false);
+                                        handleSelectAllLoadedKeys();
+                                    }}
+                                    disabled={keys.length === 0}
+                                >
+                                    {tr('redis_viewer.action.select_all_loaded')}
+                                </Button>
+                                <Button
+                                    size="small"
+                                    type="text"
+                                    className="gn-v2-redis-overflow-item"
+                                    onClick={() => {
+                                        setOverflowMenuOpen(false);
+                                        handleClearAllSelectedKeys();
+                                    }}
+                                    disabled={selectedKeys.length === 0}
+                                >
+                                    {tr('redis_viewer.action.clear_selection')}
+                                </Button>
+                                <div className="gn-v2-redis-overflow-divider" />
+                                <Button
+                                    size="small"
+                                    type="text"
+                                    className="gn-v2-redis-overflow-item"
+                                    onClick={() => {
+                                        setOverflowMenuOpen(false);
+                                        void handleExportKeys('all');
+                                    }}
+                                    loading={exportingScope === 'all'}
+                                >
+                                    {tr('redis_viewer.action.export_all')}
+                                </Button>
+                                <Button
+                                    size="small"
+                                    type="text"
+                                    className="gn-v2-redis-overflow-item"
+                                    onClick={() => {
+                                        setOverflowMenuOpen(false);
+                                        void handleExportKeys('selected');
+                                    }}
+                                    disabled={selectedKeys.length === 0}
+                                    loading={exportingScope === 'selected'}
+                                >
+                                    {tr('redis_viewer.action.export_selected')}
+                                </Button>
+                                <Button
+                                    size="small"
+                                    type="text"
+                                    className="gn-v2-redis-overflow-item"
+                                    onClick={() => {
+                                        setOverflowMenuOpen(false);
+                                        handleOpenImportModal();
+                                    }}
+                                    disabled={importRestricted}
+                                    loading={importingKeys}
+                                >
+                                    {tr('redis_viewer.action.import')}
+                                </Button>
+                                <div className="gn-v2-redis-overflow-divider" />
+                                <Popconfirm
+                                    title={tr('redis_viewer.confirm.delete_selected', { count: selectedKeys.length })}
+                                    onConfirm={() => {
+                                        setOverflowMenuOpen(false);
+                                        handleDeleteKeys(selectedKeys);
+                                    }}
+                                    disabled={selectedKeys.length === 0}
+                                >
+                                    <Button
+                                        size="small"
+                                        type="text"
+                                        danger
+                                        className="gn-v2-redis-overflow-item is-danger"
+                                        style={dangerActionButtonStyle}
+                                        icon={<DeleteOutlined />}
+                                        disabled={selectedKeys.length === 0}
+                                    >
+                                        {tr('redis_viewer.action.delete_selected', { count: selectedKeys.length })}
+                                    </Button>
+                                </Popconfirm>
+                            </div>
+                        </div>
+                        <Tooltip title={tr('redis_viewer.action.collapse_sidebar')}>
                             <button
                                 type="button"
-                                className={`gn-v2-redis-key-view-switch-btn${keyViewMode === mode ? ' is-active' : ''}`}
-                                data-redis-key-view-mode={mode}
-                                aria-label={label}
-                                aria-pressed={keyViewMode === mode}
-                                onClick={() => handleKeyViewModeChange(mode)}
-                                style={undefined}
+                                className="gn-v2-redis-header-icon-btn"
+                                data-redis-sidebar-collapse="true"
+                                aria-label={tr('redis_viewer.action.collapse_sidebar')}
+                                aria-pressed={sidebarCollapsed}
+                                onClick={() => setSidebarCollapsed(true)}
                             >
-                                {icon}
+                                <PanelCollapseLeftIcon />
                             </button>
                         </Tooltip>
-                    ))}
+                    </div>
                 </div>
-            </div>
-            {isLargeKeyspace && keyViewMode !== 'list' && (
-                <div style={{ padding: '8px 10px', fontSize: 12, color: workbenchTheme.textMuted, marginBottom: 8, borderRadius: 12, background: workbenchTheme.panelBgSubtle, border: workbenchTheme.panelBorder }}>
-                    {tr('redis_viewer.notice.large_keyspace_mode', { count: REDIS_LARGE_KEYSPACE_MAX_EXPANDED_GROUPS })}
-                </div>
-            )}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '4px 8px 10px 8px', color: workbenchTheme.textMuted, fontSize: 12, textTransform: 'uppercase', letterSpacing: '.06em' }}>
-                <span>{keyColumnTitle}</span>
-                <span>{keyMetaColumnTitle}</span>
-            </div>
-            <div ref={treeContainerRef} className={'gn-v2-redis-tree-shell'} style={{ ...workbenchSubCardStyle, flex: 1, minHeight: 0, overflow: 'hidden', padding: 6 }}>
-                <Spin spinning={loading} size="small" style={{ width: '100%' }}>
-                    <Tree
-                        blockNode
-                        showIcon={false}
-                        switcherIcon={() => null}
-                        checkable
-                        checkStrictly
-                        selectable
-                        virtual={shouldVirtualizeKeyTree}
-                        height={Math.max(treeHeight - 8, 220)}
-                        treeData={keyTree.treeData}
-                        titleRender={renderTreeNodeTitle}
-                        selectedKeys={selectedTreeNodeKeys}
-                        checkedKeys={checkedTreeNodeKeys}
-                        expandedKeys={expandedGroupKeys}
-                        onExpand={handleTreeExpand}
-                        onSelect={(nodeKeys) => handleTreeSelect(nodeKeys)}
-                        onCheck={(checked, info) => handleTreeCheck(checked, info)}
-                        onRightClick={handleTreeRightClick}
-                        style={{ padding: '8px 6px' }}
+
+                <div className="gn-v2-redis-search-row">
+                    <Search
+                        {...noAutoCapInputProps}
+                        className="gn-v2-redis-search-input"
+                        size="small"
+                        placeholder={searchMode === 'exact'
+                            ? tr('redis_viewer.placeholder.search_exact')
+                            : searchMode === 'fuzzy'
+                                ? tr('redis_viewer.placeholder.search_fuzzy')
+                                : tr('redis_viewer.placeholder.search_prefix')}
+                        value={searchInput}
+                        onChange={handleSearchInputChange}
+                        onSearch={handleSearch}
+                        allowClear
+                        enterButton={<SearchOutlined />}
                     />
-                </Spin>
-            </div>
-            {hasMore && (
-                <div style={{ padding: 10, textAlign: 'center' }}>
-                    <Button style={actionButtonStyle} onClick={handleLoadMore} loading={loading} disabled={!hasMore || loading}>{tr('redis_viewer.action.load_more')}</Button>
                 </div>
-            )}
+
+                <div className="gn-v2-redis-control-strip">
+                    <Radio.Group
+                        className="gn-v2-redis-mode-segmented"
+                        value={searchMode}
+                        onChange={handleSearchModeChange}
+                        buttonStyle="solid"
+                        size="small"
+                    >
+                        <Radio.Button value="prefix">{tr('redis_viewer.search.prefix')}</Radio.Button>
+                        <Radio.Button value="fuzzy">{tr('redis_viewer.search.fuzzy')}</Radio.Button>
+                        <Radio.Button value="exact">{tr('redis_viewer.search.exact')}</Radio.Button>
+                    </Radio.Group>
+                    <div
+                        ref={keyViewSwitchRef}
+                        role="group"
+                        aria-label={tr('redis_viewer.key_view.title')}
+                        className="gn-v2-redis-key-view-switch"
+                    >
+                        <GonaviSlidingActivePill
+                            containerRef={keyViewSwitchRef}
+                            activeSelector=".gn-v2-redis-key-view-switch-btn.is-active"
+                            deps={[keyViewMode]}
+                            className="gn-redis-seg-active-pill"
+                        />
+                        {keyViewOptions.map(({ mode, label, icon }) => (
+                            <Tooltip title={label} key={mode}>
+                                <button
+                                    type="button"
+                                    className={`gn-v2-redis-key-view-switch-btn${keyViewMode === mode ? ' is-active' : ''}`}
+                                    data-redis-key-view-mode={mode}
+                                    aria-label={label}
+                                    aria-pressed={keyViewMode === mode}
+                                    onClick={() => handleKeyViewModeChange(mode)}
+                                >
+                                    {icon}
+                                </button>
+                            </Tooltip>
+                        ))}
+                    </div>
+                </div>
+            </div>
+
+            <div
+                className="gn-v2-redis-tree-card"
+                style={{ ...workbenchCardStyle, flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', padding: 10 }}
+            >
+                <div className="gn-v2-redis-tree-topbar">
+                    <span className="gn-v2-redis-tree-col-title" style={{ color: workbenchTheme.textMuted }}>
+                        {keyColumnTitle}
+                    </span>
+                    <span className="gn-v2-redis-tree-meta-title" style={{ color: workbenchTheme.textMuted }}>
+                        {keyMetaColumnTitle}
+                    </span>
+                </div>
+                {isLargeKeyspace && keyViewMode !== 'list' && (
+                    <div
+                        className="gn-v2-redis-large-notice"
+                        style={{
+                            padding: '6px 8px',
+                            fontSize: 11,
+                            color: workbenchTheme.textMuted,
+                            marginBottom: 6,
+                            borderRadius: 6,
+                            background: workbenchTheme.panelBgSubtle,
+                            border: workbenchTheme.panelBorder,
+                        }}
+                    >
+                        {tr('redis_viewer.notice.large_keyspace_mode', { count: REDIS_LARGE_KEYSPACE_MAX_EXPANDED_GROUPS })}
+                    </div>
+                )}
+                <div
+                    ref={treeContainerRef}
+                    className={`gn-v2-redis-tree-shell${selectedKeys.length > 0 ? ' has-selection' : ''}`}
+                    style={{ ...workbenchSubCardStyle, flex: 1, minHeight: 0, overflow: 'hidden', padding: 4 }}
+                >
+                    <Spin spinning={loading} size="small" style={{ width: '100%' }}>
+                        <Tree
+                            blockNode
+                            showIcon={false}
+                            switcherIcon={renderNullSwitcherIcon}
+                            checkable
+                            checkStrictly
+                            selectable
+                            virtual={shouldVirtualizeKeyTree}
+                            height={Math.max(treeHeight - 8, 220)}
+                            treeData={keyTree.treeData}
+                            titleRender={renderTreeNodeTitle}
+                            selectedKeys={selectedTreeNodeKeys}
+                            checkedKeys={checkedTreeNodeKeys}
+                            expandedKeys={expandedGroupKeys}
+                            onExpand={handleTreeExpand}
+                            onSelect={handleTreeSelect}
+                            onCheck={handleTreeCheck}
+                            onRightClick={handleTreeRightClick}
+                            style={TREE_INLINE_STYLE}
+                        />
+                    </Spin>
+                </div>
+                {selectedKeys.length > 0 && (
+                    <div className="gn-v2-redis-selection-bar" data-redis-selection-bar="true">
+                        <span className="gn-v2-redis-selection-count">
+                            {tr('redis_viewer.label.selected_count', { count: selectedKeys.length })}
+                        </span>
+                        <div className="gn-v2-redis-selection-actions">
+                            <Button
+                                size="small"
+                                type="text"
+                                loading={exportingScope === 'selected'}
+                                onClick={() => void handleExportKeys('selected')}
+                            >
+                                {tr('redis_viewer.action.export_short')}
+                            </Button>
+                            <Popconfirm
+                                title={tr('redis_viewer.confirm.delete_selected', { count: selectedKeys.length })}
+                                onConfirm={() => handleDeleteKeys(selectedKeys)}
+                            >
+                                <Button size="small" type="text" danger icon={<DeleteOutlined />}>
+                                    {tr('common.delete')}
+                                </Button>
+                            </Popconfirm>
+                            <Button size="small" type="text" onClick={handleClearAllSelectedKeys}>
+                                {tr('redis_viewer.action.clear_short')}
+                            </Button>
+                        </div>
+                    </div>
+                )}
+                {hasMore && (
+                    <div className="gn-v2-redis-load-more">
+                        <Button
+                            size="small"
+                            style={actionButtonStyle}
+                            onClick={handleLoadMore}
+                            loading={loading}
+                            disabled={!hasMore || loading}
+                        >
+                            {tr('redis_viewer.action.load_more')}
+                        </Button>
+                    </div>
+                )}
+            </div>
         </div>
-    </div>
-);
+    );
+});

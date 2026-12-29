@@ -267,7 +267,9 @@ const parseHostOnlyToken = (value: unknown): string[] => {
     .filter(Boolean);
 };
 
-export const resolveConnectionHostTokens = (config?: ConnectionConfig): string[] => {
+export const resolveConnectionHostTokens = (
+  config?: Partial<Pick<ConnectionConfig, 'host' | 'hosts' | 'uri'>>,
+): string[] => {
   if (!config) {
     return [];
   }
@@ -279,7 +281,9 @@ export const resolveConnectionHostTokens = (config?: ConnectionConfig): string[]
   ]));
 };
 
-export const resolveConnectionHostSummary = (config?: ConnectionConfig): string => {
+export const resolveConnectionHostSummary = (
+  config?: Partial<Pick<ConnectionConfig, 'host' | 'hosts' | 'uri'>>,
+): string => {
   const hosts = resolveConnectionHostTokens(config);
   if (hosts.length === 0) return '';
   if (hosts.length === 1) return hosts[0];

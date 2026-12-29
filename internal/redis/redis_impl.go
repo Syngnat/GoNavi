@@ -6,6 +6,7 @@ import (
 	"net"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"GoNavi-Wails/internal/connection"
@@ -21,6 +22,7 @@ var (
 
 // RedisClientImpl implements RedisClient using go-redis
 type RedisClientImpl struct {
+	mu            sync.RWMutex
 	client        redis.UniversalClient
 	singleClient  *redis.Client
 	clusterClient *redis.ClusterClient
@@ -29,6 +31,41 @@ type RedisClientImpl struct {
 	isCluster     bool
 	seedAddrs     []string
 	forwarder     *ssh.LocalForwarder
+}
+
+type redisClientSnapshot struct {
+	client        redis.UniversalClient
+	singleClient  *redis.Client
+	clusterClient *redis.ClusterClient
+	config        connection.ConnectionConfig
+	currentDB     int
+	isCluster     bool
+	seedAddrs     []string
+}
+
+var _ ListDescendingValueReader = (*RedisClientImpl)(nil)
+
+func (r *RedisClientImpl) snapshot() redisClientSnapshot {
+	r.mu.RLock()
+	snap := redisClientSnapshot{
+		client:        r.client,
+		singleClient:  r.singleClient,
+		clusterClient: r.clusterClient,
+		config:        r.config,
+		currentDB:     r.currentDB,
+		isCluster:     r.isCluster,
+		seedAddrs:     append([]string(nil), r.seedAddrs...),
+	}
+	r.mu.RUnlock()
+	return snap
+}
+
+func (r *RedisClientImpl) connectedSnapshot() (redisClientSnapshot, error) {
+	snap := r.snapshot()
+	if snap.client == nil {
+		return redisClientSnapshot{}, fmt.Errorf("Redis 客户端未连接")
+	}
+	return snap, nil
 }
 
 const (

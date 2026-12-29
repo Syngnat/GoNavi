@@ -4,6 +4,7 @@ import { Button } from 'antd';
 import {
   type ConnectionSidebarLayoutCoordinator,
   createConnectionSidebarLayoutCoordinator,
+  registerActiveConnectionSidebarLayoutCoordinator,
 } from '../../utils/connectionSidebarLayoutCoordinator';
 import { useStore } from '../../store';
 import { waitForWindowCondition } from '../../utils/windowTransition';
@@ -179,6 +180,7 @@ export const useAppStartupEffects = ({
           refreshIntervalMs: 60_000,
       });
       connectionSidebarLayoutCoordinatorRef.current = coordinator;
+      registerActiveConnectionSidebarLayoutCoordinator(coordinator);
       const flushConnectionSidebarLayout = () => {
           void coordinator.flush().catch((error) => {
               console.warn('Failed to flush shared connection sidebar layout', error);
@@ -212,6 +214,7 @@ export const useAppStartupEffects = ({
           coordinator.dispose();
           if (connectionSidebarLayoutCoordinatorRef.current === coordinator) {
               connectionSidebarLayoutCoordinatorRef.current = null;
+              registerActiveConnectionSidebarLayoutCoordinator(null);
           }
       };
   }, [hasLoadedSecureConfig, isStoreHydrated, notificationApi, replaceConnectionSidebarLayout, t]);

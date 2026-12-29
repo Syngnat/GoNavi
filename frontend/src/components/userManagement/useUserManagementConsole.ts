@@ -23,7 +23,7 @@ export interface UserManagementSelection {
   creating: PrincipalKind | null;
 }
 
-/** 工作台编排：选择、按库作用域、草稿、预览、执行与删除。组件只负责渲染。 */
+// Workbench orchestration: selection, database scope, draft, preview, apply, and drop.
 export const useUserManagementConsole = (
   connection: SavedConnection,
   backend: UserManagementBackend,
@@ -40,8 +40,13 @@ export const useUserManagementConsole = (
   const principals = useMemo(() => overviewState.overview?.principals ?? [], [overviewState.overview]);
   const detailState = usePrincipalDetail(backend, config, selection.ref, database, t);
   const draftState = usePrincipalDraft(profile, detailState.detail, selection.creating, database);
-  const writable = Boolean(profile?.supported && !profile.readOnly && !detailState.detail?.principal.readOnly);
-  // 名称为空时（新建尚未填写）不请求预览，避免必然失败的后端往返。
+  const writable = Boolean(
+    profile?.supported
+    && !profile.readOnly
+    && !detailState.detail?.principal.readOnly
+    && !detailState.loading,
+  );
+  // Skip preview requests when creating a principal whose name is still blank.
   const previewEnabled = writable && draftState.changeCount > 0 && Boolean(draftState.draft?.name.trim());
   const preview = useUserManagementPreview(backend, config, draftState.previewRequest, previewEnabled, t);
   const { apply, applying } = useUserManagementApply(backend, config, t);
@@ -73,8 +78,9 @@ export const useUserManagementConsole = (
     return collectApplyRiskReasons({ connection, plan, selfImpact, request });
   }, [connection, draftState, preview.plan, selectedPrincipal]);
 
-  /** 执行当前草稿；返回是否已执行（取消确认返回 false）。 */
+  // Executes the current draft; returns whether apply ran (false if cancelled or blocked).
   const applyDraft = useCallback(async (): Promise<boolean> => {
+    if (detailState.loading) return false;
     const request = draftState.buildApplyRequest();
     if (!request || !preview.plan) return false;
     const approved = await confirmUserManagementRisk(riskReasonsFor(request), connection, t);
@@ -91,7 +97,7 @@ export const useUserManagementConsole = (
     return true;
   }, [apply, connection, detailState, draftState, overviewState, preview.plan, riskReasonsFor, selectedPrincipal, t]);
 
-  /** 删除主体：先向后端预览拿指纹，再走风险确认与执行。 */
+  // Drops a principal by previewing first for a fingerprint, then running risk confirmation and apply.
   const dropPrincipal = useCallback(async (ref: PrincipalRef, dropOptions: UMDropOptions): Promise<UserManagementApplyOutcome | null> => {
     const request = buildDropRequest(ref, dropOptions);
     try {

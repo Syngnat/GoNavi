@@ -359,9 +359,10 @@ const DraggableResizableModalFrame: React.FC<DraggableResizableModalFrameProps> 
   }, [active, blockMaskClickUntilSettled, wrapperElement]);
 
   const frameStyle = useMemo(() => {
-    const style = {
-      transform: `translate(${position.x}px, ${position.y}px)`,
-    } as React.CSSProperties & Record<string, string>;
+    const style = {} as React.CSSProperties & Record<string, string>;
+    if (position.x !== 0 || position.y !== 0) {
+      style.transform = `translate(${position.x}px, ${position.y}px)`;
+    }
     if (size.width) {
       style['--gn-modal-resized-width'] = `${size.width}px`;
     }

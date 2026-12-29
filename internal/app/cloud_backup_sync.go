@@ -5,9 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"GoNavi-Wails/internal/appdata"
@@ -139,31 +142,149 @@ func (a *App) collectCloudBackupFiles(selected map[string]struct{}) ([]cloudBack
 	return files, nil
 }
 
-func (a *App) cloudBackupRemote(config CloudBackupConfig, secrets cloudBackupSecrets) (cloudbackup.Remote, error) {
-	remoteConfig := cloudbackup.RemoteConfig{Provider: config.Provider}
-	credentials := cloudbackup.Credentials{}
+func cloudBackupRemoteConfigFromApp(config CloudBackupConfig) cloudbackup.RemoteConfig {
+	remoteConfig := cloudbackup.RemoteConfig{
+		Provider:          config.Provider,
+		AllowInsecureHTTP: config.AllowInsecureHTTP,
+	}
 	if config.Provider == CloudBackupProviderS3 {
 		remoteConfig.Endpoint = config.S3Endpoint
 		remoteConfig.Bucket = config.S3Bucket
 		remoteConfig.Region = config.S3Region
 		remoteConfig.ObjectKey = config.S3ObjectKey
-		credentials.AccessKey = secrets.S3AccessKey
-		credentials.SecretKey = secrets.S3SecretKey
+		remoteConfig.AddressingStyle = config.S3AddressingStyle
 	} else {
 		remoteConfig.Endpoint = config.WebDAVEndpoint
 		remoteConfig.ObjectKey = config.WebDAVFilePath
+	}
+	return remoteConfig
+}
+
+var (
+	sharedDirectCloudBackupTransportMu   sync.Mutex
+	sharedDirectCloudBackupTransportInst *http.Transport
+)
+
+func sharedDirectCloudBackupTransport() *http.Transport {
+	sharedDirectCloudBackupTransportMu.Lock()
+	defer sharedDirectCloudBackupTransportMu.Unlock()
+	if sharedDirectCloudBackupTransportInst != nil {
+		return sharedDirectCloudBackupTransportInst
+	}
+	var transport *http.Transport
+	if base, ok := http.DefaultTransport.(*http.Transport); ok && base != nil {
+		transport = base.Clone()
+	} else {
+		transport = &http.Transport{}
+	}
+	transport.Proxy = nil
+	transport.MaxIdleConns = 16
+	transport.MaxIdleConnsPerHost = 4
+	transport.IdleConnTimeout = 90 * time.Second
+	transport.ForceAttemptHTTP2 = true
+	transport.DialContext = (&net.Dialer{
+		Timeout:   15 * time.Second,
+		KeepAlive: 30 * time.Second,
+	}).DialContext
+	transport.TLSHandshakeTimeout = 15 * time.Second
+	transport.ResponseHeaderTimeout = 45 * time.Second
+	sharedDirectCloudBackupTransportInst = transport
+	return sharedDirectCloudBackupTransportInst
+}
+
+func closeSharedDirectCloudBackupTransport() {
+	sharedDirectCloudBackupTransportMu.Lock()
+	transport := sharedDirectCloudBackupTransportInst
+	sharedDirectCloudBackupTransportMu.Unlock()
+	if transport != nil {
+		transport.CloseIdleConnections()
+	}
+}
+
+func newCloudBackupHTTPClient(proxyMode string, timeout time.Duration) (*http.Client, func()) {
+	if timeout <= 0 {
+		timeout = 120 * time.Second
+	}
+	if strings.EqualFold(strings.TrimSpace(proxyMode), CloudBackupProxyModeGlobal) {
+		client := newHTTPClientWithGlobalProxy(timeout)
+		return client, func() {
+			if client != nil {
+				client.CloseIdleConnections()
+			}
+		}
+	}
+	// Reuse pooled keep-alive transport in direct mode so repeated Test / Check /
+	// Sync / Restore requests avoid cold TCP + TLS handshakes.
+	client := &http.Client{
+		Timeout:   timeout,
+		Transport: sharedDirectCloudBackupTransport(),
+	}
+	return client, func() {}
+}
+
+func (a *App) cloudBackupRemote(config CloudBackupConfig, secrets cloudBackupSecrets) (cloudbackup.Remote, func(), error) {
+	remoteConfig := cloudBackupRemoteConfigFromApp(config)
+	credentials := cloudbackup.Credentials{}
+	if config.Provider == CloudBackupProviderS3 {
+		credentials.AccessKey = secrets.S3AccessKey
+		credentials.SecretKey = secrets.S3SecretKey
+	} else {
 		credentials.Username = secrets.WebDAVUsername
 		credentials.Password = secrets.WebDAVPassword
 	}
-	return cloudbackup.NewRemote(remoteConfig, credentials, newHTTPClientWithGlobalProxy(45*time.Second))
+	httpClient, cleanup := newCloudBackupHTTPClient(config.ProxyMode, 120*time.Second)
+	remote, err := cloudbackup.NewRemote(remoteConfig, credentials, httpClient)
+	if err != nil {
+		cleanup()
+		return nil, func() {}, err
+	}
+	return remote, cleanup, nil
 }
 
 func (a *App) CloudBackupSyncNow() (CloudBackupStatus, error) {
-	return a.cloudBackupSync(context.Background())
+	ctx, done, err := a.beginCloudBackupOperation()
+	if err != nil {
+		return CloudBackupStatus{}, err
+	}
+	defer done()
+	return a.cloudBackupSyncWithOptions(ctx, true)
+}
+
+func (a *App) acquireCloudBackupSyncLock(ctx context.Context) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if a.cloudBackupSyncMu.TryLock() {
+		return nil
+	}
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-ticker.C:
+			if a.cloudBackupSyncMu.TryLock() {
+				return nil
+			}
+		}
+	}
 }
 
 func (a *App) cloudBackupSync(parent context.Context) (CloudBackupStatus, error) {
-	a.cloudBackupSyncMu.Lock()
+	return a.cloudBackupSyncWithOptions(parent, false)
+}
+
+func (a *App) cloudBackupSyncWithOptions(parent context.Context, primeSnapshotCache bool) (CloudBackupStatus, error) {
+	if parent == nil {
+		parent = context.Background()
+	}
+	if err := a.acquireCloudBackupSyncLock(parent); err != nil {
+		return CloudBackupStatus{}, err
+	}
 	defer a.cloudBackupSyncMu.Unlock()
 	_, dirtyRevision := a.cloudBackupDirtyState()
 	config, err := a.loadCloudBackupConfig()
@@ -179,23 +300,30 @@ func (a *App) cloudBackupSync(parent context.Context) (CloudBackupStatus, error)
 	if !config.Enabled {
 		return status, errors.New("cloud backup is disabled")
 	}
-	remote, err := a.cloudBackupRemote(config, secrets)
+	remote, closeRemote, err := a.cloudBackupRemote(config, secrets)
 	if err != nil {
 		return a.recordCloudBackupFailure(config, err)
 	}
+	defer closeRemote()
 	payload, err := a.buildCloudBackupPayload(config)
 	if err != nil {
 		return a.recordCloudBackupFailure(config, err)
 	}
+	defer clear(payload)
 	envelope, err := cloudbackup.Encrypt(payload, secrets.EncryptionPassword)
 	if err != nil {
 		return a.recordCloudBackupFailure(config, err)
 	}
-	ctx, cancel := context.WithTimeout(parent, 45*time.Second)
+	ctx, cancel := context.WithTimeout(parent, 120*time.Second)
 	defer cancel()
 	metadata, err := remote.Put(ctx, envelope)
 	if err != nil {
 		return a.recordCloudBackupFailure(config, err)
+	}
+	if primeSnapshotCache {
+		a.storeCloudBackupRemoteSnapshotCache(config, secrets.EncryptionPassword, metadata, envelope)
+	} else {
+		a.clearCloudBackupRemoteSnapshotCache()
 	}
 	stateUpdated := false
 	updatedConfig, stateErr := a.updateCloudBackupState(func(current *CloudBackupConfig) error {

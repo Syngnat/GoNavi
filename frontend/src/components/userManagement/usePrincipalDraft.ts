@@ -18,10 +18,9 @@ import type {
 
 export type PrincipalDraftController = ReturnType<typeof usePrincipalDraft>;
 
-/**
- * 编辑器草稿状态。口令只存在于此组件级 state，从不进入全局 store；
- * 切换主体、应用成功或卸载时都会被清空。
- */
+// Component-local editor draft state. Passwords never enter the global store and
+// are cleared on principal switch, apply, or unmount. Deriving from baseDraft keeps
+// the rendered draft synchronous with detail changes (avoiding a 1-frame empty flash).
 export const usePrincipalDraft = (
   profile: UMServerProfile | null,
   detail: UMPrincipalDetail | null,
@@ -29,37 +28,49 @@ export const usePrincipalDraft = (
   database: string,
 ) => {
   const original = useMemo<PrincipalDraft | null>(() => (detail ? buildDraftFromDetail(detail) : null), [detail]);
-  const [draft, setDraft] = useState<PrincipalDraft | null>(null);
+  const baseDraft = useMemo<PrincipalDraft | null>(() => {
+    if (creatingKind && profile) return buildNewDraft(profile, creatingKind, database);
+    return original ? { ...original, password: emptyPasswordDraft() } : null;
+  }, [creatingKind, database, original, profile]);
+  const [editState, setEditState] = useState<{ base: PrincipalDraft | null; draft: PrincipalDraft | null }>({
+    base: null,
+    draft: null,
+  });
+  const draft = editState.base === baseDraft ? editState.draft : baseDraft;
 
   useEffect(() => {
-    if (creatingKind && profile) {
-      setDraft(buildNewDraft(profile, creatingKind, database));
-      return;
-    }
-    setDraft(original ? { ...original, password: emptyPasswordDraft() } : null);
-  }, [creatingKind, database, original, profile]);
+    setEditState((current) => (current.base === null && current.draft === null ? current : { base: null, draft: null }));
+  }, [baseDraft]);
 
-  useEffect(() => () => setDraft(null), []);
+  useEffect(() => () => setEditState({ base: null, draft: null }), []);
 
   const update = useCallback((patch: Partial<PrincipalDraft>) => {
-    setDraft((current) => (current ? { ...current, ...patch } : current));
-  }, []);
+    setEditState((current) => {
+      const active = current.base === baseDraft ? current.draft : baseDraft;
+      return active ? { base: baseDraft, draft: { ...active, ...patch } } : current;
+    });
+  }, [baseDraft]);
 
   const setOption = useCallback((id: string, value: string) => {
-    setDraft((current) => (current ? { ...current, options: { ...current.options, [id]: value } } : current));
-  }, []);
+    setEditState((current) => {
+      const active = current.base === baseDraft ? current.draft : baseDraft;
+      return active ? { base: baseDraft, draft: { ...active, options: { ...active.options, [id]: value } } } : current;
+    });
+  }, [baseDraft]);
 
   const setPassword = useCallback((patch: Partial<PasswordDraft>) => {
-    setDraft((current) => (current ? { ...current, password: { ...current.password, ...patch } } : current));
-  }, []);
+    setEditState((current) => {
+      const active = current.base === baseDraft ? current.draft : baseDraft;
+      return active ? { base: baseDraft, draft: { ...active, password: { ...active.password, ...patch } } } : current;
+    });
+  }, [baseDraft]);
 
   const setGrants = useCallback((grants: UMGrant[]) => update({ grants }), [update]);
   const setMemberOf = useCallback((memberOf: UMMembership[]) => update({ memberOf }), [update]);
 
   const reset = useCallback(() => {
-    if (creatingKind && profile) setDraft(buildNewDraft(profile, creatingKind, database));
-    else setDraft(original ? { ...original, password: emptyPasswordDraft() } : null);
-  }, [creatingKind, database, original, profile]);
+    setEditState({ base: null, draft: null });
+  }, []);
 
   // 预览请求不带口令明文。
   const previewRequest = useMemo(

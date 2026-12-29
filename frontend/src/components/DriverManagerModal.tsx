@@ -36,6 +36,7 @@ import { DriverManagerHeader } from './driverManager/DriverManagerHeader';
 import { DriverManagerColumns } from './driverManager/DriverManagerColumns';
 import './driverManager/DriverManagerSchemeA.css';
 import './driverManager/DriverManagerSchemeADetail.css';
+import './driverManager/DriverManagerLiquidGlass.css';
 export { resolveDriverErrorMessageText } from './driverManager/driverManagerMessages';
 
 export interface DriverManagerModalProps {

@@ -11,6 +11,8 @@ import { clearQueryEditorColumnMetaBackfillCache } from '../components/queryEdit
 import { hasQueryEditorPendingResultChanges } from '../components/queryEditor/queryEditorPendingResultChanges';
 import { isQueryEditorTabExecuting } from '../components/queryEditor/queryEditorTabExecutionState';
 import { clearPluginIconCache } from '../components/pluginManager/PluginLogo';
+import { clearRedisValueFormatCache } from '../components/redisViewer/redisValueFormatter';
+import { pruneRedisSidebarOverviewCache } from '../components/sidebar/redisSidebarOverviewCache';
 import { clearLocatorMetaCache } from './queryLocatorMetaCache';
 import { pruneExpiredTableMetadataRequests } from './tableMetadataRequestCache';
 import {
@@ -121,6 +123,8 @@ export const reclaimFrontendMemoryOnIdle = (
 
   const hoverDdlEntries = sharedQueryEditorHoverDdlCache.size;
   sharedQueryEditorHoverDdlCache.clear();
+  clearRedisValueFormatCache();
+  pruneRedisSidebarOverviewCache(connectionKeepSet);
 
   const projectedRunsEvicted = pruneTerminalProjectedAIRuns(deepTrim ? 4 : 8);
   const sessionMetadataEvicted = pruneQueryEditorSessionMetadataOnIdle(connectionKeepSet);

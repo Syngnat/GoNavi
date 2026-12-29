@@ -1,9 +1,8 @@
 /* GoNavi Menu, Overlay, Modal & Drawer Motion
  * 1. Animates ONLY inner visual surfaces (never rc-trigger popupEle roots such as
  *    .ant-select-dropdown, .ant-dropdown, .ant-popover, .ant-tooltip, .ant-picker-dropdown,
- *    or .ant-cascader-dropdown). Putting transform or animation directly on popupEle breaks
- *    rc-motion enter completion and causes @rc-component/trigger useAlign to re-align against
- *    a scaled rect (scaleX/scaleY != 1), jumping the popup down-right immediately after open.
+ *    or .ant-cascader-dropdown, and never rc-motion-driven .ant-modal-mask / .ant-drawer-mask
+ *    roots whose animation-name swaps on enter-active removal and would replay from opacity: 0).
  * 2. Splits opacity (smooth ease-out) from transform (spring pop) so opacity never flickers.
  * 3. Animates .ant-popover-content / .ant-tooltip-content so popup arrows stay aligned.
  * 4. All interactive hover/active shifts use token variables (identity in reduced/low-spec).
@@ -98,11 +97,18 @@ body[data-ui-version="v2"] .ant-cascader-dropdown:not(.ant-cascader-dropdown-hid
     gn-menu-surface-transform-in var(--gn-dur-base, 260ms) var(--gn-ease-pop, cubic-bezier(0.34, 1.32, 0.64, 1)) backwards;
 }
 
-/* 3. Modals, Confirm Dialogs, Drawers & Notifications */
-body[data-ui-version="v2"] .ant-modal-mask,
-body[data-ui-version="v2"] .ant-drawer-mask,
+/* 3. Modals, Confirm Dialogs, Drawers & Notifications
+ *    AntD's .ant-modal-mask and .ant-drawer-mask are driven directly by rc-motion
+ *    (ant-fade / ant-drawer-mask-motion); setting a resting animation on them conflicts with
+ *    higher-specificity -enter-active rules and restarts the backdrop from opacity: 0 after
+ *    enter finishes, flashing the whole screen. Only refine timing on the active enter classes. */
 .gonavi-confirm-open {
   animation: gn-overlay-opacity-in var(--gn-dur-base, 260ms) var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
+}
+
+body[data-ui-version="v2"] .ant-modal-root .ant-modal-mask.ant-fade-enter,
+body[data-ui-version="v2"] .ant-modal-root .ant-modal-mask.ant-fade-appear {
+  animation-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 body[data-ui-version="v2"] .ant-modal-content,

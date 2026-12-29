@@ -132,6 +132,38 @@ describe('resolveTitlebarContext', () => {
     expect(context.tableName).toBe('');
   });
 
+  it('falls back to redisDB when an active Redis tab has no explicit dbName', () => {
+    const redisConnection: SavedConnection = {
+      id: 'redis-240',
+      name: 'Redis-开发240',
+      config: {
+        type: 'redis',
+        host: '10.0.0.240',
+        port: 6379,
+        user: '',
+        database: '',
+      },
+    };
+    const context = resolveTitlebarContext({
+      activeContext: null,
+      activeTab: {
+        id: 'redis-keys-redis-240-db11',
+        title: 'db11',
+        type: 'redis-keys',
+        connectionId: 'redis-240',
+        redisDB: 11,
+      },
+      connections: [redisConnection],
+    });
+
+    expect(context).toMatchObject({
+      connectionId: 'redis-240',
+      connectionName: 'Redis-开发240',
+      databaseName: 'db11',
+      tableName: '',
+    });
+  });
+
   it('stays empty when the selected connection no longer exists', () => {
     const context = resolveTitlebarContext({
       activeContext: { connectionId: 'deleted', dbName: 'gone' },

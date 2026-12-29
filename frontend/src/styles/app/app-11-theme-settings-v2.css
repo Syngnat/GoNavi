@@ -81,6 +81,16 @@ body .gonavi-theme-settings .gonavi-settings-row.is-stacked {
   align-items: stretch;
 }
 
+body .gonavi-theme-settings .gonavi-settings-row:not(.is-stacked):has(> .gonavi-settings-control > .ant-switch:only-child) {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px 24px;
+  align-items: center;
+}
+
+body .gonavi-theme-settings .gonavi-settings-row:not(.is-stacked):has(> .gonavi-settings-control > .ant-switch:only-child) .gonavi-settings-control {
+  justify-self: end;
+}
+
 body .gonavi-theme-settings .gonavi-settings-row + .gonavi-settings-row {
   border-top: 1px solid var(--gn-settings-line);
 }

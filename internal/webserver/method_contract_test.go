@@ -1,6 +1,8 @@
 package webserver
 
 import (
+	"context"
+	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
@@ -15,6 +17,11 @@ var desktopOnlyRequiredPrefixes = []string{
 	"Open", "Select", "ReadSQL", "WriteSQL", "CreateSQL", "DeleteSQL", "RenameSQL",
 	"SessionAgent", "FontGallery", "BackgroundGallery", "Reveal", "Shutdown", "Restart",
 	"ForceQuit", "OpenDataRoot", "OpenLog", "OpenSavedQuery", "ExportDriverPackage",
+}
+
+// 名称包含这些子串的 App 方法同样涉及本机路径暴露或明文凭据读取，必须在桌面端限定名单中显式登记。
+var desktopOnlyRequiredSubstrings = []string{
+	"Reveal",
 }
 
 // 只读角色不能调用的变更动词。viewer 使用正白名单，这里只做交叉校验：
@@ -48,12 +55,37 @@ func exportedAppMethodNames() []string {
 
 func TestDesktopOnlyMethodListCoversLocalFileAndLifecycleMethods(t *testing.T) {
 	for _, name := range exportedAppMethodNames() {
-		if !matchesAnyPrefix(name, desktopOnlyRequiredPrefixes) {
+		if !matchesAnyPrefix(name, desktopOnlyRequiredPrefixes) && !matchesAnySubstring(name, desktopOnlyRequiredSubstrings) {
 			continue
 		}
 		if !isDesktopOnlyAppMethod(name) {
-			t.Errorf("App method %s looks desktop-only but is reachable from the web runtime; add it to desktopOnlyAppMethods", name)
+			t.Errorf("App method %s looks desktop-only but is reachable from the web runtime; add it to desktopOnlyAppMethods or desktopOnlyCredentialAppMethods", name)
 		}
+	}
+}
+
+func TestCloudBackupRevealSecretBlockedInWebRuntime(t *testing.T) {
+	if !isDesktopOnlyAppMethod("CloudBackupRevealSecret") {
+		t.Fatal("CloudBackupRevealSecret must be marked desktop-only")
+	}
+
+	app := appcore.NewWebApp()
+	invoker, err := newMethodInvoker(app, nil)
+	if err != nil {
+		t.Fatalf("newMethodInvoker failed: %v", err)
+	}
+	_, err = invoker.Invoke(context.Background(), invokeRequest{
+		Namespace: "app",
+		Receiver:  "App",
+		Method:    "CloudBackupRevealSecret",
+		Args:      []json.RawMessage{json.RawMessage(`"webdavPassword"`)},
+	})
+	if err == nil || !strings.Contains(err.Error(), "unavailable in web runtime") {
+		t.Fatalf("expected CloudBackupRevealSecret to be rejected in web runtime, got err=%v", err)
+	}
+
+	if _, directErr := app.CloudBackupRevealSecret("webdavPassword"); directErr == nil {
+		t.Fatal("expected App.CloudBackupRevealSecret to reject calls when webRuntime is enabled")
 	}
 }
 
@@ -74,6 +106,15 @@ func TestViewerAllowlistNeverContainsMutatingMethods(t *testing.T) {
 func matchesAnyPrefix(name string, prefixes []string) bool {
 	for _, prefix := range prefixes {
 		if strings.HasPrefix(name, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func matchesAnySubstring(name string, substrings []string) bool {
+	for _, sub := range substrings {
+		if strings.Contains(name, sub) {
 			return true
 		}
 	}

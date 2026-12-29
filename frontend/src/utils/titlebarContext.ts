@@ -175,7 +175,10 @@ export const resolveTitlebarContext = ({
   const contextTableName = toTrimmedString(selectedContext?.tableName);
   const sidebarStateKey = toTrimmedString(selectedContext?.sidebarStateKey);
   const activeTabConnectionId = toTrimmedString(activeTab?.connectionId);
-  const activeTabDatabaseName = toTrimmedString(activeTab?.dbName);
+  const activeTabDatabaseName = toTrimmedString(activeTab?.dbName)
+    || (typeof activeTab?.redisDB === 'number' && Number.isFinite(activeTab.redisDB) && activeTab.redisDB >= 0
+      ? `db${Math.floor(activeTab.redisDB)}`
+      : '');
   const connectionId = contextConnectionId || activeTabConnectionId;
   const connection = connections.find((item) => item.id === connectionId) || null;
   const hasExplicitContext = Boolean(contextConnectionId);

@@ -23,6 +23,8 @@ import { t } from '../../i18n';
 import { useStore } from '../../store';
 import { buildRpcConnectionConfig } from '../../utils/connectionRpcConfig';
 import { getRedisDbAlias, buildRedisDbNodeLabel } from '../../utils/redisDbAlias';
+import { foldRedisSidebarOverview } from './redisSidebarOverview';
+import { setRedisSidebarOverviewCache } from './redisSidebarOverviewCache';
 import { buildNacosNamespaceTreeNode as buildNamespaceNode } from './nacosNamespaceTreeNode';
 import { buildXxlJobTreeNodes, isXxlJobConnection } from './xxlJobSidebarNodes';
 import { resolveNacosConnectionScope } from '../../utils/nacosConnectionScope';
@@ -234,6 +236,7 @@ export const useSidebarDatabaseLoader = ({
                             dbs = dbs.filter((db) => currentConnection.includeRedisDatabases!.includes(db.dbIndex));
                         }
                         replaceTreeNodeChildren(node.key, dbs, currentConnection);
+                        setRedisSidebarOverviewCache(currentConnection, foldRedisSidebarOverview(dbs));
                         shouldMarkConnectionSuccess = true;
                     } else {
                         setConnectionStates(prev => ({ ...prev, [currentConnection.id]: 'error' }));

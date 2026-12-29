@@ -886,6 +886,12 @@ describe('RedisViewer tree interactions', () => {
     });
     await flushEffects();
 
+    const tableOnlyButton = renderer!.root.findByProps({ 'data-redis-layout-mode': 'table-only' });
+    await act(async () => {
+      tableOnlyButton.props.onClick?.();
+    });
+    await flushEffects();
+
     const descendingTables = antdState.tableProps.filter((props) => Array.isArray(props.dataSource)
       && props.dataSource[0]?.value === 'duplicate'
       && props.dataSource[0]?.index === 2);
@@ -1043,7 +1049,15 @@ describe('RedisViewer tree interactions', () => {
     });
     await flushEffects();
 
-    const listTable = antdState.tableProps.find((props) => props.dataSource?.[0]?.value === '{"status":"ok"}');
+    const tableOnlyButton = renderer!.root.findByProps({ 'data-redis-layout-mode': 'table-only' });
+    await act(async () => {
+      tableOnlyButton.props.onClick?.();
+    });
+    await flushEffects();
+
+    const listTable = [...antdState.tableProps]
+      .reverse()
+      .find((props) => props.dataSource?.[0]?.value === '{"status":"ok"}');
     const actionColumn = listTable.columns.find((column: any) => column.key === 'action');
     let actionRenderer: ReactTestRenderer;
     await act(async () => {

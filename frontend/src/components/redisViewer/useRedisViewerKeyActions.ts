@@ -9,6 +9,18 @@ import type { RedisViewerImportExportApi } from './useRedisViewerImportExport';
 import type { RedisViewerKeyLoadingApi } from './useRedisViewerKeyLoading';
 import type { RedisViewerProps } from '../RedisViewer';
 
+const getRedisTypeColor = (type: string) => {
+    switch (type) {
+        case 'string': return 'green';
+        case 'hash': return 'blue';
+        case 'list': return 'orange';
+        case 'set': return 'purple';
+        case 'zset': return 'magenta';
+        case 'stream': return 'cyan';
+        default: return 'default';
+    }
+};
+
 export interface UseRedisViewerKeyActionsInput {
     listSortOrder: RedisViewerStateApi['listSortOrder'];
     setListSortOrder: RedisViewerStateApi['setListSortOrder'];
@@ -26,9 +38,11 @@ export interface UseRedisViewerKeyActionsInput {
     ttlForm: RedisViewerStateApi['ttlForm'];
     setTtlModalOpen: RedisViewerStateApi['setTtlModalOpen'];
     handleRefresh: RedisViewerKeyLoadingApi['handleRefresh'];
-    editValue: RedisViewerStateApi['editValue'];
     keyValue: RedisViewerStateApi['keyValue'];
     setEditModalOpen: RedisViewerStateApi['setEditModalOpen'];
+    setEditModalInitial: RedisViewerStateApi['setEditModalInitial'];
+    latestValueRequestIdRef: RedisViewerStateApi['latestValueRequestIdRef'];
+    mountedRef: RedisViewerStateApi['mountedRef'];
     newKeyForm: RedisViewerStateApi['newKeyForm'];
     setNewKeyModalOpen: RedisViewerStateApi['setNewKeyModalOpen'];
     setTreeContextMenu: RedisViewerStateApi['setTreeContextMenu'];
@@ -57,9 +71,11 @@ export const useRedisViewerKeyActions = ({
     ttlForm,
     setTtlModalOpen,
     handleRefresh,
-    editValue,
     keyValue,
     setEditModalOpen,
+    setEditModalInitial,
+    latestValueRequestIdRef,
+    mountedRef,
     newKeyForm,
     setNewKeyModalOpen,
     setTreeContextMenu,
@@ -74,6 +90,10 @@ export const useRedisViewerKeyActions = ({
         const config = getConfig();
         if (!config) return;
 
+        const requestId = latestValueRequestIdRef.current + 1;
+        latestValueRequestIdRef.current = requestId;
+        const isStale = () => !mountedRef.current || requestId !== latestValueRequestIdRef.current;
+
         setValueLoading(true);
         try {
             const appApi = (window as any).go.app.App;
@@ -81,6 +101,7 @@ export const useRedisViewerKeyActions = ({
             const res = requestedListSortOrder === 'descend'
                 ? await appApi.RedisGetListValue(rpcConfig, key, true)
                 : await appApi.RedisGetValue(rpcConfig, key);
+            if (isStale()) return;
             if (res.success) {
                 setKeyValue(res.data);
                 setSelectedKey(key);
@@ -94,8 +115,9 @@ export const useRedisViewerKeyActions = ({
                     message.error(tr('redis_viewer.message.value_load_failed', { detail: messageText }));
                 }
             }
-        } catch (e: any) {
-            const messageText = e?.message || String(e);
+        } catch (e: unknown) {
+            if (isStale()) return;
+            const messageText = e instanceof Error ? e.message : String(e);
             if (isRedisKeyGoneErrorMessage(messageText)) {
                 removeMissingKeyFromView(key);
                 message.warning(tr('redis_viewer.message.key_missing_removed'));
@@ -103,11 +125,13 @@ export const useRedisViewerKeyActions = ({
                 message.error(tr('redis_viewer.message.value_load_failed', { detail: messageText }));
             }
         } finally {
-            setValueLoading(false);
+            if (!isStale()) {
+                setValueLoading(false);
+            }
         }
     };
 
-    const handleDeleteKeys = async (keysToDelete: string[]) => {
+    const handleDeleteKeys = useCallback(async (keysToDelete: string[]) => {
         const config = getConfig();
         if (!config) return;
         if (!await confirmRedisMutation(`db${redisDB} / ${keysToDelete.join(', ')}`)) return;
@@ -117,24 +141,26 @@ export const useRedisViewerKeyActions = ({
             if (res.success) {
                 setKeys(prev => prev.filter(k => !keysToDelete.includes(k.key)));
                 if (selectedKey && keysToDelete.includes(selectedKey)) {
+                    latestValueRequestIdRef.current += 1;
                     setSelectedKey(null);
                     setKeyValue(null);
                     setListSortOrder(null);
+                    setValueLoading(false);
                 }
                 setSelectedKeys([]);
                 message.success(tr('redis_viewer.message.deleted_keys', { count: res.data.deleted }));
             } else {
                 message.error(tr('redis_viewer.message.delete_failed', { detail: res.message }));
             }
-        } catch (e: any) {
-            message.error(tr('redis_viewer.message.delete_failed', { detail: e?.message || String(e) }));
+        } catch (e: unknown) {
+            message.error(tr('redis_viewer.message.delete_failed', { detail: e instanceof Error ? e.message : String(e) }));
         }
-    };
+    }, [confirmRedisMutation, getConfig, latestValueRequestIdRef, redisDB, selectedKey, setKeyValue, setKeys, setListSortOrder, setSelectedKey, setSelectedKeys, setValueLoading, tr]);
 
-    const handleDeleteCurrentKey = async () => {
+    const handleDeleteCurrentKey = useCallback(async () => {
         if (!selectedKey) return;
         await handleDeleteKeys([selectedKey]);
-    };
+    }, [handleDeleteKeys, selectedKey]);
 
     const handleSetTTL = async () => {
         const config = getConfig();
@@ -156,22 +182,24 @@ export const useRedisViewerKeyActions = ({
         }
     };
 
-    const handleSaveString = async () => {
+    const handleSaveString = async (overrideValue?: unknown) => {
         const config = getConfig();
         if (!config || !selectedKey) return;
+        const nextStringValue = typeof overrideValue === 'string' ? overrideValue : '';
 
         try {
             if (!await confirmRedisMutation(`db${redisDB} / ${selectedKey}`)) return;
-            const res = await (window as any).go.app.App.RedisSetString(buildRpcConnectionConfig(config), selectedKey, editValue, keyValue?.ttl || -1);
+            const res = await (window as any).go.app.App.RedisSetString(buildRpcConnectionConfig(config), selectedKey, nextStringValue, keyValue?.ttl || -1);
             if (res.success) {
                 setEditModalOpen(false);
+                setEditModalInitial(null);
                 await loadKeyValue(selectedKey);
                 message.success(tr('redis_viewer.message.save_success'));
             } else {
                 message.error(tr('redis_viewer.message.save_failed', { detail: res.message }));
             }
-        } catch (e: any) {
-            message.error(tr('redis_viewer.message.save_failed', { detail: e?.message || String(e) }));
+        } catch (e: unknown) {
+            message.error(tr('redis_viewer.message.save_failed', { detail: e instanceof Error ? e.message : String(e) }));
         }
     };
 
@@ -260,17 +288,7 @@ export const useRedisViewerKeyActions = ({
         }
     };
 
-    const getTypeColor = (type: string) => {
-        switch (type) {
-            case 'string': return 'green';
-            case 'hash': return 'blue';
-            case 'list': return 'orange';
-            case 'set': return 'purple';
-            case 'zset': return 'magenta';
-            case 'stream': return 'cyan';
-            default: return 'default';
-        }
-    };
+    const getTypeColor = getRedisTypeColor;
 
     const formatTTL = useCallback((ttl: number) => {
         if (ttl === -1) return tr('redis_viewer.ttl.forever');

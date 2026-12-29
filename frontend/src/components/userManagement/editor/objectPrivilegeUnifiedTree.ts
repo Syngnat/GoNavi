@@ -73,9 +73,19 @@ export const unifiedNodeLabel = (target: UMGrant): string => {
   }
 };
 
+const normalizeTarget = (target: UMGrant): UMGrant => {
+  const clean: UMGrant = { privilege: '', scope: String(target.scope || '') };
+  if (target.database) clean.database = String(target.database);
+  if (target.schema) clean.schema = String(target.schema);
+  if (target.object) clean.object = String(target.object);
+  if (target.column) clean.column = String(target.column);
+  if (target.objectType) clean.objectType = String(target.objectType);
+  return clean;
+};
+
 // 计算对象在树中的父链（从根容器到自身）。
 export const targetHierarchyChain = (layout: ObjectTreeLayout, target: UMGrant): UMGrant[] => {
-  const clean: UMGrant = targetFromKey(targetKey(target));
+  const clean: UMGrant = normalizeTarget(target);
   if (clean.scope === 'global') return [];
 
   if (layout === 'schema') {
@@ -164,17 +174,19 @@ interface MutableNode {
   childrenOrder: MutableNode[];
 }
 
-const createMutableNode = (target: UMGrant, label?: string, kind?: 'view' | 'sequence' | 'routine'): MutableNode => {
-  const clean = targetFromKey(targetKey(target));
-  return {
-    key: targetKey(clean),
-    target: clean,
-    label: label || unifiedNodeLabel(clean),
-    kind,
-    childrenMap: new Map(),
-    childrenOrder: [],
-  };
-};
+const createMutableNode = (
+  key: string,
+  clean: UMGrant,
+  label?: string,
+  kind?: 'view' | 'sequence' | 'routine',
+): MutableNode => ({
+  key,
+  target: clean,
+  label: label || unifiedNodeLabel(clean),
+  kind,
+  childrenMap: new Map(),
+  childrenOrder: [],
+});
 
 // 合并服务端目录、已懒加载子节点、草稿授权与手动定位目标为一棵统一对象树。
 export const buildUnifiedObjectTree = (input: BuildUnifiedObjectTreeInput): UnifiedObjectNode[] => {
@@ -194,13 +206,13 @@ export const buildUnifiedObjectTree = (input: BuildUnifiedObjectTreeInput): Unif
   const allNodesByKey = new Map<string, MutableNode>();
 
   const ensureChild = (parent: MutableNode | null, target: UMGrant, label?: string, kind?: 'view' | 'sequence' | 'routine'): MutableNode => {
-    const clean = targetFromKey(targetKey(target));
+    const clean = normalizeTarget(target);
     const key = targetKey(clean);
     const map = parent ? parent.childrenMap : rootsMap;
     const order = parent ? parent.childrenOrder : rootsOrder;
     let existing = map.get(key);
     if (!existing) {
-      existing = createMutableNode(clean, label, kind);
+      existing = createMutableNode(key, clean, label, kind);
       map.set(key, existing);
       order.push(existing);
       allNodesByKey.set(key, existing);

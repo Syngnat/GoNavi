@@ -1,0 +1,568 @@
+/* V2 Redis workbench safety divider, multi-select batch delete bar & three-tier motion
+ * Strictly compositor-safe (opacity, transform) and driven by motionTokens.css
+ * so Fluid, Snappy, Reduced, gn-low-spec, and prefers-reduced-motion stay unified.
+ */
+
+@keyframes gn-redis-menu-pop-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, calc(var(--gn-motion-distance-sm, 8px) * -0.5), 0)
+      scale(var(--gn-motion-scale-enter, 0.945));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes gn-redis-chip-pop-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, calc(var(--gn-motion-distance-sm, 8px) * 0.45), 0)
+      scale(var(--gn-motion-scale-enter, 0.945));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes gn-redis-tree-accent-in {
+  from {
+    opacity: 0;
+    transform: scaleY(0.35);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes gn-redis-dirty-dot-pop {
+  0% {
+    transform: scale(0.5);
+    opacity: 0.4;
+  }
+  65% {
+    transform: scale(1.22);
+    opacity: 1;
+  }
+  100% {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+/* 1. Key Detail Header Safety Divider (separates Refresh/TTL/Rename from Delete Key) */
+.gn-v2-redis-header-action-divider {
+  display: inline-block;
+  width: 1px;
+  height: 16px;
+  margin-inline: 4px;
+  background: var(--gn-br-2, rgba(15, 23, 42, 0.14));
+  flex: 0 0 auto;
+}
+
+/* 2. Multi-Select Batch Delete Bar & Compact Value Table Checkboxes */
+.gn-v2-redis-batch-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-inline-start: 6px;
+  margin-inline-start: 2px;
+  border-inline-start: 1px solid var(--gn-br-1, rgba(15, 23, 42, 0.1));
+  animation: gn-redis-chip-pop-in var(--gn-dur-fast, 180ms) var(--gn-ease-pop, cubic-bezier(0.34, 1.32, 0.64, 1)) backwards;
+}
+
+body[data-ui-version="v2"] .gn-v2-redis-value-actionbar .gn-v2-redis-batch-delete-btn.ant-btn {
+  color: var(--gn-danger) !important;
+  border-color: color-mix(in srgb, var(--gn-danger) 30%, transparent) !important;
+  background: color-mix(in srgb, var(--gn-danger) 8%, transparent) !important;
+  font-weight: 600 !important;
+}
+
+body[data-ui-version="v2"] .gn-v2-redis-value-actionbar .gn-v2-redis-batch-delete-btn.ant-btn:hover {
+  color: var(--gn-danger) !important;
+  border-color: color-mix(in srgb, var(--gn-danger) 52%, transparent) !important;
+  background: color-mix(in srgb, var(--gn-danger) 15%, transparent) !important;
+}
+
+body[data-ui-version="v2"] .gn-v2-redis-value-actionbar .gn-v2-redis-batch-clear-btn.ant-btn {
+  border-color: transparent !important;
+  background: transparent !important;
+  color: var(--gn-fg-4) !important;
+  padding: 0 6px !important;
+}
+
+body[data-ui-version="v2"] .gn-v2-redis-value-actionbar .gn-v2-redis-batch-clear-btn.ant-btn:hover {
+  color: var(--gn-fg-1) !important;
+  background: var(--gn-bg-hover) !important;
+}
+
+body[data-ui-version="v2"] .gn-v2-redis-data-section .ant-table-selection-column {
+  padding-inline: 6px !important;
+  text-align: center;
+}
+
+body[data-ui-version="v2"] .gn-v2-redis-data-section .ant-table-selection-column .ant-checkbox-wrapper {
+  opacity: 0.72;
+  transition-property: opacity, transform;
+  transition-duration: var(--gn-dur-fast, 180ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+body[data-ui-version="v2"] .gn-v2-redis-data-section .redis-value-table-shell.has-selection .ant-table-selection-column .ant-checkbox-wrapper,
+body[data-ui-version="v2"] .gn-v2-redis-data-section .ant-table-thead .ant-table-selection-column:hover .ant-checkbox-wrapper,
+body[data-ui-version="v2"] .gn-v2-redis-data-section .ant-table-tbody > tr:hover .ant-table-selection-column .ant-checkbox-wrapper,
+body[data-ui-version="v2"] .gn-v2-redis-data-section .ant-table-tbody > tr.gn-v2-redis-row-selected .ant-table-selection-column .ant-checkbox-wrapper,
+body[data-ui-version="v2"] .gn-v2-redis-data-section .ant-table-tbody > tr.ant-table-row-selected .ant-table-selection-column .ant-checkbox-wrapper {
+  opacity: 1;
+}
+
+body[data-ui-version="v2"] .gn-v2-redis-data-section .ant-table-selection-column .ant-checkbox-inner {
+  width: 14px !important;
+  height: 14px !important;
+  border-radius: 3.5px !important;
+}
+
+/* 3. Key Explorer Tree: Smooth Row Transitions, Hover Nudge & Selected Left Accent Bar */
+body[data-ui-version="v2"] .gn-v2-redis-workbench .ant-tree .ant-tree-treenode {
+  position: relative;
+  transition-property: background-color, color;
+  transition-duration: var(--gn-dur-fast, 180ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+body[data-ui-version="v2"] .gn-v2-redis-workbench .ant-tree .ant-tree-treenode.ant-tree-treenode-selected::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 5px;
+  bottom: 5px;
+  width: 2.5px;
+  border-radius: 999px;
+  background: var(--gn-accent);
+  pointer-events: none;
+  animation: gn-redis-tree-accent-in var(--gn-dur-fast, 180ms) var(--gn-ease-pop, cubic-bezier(0.34, 1.32, 0.64, 1)) backwards;
+}
+
+body[data-ui-version="v2"] .gn-v2-redis-tree-leaf-label,
+body[data-ui-version="v2"] .gn-v2-redis-tree-group-name,
+body[data-ui-version="v2"] .gn-v2-redis-tree-leaf-icon,
+body[data-ui-version="v2"] .gn-v2-redis-tree-group-icon {
+  transition-property: transform, color, opacity;
+  transition-duration: var(--gn-dur-fast, 180ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-v2-redis-workbench:not([data-redis-resizing="true"]) .ant-tree-treenode:hover .gn-v2-redis-tree-leaf-label,
+body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-v2-redis-workbench:not([data-redis-resizing="true"]) .ant-tree-treenode:hover .gn-v2-redis-tree-group-name {
+  transform: translate3d(var(--gn-motion-hover-nudge, 2.5px), 0, 0);
+}
+
+body[data-ui-version="v2"] .gn-v2-redis-workbench .redis-tree-expander-button {
+  transition-property: transform, color, background-color;
+  transition-duration: var(--gn-dur-fast, 180ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+body[data-ui-version="v2"] .gn-v2-redis-workbench .redis-tree-expander-button:hover {
+  color: var(--gn-fg-1) !important;
+  background: var(--gn-bg-active) !important;
+}
+
+body[data-ui-version="v2"] .gn-v2-redis-workbench .redis-tree-expander-button:active {
+  transform: scale(var(--gn-motion-press-scale, 0.96));
+  transition-duration: var(--gn-dur-instant, 90ms);
+}
+
+/* 4. Overflow Menu, Selection Bar & Context Menu Pop-In */
+.gn-v2-redis-overflow-menu.is-open {
+  transform-origin: top right;
+  animation: gn-redis-menu-pop-in var(--gn-dur-fast, 180ms) var(--gn-ease-pop, cubic-bezier(0.34, 1.32, 0.64, 1)) backwards;
+}
+
+.gn-v2-redis-selection-bar {
+  animation: gn-redis-chip-pop-in var(--gn-dur-fast, 180ms) var(--gn-ease-pop, cubic-bezier(0.34, 1.32, 0.64, 1)) backwards;
+}
+
+/* 5. Tactile Interactive Controls, Pills, Segmented Buttons & Icons */
+.gn-v2-redis-header-icon-btn,
+.gn-v2-redis-prefix-pill,
+.gn-v2-redis-layout-switch-btn,
+.gn-v2-redis-segmented-btn,
+body[data-ui-version="v2"] .gn-v2-redis-key-view-switch-btn {
+  transition-property: transform, background-color, border-color, color, box-shadow;
+  transition-duration: var(--gn-dur-fast, 180ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.gn-v2-redis-header-icon-btn:not(:disabled):hover,
+.gn-v2-redis-prefix-pill:not(:disabled):hover {
+  transform: translate3d(0, var(--gn-motion-hover-lift, -1.5px), 0);
+}
+
+.gn-v2-redis-header-icon-btn:not(:disabled):active,
+.gn-v2-redis-prefix-pill:not(:disabled):active,
+.gn-v2-redis-layout-switch-btn:not(:disabled):active,
+.gn-v2-redis-segmented-btn:not(:disabled):active,
+body[data-ui-version="v2"] .gn-v2-redis-key-view-switch-btn:not(:disabled):active {
+  transform: scale(var(--gn-motion-press-scale, 0.96));
+  transition-duration: var(--gn-dur-instant, 90ms);
+}
+
+body[data-ui-version="v2"] .gn-v2-redis-workbench .gn-v2-redis-value-header .ant-btn .anticon,
+body[data-ui-version="v2"] .gn-v2-redis-workbench .gn-v2-redis-value-actionbar .ant-btn .anticon,
+body[data-ui-version="v2"] .gn-v2-redis-workbench .gn-v2-redis-header-actions .ant-btn .anticon,
+body[data-ui-version="v2"] .gn-v2-redis-workbench .gn-v2-redis-inspector-header .ant-btn .anticon,
+body[data-ui-version="v2"] .gn-v2-redis-workbench .gn-v2-redis-inspector-header .ant-btn svg,
+.gn-v2-redis-header-icon-btn svg {
+  transition-property: transform, color;
+  transition-duration: var(--gn-dur-fast, 180ms);
+  transition-timing-function: var(--gn-ease-pop, cubic-bezier(0.34, 1.32, 0.64, 1));
+}
+
+body[data-ui-version="v2"] .gn-v2-redis-workbench .gn-v2-redis-value-header .ant-btn:not(:disabled):not(.ant-btn-disabled):hover .anticon,
+body[data-ui-version="v2"] .gn-v2-redis-workbench .gn-v2-redis-value-actionbar .ant-btn:not(:disabled):not(.ant-btn-disabled):hover .anticon,
+body[data-ui-version="v2"] .gn-v2-redis-workbench .gn-v2-redis-header-actions .ant-btn:not(:disabled):not(.ant-btn-disabled):hover .anticon,
+body[data-ui-version="v2"] .gn-v2-redis-workbench .gn-v2-redis-inspector-header .ant-btn:not(:disabled):not(.ant-btn-disabled):hover .anticon,
+body[data-ui-version="v2"] .gn-v2-redis-workbench .gn-v2-redis-inspector-header .ant-btn:not(:disabled):not(.ant-btn-disabled):hover svg,
+.gn-v2-redis-header-icon-btn:not(:disabled):hover svg {
+  transform: scale(var(--gn-motion-icon-hover-scale, 1.1));
+}
+
+body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-v2-redis-refresh-key-btn:not(:disabled):hover .anticon,
+body[data-ui-version="v2"]:not([data-motion-level="reduced"]):not(.gn-reduce-motion):not(.gn-low-spec) .gn-v2-redis-icon-only-btn:not(:disabled):hover .anticon {
+  transform: rotate(36deg) scale(var(--gn-motion-icon-hover-scale, 1.1));
+}
+
+/* Keep dense inline table-row and tree-group action buttons vertically anchored; scale icons instead */
+body[data-ui-version="v2"] .gn-v2-redis-data-section .gn-v2-redis-row-actions .ant-btn:not(:disabled):hover,
+body[data-ui-version="v2"] .gn-v2-redis-tree-group-actions .ant-btn:not(:disabled):hover {
+  transform: none !important;
+}
+
+body[data-ui-version="v2"] .gn-v2-redis-data-section .gn-v2-redis-row-actions .ant-btn .anticon,
+body[data-ui-version="v2"] .gn-v2-redis-tree-group-actions .ant-btn .anticon {
+  transition-property: transform, color;
+  transition-duration: var(--gn-dur-fast, 180ms);
+  transition-timing-function: var(--gn-ease-pop, cubic-bezier(0.34, 1.32, 0.64, 1));
+}
+
+body[data-ui-version="v2"] .gn-v2-redis-data-section .gn-v2-redis-row-actions .ant-btn:not(:disabled):hover .anticon,
+body[data-ui-version="v2"] .gn-v2-redis-tree-group-actions .ant-btn:not(:disabled):hover .anticon {
+  transform: scale(var(--gn-motion-icon-hover-scale, 1.1));
+}
+
+body[data-ui-version="v2"] .gn-v2-redis-data-section .gn-v2-redis-row-actions {
+  transform: translate3d(4px, 0, 0);
+  transition-property: opacity, transform;
+  transition-duration: var(--gn-dur-fast, 180ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+body[data-ui-version="v2"] .gn-v2-redis-data-section .ant-table-tbody > tr:hover .gn-v2-redis-row-actions,
+body[data-ui-version="v2"] .gn-v2-redis-data-section .ant-table-tbody > tr:focus-within .gn-v2-redis-row-actions,
+body[data-ui-version="v2"] .gn-v2-redis-data-section .ant-table-tbody > tr.gn-v2-redis-row-selected .gn-v2-redis-row-actions {
+  transform: none;
+}
+
+/* 6. Subtle Feedback Micro-Motion for TTL Tag, Split Divider & Dirty Badge */
+body[data-ui-version="v2"] .gn-v2-redis-ttl-tag {
+  transition-property: border-color, color, background-color, transform;
+  transition-duration: var(--gn-dur-fast, 180ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+body[data-ui-version="v2"] .gn-v2-redis-ttl-tag:active {
+  transform: scale(var(--gn-motion-press-scale, 0.96));
+  transition-duration: var(--gn-dur-instant, 90ms);
+}
+
+.gn-v2-redis-split-divider {
+  transition-property: background-color;
+  transition-duration: var(--gn-dur-fast, 180ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.gn-v2-redis-dirty-dot {
+  animation: gn-redis-dirty-dot-pop var(--gn-dur-base, 260ms) var(--gn-ease-pop, cubic-bezier(0.34, 1.32, 0.64, 1)) backwards;
+}
+
+body[data-ui-version="v2"] .gn-v2-redis-empty-value {
+  animation: gn-redis-chip-pop-in var(--gn-dur-base, 260ms) var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
+}
+
+/* 7. RollingNumber Vertical Odometer Reel (Reusable Across Monitor KPIs) */
+.gn-rolling-number {
+  display: inline-flex;
+  align-items: center;
+  height: 1.2em;
+  line-height: 1.2em;
+  font-variant-numeric: tabular-nums;
+  vertical-align: baseline;
+}
+
+/* Zero-width baseline strut keeps parent flex align-items: baseline locked to
+ * the real typographic baseline rather than overflow: hidden slot bottom edge.
+ */
+.gn-rolling-number::before {
+  content: '\200b';
+  display: inline-block;
+  width: 0;
+  height: 1.2em;
+  line-height: 1.2em;
+  overflow: visible;
+}
+
+.gn-rolling-number-slot {
+  display: inline-block;
+  height: 1.2em;
+  line-height: 1.2em;
+  overflow: hidden;
+  contain: layout paint;
+}
+
+.gn-rolling-number-reel {
+  display: flex;
+  flex-direction: column;
+  height: 12em;
+  transition-property: transform;
+  transition-duration: var(--gn-dur-panel, 320ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+body[data-motion-level="fluid"]:not(.gn-reduce-motion):not(.gn-low-spec) .gn-rolling-number-reel {
+  transition-duration: 360ms;
+  transition-timing-function: var(--gn-ease-pop, cubic-bezier(0.34, 1.32, 0.64, 1));
+}
+
+body[data-motion-level="snappy"]:not(.gn-reduce-motion):not(.gn-low-spec) .gn-rolling-number-reel {
+  transition-duration: 200ms;
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.gn-rolling-number-digit {
+  display: block;
+  height: 1.2em;
+  line-height: 1.2em;
+  text-align: center;
+}
+
+.gn-rolling-number-static {
+  display: inline-block;
+  height: 1.2em;
+  line-height: 1.2em;
+  white-space: pre;
+}
+
+/* 8. Redis Instance Monitor Motion (Staggered Cards, Tab Stage & Live Chart Pulse) */
+@keyframes gn-redis-monitor-card-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, var(--gn-motion-distance-sm, 8px), 0)
+      scale(var(--gn-motion-scale-enter, 0.945));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes gn-redis-monitor-pane-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, calc(var(--gn-motion-distance-sm, 8px) * 0.7), 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes gn-redis-monitor-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes gn-redis-tab-bar-in {
+  from {
+    opacity: 0;
+    transform: scaleX(0.35);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.gn-v2-redis-monitor-tab-stage[hidden] {
+  display: none !important;
+}
+
+.gn-v2-redis-monitor-tab-stage.is-active {
+  animation: gn-redis-monitor-pane-enter var(--gn-dur-base, 320ms) var(--gn-ease-out, cubic-bezier(0.22, 0.9, 0.32, 1)) backwards;
+}
+
+.gn-v2-redis-monitor-kpi-card,
+.gn-v2-redis-monitor-health-card,
+.gn-v2-redis-monitor-chart-card,
+.gn-v2-redis-monitor-keyspace-card {
+  animation: gn-redis-monitor-card-enter var(--gn-dur-base, 260ms) var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
+  animation-delay: calc(var(--gn-stagger-index, 0) * var(--gn-stagger-step, 32ms));
+}
+
+.gn-v2-redis-monitor-kpi-card:hover,
+.gn-v2-redis-monitor-health-card:hover {
+  transform: translate3d(0, var(--gn-motion-hover-lift, -1.5px), 0);
+  border-color: color-mix(in srgb, var(--gn-accent) 28%, var(--gn-br-2));
+  box-shadow: var(--gn-shadow-md);
+}
+
+body[data-liquid-glass="on"] .gn-v2-redis-monitor-kpi-card:hover,
+body[data-liquid-glass="on"] .gn-v2-redis-monitor-health-card:hover {
+  border-color: var(--gn-glass-border-strong, color-mix(in srgb, var(--gn-accent) 28%, var(--gn-br-2)));
+  box-shadow:
+    var(--gn-glass-specular, inset 0 1px 0 rgba(255, 255, 255, 0.56)),
+    0 10px 24px rgba(15, 23, 42, 0.08),
+    0 2px 6px rgba(15, 23, 42, 0.04);
+}
+
+body[data-liquid-glass="on"][data-theme="dark"] .gn-v2-redis-monitor-kpi-card:hover,
+body[data-liquid-glass="on"][data-theme="dark"] .gn-v2-redis-monitor-health-card:hover {
+  border-color: color-mix(in srgb, var(--gn-accent) 36%, rgba(255, 255, 255, 0.1));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.085),
+    0 10px 28px rgba(0, 0, 0, 0.44);
+}
+
+.gn-v2-redis-monitor-kpi-card:active {
+  transform: scale(var(--gn-motion-card-press-scale, 0.985));
+  transition-duration: var(--gn-dur-instant, 90ms);
+}
+
+.gn-v2-redis-monitor-chart-card:hover {
+  border-color: color-mix(in srgb, var(--gn-accent) 26%, var(--gn-br-2));
+  box-shadow: var(--gn-shadow-md);
+}
+
+/* 9. Physical Spring-Gliding Active Pills for Redis Monitor & Viewer Controls */
+.gn-v2-redis-monitor-interval,
+.gn-v2-redis-monitor-cpu-mode,
+.gn-v2-redis-monitor-seg-group,
+.gn-v2-redis-monitor-info-cats,
+.gn-v2-redis-monitor-tabs,
+.gn-v2-redis-layout-switch,
+.gn-v2-redis-segmented,
+body[data-ui-version="v2"] .gn-v2-redis-key-view-switch {
+  position: relative;
+}
+
+.gn-v2-redis-monitor-interval > .gn-v2-redis-monitor-seg-btn,
+.gn-v2-redis-monitor-cpu-mode > .gn-v2-redis-monitor-seg-btn,
+.gn-v2-redis-monitor-seg-group > .gn-v2-redis-monitor-seg-btn,
+.gn-v2-redis-monitor-info-cats > .gn-v2-redis-monitor-seg-btn,
+.gn-v2-redis-monitor-tabs > .gn-v2-redis-monitor-tab,
+.gn-v2-redis-layout-switch .gn-v2-redis-layout-switch-btn,
+.gn-v2-redis-segmented .gn-v2-redis-segmented-btn,
+body[data-ui-version="v2"] .gn-v2-redis-key-view-switch .gn-v2-redis-key-view-switch-btn {
+  position: relative;
+  z-index: 1;
+}
+
+.gn-redis-seg-active-pill {
+  border-radius: 5.5px;
+  background: var(--gn-bg-input, #ffffff);
+  border: 0.5px solid var(--gn-br-1);
+  box-shadow: var(--gn-shadow-sm);
+}
+
+body[data-theme="dark"] .gn-redis-seg-active-pill {
+  background: color-mix(in srgb, var(--gn-fg-1) 12%, var(--gn-bg-panel-2));
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+}
+
+body[data-liquid-glass="on"] .gn-redis-seg-active-pill {
+  border-radius: 7px;
+  border: 1px solid var(--gn-glass-border-strong, color-mix(in srgb, var(--gn-accent) 22%, var(--gn-br-2)));
+  background: var(--gn-glass-bg-pill);
+  box-shadow: var(--gn-glass-shadow-pill);
+}
+
+body[data-liquid-glass="on"][data-theme="dark"] .gn-redis-seg-active-pill {
+  border-color: var(--gn-glass-border-strong, rgba(255, 255, 255, 0.1));
+  background: var(--gn-glass-bg-pill);
+  box-shadow: var(--gn-glass-shadow-pill);
+}
+
+.gn-v2-redis-monitor-interval[data-has-sliding-indicator="true"] .gn-v2-redis-monitor-seg-btn.is-active,
+.gn-v2-redis-monitor-cpu-mode[data-has-sliding-indicator="true"] .gn-v2-redis-monitor-seg-btn.is-active,
+.gn-v2-redis-monitor-seg-group[data-has-sliding-indicator="true"] .gn-v2-redis-monitor-seg-btn.is-active,
+.gn-v2-redis-monitor-info-cats[data-has-sliding-indicator="true"] .gn-v2-redis-monitor-seg-btn.is-active,
+.gn-v2-redis-layout-switch[data-has-sliding-indicator="true"] .gn-v2-redis-layout-switch-btn.is-active,
+.gn-v2-redis-segmented[data-has-sliding-indicator="true"] .gn-v2-redis-segmented-btn.is-active,
+body[data-ui-version="v2"] .gn-v2-redis-key-view-switch[data-has-sliding-indicator="true"] .gn-v2-redis-key-view-switch-btn.is-active {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.gn-redis-tab-active-pill {
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--gn-accent) 8%, transparent);
+}
+
+body[data-theme="dark"] .gn-redis-tab-active-pill {
+  background: color-mix(in srgb, var(--gn-accent) 14%, transparent);
+}
+
+body[data-liquid-glass="on"] .gn-redis-tab-active-pill {
+  border-radius: 8px;
+  border: 1px solid var(--gn-glass-border-strong, color-mix(in srgb, var(--gn-accent) 26%, var(--gn-br-2)));
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--gn-accent) 14%, color-mix(in srgb, var(--gn-bg-panel-2) 68%, transparent)) 0%,
+    color-mix(in srgb, var(--gn-accent) 8%, transparent) 100%
+  );
+  box-shadow:
+    var(--gn-glass-specular, inset 0 1px 0 rgba(255, 255, 255, 0.56)),
+    0 3px 10px color-mix(in srgb, var(--gn-accent) 12%, rgba(15, 23, 42, 0.06));
+}
+
+body[data-liquid-glass="on"][data-theme="dark"] .gn-redis-tab-active-pill {
+  border-color: color-mix(in srgb, var(--gn-accent) 38%, rgba(255, 255, 255, 0.08));
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--gn-accent) 22%, rgba(15, 20, 32, 0.65)) 0%,
+    color-mix(in srgb, var(--gn-accent) 11%, rgba(12, 16, 26, 0.55)) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.085),
+    0 4px 14px rgba(0, 0, 0, 0.4);
+}
+
+.gn-redis-tab-active-pill::after {
+  content: '';
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--gn-accent);
+}
+
+body[data-liquid-glass="on"] .gn-redis-tab-active-pill::after {
+  left: 12px;
+  right: 12px;
+  bottom: 2px;
+  background: color-mix(in srgb, var(--gn-accent) 82%, transparent);
+}
+
+.gn-v2-redis-monitor-tabs[data-has-sliding-indicator="true"] > .gn-v2-redis-monitor-tab.is-active::after {
+  opacity: 0 !important;
+}

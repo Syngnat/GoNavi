@@ -61,7 +61,15 @@ func (r *savedConnectionRepository) withWriteLock(operation func() error) error 
 	return r.withWriteLockContext(context.Background(), operation)
 }
 
-func (r *savedConnectionRepository) withWriteLockContext(ctx context.Context, operation func() error) (resultErr error) {
+func (r *savedConnectionRepository) withWriteLockContext(ctx context.Context, operation func() error) error {
+	return r.withLockedFilesContext(ctx, true, operation)
+}
+
+func (r *savedConnectionRepository) withReadLockContext(ctx context.Context, operation func() error) error {
+	return r.withLockedFilesContext(ctx, false, operation)
+}
+
+func (r *savedConnectionRepository) withLockedFilesContext(ctx context.Context, invalidateCaches bool, operation func() error) (resultErr error) {
 	if err := lockSavedConnectionsWithContext(ctx); err != nil {
 		return err
 	}
@@ -99,7 +107,12 @@ func (r *savedConnectionRepository) withWriteLockContext(ctx context.Context, op
 	if operation == nil {
 		return nil
 	}
-	defer invalidateConnectionSidebarLayoutCache(r.configDir)
+	if invalidateCaches {
+		defer func() {
+			invalidateConnectionSidebarLayoutCache(r.configDir)
+			invalidateSavedConnectionSnapshotCache(r.configDir)
+		}()
+	}
 	return operation()
 }
 

@@ -574,6 +574,15 @@ export const resolveCloseTabActiveTabId = (
   return newTabs.length > 0 ? newTabs[newTabs.length - 1].id : null;
 };
 
+const resolveTabDatabaseName = (tab: TabData | null | undefined): string => {
+  const explicitDbName = toTrimmedString(tab?.dbName);
+  if (explicitDbName) return explicitDbName;
+  if (typeof tab?.redisDB === 'number' && Number.isFinite(tab.redisDB) && tab.redisDB >= 0) {
+    return `db${Math.floor(tab.redisDB)}`;
+  }
+  return '';
+};
+
 export const resolveActiveContextFromTab = (
   tab: TabData | null | undefined,
 ): ActiveContext | null => {
@@ -592,7 +601,7 @@ export const resolveActiveContextFromTab = (
   );
   return {
     connectionId,
-    dbName: toTrimmedString(tab.dbName),
+    dbName: resolveTabDatabaseName(tab),
     ...(schemaName ? { schemaName } : {}),
     ...(tableName ? { tableName } : {}),
   };

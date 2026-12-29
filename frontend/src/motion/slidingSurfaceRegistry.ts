@@ -103,6 +103,121 @@ export const SLIDING_SURFACE_RULES: readonly SlidingSurfaceRule[] = [
     maxDistancePx: 640,
   },
   {
+    id: 'redis-key-view-switch',
+    containerSelector: '.gn-v2-redis-key-view-switch',
+    activeSelector: '.gn-v2-redis-key-view-switch-btn.is-active',
+    edge: 'pill',
+    maxDistancePx: 260,
+  },
+  {
+    id: 'redis-layout-switch',
+    containerSelector: '.gn-v2-redis-layout-switch',
+    activeSelector: '.gn-v2-redis-layout-switch-btn.is-active',
+    edge: 'pill',
+    maxDistancePx: 260,
+  },
+  {
+    id: 'redis-inspector-view-mode',
+    containerSelector: '.gn-v2-redis-segmented',
+    activeSelector: '.gn-v2-redis-segmented-btn.is-active',
+    edge: 'pill',
+    maxDistancePx: 420,
+  },
+  {
+    id: 'redis-key-explorer-tree',
+    containerSelector: '.gn-v2-redis-tree-shell .ant-tree-list-holder-inner',
+    activeSelector: '.ant-tree-treenode.ant-tree-treenode-selected',
+    edge: 'left',
+    maxDistancePx: 520,
+  },
+  {
+    id: 'redis-monitor-tabs',
+    containerSelector: '.gn-v2-redis-monitor-tabs',
+    activeSelector: '.gn-v2-redis-monitor-tab.is-active',
+    edge: 'bottom',
+    maxDistancePx: 900,
+    animateContentPanel: false,
+  },
+  {
+    id: 'redis-monitor-interval',
+    containerSelector: '.gn-v2-redis-monitor-interval',
+    activeSelector: '.gn-v2-redis-monitor-seg-btn.is-active',
+    edge: 'pill',
+    maxDistancePx: 260,
+  },
+  {
+    id: 'redis-monitor-cpu-mode',
+    containerSelector: '.gn-v2-redis-monitor-cpu-mode',
+    activeSelector: '.gn-v2-redis-monitor-seg-btn.is-active',
+    edge: 'pill',
+    maxDistancePx: 260,
+  },
+  {
+    id: 'redis-monitor-info-cats',
+    containerSelector: '.gn-v2-redis-monitor-info-cats',
+    activeSelector: '.gn-v2-redis-monitor-seg-btn.is-active',
+    edge: 'pill',
+    maxDistancePx: 880,
+  },
+  {
+    id: 'redis-monitor-seg-group',
+    containerSelector: '.gn-v2-redis-monitor-seg-group',
+    activeSelector: '.gn-v2-redis-monitor-seg-btn.is-active',
+    edge: 'pill',
+    maxDistancePx: 420,
+  },
+  {
+    id: 'cloud-backup-provider-switch',
+    containerSelector: '.gn-v2-cloud-backup-provider-switch',
+    activeSelector: '.gn-v2-cloud-backup-switch-btn.is-active',
+    edge: 'pill',
+    maxDistancePx: 360,
+  },
+  {
+    id: 'cloud-backup-proxy-switch',
+    containerSelector: '.gn-v2-cloud-backup-proxy-switch',
+    activeSelector: '.gn-v2-cloud-backup-switch-btn.is-active',
+    edge: 'pill',
+    maxDistancePx: 360,
+  },
+  {
+    id: 'cloud-backup-s3-addressing-switch',
+    containerSelector: '.gn-v2-cloud-backup-s3-addressing-switch',
+    activeSelector: '.gn-v2-cloud-backup-switch-btn.is-active',
+    edge: 'pill',
+    maxDistancePx: 420,
+  },
+  {
+    id: 'driver-manager-filter-bar',
+    containerSelector: '.driver-manager-filterbar',
+    activeSelector: '.driver-manager-filter-chip.is-active',
+    edge: 'pill',
+    maxDistancePx: 420,
+  },
+  {
+    id: 'driver-manager-list',
+    containerSelector: '.driver-manager-list',
+    activeSelector: '.driver-manager-list-item.is-selected',
+    edge: 'left',
+    maxDistancePx: 640,
+  },
+  {
+    id: 'user-management-principal-list',
+    containerSelector: '.gn-user-mgmt-list-items',
+    activeSelector: '.gn-user-mgmt-list-item.is-selected',
+    edge: 'left',
+    maxDistancePx: 640,
+    animateContentPanel: false,
+  },
+  {
+    id: 'session-workbench-quick-slices',
+    containerSelector: '.gn-session-slice-group',
+    activeSelector: '.gn-session-slice-item.is-active',
+    edge: 'pill',
+    maxDistancePx: 720,
+    animateContentPanel: false,
+  },
+  {
     id: 'generic-aria-or-opt-in-surface',
     containerSelector: '[data-gn-glide-surface], [role="tablist"], [role="radiogroup"], [role="listbox"]',
     activeSelector: '[aria-selected="true"], [aria-checked="true"], [aria-pressed="true"], [aria-current="page"], [data-active="true"], .is-active, .is-selected',
@@ -111,6 +226,10 @@ export const SLIDING_SURFACE_RULES: readonly SlidingSurfaceRule[] = [
     animateContentPanel: true,
   },
 ];
+
+export const SLIDING_CONTAINER_UNION_SELECTOR: string = SLIDING_SURFACE_RULES
+  .map((rule) => rule.containerSelector)
+  .join(', ');
 
 export const SLIDING_MUTATION_ATTRIBUTES: readonly string[] = [
   'class',
@@ -124,8 +243,16 @@ export const SLIDING_MUTATION_ATTRIBUTES: readonly string[] = [
   'data-titlebar-toolbar-item-active',
 ];
 
+export interface FindSlidingSurfaceOptions {
+  /** Skip layout-reading ink-bar checks during MutationObserver microtasks; re-checked in rAF flush. */
+  deferGeometryChecks?: boolean;
+}
+
 /** Containers that already render their own dedicated sliding thumb/pill are skipped. */
-export function shouldSkipContainerForFlight(container: HTMLElement): boolean {
+export function shouldSkipContainerForFlight(
+  container: HTMLElement,
+  options?: FindSlidingSurfaceOptions,
+): boolean {
   if (container.getAttribute('data-has-sliding-indicator') === 'true') {
     return true;
   }
@@ -140,8 +267,9 @@ export function shouldSkipContainerForFlight(container: HTMLElement): boolean {
     return true;
   }
   // Skip AntD line-tab bars that already render a visible native .ant-tabs-ink-bar (e.g. Modal/Drawer tabs)
-  // so two bottom bars never double-animate simultaneously.
-  if (container.classList.contains('ant-tabs-nav-list')) {
+  // so two bottom bars never double-animate simultaneously. Deferred during MutationObserver microtasks
+  // to avoid synchronous style/layout flushes; re-checked inside the rAF flush.
+  if (!options?.deferGeometryChecks && container.classList.contains('ant-tabs-nav-list')) {
     const inkBar = container.querySelector<HTMLElement>(':scope > .ant-tabs-ink-bar');
     if (inkBar && typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
       const style = window.getComputedStyle(inkBar);
@@ -158,20 +286,26 @@ export interface MatchedSlidingSurface {
   rule: SlidingSurfaceRule;
 }
 
-export function findMatchingSlidingSurface(target: EventTarget | Node | null): MatchedSlidingSurface | null {
+export function findMatchingSlidingSurface(
+  target: EventTarget | Node | null,
+  options?: FindSlidingSurfaceOptions,
+): MatchedSlidingSurface | null {
   const el = target instanceof Element ? target : target instanceof Node ? target.parentElement : null;
   if (!el) {
     return null;
   }
+  // Single ancestor walk fast-reject: ~99% of body class mutations exit immediately here.
+  const container = el.closest<HTMLElement>(SLIDING_CONTAINER_UNION_SELECTOR);
+  if (!container) {
+    return null;
+  }
+  if (shouldSkipContainerForFlight(container, options)) {
+    return null;
+  }
   for (const rule of SLIDING_SURFACE_RULES) {
-    const container = el.closest<HTMLElement>(rule.containerSelector);
-    if (!container) {
-      continue;
+    if (container.matches(rule.containerSelector)) {
+      return { container, rule };
     }
-    if (shouldSkipContainerForFlight(container)) {
-      return null;
-    }
-    return { container, rule };
   }
   return null;
 }

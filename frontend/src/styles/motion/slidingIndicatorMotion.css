@@ -16,25 +16,19 @@
   pointer-events: none;
   box-sizing: border-box;
   border-radius: 6px;
-  will-change: transform, width, height;
+  contain: layout style;
   transition: none;
 }
 
 .gn-sliding-active-pill[data-sliding-animate="true"] {
-  transition-property: transform, width, height, opacity;
-  transition-duration: var(--gn-dur-base, 260ms), var(--gn-dur-base, 260ms), var(--gn-dur-base, 260ms), var(--gn-dur-fast, 180ms);
-  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
-    var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
-    var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
-    ease;
+  transition-property: transform, opacity;
+  transition-duration: var(--gn-dur-base, 260ms), var(--gn-dur-fast, 180ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)), ease;
 }
 
 body[data-motion-level="fluid"]:not(.gn-reduce-motion):not(.gn-low-spec) .gn-sliding-active-pill[data-sliding-animate="true"] {
-  transition-duration: 290ms, 260ms, 260ms, 180ms;
-  transition-timing-function: var(--gn-ease-pop, cubic-bezier(0.34, 1.32, 0.64, 1)),
-    var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
-    var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
-    ease;
+  transition-duration: 400ms, 220ms;
+  transition-timing-function: var(--gn-ease-pop, cubic-bezier(0.26, 1.18, 0.42, 1)), ease;
 }
 
 /* 1. Settings Center Left Tree Navigation */

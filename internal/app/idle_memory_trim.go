@@ -9,8 +9,10 @@ import (
 	"sync/atomic"
 	"time"
 
+	"GoNavi-Wails/internal/cloudbackup"
 	"GoNavi-Wails/internal/desktop"
 	"GoNavi-Wails/internal/logger"
+	"GoNavi-Wails/internal/secretstore"
 )
 
 const (
@@ -287,6 +289,12 @@ func (a *App) reclaimIdleRuntimeCaches(now time.Time) {
 	if auditStore != nil {
 		auditStore.ShrinkMemory()
 	}
+	a.clearCloudBackupRuntimeCaches()
+	cloudbackup.ClearDerivedKeyCache()
+	closeSharedDirectCloudBackupTransport()
+	invalidateSavedConnectionSnapshotCache(a.configDir)
+	pruneExpiredSavedConnectionSnapshotCache(now)
+	secretstore.ClearCache(a.secretStore)
 }
 
 func (a *App) idleMemoryTrimLoop(stopCh <-chan struct{}, tickInterval time.Duration) {

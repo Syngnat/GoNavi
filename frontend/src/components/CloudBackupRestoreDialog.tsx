@@ -2,18 +2,24 @@ import React, { useState } from 'react';
 import { Alert, Space, Typography } from 'antd';
 
 import { getCurrentLanguage, t as translate, type I18nParams } from '../i18n';
+import type { ConnectionSidebarLayout } from '../types';
 import CloudBackupCategorySelector from './CloudBackupCategorySelector';
 import Modal from './common/ResizableDraggableModal';
+
+export type CloudBackupRestoreConnectionSummary = {
+  id: string;
+  name: string;
+  type?: string;
+  iconType?: string;
+  iconColor?: string;
+  host?: string;
+};
 
 export type CloudBackupRestoreCategory = {
   id: string;
   itemCount: number;
   files?: string[];
-  connections?: Array<{
-    id: string;
-    name: string;
-    host?: string;
-  }>;
+  connections?: CloudBackupRestoreConnectionSummary[];
   restartRequired?: boolean;
 };
 
@@ -24,6 +30,7 @@ export type CloudBackupRestorePreview = {
   files: string[];
   restartRequired?: boolean;
   categories: CloudBackupRestoreCategory[];
+  connectionSidebarLayout?: ConnectionSidebarLayout | null;
   confirmationToken?: string;
 };
 

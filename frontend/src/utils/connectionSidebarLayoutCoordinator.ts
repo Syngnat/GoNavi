@@ -434,3 +434,22 @@ export const createConnectionSidebarLayoutCoordinator = (
     },
   };
 };
+
+let activeConnectionSidebarLayoutCoordinator: ConnectionSidebarLayoutCoordinator | null = null;
+
+export const registerActiveConnectionSidebarLayoutCoordinator = (
+  coordinator: ConnectionSidebarLayoutCoordinator | null,
+): void => {
+  activeConnectionSidebarLayoutCoordinator = coordinator;
+};
+
+export const flushActiveConnectionSidebarLayout = async (): Promise<void> => {
+  if (!activeConnectionSidebarLayoutCoordinator) return;
+  await activeConnectionSidebarLayoutCoordinator.flush();
+};
+
+export const refreshActiveConnectionSidebarLayout = async (): Promise<boolean> => {
+  if (!activeConnectionSidebarLayoutCoordinator) return false;
+  await activeConnectionSidebarLayoutCoordinator.refresh();
+  return true;
+};

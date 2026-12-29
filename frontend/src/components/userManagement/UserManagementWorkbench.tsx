@@ -3,7 +3,9 @@ import type { TabData } from '../../types';
 import UserManagementConnectionPicker from './UserManagementConnectionPicker';
 import UserManagementConsole from './UserManagementConsole';
 import { resolveUserManagementBackend, type UserManagementBackend } from './userManagementRpc';
+import './UserManagementShell.css';
 import './UserManagementWorkbench.css';
+import './UserManagementLiquidGlass.css';
 
 interface UserManagementWorkbenchProps {
   tab: TabData;

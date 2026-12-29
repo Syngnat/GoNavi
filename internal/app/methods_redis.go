@@ -12,15 +12,21 @@ import (
 	"GoNavi-Wails/internal/logger"
 	"GoNavi-Wails/internal/redis"
 	"GoNavi-Wails/internal/sqlaudit"
+
+	"golang.org/x/sync/singleflight"
 )
 
 // Redis client cache
 var (
-	redisCache         = make(map[string]redis.RedisClient)
-	redisCacheConfigs  = make(map[string]connection.ConnectionConfig)
-	redisCacheLastUsed = make(map[string]time.Time)
-	redisCacheMu       sync.Mutex
-	newRedisClientFunc = redis.NewRedisClient
+	redisCache           = make(map[string]redis.RedisClient)
+	redisCacheConfigs    = make(map[string]connection.ConnectionConfig)
+	redisCacheLastUsed   = make(map[string]time.Time)
+	redisCacheLastPinged = make(map[string]time.Time)
+	redisCacheMu         sync.Mutex
+	redisCacheCloseEpoch uint64
+	redisDialGroup       singleflight.Group
+	redisCloseWG         sync.WaitGroup
+	newRedisClientFunc   = redis.NewRedisClient
 )
 
 const (
@@ -98,6 +104,7 @@ func (a *App) RedisExecuteCommand(config connection.ConnectionConfig, command st
 
 	result, err := client.ExecuteCommand(args)
 	if err != nil {
+		evictRedisClientIfUnhealthy(client)
 		logger.Error(nil, "%s", redisExecuteCommandFailureLogMessage(err, command))
 		return connection.QueryResult{Success: false, Message: err.Error()}
 	}

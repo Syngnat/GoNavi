@@ -39,6 +39,9 @@ export const DEFAULT_LOW_SPEC_MODE: boolean | null = null;
 // 低配机器不依赖此开关 —— gn-low-spec 档位自身已包含动画中和，故默认关闭不影响降级收益。
 export const DEFAULT_REDUCE_MOTION = false;
 
+// Liquid Glass frosted glass surface is opt-in (default off) so users keep crisp solid surfaces unless enabled.
+export const DEFAULT_LIQUID_GLASS = false;
+
 // 界面布局主题默认值：classic（现有样式）。Navicat 风格需在设置里显式开启。
 export const DEFAULT_UI_LAYOUT_MODE = "classic";
 
@@ -49,6 +52,7 @@ export const DEFAULT_APPEARANCE: AppearanceSettings = {
   uiLayoutMode: DEFAULT_UI_LAYOUT_MODE,
   lowSpecMode: DEFAULT_LOW_SPEC_MODE,
   reduceMotion: DEFAULT_REDUCE_MOTION,
+  liquidGlass: DEFAULT_LIQUID_GLASS,
   tableDoubleClickAction: "open-data",
   queryTableCtrlClickAction: "open-design",
   v2SidebarSearchMode: "command",
