@@ -218,7 +218,8 @@ describe('DriverManagerModal embedded Scheme A layout', () => {
     // Redundant upper amber update banner is omitted in embedded mode; dismiss action lives inline beside Runtime Status.
     expect(renderer.root.findAll((n) => String(n.props?.className || '').includes('driver-manager-update-note'))).toHaveLength(0);
     const runtimeInline = renderer.root.findByProps({ className: 'driver-manager-a-runtime-inline' });
-    expect(textContent(runtimeInline)).toContain('已安装 · 需更新组件');
+    expect(textContent(runtimeInline)).toContain('需更新组件');
+    expect(textContent(runtimeInline)).not.toContain('已安装 ·');
     expect(textContent(runtimeInline)).toContain('不再提示此版本');
     // Remove and single-driver local install buttons are surfaced directly beside reinstall (no single-item overflow menu).
     const summaryActions = renderer.root.findByProps({ className: 'driver-manager-a-summary-actions' });

@@ -179,4 +179,162 @@ describe('UserManagementWorkbench', () => {
     expect(mysql?.disabled).toBe(false);
     expect(sqlite?.disabled).toBe(true);
   });
+
+  it('keeps the editor mounted without spinner flicker on fast principal switches and delays overlay for slow switches', async () => {
+    let resolveRoot: ((value: unknown) => void) | null = null;
+    const backend = createBackend();
+    backend.UserMgmtDescribePrincipal = vi.fn(async (_config: unknown, request: unknown) => {
+      const ref = (request as { ref?: { name?: string; host?: string } })?.ref;
+      if (ref?.name === 'root') {
+        return await new Promise((resolve) => {
+          resolveRoot = resolve;
+        });
+      }
+      return {
+        success: true,
+        data: {
+          principal: { ref: { kind: 'user', name: 'app', host: '%' }, tags: [] },
+          options: { accountLocked: 'false', maxUserConnections: '0' },
+          grants: [],
+          memberOf: [],
+        },
+      };
+    });
+
+    await render(tab, backend);
+    const appItem = Array.from(container.querySelectorAll('[role="option"]')).find((node) => node.textContent?.includes('app@%')) as HTMLElement;
+    const rootItem = Array.from(container.querySelectorAll('[role="option"]')).find((node) => node.textContent?.includes('root@%')) as HTMLElement;
+
+    await act(async () => { appItem.click(); });
+    await flush();
+    const editorBefore = container.querySelector('.gn-user-mgmt-editor');
+    expect(editorBefore).not.toBeNull();
+    expect((container.querySelector('#gn-user-mgmt-name') as HTMLInputElement)?.value).toBe('app');
+
+    // Switch to root while RPC is pending: editor remains mounted with zero spinner flash before 160ms.
+    await act(async () => { rootItem.click(); });
+    await flush(30);
+    expect(container.querySelector('.gn-user-mgmt-editor')).toBe(editorBefore);
+    expect(container.querySelector('.gn-user-mgmt-loading')).toBeNull();
+    expect(container.querySelector('.gn-user-mgmt-switching-overlay')).toBeNull();
+    expect((container.querySelector('#gn-user-mgmt-name') as HTMLInputElement)?.value).toBe('app');
+
+    // After 160ms slow threshold, a non-destructive overlay appears without unmounting the editor.
+    await flush(170);
+    expect(container.querySelector('.gn-user-mgmt-editor')).toBe(editorBefore);
+    expect(container.querySelector('.gn-user-mgmt-switching-overlay')).not.toBeNull();
+
+    // Resolving root updates the same mounted editor in-place and clears the overlay.
+    await act(async () => {
+      resolveRoot?.({
+        success: true,
+        data: {
+          principal: { ref: { kind: 'user', name: 'root', host: '%' }, current: true, superuser: true, tags: [] },
+          options: { accountLocked: 'false', maxUserConnections: '0' },
+          grants: [],
+          memberOf: [],
+        },
+      });
+    });
+    await flush();
+    expect(container.querySelector('.gn-user-mgmt-editor')).toBe(editorBefore);
+    expect(container.querySelector('.gn-user-mgmt-switching-overlay')).toBeNull();
+    expect((container.querySelector('#gn-user-mgmt-name') as HTMLInputElement)?.value).toBe('root');
+  });
+
+  it('disables apply, discard, and editor controls during the 160ms stale-draft switch window', async () => {
+    let resolveRoot: ((value: unknown) => void) | null = null;
+    const backend = createBackend();
+    backend.UserMgmtDescribePrincipal = vi.fn(async (_config: unknown, request: unknown) => {
+      const ref = (request as { ref?: { name?: string; host?: string } })?.ref;
+      if (ref?.name === 'root') {
+        return await new Promise((resolve) => {
+          resolveRoot = resolve;
+        });
+      }
+      return {
+        success: true,
+        data: {
+          principal: { ref: { kind: 'user', name: 'app', host: '%' }, tags: [] },
+          options: { accountLocked: 'false', maxUserConnections: '0' },
+          grants: [],
+          memberOf: [],
+        },
+      };
+    });
+
+    await render(tab, backend);
+    const appItem = Array.from(container.querySelectorAll('[role="option"]')).find((node) => node.textContent?.includes('app@%')) as HTMLElement;
+    const rootItem = Array.from(container.querySelectorAll('[role="option"]')).find((node) => node.textContent?.includes('root@%')) as HTMLElement;
+
+    await act(async () => { appItem.click(); });
+    await flush();
+
+    // Make an edit on app so Apply and Discard become enabled.
+    const lockSwitch = () => container.querySelector('[data-option-id="accountLocked"] button[role="switch"]') as HTMLButtonElement;
+    const findFooterButton = (label: string) => Array.from(container.querySelectorAll('.gn-user-mgmt-footer button'))
+      .find((button) => button.textContent?.includes(label)) as HTMLButtonElement;
+
+    await act(async () => { lockSwitch().click(); });
+    await flush(500);
+    expect(findFooterButton('Review and apply').disabled).toBe(false);
+    expect(findFooterButton('Discard').disabled).toBe(false);
+    expect(lockSwitch().disabled).toBe(false);
+
+    // Click root while RPC stays pending: within the <160ms delay window (no overlay yet),
+    // stale draft for app must not be mutable or applicable.
+    await act(async () => { rootItem.click(); });
+    await flush(30);
+    expect(container.querySelector('.gn-user-mgmt-switching-overlay')).toBeNull();
+    expect((container.querySelector('#gn-user-mgmt-name') as HTMLInputElement)?.value).toBe('app');
+    expect(findFooterButton('Review and apply').disabled).toBe(true);
+    expect(findFooterButton('Discard').disabled).toBe(true);
+    expect(lockSwitch().disabled).toBe(true);
+
+    // Resolving root finishes the switch and re-enables editing for root.
+    await act(async () => {
+      resolveRoot?.({
+        success: true,
+        data: {
+          principal: { ref: { kind: 'user', name: 'root', host: '%' }, current: true, superuser: true, tags: [] },
+          options: { accountLocked: 'false', maxUserConnections: '0' },
+          grants: [],
+          memberOf: [],
+        },
+      });
+    });
+    await flush();
+    expect((container.querySelector('#gn-user-mgmt-name') as HTMLInputElement)?.value).toBe('root');
+    expect(lockSwitch().disabled).toBe(false);
+    expect(backend.UserMgmtApply).not.toHaveBeenCalled();
+  });
+
+  it('does not refetch overview or detail or wipe unsaved draft when UI language changes', async () => {
+    const backend = createBackend();
+    await render(tab, backend);
+    const appItem = Array.from(container.querySelectorAll('[role="option"]')).find((node) => node.textContent?.includes('app@%')) as HTMLElement;
+    await act(async () => { appItem.click(); });
+    await flush();
+
+    const lockSwitch = container.querySelector('[data-option-id="accountLocked"] button[role="switch"]') as HTMLButtonElement;
+    await act(async () => { lockSwitch.click(); });
+    await flush();
+    expect(lockSwitch.getAttribute('aria-checked')).toBe('true');
+    expect(backend.UserMgmtOverview).toHaveBeenCalledTimes(1);
+    expect(backend.UserMgmtDescribePrincipal).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      root.render(
+        <I18nProvider preference="zh-CN" systemLanguages={['zh-CN']} onPreferenceChange={vi.fn()}>
+          <UserManagementWorkbench tab={tab} backend={backend} />
+        </I18nProvider>,
+      );
+    });
+    await flush();
+
+    expect(backend.UserMgmtOverview).toHaveBeenCalledTimes(1);
+    expect(backend.UserMgmtDescribePrincipal).toHaveBeenCalledTimes(1);
+    const lockSwitchAfter = container.querySelector('[data-option-id="accountLocked"] button[role="switch"]') as HTMLButtonElement;
+    expect(lockSwitchAfter.getAttribute('aria-checked')).toBe('true');
+  });
 });

@@ -46,6 +46,7 @@ import './SessionWorkbench.css';
 import './SessionWorkbenchToolbar.css';
 import './SessionWorkbenchTable.css';
 import './SessionWorkbenchPanels.css';
+import './SessionWorkbenchLiquidGlass.css';
 
 export interface SessionWorkbenchProps {
   tab: Pick<TabData, 'connectionId' | 'dbName' | 'sessionWorkbenchView' | 'sessionWorkbenchFilter' | 'sessionWorkbenchRequestKey'>;
@@ -305,7 +306,8 @@ export default function SessionWorkbench({ tab, isActive }: SessionWorkbenchProp
   };
 
   return (
-    <div className="gn-session-workbench">
+    <div className="gn-session-workbench-shell">
+      <div className="gn-session-workbench">
       {messageContextHolder}
       <SessionHeader
         engine={!workbench.selectedConnection
@@ -522,6 +524,7 @@ export default function SessionWorkbench({ tab, isActive }: SessionWorkbenchProp
         onCancel={dialogs.closeConfirmation}
         onConfirm={() => { void dialogs.handleConfirm(); }}
       />
+      </div>
     </div>
   );
 }

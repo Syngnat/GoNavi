@@ -22,7 +22,7 @@ interface UserManagementConsoleProps {
   backend: UserManagementBackend;
 }
 
-/** 单个连接的用户管理控制台：头部 + 主体列表 + 编辑器 + 底栏与各类弹窗。 */
+// Per-connection user management console: header, principal list, editor, footer, and modals.
 export default function UserManagementConsole({ connection, backend }: UserManagementConsoleProps) {
   const { t } = useI18n();
   const state = useUserManagementConsole(connection, backend, t);
@@ -40,84 +40,97 @@ export default function UserManagementConsole({ connection, backend }: UserManag
   const draft = draftState.draft;
   const kind = profile?.kinds.find((item) => item.kind === draft?.kind);
   const passwordValid = draft ? isPasswordDraftValid(draft, kind?.supportsPassword === true) : false;
-  const canApply = state.writable && draftState.changeCount > 0 && passwordValid && Boolean(draft?.name.trim());
+  const canApply = state.writable && !detailState.loading && draftState.changeCount > 0 && passwordValid && Boolean(draft?.name.trim());
 
   if (state.overviewState.error && !profile) {
-    return <div className="gn-user-mgmt"><Alert type="error" showIcon message={state.overviewState.error} action={<Button size="small" onClick={state.refreshAll}>{t('user_management.action.retry')}</Button>} /></div>;
+    return (
+      <div className="gn-user-mgmt-workbench">
+        <div className="gn-user-mgmt">
+          <Alert type="error" showIcon message={state.overviewState.error} action={<Button size="small" onClick={state.refreshAll}>{t('user_management.action.retry')}</Button>} />
+        </div>
+      </div>
+    );
   }
 
   return (
-    <div className="gn-user-mgmt">
-      <UserManagementHeader
-        connection={connection}
-        profile={profile}
-        loading={state.overviewState.loading}
-        databases={catalog.databases}
-        database={state.database}
-        onDatabaseChange={state.setDatabase}
-        onRefresh={state.refreshAll}
-      />
-      {!profile ? <div className="gn-user-mgmt-loading"><Spin /></div> : !profile.supported ? null : (
-        <div className="gn-user-mgmt-body">
-          <PrincipalListPanel
-            profile={profile}
-            principals={state.principals}
-            loading={state.overviewState.loading}
-            selectedRef={state.selection.ref}
-            creating={Boolean(state.selection.creating)}
-            writable={state.writable}
-            onSelect={state.select}
-            onCreate={state.startCreate}
-            onDrop={setDropTarget}
-            onExport={setExportTarget}
-          />
-          <div className="gn-user-mgmt-editor-pane">
-            {detailState.error && <Alert type="error" showIcon message={detailState.error} />}
-            {detailState.loading && <div className="gn-user-mgmt-loading"><Spin /></div>}
-            {!draft && !detailState.loading && <UserManagementEmpty className="gn-user-mgmt-empty" icon={<GnUsersIcon />} text={t('user_management.editor.empty')} />}
-            {draft && (
-              <PrincipalEditor
-                profile={profile}
-                controller={draftState}
-                principals={state.principals}
-                inherited={inherited}
-                members={detailState.detail?.members ?? []}
-                writable={state.writable}
-                database={state.database}
-                databases={catalog.databases}
-                loadTables={catalog.loadTables}
-                loadColumns={catalog.loadColumns}
-                loadObjects={catalog.loadObjects}
-                preview={preview}
-                readOnlyReason={detailState.detail?.principal.readOnly ? detailState.detail.principal.readOnlyReason || t('user_management.editor.principal_read_only') : undefined}
-              />
-            )}
-            {draft && (
-              <div className="gn-user-mgmt-footer">
-                <span className="gn-user-mgmt-footer-status">
-                  {draftState.changeCount > 0 ? t('user_management.footer.changes', { count: draftState.changeCount }) : t('user_management.footer.no_changes')}
-                </span>
-                <Button disabled={draftState.changeCount === 0} onClick={draftState.reset}>{t('user_management.footer.discard')}</Button>
-                <Button type="primary" disabled={!canApply} onClick={() => { state.clearOutcome(); setReviewOpen(true); }}>{t('user_management.footer.apply')}</Button>
-              </div>
-            )}
+    <div className="gn-user-mgmt-workbench">
+      <div className="gn-user-mgmt">
+        <UserManagementHeader
+          connection={connection}
+          profile={profile}
+          loading={state.overviewState.loading}
+          databases={catalog.databases}
+          database={state.database}
+          onDatabaseChange={state.setDatabase}
+          onRefresh={state.refreshAll}
+        />
+        {!profile ? <div className="gn-user-mgmt-loading"><Spin /></div> : !profile.supported ? null : (
+          <div className="gn-user-mgmt-body">
+            <PrincipalListPanel
+              profile={profile}
+              principals={state.principals}
+              loading={state.overviewState.loading}
+              selectedRef={state.selection.ref}
+              creating={Boolean(state.selection.creating)}
+              writable={state.writable}
+              onSelect={state.select}
+              onCreate={state.startCreate}
+              onDrop={setDropTarget}
+              onExport={setExportTarget}
+            />
+            <div className="gn-user-mgmt-editor-pane" aria-busy={detailState.loading}>
+              {detailState.error && <Alert type="error" showIcon message={detailState.error} />}
+              {!draft && detailState.showLoading && <div className="gn-user-mgmt-loading"><Spin /></div>}
+              {!draft && !detailState.showLoading && !detailState.error && <UserManagementEmpty className="gn-user-mgmt-empty" icon={<GnUsersIcon />} text={t('user_management.editor.empty')} />}
+              {draft && (
+                <PrincipalEditor
+                  profile={profile}
+                  controller={draftState}
+                  principals={state.principals}
+                  inherited={inherited}
+                  members={detailState.detail?.members ?? []}
+                  writable={state.writable}
+                  database={state.database}
+                  databases={catalog.databases}
+                  loadTables={catalog.loadTables}
+                  loadColumns={catalog.loadColumns}
+                  loadObjects={catalog.loadObjects}
+                  preview={preview}
+                  readOnlyReason={detailState.detail?.principal.readOnly ? detailState.detail.principal.readOnlyReason || t('user_management.editor.principal_read_only') : undefined}
+                />
+              )}
+              {draft && (
+                <div className="gn-user-mgmt-footer">
+                  <span className="gn-user-mgmt-footer-status">
+                    {draftState.changeCount > 0 ? t('user_management.footer.changes', { count: draftState.changeCount }) : t('user_management.footer.no_changes')}
+                  </span>
+                  <Button disabled={detailState.loading || draftState.changeCount === 0} onClick={draftState.reset}>{t('user_management.footer.discard')}</Button>
+                  <Button type="primary" disabled={!canApply} onClick={() => { if (!canApply) return; state.clearOutcome(); setReviewOpen(true); }}>{t('user_management.footer.apply')}</Button>
+                </div>
+              )}
+              {draft && detailState.showLoading && (
+                <div className="gn-user-mgmt-switching-overlay" role="status" aria-live="polite">
+                  <Spin />
+                </div>
+              )}
+            </div>
           </div>
-        </div>
-      )}
-      <ApplyReviewModal
-        open={reviewOpen}
-        family={String(profile?.family || '')}
-        plan={preview.plan}
-        previewLoading={preview.loading}
-        previewError={preview.error}
-        applying={state.applying}
-        outcome={state.outcome}
-        onApply={() => void state.applyDraft()}
-        onClose={() => { setReviewOpen(false); state.clearOutcome(); }}
-      />
-      {dropTarget && <DropPrincipalModal principal={dropTarget} principals={state.principals} backend={backend} config={state.config} onDrop={(options) => state.dropPrincipal(dropTarget.ref, options)} onClose={() => setDropTarget(null)} />}
-      {exportTarget && <ExportDDLModal principal={exportTarget} backend={backend} config={state.config} onClose={() => setExportTarget(null)} />}
-      {state.passwordSyncValue && !reviewOpen && <PasswordSyncModal connection={connection} password={state.passwordSyncValue} backend={backend} onClose={state.clearPasswordSync} />}
+        )}
+        <ApplyReviewModal
+          open={reviewOpen}
+          family={String(profile?.family || '')}
+          plan={preview.plan}
+          previewLoading={preview.loading}
+          previewError={preview.error}
+          applying={state.applying}
+          outcome={state.outcome}
+          onApply={() => void state.applyDraft()}
+          onClose={() => { setReviewOpen(false); state.clearOutcome(); }}
+        />
+        {dropTarget && <DropPrincipalModal principal={dropTarget} principals={state.principals} backend={backend} config={state.config} onDrop={(options) => state.dropPrincipal(dropTarget.ref, options)} onClose={() => setDropTarget(null)} />}
+        {exportTarget && <ExportDDLModal principal={exportTarget} backend={backend} config={state.config} onClose={() => setExportTarget(null)} />}
+        {state.passwordSyncValue && !reviewOpen && <PasswordSyncModal connection={connection} password={state.passwordSyncValue} backend={backend} onClose={state.clearPasswordSync} />}
+      </div>
     </div>
   );
 }

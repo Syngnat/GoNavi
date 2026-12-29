@@ -550,3 +550,37 @@ export const GnGaugeIcon = createGnIcon('gauge', (
     <circle cx="12" cy="13.8" r="1.2" fill="currentColor" />
   </>
 ));
+
+// Network / proxy route globe.
+export const GnGlobeIcon = createGnIcon('globe', (
+  <>
+    <circle cx="12" cy="12" r="8.6" />
+    <ellipse cx="12" cy="12" rx="3.8" ry="8.6" />
+    <path d="M3.8 9.2h16.4M3.8 14.8h16.4" />
+  </>
+));
+
+// Credential / secret key.
+export const GnKeyIcon = createGnIcon('key', (
+  <>
+    <circle cx="8.2" cy="12" r="4.2" />
+    <path d="M12.4 12h8.1M17.2 12v3.2M20.2 12v2.4" />
+  </>
+));
+
+// Encryption padlock.
+export const GnLockIcon = createGnIcon('lock', (
+  <>
+    <rect x="5" y="10.8" width="14" height="9.4" rx="2.4" />
+    <path d="M8.2 10.8V7.6a3.8 3.8 0 0 1 7.6 0v3.2" />
+    <circle cx="12" cy="15.4" r="1.2" fill="currentColor" stroke="none" />
+  </>
+));
+
+// Security verification shield.
+export const GnShieldIcon = createGnIcon('shield', (
+  <>
+    <path d="M12 3.2 19.2 6v5.5c0 4.5-3.1 7.8-7.2 9.3-4.1-1.5-7.2-4.8-7.2-9.3V6z" />
+    <path d="m9.1 12.1 2 2 3.9-4.1" />
+  </>
+));

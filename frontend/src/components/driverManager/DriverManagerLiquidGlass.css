@@ -1,0 +1,314 @@
+/* Driver Manager Workbench: Liquid Glass Material System (Opt-In, Default Off)
+ * Strictly gated behind body[data-liquid-glass="on"] (user setting appearance.liquidGlass).
+ * Zero backdrop-filter on this full-viewport scrolling/input sheet: translucent glass depth
+ * comes from --gn-glass-bg-card + --gn-glass-specular rims + borders/shadows, preventing
+ * Retina full-screen blur VRAM churn and macOS WKWebView IME candidate artifacts.
+ */
+
+@keyframes gn-driver-detail-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, var(--gn-motion-distance-sm, 8px), 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.driver-manager-shell.is-embedded .driver-manager-filterbar {
+  position: relative;
+}
+
+.driver-manager-shell.is-embedded .driver-manager-filter-chip {
+  position: relative;
+  z-index: 1;
+}
+
+.driver-manager-shell.is-embedded .driver-manager-detail-body {
+  animation: gn-driver-detail-enter var(--gn-dur-fast, 180ms) var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+body[data-motion-level="reduced"] .driver-manager-shell.is-embedded .driver-manager-detail-body,
+body.gn-reduce-motion .driver-manager-shell.is-embedded .driver-manager-detail-body,
+body.gn-low-spec .driver-manager-shell.is-embedded .driver-manager-detail-body {
+  animation-duration: 1ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body:not([data-motion-level="fluid"]):not([data-motion-level="snappy"]) .driver-manager-shell.is-embedded .driver-manager-detail-body {
+    animation-duration: 1ms;
+  }
+}
+
+/* 1. Ambient Tinted Glass Canvas + Unified Translucent Glass Sheet (Zero Full-Viewport Blur) */
+body[data-liquid-glass="on"] .gn-driver-manager-workbench {
+  padding: 10px;
+  background:
+    radial-gradient(640px circle at 10% 6%, color-mix(in srgb, var(--gn-accent) 10%, transparent) 0%, transparent 62%),
+    radial-gradient(540px circle at 92% 14%, rgba(16, 185, 129, 0.1) 0%, transparent 58%),
+    radial-gradient(560px circle at 84% 88%, color-mix(in srgb, var(--gn-accent) 10%, transparent) 0%, transparent 62%),
+    radial-gradient(680px circle at 40% 94%, rgba(99, 102, 241, 0.06) 0%, transparent 64%),
+    var(--gn-bg-canvas, var(--gn-bg-panel-2));
+}
+
+body[data-liquid-glass="on"][data-theme="dark"] .gn-driver-manager-workbench {
+  background:
+    radial-gradient(640px circle at 10% 6%, color-mix(in srgb, var(--gn-accent) 15%, transparent) 0%, transparent 62%),
+    radial-gradient(540px circle at 92% 14%, rgba(16, 185, 129, 0.12) 0%, transparent 58%),
+    radial-gradient(560px circle at 84% 88%, color-mix(in srgb, var(--gn-accent) 14%, transparent) 0%, transparent 62%),
+    radial-gradient(680px circle at 40% 94%, rgba(99, 102, 241, 0.1) 0%, transparent 64%),
+    var(--gn-bg-canvas, var(--gn-bg-panel-2));
+}
+
+body[data-liquid-glass="on"] .driver-manager-shell.is-embedded {
+  padding: 0;
+  gap: 0;
+  box-sizing: border-box;
+  border-radius: 12px;
+  border: 1px solid var(--gn-glass-border, var(--gn-br-2));
+  background: var(--gn-glass-bg-card);
+  box-shadow:
+    var(--gn-glass-specular, inset 0 1px 0 rgba(255, 255, 255, 0.56)),
+    0 4px 18px rgba(15, 23, 42, 0.055),
+    0 1px 3px rgba(15, 23, 42, 0.04);
+  overflow: hidden;
+}
+
+body[data-liquid-glass="on"][data-theme="dark"] .driver-manager-shell.is-embedded {
+  border-color: var(--gn-glass-border, rgba(255, 255, 255, 0.08));
+  box-shadow:
+    var(--gn-glass-specular, inset 0 1px 0 rgba(255, 255, 255, 0.065)),
+    0 6px 22px rgba(0, 0, 0, 0.34);
+}
+
+body[data-liquid-glass="on"] .driver-manager-shell.is-embedded > .driver-manager-network-notice,
+body[data-liquid-glass="on"] .driver-manager-shell.is-embedded > .driver-manager-batch-bar {
+  margin: 10px 16px 0;
+}
+
+body[data-liquid-glass="on"] .driver-manager-shell.is-embedded .driver-manager-columns {
+  gap: 0;
+}
+
+/* 2. Seamless Internal Glass Partitions (Zero Nested Blur, Hairline Glass Dividers) */
+body[data-liquid-glass="on"] .driver-manager-shell.is-embedded .driver-manager-a-header {
+  padding: 9px 16px;
+  background: color-mix(in srgb, var(--gn-bg-panel-2) 24%, transparent);
+  border-bottom: 1px solid var(--gn-glass-border, var(--gn-br-1));
+}
+
+body[data-liquid-glass="on"] .driver-manager-shell.is-embedded .driver-manager-list-pane {
+  background: color-mix(in srgb, var(--gn-bg-canvas, var(--gn-bg-panel-2)) 24%, transparent);
+  border-right: 1px solid var(--gn-glass-border, var(--gn-br-1));
+}
+
+body[data-liquid-glass="on"][data-theme="dark"] .driver-manager-shell.is-embedded .driver-manager-list-pane {
+  background: rgba(0, 0, 0, 0.14);
+}
+
+body[data-liquid-glass="on"] .driver-manager-shell.is-embedded .driver-manager-detail {
+  background: transparent;
+}
+
+/* 3. Translucent Glass Header & Action Controls (Zero Nested Blur) */
+body[data-liquid-glass="on"] .driver-manager-a-mirror-slot .ant-select-selector,
+body[data-liquid-glass="on"] .driver-manager-shell.is-embedded .driver-manager-a-icon-btn.ant-btn,
+body[data-liquid-glass="on"] .driver-manager-shell.is-embedded .driver-manager-a-menu-btn.ant-btn,
+body[data-liquid-glass="on"] .driver-manager-shell.is-embedded .driver-manager-a-sort-select .ant-select-selector,
+body[data-liquid-glass="on"] .driver-manager-shell.is-embedded .driver-manager-a-summary-actions .ant-btn-default:not(.ant-btn-dangerous) {
+  border-color: var(--gn-glass-border, var(--gn-br-2)) !important;
+  background: var(--gn-glass-bg-control) !important;
+  box-shadow: var(--gn-glass-shadow-control) !important;
+}
+
+body[data-liquid-glass="on"] .driver-manager-shell.is-embedded .driver-manager-a-icon-btn.ant-btn:not(:disabled):hover,
+body[data-liquid-glass="on"] .driver-manager-shell.is-embedded .driver-manager-a-menu-btn.ant-btn:not(:disabled):hover,
+body[data-liquid-glass="on"] .driver-manager-shell.is-embedded .driver-manager-a-summary-actions .ant-btn-default:not(.ant-btn-dangerous):not(:disabled):hover {
+  background: var(--gn-glass-bg-control-hover) !important;
+  border-color: var(--gn-glass-border-strong, var(--gn-br-3)) !important;
+  box-shadow: var(--gn-glass-shadow-control-hover) !important;
+}
+
+body[data-liquid-glass="on"] .driver-manager-shell.is-embedded .driver-manager-a-summary-actions .ant-btn-dangerous {
+  border-color: color-mix(in srgb, var(--gn-danger) 34%, transparent) !important;
+  background: color-mix(in srgb, var(--gn-danger) 8%, transparent) !important;
+  box-shadow: var(--gn-glass-specular) !important;
+}
+
+body[data-liquid-glass="on"] .driver-manager-shell.is-embedded .driver-manager-a-summary-actions .ant-btn-dangerous:not(:disabled):hover {
+  border-color: color-mix(in srgb, var(--gn-danger) 56%, transparent) !important;
+  background: color-mix(in srgb, var(--gn-danger) 15%, transparent) !important;
+}
+
+/* 4. Left Master Rail: Frosted Filter Track + Sliding Glass Pill + Floating List Rows */
+body[data-liquid-glass="on"] .driver-manager-shell.is-embedded .driver-manager-a-rail-controls {
+  gap: 8px;
+  min-height: 94px;
+  padding: 11px 14px;
+  background: transparent;
+  border-bottom-color: var(--gn-glass-border, var(--gn-br-1));
+}
+
+body[data-liquid-glass="on"] .driver-manager-shell.is-embedded .driver-manager-a-summary {
+  min-height: 94px;
+  border-bottom-color: var(--gn-glass-border, var(--gn-br-1));
+}
+
+body[data-liquid-glass="on"] .driver-manager-shell.is-embedded .driver-manager-a-search-input.ant-input-affix-wrapper,
+body[data-liquid-glass="on"] .driver-manager-shell.is-embedded .driver-manager-version-control .ant-select-selector {
+  border-color: var(--gn-glass-border, var(--gn-br-2)) !important;
+  background: color-mix(in srgb, var(--gn-bg-input) 78%, transparent) !important;
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.04) !important;
+}
+
+body[data-liquid-glass="on"][data-theme="dark"] .driver-manager-shell.is-embedded .driver-manager-a-search-input.ant-input-affix-wrapper,
+body[data-liquid-glass="on"][data-theme="dark"] .driver-manager-shell.is-embedded .driver-manager-version-control .ant-select-selector {
+  background: rgba(0, 0, 0, 0.24) !important;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.32) !important;
+}
+
+body[data-liquid-glass="on"] .driver-manager-shell.is-embedded .driver-manager-filterbar {
+  padding: 3px;
+  gap: 2px;
+  border-radius: 9px;
+  border: 1px solid var(--gn-glass-border, var(--gn-br-1));
+  background: var(--gn-glass-bg-track);
+  box-shadow: var(--gn-glass-track-shadow);
+  flex-wrap: nowrap;
+}
+
+body[data-liquid-glass="on"] .driver-manager-shell.is-embedded .driver-manager-filterbar .gn-sliding-active-pill {
+  border-radius: 6px;
+  background: var(--gn-glass-bg-pill);
+  border: 1px solid var(--gn-glass-border-strong);
+  box-shadow: var(--gn-glass-shadow-pill);
+}
+
+body[data-liquid-glass="on"] .driver-manager-shell.is-embedded .driver-manager-filter-chip {
+  height: 26px;
+  min-height: 26px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--gn-fg-3);
+  transition-property: color, background-color, border-color;
+  transition-duration: var(--gn-dur-fast, 160ms);
+}
+
+body[data-liquid-glass="on"] .driver-manager-shell.is-embedded .driver-manager-filter-chip:not(.is-active):hover {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--gn-bg-hover) 72%, transparent);
+  color: var(--gn-fg-1);
+}
+
+body[data-liquid-glass="on"] .driver-manager-shell.is-embedded .driver-manager-filterbar[data-has-sliding-indicator="true"] .driver-manager-filter-chip.is-active {
+  border-color: transparent;
+  background: transparent;
+  color: var(--gn-accent);
+  font-weight: 600;
+}
+
+body[data-liquid-glass="on"] .driver-manager-shell.is-embedded .driver-manager-filterbar:not([data-has-sliding-indicator="true"]) .driver-manager-filter-chip.is-active {
+  border-color: var(--gn-glass-border-strong);
+  background: var(--gn-glass-bg-pill);
+  color: var(--gn-accent);
+  box-shadow: var(--gn-glass-shadow-pill);
+}
+
+body[data-liquid-glass="on"] .driver-manager-shell.is-embedded .driver-manager-filter-chip.is-active .driver-manager-filter-chip-count {
+  color: var(--gn-accent);
+}
+
+body[data-liquid-glass="on"] .driver-manager-shell.is-embedded .driver-manager-list {
+  padding: 6px 8px;
+  gap: 2px;
+}
+
+body[data-liquid-glass="on"] .driver-manager-shell.is-embedded .driver-manager-list-item {
+  min-height: 52px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  transition-property: background-color, border-color, box-shadow;
+  transition-duration: var(--gn-dur-fast, 150ms);
+}
+
+body[data-liquid-glass="on"] .driver-manager-shell.is-embedded .driver-manager-list-item:not(.is-selected):hover {
+  background: color-mix(in srgb, var(--gn-bg-hover) 76%, transparent);
+  border-color: var(--gn-glass-border, var(--gn-br-1));
+}
+
+body[data-liquid-glass="on"] .driver-manager-shell.is-embedded .driver-manager-list-item.is-selected {
+  border-color: color-mix(in srgb, var(--gn-accent) 32%, var(--gn-glass-border, transparent));
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--gn-accent) 13%, var(--gn-bg-input, transparent)) 0%,
+    color-mix(in srgb, var(--gn-accent) 6%, transparent) 100%
+  );
+  box-shadow:
+    var(--gn-glass-specular),
+    inset 3px 0 0 var(--gn-accent),
+    0 2px 10px color-mix(in srgb, var(--gn-accent) 10%, transparent);
+}
+
+body[data-liquid-glass="on"] .driver-manager-shell.is-embedded .driver-manager-icon-badge {
+  border-color: var(--gn-glass-border, var(--gn-br-1));
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.06);
+}
+
+/* 5. Right Detail Sections, Recessed Glass Path Fields & Docked Console */
+body[data-liquid-glass="on"] .driver-manager-shell.is-embedded .driver-manager-a-section {
+  border-top-color: var(--gn-glass-border, var(--gn-br-1));
+}
+
+body[data-liquid-glass="on"] .driver-manager-shell.is-embedded .driver-manager-a-runtime-pill {
+  border-color: var(--gn-glass-border, var(--gn-br-2));
+  background: var(--gn-glass-bg-control);
+  box-shadow: var(--gn-glass-specular);
+}
+
+body[data-liquid-glass="on"] .driver-manager-shell.is-embedded .driver-manager-a-runtime-pill.is-warning {
+  border-color: color-mix(in srgb, var(--gn-warn) 36%, transparent);
+  background: color-mix(in srgb, var(--gn-warn) 12%, transparent);
+}
+
+body[data-liquid-glass="on"] .driver-manager-shell.is-embedded .driver-manager-a-runtime-pill.is-ok {
+  border-color: color-mix(in srgb, var(--gn-accent) 34%, transparent);
+  background: color-mix(in srgb, var(--gn-accent) 12%, transparent);
+}
+
+body[data-liquid-glass="on"] .driver-manager-shell.is-embedded .driver-manager-path-box {
+  border-color: var(--gn-glass-border, var(--gn-br-1));
+  background: color-mix(in srgb, var(--gn-bg-canvas, var(--gn-bg-panel-2)) 58%, transparent);
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+body[data-liquid-glass="on"][data-theme="dark"] .driver-manager-shell.is-embedded .driver-manager-path-box {
+  background: rgba(0, 0, 0, 0.24);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.32);
+}
+
+body[data-liquid-glass="on"] .driver-manager-shell.is-embedded .driver-manager-log-section {
+  border-top-color: var(--gn-glass-border, var(--gn-br-2));
+  background: color-mix(in srgb, var(--gn-bg-canvas, var(--gn-bg-panel-2)) 48%, transparent);
+}
+
+body[data-liquid-glass="on"][data-theme="dark"] .driver-manager-shell.is-embedded .driver-manager-log-section {
+  background: rgba(0, 0, 0, 0.18);
+}
+
+body[data-liquid-glass="on"] .driver-manager-shell.is-embedded .driver-manager-a-log-header {
+  border-bottom-color: var(--gn-glass-border, var(--gn-br-1));
+  background: transparent;
+}
+
+body[data-liquid-glass="on"] .driver-manager-shell.is-embedded .driver-manager-a-log-body {
+  background: transparent;
+}
+
+/* 6. Low-Spec Automatic Blur Degradation */
+body.gn-low-spec .driver-manager-shell.is-embedded {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}

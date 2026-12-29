@@ -177,8 +177,11 @@ body[data-ui-version="v2"] .driver-manager-shell.is-embedded .driver-manager-a-p
 .driver-manager-a-rail-controls {
   display: flex;
   flex-direction: column;
+  justify-content: center;
   gap: 10px;
+  min-height: 92px;
   padding: 12px 14px;
+  box-sizing: border-box;
   border-bottom: 1px solid var(--gn-br-1);
   background: var(--gn-bg-panel-2);
 }

@@ -1,5 +1,7 @@
+import { useRef } from 'react';
 import { Empty, Input, Select } from 'antd';
 import { t } from '../../i18n';
+import { GonaviSlidingActivePill } from '../../ui-kit/primitives/SlidingActivePill';
 import { Text, type DriverListSortKey } from './driverManagerModel';
 import type { DriverManagerModalProps } from '../DriverManagerModal';
 import type { DriverManagerNetworkSummaryApi } from './driverManagerNetworkSummary';
@@ -63,6 +65,7 @@ export const DriverManagerColumns = ({
   normalizedSearchKeyword,
   renderDriverLogSection,
 }: DriverManagerColumnsProps) => {
+  const filterBarRef = useRef<HTMLDivElement | null>(null);
   const filterChips = [
     { key: 'all', label: t('driver.modal.stats.total'), count: statusSummary.total },
     { key: 'needsUpdate', label: t('driver.modal.stats.needsUpdate'), count: statusSummary.needsUpdate, tone: 'needsUpdate' },
@@ -78,7 +81,14 @@ export const DriverManagerColumns = ({
   ];
 
   const renderFilterBar = () => (
-    <div className="driver-manager-filterbar">
+    <div ref={filterBarRef} className="driver-manager-filterbar">
+      {embedded ? (
+        <GonaviSlidingActivePill
+          containerRef={filterBarRef}
+          activeSelector=".driver-manager-filter-chip.is-active"
+          deps={[driverFilter, statusSummary.total, statusSummary.needsUpdate, statusSummary.enabled, statusSummary.notEnabled]}
+        />
+      ) : null}
       {filterChips.map((chip) => (
         <button
           key={chip.key}

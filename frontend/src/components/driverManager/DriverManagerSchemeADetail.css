@@ -32,7 +32,10 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px 16px;
-  padding: 20px 24px 16px;
+  min-height: 92px;
+  padding: 16px 24px;
+  box-sizing: border-box;
+  border-bottom: 1px solid var(--gn-br-1);
 }
 
 .driver-manager-a-summary-left {
@@ -147,6 +150,10 @@ body[data-ui-version="v2"] .driver-manager-shell.is-embedded .ant-tag-default {
 .driver-manager-a-section {
   padding: 18px 24px;
   border-top: 1px solid var(--gn-br-1);
+}
+
+.driver-manager-a-summary + .driver-manager-a-section {
+  border-top: 0;
 }
 
 .driver-manager-a-section-heading {
