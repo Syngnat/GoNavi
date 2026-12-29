@@ -69,6 +69,7 @@ export const buildDataGridCommitChangeSet = ({
     deletedRowKeys,
     data,
     editLocator,
+    isSQLiteTable = false,
     visibleColumnNames,
     rowKeyToString,
     normalizeCommitCellValue,
@@ -81,6 +82,7 @@ export const buildDataGridCommitChangeSet = ({
     deletedRowKeys: Set<string>;
     data: any[];
     editLocator?: EditRowLocator;
+    isSQLiteTable?: boolean;
     visibleColumnNames: string[];
     rowKeyToString: (key: any) => string;
     normalizeCommitCellValue: NormalizeCommitCellValue;
@@ -100,6 +102,15 @@ export const buildDataGridCommitChangeSet = ({
     let unsafeColumn = locatorNames.find(hasOuterWhitespace) ?? visibleColumnNames.find((name) => (
         hasOuterWhitespace(name) && locatorNamesLower.has(name.trim().toLowerCase())
     ));
+    // SQLite UPDATE SET accepts raw names. WHERE and reverse SQL still require
+    // an unambiguous, unchanged primary key with no identifier delimiters.
+    const [primaryKey] = editLocator.columns;
+    const allowExactUpdates = isSQLiteTable && editLocator.strategy === 'primary-key'
+        && !editLocator.writableColumns && !editLocator.hiddenColumns?.length
+        && editLocator.columns.length === 1 && editLocator.valueColumns.length === 1
+        && primaryKey === editLocator.valueColumns[0] && visibleColumnNames.includes(primaryKey)
+        && /^[\p{L}_][\p{L}\p{N}_]*$/u.test(primaryKey)
+        && addedRows.length === 0 && deletedRowKeys.size === 0;
     const resolveCommitColumn = (column: string) => {
         const target = resolveWritableColumnName(column, editLocator);
         if (!target) return undefined;
@@ -117,9 +128,13 @@ export const buildDataGridCommitChangeSet = ({
     ): { values: Record<string, any>; previous: Record<string, any> } => {
         const normalizedValues: Record<string, any> = {};
         const previousValues: Record<string, any> = {};
+        const exactUpdate = allowExactUpdates && mode === 'update' && source
+            && !Object.prototype.hasOwnProperty.call(values, primaryKey);
         Object.entries(values).forEach(([col, val]) => {
             if (!shouldCommitColumn(col)) return;
-            const commitColumnName = resolveCommitColumn(col);
+            const commitColumnName = exactUpdate && hasOuterWhitespace(col)
+                && visibleColumnNames.includes(col) && Object.prototype.hasOwnProperty.call(source, col)
+                ? col : resolveCommitColumn(col);
             if (!commitColumnName) return;
             // 基准值才携带截断标记，编辑后的文本可能已完全替换它。
             if (source && isTruncatedPreviewValue(source[col])) return;

@@ -130,8 +130,7 @@ export const useDataGridInlineEditor = ({
     }, [canEditContextMenuCell, cellContextMenu.dataIndex, cellContextMenu.record, cellContextMenu.title, closeVirtualInlineEditor, openCellEditor, resolveContextMenuFieldName]);
 
     const handleUndoContextMenuCellChange = useCallback(() => {
-      const record = cellContextMenu.record;
-      const dataIndex = String(cellContextMenu.dataIndex || '').trim();
+      const { record, dataIndex } = cellContextMenu;
       const rowKey = record?.[GONAVI_ROW_KEY];
       if (!record || !dataIndex || rowKey === undefined || rowKey === null) return;
 

@@ -165,6 +165,39 @@ describe('commit column names with surrounding whitespace', () => {
     shouldCommitColumn: (column: string) => column !== GONAVI_ROW_KEY,
   };
 
+  it('preserves both exact columns in SQLite table updates and their before-images', () => {
+    const changes = { code: 'keep', ' code ': null };
+    for (const patch of [changes, { ...input.data[0], ...changes }]) {
+      const result = buildDataGridCommitChangeSet({ ...input, isSQLiteTable: true, modifiedRows: { '1': patch } });
+      expect(result.ok && result.changes.updates).toEqual([{
+        keys: { id: 1 }, values: changes, previousValues: { code: 'first', ' code ': 'second' },
+      }]);
+    }
+  });
+
+  it('keeps SQLite alias, locator, missing column and non-update guards', () => {
+    const update = { ...input, isSQLiteTable: true, modifiedRows: { '1': { ' code ': null } } };
+    const pk = input.editLocator;
+    for (const overrides of [
+      { editLocator: { ...pk, writableColumns: { ' code ': 'code' } } },
+      { editLocator: { ...pk, strategy: 'all-columns' as const } },
+      { editLocator: { ...pk, columns: ['code'], valueColumns: ['code'] } },
+      { editLocator: { ...pk, valueColumns: ['otherId'] } },
+      {
+        editLocator: { ...pk, columns: ['[id]'], valueColumns: ['[id]'] },
+        data: [{ ...input.data[0], '[id]': 2 }],
+        visibleColumnNames: [...input.visibleColumnNames, '[id]'],
+      },
+      { visibleColumnNames: ['id', ' id ', 'code', ' code '] },
+      { modifiedRows: { '1': { ' missing ': null } } },
+      { modifiedRows: { '1': { id: 2, ' code ': null } } },
+      { addedRows: [{ ' code ': 'new' }] },
+      { deletedRowKeys: new Set(['1']) },
+    ]) {
+      expect(buildDataGridCommitChangeSet({ ...update, ...overrides }).ok).toBe(false);
+    }
+  });
+
   it('rejects the entire change set instead of redirecting writes to a trimmed name', () => {
     const result = buildDataGridCommitChangeSet({
       ...input,

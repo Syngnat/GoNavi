@@ -572,8 +572,8 @@ export const useDataGridCellEditing = ({
     handleCellSaveRef.current = handleCellSave;
 
     const handleCellSetNull = useCallback(() => {
-      const record = cellContextMenu.record;
-      const dataIndex = String(cellContextMenu.dataIndex || '').trim();
+      // Selection and undo use the exact column key: " code " and "code" can coexist.
+      const { record, dataIndex } = cellContextMenu;
       const rowKey = record?.[GONAVI_ROW_KEY];
       if (!record || !dataIndex || rowKey === undefined || rowKey === null) return;
 
@@ -584,8 +584,7 @@ export const useDataGridCellEditing = ({
     }, [GONAVI_ROW_KEY, cellContextMenu.dataIndex, cellContextMenu.record, handleSetNullForSelectedCells]);
 
     const canUndoContextMenuCellChange = useMemo(() => {
-      const record = cellContextMenu.record;
-      const dataIndex = String(cellContextMenu.dataIndex || '').trim();
+      const { record, dataIndex } = cellContextMenu;
       const rowKey = record?.[GONAVI_ROW_KEY];
       if (!record || !dataIndex || rowKey === undefined || rowKey === null) return false;
       const keyStr = rowKeyStr(rowKey);

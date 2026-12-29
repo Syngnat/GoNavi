@@ -369,9 +369,8 @@ export const useDataGridMetadata = (ctx: UseDataGridMetadataContext) => {
   }, [foreignKeyMap]);
 
   const getColumnFilterType = useCallback((columnName: string): string => {
-    const normalizedName = String(columnName || '').trim();
-    if (!normalizedName) return '';
-    return (resolvedColumnMetaMap[normalizedName] || columnMetaMapByLowerName[normalizedName.toLowerCase()])?.type || '';
+    if (!columnName) return '';
+    return (resolvedColumnMetaMap[columnName] || columnMetaMapByLowerName[columnName.toLowerCase()])?.type || '';
   }, [resolvedColumnMetaMap, columnMetaMapByLowerName]);
 
   const allTableColumnNames = useMemo(() => {

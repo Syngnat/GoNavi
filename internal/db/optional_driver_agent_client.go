@@ -37,6 +37,8 @@ type optionalDriverAgentClient struct {
 	protocolSchema string
 	// inFlightCancel 来自 connect 响应；旧版 agent 不回显（false）。
 	inFlightCancel bool
+	// Legacy SQLite agents omit this capability and trim UPDATE column names.
+	rawSQLiteUpdateColumns bool
 	// nextRequestID 与 inFlightRequestID 供取消通知定位目标请求：前者是请求 ID 计数，
 	// 后者是当前持有串行传输的请求。二者都由 requestMu 保护，因为取消通知由
 	// 独立的 watcher goroutine 发出，不再只在持锁的调用线程里读写。
@@ -51,6 +53,12 @@ func (c *optionalDriverAgentClient) schema() string {
 	c.stateMu.Lock()
 	defer c.stateMu.Unlock()
 	return c.protocolSchema
+}
+
+func (c *optionalDriverAgentClient) supportsRawSQLiteUpdateColumns() bool {
+	c.stateMu.Lock()
+	defer c.stateMu.Unlock()
+	return c.rawSQLiteUpdateColumns
 }
 
 func (c *optionalDriverAgentClient) setSchema(schema string) {

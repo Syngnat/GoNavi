@@ -1,0 +1,184 @@
+import React from 'react';
+import { act, create, type ReactTestRenderer } from 'react-test-renderer';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import DataGrid, { GONAVI_ROW_KEY } from './DataGrid';
+import DataGridToolbarFrame from './DataGridToolbarFrame';
+import { t } from '../i18n';
+import { backendApp, messageApi, storeState, testRenderState } from './dataGridDdlTestState';
+import { createRenderedCellTarget, findButton, waitForEffects } from './dataGridDdlTestHelpers';
+import { setUpDataGridDdlTest, tearDownDataGridDdlTest } from './dataGridDdlTestHooks';
+
+vi.mock('../store', async () => (await import('./dataGridDdlTestState')).mockModule1());
+vi.mock('../../wailsjs/go/app/App', async () => (await import('./dataGridDdlTestState')).mockModule2());
+vi.mock('../../wailsjs/runtime/runtime', async () => (await import('./dataGridDdlTestState')).mockModule3());
+vi.mock('react-dom', async () => (await import('./dataGridDdlTestState')).mockModule4());
+vi.mock('@monaco-editor/react', async () => (await import('./dataGridDdlTestState')).mockModule5());
+vi.mock('./ImportPreviewModal', async () => (await import('./dataGridDdlTestState')).mockModule6());
+vi.mock('./TableDesigner', async () => (await import('./dataGridDdlTestState')).mockModule7());
+vi.mock('@ant-design/icons', async () => (await import('./dataGridDdlTestState')).mockModule8());
+vi.mock('@dnd-kit/core', async () => (await import('./dataGridDdlTestState')).mockModule9());
+vi.mock('@dnd-kit/sortable', async () => (await import('./dataGridDdlTestState')).mockModule10());
+vi.mock('@dnd-kit/utilities', async () => (await import('./dataGridDdlTestState')).mockModule11());
+vi.mock('antd', async () => (await import('./dataGridDdlTestState')).mockModule12());
+
+describe('DataGrid context-menu NULL on columns with surrounding spaces', () => {
+  let renderer: ReactTestRenderer;
+  const toolbar = () => renderer.root.findByType(DataGridToolbarFrame).props;
+
+  beforeEach(() => {
+    setUpDataGridDdlTest();
+    messageApi.error.mockClear();
+  });
+
+  const renderGrid = async (
+    type = 'sqlite',
+    exportScope: 'table' | 'queryResult' = 'table',
+    objectType: 'table' | 'view' = 'table',
+    onlyPadded = false,
+  ) => {
+    storeState.connections[0].config.type = type;
+    const columns = [
+      { name: 'id', type: 'INTEGER', key: 'PRI' },
+      ...(onlyPadded ? [] : [{ name: 'code', type: 'INTEGER' }]),
+      { name: ' code ', type: 'TEXT' },
+    ];
+    backendApp.DBGetColumns.mockResolvedValue({ success: true, data: columns });
+    backendApp.PreviewChanges.mockResolvedValue({ success: true, data: { inserts: [], updates: [], deletes: [] } });
+    backendApp.ApplyChanges.mockResolvedValue({ success: true, data: { inserts: [], updates: [], deletes: [] } });
+    const row = { [GONAVI_ROW_KEY]: 'row-1', id: 1, ...(onlyPadded ? {} : { code: 'A123' }), ' code ': 'B456' };
+    await act(async () => {
+      renderer = create(
+        <DataGrid
+          data={[row]}
+          columnNames={columns.map(({ name }) => name)}
+          loading={false}
+          tableName="demo"
+          exportScope={exportScope}
+          objectType={objectType}
+          dbName="main"
+          connectionId="conn-1"
+          pkColumns={['id']}
+          onApplyFilter={vi.fn()}
+        />,
+      );
+    });
+    await waitForEffects();
+  };
+
+  afterEach(() => {
+    act(() => { renderer?.unmount(); });
+    tearDownDataGridDdlTest();
+  });
+
+  const clickAction = async (name: string, selected: boolean, label: string) => {
+    const column = () => testRenderState.latestColumns.find((item) => item.key === name);
+    if (selected) {
+      // The grid contains one row, so selecting this column selects exactly the clicked cell.
+      messageApi.info.mockResolvedValueOnce(undefined);
+      await act(async () => { toolbar().onToggleCellEditMode(); });
+      await act(async () => {
+        const header = column();
+        header.onHeaderCell(header).onClickCapture({
+          target: { closest: () => null }, preventDefault: vi.fn(), stopPropagation: vi.fn(),
+        });
+      });
+    }
+    expect(toolbar().selectedCellsSize).toBe(selected ? 1 : 0);
+    const row = testRenderState.latestTableProps.dataSource[0];
+    const target = createRenderedCellTarget(row[GONAVI_ROW_KEY], name);
+    await act(async () => {
+      column().onCell(row).onContextMenu({
+        currentTarget: target, target, clientX: 120, clientY: 88,
+        preventDefault: vi.fn(), stopPropagation: vi.fn(),
+      });
+    });
+    await act(async () => {
+      findButton(renderer, label).props.onClick({
+        preventDefault: vi.fn(), stopPropagation: vi.fn(),
+      });
+    });
+  };
+
+  const setNull = (name: string) => clickAction(name, false, t('data_grid.batch_fill.set_null'));
+
+  it.each([
+    { selected: false, action: 'set_null' },
+    { selected: true, action: 'set_null' },
+    { selected: true, action: 'set_null_selected' },
+  ] as const)('previews and saves the exact SQLite column via $action (selected=$selected)', async ({ selected, action }) => {
+    await renderGrid();
+    await clickAction(' code ', selected, t(`data_grid.batch_fill.${action}`));
+    expect.soft(testRenderState.latestTableProps.dataSource[0]).toMatchObject({ code: 'A123', ' code ': null });
+    const updates = [{ keys: { id: 1 }, values: { ' code ': null }, previousValues: { ' code ': 'B456' } }];
+    await act(async () => { await toolbar().onPreviewChanges(); });
+    expect.soft(backendApp.PreviewChanges.mock.calls[0]?.[3].updates).toEqual(updates);
+    await act(async () => { await toolbar().onCommit(); });
+    expect(backendApp.ApplyChanges).toHaveBeenCalledTimes(1);
+    expect(backendApp.ApplyChanges.mock.calls[0][3].updates).toEqual(updates);
+  });
+
+  it('keeps both changes and both original values in the same row', async () => {
+    await renderGrid();
+    await setNull('code');
+    await setNull(' code ');
+    await act(async () => { await toolbar().onCommit(); });
+    expect(backendApp.ApplyChanges.mock.calls[0]?.[3].updates).toEqual([{
+      keys: { id: 1 }, values: { code: null, ' code ': null }, previousValues: { code: 'A123', ' code ': 'B456' },
+    }]);
+  });
+
+  it('undoes just the padded column before saving the other pending edit', async () => {
+    await renderGrid();
+    await setNull('code');
+    await setNull(' code ');
+    await clickAction(' code ', false, t('data_grid.context_menu.undo_cell_change'));
+    expect(testRenderState.latestTableProps.dataSource[0]).toMatchObject({ code: null, ' code ': 'B456' });
+    await act(async () => { await toolbar().onCommit(); });
+    expect(backendApp.ApplyChanges.mock.calls[0]?.[3].updates).toEqual([
+      { keys: { id: 1 }, values: { code: null }, previousValues: { code: 'A123' } },
+    ]);
+  });
+
+  it('uses the exact type when normalizing a text edit next to a numeric column', async () => {
+    await renderGrid();
+    for (const [key, value] of [['code', '42'], [' code ', '0042']]) {
+      await clickAction(key, false, t('data_grid.context_menu.edit_cell_in_editor'));
+      const editor = renderer.root.findByProps({ 'data-monaco-editor': 'true' });
+      await act(async () => { editor.parent!.props.onChange(value); });
+      await act(async () => { findButton(renderer, t('common.save')).props.onClick(); });
+    }
+    await act(async () => { await toolbar().onCommit(); });
+    expect(backendApp.ApplyChanges.mock.calls[0]?.[3].updates).toEqual([{
+      keys: { id: 1 }, values: { code: 42, ' code ': '0042' }, previousValues: { code: 'A123', ' code ': 'B456' },
+    }]);
+  });
+
+  it.each([true, false])('retains the default text filter (only padded = %s)', async (onlyPadded) => {
+    await renderGrid('sqlite', 'table', 'table', onlyPadded);
+    const column = testRenderState.latestColumns.find((item) => item.key === ' code ');
+    expect(column.title.props.columnFilter.defaultOperator).toBe('CONTAINS');
+  });
+
+  it.each([
+    ['postgres', 'table', 'table'],
+    ['sqlite', 'queryResult', 'table'],
+    ['sqlite', 'table', 'view'],
+  ] as const)('keeps the save guard for %s %s %s', async (type, scope, objectType) => {
+    await renderGrid(type, scope, objectType);
+    await setNull(' code ');
+    await act(async () => { await toolbar().onCommit(); });
+    expect(backendApp.ApplyChanges).not.toHaveBeenCalled();
+    expect(messageApi.error).toHaveBeenCalledWith(expect.stringContaining('" code "'));
+  });
+
+  it('submits only the ordinary column when it is the clicked cell', async () => {
+    await renderGrid();
+    await setNull('code');
+    expect(testRenderState.latestTableProps.dataSource[0]).toMatchObject({ code: null, ' code ': 'B456' });
+    await act(async () => { await toolbar().onCommit(); });
+    expect(backendApp.ApplyChanges).toHaveBeenCalledTimes(1);
+    expect(backendApp.ApplyChanges.mock.calls[0][3].updates).toEqual([
+      { keys: { id: 1 }, values: { code: null }, previousValues: { code: 'A123' } },
+    ]);
+  });
+});

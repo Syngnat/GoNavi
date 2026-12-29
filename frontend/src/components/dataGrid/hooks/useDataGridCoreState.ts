@@ -328,6 +328,7 @@ export const useDataGridCoreState = ({
     const importRestricted = isConnectionDataImportRestricted(currentConnConfig);
     const dbType = dataSourceCaps.type;
     const isMongoDBConnection = dbType === 'mongodb';
+    const isSQLiteTable = dbType === 'sqlite' && exportScope === 'table' && objectType === 'table';
     const isDuckDBConnection = dataSourceCaps.type === 'duckdb';
     const supportsCopyInsert = dataSourceCaps.supportsCopyInsert;
     const supportsSqlQueryExport = dataSourceCaps.supportsSqlQueryExport;
@@ -525,7 +526,7 @@ export const useDataGridCoreState = ({
         dataChangeOutputColumnNames, sensors, columnOrderDragScopeRef, reorderVisibleColumns,
         selectionColumnWidth, currentConnConfig, prefersManualTotalCount,
         supportsApproximateTableCount, supportsApproximateTotalPages, designerReadOnly, dbType,
-        isMongoDBConnection, supportsCopyInsert, supportsSqlQueryExport, isQueryResultExport,
+        isMongoDBConnection, isSQLiteTable, supportsCopyInsert, supportsSqlQueryExport, isQueryResultExport,
         canImport, canExport, resolvedDdlDbName, resolvedDdlTableName, canViewDdl,
         canOpenObjectDesigner, hasFilteredExportSql, mongoAwareEditableText, mongoAwareFormText,
         normalizeMongoEditedCellValue, normalizeMongoEditedRow, themeStyles,

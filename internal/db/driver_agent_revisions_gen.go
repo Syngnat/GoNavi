@@ -10,7 +10,7 @@ func init() {
 		"starrocks":     "src-269bec04061c448f",
 		"sphinx":        "src-c0b696c33b2f1036",
 		"sqlserver":     "src-14aa13f962a54ed0",
-		"sqlite":        "src-91a11e67ccf31ed4",
+		"sqlite":        "src-52790614e65d24f4",
 		"duckdb":        "src-5f6e78309fa309b1",
 		"dameng":        "src-d1c0c3c70ce37e33",
 		"kingbase":      "src-7d6b921473d3c2c1",

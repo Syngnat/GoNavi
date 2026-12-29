@@ -28,6 +28,7 @@
 - 旧版 agent 触发写帧上限时不会写出半帧，而是返回完整的小失败帧，帧边界仍然可信；同一 transport 保持可用，不触发 `forceTerminate` 或连接池刷新重建。
 - `CollectStreamQueryWithBudget` 命中 `RowBudget` 上限时立即取消派生的 `streamCtx` 触发在途 `cancelQuery`（旧代理无此能力时终止运输）以停止继续拉取，并仅在父 `ctx.Err() == nil` 时返回截断前缀且不报错。
 - 仅无参、非插件只读事务、且在连接或当前托管会话上支持 `StreamQueryExecer` 的只读查询可回退到 `streamQuery`；含副作用的 query-first 写语句、参数化查询与插件只读查询严禁静默回退或丢参数重放。
+- SQLite 代理在 `connect` 响应中声明 `rawSQLiteUpdateColumns: true`，表示 `UPDATE SET` 按原始列名引用。若缺少该能力，客户端在发送前拒绝旧代理会改写列名的整批更新。版本指纹相同也不能代替能力声明。
 - 修改 `cmd/optional-driver-agent/*` 或 `tools/generate-driver-agent-revisions.sh` 纳入的共享协议/驱动源码后，必须同步重新生成 `internal/db/driver_agent_revisions_gen.go`。
 
 ## 失败语义

@@ -198,7 +198,7 @@ export const useDataGridColumnTitles = ({
             String(cond?.column || '') === normalizedName && String(cond?.op || '') !== 'CUSTOM'
         ));
         const firstCondition = columnFilterConditions[0];
-        const defaultOperator = resolveDefaultGridFilterOperator(getColumnFilterType(normalizedName));
+        const defaultOperator = resolveDefaultGridFilterOperator(getColumnFilterType(columnName));
         return {
             active: columnFilterConditions.some((cond) => cond.enabled !== false),
             defaultOperator,

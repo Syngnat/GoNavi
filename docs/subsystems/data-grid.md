@@ -30,6 +30,7 @@
 - 单值粘贴可填充多单元格选区；矩阵粘贴按起点平铺，越过边界必须提示。
 - 截断预览值禁止粘贴写回，避免覆盖数据库原始 LOB。
 - 提交变更集时，对带首尾空白的列名仅拦截实际命中或抢先遮蔽普通键的 `writableColumns` 映射条目，定位列冲突检查按小写比对，避免误拦普通列编辑或漏拦大小写冲突。
+- SQLite 原表按单个普通主键定位时，仅更新非定位列且无别名映射的批次可以保留列名首尾空格。右键置 NULL、撤销、提交和还原都使用原始列名。其他驱动、定位歧义和增删仍走原有保护。
 - 已知字符列（含 `ntext`、`citext`、`bpchar`、`FixedString`、`Nullable(...)` / `LowCardinality(...)` 及带修饰词/数组后缀的文本类型）在显示、复制、内联/行/JSON 编辑器、数据预览面板、批量填充/置 NULL 与剪贴板粘贴路径统一保留原始日期时间字符串并按严格字符串相等比对，不吞掉时区偏移或 `T`/空格差异。
 - 虚拟表横向同步区分「有数据（存在 `.ant-table-tbody-virtual-holder`）」与「空数据回退（`rc-table` 退回常规 `.ant-table-body`）」两条路径：进入空表或未命中虚拟滚动宿主时必须经 `resetDataGridHeaderToNativeScroll` 清除遗留的 `.ant-table-header > table` inline `translate` 与固定表头 `--gn-datagrid-h-scroll`，回退到原生 `header.scrollLeft` 与 `body.scrollLeft` 同步。
 - `[data-horizontal-scroll-sync="transform"]` 下的固定表头单元格覆盖规则仅作用于非空表格（`:not(.data-grid-empty)`），保证空表下选择列、行号列与左右固定列保留原生 `position: sticky`。
