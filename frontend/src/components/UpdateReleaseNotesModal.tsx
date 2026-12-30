@@ -1,10 +1,16 @@
 import React, { useEffect, useMemo } from 'react';
 import { Button, Progress } from 'antd';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
 import { BrowserOpenURL } from '../../wailsjs/runtime';
 import Modal from './common/ResizableDraggableModal';
-import { t } from '../i18n';
+import { t as fallbackTranslate } from '../i18n';
+import { useOptionalI18n } from '../i18n/provider';
+import {
+  formatDisplayVersion,
+  parseReleaseNotes,
+  type ReleaseNoteCategory,
+  type ReleaseNoteItem,
+  type ReleaseNoteSpan,
+} from './updateReleaseNotes/releaseNotesParser';
 
 export type UpdateReleaseNotesDownloadProgress = {
   status: 'idle' | 'start' | 'downloading' | 'done' | 'error' | 'canceled';
@@ -17,24 +23,29 @@ export type UpdateReleaseNotesDownloadProgress = {
 export type UpdateReleaseNotesModalProps = {
   open: boolean;
   onClose: () => void;
-  /** 弹窗打开时回调（用于标记已读等） */
+  // Invoked when the modal opens (e.g. to mark the release notes as read).
   onOpen?: () => void;
   darkMode?: boolean;
+  currentVersion?: string;
   version?: string;
   channel?: string;
   releaseName?: string;
   releasePublishedAt?: string;
   releaseNotes?: string;
   releaseNotesUrl?: string;
-  /** 需高于设置中心等父层弹窗，否则会沉在背后 */
+  // Optional locale override (defaults to active I18nProvider language).
+  locale?: string;
+  // Must sit above parent dialogs such as the Settings modal.
   zIndex?: number;
-  /** 下载进度（与更新日志同窗展示，可边看边下） */
+  // Active download progress shown alongside the release notes.
   downloadProgress?: UpdateReleaseNotesDownloadProgress | null;
   formatBytes?: (value: number) => string;
   progressHint?: string;
-  /** 自定义底部操作（下载/安装/后台等） */
+  // Custom footer actions (download / install / run in background / cancel).
   footerActions?: React.ReactNode[];
 };
+
+type TranslateFn = (key: string, params?: Record<string, string | number>) => string;
 
 const formatReleaseTime = (value?: string): string => {
   const text = String(value || '').trim();
@@ -45,72 +56,313 @@ const formatReleaseTime = (value?: string): string => {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 };
 
-/**
- * 应用内「更新日志 + 下载进度」统一弹窗：
- * 检查更新后可读 changelog；下载时进度与日志同屏，支持边看边下。
- */
+const openExternalUrl = (href: string): void => {
+  const target = href.trim();
+  if (!target) return;
+  try {
+    BrowserOpenURL(target);
+  } catch {
+    window.open(target, '_blank', 'noopener,noreferrer');
+  }
+};
+
+const resolveCategoryLabel = (category: ReleaseNoteCategory, t: TranslateFn): string => {
+  switch (category) {
+    case 'feature':
+      return t('app.about.release_notes.category.feature');
+    case 'improve':
+      return t('app.about.release_notes.category.improve');
+    case 'fix':
+      return t('app.about.release_notes.category.fix');
+    case 'security':
+      return t('app.about.release_notes.category.security');
+    default:
+      return t('app.about.release_notes.category.general');
+  }
+};
+
+const resolveChannelBadge = (
+  channel: string | undefined,
+  t: TranslateFn,
+): { label: string; isDev: boolean } | null => {
+  const normalized = String(channel || '').trim().toLowerCase();
+  if (!normalized) return null;
+  if (normalized === 'dev' || normalized.includes('dev')) {
+    return { label: t('app.about.release_notes.channel.dev'), isDev: true };
+  }
+  if (normalized === 'latest' || normalized === 'stable') {
+    return { label: t('app.about.release_notes.channel.stable'), isDev: false };
+  }
+  return { label: String(channel || '').trim(), isDev: false };
+};
+
+const renderInlineSpans = (
+  spans: readonly ReleaseNoteSpan[],
+  keyPrefix: string,
+): React.ReactNode => spans.map((span, idx) => {
+  const key = `${keyPrefix}-${idx}`;
+  let content: React.ReactNode = span.text;
+  if (span.code) {
+    content = <code className="gn-v2-update-notes-inline-code">{content}</code>;
+  }
+  if (span.bold) {
+    content = <strong>{content}</strong>;
+  }
+  if (span.href) {
+    const href = span.href;
+    return (
+      <a
+        key={key}
+        className="gn-v2-update-notes-link"
+        href={href}
+        rel="noopener noreferrer"
+        onClick={(event) => {
+          event.preventDefault();
+          openExternalUrl(href);
+        }}
+      >
+        {content}
+      </a>
+    );
+  }
+  return <React.Fragment key={key}>{content}</React.Fragment>;
+});
+
+const TitleGlyph: React.FC<{ downloading: boolean }> = ({ downloading }) => (
+  downloading ? (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 3v12" />
+      <path d="m7 10 5 5 5-5" />
+      <path d="M5 20h14" />
+    </svg>
+  ) : (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+      <path d="M14 2v6h6" />
+      <path d="M8 13h8" />
+      <path d="M8 17h5" />
+    </svg>
+  )
+);
+
+const formatSummaryHeading = (targetVersion: string, releaseName?: string): string => {
+  if (targetVersion) {
+    return /^gonavi\b/i.test(targetVersion) ? targetVersion : `GoNavi ${targetVersion}`;
+  }
+  const name = String(releaseName || '').trim();
+  if (!name) return '';
+  return /^gonavi\b/i.test(name) || /^dev\s+build\b/i.test(name) ? name : `GoNavi ${name}`;
+};
+
+const ReleaseNotesSummaryCard: React.FC<{
+  heading: string;
+  targetVersion: string;
+  currentVersion: string;
+  publishedTime: string;
+  channelBadge: { label: string; isDev: boolean } | null;
+  t: TranslateFn;
+}> = ({ heading, targetVersion, currentVersion, publishedTime, channelBadge, t }) => {
+  const showTransition = Boolean(currentVersion && targetVersion && currentVersion !== targetVersion);
+  return (
+    <div className="gn-v2-update-notes-summary" data-testid="release-notes-summary">
+      <div className="gn-v2-update-notes-summary-main">
+        {heading ? (
+          <div className="gn-v2-update-notes-version-row">
+            <span className="gn-v2-update-notes-version-title">{heading}</span>
+            {showTransition ? (
+              <span className="gn-v2-update-notes-version-diff">
+                {`${currentVersion} → ${targetVersion}`}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
+        {publishedTime ? (
+          <div className="gn-v2-update-notes-published">
+            {t('app.about.release_notes.published_at', { time: publishedTime })}
+          </div>
+        ) : null}
+      </div>
+      {channelBadge ? (
+        <span className={`gn-v2-update-notes-channel-pill${channelBadge.isDev ? ' is-dev' : ''}`}>
+          {channelBadge.label}
+        </span>
+      ) : null}
+    </div>
+  );
+};
+
+const ReleaseNotesDownloadCard: React.FC<{
+  progress: UpdateReleaseNotesDownloadProgress;
+  formatBytes?: (value: number) => string;
+  progressHint?: string;
+  t: TranslateFn;
+}> = ({ progress, formatBytes, progressHint, t }) => {
+  const progressStatus = progress.status === 'error'
+    ? 'exception'
+    : (progress.status === 'done'
+      ? 'success'
+      // User cancellation is neutral rather than an error state.
+      : (progress.status === 'canceled' ? 'normal' : 'active'));
+
+  const cardClass = [
+    'gn-v2-update-notes-progress',
+    progress.status === 'done' ? 'is-done' : '',
+    progress.status === 'error' ? 'is-error' : '',
+  ].filter(Boolean).join(' ');
+
+  return (
+    <div className={cardClass}>
+      <div className="gn-v2-update-notes-progress-title">
+        {t('app.about.release_notes.modal.download_section')}
+      </div>
+      <Progress percent={Math.round(progress.percent)} status={progressStatus} />
+      <div className="gn-v2-update-notes-progress-meta">
+        {progress.status === 'done'
+          ? (progressHint || t('app.about.download_progress.complete_hint'))
+          : (progress.status === 'canceled'
+            ? t('app.about.download_progress.canceled')
+            : (formatBytes
+              ? `${formatBytes(progress.downloaded)} / ${formatBytes(progress.total)}`
+              : `${Math.round(progress.percent)}%`))}
+      </div>
+      {progress.message && progress.status !== 'canceled' ? (
+        <div className={`gn-v2-update-notes-progress-message${progress.status === 'error' ? ' is-error' : ''}`}>
+          {progress.message}
+        </div>
+      ) : null}
+    </div>
+  );
+};
+
+const ReleaseNotesContentSection: React.FC<{
+  items: readonly ReleaseNoteItem[];
+  releaseUrl: string;
+  localeKey: string;
+  t: TranslateFn;
+}> = ({ items, releaseUrl, localeKey, t }) => (
+  <section className="gn-v2-update-notes-section">
+    <div className="gn-v2-update-notes-section-heading">
+      {t('app.about.release_notes.modal.whats_new')}
+    </div>
+    <div className="gn-v2-update-notes-card">
+      {items.length > 0 ? (
+        <ul key={localeKey} className="gn-v2-update-notes-list">
+          {items.map((item, idx) => (
+            <li
+              key={`${item.category}-${idx}`}
+              className="gn-v2-update-notes-item"
+              style={{ '--gn-stagger-index': idx } as React.CSSProperties}
+            >
+              <span className={`gn-v2-update-notes-pill is-${item.category}`}>
+                {resolveCategoryLabel(item.category, t)}
+              </span>
+              <div className="gn-v2-update-notes-item-copy">
+                {item.title ? (
+                  <div className="gn-v2-update-notes-item-title">{item.title}</div>
+                ) : null}
+                {item.bodySpans.length > 0 ? (
+                  <div className={`gn-v2-update-notes-item-body${item.title ? ' is-secondary' : ''}`}>
+                    {renderInlineSpans(item.bodySpans, `item-${idx}`)}
+                  </div>
+                ) : (item.body ? (
+                  <div className={`gn-v2-update-notes-item-body${item.title ? ' is-secondary' : ''}`}>
+                    {item.body}
+                  </div>
+                ) : null)}
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div className="gn-v2-update-notes-empty">
+          {releaseUrl
+            ? t('app.about.release_notes.modal.empty_with_link')
+            : t('app.about.release_notes.modal.empty')}
+        </div>
+      )}
+    </div>
+  </section>
+);
+
+const ReleaseNotesSponsorCard: React.FC<{
+  sponsorLines: readonly ReleaseNoteSpan[][];
+  t: TranslateFn;
+}> = ({ sponsorLines, t }) => (
+  <aside className="gn-v2-update-notes-sponsor" data-testid="release-notes-sponsor">
+    <div className="gn-v2-update-notes-sponsor-header">
+      <span className="gn-v2-update-notes-sponsor-pill">
+        {t('app.about.release_notes.sponsor.badge')}
+      </span>
+    </div>
+    <div className="gn-v2-update-notes-sponsor-lines">
+      {sponsorLines.map((spans, idx) => (
+        <div key={`sponsor-${idx}`} className="gn-v2-update-notes-sponsor-line">
+          {renderInlineSpans(spans, `sponsor-${idx}`)}
+        </div>
+      ))}
+    </div>
+  </aside>
+);
+
 const UpdateReleaseNotesModal: React.FC<UpdateReleaseNotesModalProps> = ({
   open,
   onClose,
   onOpen,
-  darkMode = false,
+  currentVersion,
   version,
   channel,
   releaseName,
   releasePublishedAt,
   releaseNotes,
   releaseNotesUrl,
+  locale,
   zIndex,
   downloadProgress = null,
   formatBytes,
   progressHint,
   footerActions,
 }) => {
-  const notes = String(releaseNotes || '').trim();
+  const i18nContext = useOptionalI18n();
+  const t: TranslateFn = i18nContext?.t ?? fallbackTranslate;
+  const fallbackDocumentLang = typeof document !== 'undefined' ? document.documentElement?.lang : '';
+  const activeLocale = locale || i18nContext?.language || fallbackDocumentLang || 'zh-CN';
+
   const url = String(releaseNotesUrl || '').trim();
-  const progress = downloadProgress && downloadProgress.status !== 'idle'
-    ? downloadProgress
-    : null;
-  const meta = useMemo(() => {
-    const parts = [
-      String(version || '').trim() || String(releaseName || '').trim(),
-      String(channel || '').trim(),
-      formatReleaseTime(releasePublishedAt),
-    ].filter(Boolean);
-    return parts.join(' · ');
-  }, [channel, releaseName, releasePublishedAt, version]);
+  const progress = downloadProgress && downloadProgress.status !== 'idle' ? downloadProgress : null;
+  const parsed = useMemo(() => parseReleaseNotes(releaseNotes, activeLocale), [activeLocale, releaseNotes]);
+  const displayTargetVersion = useMemo(() => formatDisplayVersion(version), [version]);
+  const summaryHeading = useMemo(
+    () => formatSummaryHeading(displayTargetVersion, releaseName),
+    [displayTargetVersion, releaseName],
+  );
+  const displayCurrentVersion = useMemo(() => formatDisplayVersion(currentVersion), [currentVersion]);
+  const publishedTime = useMemo(() => formatReleaseTime(releasePublishedAt), [releasePublishedAt]);
+  const channelBadge = useMemo(() => resolveChannelBadge(channel, t), [channel, t]);
+  const showSummaryCard = Boolean(summaryHeading || publishedTime || channelBadge);
 
   useEffect(() => {
-    if (open) {
-      onOpen?.();
-    }
+    if (open) onOpen?.();
   }, [open, onOpen]);
 
-  const openGitHub = () => {
-    if (!url) return;
-    try {
-      BrowserOpenURL(url);
-    } catch {
-      window.open(url, '_blank', 'noopener,noreferrer');
-    }
-  };
-
-  const progressStatus = progress?.status === 'error'
-    ? 'exception'
-    : (progress?.status === 'done'
-      ? 'success'
-      // 取消是用户主动中止，不是失败：进度条保持中性色而不是报错色。
-      : (progress?.status === 'canceled' ? 'normal' : 'active'));
-
-  const title = progress
-    ? (version
-      ? t('app.about.download_progress.title_with_version', { version })
+  const titleVersion = displayTargetVersion || String(version || '').trim();
+  const modalTitleText = progress
+    ? (titleVersion
+      ? t('app.about.download_progress.title_with_version', { version: titleVersion })
       : t('app.about.download_progress.title'))
     : t('app.about.release_notes.modal.title');
 
+  const modalTitle = (
+    <span className="gn-v2-update-notes-title">
+      <span className="gn-v2-update-notes-title-icon" aria-hidden="true">
+        <TitleGlyph downloading={Boolean(progress)} />
+      </span>
+      <span>{modalTitleText}</span>
+    </span>
+  );
+
   const defaultFooter = [
     url ? (
-      <Button key="github" onClick={openGitHub}>
+      <Button key="github" onClick={() => openExternalUrl(url)}>
         {t('app.about.release_notes.modal.open_github')}
       </Button>
     ) : null,
@@ -121,125 +373,41 @@ const UpdateReleaseNotesModal: React.FC<UpdateReleaseNotesModalProps> = ({
 
   return (
     <Modal
+      className="gn-v2-update-notes-modal"
       open={open}
       onCancel={onClose}
-      title={title}
-      width={640}
+      title={modalTitle}
+      width={620}
       centered
       zIndex={zIndex}
-      styles={{
-        body: {
-          maxHeight: 'min(620px, calc(100vh - 160px))',
-          overflow: 'hidden',
-          display: 'flex',
-          flexDirection: 'column',
-          paddingTop: 12,
-          gap: 12,
-        },
-      }}
       footer={footerActions && footerActions.length > 0 ? footerActions : defaultFooter}
       destroyOnHidden
     >
-      {meta ? (
-        <div style={{ fontSize: 12.5, color: darkMode ? 'rgba(255,255,255,0.55)' : 'rgba(15,23,42,0.55)' }}>
-          {meta}
-        </div>
+      {showSummaryCard ? (
+        <ReleaseNotesSummaryCard
+          heading={summaryHeading}
+          targetVersion={displayTargetVersion}
+          currentVersion={displayCurrentVersion}
+          publishedTime={publishedTime}
+          channelBadge={channelBadge}
+          t={t}
+        />
       ) : null}
 
       {progress ? (
-        <div
-          style={{
-            flex: '0 0 auto',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 8,
-            padding: '12px 14px',
-            borderRadius: 10,
-            border: darkMode ? '1px solid rgba(255,255,255,0.10)' : '1px solid rgba(15,23,42,0.10)',
-            background: darkMode ? 'rgba(34,197,94,0.08)' : 'rgba(22,163,74,0.06)',
-          }}
-        >
-          <div style={{ fontSize: 12.5, fontWeight: 650, color: darkMode ? 'rgba(255,255,255,0.88)' : 'rgba(15,23,42,0.88)' }}>
-            {t('app.about.release_notes.modal.download_section')}
-          </div>
-          <Progress
-            percent={Math.round(progress.percent)}
-            status={progressStatus}
-          />
-          <div style={{ fontSize: 12, color: darkMode ? 'rgba(255,255,255,0.5)' : 'rgba(16,24,40,0.55)' }}>
-            {progress.status === 'done'
-              ? (progressHint || t('app.about.download_progress.complete_hint'))
-              : (progress.status === 'canceled'
-                ? t('app.about.download_progress.canceled')
-                : (formatBytes
-                  ? `${formatBytes(progress.downloaded)} / ${formatBytes(progress.total)}`
-                  : `${Math.round(progress.percent)}%`))}
-          </div>
-          {progress.message && progress.status !== 'canceled' ? (
-            <div style={{
-              fontSize: 12,
-              color: progress.status === 'error'
-                ? '#ff4d4f'
-                : (darkMode ? 'rgba(255,255,255,0.65)' : 'rgba(16,24,40,0.65)'),
-            }}
-            >
-              {progress.message}
-            </div>
-          ) : null}
-        </div>
+        <ReleaseNotesDownloadCard
+          progress={progress}
+          formatBytes={formatBytes}
+          progressHint={progressHint}
+          t={t}
+        />
       ) : null}
 
-      <div
-        className="gonavi-update-release-notes-body"
-        style={{
-          flex: 1,
-          minHeight: progress ? 200 : 240,
-          maxHeight: progress
-            ? 'min(360px, calc(100vh - 360px))'
-            : 'min(480px, calc(100vh - 260px))',
-          overflow: 'auto',
-          padding: '12px 14px',
-          borderRadius: 10,
-          border: darkMode ? '1px solid rgba(255,255,255,0.10)' : '1px solid rgba(15,23,42,0.10)',
-          background: darkMode ? 'rgba(255,255,255,0.03)' : 'rgba(15,23,42,0.02)',
-          color: darkMode ? 'rgba(255,255,255,0.88)' : 'rgba(15,23,42,0.88)',
-          fontSize: 13,
-          lineHeight: 1.65,
-        }}
-      >
-        {notes ? (
-          <ReactMarkdown
-            remarkPlugins={[remarkGfm]}
-            components={{
-              a: ({ href, children }) => (
-                <a
-                  href={href}
-                  onClick={(event) => {
-                    event.preventDefault();
-                    if (href) {
-                      try {
-                        BrowserOpenURL(href);
-                      } catch {
-                        window.open(href, '_blank', 'noopener,noreferrer');
-                      }
-                    }
-                  }}
-                >
-                  {children}
-                </a>
-              ),
-            }}
-            skipHtml
-          >
-            {notes}
-          </ReactMarkdown>
-        ) : (
-          <div style={{ color: darkMode ? 'rgba(255,255,255,0.55)' : 'rgba(15,23,42,0.55)' }}>
-            {url
-              ? t('app.about.release_notes.modal.empty_with_link')
-              : t('app.about.release_notes.modal.empty')}
-          </div>
-        )}
+      <div className="gonavi-update-release-notes-body gn-v2-update-notes-scroll">
+        <ReleaseNotesContentSection items={parsed.items} releaseUrl={url} localeKey={activeLocale} t={t} />
+        {parsed.sponsorLines.length > 0 ? (
+          <ReleaseNotesSponsorCard sponsorLines={parsed.sponsorLines} t={t} />
+        ) : null}
       </div>
     </Modal>
   );

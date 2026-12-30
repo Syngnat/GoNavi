@@ -7,7 +7,8 @@ vi.mock('../../wailsjs/runtime', () => ({
 }));
 
 vi.mock('../i18n', () => ({
-  t: (key: string) => key,
+  t: (key: string, params?: Record<string, string | number>) =>
+    (params && Object.keys(params).length > 0 ? `${key}:${JSON.stringify(params)}` : key),
 }));
 
 vi.mock('./common/ResizableDraggableModal', () => ({
@@ -26,6 +27,7 @@ vi.mock('./common/ResizableDraggableModal', () => ({
   ),
 }));
 
+import { BrowserOpenURL } from '../../wailsjs/runtime';
 import UpdateReleaseNotesModal from './UpdateReleaseNotesModal';
 
 const collectText = (value: unknown): string => {
@@ -139,5 +141,178 @@ describe('UpdateReleaseNotesModal', () => {
     expect(text.split('app.about.download_progress.canceled')).toHaveLength(2);
     expect(text).not.toContain('42B / 100B');
     expect(text).not.toContain('app.about.download_progress.complete_hint');
+  });
+
+  it('selects localized bilingual notes, renders sponsor card with clickable link, and strips technical details', () => {
+    const releaseBody = [
+      '## 📥 下载 GoNavi 1.2.8',
+      '',
+      '| 你的系统 | 推荐下载 |',
+      '| --- | --- |',
+      '| macOS | [DMG](https://example.com/a.dmg) |',
+      '',
+      '---',
+      '',
+      '> 💖 **赞助商 · [華龍AI算力](https://gonavi.hualong.online/)**：**2027 元旦充值送好礼**。',
+      '> 📌 活动规则：每人限参与一单。',
+      '',
+      '### 中文',
+      '',
+      '- **新增**：全新面向普通用户的更新日志弹窗。',
+      '- **修复**：修复空白列名更新异常。',
+      '',
+      '#### 技术细节',
+      '',
+      '- 修改了 `internal/app/methods_update.go` 与 `UpdateReleaseNotesModal.tsx`。',
+      '',
+      '### English',
+      '',
+      '- **New**: Clean user-friendly in-app release notes dialog.',
+      '- **Fixed**: Fixed updates on blank column names.',
+      '',
+      '#### Technical Details',
+      '',
+      '- Refactored internal update parser.',
+      '',
+      '### 🙏 贡献者 / Contributors',
+      '',
+      '感谢外部贡献者：**@OutsideUser**',
+      '',
+      '## macOS 安装提示',
+      '',
+      '未进行 Apple 公证。',
+      '',
+      '<!-- gonavi-release-provenance {"schema":1,"tag":"v1.2.8"} -->',
+    ].join('\n');
+
+    let zhRenderer!: ReactTestRenderer;
+    act(() => {
+      zhRenderer = create(
+        <UpdateReleaseNotesModal
+          open
+          onClose={() => undefined}
+          currentVersion="1.2.7"
+          version="vv1.2.8"
+          channel="latest"
+          locale="zh-CN"
+          releaseNotes={releaseBody}
+          releaseNotesUrl="https://github.com/Syngnat/GoNavi/releases/tag/v1.2.8"
+        />,
+      );
+    });
+    const zhModal = zhRenderer.root.findByProps({ 'data-testid': 'release-notes-modal' });
+    const zhText = collectText(zhModal);
+    expect(zhText).toContain('GoNavi v1.2.8');
+    expect(zhText).toContain('v1.2.7 → v1.2.8');
+    expect(zhText).not.toContain('vv1.2.8');
+    expect(zhText).toContain('全新面向普通用户的更新日志弹窗');
+    expect(zhText).toContain('app.about.release_notes.category.feature');
+    expect(zhText).toContain('app.about.release_notes.category.fix');
+    expect(zhText).not.toContain('Clean user-friendly in-app release notes dialog');
+    expect(zhText).not.toContain('methods_update.go');
+    expect(zhText).not.toContain('技术细节');
+    expect(zhText).not.toContain('@OutsideUser');
+    expect(zhText).not.toContain('Apple 公证');
+    expect(zhText).not.toContain('gonavi-release-provenance');
+    expect(zhText).not.toContain('下载 GoNavi');
+
+    const sponsorCard = zhRenderer.root.findByProps({ 'data-testid': 'release-notes-sponsor' });
+    const sponsorText = collectText(sponsorCard);
+    expect(sponsorText).toContain('app.about.release_notes.sponsor.badge');
+    expect(sponsorText).toContain('華龍AI算力');
+
+    const sponsorLink = sponsorCard.findByType('a');
+    act(() => {
+      sponsorLink.props.onClick({ preventDefault: vi.fn() });
+    });
+    expect(BrowserOpenURL).toHaveBeenCalledWith('https://gonavi.hualong.online/');
+
+    // English and ja-JP resolve to the English section while preserving the sponsor card.
+    for (const locale of ['en-US', 'ja-JP', 'de-DE', 'ru-RU']) {
+      let localizedRenderer!: ReactTestRenderer;
+      act(() => {
+        localizedRenderer = create(
+          <UpdateReleaseNotesModal
+            open
+            onClose={() => undefined}
+            version="v1.2.8"
+            channel="dev"
+            locale={locale}
+            releaseNotes={releaseBody}
+          />,
+        );
+      });
+      const localizedText = collectText(localizedRenderer.root.findByProps({ 'data-testid': 'release-notes-modal' }));
+      expect(localizedText, locale).toContain('Clean user-friendly in-app release notes dialog');
+      expect(localizedText, locale).toContain('app.about.release_notes.channel.dev');
+      expect(localizedText, locale).not.toContain('全新面向普通用户的更新日志弹窗');
+      expect(localizedText, locale).not.toContain('Refactored internal update parser');
+      expect(localizedText, locale).toContain('華龍AI算力');
+    }
+  });
+
+  it('avoids duplicate GoNavi prefix on releaseName fallback and updates content live when locale changes', () => {
+    const bilingual = [
+      '### 中文',
+      '',
+      '- **新增**：中文摘要内容。',
+      '',
+      '### English',
+      '',
+      '- **New**: English summary content.',
+    ].join('\n');
+
+    let renderer!: ReactTestRenderer;
+    act(() => {
+      renderer = create(
+        <UpdateReleaseNotesModal
+          open
+          onClose={() => undefined}
+          releaseName="GoNavi v1.2.8"
+          locale="zh-CN"
+          releaseNotes={bilingual}
+        />,
+      );
+    });
+    let text = collectText(renderer.root.findByProps({ 'data-testid': 'release-notes-modal' }));
+    expect(text).toContain('GoNavi v1.2.8');
+    expect(text).not.toContain('GoNavi GoNavi');
+    expect(text).toContain('中文摘要内容');
+    expect(text).not.toContain('English summary content');
+
+    // Switch locale live while the modal stays open.
+    act(() => {
+      renderer.update(
+        <UpdateReleaseNotesModal
+          open
+          onClose={() => undefined}
+          releaseName="GoNavi v1.2.8"
+          locale="en-US"
+          releaseNotes={bilingual}
+        />,
+      );
+    });
+    text = collectText(renderer.root.findByProps({ 'data-testid': 'release-notes-modal' }));
+    expect(text).toContain('English summary content');
+    expect(text).not.toContain('中文摘要内容');
+
+    // Also normalize duplicate v prefix inside download progress title.
+    act(() => {
+      renderer.update(
+        <UpdateReleaseNotesModal
+          open
+          onClose={() => undefined}
+          version="vv1.2.8"
+          locale="zh-TW"
+          releaseNotes={bilingual}
+          downloadProgress={{ status: 'downloading', percent: 35, downloaded: 35, total: 100 }}
+        />,
+      );
+    });
+    text = collectText(renderer.root.findByProps({ 'data-testid': 'release-notes-modal' }));
+    expect(text).toContain('app.about.download_progress.title_with_version:{"version":"v1.2.8"}');
+    expect(text).toContain('GoNavi v1.2.8');
+    expect(text).not.toContain('vv1.2.8');
+    expect(text).toContain('中文摘要内容');
   });
 });
