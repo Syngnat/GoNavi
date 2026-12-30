@@ -4,6 +4,9 @@
 
 ### 中文
 
+- **新增**：新增 A6API 赞助商高速通道与账号登录插件体验，支持查看每日免费额度、签到解锁、免费密钥一键填入与好友邀请奖励。
+- **新增**：重构 AI 模型供应商目录与编辑工作台，内置模型目录自动补全、气泡式模型选择、上下文窗口档位切换、自定义请求体及 Responses 协议切换。
+- **新增**：数据比对与数据同步新增视图、函数、存储过程与触发器等可编程对象支持，并区分 TDengine 超级表、普通表与子表同步。
 - **新增**：提供可选的液态玻璃外观质感开关，并支持灵动、干脆、精简三档界面动效切换。
 - **新增**：重构「关于 GoNavi」双栏工作台，支持版本升级流程一览、镜像延迟状态动态展示与右侧常驻更新日志。
 - **新增**：数据导入与数据同步入口新增按需开启的回滚快照开关，并实时展示快照备份的表与行级进度。
@@ -13,10 +16,14 @@
 - **优化**：升级云端备份与恢复向导，支持按分类清晰查看合并或覆盖策略，并提升双向同步可靠性。
 - **优化**：支持配置侧边栏自动打开对象概览，并优化多模式对象概览与表概览加载速度。
 - **优化**：应用内更新日志改用面向普通用户的清晰摘要，并自动适配当前界面语言显示。
+- **修复**：修复 Nacos 配置详情偶发白屏、插件模型供应商首次进入延迟、关于页检查更新重复弹窗及数字滚动对齐等界面体验与稳定性问题。
 - **修复**：修复数据网格与 SQLite 在特殊列名或空白列场景下的更新异常，以及若干界面交互与稳定性问题。
 
 ### English
 
+- **New**: Added A6API sponsor fast-lane support and enhanced account-login plugin workspaces with daily free quota tracking, check-in status, one-click free key fill, and invite rewards.
+- **New**: Redesigned the AI provider directory and editor workbench with automatic public model catalog matching, bubble model selection, context-window tier toggles, custom request bodies, and Responses protocol switching.
+- **New**: Added schema comparison and synchronization support for programmable objects (views, functions, procedures, and triggers), plus native TDengine super/normal/child table handling.
 - **New**: Added an optional Liquid Glass appearance toggle and three UI motion tiers (Fluid, Snappy, and Reduced).
 - **New**: Redesigned the About GoNavi dual-pane workbench with an upgrade pipeline overview, live mirror latency flow, and a persistent release notes sidebar.
 - **New**: Added an opt-in rollback snapshot switch with live table and row progress for data import and synchronization.
@@ -26,4 +33,5 @@
 - **Improved**: Upgraded the cloud backup and restore dialog with clear per-category merge/replace guidance and more reliable bidirectional sync.
 - **Improved**: Added an option to automatically open object overviews from the sidebar and accelerated multi-schema and table overview loading.
 - **Improved**: Rebuilt in-app release notes into concise, user-friendly summaries that automatically match your interface language.
+- **Fixed**: Fixed occasional blank Nacos configuration detail views, initial plugin provider list delays, duplicate update release-notes modals on the About page, and rolling-number vertical alignment issues.
 - **Fixed**: Fixed data grid and SQLite update issues with whitespace or blank column names along with several UI and stability fixes.

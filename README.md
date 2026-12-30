@@ -52,7 +52,7 @@
 
 <p align="center">
   <sub>Sponsored by
-  <a href="#-sponsors"><b>HuaLongAI</b></a></sub>
+  <a href="#-sponsors"><b>HuaLongAI</b></a> · <a href="#-sponsors"><b>A6API</b></a></sub>
 </p>
 
 ---
@@ -148,23 +148,32 @@ Each image is a **full GoNavi application window** (2000×1022) captured from th
 
 <table>
   <tr>
-    <td align="center" valign="top">
+    <td align="center" valign="top" width="50%">
       <a href="https://gonavi.hualong.online/">
         <img src="assets/sponsors/hualong-mark.png" height="120" alt="HuaLongAI" />
       </a><br/>
       <b><a href="https://gonavi.hualong.online/">HuaLongAI</a></b><br/>
       <sub>AI API Gateway · multi-model routing · domestic high-speed endpoint</sub>
     </td>
+    <td align="center" valign="top" width="50%">
+      <a href="https://a6api.ai/?auth=register&aff=oGEr">
+        <img src="assets/sponsors/a6api-mark.png" height="120" alt="A6API" />
+      </a><br/>
+      <b><a href="https://a6api.ai/?auth=register&aff=oGEr">A6API</a></b><br/>
+      <sub>AI Token Marketplace · smart routing · 10M free tokens daily</sub>
+    </td>
   </tr>
 </table>
 
-Special thanks to **[HuaLongAI](https://gonavi.hualong.online/)** for sponsoring GoNavi open-source development.
+Special thanks to **[HuaLongAI](https://gonavi.hualong.online/)** and **[A6API](https://a6api.ai/?auth=register&aff=oGEr)** for sponsoring GoNavi open-source development.
 
 | Sponsor | What they offer | Why it fits GoNavi |
 |---|---|---|
 | **[HuaLongAI](https://gonavi.hualong.online/)** | HuaLongAI is a premium model API relay provider for power AI developers, focused on official direct connectivity. It primarily offers Codex-series models supplied directly from official sources, with no substitutions or dilution, and invites verification. Billing is transparent, with token-level itemized records available for review. It supports enterprise-grade high concurrency and provides enterprise customers with a professional management platform, formal contracts, and invoices; visit the website for contact details. GPT-series models start at a 0.08 rate, with a stable Pro group at 0.15, two-way referral gifts, and uncapped referral rewards. | Stable model access is core infrastructure for GoNavi's schema-aware assistants, MCP, and day-to-day development. |
+| **[A6API](https://a6api.ai/?auth=register&aff=oGEr)** | AI Token Trading Platform featuring multi-vendor competitive pricing and one-stop comparison. GPT rates start as low as 0.01x, with smart routing that automatically selects fast, cost-effective channels so one API key accesses models across the network. Authenticity-guaranteed channels with a 10x refund policy against dilution, counterfeit models, or inflated token billing. Includes 10M free tokens refreshed daily, plus 10M non-expiring bonus tokens for every friend who signs up. | One OpenAI-compatible API key unlocks cost-effective multi-model access for GoNavi's AI SQL assistant and daily querying. |
 
 - HuaLongAI: [https://gonavi.hualong.online/](https://gonavi.hualong.online/) — console, docs, and the domestic high-speed endpoint.
+- A6API: [https://a6api.ai/?auth=register&aff=oGEr](https://a6api.ai/?auth=register&aff=oGEr) — AI Token Trading Platform with smart routing and 10M free tokens daily.
 
 > HuaLongAI also sponsored a **shared 50B token pool** for GoNavi **co-maintainers**, used via **API Key** (not 50B per person). Rules and how to apply: [Issue #671](https://github.com/Syngnat/GoNavi/issues/671).
 
@@ -722,6 +731,7 @@ Issues and PRs welcome. Branch from **`dev`**, PR against **`dev`**.
 ## Links
 
 - [HuaLongAI](https://gonavi.hualong.online/) — AI API Gateway (GoNavi sponsor)
+- [A6API](https://a6api.ai/?auth=register&aff=oGEr) — AI Token Trading Platform (GoNavi sponsor)
 - [linux.do](https://linux.do/)
 - [AIBook](https://aibook.ren/)
 

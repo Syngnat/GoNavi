@@ -129,8 +129,10 @@ class GenerateReleaseNotesTests(unittest.TestCase):
 
         self.assertEqual(
             body,
-            MODULE.HUALONG_SPONSOR_NOTICE + "\n\n暂无提交记录。\n",
+            MODULE.render_sponsor_notice() + "\n\n暂无提交记录。\n",
         )
+        self.assertIn(MODULE.HUALONG_SPONSOR_NOTICE, body)
+        self.assertIn(MODULE.A6API_SPONSOR_NOTICE, body)
 
     def test_prefers_merged_pull_request_author_for_commit_attribution(self) -> None:
         pulls = [
@@ -666,7 +668,7 @@ class GenerateReleaseNotesTests(unittest.TestCase):
             )
             self.assertIn("开发版草稿功能预览", app_out.read_text(encoding="utf-8"))
             self.assertIn("Preview feature drafted in Unreleased", app_out.read_text(encoding="utf-8"))
-            self.assertTrue(app_out.read_text(encoding="utf-8").startswith(MODULE.HUALONG_SPONSOR_NOTICE))
+            self.assertTrue(app_out.read_text(encoding="utf-8").startswith(MODULE.render_sponsor_notice()))
 
             # Case 2: Empty Unreleased falls back to commits when previous baseline exists.
             changelog.write_text("# Changelog\n\n## Unreleased\n\n### 中文\n\n### English\n", encoding="utf-8")

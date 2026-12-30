@@ -51,7 +51,7 @@
 
 <p align="center">
   <sub>赞助商 ·
-  <a href="#-赞助商"><b>華龍算力</b></a></sub>
+  <a href="#-赞助商"><b>華龍算力</b></a> · <a href="#-赞助商"><b>A6API</b></a></sub>
 </p>
 
 ---
@@ -147,23 +147,32 @@
 
 <table>
   <tr>
-    <td align="center" valign="top">
+    <td align="center" valign="top" width="50%">
       <a href="https://gonavi.hualong.online/">
         <img src="assets/sponsors/hualong-mark.png" height="120" alt="華龍算力" />
       </a><br/>
       <b><a href="https://gonavi.hualong.online/">華龍算力</a></b><br/>
       <sub>AI API Gateway · 多模型统一接入 · 国内直连高速端点</sub>
     </td>
+    <td align="center" valign="top" width="50%">
+      <a href="https://a6api.ai/?auth=register&aff=oGEr">
+        <img src="assets/sponsors/a6api-mark.png" height="120" alt="A6API" />
+      </a><br/>
+      <b><a href="https://a6api.ai/?auth=register&aff=oGEr">A6API</a></b><br/>
+      <sub>AI Token 交易平台 · Token界拼多多 · 每天免费 1000 万 Token</sub>
+    </td>
   </tr>
 </table>
 
-特别感谢 **[華龍算力](https://gonavi.hualong.online/)** 赞助 GoNavi 开源开发。
+特别感谢 **[華龍算力](https://gonavi.hualong.online/)** 与 **[A6API](https://a6api.ai/?auth=register&aff=oGEr)** 赞助 GoNavi 开源开发。
 
 | 赞助商 | 提供什么 | 为什么适合 GoNavi |
 |---|---|---|
 | **[華龍算力](https://gonavi.hualong.online/)** | 華龍算力是一家面向重度 AI 开发者、专注官方直连的高品质模型 API 中转服务商。主要营业 Codex 系列模型，100% 官方源直供，不掺假不注水，欢迎检验。计费透明，Token 级账单可逐笔核验。同时支持企业级高并发，并为企业客户提供专业的管理平台；企业客户可签订正式合同并开具发票，更多详情请进入官网获取联系方式。GPT 系列最低至 0.08 倍率，更有 0.15 倍率的 Pro 稳定分组；邀请好友双向赠送，邀请奖励无上限。 | 稳定的模型通道是 GoNavi 的 AI 助手、MCP 与日常开发工作流的基础设施。 |
+| **[A6API](https://a6api.ai/?auth=register&aff=oGEr)** | 【AI Token 交易平台 · Token界拼多多】🛒 万家竞价，一站比价：GPT 倍率低至 0.01，智能路由自动挑又快又省的渠道，一个 Key 用全网模型。🛡 保真渠道，假一赔十：严查掺水、假冒和 Token 虚标，价格低，品质不打折。🎁 每天免费 1000 万 Token，每天自动刷新，天天能用；每邀请 1 位好友注册，再送 1000 万，永不过期！ | 一个 OpenAI 兼容 Key 即可在 GoNavi AI 助手中智能比价调用全网主流模型，兼顾低成本与保真体验。 |
 
 - 華龍算力：[https://gonavi.hualong.online/](https://gonavi.hualong.online/) — 控制台、文档与国内高速端点。
+- A6API：[https://a6api.ai/?auth=register&aff=oGEr](https://a6api.ai/?auth=register&aff=oGEr) — AI Token 交易平台，万家竞价比价，每天免费 1000 万 Token。
 
 > 華龍算力另向本仓库赞助了 **共享 500 亿（50B）token** 额度，供 GoNavi **共建者** 以 **API Key** 方式协作开发使用（非整库人均 50B）。申请与规则见共建入口：[Issue #671](https://github.com/Syngnat/GoNavi/issues/671)。
 
@@ -714,6 +723,7 @@ fc-cache -fv
 ## 友情链接
 
 - [華龍算力](https://gonavi.hualong.online/) — AI API Gateway（GoNavi 赞助商）
+- [A6API](https://a6api.ai/?auth=register&aff=oGEr) — AI Token 交易平台（GoNavi 赞助商）
 - [linux.do](https://linux.do/)
 - [AI全书](https://aibook.ren/)
 

@@ -54,6 +54,12 @@ HUALONG_SPONSOR_NOTICE = (
     "> 📌 活动规则：每人限参与一单（两档任选其一）；须私聊管理员转账充值方可享受福利，网站自行充值不参与本次活动。\n"
     "> 📢 提示：错过本次元旦福利，下次充值活动需等到农历正月初八。"
 )
+A6API_SPONSOR_URL = "https://a6api.ai/?auth=register&aff=oGEr"
+A6API_SPONSOR_NOTICE = (
+    f"> 🎁 **赞助商 · [A6API]({A6API_SPONSOR_URL})**："
+    "**每天免费 1000 万 Token**——每天自动刷新，天天能用。"
+    "每邀请 1 位好友注册，再送 1000 万，永不过期！"
+)
 
 
 @dataclass(frozen=True)
@@ -378,9 +384,9 @@ def category_for_subject(subject: str) -> str:
 
 
 def render_sponsor_notice() -> str:
-    """Compact sponsor line prepended to CI-generated changelogs."""
+    """Compact sponsor block prepended to CI-generated changelogs."""
 
-    return HUALONG_SPONSOR_NOTICE
+    return f"{HUALONG_SPONSOR_NOTICE}\n\n{A6API_SPONSOR_NOTICE}"
 
 
 def collect_external_contributors(
