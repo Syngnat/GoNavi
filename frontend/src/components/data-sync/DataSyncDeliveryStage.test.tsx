@@ -582,4 +582,45 @@ describe('DataSyncTaskEditor delivery stage', () => {
       delivery: expect.objectContaining({ dropTargetBeforeSync: false }),
     });
   });
+
+  it('renders pre-task rollback snapshot checkbox off by default and persists user choice', async () => {
+    const store = new Map<string, string>();
+    const memoryStorage: Storage = {
+      get length() { return store.size; },
+      clear: () => { store.clear(); },
+      getItem: (key: string) => store.get(key) ?? null,
+      key: (index: number) => Array.from(store.keys())[index] ?? null,
+      removeItem: (key: string) => { store.delete(key); },
+      setItem: (key: string, value: string) => { store.set(key, value); },
+    };
+    const originalStorage = globalThis.localStorage;
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: memoryStorage,
+    });
+    try {
+      const task = createDataSyncTaskDraft({ id: 'rollback-opt', kind: 'migration' });
+      expect(task.delivery.createRollbackSnapshot).toBe(false);
+
+      const { renderer, onPatch } = await renderDelivery(task);
+      const wrapper = renderer.root.findByProps({ 'data-create-rollback-snapshot': 'true' });
+      const checkbox = wrapper.findByType('input');
+      expect(checkbox.props.checked).toBe(false);
+
+      await act(async () => {
+        checkbox.props.onChange({ target: { checked: true } });
+      });
+
+      expect(onPatch).toHaveBeenCalledWith({
+        delivery: expect.objectContaining({ createRollbackSnapshot: true }),
+      });
+      const nextDraft = createDataSyncTaskDraft({ id: 'rollback-opt-2', kind: 'reconcile' });
+      expect(nextDraft.delivery.createRollbackSnapshot).toBe(true);
+    } finally {
+      Object.defineProperty(globalThis, 'localStorage', {
+        configurable: true,
+        value: originalStorage,
+      });
+    }
+  });
 });

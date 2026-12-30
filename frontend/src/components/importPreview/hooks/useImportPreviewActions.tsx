@@ -42,6 +42,7 @@ export interface UseImportPreviewActionsInput {
   previewConnectionConfigRef: ImportPreviewStateApi['previewConnectionConfigRef'];
   columnMappings: ImportPreviewStateApi['columnMappings'];
   parserOptions: ImportPreviewStateApi['parserOptions'];
+  createRollbackSnapshot: ImportPreviewStateApi['createRollbackSnapshot'];
   progress: ImportPreviewStateApi['progress'];
   i18n: ImportPreviewStateApi['i18n'];
   importResult: ImportPreviewStateApi['importResult'];
@@ -57,7 +58,7 @@ export const useImportPreviewActions = ({
   setStarting, startingRef, importingRef,
   connection, t, importRequestRef, stoppingRef, activeImportJobIdRef, importStartedAtRef,
   setImporting, setStopping, setError, latestProgressRef, setProgress, setImportResult,
-  importRPCAbortRef, previewConnectionConfigRef, columnMappings, parserOptions, progress, i18n,
+  importRPCAbortRef, previewConnectionConfigRef, columnMappings, parserOptions, createRollbackSnapshot, progress, i18n,
   importResult, onClose, importing, stopping, loading, autoCreateTable,
 }: UseImportPreviewActionsInput) => {
   const handleImport = async () => {
@@ -130,6 +131,7 @@ export const useImportPreviewActions = ({
       const autoCreateActive = Boolean(autoCreateTable) && autoCreateTable?.created !== true;
       const options = {
           ...parserOptions,
+          createRollbackSnapshot,
           columnMappings: selectedMappings,
           jobId: importJobId,
           ...(autoCreateActive && autoCreateTable
@@ -277,11 +279,13 @@ export const useImportPreviewActions = ({
     && Number(progress.bytesRead) > 0
     && Number(progress.totalBytes) > 0,
   );
-  const progressMode = rowProgressKnown
-    ? "rows"
-    : byteProgressKnown
-      ? "bytes"
-      : "indeterminate";
+  const progressMode = progress?.stage === "snapshot"
+    ? "indeterminate"
+    : rowProgressKnown
+      ? "rows"
+      : byteProgressKnown
+        ? "bytes"
+        : "indeterminate";
   const progressPercent = Math.max(0, Math.min(100, Math.round(
     rowProgressKnown
       ? ((progress?.current || 0) / (progress?.total || 1)) * 100

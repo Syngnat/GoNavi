@@ -1,7 +1,11 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import { useOptionalI18n } from '../../../i18n/provider';
 import { t as defaultTranslate } from '../../../i18n';
 import { useStore } from '../../../store';
+import {
+  loadDataImportPreferences,
+  saveDataImportPreferences,
+} from '../../dataImportPreferences';
 import {
   buildImportParserOptions,
   type PreviewData,
@@ -51,6 +55,29 @@ export const useImportPreviewState = ({
   const connections = useStore((state) => state.connections);
   const darkMode = useStore((state) => state.theme === "dark");
   const connection = connections.find((item) => item.id === connectionId);
+  const resolvePreferenceStorage = (): Storage | null => {
+    try {
+      return typeof globalThis.localStorage === 'undefined' ? null : globalThis.localStorage;
+    } catch {
+      return null;
+    }
+  };
+  const showStandaloneRollbackToggle = importOptions === undefined;
+  const [standaloneCreateRollbackSnapshot, setStandaloneCreateRollbackSnapshot] = useState<boolean>(() => (
+    loadDataImportPreferences(resolvePreferenceStorage(), 'table').createRollbackSnapshot
+  ));
+  const updateStandaloneCreateRollbackSnapshot = useCallback((nextValue: boolean) => {
+    setStandaloneCreateRollbackSnapshot(nextValue);
+    const storage = resolvePreferenceStorage();
+    const preferences = loadDataImportPreferences(storage, 'table');
+    saveDataImportPreferences(storage, 'table', {
+      ...preferences,
+      createRollbackSnapshot: nextValue,
+    });
+  }, []);
+  const createRollbackSnapshot = showStandaloneRollbackToggle
+    ? standaloneCreateRollbackSnapshot
+    : Boolean(importOptions?.createRollbackSnapshot);
   const parserOptions = {
     ...buildImportParserOptions(importOptions, continueOnError, connection?.config),
     ...(autoCreateTable && Number(autoCreateTable.typeRow) > 0
@@ -190,6 +217,15 @@ export const useImportPreviewState = ({
               bytesPerSecond: transferMetrics.bytesPerSecond,
               etaSeconds: transferMetrics.etaSeconds,
               stage: data.stage || prev?.stage || "",
+              stageDetail: data.stage === "snapshot"
+                ? (data.stageDetail || prev?.stageDetail || "")
+                : "",
+              snapshotTable: data.stage === "snapshot"
+                ? (data.snapshotTable || prev?.snapshotTable || "")
+                : "",
+              snapshotRows: data.stage === "snapshot"
+                ? (data.snapshotRows ?? prev?.snapshotRows ?? 0)
+                : 0,
             };
             latestProgressRef.current = nextProgress;
             return nextProgress;
@@ -393,7 +429,8 @@ export const useImportPreviewState = ({
         ? t("import_preview.mapping.validation.required")
         : null);
   return {
-    i18n, t, connection, parserOptions, loading, previewData, targetColumns, columnMappings,
+    i18n, t, connection, parserOptions, createRollbackSnapshot, showStandaloneRollbackToggle,
+    updateStandaloneCreateRollbackSnapshot, loading, previewData, targetColumns, columnMappings,
     setColumnMappings, error, setError, starting, setStarting, startingRef, importing, setImporting,
     stopping, setStopping, progress,
     setProgress, importResult, setImportResult, importRequestRef, importRPCAbortRef, importingRef,

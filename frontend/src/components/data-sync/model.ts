@@ -1,3 +1,5 @@
+import { loadDataSyncRollbackSnapshotPreference } from './dataSyncRollbackPreference';
+
 export const DATA_SYNC_TASK_SCHEMA_VERSION = 1 as const;
 
 import { taskCanCreateTargetForSource, taskKindCanCreateTarget, type DataSyncTaskKind, type DataSyncTaskLifecycle, type DataSyncTaskStage, type DataSyncCompareMode, type DataSyncContent } from './modelTaskKinds';
@@ -96,6 +98,7 @@ export type DataSyncDeliveryPolicy = {
   retryLimit: number;
   retryBackoffMs: number;
   propagateDeletes: boolean; dropTargetBeforeSync?: boolean;
+  createRollbackSnapshot?: boolean;
   autoAddColumns: boolean;
   createIndexes: boolean;
   captureErrorPayload: boolean;
@@ -813,6 +816,9 @@ export const createDataSyncTaskDraft = ({
     retryLimit: kind === 'querySink' ? 0 : 3,
     retryBackoffMs: 500,
     propagateDeletes: false, dropTargetBeforeSync: false,
+    createRollbackSnapshot: (kind === 'migration' || kind === 'reconcile' || kind === 'querySink')
+      ? loadDataSyncRollbackSnapshotPreference()
+      : false,
     // 迁移任务默认开启自动补字段（与一次性迁移弹窗一致），目标表缺列时
     // 才能补齐并回填；不支持的库对由交付阶段根据能力探测自动关闭。
     autoAddColumns: kind === 'migration',

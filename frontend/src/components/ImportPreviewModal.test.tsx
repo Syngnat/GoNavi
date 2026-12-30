@@ -144,6 +144,17 @@ vi.mock("antd", async () => {
     ),
     Space: ({ children }: { children?: React.ReactNode }) =>
       React.createElement("div", null, children),
+    Checkbox: ({
+      children,
+      checked,
+      onChange,
+      ...props
+    }: {
+      children?: React.ReactNode;
+      checked?: boolean;
+      onChange?: (event: { target: { checked: boolean } }) => void;
+    } & Record<string, unknown>) =>
+      React.createElement("mock-checkbox", { ...props, checked, onChange }, children),
   };
 });
 
@@ -428,6 +439,7 @@ describe("ImportPreviewModal i18n", () => {
   it("uses the same parser options for preview and import", async () => {
     const importOptions: DataImportPreferences = {
       continueOnError: true,
+      createRollbackSnapshot: false,
       encoding: "gb18030",
       delimiter: "tab",
       headerRow: 2,
@@ -488,6 +500,7 @@ describe("ImportPreviewModal i18n", () => {
         false,
         {
           continueOnError: false,
+          createRollbackSnapshot: false,
           encoding: "auto",
           delimiter: "auto",
           headerRow: 1,

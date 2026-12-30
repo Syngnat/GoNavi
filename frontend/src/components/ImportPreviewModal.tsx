@@ -39,7 +39,8 @@ const ImportPreviewModal: React.FC<ImportPreviewModalProps> = ({
   presentation = "modal",
 }) => {
   const {
-    i18n, t, connection, parserOptions, loading, previewData, targetColumns, columnMappings,
+    i18n, t, connection, parserOptions, createRollbackSnapshot, showStandaloneRollbackToggle,
+    updateStandaloneCreateRollbackSnapshot, loading, previewData, targetColumns, columnMappings,
     setColumnMappings, error, setError, starting, setStarting, startingRef, importing, setImporting,
     stopping, setStopping, progress,
     setProgress, importResult, setImportResult, importRequestRef, importRPCAbortRef, importingRef,
@@ -62,7 +63,7 @@ const ImportPreviewModal: React.FC<ImportPreviewModalProps> = ({
     setStarting, startingRef, importingRef,
     connection, t, importRequestRef, stoppingRef, activeImportJobIdRef, importStartedAtRef,
     setImporting, setStopping, setError, latestProgressRef, setProgress, setImportResult,
-    importRPCAbortRef, previewConnectionConfigRef, columnMappings, parserOptions, progress, i18n,
+    importRPCAbortRef, previewConnectionConfigRef, columnMappings, parserOptions, createRollbackSnapshot, progress, i18n,
     importResult, onClose, importing, stopping, loading, autoCreateTable,
   });
 
@@ -74,8 +75,9 @@ const ImportPreviewModal: React.FC<ImportPreviewModalProps> = ({
   const modalLocked = importing || starting;
 
   const { content } = useImportPreviewContent({
-    error, loading, t, previewData, importing, importResult, mappingFieldBackground,
-    secondaryTextColor, mappingHeaderColor, columnMappings, setColumnMappings, targetColumns,
+    error, loading, t, previewData, importing, importResult, mappingFieldBackground, dividerColor,
+    secondaryTextColor, mappingHeaderColor, createRollbackSnapshot, showStandaloneRollbackToggle,
+    updateStandaloneCreateRollbackSnapshot, columnMappings, setColumnMappings, targetColumns,
     mappedTargetColumns, mappingValidationError, columns, progress, stopping, progressMode,
     progressPercent, dangerColor, progressTransferText, hasErrorArtifactMetadata,
     errorArtifactCount, errorArtifactOmittedCount, errorArtifactRetryableCount,

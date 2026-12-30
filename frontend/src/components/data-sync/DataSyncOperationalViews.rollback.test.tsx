@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { DataSyncRunHistory } from './DataSyncOperationalViews';
 import type { DataSyncRunRecord } from './model';
 import { createDataSyncWorkbenchTranslate } from './text';
+import { formatDataSyncRunEvent } from './textSchedules';
 
 const run = (rollbackReady: boolean): DataSyncRunRecord => ({
   id: 'sync-run-1',
@@ -68,5 +69,20 @@ describe('DataSyncRunHistory rollback', () => {
 
     const missing = renderHistory(run(false), onRollback);
     expect(missing).not.toContain('data-data-sync-rollback-run');
+  });
+
+  it('localizes snapshot stage labels in run event timelines', () => {
+    const event = {
+      id: 'ev-1',
+      runId: 'sync-run-1',
+      sequence: 1,
+      type: 'progress' as const,
+      stage: 'snapshot',
+      table: 'vaccine_plan_record',
+      message: '',
+      createdAt: '2026-10-12T00:00:01.000Z',
+    };
+    expect(formatDataSyncRunEvent(event, createDataSyncWorkbenchTranslate('zh-CN')).stage).toBe('保存回滚快照');
+    expect(formatDataSyncRunEvent(event, createDataSyncWorkbenchTranslate('en-US')).stage).toBe('Saving rollback snapshot');
   });
 });

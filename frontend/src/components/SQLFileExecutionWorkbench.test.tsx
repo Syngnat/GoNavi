@@ -24,6 +24,10 @@ const createRunnerState = (
   bytesRead: 0,
   totalBytes: 0,
   stageCode: '',
+  snapshotTable: '',
+  snapshotTableIndex: 0,
+  snapshotTableTotal: 0,
+  snapshotRows: 0,
   bytesPerSecond: 0,
   etaSeconds: 0,
   currentSQL: '',
@@ -34,7 +38,7 @@ const createRunnerState = (
 const mocks = vi.hoisted(() => ({
   executeSQLFile: vi.fn(),
   importDatabaseSQL: vi.fn(),
-  importDatabaseSQLWithOptions: vi.fn(),
+  importDatabaseSQLWithConfig: vi.fn(),
   preflightDatabaseSQLImport: vi.fn(),
   dataImportCapability: vi.fn(),
   cancelSQLFileExecution: vi.fn(),
@@ -54,7 +58,7 @@ vi.mock('./common/ResizableDraggableModal', () => ({
 vi.mock('../../wailsjs/go/app/App', () => ({
   ExecuteSQLFile: mocks.executeSQLFile,
   ImportDatabaseSQL: mocks.importDatabaseSQL,
-  ImportDatabaseSQLWithOptions: mocks.importDatabaseSQLWithOptions,
+  ImportDatabaseSQLWithConfig: mocks.importDatabaseSQLWithConfig,
   PreflightDatabaseSQLImport: mocks.preflightDatabaseSQLImport,
   DataImportCapability: mocks.dataImportCapability,
   CancelSQLFileExecution: mocks.cancelSQLFileExecution,
@@ -187,8 +191,8 @@ describe('SQLFileExecutionWorkbench', () => {
     mocks.executeSQLFile.mockReset();
     mocks.importDatabaseSQL.mockReset();
     mocks.importDatabaseSQL.mockResolvedValue({ success: true, message: '', data: {} });
-    mocks.importDatabaseSQLWithOptions.mockReset();
-    mocks.importDatabaseSQLWithOptions.mockResolvedValue({ success: true, message: '', data: {} });
+    mocks.importDatabaseSQLWithConfig.mockReset();
+    mocks.importDatabaseSQLWithConfig.mockResolvedValue({ success: true, message: '', data: {} });
     mocks.preflightDatabaseSQLImport.mockReset();
     mocks.preflightDatabaseSQLImport.mockResolvedValue({
       success: true,
@@ -299,13 +303,16 @@ describe('SQLFileExecutionWorkbench', () => {
     const runnerOptions = mocks.run.mock.calls[0][0];
     await runnerOptions.run('sql-file-safe-job');
 
-    expect(mocks.importDatabaseSQLWithOptions).toHaveBeenCalledWith(
+    expect(mocks.importDatabaseSQLWithConfig).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'mysql' }),
       'app',
       tab.filePath,
       'sql-file-safe-job',
-      false,
-      'reject',
+      {
+        continueOnError: false,
+        mysqlGTIDMode: 'reject',
+        createRollbackSnapshot: false,
+      },
     );
     expect(mocks.importDatabaseSQL).not.toHaveBeenCalled();
     expect(mocks.executeSQLFile).not.toHaveBeenCalled();
@@ -353,19 +360,22 @@ describe('SQLFileExecutionWorkbench', () => {
     expect(mocks.run).toHaveBeenCalledOnce();
     const runnerOptions = mocks.run.mock.calls[0][0];
     await runnerOptions.run('sql-file-gtid-job');
-    expect(mocks.importDatabaseSQLWithOptions).toHaveBeenCalledWith(
+    expect(mocks.importDatabaseSQLWithConfig).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'mysql' }),
       'app',
       tab.filePath,
       'sql-file-gtid-job',
-      false,
-      'reset',
+      {
+        continueOnError: false,
+        mysqlGTIDMode: 'reset',
+        createRollbackSnapshot: false,
+      },
     );
     expect(mocks.importDatabaseSQL).not.toHaveBeenCalled();
   });
 
-  it('lets users continue after SQL statement errors and preserves a completed partial result', async () => {
-    mocks.importDatabaseSQLWithOptions.mockResolvedValue({
+  it('lets users continue after SQL statement errors and opt in to rollback snapshots', async () => {
+    mocks.importDatabaseSQLWithConfig.mockResolvedValue({
       success: false,
       message: 'completed with errors',
       data: { completed: true, failed: 1 },
@@ -374,10 +384,15 @@ describe('SQLFileExecutionWorkbench', () => {
     const continueOnError = renderer.root.findByProps({
       'data-sql-file-execution-continue-on-error': 'true',
     });
+    const rollbackSnapshot = renderer.root.findByProps({
+      'data-sql-file-execution-create-rollback-snapshot': 'true',
+    });
 
     expect(continueOnError.props.checked).toBe(false);
+    expect(rollbackSnapshot.props.checked).toBe(false);
     await act(async () => {
       continueOnError.props.onChange({ target: { checked: true } });
+      rollbackSnapshot.props.onChange({ target: { checked: true } });
       await Promise.resolve();
     });
 
@@ -388,13 +403,16 @@ describe('SQLFileExecutionWorkbench', () => {
     const runnerOptions = mocks.run.mock.calls[0][0];
     const result = await runnerOptions.run('sql-file-continue-job');
 
-    expect(mocks.importDatabaseSQLWithOptions).toHaveBeenCalledWith(
+    expect(mocks.importDatabaseSQLWithConfig).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'mysql' }),
       'app',
       tab.filePath,
       'sql-file-continue-job',
-      true,
-      'reject',
+      {
+        continueOnError: true,
+        mysqlGTIDMode: 'reject',
+        createRollbackSnapshot: true,
+      },
     );
     expect(result).toMatchObject({
       success: true,
@@ -604,5 +622,26 @@ describe('SQLFileExecutionWorkbench', () => {
     expect(containsText('sidebar.sql_file_exec.statements_suffix')).toBe(true);
     expect(containsText('sidebar.sql_file_exec.rows_separator')).toBe(false);
     expect(containsText('sidebar.sql_file_exec.rows_suffix')).toBe(false);
+  });
+
+  it('renders current snapshot table progress when snapshotting before SQL execution', async () => {
+    mocks.state = createRunnerState({
+      jobId: 'sql-file-job-snapshot',
+      status: 'running',
+      stage: '正在保存回滚快照：vaccine_plan_record（1/2，已导出 504 行）',
+      stageCode: 'snapshot',
+      snapshotTable: 'vaccine_plan_record',
+      snapshotTableIndex: 1,
+      snapshotTableTotal: 2,
+      snapshotRows: 504,
+    });
+    const renderer = await renderWorkbench();
+
+    expect(renderer.root.findByProps({
+      'data-sql-file-execution-snapshot-progress': 'true',
+    })).toBeTruthy();
+    expect(renderer.root.findByProps({
+      'data-sql-file-execution-snapshot-detail': 'true',
+    }).props.children).toContain('vaccine_plan_record');
   });
 });

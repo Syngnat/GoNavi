@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { DataSyncField as Field } from '../DataSyncField';
+import { saveDataSyncRollbackSnapshotPreference } from '../dataSyncRollbackPreference';
 import {
   type DataSyncTaskDefinition,
   type DataSyncRouteCapability,
@@ -73,6 +74,9 @@ export const DeliveryStage: React.FC<{
     ((task.kind === 'reconcile' && task.incremental.mode === 'snapshot') ||
       (task.kind === 'migration' && task.content !== 'data'));
   const showDeleteRiskPanel = canPropagateDeletes || canDropTargetBeforeSync;
+  const canCreateRollbackSnapshot =
+    (task.kind === 'migration' || task.kind === 'reconcile' || task.kind === 'querySink') &&
+    task.incremental.mode !== 'cdc';
   const showStructureOptions = canAutoAddColumns || canCreateIndexes;
   const writeModeDescription =
     task.delivery.writeMode === 'append'
@@ -293,6 +297,26 @@ export const DeliveryStage: React.FC<{
           <p className="gn-data-sync-inline-note" role="note">
             {t('delivery.row_isolation_note')}
           </p>
+        ) : null}
+        {canCreateRollbackSnapshot ? (
+          <label
+            className="gn-data-sync-option-row"
+            data-create-rollback-snapshot="true"
+          >
+            <input
+              type="checkbox"
+              checked={Boolean(task.delivery.createRollbackSnapshot)}
+              onChange={(event) => {
+                const enabled = event.target.checked;
+                saveDataSyncRollbackSnapshotPreference(enabled);
+                patchDelivery({ createRollbackSnapshot: enabled });
+              }}
+            />
+            <span className="gn-data-sync-option-row__copy">
+              <strong>{t('delivery.rollback_snapshot_label')}</strong>
+              <small>{t('delivery.rollback_snapshot_desc')}</small>
+            </span>
+          </label>
         ) : null}
       </div>
 

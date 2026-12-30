@@ -14,6 +14,8 @@ import {
 } from './model';
 import { DataSyncWorkbenchShell } from './DataSyncWorkbenchShell';
 import { DataSyncStudioApprovalModal } from './studio/DataSyncStudioApprovalModal';
+import { DataSyncStudioStrategyPopover } from './studio/DataSyncStudioStrategyPopover';
+import { loadDataSyncRollbackSnapshotPreference } from './dataSyncRollbackPreference';
 import {
   buildStudioTableDdlPreview,
   engineUsesSingleSchemaNamespace,
@@ -613,5 +615,62 @@ describe('DataSyncStudio redesign', () => {
     expect(renderer.root.findByProps({ 'data-studio-execution-view': 'true' })).toBeTruthy();
 
     act(() => renderer.unmount());
+  });
+
+  it('shows rollback snapshot toggle in Studio strategy popover only for rollback-capable kinds and persists choice', async () => {
+    const store = new Map<string, string>();
+    const memoryStorage: Storage = {
+      get length() { return store.size; },
+      clear: () => store.clear(),
+      getItem: (key: string) => store.get(key) ?? null,
+      key: (index: number) => Array.from(store.keys())[index] ?? null,
+      removeItem: (key: string) => store.delete(key),
+      setItem: (key: string, value: string) => store.set(key, value),
+    };
+    const originalStorage = globalThis.localStorage;
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: memoryStorage });
+    try {
+      const t = createDataSyncWorkbenchTranslate('zh-CN');
+      const onPatchDelivery = vi.fn();
+      const migration = createDataSyncTaskDraft({ id: 'studio-rb-1', kind: 'migration' });
+      const renderer = TestRenderer.create(
+        <DataSyncStudioStrategyPopover
+          task={migration}
+          t={t}
+          onPatch={vi.fn()}
+          onPatchDelivery={onPatchDelivery}
+          onPatchTrigger={vi.fn()}
+        />,
+      );
+      const label = renderer.root.findByProps({ 'data-studio-create-rollback-snapshot': 'true' });
+      const checkbox = label.findByType('input');
+      expect(checkbox.props.checked).toBe(false);
+
+      await act(async () => {
+        checkbox.props.onChange({ target: { checked: true } });
+      });
+      expect(onPatchDelivery).toHaveBeenCalledWith({ createRollbackSnapshot: true });
+      expect(loadDataSyncRollbackSnapshotPreference(memoryStorage)).toBe(true);
+      act(() => renderer.unmount());
+
+      for (const unsupportedKind of ['cdc', 'compare', 'backup'] as const) {
+        const task = createDataSyncTaskDraft({ id: `studio-rb-${unsupportedKind}`, kind: unsupportedKind });
+        const hiddenRenderer = TestRenderer.create(
+          <DataSyncStudioStrategyPopover
+            task={task}
+            t={t}
+            onPatch={vi.fn()}
+            onPatchDelivery={vi.fn()}
+            onPatchTrigger={vi.fn()}
+          />,
+        );
+        expect(
+          hiddenRenderer.root.findAllByProps({ 'data-studio-create-rollback-snapshot': 'true' }),
+        ).toHaveLength(0);
+        act(() => hiddenRenderer.unmount());
+      }
+    } finally {
+      Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: originalStorage });
+    }
   });
 });

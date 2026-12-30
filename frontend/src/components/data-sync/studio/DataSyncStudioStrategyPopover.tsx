@@ -2,6 +2,7 @@ import React from 'react';
 
 import { DataSyncCronTriggerFields } from '../DataSyncCronTriggerFields';
 import { isPostgresCdcSourceType } from '../dataSyncCdcFixSnippets';
+import { saveDataSyncRollbackSnapshotPreference } from '../dataSyncRollbackPreference';
 import {
   canUseDataSyncRowErrorIsolation,
   type DataSyncDeliveryPolicy,
@@ -31,6 +32,7 @@ export const DataSyncStudioStrategyPopover: React.FC<DataSyncStudioStrategyPopov
   const rowIsolationAvailable = canUseDataSyncRowErrorIsolation(task);
   const canConfigureWatermark = task.kind === 'reconcile';
   const isCdc = task.kind === 'cdc';
+  const canCreateRollbackSnapshot = !isCdc && task.kind !== 'compare' && task.kind !== 'backup';
   const showPgCdcOptions =
     isCdc && task.incremental.mode === 'cdc' && isPostgresCdcSourceType(task.source.type);
 
@@ -298,6 +300,20 @@ export const DataSyncStudioStrategyPopover: React.FC<DataSyncStudioStrategyPopov
       ) : null}
 
       <div className="gn-ds-strategy-popover__checks">
+        {canCreateRollbackSnapshot ? (
+          <label className="gn-ds-check-row" data-studio-create-rollback-snapshot="true">
+            <input
+              type="checkbox"
+              checked={Boolean(task.delivery.createRollbackSnapshot)}
+              onChange={(event) => {
+                const enabled = event.target.checked;
+                saveDataSyncRollbackSnapshotPreference(enabled);
+                onPatchDelivery({ createRollbackSnapshot: enabled });
+              }}
+            />
+            <span>{t('studio.strategy.rollback_snapshot')}</span>
+          </label>
+        ) : null}
         {!isCdc ? (
           <>
             <label className="gn-ds-check-row">

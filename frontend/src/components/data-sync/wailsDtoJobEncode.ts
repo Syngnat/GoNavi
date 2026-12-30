@@ -226,6 +226,7 @@ export const encodeDataSyncJobDefinition = (
       createIndexes: task.delivery.createIndexes,
       propagateDeletes: task.delivery.propagateDeletes,
       ...(task.delivery.dropTargetBeforeSync ? { dropTargetBeforeSync: true } : {}),
+      ...(task.delivery.createRollbackSnapshot ? { createRollbackSnapshot: true } : {}),
       batchSize: task.delivery.batchSize,
       tableConcurrency: task.delivery.tableConcurrency,
       errorPolicy: task.delivery.errorPolicy === 'stop' ? 'stop' : 'skip_row',

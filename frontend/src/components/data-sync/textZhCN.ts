@@ -315,6 +315,8 @@ export const zhCN = {
   'delivery.delete.cdc_desc': '源端删除一行后，会按键删除目标端对应行。',
   'delivery.drop_target_before_sync_label': '同步前删除同名目标表并重建',
   'delivery.drop_target_before_sync_desc': '目标表已存在时先执行 DROP TABLE 删除，再按源表结构（含索引）重新建表并同步全部数据，使目标表与源表完全一致。',
+  'delivery.rollback_snapshot_label': '执行前保存回滚快照',
+  'delivery.rollback_snapshot_desc': '默认关闭。开启后在首次同步前导出目标表结构与数据，支持在运行记录中一键回滚；大表会增加耗时与磁盘占用。',
   'delivery.delete_risk_note': '目标端删除不可撤销。开启前请确认目标不是共享表，并在运行前核对预检范围。',
   'delivery.advanced': '高级设置',
   'delivery.advanced_help': '性能、重试与结构迁移',
