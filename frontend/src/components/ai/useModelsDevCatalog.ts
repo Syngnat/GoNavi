@@ -8,9 +8,9 @@ import {
 } from '../../utils/modelsDevCatalog';
 
 export interface ModelsDevCatalogState {
-  /** ID（含末段写法）到目录条目的索引。 */
+  // Model ID (including trailing segment alias) to catalog entry lookup index.
   index: Map<string, ModelCatalogEntry>;
-  /** 目录是否真的拿到了；false 时只显示原始 ID。 */
+  // Whether the catalog was successfully fetched; false falls back to raw model IDs.
   available: boolean;
 }
 
@@ -32,12 +32,48 @@ const loadFromBinding: CatalogLoader = async (models) => {
 
 let loadCatalog: CatalogLoader = loadFromBinding;
 
-/** 测试注入用的替换点；不传参数时恢复走绑定。 */
+// Test injection seam; omitting the loader restores the default Wails binding.
 export const setModelCatalogLoaderForTests = (loader?: CatalogLoader) => {
   loadCatalog = loader ?? loadFromBinding;
   entriesById.clear();
   catalogAvailable = false;
   pending = null;
+};
+
+// Seeds resolved entries from provider-level models.dev queries so label lookups
+// do not trigger a redundant second RPC round-trip for the same models.
+export const seedModelsDevCatalogEntries = (
+  entries: readonly ModelCatalogEntry[],
+  available = true,
+) => {
+  if (available) catalogAvailable = true;
+  for (const entry of entries) {
+    const id = entry.id.trim();
+    if (!id) continue;
+    const key = id.toLowerCase();
+    const existing = entriesById.get(key);
+    if (
+      !existing
+      || (!existing.name && entry.name)
+      || (!existing.family && entry.family)
+      || (!existing.releaseDate && entry.releaseDate)
+      || entry.contextWindow > existing.contextWindow
+      || (entry.reasoning && !existing.reasoning)
+      || (entry.multimodal && !existing.multimodal)
+      || (entry.toolCall && !existing.toolCall)
+    ) {
+      entriesById.set(key, {
+        id,
+        name: entry.name.trim() || existing?.name || '',
+        family: entry.family?.trim() || existing?.family || undefined,
+        releaseDate: entry.releaseDate?.trim() || existing?.releaseDate || undefined,
+        contextWindow: Math.max(entry.contextWindow, existing?.contextWindow || 0),
+        reasoning: Boolean(entry.reasoning || existing?.reasoning),
+        multimodal: Boolean(entry.multimodal || existing?.multimodal),
+        toolCall: Boolean(entry.toolCall || existing?.toolCall),
+      });
+    }
+  }
 };
 
 const snapshot = (): ModelsDevCatalogState => ({
@@ -57,36 +93,51 @@ const unknownIds = (models: readonly string[]): string[] => {
   return missing;
 };
 
-// 一次只跑一批请求：多个编辑器同时挂载时共享同一次往返。
+const MAX_CATALOG_BATCH_SIZE = 400;
+
+// 一次只跑一批请求：多个编辑器同时挂载时共享同一次往返；
+// 超出后端单批上限时自动分片，且仅在目录真正可用时才缓存未命中占位。
 const requestEntries = async (models: readonly string[]): Promise<void> => {
-  const missing = unknownIds(models);
-  if (missing.length === 0) return;
-  if (!pending) {
-    pending = loadCatalog(missing).then((response) => {
-      catalogAvailable = catalogAvailable || response.available;
-      for (const entry of response.entries) entriesById.set(entry.id.trim().toLowerCase(), entry);
-      // 目录里没有的 ID 也记下来，否则每次渲染都会为同一批未知模型重新请求。
-      for (const id of missing) {
-        const key = id.toLowerCase();
-        if (!entriesById.has(key)) entriesById.set(key, { id, name: '', contextWindow: 0 });
+  for (;;) {
+    const missing = unknownIds(models);
+    if (missing.length === 0) return;
+    if (pending) {
+      try {
+        await pending;
+      } catch {
+        // Previous batch failed; re-evaluate remaining unknown IDs for this caller.
       }
-    }).finally(() => { pending = null; });
-  }
-  const waitFor = pending;
-  try {
-    await waitFor;
-  } catch {
-    // 上一批失败不该拖住这一批：清掉未命中的占位，下次重新问。
-    for (const id of unknownIds(models)) entriesById.delete(id.toLowerCase());
+      continue;
+    }
+    const batch = missing.slice(0, MAX_CATALOG_BATCH_SIZE);
+    let batchFailed = false;
+    pending = loadCatalog(batch).then((response) => {
+      catalogAvailable = catalogAvailable || response.available;
+      for (const entry of response.entries) {
+        entriesById.set(entry.id.trim().toLowerCase(), entry);
+      }
+      // Only cache negative misses when the catalog was actually available;
+      // transient unavailability must allow retries on subsequent renders.
+      if (response.available) {
+        for (const id of batch) {
+          const key = id.toLowerCase();
+          if (!entriesById.has(key)) entriesById.set(key, { id, name: '', contextWindow: 0 });
+        }
+      } else {
+        batchFailed = true;
+      }
+    }).catch(() => {
+      batchFailed = true;
+    }).finally(() => {
+      pending = null;
+    });
+    await pending;
+    if (batchFailed) return;
   }
 };
 
-/**
- * 用 models.dev 公共目录补全模型 ID 的展示名称与上下文窗口。
- *
- * 目录来自 Go 侧（AIResolveModelCatalog），结果在进程内按 ID 累积复用；
- * id 集合变化只补问新增的 ID，已问过的（包括目录里没有的）不再往返。
- */
+// Enriches model IDs with display names and context windows from the Go-backed models.dev catalog.
+// Results accumulate per process so only previously unseen IDs trigger RPC calls.
 export function useModelsDevCatalog(models: readonly string[]): ModelsDevCatalogState {
   const [state, setState] = useState<ModelsDevCatalogState>(snapshot);
   const ids = useMemo(() => models.filter((model) => typeof model === 'string' && model.trim() !== ''), [models]);

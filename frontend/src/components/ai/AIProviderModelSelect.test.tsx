@@ -16,6 +16,7 @@ import { Tooltip } from 'antd';
 import AIProviderModelSelect, { ModelManagementRow, MODEL_MANAGEMENT_BODY_HEIGHT, MODEL_MANAGEMENT_BODY_HEIGHT_VAR } from './AIProviderModelSelect';
 import { t } from '../../i18n/catalog';
 import { HINT_TOOLTIP_ENTER_DELAY } from '../common/tooltipTiming';
+import { indexModelCatalog } from '../../utils/modelsDevCatalog';
 
 describe('searchable model selection', () => {
   let renderer: ReactTestRenderer | undefined;
@@ -235,5 +236,37 @@ describe('searchable model selection', () => {
     await act(async () => renderer!.root.findByProps({ role: 'switch' }).props.onClick());
     await act(async () => renderer!.root.findByType('input').props.onChange({ target: { value: 'd' } }));
     expect(focus).not.toHaveBeenCalled();
+  });
+
+  it('matches both raw model ID and models.dev display name during search and renders catalog tiers', async () => {
+    const catalog = indexModelCatalog([
+      { id: 'claude-sonnet-4-5', name: 'Claude Sonnet 4.5', contextWindow: 200_000 },
+    ]);
+    const option = { value: 'anthropic/claude-sonnet-4-5', label: 'Claude Sonnet 4.5 · 200K' };
+    await act(async () => {
+      renderer = create(
+        <AIProviderModelSelect
+          value=""
+          onChange={vi.fn()}
+          label="Model"
+          placeholder="Choose"
+          customLabel="Use custom:"
+          catalog={catalog}
+          options={[option]}
+        />,
+      );
+    });
+    const select = renderer!.root.findByType('select');
+    expect(select.props.filterOption('claude-sonnet-4-5', option)).toBe(true);
+    expect(select.props.filterOption('Claude Sonnet', option)).toBe(true);
+    expect(select.props.filterOption('gemini', option)).toBe(false);
+    let renderedOption: ReactTestRenderer | undefined;
+    await act(async () => {
+      renderedOption = create(select.props.optionRender(option));
+    });
+    expect(JSON.stringify(renderedOption!.toJSON())).toContain('Claude Sonnet 4.5');
+    expect(JSON.stringify(renderedOption!.toJSON())).toContain('anthropic/claude-sonnet-4-5');
+    expect(JSON.stringify(renderedOption!.toJSON())).toContain('200K');
+    await act(async () => renderedOption?.unmount());
   });
 });

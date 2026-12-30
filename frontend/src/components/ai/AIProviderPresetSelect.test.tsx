@@ -123,6 +123,42 @@ describe('AIProviderPresetSelect', () => {
     expect(onOpenPartner).not.toHaveBeenCalled();
   });
 
+  it('supports a sponsor without a promo code (A6API) by showing direct baseUrl and register actions', async () => {
+    const onApplyPartnerBaseUrl = vi.fn();
+    const onOpenPartner = vi.fn();
+    const onCopyPartnerCode = vi.fn().mockResolvedValue(undefined);
+    const renderer = create(<AIProviderPresetSelect
+      value="openai"
+      presets={[{ key: 'openai', label: 'OpenAI' }]}
+      partners={[{
+        key: 'a6api',
+        label: 'A6API',
+        logoSrc: '/sponsors/a6api-icon.png',
+        url: 'https://a6api.ai/?auth=register&aff=oGEr',
+        baseUrl: 'https://a6api.cc/v1',
+        benefit: '每天免费 1000 万 Token',
+      }]}
+      canSelect={() => true}
+      builtinLabel="内置支持"
+      partnerLabel="赞助商"
+      {...partnerCopy}
+      ariaLabel="供应商"
+      onChange={() => {}}
+      onCopyPartnerCode={onCopyPartnerCode}
+      onApplyPartnerBaseUrl={onApplyPartnerBaseUrl}
+      onOpenPartner={onOpenPartner}
+    />);
+    await act(async () => { await renderer.root.findByProps({ className: 'gonavi-ai-provider-partner-option' }).props.onClick(); });
+    expect(onCopyPartnerCode).not.toHaveBeenCalled();
+    const offer = renderer.root.findByProps({ className: 'gonavi-ai-provider-partner-offer' });
+    expect(offer.findAllByType('code')).toHaveLength(0);
+    act(() => offer.findByProps({ className: 'gonavi-ai-provider-partner-apply' }).props.onClick());
+    expect(onApplyPartnerBaseUrl).toHaveBeenCalledWith('https://a6api.cc/v1', 'A6API');
+    await act(async () => { await renderer.root.findByProps({ className: 'gonavi-ai-provider-partner-option' }).props.onClick(); });
+    act(() => renderer.root.findByProps({ className: 'gonavi-ai-provider-partner-visit' }).props.onClick());
+    expect(onOpenPartner).toHaveBeenCalledWith('https://a6api.ai/?auth=register&aff=oGEr');
+  });
+
   it('lists installed plugin providers in a plugin group and only adds available ones', async () => {
     const onChange = vi.fn();
     const props = {

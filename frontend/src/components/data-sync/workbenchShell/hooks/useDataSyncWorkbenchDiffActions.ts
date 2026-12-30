@@ -8,13 +8,38 @@ import {
 } from '../../compareRepairSql';
 import { createSyncTaskFromCompare } from '../../dataSyncCompareTaskFactory';
 import { setDataSyncHandoff } from '../../../../utils/dataSyncHandoff';
-import type { DataSyncEndpointRef, DataSyncTableDiffSummary } from '../../model';
+import type {
+  DataSyncCompareResult,
+  DataSyncEndpointRef,
+  DataSyncTableDiffSummary,
+  DataSyncTaskDefinition,
+} from '../../model';
 import { ClipboardSetText } from '../../../../../wailsjs/runtime/runtime';
 import { useCompareHtmlExport } from '../../useCompareHtmlExport';
 import type { CompareHtmlExportOutcome } from '../../dataSyncRunHistoryTypes';
 import type { DataSyncWorkbenchTaskLifecycleApi } from './useDataSyncWorkbenchTaskLifecycle';
 import type { DataSyncWorkbenchStateApi } from './useDataSyncWorkbenchState';
 import type { DataSyncWorkbenchShellProps } from '../../DataSyncWorkbenchShell';
+
+export const renderCompareMigrationSqlForTask = (
+  selectedTask: DataSyncTaskDefinition | null | undefined,
+  compareResult: DataSyncCompareResult | null | undefined,
+  tables: DataSyncTableDiffSummary[],
+): string => {
+  if (!selectedTask) return '';
+  const programmableObjects = compareResult?.programmableObjects || [];
+  if (tables.length === 0 && programmableObjects.length === 0) return '';
+  return buildCompareRepairSQL(
+    {
+      success: true,
+      message: '',
+      content: compareResult?.content,
+      tables,
+      ...(programmableObjects.length > 0 ? { programmableObjects } : {}),
+    },
+    { dialect: selectedTask.target.type, schema: selectedTask.target.schema },
+  );
+};
 
 export interface UseDataSyncWorkbenchDiffActionsInput {
   actionEnabled: DataSyncWorkbenchTaskLifecycleApi['actionEnabled'];
@@ -196,16 +221,11 @@ export const useDataSyncWorkbenchDiffActions = ({
     if (outcome.kind === 'failed') setOperationError(outcome.error);
     return outcome;
   };
-  // 迁移脚本：按目标端方言渲染调用方可见的那批表。
-  const renderMigrationSql = (tables: DataSyncTableDiffSummary[]): string => {
-    if (!selectedTask || tables.length === 0) return '';
-    return buildCompareRepairSQL(
-      { success: true, message: '', content: compareResult?.content, tables },
-      { dialect: selectedTask.target.type, schema: selectedTask.target.schema },
-    );
-  };
+  // 迁移脚本：按目标端方言渲染调用方可见的那批表及可编程对象差异。
+  const renderMigrationSql = (tables: DataSyncTableDiffSummary[]): string =>
+    renderCompareMigrationSqlForTask(selectedTask, compareResult, tables);
 
-  // 复制整组：只渲染调用方传进来的表（即界面上可见的那一批），
+  // 复制整组：只渲染调用方传进来的表（即界面上可见的那一批）以及可编程对象差异，
   // 搜索/筛选后的结果才是用户想分批执行的对象。
   // 复制统一走一个通道：先试 Wails 剪贴板，失败退回浏览器剪贴板。
   const copyCompareText = async (text: string): Promise<boolean> => {
@@ -225,11 +245,8 @@ export const useDataSyncWorkbenchDiffActions = ({
   const handleCopyCompareSql = async (
     tables: DataSyncTableDiffSummary[],
   ): Promise<string> => {
-    if (!selectedTask || tables.length === 0) return '';
-    const sql = buildCompareRepairSQL(
-      { success: true, message: '', content: compareResult?.content, tables },
-      { dialect: selectedTask.target.type, schema: selectedTask.target.schema },
-    );
+    const sql = renderCompareMigrationSqlForTask(selectedTask, compareResult, tables);
+    if (!sql) return '';
     return await copyCompareText(sql) ? sql : '';
   };
   const handleSyncDiffs = async () => {

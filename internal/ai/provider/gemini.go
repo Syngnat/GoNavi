@@ -329,14 +329,15 @@ func (p *GeminiProvider) buildRequest(req ai.ChatRequest) geminiRequest {
 }
 
 func (p *GeminiProvider) doRequest(ctx context.Context, url string, body interface{}) (io.ReadCloser, error) {
-	jsonBody, err := json.Marshal(body)
+	jsonBody, logBody, err := MarshalRequestBodyWithExtra(body, p.config.ExtraBody)
 	if err != nil {
 		return nil, fmt.Errorf("serialize request failed: %w", err)
 	}
 
-	requestLog := logAIUpstreamRequestStart(p.Name(), http.MethodPost, url, body)
+	requestLog := logAIUpstreamRequestStart(p.Name(), http.MethodPost, url, logBody)
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(jsonBody))
 	if err != nil {
+		err = sanitizeAIUpstreamTransportError(err)
 		logAIUpstreamRequestFinish(requestLog, 0, err)
 		return nil, fmt.Errorf("create HTTP request failed: %w", err)
 	}
@@ -348,8 +349,13 @@ func (p *GeminiProvider) doRequest(ctx context.Context, url string, body interfa
 		httpReq.Header.Set("Connection", "keep-alive")
 	}
 
+	for k, v := range p.config.Headers {
+		httpReq.Header.Set(k, v)
+	}
+
 	resp, err := p.client.Do(httpReq)
 	if err != nil {
+		err = sanitizeAIUpstreamTransportError(err)
 		logAIUpstreamRequestFinish(requestLog, 0, err)
 		return nil, fmt.Errorf("request to Gemini failed: %w", err)
 	}

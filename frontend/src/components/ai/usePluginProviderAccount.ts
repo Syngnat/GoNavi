@@ -22,6 +22,7 @@ export interface PluginProviderAccountController {
   timedOut: boolean;
   error: string;
   onLogin: () => void;
+  onCancelLogin: () => void;
   onRefresh: () => void;
   onLogout: () => void;
   onOpenCreate: () => void;
@@ -69,12 +70,24 @@ export function usePluginProviderAccount(pluginId: string | undefined): PluginPr
     }
   }, [pluginId, loadStatus, loadKeys, loadGroups]);
 
+  const onCancelLogin = useCallback(() => {
+    setPolling(false);
+    setTimedOut(false);
+    setError('');
+  }, [setError]);
+
   const onPollTimeout = useCallback(() => {
     setPolling(false);
     setTimedOut(true);
   }, []);
 
-  useAccountPolling({ pluginId, enabled: polling, onReady: onPollReady, onTimeout: onPollTimeout });
+  useAccountPolling({
+    pluginId,
+    enabled: polling,
+    onReady: onPollReady,
+    onClosed: onCancelLogin,
+    onTimeout: onPollTimeout,
+  });
 
   const onLogin = useCallback(() => {
     if (!pluginId || busy) return;
@@ -156,6 +169,7 @@ export function usePluginProviderAccount(pluginId: string | undefined): PluginPr
     timedOut,
     error,
     onLogin,
+    onCancelLogin,
     onRefresh,
     onLogout,
     onOpenCreate,

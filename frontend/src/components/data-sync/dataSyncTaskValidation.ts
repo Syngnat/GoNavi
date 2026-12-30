@@ -6,12 +6,13 @@
  */
 import { inspectDataSyncCronExpression } from './dataSyncCronExpression';
 import { getDataSourceSpec } from '../../utils/dataSourceRegistry';
-import type {
-  DataSyncTaskDefinition,
-  DataSyncTaskStage,
-  DataSyncValidationCode,
-  DataSyncValidationIssue,
-  DataSyncValidationSeverity,
+import {
+  hasDataSyncProgrammableObjectsEnabled,
+  type DataSyncTaskDefinition,
+  type DataSyncTaskStage,
+  type DataSyncValidationCode,
+  type DataSyncValidationIssue,
+  type DataSyncValidationSeverity,
 } from './model';
 
 const normalize = (value: unknown): string => String(value ?? '').trim();
@@ -68,6 +69,7 @@ export const canUseDataSyncRowErrorIsolation = (
     task.delivery.createIndexes ||
     task.delivery.propagateDeletes ||
     task.delivery.dropTargetBeforeSync ||
+    hasDataSyncProgrammableObjectsEnabled(task.delivery.programmableObjects) ||
     !ATOMIC_ROW_ISOLATION_TARGETS.has(normalizeAtomicTargetType(task.target.type))
   ) {
     return false;
@@ -122,8 +124,31 @@ export const validateDataSyncTask = (
     issues.push(issue('backup_directory_required', 'blocker', 'delivery'));
   }
   const enabledMappings = task.mappings.filter((mapping) => mapping.enabled);
+  const programmableEnabled = hasDataSyncProgrammableObjectsEnabled(
+    task.delivery.programmableObjects,
+  );
+  const effectiveContent =
+    task.kind === 'compare'
+      ? task.compareMode || 'schema'
+      : task.content || (task.kind === 'reconcile' ? 'data' : 'both');
+  if (programmableEnabled) {
+    if (task.kind !== 'migration' && task.kind !== 'reconcile' && task.kind !== 'compare') {
+      issues.push(issue('programmable_objects_kind_unsupported', 'blocker', 'delivery'));
+    }
+    if (task.incremental.mode !== 'snapshot') {
+      issues.push(issue('programmable_objects_require_snapshot', 'blocker', 'delivery'));
+    }
+    if (effectiveContent === 'data') {
+      issues.push(issue('programmable_objects_require_schema_content', 'blocker', 'delivery'));
+    }
+  }
+  const programmableOnlyAllowed =
+    (task.kind === 'migration' || task.kind === 'reconcile') &&
+    task.incremental.mode === 'snapshot' &&
+    (effectiveContent === 'schema' || effectiveContent === 'both') &&
+    programmableEnabled;
   // 对比不再要求逐表映射：范围在运行期按源库全部表展开。
-  if (enabledMappings.length === 0 && task.kind !== 'compare') {
+  if (enabledMappings.length === 0 && task.kind !== 'compare' && !programmableOnlyAllowed) {
     issues.push(issue('mapping_required', 'blocker', 'mappings'));
   }
   if (task.kind === 'querySink' && task.mappings.length !== 1) {

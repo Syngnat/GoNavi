@@ -2,12 +2,14 @@ package provider
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"regexp"
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 
 	"GoNavi-Wails/internal/logger"
 )
@@ -26,7 +28,8 @@ var (
 		regexp.MustCompile(`(?i)\bgh[pousr]_[a-z0-9_]{8,}`),
 		regexp.MustCompile(`(?i)\b(xox[baprs]-[a-z0-9-]{8,})`),
 	}
-	dataURIValuePattern = regexp.MustCompile(`^data:([^;,]+);base64,`)
+	urlSecretQueryPattern = regexp.MustCompile(`(?i)([?&](?:api[_-]?key|key|token|access[_-]?token|secret)=)([^&\s"'<>]+)`)
+	dataURIValuePattern   = regexp.MustCompile(`^data:([^;,]+);base64,`)
 )
 
 type aiUpstreamRequestLogHandle struct {
@@ -145,6 +148,25 @@ func RedactAIUpstreamLogText(value string) string {
 	return sanitizeAIUpstreamString(value)
 }
 
+// SanitizeAIUpstreamTransportError strips sensitive query parameters / userinfo from
+// wrapped *url.Error URLs while preserving the underlying cause for errors.Is/As.
+func SanitizeAIUpstreamTransportError(err error) error {
+	if err == nil {
+		return nil
+	}
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) && urlErr != nil {
+		sanitized := *urlErr
+		sanitized.URL = sanitizeAIUpstreamURL(urlErr.URL)
+		return &sanitized
+	}
+	return err
+}
+
+func sanitizeAIUpstreamTransportError(err error) error {
+	return SanitizeAIUpstreamTransportError(err)
+}
+
 func sanitizeAIUpstreamURL(rawURL string) string {
 	text := strings.TrimSpace(rawURL)
 	if text == "" {
@@ -153,6 +175,13 @@ func sanitizeAIUpstreamURL(rawURL string) string {
 	parsed, err := url.Parse(text)
 	if err != nil {
 		return redactSecretLikeString(text)
+	}
+	if parsed.User != nil {
+		if _, hasPass := parsed.User.Password(); hasPass {
+			parsed.User = url.UserPassword("[REDACTED]", "[REDACTED]")
+		} else {
+			parsed.User = url.User("[REDACTED]")
+		}
 	}
 	query := parsed.Query()
 	for key := range query {
@@ -214,6 +243,11 @@ func sanitizeAIUpstreamMap(input map[string]any) map[string]any {
 	sort.Strings(keys)
 	for _, key := range keys {
 		if isSensitiveFieldName(key) {
+			// Boolean presence flags (e.g. has_api_key: true) carry no secret material.
+			if _, isBool := input[key].(bool); isBool {
+				result[key] = input[key]
+				continue
+			}
 			result[key] = "[REDACTED]"
 			continue
 		}
@@ -222,14 +256,52 @@ func sanitizeAIUpstreamMap(input map[string]any) map[string]any {
 	return result
 }
 
+func splitIdentifierTokens(raw string) []string {
+	runes := []rune(strings.TrimSpace(raw))
+	if len(runes) == 0 {
+		return nil
+	}
+	var tokens []string
+	start := -1
+	for i, r := range runes {
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) {
+			if start >= 0 {
+				tokens = append(tokens, strings.ToLower(string(runes[start:i])))
+				start = -1
+			}
+			continue
+		}
+		if start < 0 {
+			start = i
+			continue
+		}
+		prev := runes[i-1]
+		isCamelBoundary := (unicode.IsLower(prev) || unicode.IsDigit(prev)) && unicode.IsUpper(r)
+		isAcronymBoundary := unicode.IsUpper(prev) && unicode.IsUpper(r) && i+1 < len(runes) && unicode.IsLower(runes[i+1])
+		if isCamelBoundary || isAcronymBoundary {
+			tokens = append(tokens, strings.ToLower(string(runes[start:i])))
+			start = i
+		}
+	}
+	if start >= 0 {
+		tokens = append(tokens, strings.ToLower(string(runes[start:])))
+	}
+	return tokens
+}
+
 func isSensitiveFieldName(key string) bool {
-	normalized := strings.ToLower(strings.TrimSpace(key))
-	normalized = strings.NewReplacer("-", "", "_", "", ".", "").Replace(normalized)
+	trimmed := strings.TrimSpace(key)
+	normalized := strings.NewReplacer("-", "", "_", "", ".", "").Replace(strings.ToLower(trimmed))
 	if normalized == "" {
 		return false
 	}
-	if normalized == "key" || normalized == "apikey" || normalized == "xapikey" {
+	if normalized == "key" || strings.Contains(normalized, "apikey") {
 		return true
+	}
+	for _, token := range splitIdentifierTokens(trimmed) {
+		if token == "key" || token == "auth" {
+			return true
+		}
 	}
 	return strings.Contains(normalized, "authorization") ||
 		strings.Contains(normalized, "token") ||
@@ -256,5 +328,15 @@ func redactSecretLikeString(value string) string {
 	for _, pattern := range secretLikeValuePatterns {
 		result = pattern.ReplaceAllString(result, "[REDACTED]")
 	}
+	result = urlSecretQueryPattern.ReplaceAllStringFunc(result, func(match string) string {
+		parts := urlSecretQueryPattern.FindStringSubmatch(match)
+		if len(parts) != 3 {
+			return match
+		}
+		if parts[2] == "[REDACTED]" || strings.EqualFold(parts[2], "%5BREDACTED%5D") {
+			return match
+		}
+		return parts[1] + "[REDACTED]"
+	})
 	return result
 }

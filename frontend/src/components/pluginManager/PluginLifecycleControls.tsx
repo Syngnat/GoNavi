@@ -35,14 +35,14 @@ export function PluginLifecycleControls({ plugin, allowed, safeMode, busy, onEna
       <span>{t('plugin.state.switch')}</span>
       <Tag color={stateTag.color}>{t('plugin.state.' + stateTag.key)}</Tag>
     </div>
-    <Space wrap>
-      <Button danger={enabled} disabled={toggleDisabled} onClick={() => onEnabled(!enabled)}>
+    <Space wrap size={6}>
+      <Button size="small" autoInsertSpace={false} danger={enabled} disabled={toggleDisabled} onClick={() => onEnabled(!enabled)}>
         {t(enabled ? 'plugin.action.disable' : 'plugin.action.enable')}
       </Button>
-      {update && <Button type="primary" disabled={update.disabled} onClick={update.onClick}>{update.label}</Button>}
+      {update && <Button size="small" autoInsertSpace={false} type="primary" disabled={update.disabled} onClick={update.onClick}>{update.label}</Button>}
       <Popconfirm title={t('plugin.remove.confirm')} description={t('plugin.remove.keep_data')}
         okText={t('plugin.action.remove')} cancelText={t('common.cancel')} onConfirm={onRemove} disabled={!allowed}>
-        <Button type="text" disabled={!allowed}>{t('plugin.action.remove')}</Button>
+        <Button size="small" autoInsertSpace={false} type="text" disabled={!allowed}>{t('plugin.action.remove')}</Button>
       </Popconfirm>
     </Space>
   </div>;

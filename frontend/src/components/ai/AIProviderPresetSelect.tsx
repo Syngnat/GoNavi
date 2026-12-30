@@ -8,14 +8,14 @@ interface PresetOption {
   label: string;
 }
 
-interface PartnerOption {
+export interface PartnerOption {
   key: string;
   label: string;
   logoSrc: string;
   url: string;
   baseUrl: string;
   benefit: string;
-  promoCode: string;
+  promoCode?: string;
 }
 
 export interface PluginPresetOption {
@@ -79,12 +79,17 @@ const AIProviderPresetSelect: React.FC<AIProviderPresetSelectProps> = ({
     onChange(preset.key);
     setOpen(false);
   };
-  const copyPartnerCode = async (partner: PartnerOption) => {
+  const selectPartner = async (partner: PartnerOption) => {
     setActivePartnerKey(partner.key);
+    const code = (partner.promoCode ?? '').trim();
+    if (!code) {
+      setPartnerCopyState('idle');
+      return;
+    }
     setPartnerCopyState('copying');
     try {
       if (!onCopyPartnerCode) throw new Error('Partner code copying is unavailable');
-      await onCopyPartnerCode(partner.promoCode);
+      await onCopyPartnerCode(code);
       setPartnerCopyState('idle');
     } catch {
       setPartnerCopyState('error');
@@ -172,7 +177,7 @@ const AIProviderPresetSelect: React.FC<AIProviderPresetSelectProps> = ({
                   aria-label={`${partner.label} · ${partner.benefit}`}
                   title={partner.url}
                   onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => copyPartnerCode(partner)}
+                  onClick={() => selectPartner(partner)}
                 >
                   <span className="gonavi-ai-provider-partner-logo-frame" aria-hidden="true">
                     <img className="gonavi-ai-provider-logo gonavi-ai-provider-partner-logo" src={partner.logoSrc} alt="" />
@@ -186,15 +191,17 @@ const AIProviderPresetSelect: React.FC<AIProviderPresetSelectProps> = ({
                 </button>
                 {activePartnerKey === partner.key && <div id={`gonavi-ai-provider-partner-${partner.key}`}
                   className="gonavi-ai-provider-partner-offer" role="group" aria-label={`${partner.label} · ${partner.benefit}`}>
-                  <span className="gonavi-ai-provider-partner-code-label">{partnerPromoLabel}</span>
-                  <button type="button" className="gonavi-ai-provider-partner-code"
-                    onMouseDown={(event) => event.preventDefault()} onClick={() => copyPartnerCode(partner)}>
-                    <code>{partner.promoCode}</code>
-                    <span>{partnerPromoCopyActionLabel}</span>
-                  </button>
-                  {partnerCopyState !== 'idle' && <span className={`gonavi-ai-provider-partner-copy-state is-${partnerCopyState}`} role="status">
-                    {partnerCopyState === 'copying' ? partnerPromoCopyingLabel : partnerPromoCopyFailedLabel}
-                  </span>}
+                  {Boolean((partner.promoCode ?? '').trim()) && <>
+                    <span className="gonavi-ai-provider-partner-code-label">{partnerPromoLabel}</span>
+                    <button type="button" className="gonavi-ai-provider-partner-code"
+                      onMouseDown={(event) => event.preventDefault()} onClick={() => selectPartner(partner)}>
+                      <code>{partner.promoCode}</code>
+                      <span>{partnerPromoCopyActionLabel}</span>
+                    </button>
+                    {partnerCopyState !== 'idle' && <span className={`gonavi-ai-provider-partner-copy-state is-${partnerCopyState}`} role="status">
+                      {partnerCopyState === 'copying' ? partnerPromoCopyingLabel : partnerPromoCopyFailedLabel}
+                    </span>}
+                  </>}
                   <button type="button" className="gonavi-ai-provider-partner-apply"
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={() => {

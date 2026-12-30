@@ -76,10 +76,26 @@ describe('useModelsDevCatalog', () => {
     expect(modelCatalogLabelFor(latest?.index, 'claude-fable-5-1')).toBe('claude-fable-5-1');
   });
 
-  it('绑定缺失时保持空目录', async () => {
-    setModelCatalogLoaderForTests(async () => response([], false));
+  it('绑定缺失时保持空目录且允许后续目录就绪后重试', async () => {
+    loader.mockResolvedValueOnce(response([], false));
     await mount(['claude-fable-5-1']);
     expect(latest?.available).toBe(false);
     expect(latest?.index.size).toBe(0);
+    loader.mockResolvedValueOnce(response([{ id: 'claude-fable-5-1', name: 'Claude Fable 5.1', contextWindow: 1_000_000 }]));
+    await mount(['claude-fable-5-1']);
+    expect(latest?.available).toBe(true);
+    expect(modelCatalogLabelFor(latest?.index, 'claude-fable-5-1')).toBe('Claude Fable 5.1 · 1M');
+  });
+
+  it('超大上游模型列表自动分片匹配 models.dev', async () => {
+    const ids = Array.from({ length: 450 }, (_, index) => `model-${index}`);
+    loader.mockImplementation(async (batch: string[]) =>
+      response(batch.map((id) => ({ id, name: `Name ${id}`, contextWindow: 128_000 }))),
+    );
+    await mount(ids);
+    expect(loader).toHaveBeenCalledTimes(2);
+    expect(loader.mock.calls[0][0]).toHaveLength(400);
+    expect(loader.mock.calls[1][0]).toHaveLength(50);
+    expect(modelCatalogLabelFor(latest?.index, 'model-449')).toBe('Name model-449 · 128K');
   });
 });

@@ -196,6 +196,7 @@ export function PluginDevWatchPanel({ allowed, defaultPath = '', installedIds, o
           className="plugin-dev-watch-input"
           aria-label={t('plugin.dev_watch.dir_placeholder', { defaultValue: 'Local plugin directory to watch' })}
           placeholder={t('plugin.dev_watch.dir_placeholder', { defaultValue: 'Local plugin directory to watch' })}
+          title={watchDir || t('plugin.dev_watch.dir_placeholder', { defaultValue: 'Local plugin directory to watch' })}
           value={watchDir}
           disabled={!allowed}
           onChange={(event) => { ctl.resetBaseline(); setWatchDir(event.target.value); }}

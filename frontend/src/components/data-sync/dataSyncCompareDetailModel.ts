@@ -12,6 +12,8 @@ export type CompareDetailRow = {
   /** 稳定键：同一张表内同一类差异唯一。 */
   id: string;
   table: string;
+  tableKind?: DataSyncTableDiffSummary['tableKind'];
+  parentStable?: string;
   /** diff 维度；table 表示整表级（目标缺表）。 */
   dimension: 'table' | 'column' | 'index';
   kind: DataSyncWorkbenchTextKey;
@@ -176,6 +178,8 @@ export const projectCompareDetailRows = (
       rows.push({
         id: `${summary.table}:table`,
         table: summary.table,
+        tableKind: summary.tableKind,
+        parentStable: summary.parentStable,
         dimension: 'table',
         kind: 'compare.detail_kind.table',
         groupKey: 'table_removed',
@@ -187,12 +191,34 @@ export const projectCompareDetailRows = (
       return;
     }
 
+    if (
+      summary.tableKind &&
+      summary.targetTableKind &&
+      summary.tableKind !== summary.targetTableKind
+    ) {
+      rows.push({
+        id: `${summary.table}:table:kind`,
+        table: summary.table,
+        tableKind: summary.tableKind,
+        parentStable: summary.parentStable,
+        dimension: 'table',
+        kind: 'compare.detail_kind.table',
+        groupKey: 'table_renamed',
+        subject: summary.table,
+        targetSide: summary.targetTableKind,
+        sourceSide: summary.tableKind,
+        risk: 'blocking',
+      });
+    }
+
     (summary.columnDiffs || []).forEach((diff, index) => {
       const groupKey = COLUMN_KIND_GROUP[diff.kind] ?? 'column_changed';
       const sides = columnSides(diff);
       rows.push({
         id: `${summary.table}:column:${diff.kind}:${diff.column}:${index}`,
         table: summary.table,
+        tableKind: summary.tableKind,
+        parentStable: summary.parentStable,
         dimension: 'column',
         kind: COLUMN_KIND_LABEL[diff.kind] ?? 'compare.diff_kind.type',
         groupKey,

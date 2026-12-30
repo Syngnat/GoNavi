@@ -66,11 +66,6 @@
 .plugin-manager button:focus-visible, .plugin-manager a:focus-visible { outline: 2px solid var(--gn-accent); outline-offset: 3px; }
 @media (max-width: 600px) { .plugin-toolbar { flex-wrap: wrap; } .plugin-state-rail { gap: 10px; } .plugin-card { padding: 12px; } }
 
-@keyframes gn-plugin-status-pulse {
-  0%, 100% { transform: scale(1); opacity: 1; }
-  50% { transform: scale(1.28); opacity: 0.55; }
-}
-
 .plugin-live-status-badge {
   display: inline-flex;
   align-items: center;
@@ -101,8 +96,11 @@
 .plugin-live-status-badge[data-state="blocked"] .plugin-live-status-dot {
   background: var(--gn-danger, #ef4444);
 }
-.plugin-live-status-badge[data-pulse="true"] .plugin-live-status-dot {
-  animation: gn-plugin-status-pulse 1.9s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+.plugin-live-status-badge[data-state="enabled"][data-pulse="true"] .plugin-live-status-dot {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--gn-success, #10b981) 20%, transparent);
+}
+.plugin-live-status-badge[data-state="starting"][data-pulse="true"] .plugin-live-status-dot {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--gn-accent) 22%, transparent);
 }
 .plugin-generation-chip,
 .plugin-digest-chip {
@@ -363,7 +361,7 @@
 }
 .plugin-dev-watch-badge[data-state="watching"] .plugin-live-status-dot {
   background: var(--gn-success, #10b981);
-  animation: gn-plugin-status-pulse 1.9s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--gn-success, #10b981) 22%, transparent);
 }
 .plugin-dev-watch-badge[data-state="reloading"] {
   border-color: var(--gn-accent);
@@ -380,7 +378,9 @@
 .plugin-dev-watch-input {
   flex: 1;
   min-width: 0;
-  padding: 4px 8px;
+  height: 28px;
+  box-sizing: border-box;
+  padding: 0 9px;
   border: 1px solid var(--gn-br-2);
   border-radius: 6px;
   background: var(--gn-bg-panel-2);
@@ -399,26 +399,26 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Reduced-motion spatial transform dampening (respects OS media query & app motion level) */
+/* Reduced-motion and low-spec dampening */
 @media (prefers-reduced-motion: reduce) {
   .plugin-manager .plugin-card,
   .plugin-manager .plugin-installed-card:hover,
   .plugin-manager .plugin-installed-card:active,
   .plugin-manager .plugin-filter-pill {
     transform: none !important;
-  }
-  .plugin-manager .plugin-live-status-dot {
-    animation: none !important;
+    transition-duration: 1ms !important;
   }
 }
 body[data-motion-level="reduced"] .plugin-manager .plugin-card,
 body[data-motion-level="reduced"] .plugin-manager .plugin-installed-card:hover,
 body[data-motion-level="reduced"] .plugin-manager .plugin-installed-card:active,
-body[data-motion-level="reduced"] .plugin-manager .plugin-filter-pill {
+body[data-motion-level="reduced"] .plugin-manager .plugin-filter-pill,
+body.gn-low-spec .plugin-manager .plugin-card,
+body.gn-low-spec .plugin-manager .plugin-installed-card:hover,
+body.gn-low-spec .plugin-manager .plugin-installed-card:active,
+body.gn-low-spec .plugin-manager .plugin-filter-pill {
   transform: none !important;
-}
-body[data-motion-level="reduced"] .plugin-manager .plugin-live-status-dot {
-  animation: none !important;
+  transition-duration: 1ms !important;
 }
 
 .plugin-manager > .ant-alert { margin-bottom: 16px; }
@@ -435,24 +435,24 @@ body[data-ui-version="v2"] .plugin-manager-tabs > .ant-tabs-nav .ant-tabs-tab-ac
 body[data-ui-version="v2"] .plugin-manager-tabs > .ant-tabs-nav .ant-tabs-tab::after { display: none !important; }
 .plugin-manager-tabs > .ant-tabs-nav .ant-tabs-tab-btn { color: var(--gn-fg-3); text-shadow: none; }
 .plugin-manager-tabs > .ant-tabs-nav .ant-tabs-tab-active .ant-tabs-tab-btn { color: var(--gn-accent); }
-.plugin-installed-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; align-items: start; gap: 24px; }
+.plugin-installed-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; align-items: start; gap: 20px; }
 .plugin-library { min-width: 0; }
-.plugin-installed-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(0, min(100%, 340px))); align-items: stretch; justify-content: start; gap: 16px; }
+.plugin-installed-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); align-items: stretch; gap: 16px; }
 .plugin-installed-grid:empty { display: none; }
-.plugin-installed-card { padding: 20px; gap: 16px; border-radius: 10px; }
+.plugin-installed-card { padding: 18px 20px; gap: 14px; border-radius: 12px; }
 .plugin-installed-card .plugin-card-header { align-items: flex-start; gap: 8px; }
 .plugin-installed-card .plugin-card-header > div { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .plugin-installed-card .plugin-card-header > .ant-btn { flex-shrink: 0; }
 .plugin-installed-card .plugin-card-header > .plugin-installed-heading { flex-direction: row; align-items: flex-start; gap: 12px; }
-.plugin-installed-heading-text { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.plugin-installed-heading-text { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; min-width: 0; }
 .plugin-logo { flex: none; display: grid; place-items: center; width: 40px; height: 40px; overflow: hidden; border: 1px solid var(--gn-br-2); border-radius: 10px; background: var(--gn-bg-panel-2); }
 .plugin-logo-image { width: 100%; height: 100%; object-fit: contain; }
 .plugin-logo-monogram { color: var(--gn-fg-3); font-size: 16px; font-weight: 600; line-height: 1; }
-.plugin-installed-card .plugin-card-header .ant-typography { font-size: 16px; overflow-wrap: anywhere; }
+.plugin-installed-card .plugin-card-header .ant-typography { font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; }
 .plugin-installed-card .plugin-identity { font-size: 11px; }
 .plugin-installed-card .plugin-installed-version { margin: 0; }
-.plugin-installed-card .plugin-lifecycle { flex-direction: column; align-items: stretch; gap: 14px; padding: 14px 0 0; border-bottom: 0; }
-.plugin-installed-card .plugin-lifecycle > .ant-space { justify-content: flex-end; }
+.plugin-installed-card .plugin-lifecycle { margin-top: auto; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 12px; padding: 12px 0 0; border-bottom: 0; }
+.plugin-installed-card .plugin-lifecycle > .ant-space { justify-content: flex-end; margin-inline-start: auto; }
 .plugin-installed-details .plugin-card-details { border: 0; padding: 0; }
 .plugin-installed-details .ant-typography { margin: 0; }
 .plugin-installed-details .ant-drawer-body { min-width: 0; overflow-x: hidden; }
@@ -490,3 +490,36 @@ body[data-ui-version="v2"] .plugin-manager-tabs > .ant-tabs-nav .ant-tabs-tab::a
 .plugin-installed-card .plugin-update-source { max-width: 100%; margin-top: 12px !important; color: var(--gn-fg-3); font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
 .plugin-package-size { font-variant-numeric: tabular-nums; }
 .plugin-library-header .plugin-library-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
+
+/* Liquid Glass surface adaptation (single layer, zero nested backdrop-filter) */
+body[data-liquid-glass="on"] .plugin-manager .plugin-card,
+body[data-liquid-glass="on"] .plugin-manager .plugin-filter-toolbar,
+body[data-liquid-glass="on"] .plugin-manager .plugin-installed-layout > .plugin-local-install,
+body[data-liquid-glass="on"] .plugin-manager .plugin-library-state,
+body[data-liquid-glass="on"] .plugin-manager .plugin-filter-empty {
+  background: var(--gn-glass-bg-card);
+  border-color: var(--gn-glass-border);
+  box-shadow: var(--gn-glass-specular), var(--gn-glass-shadow-card);
+}
+body[data-liquid-glass="on"] .plugin-manager .plugin-installed-card[data-state="faulted"],
+body[data-liquid-glass="on"] .plugin-manager .plugin-installed-card[data-state="blocked"] {
+  border-color: color-mix(in srgb, var(--gn-danger, #ef4444) 48%, var(--gn-glass-border));
+}
+body[data-liquid-glass="on"] .plugin-manager-tabs > .ant-tabs-nav .ant-tabs-nav-list,
+body[data-liquid-glass="on"] .plugin-manager .plugin-filter-pill,
+body[data-liquid-glass="on"] .plugin-manager .plugin-filter-search,
+body[data-liquid-glass="on"] .plugin-manager .plugin-dev-watch-input,
+body[data-liquid-glass="on"] .plugin-manager .plugin-dev-watch-badge,
+body[data-liquid-glass="on"] .plugin-manager .plugin-generation-chip {
+  background: var(--gn-glass-bg-control);
+  border-color: var(--gn-glass-border);
+}
+body[data-liquid-glass="on"] .plugin-manager-tabs > .ant-tabs-nav .ant-tabs-tab-active {
+  background: var(--gn-glass-bg-card) !important;
+  border-color: var(--gn-glass-border) !important;
+  box-shadow: var(--gn-glass-specular) !important;
+}
+body[data-liquid-glass="on"] .plugin-manager .plugin-filter-pill[data-active="true"] {
+  border-color: var(--gn-accent);
+  background: color-mix(in srgb, var(--gn-accent) 16%, var(--gn-glass-bg-card));
+}

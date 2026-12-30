@@ -227,7 +227,16 @@ export const NacosConfigDetailPane = ({
               </Popconfirm>
             </Space>
           ) : null}
-          <div style={{ flex: 1, minHeight: 240, minWidth: 0 }}>
+          <div
+            style={{
+              flex: 1,
+              minHeight: 240,
+              minWidth: 0,
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
+            }}
+          >
             <Editor
               height="100%"
               gonaviTypography="data"

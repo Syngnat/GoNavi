@@ -59,6 +59,20 @@ func buildSchemaMigrationPlanBase(config SyncConfig, tableName string, sourceDB 
 			// planner and supply only its target object override. This preserves
 			// auto-create, index creation, and cross-dialect type mapping.
 			plannerConfig := config
+			if len(config.Mappings) > 0 {
+				parentTargets := make(map[string]SyncObjectRef, len(config.TDengineParentTargets)+len(config.Mappings))
+				for k, v := range config.TDengineParentTargets {
+					parentTargets[k] = v
+				}
+				for _, item := range config.Mappings {
+					srcName := strings.ToLower(lastSyncTableIdentifier(syncObjectRefIdentifier(item.Source)))
+					if srcName == "" {
+						continue
+					}
+					parentTargets[srcName] = item.Target
+				}
+				plannerConfig.TDengineParentTargets = parentTargets
+			}
 			plannerConfig.Mappings = nil
 			plannerConfig.identityMappingTarget = mapping.Target
 			return buildSchemaMigrationPlan(plannerConfig, tableName, sourceDB, targetDB)

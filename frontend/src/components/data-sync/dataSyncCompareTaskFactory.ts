@@ -1,5 +1,6 @@
 import {
   createDataSyncTaskDraft,
+  hasDataSyncProgrammableObjectsEnabled,
   reviseDataSyncTask,
   type DataSyncTaskDefinition,
 } from './model';
@@ -30,6 +31,11 @@ export const createSchemaSyncTaskFromCompare = ({
     content: 'schema',
     sourceConnectionId: compareTask.source.connectionId,
   });
+  const programmableObjects = hasDataSyncProgrammableObjectsEnabled(
+    compareTask.delivery.programmableObjects,
+  )
+    ? { ...compareTask.delivery.programmableObjects }
+    : undefined;
   return reviseDataSyncTask(draft, {
     source: compareTask.source,
     target: compareTask.target,
@@ -44,6 +50,7 @@ export const createSchemaSyncTaskFromCompare = ({
     delivery: {
       ...draft.delivery,
       autoAddColumns: true,
+      ...(programmableObjects ? { programmableObjects } : {}),
     },
   });
 };
@@ -62,7 +69,7 @@ export const createSyncTaskFromCompare = ({
   tables?: string[];
 }): DataSyncTaskDefinition | null => {
   if (compareTask.kind !== 'compare') return null;
-  const allowed = tables && tables.length > 0 ? new Set(tables) : null;
+  const allowed = Array.isArray(tables) ? new Set(tables) : null;
   const mappings = allowed
     ? compareTask.mappings.filter(
         (mapping) =>
@@ -85,9 +92,21 @@ export const createSyncTaskFromCompare = ({
     now,
     sourceConnectionId: compareTask.source.connectionId,
   });
+  const inheritProgrammable =
+    compareTask.compareMode === 'both' &&
+    hasDataSyncProgrammableObjectsEnabled(compareTask.delivery.programmableObjects);
   return reviseDataSyncTask(draft, {
     source: compareTask.source,
     target: compareTask.target,
     mappings,
+    ...(inheritProgrammable
+      ? {
+          content: 'both' as const,
+          delivery: {
+            ...draft.delivery,
+            programmableObjects: { ...compareTask.delivery.programmableObjects },
+          },
+        }
+      : {}),
   });
 };

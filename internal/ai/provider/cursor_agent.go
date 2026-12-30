@@ -531,6 +531,7 @@ func (p *CursorAgentProvider) getRun(ctx context.Context, agentID string, runID 
 	endpoint := ResolveCursorAPIEndpoint(p.baseURL, fmt.Sprintf("agents/%s/runs/%s", agentID, runID))
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
+		err = sanitizeAIUpstreamTransportError(err)
 		return nil, fmt.Errorf("create Cursor run request failed: %w", err)
 	}
 	httpReq.Header.Set("Accept", "application/json")
@@ -541,13 +542,13 @@ func (p *CursorAgentProvider) getRun(ctx context.Context, agentID string, runID 
 
 	resp, err := p.client.Do(httpReq)
 	if err != nil {
+		err = sanitizeAIUpstreamTransportError(err)
 		return nil, fmt.Errorf("request Cursor run status failed: %w", err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		return nil, fmt.Errorf("Cursor run request failed (HTTP %d): %s", resp.StatusCode, strings.TrimSpace(string(bodyBytes)))
+		return nil, fmt.Errorf("Cursor run request failed (HTTP %d): %s", resp.StatusCode, readProviderErrorBody(resp.Body, resp.ContentLength))
 	}
 
 	responseBody := cursorRunResponse{}
@@ -588,6 +589,7 @@ func (p *CursorAgentProvider) openRunStream(ctx context.Context, agentID string,
 
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
+		err = sanitizeAIUpstreamTransportError(err)
 		logAIUpstreamRequestFinish(requestLog, 0, err)
 		return nil, fmt.Errorf("create Cursor stream request failed: %w", err)
 	}
@@ -600,13 +602,13 @@ func (p *CursorAgentProvider) openRunStream(ctx context.Context, agentID string,
 
 	resp, err := p.client.Do(httpReq)
 	if err != nil {
+		err = sanitizeAIUpstreamTransportError(err)
 		logAIUpstreamRequestFinish(requestLog, 0, err)
 		return nil, fmt.Errorf("request Cursor stream failed: %w", err)
 	}
 	if resp.StatusCode != http.StatusOK {
 		defer resp.Body.Close()
-		bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		statusErr := fmt.Errorf("Cursor API returned error (HTTP %d): %s", resp.StatusCode, strings.TrimSpace(string(bodyBytes)))
+		statusErr := fmt.Errorf("Cursor API returned error (HTTP %d): %s", resp.StatusCode, readProviderErrorBody(resp.Body, resp.ContentLength))
 		logAIUpstreamRequestFinish(requestLog, resp.StatusCode, statusErr)
 		return nil, statusErr
 	}
@@ -617,17 +619,20 @@ func (p *CursorAgentProvider) openRunStream(ctx context.Context, agentID string,
 
 func (p *CursorAgentProvider) doJSONRequest(ctx context.Context, method string, endpoint string, body any, target any, accept string) error {
 	var requestBody io.Reader
+	logBody := body
 	if body != nil {
-		bodyBytes, err := json.Marshal(body)
+		bodyBytes, mergedLogBody, err := MarshalRequestBodyWithExtra(body, p.config.ExtraBody)
 		if err != nil {
 			return fmt.Errorf("serialize Cursor request failed: %w", err)
 		}
+		logBody = mergedLogBody
 		requestBody = bytes.NewReader(bodyBytes)
 	}
 
-	requestLog := logAIUpstreamRequestStart(p.Name(), method, endpoint, body)
+	requestLog := logAIUpstreamRequestStart(p.Name(), method, endpoint, logBody)
 	httpReq, err := http.NewRequestWithContext(ctx, method, endpoint, requestBody)
 	if err != nil {
+		err = sanitizeAIUpstreamTransportError(err)
 		logAIUpstreamRequestFinish(requestLog, 0, err)
 		return fmt.Errorf("create Cursor request failed: %w", err)
 	}
@@ -645,14 +650,14 @@ func (p *CursorAgentProvider) doJSONRequest(ctx context.Context, method string, 
 
 	resp, err := p.client.Do(httpReq)
 	if err != nil {
+		err = sanitizeAIUpstreamTransportError(err)
 		logAIUpstreamRequestFinish(requestLog, 0, err)
 		return fmt.Errorf("request Cursor failed: %w", err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		statusErr := fmt.Errorf("Cursor API returned error (HTTP %d): %s", resp.StatusCode, strings.TrimSpace(string(bodyBytes)))
+		statusErr := fmt.Errorf("Cursor API returned error (HTTP %d): %s", resp.StatusCode, readProviderErrorBody(resp.Body, resp.ContentLength))
 		logAIUpstreamRequestFinish(requestLog, resp.StatusCode, statusErr)
 		return statusErr
 	}

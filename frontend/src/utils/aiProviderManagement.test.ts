@@ -114,4 +114,15 @@ describe('provider check contract', () => {
     const capability = { defaultModel: 'local-model', defaultEffort: 'max', supportsEffort: true, effortValues: ['low', 'high'] } as any;
     expect(getCLIConfigPrefill(capability, {}, new Set(), true)).toEqual({ model: 'local-model' });
   });
+  it('treats default contextWindow 0, empty removedModels, and blank extraBodyJson as clean baseline equivalents', () => {
+    expect(
+      providerDraftFingerprint({
+        model: 'gpt-5',
+        contextWindow: 0,
+        removedModels: [],
+        extraBodyJson: '   ',
+        extraBody: {},
+      }),
+    ).toBe(providerDraftFingerprint({ model: 'gpt-5' }));
+  });
 });

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button, Tag, Typography } from 'antd';
 import { useI18n } from '../../i18n/provider';
 import type { PluginManifest, PluginStatus } from '../../plugins/types';
@@ -205,7 +205,28 @@ export function PluginInspectorPane({ plugin, manager, active, webRuntime, updat
   const { t } = useI18n();
   const [restarting, setRestarting] = useState(false);
   const [copiedError, setCopiedError] = useState(false);
+  const mountedRef = useRef(true);
+  const copySeqRef = useRef(0);
+  const copiedTimerRef = useRef<number | null>(null);
   const id = plugin.manifest.id;
+
+  useEffect(() => {
+    copySeqRef.current += 1;
+    setCopiedError(false);
+    if (copiedTimerRef.current !== null) {
+      window.clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = null;
+    }
+  }, [plugin.lastError]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      copySeqRef.current += 1;
+      if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
+    };
+  }, []);
   const stateTag = pluginStateTag(plugin.state, plugin.desiredEnabled);
   const isQuarantined =
     Boolean(plugin.manifestDegraded)
@@ -232,9 +253,16 @@ export function PluginInspectorPane({ plugin, manager, active, webRuntime, updat
 
   const handleCopyDiagnostic = async () => {
     if (!plugin.lastError) return;
+    const seq = ++copySeqRef.current;
     const diagnostic = `[${id}@${plugin.manifest.version} gen#${plugin.generation}] ${plugin.lastError}`;
     const ok = await copyDiagnosticText(diagnostic);
-    if (ok) setCopiedError(true);
+    if (!ok || !mountedRef.current || seq !== copySeqRef.current) return;
+    if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
+    setCopiedError(true);
+    copiedTimerRef.current = window.setTimeout(() => {
+      copiedTimerRef.current = null;
+      if (mountedRef.current && seq === copySeqRef.current) setCopiedError(false);
+    }, 2000);
   };
 
   return (

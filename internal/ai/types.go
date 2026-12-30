@@ -142,6 +142,7 @@ type ProviderConfig struct {
 	RemovedModels []string `json:"removedModels,omitempty"`
 	APIFormat      string            `json:"apiFormat,omitempty"` // openai | openai-responses | anthropic | gemini | cursor-agent | cursor-cli | codex-cli | claude-cli | codebuddy-cli | grok-cli
 	Headers        map[string]string `json:"headers,omitempty"`
+	ExtraBody      map[string]any    `json:"extraBody,omitempty"`
 	MaxTokens      int               `json:"maxTokens,omitempty"`
 	ContextWindow  int               `json:"contextWindow,omitempty"`
 	// SupportsImages 为 false 表示这个供应商的模型只读文字：智能体不会向它发送图片，

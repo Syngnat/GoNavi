@@ -231,6 +231,8 @@ body[data-ui-version] .gonavi-settings-center-modal .gonavi-ai-provider-manageme
 .gonavi-ai-provider-radio { width: 14px; height: 14px; display: grid; place-items: center; flex-shrink: 0; border: 1px solid var(--provider-line); border-radius: 50%; font-size: 9px; }
 .is-active .gonavi-ai-provider-radio { color: #fff; background: var(--provider-active); border-color: var(--provider-active); }
 .gonavi-ai-provider-current { font-size: 10px; color: var(--provider-active); white-space: nowrap; }
+.gonavi-ai-provider-unavailable { font-size: 11px; color: var(--provider-muted); white-space: nowrap; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--provider-line); }
+.gonavi-ai-provider-chip.is-unavailable .gonavi-ai-provider-select { opacity: 0.72; cursor: not-allowed; }
 [data-density='compact'] .gonavi-ai-provider-current { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 [data-density='normal'] .gonavi-ai-provider-chips { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
 [data-density='normal'] .gonavi-ai-provider-select { min-height: 54px; }
@@ -324,8 +326,7 @@ body.gonavi-ai-provider-dragging, body.gonavi-ai-provider-dragging * { cursor: g
 .gonavi-ai-provider-hint-body .gonavi-ai-provider-density { width: max-content; }
 .gonavi-ai-provider-hint-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .gonavi-ai-provider-editor .gonavi-ai-provider-field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 0 12px; }
-/* 名称 / 默认模型 / （CLI 才有的）推理档位 固定三列：预设与自定义供应商的选择框宽度完全一致。
-   窄容器下由下面的容器查询降级为单列。 */
+/* Fixed 3-column grid for name, default model, and CLI effort; collapses via container query on narrow viewports. */
 .gonavi-ai-provider-editor .gonavi-ai-provider-basic-fields { grid-template-columns: minmax(120px, .85fr) minmax(240px, 1.6fr) minmax(96px, .7fr); }
 .gonavi-ai-provider-editor .gonavi-sql-ai-completion-toggle { grid-column: 1 / -1; display: grid; justify-items: start; gap: 2px; margin-bottom: 8px; }
 .gonavi-ai-provider-editor .gonavi-sql-ai-completion-toggle-title { display: flex; align-items: center; gap: 8px; }
@@ -423,11 +424,11 @@ body.gonavi-ai-provider-dragging, body.gonavi-ai-provider-dragging * { cursor: g
   flex-wrap: nowrap;
   min-width: 0;
   width: 100%;
-  /* 与相邻字段的 label 行等高，保证两列的控件在同一水平线上 */
+  /* Match adjacent field label row height so controls across both columns align horizontally. */
   min-height: 32px;
 }
 
-/* 标题吃掉剩余宽度并省略号截断；按钮组按内容定宽贴右，右边缘与下方控件对齐 */
+/* Title takes remaining width with ellipsis; action buttons align flush right with controls below. */
 .gonavi-ai-provider-model-label .gonavi-ai-provider-model-meta { flex: 0 0 auto; }
 .gonavi-ai-provider-model-label button {
   display: inline-flex; align-items: center; justify-content: center; min-height: 32px; padding: 5px 11px;
@@ -548,7 +549,7 @@ body.gonavi-ai-provider-dragging, body.gonavi-ai-provider-dragging * { cursor: g
   .gonavi-provider-settings-host .gonavi-ai-provider-heading-copy { display: none; }
   .gonavi-provider-settings-host .gonavi-settings-center-pane-heading > div > div:last-child { display: none; }
 }
-/* 容器太窄时堆成单列，避免三列被压到挤不出内容 */
+/* Collapse to single column when container is too narrow to hold three columns comfortably. */
 @container provider-editor (max-width: 509px) {
   .gonavi-ai-provider-editor .gonavi-ai-provider-basic-fields { grid-template-columns: 1fr; }
 }
@@ -661,7 +662,7 @@ body[data-ui-version] .gonavi-ai-model-management-popup .ant-input {
 .gonavi-ai-model-flash .ant-tooltip-arrow::before, .gonavi-ai-model-flash .ant-tooltip-arrow::after { background: var(--gn-bg-1, #fff); }
 .gonavi-ai-model-management-actions { flex-shrink: 0; display: flex; align-items: center; gap: 5px; }
 
-/* 删除：低饱和的次级动作，悬停才显警示色，避免和开关抢注意力 */
+/* Delete action stays low-contrast until hover so it does not compete with toggle switches. */
 .gonavi-ai-model-remove {
   border: 1px solid transparent; padding: 3px 7px;
   border-radius: 5px; color: var(--gn-fg-4, #61776c);
@@ -670,7 +671,7 @@ body[data-ui-version] .gonavi-ai-model-management-popup .ant-input {
 .gonavi-ai-model-remove:not(:disabled):hover { background: var(--gn-bg-hover, #edf7f0); color: var(--gn-danger, #c2410c); }
 .gonavi-ai-model-remove:disabled { opacity: .45; cursor: not-allowed; }
 
-/* 已停用 / 已移除分组的展开条 */
+/* Collapsible disclosure toggle for disabled and removed model group. */
 .gonavi-ai-model-inactive-toggle {
   display: block; width: 100%; margin-top: 4px; padding: 6px 8px;
   text-align: left; color: var(--gn-fg-4, #61776c);
@@ -711,7 +712,7 @@ body[data-ui-version] .gonavi-ai-provider-preset-dropdown .ant-select-item-optio
   align-items: center;
   min-width: 0;
 }
-.gonavi-ai-provider-preset-dropdown-grid { display: grid; grid-template-columns: minmax(18rem, max-content) 13rem; width: max-content; max-width: min(36rem, calc(100vw - 2rem)); }
+.gonavi-ai-provider-preset-dropdown-grid { display: grid; grid-template-columns: minmax(16rem, max-content) minmax(17.5rem, max-content); width: max-content; max-width: min(44rem, calc(100vw - 2rem)); }
 body[data-ui-version] .ant-select-dropdown.gonavi-ai-provider-form-popup {
   width: max-content !important;
   min-width: 12rem !important;
@@ -867,7 +868,7 @@ body[data-ui-version] .gonavi-ai-provider-form-popup .ant-select-item-option-sel
   .gonavi-ai-provider-chip-remove:hover, .gonavi-ai-provider-chip-remove:focus-visible { animation: none; transform: scale(1.2); }
 }
 
-/* 供应商编辑页里字段下方的补充说明（如上下文档位） */
+/* Helper caption displayed beneath fields inside the provider editor (e.g. context tier hints). */
 .gonavi-ai-provider-field-hint {
   display: block;
   margin-top: 4px;

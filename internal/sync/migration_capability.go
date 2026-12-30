@@ -15,8 +15,9 @@ type MigrationCapability struct {
 	CanExecute             bool                  `json:"canExecute"`
 	SupportsAutoCreate     bool                  `json:"supportsAutoCreate"`
 	SupportsAutoAddColumns bool                  `json:"supportsAutoAddColumns"`
-	RequiresExistingTarget bool                  `json:"requiresExistingTarget"`
-	SupportsMutations      bool                  `json:"supportsMutations"`
+	RequiresExistingTarget bool                         `json:"requiresExistingTarget"`
+	SupportsMutations      bool                         `json:"supportsMutations"`
+	ProgrammableObjects    ProgrammableObjectCapability `json:"programmableObjects"`
 }
 
 // ResolveMigrationCapability returns the migration runtime's effective support
@@ -25,10 +26,11 @@ func ResolveMigrationCapability(sourceConfig connection.ConnectionConfig, target
 	sourceType := resolveMigrationDBType(sourceConfig)
 	targetType := resolveMigrationDBType(targetConfig)
 	capability := MigrationCapability{
-		SourceType:  sourceType,
-		TargetType:  targetType,
-		SourceModel: classifyMigrationDataModel(sourceType),
-		TargetModel: classifyMigrationDataModel(targetType),
+		SourceType:          sourceType,
+		TargetType:          targetType,
+		SourceModel:         classifyMigrationDataModel(sourceType),
+		TargetModel:         classifyMigrationDataModel(targetType),
+		ProgrammableObjects: ResolveProgrammableObjectCapability(sourceConfig, targetConfig),
 		// Most writable targets support the job engine's update/delete semantics.
 		// Time-series targets are deliberately narrowed below.
 		SupportsMutations: true,
@@ -108,6 +110,14 @@ func ResolveMigrationCapability(sourceConfig connection.ConnectionConfig, target
 func ValidateMigrationCapability(config SyncConfig) error {
 	if hasSourceQuery(config) {
 		return nil
+	}
+	if len(config.Tables) == 0 && config.ProgrammableObjects.HasAnyEnabled() {
+		progCap := ResolveProgrammableObjectCapability(config.SourceConfig, config.TargetConfig)
+		for _, kind := range config.ProgrammableObjects.EnabledKinds() {
+			if progCap.SupportsKind(kind) {
+				return nil
+			}
+		}
 	}
 	capability := ResolveMigrationCapability(config.SourceConfig, config.TargetConfig)
 	if capability.CanExecute {

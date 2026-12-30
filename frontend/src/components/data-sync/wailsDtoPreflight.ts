@@ -7,6 +7,7 @@ import type {
   DataSyncIndexColumn,
   DataSyncUnmigratedIndex,
   DataSyncPreflightProgress,
+  DataSyncProgrammableObjectCapability,
 } from './model';
 import {
   record,
@@ -24,12 +25,38 @@ import {
 import type { WailsDataSyncJobDefinition } from './wailsDtoJobEncode';
 import type { WailsQueryResultLike } from './wailsDtoMetadata';
 
+const decodeProgrammableCapability = (
+  value: unknown,
+  path: string,
+): DataSyncProgrammableObjectCapability | undefined => {
+  if (!isRecord(value)) return undefined;
+  return {
+    views: optionalBoolean(value.views, `${path}.views`, false),
+    materializedViews: optionalBoolean(value.materializedViews, `${path}.materializedViews`, false),
+    functions: optionalBoolean(value.functions, `${path}.functions`, false),
+    procedures: optionalBoolean(value.procedures, `${path}.procedures`, false),
+    triggers: optionalBoolean(value.triggers, `${path}.triggers`, false),
+    crossDialect: optionalBoolean(value.crossDialect, `${path}.crossDialect`, false),
+    sourceFamily: optionalString(value.sourceFamily, `${path}.sourceFamily`) || undefined,
+    targetFamily: optionalString(value.targetFamily, `${path}.targetFamily`) || undefined,
+    supportsStripDefiner: optionalBoolean(value.supportsStripDefiner, `${path}.supportsStripDefiner`, false),
+    viewsReason: optionalString(value.viewsReason, `${path}.viewsReason`) || undefined,
+    functionsReason: optionalString(value.functionsReason, `${path}.functionsReason`) || undefined,
+    proceduresReason: optionalString(value.proceduresReason, `${path}.proceduresReason`) || undefined,
+    triggersReason: optionalString(value.triggersReason, `${path}.triggersReason`) || undefined,
+  };
+};
+
 export const decodeRouteCapability = (value: unknown): DataSyncRouteCapability => {
   const capability = record(value, 'DataSyncCapabilityResolve.data');
   const level = enumValue(
     capability.supportLevel,
     ['full', 'partial', 'planned', 'unsupported'] as const,
     'DataSyncCapabilityResolve.data.supportLevel',
+  );
+  const programmableObjects = decodeProgrammableCapability(
+    capability.programmableObjects,
+    'DataSyncCapabilityResolve.data.programmableObjects',
   );
   return {
     level: level === 'planned' ? 'unsupported' : level,
@@ -51,6 +78,7 @@ export const decodeRouteCapability = (value: unknown): DataSyncRouteCapability =
       'DataSyncCapabilityResolve.data.supportsMutations',
     ),
     supportsCdc: false,
+    ...(programmableObjects ? { programmableObjects } : {}),
   };
 };
 

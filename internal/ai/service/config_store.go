@@ -170,7 +170,7 @@ func (s *ProviderConfigStore) Save(snapshot ProviderConfigStoreSnapshot) error {
 	for _, providerConfig := range snapshot.Providers {
 		runtimeConfig := clearRemovedProviderEditorFields(normalizeProviderConfig(clearRemovedProviderEditorFields(providerConfig)))
 		if isBuiltinAIProviderConfig(runtimeConfig) {
-			runtimeConfig.HasSecret, runtimeConfig.SecretRef, runtimeConfig.APIKey, runtimeConfig.Headers = false, "", "", nil
+			runtimeConfig.HasSecret, runtimeConfig.SecretRef, runtimeConfig.APIKey, runtimeConfig.Headers, runtimeConfig.ExtraBody = false, "", "", nil, nil
 			providers = append(providers, runtimeConfig)
 			continue
 		}
@@ -410,7 +410,7 @@ func (s *ProviderConfigStore) loadStoredProviderConfig(config ai.ProviderConfig)
 	if isBuiltinAIProviderConfig(config) {
 		// Account tokens are not provider secrets (see builtinAIAccountKey).
 		rewritten := config.HasSecret || strings.TrimSpace(config.SecretRef) != "" || strings.TrimSpace(config.APIKey) != ""
-		config.HasSecret, config.SecretRef, config.APIKey, config.Headers = false, "", "", nil
+		config.HasSecret, config.SecretRef, config.APIKey, config.Headers, config.ExtraBody = false, "", "", nil, nil
 		return config, rewritten, nil
 	}
 	meta, bundle := splitProviderSecrets(config)

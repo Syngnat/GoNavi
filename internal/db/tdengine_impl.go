@@ -486,8 +486,18 @@ func (t *TDengineDB) GetTables(dbName string) ([]string, error) {
 			continue
 		}
 
+		isShowStables := strings.Contains(strings.ToUpper(query), "SHOW STABLES")
 		for _, row := range data {
-			if val, ok := getValueFromRow(row, "table_name", "tablename", "name", "Table", "table"); ok {
+			var (
+				val interface{}
+				ok  bool
+			)
+			if isShowStables {
+				val, ok = getValueFromRow(row, "stable_name", "stablename", "name", "table_name", "tablename", "Table", "table")
+			} else {
+				val, ok = getValueFromRow(row, "table_name", "tablename", "name", "Table", "table")
+			}
+			if ok {
 				tableName := strings.TrimSpace(fmt.Sprintf("%v", val))
 				if tableName == "" {
 					continue
@@ -774,8 +784,8 @@ func getValueFromRow(row map[string]interface{}, keys ...string) (interface{}, b
 		}
 	}
 
-	for existingKey, val := range row {
-		for _, key := range keys {
+	for _, key := range keys {
+		for existingKey, val := range row {
 			if strings.EqualFold(existingKey, key) {
 				return val, true
 			}

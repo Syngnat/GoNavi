@@ -3,6 +3,8 @@ import { PluginAPIError } from '../../../plugins/apiResult';
 import { hasPluginProviderHeaderSecret, pluginProviderCopyHeaders } from '../../../plugins/aiProvider/copyHeaders';
 import { getSingletonCLIIdentity } from '../../../utils/aiProviderPresets';
 import { buildEditProviderEditorSession } from '../../../utils/aiProviderEditorState';
+import { formatExtraBodyJson } from '../../../utils/aiProviderExtraBody';
+import { rowsFromRecord } from '../../../utils/aiProviderKeyValue';
 import { providerCopyName } from '../../../utils/aiProviderManagement';
 import type { ProviderPayloadBuilder } from './useAISettingsProviderPayload';
 import { isPluginAIProviderNamespace } from '../../../plugins/aiProvider/identity';
@@ -62,7 +64,14 @@ export function useAISettingsProviderSave(input: UseAISettingsProviderEditingInp
               if (revision === configRevisionRef.current) {
                   applyProviderEditorSession(buildEditProviderEditorSession({
                       provider: { ...payload, presetKey: draft.presetKey },
-                      formValues: { ...draft, ...payload },
+                      formValues: {
+                          ...draft,
+                          ...payload,
+                          headerRows: rowsFromRecord(payload.headers),
+                          cliEnvRows: rowsFromRecord(payload.cliEnv),
+                          extraBodyJson: formatExtraBodyJson(payload.extraBody),
+                          pluginUnsupportedCleared: undefined,
+                      },
                   }));
               } else if (mode === 'save') {
                   // A newer draft remains editable after this snapshot saves.

@@ -294,6 +294,14 @@ func validateDataSyncJobEndpointDrift(definition syncjob.JobDefinition, source, 
 }
 
 func dataSyncJobResumeIndex(request syncjob.ExecutionRequest, mappings []syncjob.TableMapping) (int, error) {
+	definitionHash, err := dataSyncJobDefinitionHash(request.Definition)
+	if err != nil {
+		return 0, err
+	}
+	return dataSyncJobResumeIndexWithHash(request, mappings, definitionHash)
+}
+
+func dataSyncJobResumeIndexWithHash(request syncjob.ExecutionRequest, mappings []syncjob.TableMapping, definitionHash string) (int, error) {
 	checkpoint := request.Checkpoint
 	if checkpoint == nil {
 		return 0, nil
@@ -312,10 +320,6 @@ func dataSyncJobResumeIndex(request syncjob.ExecutionRequest, mappings []syncjob
 	}
 	if cursor.NextMapping < 0 || cursor.NextMapping > len(mappings) {
 		return 0, errors.New("checkpoint mapping index is outside the current task")
-	}
-	definitionHash, err := dataSyncJobDefinitionHash(request.Definition)
-	if err != nil {
-		return 0, err
 	}
 	if !secureTextEqual(checkpoint.SchemaHash, definitionHash) {
 		return 0, errors.New("checkpoint plan hash does not match the current task")
@@ -535,6 +539,9 @@ func buildDataSyncJobEngineConfig(definition syncjob.JobDefinition, runID string
 		if strings.EqualFold(strings.TrimSpace(definition.Options.Content), "schema") {
 			config.AutoAddColumns = definition.AutoAddColumnsEnabled()
 		}
+	}
+	if isTDengineSyncConfig(source.Config) && isTDengineSyncConfig(target.Config) {
+		config.TDengineParentTargets = tdengineJobParentTargets(definition)
 	}
 	if definition.Kind == syncjob.JobKindCompare {
 		// 只读对比：目标缺表要按整表差异返回，不能沿用写任务的缺表早退。

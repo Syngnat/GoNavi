@@ -87,9 +87,21 @@ export const providerDraftFingerprint = (value: unknown): string => {
   // Empty optional preferences mean the same as absent legacy fields. Only
   // normalize the comparison; leave the form and save payload unchanged.
   if (draft && typeof draft === 'object' && !Array.isArray(draft)) {
-    for (const key of ['disabledModels', 'customModels']) {
+    for (const key of ['disabledModels', 'customModels', 'removedModels']) {
       const models = (draft as Record<string, unknown>)[key];
       if (Array.isArray(models) && models.length === 0) delete (draft as Record<string, unknown>)[key];
+    }
+    const extraBody = (draft as Record<string, unknown>).extraBody;
+    if (extraBody && typeof extraBody === 'object' && !Array.isArray(extraBody) && Object.keys(extraBody).length === 0) {
+      delete (draft as Record<string, unknown>).extraBody;
+    }
+    const extraBodyJson = (draft as Record<string, unknown>).extraBodyJson;
+    if (typeof extraBodyJson === 'string' && extraBodyJson.trim() === '') {
+      delete (draft as Record<string, unknown>).extraBodyJson;
+    }
+    const contextWindow = (draft as Record<string, unknown>).contextWindow;
+    if (contextWindow === 0 || contextWindow === '0' || contextWindow === null || contextWindow === '') {
+      delete (draft as Record<string, unknown>).contextWindow;
     }
   }
   const stable = (item: any): any => {

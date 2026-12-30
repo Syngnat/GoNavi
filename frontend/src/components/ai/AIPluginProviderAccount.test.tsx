@@ -154,7 +154,7 @@ describe('AIPluginProviderAccount', () => {
     await advance(2000);
     expect(commands().filter((command) => command === 'account.poll')).toHaveLength(3);
     expect(container.textContent).toContain('user@example.com');
-    expect(container.textContent).toContain('63.69');
+    expect(container.querySelector('[data-rolling-value="63.69"]')).not.toBeNull();
     expect(container.textContent).toContain('Available balance');
     expect(container.textContent).not.toContain('Waiting for browser sign-in');
   });
@@ -181,6 +181,48 @@ describe('AIPluginProviderAccount', () => {
     expect(host.PluginInvoke.mock.calls.length).toBe(callsAfterTimeout);
   });
 
+  it('lets the user cancel waiting and immediately re-enables sign in', async () => {
+    vi.useFakeTimers();
+    routeHost({
+      'account.status': signedOut,
+      'account.login': wrap({ started: true }),
+      'account.poll': wrap({ state: 'pending' }),
+    });
+
+    await renderAccount();
+    await click('Sign in with browser');
+    expect(container.textContent).toContain('Waiting for browser sign-in');
+
+    await click('Cancel');
+    expect(container.textContent).toContain('Sign in with browser');
+    expect(container.textContent).not.toContain('Waiting for browser sign-in');
+
+    const callsAfterCancel = host.PluginInvoke.mock.calls.length;
+    await advance(10000);
+    expect(host.PluginInvoke.mock.calls.length).toBe(callsAfterCancel);
+  });
+
+  it('stops polling automatically when the plugin reports the login browser was closed', async () => {
+    vi.useFakeTimers();
+    routeHost({
+      'account.status': signedOut,
+      'account.login': wrap({ started: true }),
+      'account.poll': wrap({ state: 'closed' }),
+    });
+
+    await renderAccount();
+    await click('Sign in with browser');
+    expect(container.textContent).toContain('Waiting for browser sign-in');
+
+    await advance(2000);
+    expect(container.textContent).toContain('Sign in with browser');
+    expect(container.textContent).not.toContain('Waiting for browser sign-in');
+
+    const callsAfterClose = host.PluginInvoke.mock.calls.length;
+    await advance(10000);
+    expect(host.PluginInvoke.mock.calls.length).toBe(callsAfterClose);
+  });
+
   it('masks keys, reveals on demand and copies the raw value', async () => {
     routeHost({ 'account.status': readyStatus, 'account.keys': keyItems });
 
@@ -192,7 +234,7 @@ describe('AIPluginProviderAccount', () => {
     expect(container.textContent).toContain('Unlimited');
     expect(container.textContent).toContain('Never');
     expect(container.textContent).toContain('Signed in as');
-    expect(container.textContent).toContain('(2)');
+    expect(container.querySelector('.gn-account-keys-count [data-rolling-value="2"]')).not.toBeNull();
 
     await click('Show');
     expect(container.textContent).toContain('sk-1234567890abcd');

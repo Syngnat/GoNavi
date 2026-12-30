@@ -11,7 +11,13 @@ vi.mock('antd', async () => {
   const React = await import('react');
   const Box = ({ children, ...props }: Record<string, unknown>) => React.createElement('div', props, children as React.ReactNode);
   const Input = Object.assign((props: Record<string, unknown>) => React.createElement('input', props), { Password: (props: Record<string, unknown>) => React.createElement('input', props) });
-  const Form = Object.assign(Box, { Item: Box, useWatch: () => React.useSyncExternalStore((listener) => { state.listeners.add(listener); return () => state.listeners.delete(listener); }, () => state.values) });
+  const Form = Object.assign(Box, {
+    Item: Box,
+    useWatch: (name?: string | string[]) => React.useSyncExternalStore(
+      (listener) => { state.listeners.add(listener); return () => state.listeners.delete(listener); },
+      () => (typeof name === 'string' ? state.values[name] : state.values),
+    ),
+  });
   return { Alert: Box, Button: ({ children, ...props }: Record<string, unknown>) => React.createElement('button', props, children as React.ReactNode),
     Form, Input, InputNumber: Input, Select: Box, Space: Box, Tag: Box, Typography: { Text: Box }, Modal: Box, Popconfirm: Box,
     Slider: (props: Record<string, unknown>) => React.createElement('input', { type: 'range', ...props }),
@@ -51,19 +57,39 @@ describe('actual plugin provider wrapper and explicit correction UI', () => {
     expect(state.values).toMatchObject({ apiFormat: '', thinkingIntensity: '', supportsImages: false, headerTimeoutSeconds: 0, cliEnv: {} });
     expect(submitted).toMatchObject({ apiFormat: '', thinkingIntensity: '', headerTimeoutSeconds: 0, supportsImages: false });
   });
+  it('clears legacy extraBody once via runClean without wiping subsequent apiFormat selections', async () => {
+    await mount({ ...provider, extraBody: { seed: 42 } });
+    const save = () => renderer.root.findAllByType('button').find((button) => button.children.includes('common.save'))!;
+    act(() => save().props.onClick());
+    expect(state.values.pluginUnsupportedCleared).toBe(true);
+    expect(state.values.extraBody).toBeUndefined();
+    // User then chooses openai-responses and saves again: unsupported must stay false so apiFormat is preserved.
+    act(() => { form.setFieldsValue({ apiFormat: 'openai-responses' }); });
+    act(() => save().props.onClick());
+    expect(state.values.apiFormat).toBe('openai-responses');
+    expect(submitted?.apiFormat).toBe('openai-responses');
+  });
   it.each(['Plugin:example.ai:chat', ' plugin:example.ai:chat ', 'plugin:gone.ai:missing'])('preserves unavailable raw identity %s without a builtin editor or model defaults', async (type) => {
     state.list.mockResolvedValue([]); await mount({ ...provider, type, model: 'old-model' }); expect(state.builtin).not.toHaveBeenCalled();
     expect(state.values).toMatchObject({ type, model: 'old-model', secretRef: 'private-ref', apiFormat: '' });
     const test = renderer.root.findAllByType('button').find((button) => button.children.includes('plugin.ai_provider.test'))!; expect(test.props.disabled).toBe(true);
   });
-  it('forwards installed plugin providers into the add-provider plugin group', async () => {
-    const props = { providers: [], editingProvider: null, isEditing: false, form, loading: false, testing: false, testStatus: 'idle', testResult: null,
+  it('forwards installed plugin providers into the add-provider plugin group and keeps saved plugin providers in the unified connected list without the legacy footer modal', async () => {
+    const props = { providers: [provider], editingProvider: null, isEditing: false, treeHostedView: 'connected', form, loading: false, testing: false, testStatus: 'idle', testResult: null,
       primaryPasswordVisible: false, onPrimaryPasswordVisibleChange: vi.fn(), onCancelEdit: vi.fn(), onTestProvider: vi.fn(), onSaveProvider: vi.fn(),
     } as unknown as AISettingsProvidersSectionProps;
     await act(async () => { renderer = create(<AIPluginProviderScope active><AISettingsPluginProviderSection {...props} /></AIPluginProviderScope>); });
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
     const calls = state.builtin.mock.calls;
-    const last = calls.length ? calls[calls.length - 1][0] as { pluginPresets?: unknown } : undefined;
-    expect(last?.pluginPresets).toEqual([{ key: provider.type, label: 'Native provider · example.ai', available: true, iconSrc: undefined, detail: undefined }]);
+    const last = calls.length ? calls[calls.length - 1][0] as { pluginPresets?: unknown; providers?: AIProviderConfig[] } : undefined;
+    expect(last?.pluginPresets).toEqual([{
+      key: provider.type,
+      label: 'Native provider',
+      available: true,
+      iconSrc: undefined,
+      detail: 'v1.0.0 · plugin.ai_provider.model_count · plugin.ai_provider.tools_supported',
+    }]);
+    expect(last?.providers).toEqual([provider]);
+    expect(renderer.root.findAllByType('button').some((button) => button.children.includes('plugin.ai_provider.configure'))).toBe(false);
   });
 });

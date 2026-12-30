@@ -1,4 +1,5 @@
 import type { sync } from '../../wailsjs/go/models';
+import type { DataSyncProgrammableObjectCapability } from './data-sync/model';
 
 export type DataSyncCapabilitySupportLevel =
   | 'full'
@@ -17,6 +18,7 @@ export type DataSyncCapabilitySnapshot = Pick<
   | 'requiresExistingTarget'
 > & {
   supportLevel: DataSyncCapabilitySupportLevel;
+  programmableObjects?: DataSyncProgrammableObjectCapability;
 };
 
 type Translate = (

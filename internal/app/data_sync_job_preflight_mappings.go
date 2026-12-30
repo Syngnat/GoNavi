@@ -198,6 +198,7 @@ func (a *App) preflightDataSyncMappingContext(ctx context.Context, session *meta
 		}
 		if targetExists {
 			issues = append(issues, preflightIssue("target_table_will_be_dropped_and_recreated", DataSyncJobPreflightWarning, "mappings", "target table exists and will be dropped and recreated from source before syncing", mappingID))
+			issues = append(issues, a.preflightTDengineTargetIssuesContext(ctx, session, definition, source, target, mapping, sourceColumns, nil, mappingID)...)
 		} else {
 			issues = append(issues, preflightIssue("target_table_will_be_created", DataSyncJobPreflightInfo, "mappings", "target table will be created by the migration planner", mappingID))
 		}
@@ -238,6 +239,7 @@ func (a *App) preflightDataSyncMappingContext(ctx context.Context, session *meta
 	}
 	capability := syncengine.ResolveMigrationCapability(source.Config, target.Config)
 	issues = append(issues, preflightSourceComparisonKeyIssues(definition, mapping, sourceColumns, targetColumns, targetExists, dataSyncJobMappingCanCreateTarget(definition, mapping, capability), mappingID)...)
+	issues = append(issues, a.preflightTDengineTargetIssuesContext(ctx, session, definition, source, target, mapping, sourceColumns, targetColumns, mappingID)...)
 	issues = append(issues, preflightUnsupportedTargetSchemaIssues(
 		definition,
 		mapping,

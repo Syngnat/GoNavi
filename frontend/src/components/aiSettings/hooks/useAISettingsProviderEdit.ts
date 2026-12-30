@@ -5,6 +5,7 @@ import { getSingletonCLIIdentity, resolveProviderPresetModeKey, resolvePresetTra
 import { buildEditProviderEditorSession } from '../../../utils/aiProviderEditorState';
 import type { AIProviderConfig } from '../../../types';
 import { rowsFromRecord } from '../../../utils/aiProviderKeyValue';
+import { formatExtraBodyJson } from '../../../utils/aiProviderExtraBody';
 import type { AISettingsLeaveGuard } from '../../../utils/aiSettingsLeaveGuard';
 import { isPluginAIProviderNamespace } from '../../../plugins/aiProvider/identity';
 import { pluginProviderEditorSession } from '../../../plugins/aiProvider/editor';
@@ -59,6 +60,7 @@ export function useAISettingsProviderEdit(input: UseAISettingsProviderEditingInp
                       : resolvedTransport.apiFormat || (resolvedTransport.type === 'custom' ? editableProvider.apiFormat || 'openai' : resolvedTransport.type),
                   authMode: isOpenAICodexSubscription ? 'local-cli' : matchedConnection.authMode || editableProvider.authMode || 'api-key',
                   headerRows: rowsFromRecord(editableProvider.headers),
+                  extraBodyJson: formatExtraBodyJson(editableProvider.extraBody),
                   cliEnvRows: rowsFromRecord(editableProvider.cliEnv),
                   cliPath: editableProvider.cliPath || '',
               },

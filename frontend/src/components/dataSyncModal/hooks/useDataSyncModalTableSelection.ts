@@ -39,6 +39,7 @@ export interface UseDataSyncModalTableSelectionInput {
     setSourceDb: DataSyncModalStateApi['setSourceDb'];
     setSourceDbs: DataSyncModalStateApi['setSourceDbs'];
     setDiffTables: DataSyncModalStateApi['setDiffTables'];
+    setDiffProgrammableObjects: DataSyncModalStateApi['setDiffProgrammableObjects'];
     setAnalyzedFingerprint: DataSyncModalStateApi['setAnalyzedFingerprint'];
     setTableOptions: DataSyncModalStateApi['setTableOptions'];
     connections: DataSyncModalStateApi['connections'];
@@ -73,7 +74,7 @@ export const useDataSyncModalTableSelection = ({
     createIndexes, setCreateIndexes, isDataCompareEntry, migrationCapability,
     targetTableStrategyTouchedRef, autoAddColumns, setAutoAddColumns, selectedTables,
     setSelectedTables, sourceDatabaseRequestSeqRef, setSourceConnId, setSourceDb, setSourceDbs,
-    setDiffTables, setAnalyzedFingerprint, setTableOptions, connections, setLoading,
+    setDiffTables, setDiffProgrammableObjects, setAnalyzedFingerprint, setTableOptions, connections, setLoading,
     normalizeConnConfig, tr, targetDatabaseRequestSeqRef, setTargetConnId, setTargetDb,
     setTargetDbs, setTargetSchema, setTargetSchemas, setTargetSchemaLoading,
     targetSupportsSchemaSelection, targetSchema, sourceConnId, targetConnId, isSourceQueryMode,
@@ -211,6 +212,7 @@ export const useDataSyncModalTableSelection = ({
       setSourceDb("");
       setSourceDbs([]);
       setDiffTables([]);
+      setDiffProgrammableObjects([]);
       setAnalyzedFingerprint("");
       setTableOptions({});
       const conn = connections.find((c) => c.id === connId);
@@ -253,6 +255,7 @@ export const useDataSyncModalTableSelection = ({
       setTargetSchemas([]);
       setTargetSchemaLoading(false);
       setDiffTables([]);
+      setDiffProgrammableObjects([]);
       setAnalyzedFingerprint("");
       setTableOptions({});
       const conn = connections.find((c) => c.id === connId);

@@ -34,6 +34,11 @@ func (p *pluginProvider) prepareRequest(req ai.ChatRequest) (ai.ChatRequest, map
 			cap = model.MaxOutputTokens
 		}
 	}
+	if cap == 0 && pluginConfigHasCustomModel(p.config, p.config.Model) {
+		// Align custom scanned model ceiling with bindPluginModel (up to 65536,
+		// bounded below by ContextWindow and any explicit p.config.MaxTokens).
+		cap = 65536
+	}
 	if p.config.ContextWindow > 0 && p.config.ContextWindow < cap {
 		cap = p.config.ContextWindow
 	}
@@ -44,7 +49,12 @@ func (p *pluginProvider) prepareRequest(req ai.ChatRequest) (ai.ChatRequest, map
 		return req, nil, ErrPluginProviderConfig
 	}
 	if req.MaxTokens == 0 {
-		req.MaxTokens = cap
+		// On the host OpenAI/Responses compat path, leave MaxTokens=0 when neither
+		// request nor config set an explicit cap so OpenAIProvider/OpenAIResponsesProvider
+		// apply the "no limit by default" policy and retain 400 cap-rejection retries.
+		if !p.usesHostOpenAICompatTransport() || p.config.MaxTokens > 0 {
+			req.MaxTokens = cap
+		}
 	}
 	if err := pluginRequestTextBudget(req); err != nil {
 		return req, nil, err
@@ -103,6 +113,8 @@ func (p *pluginProvider) prepareRequest(req ai.ChatRequest) (ai.ChatRequest, map
 		return req, nil, ErrPluginProviderConfig
 	}
 	copied.ReportOutputLimit = req.ReportOutputLimit
+	copied.ImageFallbackPrompt = req.ImageFallbackPrompt
+	copied.ImageOmittedNotice = req.ImageOmittedNotice
 	return copied, offered, nil
 }
 

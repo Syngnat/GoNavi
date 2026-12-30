@@ -222,9 +222,49 @@ describe('slidingSurfaceEngine & registry', () => {
       <div class="gn-session-slice-group">
         <div class="gn-session-slice-item is-active"><button class="gn-session-slice-btn">All</button></div>
       </div>
+      <div class="gonavi-ai-editor-mode-switch" role="radiogroup">
+        <button class="gonavi-ai-editor-mode-btn is-active" role="radio" aria-checked="true">API Key</button>
+      </div>
+      <div class="gonavi-ai-model-view-switch" role="tablist">
+        <button class="gonavi-ai-model-view-btn is-active" role="tab" aria-selected="true">All</button>
+      </div>
+      <div class="gonavi-ai-context-tier-switch" role="radiogroup">
+        <button class="gonavi-ai-context-tier-btn is-active" role="radio" aria-checked="true">1M</button>
+      </div>
+      <div class="gn-plugin-context-tier-switch" role="radiogroup">
+        <button class="gn-context-chip is-on" role="radio" aria-checked="true">1M</button>
+      </div>
+      <div class="gn-plugin-api-format-switch" role="radiogroup">
+        <button class="gn-plugin-format-btn is-active" role="radio" aria-checked="true">OpenAI Responses</button>
+      </div>
     `;
     expect(findMatchingSlidingSurface(root.querySelector('.gn-session-slice-btn'))?.rule).toMatchObject({
       id: 'session-workbench-quick-slices',
+      edge: 'pill',
+      animateContentPanel: false,
+    });
+    expect(findMatchingSlidingSurface(root.querySelector('.gonavi-ai-editor-mode-btn'))?.rule).toMatchObject({
+      id: 'ai-provider-editor-mode-switch',
+      edge: 'pill',
+      animateContentPanel: false,
+    });
+    expect(findMatchingSlidingSurface(root.querySelector('.gonavi-ai-model-view-btn'))?.rule).toMatchObject({
+      id: 'ai-provider-model-view-switch',
+      edge: 'pill',
+      animateContentPanel: false,
+    });
+    expect(findMatchingSlidingSurface(root.querySelector('.gonavi-ai-context-tier-btn'))?.rule).toMatchObject({
+      id: 'ai-provider-context-window-switch',
+      edge: 'pill',
+      animateContentPanel: false,
+    });
+    expect(findMatchingSlidingSurface(root.querySelector('.gn-plugin-context-tier-switch .gn-context-chip'))?.rule).toMatchObject({
+      id: 'plugin-provider-context-tier-switch',
+      edge: 'pill',
+      animateContentPanel: false,
+    });
+    expect(findMatchingSlidingSurface(root.querySelector('.gn-plugin-api-format-switch .gn-plugin-format-btn'))?.rule).toMatchObject({
+      id: 'plugin-provider-api-format-switch',
       edge: 'pill',
       animateContentPanel: false,
     });

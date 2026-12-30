@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"GoNavi-Wails/internal/connection"
+	syncbackend "GoNavi-Wails/internal/sync"
 )
 
 func (a *App) RenameTable(config connection.ConnectionConfig, dbName string, oldTableName string, newTableName string) (result connection.QueryResult) {
@@ -119,6 +120,13 @@ func (a *App) DropTable(config connection.ConnectionConfig, dbName string, table
 	dbInst, err := a.getDatabase(runConfig)
 	if err != nil {
 		return connection.QueryResult{Success: false, Message: err.Error()}
+	}
+	if dbType == "tdengine" {
+		if rawDDL, ddlErr := dbInst.GetCreateStatement(schemaName, pureTableName); ddlErr == nil &&
+			syncbackend.ParseTDengineCreateStatement(rawDDL).Kind == syncbackend.TDengineTableKindStable {
+			sql = fmt.Sprintf("DROP STABLE %s", qualifiedTable)
+			auditSQL = sql
+		}
 	}
 	if _, err := dbInst.Exec(sql); err != nil {
 		return connection.QueryResult{Success: false, Message: err.Error()}

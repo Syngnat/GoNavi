@@ -1,5 +1,10 @@
-import { Card, Form, Select, Alert, Input, Checkbox } from "antd";
+import { Card, Form, Select, Alert, Input, Checkbox, Space } from "antd";
 import { Text, Option } from "./dataSyncModalUiParts";
+import {
+  hasDataSyncProgrammableObjectsEnabled,
+  type DataSyncProgrammableConflictPolicy,
+  type DataSyncProgrammableObjectOptions,
+} from "../data-sync/model";
 import type { DataSyncModalSyncActionsApi } from "./hooks/useDataSyncModalSyncActions";
 import type { DataSyncModalStateApi } from "./hooks/useDataSyncModalState";
 import type { DataSyncModalPresentationApi } from "./hooks/useDataSyncModalPresentation";
@@ -41,6 +46,8 @@ export interface DataSyncOptionsCardProps {
   setCreateIndexes: DataSyncModalStateApi['setCreateIndexes'];
   indexNamePrefix: DataSyncModalStateApi['indexNamePrefix'];
   setIndexNamePrefix: DataSyncModalStateApi['setIndexNamePrefix'];
+  programmableObjects: DataSyncModalStateApi['programmableObjects'];
+  setProgrammableObjects: DataSyncModalStateApi['setProgrammableObjects'];
   capabilityStatusPresentation: DataSyncModalSyncActionsApi['capabilityStatusPresentation'];
 }
 
@@ -52,9 +59,19 @@ export const DataSyncOptionsCard = ({
   setTargetTableStrategy, migrationCapabilityStatus, capabilityPresentation, migrationCapability,
   isRedisMongoKeyspaceMigration, sourceType, mongoCollectionName, setMongoCollectionName,
   defaultMongoCollectionName, autoAddColumns, setAutoAddColumns, createIndexes, setCreateIndexes,
-  indexNamePrefix, setIndexNamePrefix,
+  indexNamePrefix, setIndexNamePrefix, programmableObjects, setProgrammableObjects,
   capabilityStatusPresentation,
-}: DataSyncOptionsCardProps) => (
+}: DataSyncOptionsCardProps) => {
+  const progCap = migrationCapability?.programmableObjects;
+  const progEnabled = hasDataSyncProgrammableObjectsEnabled(programmableObjects);
+  const patchProgrammable = (patch: Partial<DataSyncProgrammableObjectOptions>) => {
+    const next = { ...programmableObjects, ...patch };
+    setProgrammableObjects(next);
+    if (!isCompareEntry && syncContent === "data" && hasDataSyncProgrammableObjectsEnabled(next)) {
+      setSyncContent("both");
+    }
+  };
+  return (
   <Card
     title={
       isMigrationWorkflow
@@ -162,7 +179,15 @@ export const DataSyncOptionsCard = ({
               : tr("data_sync.field.sync_content")
           }
         >
-          <Select value={syncContent} onChange={setSyncContent}>
+          <Select
+            value={syncContent}
+            onChange={(value) => {
+              setSyncContent(value);
+              if (value === "data" && progEnabled) {
+                setProgrammableObjects({});
+              }
+            }}
+          >
             <Option value="data">
               {tr("data_sync.option.content.data")}
             </Option>
@@ -313,6 +338,65 @@ export const DataSyncOptionsCard = ({
           />
         </Form.Item>
       )}
+      {!isSourceQueryMode && (!isCompareEntry || isSchemaCompareEntry) && (
+        <Form.Item
+          label={tr("data_sync.field.programmable_objects")}
+          extra={tr("data_sync.help.programmable_objects")}
+        >
+          <Space wrap size={[12, 8]}>
+            <Checkbox
+              checked={Boolean(programmableObjects.includeViews)}
+              disabled={!programmableObjects.includeViews && progCap?.views === false}
+              onChange={(e) => patchProgrammable({ includeViews: e.target.checked })}
+            >
+              {tr("data_sync.option.programmable.views")}
+            </Checkbox>
+            <Checkbox
+              checked={Boolean(programmableObjects.includeFunctions)}
+              disabled={!programmableObjects.includeFunctions && progCap?.functions === false}
+              onChange={(e) => patchProgrammable({ includeFunctions: e.target.checked })}
+            >
+              {tr("data_sync.option.programmable.functions")}
+            </Checkbox>
+            <Checkbox
+              checked={Boolean(programmableObjects.includeProcedures)}
+              disabled={!programmableObjects.includeProcedures && progCap?.procedures === false}
+              onChange={(e) => patchProgrammable({ includeProcedures: e.target.checked })}
+            >
+              {tr("data_sync.option.programmable.procedures")}
+            </Checkbox>
+            <Checkbox
+              checked={Boolean(programmableObjects.includeTriggers)}
+              disabled={!programmableObjects.includeTriggers && progCap?.triggers === false}
+              onChange={(e) => patchProgrammable({ includeTriggers: e.target.checked })}
+            >
+              {tr("data_sync.option.programmable.triggers")}
+            </Checkbox>
+          </Space>
+          {progEnabled && !isCompareEntry && (
+            <div style={{ marginTop: 10, display: "flex", flexDirection: "column", gap: 8 }}>
+              <Select
+                value={programmableObjects.conflictPolicy || "replace"}
+                onChange={(value: DataSyncProgrammableConflictPolicy) =>
+                  patchProgrammable({ conflictPolicy: value })
+                }
+              >
+                <Option value="replace">{tr("data_sync.option.programmable.conflict_replace")}</Option>
+                <Option value="skip_existing">{tr("data_sync.option.programmable.conflict_skip")}</Option>
+                <Option value="drop_recreate">{tr("data_sync.option.programmable.conflict_drop_recreate")}</Option>
+              </Select>
+              {progCap?.supportsStripDefiner && (
+                <Checkbox
+                  checked={programmableObjects.stripDefiner !== false}
+                  onChange={(e) => patchProgrammable({ stripDefiner: e.target.checked })}
+                >
+                  {tr("data_sync.option.programmable.strip_definer")}
+                </Checkbox>
+              )}
+            </div>
+          )}
+        </Form.Item>
+      )}
       {!isSourceQueryMode && capabilityStatusPresentation && (
         <Alert
           type={capabilityStatusPresentation.alertType}
@@ -361,4 +445,5 @@ export const DataSyncOptionsCard = ({
       )}
     </Form>
   </Card>
-);
+  );
+};

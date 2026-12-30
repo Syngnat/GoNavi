@@ -1,9 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Drawer, Tag, Typography } from 'antd';
 import { useI18n } from '../../i18n/provider';
 import type { PluginStatus } from '../../plugins/types';
 import type { PluginManagerState } from '../../plugins/usePluginManager';
-import { pluginStateTag } from '../../plugins/pluginStateTag';
 import { usePluginInvocation } from '../../plugins/usePluginInvocation';
 import { PluginLifecycleControls } from './PluginLifecycleControls';
 import { PluginLogo } from './PluginLogo';
@@ -33,21 +32,47 @@ export function PluginCard({
 }: Props) {
   const { t } = useI18n();
   const [copiedError, setCopiedError] = useState(false);
+  const mountedRef = useRef(true);
+  const copySeqRef = useRef(0);
+  const copiedTimerRef = useRef<number | null>(null);
   const id = plugin.manifest.id;
   const active = plugin.state === 'running' && plugin.desiredEnabled && !manager.revoked.has(id);
   const webRuntime = manager.runtime.webRuntime === true;
-  const stateTag = plugin.state ? pluginStateTag(plugin.state, Boolean(plugin.desiredEnabled)) : null;
-  const isPulseState = plugin.state === 'running' || plugin.state === 'starting';
   const windowInvocation = usePluginInvocation(
     id,
     plugin.generation,
     active && manager.runtime.managementAllowed,
   );
 
+  useEffect(() => {
+    copySeqRef.current += 1;
+    setCopiedError(false);
+    if (copiedTimerRef.current !== null) {
+      window.clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = null;
+    }
+  }, [plugin.lastError]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      copySeqRef.current += 1;
+      if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
+    };
+  }, []);
+
   const handleCopyCardError = async () => {
     if (!plugin.lastError) return;
+    const seq = ++copySeqRef.current;
     const ok = await copyDiagnosticText(`[${id}@${plugin.manifest.version}] ${plugin.lastError}`);
-    if (ok) setCopiedError(true);
+    if (!ok || !mountedRef.current || seq !== copySeqRef.current) return;
+    if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
+    setCopiedError(true);
+    copiedTimerRef.current = window.setTimeout(() => {
+      copiedTimerRef.current = null;
+      if (mountedRef.current && seq === copySeqRef.current) setCopiedError(false);
+    }, 2000);
   };
 
   return (
@@ -61,12 +86,6 @@ export function PluginCard({
             <div className="plugin-installed-version-row">
               <Tag className="plugin-installed-version">{plugin.manifest.version}</Tag>
               {update && <Tag className="plugin-update-available">{t('plugin.update.available', { version: update.version })}</Tag>}
-              {stateTag && (
-                <span className="plugin-live-status-badge" data-state={stateTag.key} data-pulse={isPulseState ? 'true' : undefined}>
-                  <span className="plugin-live-status-dot" aria-hidden="true" />
-                  <span>{t('plugin.state.' + stateTag.key)}</span>
-                </span>
-              )}
               {(plugin.generation ?? 0) > 0 && <span className="plugin-generation-chip">#{plugin.generation}</span>}
             </div>
           </div>

@@ -38,7 +38,8 @@ func (a *App) dataSyncObjectListContext(ctx context.Context, connectionID, datab
 		return connection.QueryResult{Success: false, Message: err.Error()}
 	}
 	return a.runWebMetadataWithContext(ctx, func(session *App) connection.QueryResult {
-		return session.DBGetTables(endpoint.Config, endpoint.Database)
+		result := session.DBGetTables(endpoint.Config, endpoint.Database)
+		return session.enrichTDengineDataSyncObjectList(ctx, endpoint, result)
 	})
 }
 

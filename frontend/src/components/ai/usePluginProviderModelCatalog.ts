@@ -11,6 +11,62 @@ export interface PluginModelProjectionInput {
   setDynamicModels: Dispatch<SetStateAction<string[]>>; setModelContextProfile: Dispatch<SetStateAction<AIModelContextProfile | null>>;
 }
 export const UNKNOWN_PLUGIN_CONTEXT = { defaultWindow: 0, options: [], unavailable: true };
+const MAX_PLUGIN_CONTEXT_WINDOW = 8_000_000;
+const MIN_PLUGIN_CONTEXT_WINDOW = 1024;
+const DEFAULT_PLUGIN_CUSTOM_CONTEXT_WINDOW = 128_000;
+
+function mergePluginModels(declaredIds: readonly string[], customModels?: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const merged: string[] = [];
+  for (const raw of [...declaredIds, ...(customModels ?? [])]) {
+    const id = typeof raw === 'string' ? raw.trim() : '';
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    merged.push(id);
+  }
+  return merged;
+}
+
+function resolvePluginContextProfile(
+  provider: AIProviderConfig,
+  source: ReturnType<ReturnType<typeof usePluginAIProviderCatalog>['find']>,
+): AIModelContextProfile {
+  if (!source?.available) return UNKNOWN_PLUGIN_CONTEXT;
+  const rawWindow = provider.contextWindow;
+  let override = 0;
+  if (rawWindow !== undefined && rawWindow !== 0) {
+    if (
+      typeof rawWindow !== 'number'
+      || !Number.isInteger(rawWindow)
+      || rawWindow < MIN_PLUGIN_CONTEXT_WINDOW
+      || rawWindow > MAX_PLUGIN_CONTEXT_WINDOW
+    ) {
+      return UNKNOWN_PLUGIN_CONTEXT;
+    }
+    override = rawWindow;
+  }
+  const modelId = typeof provider.model === 'string' ? provider.model.trim() : '';
+  if (!modelId) return UNKNOWN_PLUGIN_CONTEXT;
+  const declared = source.models.find((entry) => entry.id === modelId);
+  if (declared) {
+    const options = override > 0 && override !== declared.contextWindow
+      ? [declared.contextWindow, override].sort((a, b) => a - b)
+      : [declared.contextWindow];
+    return { defaultWindow: declared.contextWindow, options };
+  }
+  const hasEndpoint = Boolean((provider.baseUrl || source.defaultBaseUrl || '').trim());
+  const customModels = Array.isArray(provider.customModels) ? provider.customModels : [];
+  const hasCustomModel = customModels.some((entry) => typeof entry === 'string' && entry.trim() === modelId);
+  if (hasCustomModel && hasEndpoint) {
+    const fallback = (source.models[0]?.contextWindow ?? 0) >= MIN_PLUGIN_CONTEXT_WINDOW
+      ? source.models[0].contextWindow
+      : DEFAULT_PLUGIN_CUSTOM_CONTEXT_WINDOW;
+    const resolvedWindow = override > 0 ? override : fallback;
+    return { defaultWindow: resolvedWindow, options: [resolvedWindow] };
+  }
+  return UNKNOWN_PLUGIN_CONTEXT;
+}
+
 export function usePluginProviderModelCatalog(input: PluginModelProjectionInput) {
   const catalog = usePluginAIProviderCatalog(input.providers.some((provider) => isPluginAIProviderNamespace(provider.type)));
   const latest = useRef(input); latest.current = input;
@@ -18,13 +74,23 @@ export function usePluginProviderModelCatalog(input: PluginModelProjectionInput)
     const { providers, activeProvider, setProviderModels, setDynamicModels, setModelContextProfile } = latest.current;
     const pluginProviders = providers.filter((provider) => isPluginAIProviderNamespace(provider.type));
     if (pluginProviders.length) setProviderModels((current) => {
-      const next = { ...current }; for (const provider of pluginProviders) { const source = catalog.find(provider.type); next[provider.id] = source?.available ? source.models.map((model) => model.id) : []; } return next;
+      const next = { ...current };
+      for (const provider of pluginProviders) {
+        const source = catalog.find(provider.type);
+        next[provider.id] = source?.available
+          ? mergePluginModels(source.models.map((model) => model.id), provider.customModels)
+          : [];
+      }
+      return next;
     });
     if (activeProvider && isPluginAIProviderNamespace(activeProvider.type)) {
-      const source = catalog.find(activeProvider.type); const model = source?.available ? source.models.find((entry) => entry.id === activeProvider.model) : undefined;
-      setDynamicModels(source?.available ? source.models.map((entry) => entry.id) : []);
-      setModelContextProfile(model && (!activeProvider.contextWindow || activeProvider.contextWindow <= model.contextWindow)
-        ? { defaultWindow: model.contextWindow, options: [model.contextWindow] } : UNKNOWN_PLUGIN_CONTEXT);
+      const source = catalog.find(activeProvider.type);
+      setDynamicModels(
+        source?.available
+          ? mergePluginModels(source.models.map((entry) => entry.id), activeProvider.customModels)
+          : [],
+      );
+      setModelContextProfile(resolvePluginContextProfile(activeProvider, source));
     }
   }, [catalog.items, catalog.revision, input.providers, input.activeProvider]);
   useEffect(() => subscribePluginAIInvalidation(() => {
