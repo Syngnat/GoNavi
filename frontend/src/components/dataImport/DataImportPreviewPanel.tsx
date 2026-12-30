@@ -21,6 +21,7 @@ export interface DataImportPreviewPanelProps {
   fileSizeMB: DataImportWorkbenchStateApi['fileSizeMB'];
   darkMode: DataImportWorkbenchStateApi['darkMode'];
   continueOnError: DataImportWorkbenchStateApi['continueOnError'];
+  createRollbackSnapshot: DataImportWorkbenchStateApi['createRollbackSnapshot'];
   handleImportingChange: DataImportWorkbenchFileSourceApi['handleImportingChange'];
   selectedTableName: DataImportWorkbenchStateApi['selectedTableName'];
   activePreferences: DataImportWorkbenchStateApi['activePreferences'];
@@ -35,7 +36,7 @@ export interface DataImportPreviewPanelProps {
 export const DataImportPreviewPanel = ({
   panelBorder, panelBackground, filePath, capabilityAllowsImport, importMode, selectedConnectionId,
   selectedDbName, selectedConnection, selectedConnectionConfig, fileName, fileSizeMB, darkMode,
-  continueOnError, handleImportingChange, selectedTableName, activePreferences, clearSelectedFile,
+  continueOnError, createRollbackSnapshot, handleImportingChange, selectedTableName, activePreferences, clearSelectedFile,
   autoCreateTable, onAutoCreateTableCreated, executionPage = false, importing = false, t,
 }: DataImportPreviewPanelProps) => (
   <section
@@ -76,6 +77,7 @@ export const DataImportPreviewPanel = ({
           fileSizeMB={fileSizeMB}
           darkMode={darkMode}
           continueOnError={continueOnError}
+          createRollbackSnapshot={createRollbackSnapshot}
           onRunningChange={handleImportingChange}
         />
       ) : (

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Button, Progress, Spin, Typography } from 'antd';
+import { Alert, Button, Progress, Typography } from 'antd';
 import {
   PlayCircleOutlined,
   ReloadOutlined,
@@ -8,9 +8,10 @@ import {
 
 import {
   CancelSQLFileExecution,
-  ImportDatabaseSQLWithOptions,
+  ImportDatabaseSQLWithConfig,
   PreflightDatabaseSQLImport,
 } from '../../wailsjs/go/app/App';
+import type { app as appModels } from '../../wailsjs/go/models';
 import { t as defaultTranslate } from '../i18n';
 import { useOptionalI18n } from '../i18n/provider';
 import type { SavedConnection } from '../types';
@@ -22,6 +23,7 @@ import {
   requestMySQLGTIDImportMode,
   type MySQLGTIDImportMode,
 } from './MySQLGTIDImportModePrompt';
+import { SQLFileSnapshotProgress } from './SQLFileSnapshotProgress';
 import {
   useSQLFileExecutionRunner,
   type SQLFileExecutionRunnerStatus,
@@ -38,6 +40,7 @@ type DatabaseImportExecutionPanelProps = {
   fileSizeMB?: string;
   darkMode: boolean;
   continueOnError: boolean;
+  createRollbackSnapshot?: boolean;
   onRunningChange?: (running: boolean) => void;
 };
 
@@ -64,6 +67,7 @@ const DatabaseImportExecutionPanel: React.FC<DatabaseImportExecutionPanelProps> 
   fileSizeMB,
   darkMode,
   continueOnError,
+  createRollbackSnapshot = false,
   onRunningChange,
 }) => {
   const i18n = useOptionalI18n();
@@ -183,25 +187,28 @@ const DatabaseImportExecutionPanel: React.FC<DatabaseImportExecutionPanelProps> 
           executionRPCAbortRef.current?.abort();
           const controller = new AbortController();
           executionRPCAbortRef.current = controller;
+          const sqlOptions: appModels.DatabaseSQLImportOptions = {
+            continueOnError,
+            mysqlGTIDMode,
+            createRollbackSnapshot,
+          };
           const args = [
             connectionConfig,
             String(dbName || '').trim(),
             filePath,
             jobId,
-            continueOnError,
-            mysqlGTIDMode,
+            sqlOptions,
           ];
           const result = await invokeAppWithSignal(
-            'ImportDatabaseSQLWithOptions',
+            'ImportDatabaseSQLWithConfig',
             args,
             controller.signal,
-            () => ImportDatabaseSQLWithOptions(
+            () => ImportDatabaseSQLWithConfig(
               connectionConfig as any,
               String(dbName || '').trim(),
               filePath,
               jobId,
-              continueOnError,
-              mysqlGTIDMode,
+              sqlOptions,
             ),
           ).finally(() => {
             if (executionRPCAbortRef.current === controller) {
@@ -234,6 +241,7 @@ const DatabaseImportExecutionPanel: React.FC<DatabaseImportExecutionPanelProps> 
     connectionConfig,
     connection,
     continueOnError,
+    createRollbackSnapshot,
     dbName,
     fileName,
     filePath,
@@ -376,12 +384,13 @@ const DatabaseImportExecutionPanel: React.FC<DatabaseImportExecutionPanelProps> 
         {state.status !== 'idle' ? (
           <div style={{ marginTop: 16 }}>
             {snapshotPending ? (
-              <div
-                data-database-import-snapshot-progress="true"
-                style={{ display: 'flex', justifyContent: 'center', padding: '8px 0' }}
-              >
-                <Spin size="large" />
-              </div>
+              <SQLFileSnapshotProgress
+                testIdPrefix="database-import"
+                snapshotTable={state.snapshotTable}
+                snapshotTableIndex={state.snapshotTableIndex}
+                snapshotTableTotal={state.snapshotTableTotal}
+                stageText={stageText}
+              />
             ) : (
               <Progress
                 data-database-import-progress="true"

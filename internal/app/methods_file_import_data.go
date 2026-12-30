@@ -383,7 +383,7 @@ func (a *App) importDataWithProgressOptionsContext(
 			Message: a.appText("data_import.capability.reason."+reason, nil),
 		}
 	}
-	if recovery == nil {
+	if recovery == nil && resolveImportCreateRollbackSnapshot(options) {
 		if err := a.captureTableImportRollbackPoint(importCtx, managedJob, config, dbName, tableName, jobID); err != nil {
 			return connection.QueryResult{Success: false, Message: err.Error()}
 		}

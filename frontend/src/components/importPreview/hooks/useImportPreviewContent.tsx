@@ -1,4 +1,4 @@
-import { Alert, Select, Table, Spin, Progress, Button } from 'antd';
+import { Alert, Checkbox, Select, Table, Spin, Progress, Button } from 'antd';
 import { CheckCircleOutlined, CloseCircleOutlined } from '@ant-design/icons';
 import type { ImportPreviewStateApi } from './useImportPreviewState';
 import type { ImportPreviewActionsApi } from './useImportPreviewActions';
@@ -11,8 +11,12 @@ export interface UseImportPreviewContentInput {
   importing: ImportPreviewStateApi['importing'];
   importResult: ImportPreviewStateApi['importResult'];
   mappingFieldBackground: ImportPreviewStateApi['mappingFieldBackground'];
+  dividerColor: ImportPreviewStateApi['dividerColor'];
   secondaryTextColor: ImportPreviewStateApi['secondaryTextColor'];
   mappingHeaderColor: ImportPreviewStateApi['mappingHeaderColor'];
+  createRollbackSnapshot: ImportPreviewStateApi['createRollbackSnapshot'];
+  showStandaloneRollbackToggle: ImportPreviewStateApi['showStandaloneRollbackToggle'];
+  updateStandaloneCreateRollbackSnapshot: ImportPreviewStateApi['updateStandaloneCreateRollbackSnapshot'];
   columnMappings: ImportPreviewStateApi['columnMappings'];
   setColumnMappings: ImportPreviewStateApi['setColumnMappings'];
   targetColumns: ImportPreviewStateApi['targetColumns'];
@@ -36,8 +40,9 @@ export interface UseImportPreviewContentInput {
 }
 
 export const useImportPreviewContent = ({
-  error, loading, t, previewData, importing, importResult, mappingFieldBackground,
-  secondaryTextColor, mappingHeaderColor, columnMappings, setColumnMappings, targetColumns,
+  error, loading, t, previewData, importing, importResult, mappingFieldBackground, dividerColor,
+  secondaryTextColor, mappingHeaderColor, createRollbackSnapshot, showStandaloneRollbackToggle,
+  updateStandaloneCreateRollbackSnapshot, columnMappings, setColumnMappings, targetColumns,
   mappedTargetColumns, mappingValidationError, columns, progress, stopping, progressMode,
   progressPercent, dangerColor, progressTransferText, hasErrorArtifactMetadata, errorArtifactCount,
   errorArtifactOmittedCount, errorArtifactRetryableCount, errorArtifactUnretryableCount,
@@ -151,6 +156,33 @@ export const useImportPreviewContent = ({
               <Alert type="warning" showIcon message={mappingValidationError} />
             )}
           </div>
+          {showStandaloneRollbackToggle ? (
+            <div
+              data-import-preview-rollback-snapshot="true"
+              style={{
+                display: "grid",
+                gap: 6,
+                marginBottom: 16,
+                padding: "10px 12px",
+                borderRadius: 6,
+                border: `1px solid ${dividerColor}`,
+                background: mappingFieldBackground,
+              }}
+            >
+              <Checkbox
+                data-import-preview-create-rollback-snapshot="true"
+                checked={createRollbackSnapshot}
+                onChange={(event) => updateStandaloneCreateRollbackSnapshot(event.target.checked)}
+              >
+                {t("data_import.workbench.rollback_snapshot.enable")}
+              </Checkbox>
+              <div style={{ color: secondaryTextColor, fontSize: 12 }}>
+                {createRollbackSnapshot
+                  ? t("data_import.workbench.rollback_snapshot.enabled_description")
+                  : t("data_import.workbench.rollback_snapshot.disabled_description")}
+              </div>
+            </div>
+          ) : null}
           <div style={{ marginBottom: 8, fontWeight: 600 }}>
             {t("import_preview.preview.table_title")}
           </div>
@@ -230,8 +262,13 @@ export const useImportPreviewContent = ({
             )}
           </div>
           {progress.stage ? (
-            <div style={{ marginTop: 8, textAlign: "center", color: secondaryTextColor }}>
-              {t(`import_preview.stage.${progress.stage}`)}
+            <div
+              data-import-progress-stage="true"
+              style={{ marginTop: 8, textAlign: "center", color: secondaryTextColor }}
+            >
+              {progress.stage === "snapshot"
+                ? (progress.stageDetail || t("import_preview.stage.snapshot"))
+                : t(`import_preview.stage.${progress.stage}`)}
             </div>
           ) : null}
           {progressTransferText ? (

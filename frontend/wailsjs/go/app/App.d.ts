@@ -93,11 +93,17 @@ export function CloudBackupGetStatus():Promise<app.CloudBackupStatus>;
 
 export function CloudBackupListRestorePoints():Promise<Array<app.CloudBackupRestorePoint>>;
 
+export function CloudBackupPreviewItem(arg1:string,arg2:string,arg3:string):Promise<app.CloudBackupPreviewItemResult>;
+
 export function CloudBackupPreviewRestore():Promise<app.CloudBackupRestorePreview>;
 
 export function CloudBackupRestore(arg1:app.CloudBackupRestoreRequest):Promise<app.CloudBackupRestorePreview>;
 
+export function CloudBackupRevealSecret(arg1:string):Promise<string>;
+
 export function CloudBackupSyncNow():Promise<app.CloudBackupStatus>;
+
+export function CloudBackupTestConnection(arg1:app.CloudBackupConfigInput):Promise<app.CloudBackupTestResult>;
 
 export function ConfigureDriverRuntimeDirectory(arg1:string):Promise<connection.QueryResult>;
 
@@ -528,6 +534,8 @@ export function ImportDataWithProgress(arg1:connection.ConnectionConfig,arg2:str
 export function ImportDataWithProgressOptions(arg1:connection.ConnectionConfig,arg2:string,arg3:string,arg4:string,arg5:app.ImportFileOptions):Promise<connection.QueryResult>;
 
 export function ImportDatabaseSQL(arg1:connection.ConnectionConfig,arg2:string,arg3:string,arg4:string,arg5:boolean):Promise<connection.QueryResult>;
+
+export function ImportDatabaseSQLWithConfig(arg1:connection.ConnectionConfig,arg2:string,arg3:string,arg4:string,arg5:app.DatabaseSQLImportOptions):Promise<connection.QueryResult>;
 
 export function ImportDatabaseSQLWithOptions(arg1:connection.ConnectionConfig,arg2:string,arg3:string,arg4:string,arg5:boolean,arg6:string):Promise<connection.QueryResult>;
 

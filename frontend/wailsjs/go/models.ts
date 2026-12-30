@@ -1147,6 +1147,9 @@ export namespace app {
 	export class CloudBackupConnectionSummary {
 	    id: string;
 	    name: string;
+	    type?: string;
+	    iconType?: string;
+	    iconColor?: string;
 	    host?: string;
 	
 	    static createFrom(source: any = {}) {
@@ -1157,6 +1160,9 @@ export namespace app {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.id = source["id"];
 	        this.name = source["name"];
+	        this.type = source["type"];
+	        this.iconType = source["iconType"];
+	        this.iconColor = source["iconColor"];
 	        this.host = source["host"];
 	    }
 	}
@@ -1207,11 +1213,16 @@ export namespace app {
 	    s3Bucket?: string;
 	    s3Region?: string;
 	    s3ObjectKey?: string;
+	    s3AddressingStyle?: string;
+	    proxyMode?: string;
+	    allowInsecureHttp?: boolean;
 	    schedule: string;
 	    backupCategories: string[];
 	    hasWebdavCredential?: boolean;
 	    hasS3Credential?: boolean;
 	    hasEncryptionKey?: boolean;
+	    webdavUsernameHint?: string;
+	    s3AccessKeyHint?: string;
 	    webdavLastSyncAt?: string;
 	    webdavLastSyncSuccess: boolean;
 	    webdavLastSyncError?: string;
@@ -1237,11 +1248,16 @@ export namespace app {
 	        this.s3Bucket = source["s3Bucket"];
 	        this.s3Region = source["s3Region"];
 	        this.s3ObjectKey = source["s3ObjectKey"];
+	        this.s3AddressingStyle = source["s3AddressingStyle"];
+	        this.proxyMode = source["proxyMode"];
+	        this.allowInsecureHttp = source["allowInsecureHttp"];
 	        this.schedule = source["schedule"];
 	        this.backupCategories = source["backupCategories"];
 	        this.hasWebdavCredential = source["hasWebdavCredential"];
 	        this.hasS3Credential = source["hasS3Credential"];
 	        this.hasEncryptionKey = source["hasEncryptionKey"];
+	        this.webdavUsernameHint = source["webdavUsernameHint"];
+	        this.s3AccessKeyHint = source["s3AccessKeyHint"];
 	        this.webdavLastSyncAt = source["webdavLastSyncAt"];
 	        this.webdavLastSyncSuccess = source["webdavLastSyncSuccess"];
 	        this.webdavLastSyncError = source["webdavLastSyncError"];
@@ -1263,6 +1279,9 @@ export namespace app {
 	    s3Bucket?: string;
 	    s3Region?: string;
 	    s3ObjectKey?: string;
+	    s3AddressingStyle?: string;
+	    proxyMode?: string;
+	    allowInsecureHttp?: boolean;
 	    schedule: string;
 	    backupCategories: string[];
 	    webdavUsername?: string;
@@ -1289,6 +1308,9 @@ export namespace app {
 	        this.s3Bucket = source["s3Bucket"];
 	        this.s3Region = source["s3Region"];
 	        this.s3ObjectKey = source["s3ObjectKey"];
+	        this.s3AddressingStyle = source["s3AddressingStyle"];
+	        this.proxyMode = source["proxyMode"];
+	        this.allowInsecureHttp = source["allowInsecureHttp"];
 	        this.schedule = source["schedule"];
 	        this.backupCategories = source["backupCategories"];
 	        this.webdavUsername = source["webdavUsername"];
@@ -1303,6 +1325,30 @@ export namespace app {
 	    }
 	}
 	
+	export class CloudBackupPreviewItemResult {
+	    category: string;
+	    itemKey: string;
+	    title: string;
+	    format: string;
+	    content: string;
+	    redacted?: boolean;
+	    truncated?: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new CloudBackupPreviewItemResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.category = source["category"];
+	        this.itemKey = source["itemKey"];
+	        this.title = source["title"];
+	        this.format = source["format"];
+	        this.content = source["content"];
+	        this.redacted = source["redacted"];
+	        this.truncated = source["truncated"];
+	    }
+	}
 	export class CloudBackupRestorePoint {
 	    objectKey: string;
 	    lastModified?: string;
@@ -1328,6 +1374,7 @@ export namespace app {
 	    files: string[];
 	    restartRequired: boolean;
 	    categories: CloudBackupCategory[];
+	    connectionSidebarLayout?: connection.ConnectionSidebarLayout;
 	    confirmationToken?: string;
 	
 	    static createFrom(source: any = {}) {
@@ -1342,6 +1389,7 @@ export namespace app {
 	        this.files = source["files"];
 	        this.restartRequired = source["restartRequired"];
 	        this.categories = this.convertValues(source["categories"], CloudBackupCategory);
+	        this.connectionSidebarLayout = this.convertValues(source["connectionSidebarLayout"], connection.ConnectionSidebarLayout);
 	        this.confirmationToken = source["confirmationToken"];
 	    }
 	
@@ -1403,6 +1451,36 @@ export namespace app {
 	        this.remoteAvailable = source["remoteAvailable"];
 	        this.remoteUpdatedAt = source["remoteUpdatedAt"];
 	        this.dirty = source["dirty"];
+	    }
+	}
+	export class CloudBackupTestResult {
+	    success: boolean;
+	    provider: string;
+	    endpoint: string;
+	    remoteExists: boolean;
+	    remoteSize?: number;
+	    remoteUpdatedAt?: string;
+	    remoteEtag?: string;
+	    latencyMs: number;
+	    message?: string;
+	    hint?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new CloudBackupTestResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.success = source["success"];
+	        this.provider = source["provider"];
+	        this.endpoint = source["endpoint"];
+	        this.remoteExists = source["remoteExists"];
+	        this.remoteSize = source["remoteSize"];
+	        this.remoteUpdatedAt = source["remoteUpdatedAt"];
+	        this.remoteEtag = source["remoteEtag"];
+	        this.latencyMs = source["latencyMs"];
+	        this.message = source["message"];
+	        this.hint = source["hint"];
 	    }
 	}
 	export class CompactQueryResult {
@@ -1763,6 +1841,22 @@ export namespace app {
 	
 	
 	
+	export class DatabaseSQLImportOptions {
+	    continueOnError?: boolean;
+	    mysqlGTIDMode?: string;
+	    createRollbackSnapshot?: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new DatabaseSQLImportOptions(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.continueOnError = source["continueOnError"];
+	        this.mysqlGTIDMode = source["mysqlGTIDMode"];
+	        this.createRollbackSnapshot = source["createRollbackSnapshot"];
+	    }
+	}
 	export class DownloadSourceConfig {
 	    source: string;
 	    manual?: boolean;
@@ -2129,6 +2223,7 @@ export namespace app {
 	    sourceIdentityToken?: string;
 	    conflictPolicy?: string;
 	    conflictKeyColumns?: string[];
+	    createRollbackSnapshot?: boolean;
 	    resumeJobId?: string;
 	    typeRow?: number;
 	    commentRow?: number;
@@ -2153,6 +2248,7 @@ export namespace app {
 	        this.sourceIdentityToken = source["sourceIdentityToken"];
 	        this.conflictPolicy = source["conflictPolicy"];
 	        this.conflictKeyColumns = source["conflictKeyColumns"];
+	        this.createRollbackSnapshot = source["createRollbackSnapshot"];
 	        this.resumeJobId = source["resumeJobId"];
 	        this.typeRow = source["typeRow"];
 	        this.commentRow = source["commentRow"];
@@ -7694,6 +7790,7 @@ export namespace syncjob {
 	    createIndexes?: boolean;
 	    propagateDeletes?: boolean;
 	    dropTargetBeforeSync?: boolean;
+	    createRollbackSnapshot?: boolean;
 	    batchSize?: number;
 	    tableConcurrency?: number;
 	    errorPolicy?: string;
@@ -7714,6 +7811,7 @@ export namespace syncjob {
 	        this.createIndexes = source["createIndexes"];
 	        this.propagateDeletes = source["propagateDeletes"];
 	        this.dropTargetBeforeSync = source["dropTargetBeforeSync"];
+	        this.createRollbackSnapshot = source["createRollbackSnapshot"];
 	        this.batchSize = source["batchSize"];
 	        this.tableConcurrency = source["tableConcurrency"];
 	        this.errorPolicy = source["errorPolicy"];

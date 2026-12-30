@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Button, Checkbox, Empty, Progress, Spin, Typography } from 'antd';
+import { Alert, Button, Checkbox, Empty, Progress, Typography } from 'antd';
 import {
   ClockCircleOutlined,
   FileTextOutlined,
@@ -10,9 +10,10 @@ import {
 import {
   CancelSQLFileExecution,
   DataImportCapability as LoadDataImportCapability,
-  ImportDatabaseSQLWithOptions,
+  ImportDatabaseSQLWithConfig,
   PreflightDatabaseSQLImport,
 } from '../../wailsjs/go/app/App';
+import type { app as appModels } from '../../wailsjs/go/models';
 import { useStore } from '../store';
 import type { TabData } from '../types';
 import { t as defaultTranslate } from '../i18n';
@@ -30,105 +31,27 @@ import {
 import {
   useSQLFileExecutionRunner,
   type SQLFileExecutionRunnerStatus,
-  type SQLFileExecutionState,
 } from './useSQLFileExecutionRunner';
 import Modal from './common/ResizableDraggableModal';
 import {
   requestMySQLGTIDImportMode,
   type MySQLGTIDImportMode,
 } from './MySQLGTIDImportModePrompt';
+import { SQLFileSnapshotProgress } from './SQLFileSnapshotProgress';
+import {
+  EMPTY_SQL_FILE_EXECUTION_HISTORY as EMPTY_HISTORY,
+  formatSQLFileDateTime as formatDateTime,
+  formatSQLFileExecutionSummary as formatExecutionSummary,
+  getSQLFileDisplayName as getFileName,
+  resolveSQLFilePreferenceStorage as resolvePreferenceStorage,
+  resolveSQLFileProgressStatus as resolveProgressStatus,
+  resolveSQLFileStageLabel as resolveStageLabel,
+  resolveSQLFileStatusMeta as resolveStatusMeta,
+  type SQLFileExecutionHistoryEntry,
+  type SQLFileExecutionStatusMeta,
+} from './sqlFileExecutionWorkbenchHelpers';
 
 const { Paragraph, Text, Title } = Typography;
-const t = defaultTranslate;
-
-type SQLFileExecutionHistoryEntry = SQLFileExecutionState & {
-  requestKey: string;
-};
-
-const EMPTY_HISTORY: SQLFileExecutionHistoryEntry[] = [];
-const LOCALIZED_IMPORT_STAGES = new Set([
-  'prepare',
-  'preflight',
-  'read',
-  'parse',
-  'write',
-  'finalize',
-]);
-
-const formatDateTime = (timestamp: number, locale: string): string => {
-  if (!Number.isFinite(timestamp) || timestamp <= 0) {
-    return '-';
-  }
-  return new Date(timestamp).toLocaleString(locale, { hour12: false });
-};
-
-const getFileName = (filePath: string): string => {
-  const parts = String(filePath || '').split(/[\\/]/);
-  return parts[parts.length - 1] || filePath;
-};
-
-type SQLFileExecutionStatusMeta = {
-  label: string;
-  border: string;
-  bg: string;
-  text: string;
-};
-
-const resolvePreferenceStorage = (): Storage | null => {
-  try {
-    return typeof globalThis.localStorage === 'undefined' ? null : globalThis.localStorage;
-  } catch {
-    return null;
-  }
-};
-
-const resolveStatusMeta = (status: SQLFileExecutionRunnerStatus): SQLFileExecutionStatusMeta => {
-  const meta: Record<SQLFileExecutionRunnerStatus, SQLFileExecutionStatusMeta> = {
-    idle: {
-      label: t('sidebar.sql_file_exec.workbench.empty.not_started'),
-      border: 'var(--gn-br-2, rgba(148, 163, 184, 0.35))',
-      bg: 'var(--gn-bg-subtle, rgba(148, 163, 184, 0.12))',
-      text: 'var(--gn-fg-2, #475467)',
-    },
-    start: {
-      label: t('sidebar.sql_file_exec.workbench.stage.preparing'),
-      border: 'color-mix(in srgb, var(--gn-info, #3b82f6) 30%, transparent)',
-      bg: 'var(--gn-info-soft, rgba(59, 130, 246, 0.12))',
-      text: 'var(--gn-info, #1d4ed8)',
-    },
-    running: {
-      label: t('sidebar.sql_file_exec.status.running'),
-      border: 'color-mix(in srgb, var(--gn-status-connected, #10b981) 30%, transparent)',
-      bg: 'color-mix(in srgb, var(--gn-status-connected, #10b981) 14%, transparent)',
-      text: 'var(--gn-status-connected, #047857)',
-    },
-    stopping: {
-      label: t('sidebar.sql_file_exec.status.stopping'),
-      border: 'color-mix(in srgb, var(--gn-warn, #f97316) 30%, transparent)',
-      bg: 'var(--gn-warn-soft, rgba(249, 115, 22, 0.12))',
-      text: 'var(--gn-warn, #c2410c)',
-    },
-    done: {
-      label: t('sidebar.sql_file_exec.status.done'),
-      border: 'color-mix(in srgb, var(--gn-status-connected, #22c55e) 30%, transparent)',
-      bg: 'color-mix(in srgb, var(--gn-status-connected, #22c55e) 14%, transparent)',
-      text: 'var(--gn-status-connected, #15803d)',
-    },
-    cancelled: {
-      label: t('sidebar.sql_file_exec.status.cancelled'),
-      border: 'color-mix(in srgb, var(--gn-warn, #f97316) 30%, transparent)',
-      bg: 'var(--gn-warn-soft, rgba(249, 115, 22, 0.12))',
-      text: 'var(--gn-warn, #c2410c)',
-    },
-    error: {
-      label: t('sidebar.sql_file_exec.status.error'),
-      border: 'color-mix(in srgb, var(--gn-danger, #ef4444) 32%, transparent)',
-      bg: 'color-mix(in srgb, var(--gn-danger, #ef4444) 12%, transparent)',
-      text: 'var(--gn-danger, #dc2626)',
-    },
-  };
-  return meta[status];
-};
 
 const renderStatusPill = (meta: SQLFileExecutionStatusMeta) => {
   return (
@@ -152,27 +75,6 @@ const renderStatusPill = (meta: SQLFileExecutionStatusMeta) => {
   );
 };
 
-const formatExecutionSummary = (executed: number, failed: number): string =>
-  `${t('sidebar.sql_file_exec.executed_label')}${executed.toLocaleString()}${t('sidebar.sql_file_exec.statements_separator')}${failed.toLocaleString()}${t('sidebar.sql_file_exec.statements_suffix')}`;
-
-const resolveProgressStatus = (status: SQLFileExecutionRunnerStatus): 'active' | 'success' | 'exception' | 'normal' => {
-  if (status === 'done') return 'success';
-  if (status === 'error') return 'exception';
-  if (status === 'start' || status === 'running' || status === 'stopping') return 'active';
-  return 'normal';
-};
-
-const resolveStageLabel = (
-  stage: string,
-  status: SQLFileExecutionRunnerStatus,
-): string => {
-  const normalizedStage = String(stage || '').trim();
-  if (LOCALIZED_IMPORT_STAGES.has(normalizedStage)) {
-    return t(`import_preview.stage.${normalizedStage}`);
-  }
-  return normalizedStage || resolveStatusMeta(status).label;
-};
-
 const SQLFileExecutionWorkbench: React.FC<{ tab: TabData }> = ({ tab }) => {
   const i18n = useOptionalI18n();
   const t = i18n?.t ?? defaultTranslate;
@@ -193,6 +95,9 @@ const SQLFileExecutionWorkbench: React.FC<{ tab: TabData }> = ({ tab }) => {
   }>({ status: 'idle', supported: false, supportsContinue: false, reason: '' });
   const [continueOnErrorPreference, setContinueOnErrorPreference] = useState(() => (
     loadDataImportPreferences(resolvePreferenceStorage(), 'database').continueOnError
+  ));
+  const [createRollbackSnapshotPreference, setCreateRollbackSnapshotPreference] = useState(() => (
+    loadDataImportPreferences(resolvePreferenceStorage(), 'database').createRollbackSnapshot
   ));
   const lastRequestKeyRef = useRef('');
   const darkMode = theme === 'dark';
@@ -328,6 +233,16 @@ const SQLFileExecutionWorkbench: React.FC<{ tab: TabData }> = ({ tab }) => {
     });
   }, []);
 
+  const updateCreateRollbackSnapshot = useCallback((nextValue: boolean) => {
+    setCreateRollbackSnapshotPreference(nextValue);
+    const storage = resolvePreferenceStorage();
+    const preferences = loadDataImportPreferences(storage, 'database');
+    saveDataImportPreferences(storage, 'database', {
+      ...preferences,
+      createRollbackSnapshot: nextValue,
+    });
+  }, []);
+
   const statusMeta = (status: SQLFileExecutionRunnerStatus, failed: number): SQLFileExecutionStatusMeta => {
     if (status === 'done' && failed > 0) {
       return {
@@ -385,25 +300,28 @@ const SQLFileExecutionWorkbench: React.FC<{ tab: TabData }> = ({ tab }) => {
           executionRPCAbortRef.current?.abort();
           const controller = new AbortController();
           executionRPCAbortRef.current = controller;
+          const sqlOptions: appModels.DatabaseSQLImportOptions = {
+            continueOnError,
+            mysqlGTIDMode,
+            createRollbackSnapshot: createRollbackSnapshotPreference,
+          };
           const args = [
             connectionConfig,
             String(tab.dbName || '').trim(),
             filePath,
             jobId,
-            continueOnError,
-            mysqlGTIDMode,
+            sqlOptions,
           ];
           const result = await invokeAppWithSignal(
-            'ImportDatabaseSQLWithOptions',
+            'ImportDatabaseSQLWithConfig',
             args,
             controller.signal,
-            () => ImportDatabaseSQLWithOptions(
+            () => ImportDatabaseSQLWithConfig(
               connectionConfig as any,
               String(tab.dbName || '').trim(),
               filePath,
               jobId,
-              continueOnError,
-              mysqlGTIDMode,
+              sqlOptions,
             ),
           ).finally(() => {
             if (executionRPCAbortRef.current === controller) {
@@ -430,6 +348,7 @@ const SQLFileExecutionWorkbench: React.FC<{ tab: TabData }> = ({ tab }) => {
     connection,
     connectionConfig,
     continueOnError,
+    createRollbackSnapshotPreference,
     displayFileName,
     executionPending,
     isRunning,
@@ -563,6 +482,27 @@ const SQLFileExecutionWorkbench: React.FC<{ tab: TabData }> = ({ tab }) => {
                   {continueOnError
                     ? t('data_import.workbench.error_policy.continue_description')
                     : t('data_import.workbench.error_policy.stop_description')}
+                </Text>
+              </div>
+
+              <Text type="secondary">{t('data_import.workbench.rollback_snapshot.title')}</Text>
+              <div style={{ display: 'grid', gap: 4 }}>
+                <Checkbox
+                  data-sql-file-execution-create-rollback-snapshot="true"
+                  checked={createRollbackSnapshotPreference}
+                  disabled={isRunning || executionPending || !capabilityAllowsExecution}
+                  onChange={(event) => {
+                    if (capabilityAllowsExecution) {
+                      updateCreateRollbackSnapshot(event.target.checked);
+                    }
+                  }}
+                >
+                  {t('data_import.workbench.rollback_snapshot.enable')}
+                </Checkbox>
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  {createRollbackSnapshotPreference
+                    ? t('data_import.workbench.rollback_snapshot.enabled_description')
+                    : t('data_import.workbench.rollback_snapshot.disabled_description')}
                 </Text>
               </div>
             </div>
@@ -732,12 +672,13 @@ const SQLFileExecutionWorkbench: React.FC<{ tab: TabData }> = ({ tab }) => {
               <>
                 <div>
                   {snapshotPending ? (
-                    <div
-                      data-sql-file-execution-snapshot-progress="true"
-                      style={{ display: 'flex', justifyContent: 'center', padding: '8px 0' }}
-                    >
-                      <Spin size="large" />
-                    </div>
+                    <SQLFileSnapshotProgress
+                      testIdPrefix="sql-file-execution"
+                      snapshotTable={state.snapshotTable}
+                      snapshotTableIndex={state.snapshotTableIndex}
+                      snapshotTableTotal={state.snapshotTableTotal}
+                      stageText={resolveStageLabel(state.stage, state.status, t)}
+                    />
                   ) : (
                     <Progress
                       data-sql-file-execution-progress="true"

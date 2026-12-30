@@ -42,6 +42,13 @@ const (
 	sqlFileTransactionModeSingle sqlFileTransactionMode = "single"
 )
 
+// DatabaseSQLImportOptions 控制数据库 SQL 文件导入的执行策略与回滚快照开关。
+type DatabaseSQLImportOptions struct {
+	ContinueOnError        bool   `json:"continueOnError,omitempty"`
+	MySQLGTIDMode          string `json:"mysqlGTIDMode,omitempty"`
+	CreateRollbackSnapshot bool   `json:"createRollbackSnapshot,omitempty"`
+}
+
 type sqlFileExecutionPolicy struct {
 	TransactionMode    sqlFileTransactionMode
 	ForceFullPreflight bool

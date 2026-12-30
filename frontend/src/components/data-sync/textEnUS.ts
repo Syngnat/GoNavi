@@ -316,6 +316,8 @@ export const enUS: Record<DataSyncWorkbenchTextKey, string> = {
   'delivery.delete.cdc_desc': 'When CDC receives a delete event, it deletes the matching target row by key.',
   'delivery.drop_target_before_sync_label': 'Drop and recreate existing target tables before sync',
   'delivery.drop_target_before_sync_desc': 'If a target table already exists, drop it first, recreate it from the source schema (including indexes), and sync all rows so the target matches the source exactly.',
+  'delivery.rollback_snapshot_label': 'Save rollback snapshot before sync',
+  'delivery.rollback_snapshot_desc': 'Off by default. Exports target table schema and data before the initial run so you can roll back from run history; large tables take longer and use more disk space.',
   'delivery.delete_risk_note': 'Target deletes cannot be undone. Confirm the target is not shared and review the preflight scope before running.',
   'delivery.advanced': 'Advanced settings',
   'delivery.advanced_help': 'Performance, retries, and schema migration',

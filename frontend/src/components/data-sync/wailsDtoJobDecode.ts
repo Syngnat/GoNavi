@@ -334,6 +334,10 @@ export const decodeDataSyncJobDefinition = (
         options.dropTargetBeforeSync,
         'job.options.dropTargetBeforeSync',
       ),
+      createRollbackSnapshot: optionalBoolean(
+        options.createRollbackSnapshot,
+        'job.options.createRollbackSnapshot',
+      ),
       autoAddColumns: optionalBoolean(
         options.autoAddColumns,
         'job.options.autoAddColumns',

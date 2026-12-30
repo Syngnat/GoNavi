@@ -128,6 +128,7 @@ export const useDataImportWorkbenchState = ({ tab }: UseDataImportWorkbenchState
   const continueOnError = capabilityAllowsImport
     && modeCapability.supportsContinue
     && activePreferences.continueOnError;
+  const createRollbackSnapshot = activePreferences.createRollbackSnapshot;
   const supportedConflictPolicies = modeCapability.supportedConflictPolicies || [];
   const conflictPolicySupported = importMode !== 'table'
     || !capabilityAllowsImport
@@ -532,7 +533,7 @@ export const useDataImportWorkbenchState = ({ tab }: UseDataImportWorkbenchState
     historyRefreshToken, setHistoryRefreshToken, databaseError, tableError,
     setCapabilityRequestToken, fileSelectionRequestRef, browserFileInputRef, workbenchScrollRef, wasImportingRef,
     selectedConnection, selectedConnectionConfig, targetLocked, modeCapability,
-    capabilityAllowsImport, activePreferences, continueOnError, supportedConflictPolicies,
+    capabilityAllowsImport, activePreferences, continueOnError, createRollbackSnapshot, supportedConflictPolicies,
     conflictPolicySupported, conflictKeysValid, tableImportOptionsValid, capabilityReason,
     capabilityMessageKey, capabilityDetails, syncWorkbenchTab, updateImportPreferences,
     applyAutoCreateTable,

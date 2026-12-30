@@ -592,4 +592,67 @@ describe('useSQLFileExecutionRunner', () => {
       await runPromise;
     });
   });
+
+  it('tracks snapshot table progress fields during snapshot stage and clears them on execution stage', async () => {
+    renderRunner();
+
+    let resolveRun!: (value: { success: boolean; message: string }) => void;
+    const pendingRun = new Promise<{ success: boolean; message: string }>((resolve) => {
+      resolveRun = resolve;
+    });
+    let runPromise: Promise<{ success: boolean; message: string } | null> | null = null;
+    await act(async () => {
+      runPromise = runner?.runSQLFileExecutionWithProgress({
+        title: 'update.sql',
+        filePath: 'D:/sql/update.sql',
+        run: async () => pendingRun,
+      }) || null;
+      await Promise.resolve();
+    });
+
+    const jobId = runner?.state.jobId || '';
+    act(() => {
+      runtimeApi.emitProgress({
+        jobId,
+        status: 'running',
+        stage: '正在保存回滚快照：vaccine_plan_record（1/2，已导出 504 行）',
+        stageCode: 'snapshot',
+        snapshotTable: 'vaccine_plan_record',
+        snapshotTableIndex: 1,
+        snapshotTableTotal: 2,
+        snapshotRows: 504,
+      });
+      vi.advanceTimersByTime(20);
+    });
+
+    expect(runner?.state.stageCode).toBe('snapshot');
+    expect(runner?.state.snapshotTable).toBe('vaccine_plan_record');
+    expect(runner?.state.snapshotTableIndex).toBe(1);
+    expect(runner?.state.snapshotTableTotal).toBe(2);
+    expect(runner?.state.snapshotRows).toBe(504);
+
+    act(() => {
+      runtimeApi.emitProgress({
+        jobId,
+        status: 'running',
+        stage: 'write',
+        stageCode: '',
+        executed: 10,
+        total: 504,
+        percent: 5,
+      });
+      vi.advanceTimersByTime(20);
+    });
+
+    expect(runner?.state.stageCode).toBe('');
+    expect(runner?.state.snapshotTable).toBe('');
+    expect(runner?.state.snapshotTableIndex).toBe(0);
+    expect(runner?.state.snapshotTableTotal).toBe(0);
+    expect(runner?.state.snapshotRows).toBe(0);
+
+    await act(async () => {
+      resolveRun({ success: true, message: 'done' });
+      await runPromise;
+    });
+  });
 });

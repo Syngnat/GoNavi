@@ -18,11 +18,11 @@ export interface PreviewData {
   previewRows: any[];
 }
 
-type ImportParserOptions = Omit<DataImportPreferences, "nullToken" | "sheetName"> & {
+type ImportParserOptions = Omit<DataImportPreferences, "nullToken" | "sheetName" | "createRollbackSnapshot"> & {
   nullToken?: string;
   sheetName?: string;
   losslessHive?: boolean;
-  /** 表头之外的类型行/注释行（1 起，0 表示没有）；仅自动建表流程使用。 */
+  // Optional metadata rows outside the header row (1-based, 0 means none).
   typeRow?: number;
   commentRow?: number;
 };
@@ -77,6 +77,9 @@ export interface ImportProgress {
   bytesPerSecond?: number;
   etaSeconds?: number;
   stage?: string;
+  stageDetail?: string;
+  snapshotTable?: string;
+  snapshotRows?: number;
 }
 
 export const createImportJobId = (): string => {

@@ -46,7 +46,7 @@ func (executor appDataSyncJobExecutor) Execute(ctx context.Context, request sync
 	if definition.Kind == syncjob.JobKindCompare {
 		return executor.executeCompareJob(ctx, request, definition, source, target, reporter)
 	}
-	if err := executor.app.captureDataSyncRollback(ctx, request, target, enabledMappings); err != nil {
+	if err := executor.app.captureDataSyncRollbackWithReporter(ctx, request, target, enabledMappings, reporter); err != nil {
 		return syncjob.ExecutionOutcome{}, err
 	}
 	if err := executor.prepareDataSyncTargetTables(ctx, request, prepareDef, enabledMappings, source, target, reporter); err != nil {

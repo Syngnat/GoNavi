@@ -295,6 +295,36 @@ func dumpTableSQLWithDatabaseContextAndColumns(
 	includeDatabaseContext bool,
 	columns []string,
 ) error {
+	return dumpTableSQLWithDatabaseContextColumnsAndProgress(
+		exportCtx,
+		w,
+		dbInst,
+		config,
+		dbName,
+		tableName,
+		includeSchema,
+		includeData,
+		viewLookup,
+		includeDatabaseContext,
+		columns,
+		nil,
+	)
+}
+
+func dumpTableSQLWithDatabaseContextColumnsAndProgress(
+	exportCtx context.Context,
+	w *bufio.Writer,
+	dbInst db.Database,
+	config connection.ConnectionConfig,
+	dbName,
+	tableName string,
+	includeSchema bool,
+	includeData bool,
+	viewLookup map[string]string,
+	includeDatabaseContext bool,
+	columns []string,
+	onRowProgress func(exportedRows int64),
+) error {
 	dbType := resolveDDLDBType(config)
 	if dbType == "hive" {
 		return dumpHiveTableSQL(exportCtx, w, dbInst, config, dbName, tableName, includeSchema, includeData, includeDatabaseContext, columns)
@@ -395,6 +425,7 @@ func dumpTableSQLWithDatabaseContextAndColumns(
 		dbType:        dbType,
 		quotedTable:   outputTableName,
 		columnTypeMap: columnTypeMap,
+		onRowProgress: onRowProgress,
 	}
 	if err := streamQueryDataForExportWithContext(exportCtx, dbInst, config, selectSQL, insertConsumer); err != nil {
 		if flushErr := insertConsumer.Flush(); flushErr != nil {
@@ -405,6 +436,7 @@ func dumpTableSQLWithDatabaseContextAndColumns(
 	if err := insertConsumer.Flush(); err != nil {
 		return err
 	}
+	insertConsumer.maybeReportRowProgress(true)
 	if insertConsumer.rowCount == 0 {
 		if _, err := w.WriteString("-- (0 rows)\n"); err != nil {
 			return err

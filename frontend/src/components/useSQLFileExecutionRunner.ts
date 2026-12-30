@@ -16,6 +16,10 @@ export type SQLFileExecutionProgressEvent = {
   totalBytes?: number;
   stage?: string;
   stageCode?: string;
+  snapshotTable?: string;
+  snapshotTableIndex?: number;
+  snapshotTableTotal?: number;
+  snapshotRows?: number;
   currentSQL?: string;
   error?: string;
 };
@@ -45,6 +49,10 @@ export type SQLFileExecutionState = {
   bytesRead: number;
   totalBytes: number;
   stageCode: string;
+  snapshotTable: string;
+  snapshotTableIndex: number;
+  snapshotTableTotal: number;
+  snapshotRows: number;
   bytesPerSecond: number;
   etaSeconds: number;
   currentSQL: string;
@@ -85,6 +93,10 @@ const createInitialState = (): SQLFileExecutionState => ({
   bytesRead: 0,
   totalBytes: 0,
   stageCode: '',
+  snapshotTable: '',
+  snapshotTableIndex: 0,
+  snapshotTableTotal: 0,
+  snapshotRows: 0,
   bytesPerSecond: 0,
   etaSeconds: 0,
   currentSQL: '',
@@ -185,6 +197,18 @@ export function useSQLFileExecutionRunner(options?: UseSQLFileExecutionRunnerOpt
                   ? t('sidebar.sql_file_exec.status.done')
                   : t('sidebar.sql_file_exec.status.running'),
           stageCode: typeof event.stageCode === 'string' ? event.stageCode.trim() : '',
+          snapshotTable: (typeof event.stageCode === 'string' && event.stageCode.trim() === 'snapshot')
+            ? (typeof event.snapshotTable === 'string' ? event.snapshotTable.trim() : prev.snapshotTable)
+            : '',
+          snapshotTableIndex: (typeof event.stageCode === 'string' && event.stageCode.trim() === 'snapshot')
+            ? normalizeCount(event.snapshotTableIndex ?? prev.snapshotTableIndex)
+            : 0,
+          snapshotTableTotal: (typeof event.stageCode === 'string' && event.stageCode.trim() === 'snapshot')
+            ? normalizeCount(event.snapshotTableTotal ?? prev.snapshotTableTotal)
+            : 0,
+          snapshotRows: (typeof event.stageCode === 'string' && event.stageCode.trim() === 'snapshot')
+            ? normalizeCount(event.snapshotRows ?? prev.snapshotRows)
+            : 0,
           executed: normalizeCount(event.executed ?? prev.executed),
           failed: normalizeCount(event.failed ?? prev.failed),
           total: normalizeCount(event.total ?? prev.total),
@@ -319,6 +343,10 @@ export function useSQLFileExecutionRunner(options?: UseSQLFileExecutionRunnerOpt
       bytesRead: 0,
       totalBytes: 0,
       stageCode: '',
+      snapshotTable: '',
+      snapshotTableIndex: 0,
+      snapshotTableTotal: 0,
+      snapshotRows: 0,
       bytesPerSecond: 0,
       etaSeconds: 0,
       currentSQL: '',
