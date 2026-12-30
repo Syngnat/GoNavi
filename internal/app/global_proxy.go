@@ -85,6 +85,7 @@ func (a *App) ConfigureGlobalProxy(enabled bool, proxyConfig connection.ProxyCon
 	// 这里做幂等日志，避免重复刷屏。
 	if !globalProxySnapshotEqual(before, snapshot) {
 		a.invalidateDownloadSourceLatencyCache()
+		resetAIProviderLatencyCache()
 		if snapshot.Enabled {
 			authState := ""
 			if strings.TrimSpace(snapshot.Proxy.User) != "" {

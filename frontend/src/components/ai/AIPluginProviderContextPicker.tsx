@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useOptionalI18n } from '../../i18n/provider';
 import { t as translate } from '../../i18n';
+import { GonaviSlidingActivePill } from '../../ui-kit/primitives/SlidingActivePill';
 import {
   contextTierOptions,
   formatContextTier,
@@ -18,10 +19,11 @@ export default function AIPluginProviderContextPicker({
   modelIds: string[];
   value?: number;
   onChange: (value: number) => void;
-  /** models.dev 公共目录索引；未提供时退回常用档位。 */
+  // Optional models.dev public catalog index; falls back to common tiers when absent.
   catalog?: Map<string, ModelCatalogEntry>;
 }) {
   const t = useOptionalI18n()?.t ?? translate;
+  const trackRef = useRef<HTMLDivElement>(null);
   const tiers = useMemo(() => contextTierOptions(catalog, modelIds), [catalog, modelIds]);
   const current = snapContextTier(value ?? 0);
   const [draft, setDraft] = useState(formatContextTier(value));
@@ -41,17 +43,35 @@ export default function AIPluginProviderContextPicker({
     <div className="gn-context-picker">
       <span className="gn-context-label">{t('plugin.ai_provider.context')}</span>
       <div className="gn-context-chips">
-        {tiers.map((tier) => (
-          <button
-            type="button"
-            key={tier}
-            className={current === tier ? 'gn-context-chip is-on' : 'gn-context-chip'}
-            aria-pressed={current === tier}
-            onClick={() => onChange(tier)}
-          >
-            {formatContextTier(tier)}
-          </button>
-        ))}
+        <div
+          ref={trackRef}
+          className="gn-plugin-context-tier-switch"
+          role="radiogroup"
+          aria-label={t('plugin.ai_provider.context')}
+        >
+          <GonaviSlidingActivePill
+            containerRef={trackRef}
+            activeSelector=".gn-context-chip.is-on"
+            deps={[current, tiers.join(',')]}
+            className="gn-plugin-context-tier-pill"
+          />
+          {tiers.map((tier) => {
+            const active = current === tier;
+            return (
+              <button
+                type="button"
+                role="radio"
+                key={tier}
+                className={active ? 'gn-context-chip is-on' : 'gn-context-chip'}
+                aria-checked={active}
+                aria-pressed={active}
+                onClick={() => onChange(tier)}
+              >
+                {formatContextTier(tier)}
+              </button>
+            );
+          })}
+        </div>
         <input
           className="gn-context-input"
           value={draft}

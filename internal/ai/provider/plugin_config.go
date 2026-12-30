@@ -11,8 +11,17 @@ import (
 	"GoNavi-Wails/internal/plugin"
 )
 
+const (
+	maxPluginContextWindow = 8_000_000
+	maxPluginCustomModels  = 128
+)
+
 var pluginModelID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.:/@+-]{0,127}$`)
 var pluginHeaderName = regexp.MustCompile("^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,128}$")
+
+func isAllowedPluginAPIFormat(format string) bool {
+	return format == "" || format == "openai" || format == "openai-responses"
+}
 
 // ValidatePluginConfig performs no IO, keyring lookup, normalization or activation.
 func ValidatePluginConfig(c ai.ProviderConfig) error {
@@ -22,10 +31,10 @@ func ValidatePluginConfig(c ai.ProviderConfig) error {
 	if strings.EqualFold(strings.TrimSpace(c.ID), "gonavi-ai") || !pluginText(c.ID, 128, true) || !pluginText(c.Name, 256, true) || !pluginModelID.MatchString(c.Model) {
 		return ErrPluginProviderConfig
 	}
-	if c.APIFormat != "" || c.CLIPath != "" || len(c.CLIEnv) != 0 || c.Effort != "" || c.ThinkingIntensity != "" || c.HeaderTimeoutSeconds != 0 || (c.AuthMode != "" && c.AuthMode != "api-key") {
+	if !isAllowedPluginAPIFormat(c.APIFormat) || c.CLIPath != "" || len(c.CLIEnv) != 0 || len(c.ExtraBody) != 0 || c.Effort != "" || c.ThinkingIntensity != "" || c.HeaderTimeoutSeconds != 0 || (c.AuthMode != "" && c.AuthMode != "api-key") {
 		return ErrPluginProviderConfig
 	}
-	if !pluginText(c.APIKey, 16<<10, true) || !pluginText(c.BaseURL, 4096, true) || c.MaxTokens < 0 || c.MaxTokens > 65536 || c.ContextWindow < 0 || (c.ContextWindow > 0 && c.ContextWindow < 1024) || c.ContextWindow > 262144 || math.IsNaN(c.Temperature) || math.IsInf(c.Temperature, 0) || c.Temperature < 0 || c.Temperature > 2 {
+	if !pluginText(c.APIKey, 16<<10, true) || !pluginText(c.BaseURL, 4096, true) || c.MaxTokens < 0 || c.MaxTokens > 65536 || c.ContextWindow < 0 || (c.ContextWindow > 0 && c.ContextWindow < 1024) || c.ContextWindow > maxPluginContextWindow || math.IsNaN(c.Temperature) || math.IsInf(c.Temperature, 0) || c.Temperature < 0 || c.Temperature > 2 {
 		return ErrPluginProviderConfig
 	}
 	if c.BaseURL != "" {
@@ -34,7 +43,27 @@ func ValidatePluginConfig(c ai.ProviderConfig) error {
 			return ErrPluginProviderConfig
 		}
 	}
+	if err := validatePluginCustomModels(c.CustomModels); err != nil {
+		return err
+	}
 	return validatePluginHeaders(c.Headers)
+}
+
+func validatePluginCustomModels(models []string) error {
+	if len(models) > maxPluginCustomModels {
+		return ErrPluginProviderConfig
+	}
+	seen := make(map[string]struct{}, len(models))
+	for _, id := range models {
+		if !pluginModelID.MatchString(id) {
+			return ErrPluginProviderConfig
+		}
+		if _, dup := seen[id]; dup {
+			return ErrPluginProviderConfig
+		}
+		seen[id] = struct{}{}
+	}
+	return nil
 }
 
 func pluginText(value string, limit int, empty bool) bool {
@@ -69,5 +98,14 @@ func selectedPluginConfig(c ai.ProviderConfig, supportsImages bool) ai.ProviderC
 	for key, value := range c.Headers {
 		headers[key] = value
 	}
-	return ai.ProviderConfig{ID: c.ID, Type: c.Type, Name: c.Name, AuthMode: c.AuthMode, APIKey: c.APIKey, BaseURL: c.BaseURL, Model: c.Model, Headers: headers, MaxTokens: c.MaxTokens, ContextWindow: c.ContextWindow, SupportsImages: &images, Temperature: c.Temperature}
+	var customModels []string
+	if len(c.CustomModels) > 0 {
+		customModels = append([]string(nil), c.CustomModels...)
+	}
+	return ai.ProviderConfig{
+		ID: c.ID, Type: c.Type, Name: c.Name, APIFormat: c.APIFormat, AuthMode: c.AuthMode,
+		APIKey: c.APIKey, BaseURL: c.BaseURL, Model: c.Model, Headers: headers,
+		MaxTokens: c.MaxTokens, ContextWindow: c.ContextWindow, SupportsImages: &images,
+		Temperature: c.Temperature, CustomModels: customModels,
+	}
 }

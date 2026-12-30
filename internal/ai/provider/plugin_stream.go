@@ -33,6 +33,9 @@ func (p *pluginProvider) ChatStream(ctx context.Context, request ai.ChatRequest,
 	if err = p.check(ctx); err != nil {
 		return pluginCallError(ctx, err)
 	}
+	if p.usesHostOpenAICompatTransport() {
+		return p.chatStreamOpenAICompat(ctx, req, offered, request.ReportOutputLimit, callback)
+	}
 	random := make([]byte, 32)
 	if _, err = rand.Read(random); err != nil {
 		return ErrPluginProviderOperation

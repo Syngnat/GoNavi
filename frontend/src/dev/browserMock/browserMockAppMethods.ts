@@ -475,6 +475,30 @@ export const createBrowserMockAppMethods = ({
             manual: false,
             checkedAt: new Date().toISOString(),
         }),
+        ProbeAIProviderEndpointLatency: async (rawURL: string) => {
+            let host = 'mock.ai.local';
+            let port = 443;
+            try {
+                const parsed = new URL(String(rawURL || '').trim());
+                host = parsed.hostname || host;
+                port = parsed.port ? Number(parsed.port) : (parsed.protocol === 'http:' ? 80 : 443);
+            } catch {
+                return { source: 'ai-provider', latencyMs: -1, reachable: false, error: 'invalid target' };
+            }
+            return { source: 'ai-provider', host, port, latencyMs: 68, reachable: true, samples: 3, probedHost: host, viaProxy: false };
+        },
+        ForceProbeAIProviderEndpointLatency: async (rawURL: string) => {
+            let host = 'mock.ai.local';
+            let port = 443;
+            try {
+                const parsed = new URL(String(rawURL || '').trim());
+                host = parsed.hostname || host;
+                port = parsed.port ? Number(parsed.port) : (parsed.protocol === 'http:' ? 80 : 443);
+            } catch {
+                return { source: 'ai-provider', latencyMs: -1, reachable: false, error: 'invalid target' };
+            }
+            return { source: 'ai-provider', host, port, latencyMs: 64, reachable: true, samples: 3, probedHost: host, viaProxy: false };
+        },
         SetUpdateChannel: async (channel: string) => {
             mockUpdateChannelRef.current = String(channel || '').trim().toLowerCase() === 'dev' ? 'dev' : 'latest';
             return { success: true, data: { channel: mockUpdateChannelRef.current } };

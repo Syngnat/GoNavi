@@ -1,0 +1,591 @@
+/* Universal optional plugin benefits card (free token quota, daily check-in, free models, invite rewards).
+ * Uses semantic GoNavi V2 tokens by default; Liquid Glass strictly gated under body[data-liquid-glass="on"].
+ * Zero nested backdrop-filter and zero transition: all.
+ */
+
+.gn-benefits-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.gn-benefits-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: -6px;
+}
+
+.gn-benefit-checkin {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, #f59e0b 28%, var(--gn-br-1));
+  background: color-mix(in srgb, #f59e0b 6%, var(--gn-bg-input));
+  transition-property: border-color, background-color, box-shadow;
+  transition-duration: var(--gn-dur-base, 240ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.gn-benefit-checkin.is-done {
+  border-color: color-mix(in srgb, #10b981 28%, var(--gn-br-1));
+  background: color-mix(in srgb, #10b981 6%, var(--gn-bg-input));
+}
+
+.gn-benefit-checkin-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  border-radius: 9px;
+  font-size: 16px;
+  color: #d97706;
+  background: color-mix(in srgb, #f59e0b 14%, transparent);
+}
+
+.gn-benefit-checkin.is-done .gn-benefit-checkin-icon {
+  color: #059669;
+  background: color-mix(in srgb, #10b981 14%, transparent);
+}
+
+.gn-benefit-checkin-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.gn-benefit-checkin-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--gn-fg-1);
+}
+
+.gn-benefit-checkin-hint {
+  font-size: 12px;
+  color: var(--gn-fg-3);
+  line-height: 1.45;
+}
+
+.gn-benefit-checkin-actions {
+  flex: 0 0 auto;
+}
+
+.gn-benefit-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.gn-benefit-pill.is-ok,
+.gn-benefit-pill.is-active {
+  color: #047857;
+  background: color-mix(in srgb, #10b981 14%, transparent);
+  border: 1px solid color-mix(in srgb, #10b981 30%, transparent);
+}
+
+.gn-benefit-pill.is-warn,
+.gn-benefit-pill.is-gold {
+  color: #b45309;
+  background: color-mix(in srgb, #f59e0b 14%, transparent);
+  border: 1px solid color-mix(in srgb, #f59e0b 32%, transparent);
+}
+
+.gn-benefit-pill.is-upcoming {
+  color: var(--gn-accent);
+  background: color-mix(in srgb, var(--gn-accent) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--gn-accent) 28%, transparent);
+}
+
+.gn-benefit-pill.is-exhausted {
+  color: var(--gn-danger, #dc2626);
+  background: color-mix(in srgb, var(--gn-danger, #dc2626) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--gn-danger, #dc2626) 28%, transparent);
+}
+
+body[data-theme='dark'] .gn-benefit-pill.is-ok,
+body[data-theme='dark'] .gn-benefit-pill.is-active {
+  color: #6ee7b7;
+}
+
+body[data-theme='dark'] .gn-benefit-pill.is-warn,
+body[data-theme='dark'] .gn-benefit-pill.is-gold {
+  color: #fcd34d;
+}
+
+.gn-benefit-key-panel,
+.gn-benefit-invite,
+.gn-benefit-models {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 13px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--gn-br-1);
+  background: var(--gn-bg-input);
+}
+
+.gn-benefit-key-head,
+.gn-benefit-invite-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.gn-benefit-key-title,
+.gn-benefit-invite-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  color: var(--gn-fg-1);
+}
+
+.gn-benefit-code-row,
+.gn-benefit-endpoint-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--gn-br-1);
+  background: var(--gn-bg-panel-2);
+}
+
+.gn-benefit-endpoint-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  font-size: 12px;
+  color: var(--gn-fg-3);
+}
+
+.gn-benefit-code-value {
+  flex: 1 1 180px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--gn-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12px;
+  color: var(--gn-fg-1);
+  user-select: text;
+}
+
+.gn-benefit-code-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.gn-benefit-usage-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.gn-benefit-usage-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+}
+
+.gn-benefit-meter {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.gn-benefit-meter-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.gn-benefit-meter-label {
+  color: var(--gn-fg-2);
+  white-space: nowrap;
+}
+
+.gn-benefit-meter.is-bonus .gn-benefit-meter-label {
+  color: #b45309;
+  font-weight: 500;
+}
+
+body[data-theme='dark'] .gn-benefit-meter.is-bonus .gn-benefit-meter-label {
+  color: #fbbf24;
+}
+
+.gn-benefit-meter-nums {
+  display: inline-flex;
+  align-items: baseline;
+  font-family: var(--gn-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  color: var(--gn-fg-1);
+  white-space: nowrap;
+}
+
+.gn-benefit-meter-nums strong {
+  display: inline-flex;
+  align-items: baseline;
+}
+
+.gn-benefit-meter-nums em {
+  font-style: normal;
+  color: var(--gn-fg-3);
+}
+
+.gn-benefit-meter-track {
+  height: 6px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--gn-fg-4, #94a3b8) 18%, transparent);
+}
+
+.gn-benefit-meter-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  transform-origin: left center;
+  background: var(--gn-accent);
+  transition-property: transform, background-color;
+  transition-duration: var(--gn-dur-panel, 360ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.gn-benefit-meter.is-bonus .gn-benefit-meter-fill {
+  background: linear-gradient(90deg, #f59e0b, #eab308);
+}
+
+.gn-benefit-meter-fill.is-full {
+  background: var(--gn-danger, #dc2626);
+}
+
+.gn-benefit-reset-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--gn-fg-3);
+}
+
+.gn-benefit-countdown {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--gn-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-variant-numeric: tabular-nums;
+  color: var(--gn-fg-2);
+}
+
+.gn-benefit-countdown-text {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+}
+
+.gn-benefit-subhead {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--gn-fg-2);
+}
+
+.gn-benefit-model-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+@keyframes gnBenefitRowIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.gn-benefit-model-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--gn-br-1);
+  background: var(--gn-bg-panel-2);
+  animation: gnBenefitRowIn var(--gn-dur-base, 200ms) var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+  animation-delay: calc(var(--gn-stagger-index, 0) * var(--gn-stagger-step, 26ms));
+  transition-property: border-color, background-color, transform;
+  transition-duration: var(--gn-dur-fast, 160ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.gn-benefit-model-row:hover {
+  border-color: color-mix(in srgb, var(--gn-accent) 34%, var(--gn-br-1));
+}
+
+.gn-benefit-model-info {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.gn-benefit-model-id {
+  font-family: var(--gn-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--gn-fg-1);
+}
+
+.gn-benefit-model-budget {
+  font-size: 11px;
+  font-family: var(--gn-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-variant-numeric: tabular-nums;
+  color: var(--gn-fg-3);
+}
+
+.gn-benefit-model-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.gn-benefit-invite-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--gn-fg-2);
+}
+
+.gn-benefit-invite-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.gn-benefit-invite-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--gn-br-1);
+  background: var(--gn-bg-panel-2);
+  animation: gnBenefitRowIn var(--gn-dur-base, 220ms) var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+  animation-delay: calc(var(--gn-stagger-index, 0) * var(--gn-stagger-step, 26ms));
+  transition-property: transform, border-color, box-shadow;
+  transition-duration: var(--gn-dur-fast, 160ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.gn-benefit-invite-stat:hover {
+  transform: translate3d(0, var(--gn-motion-hover-lift, -1px), 0);
+  border-color: color-mix(in srgb, var(--gn-accent) 34%, var(--gn-br-1));
+}
+
+.gn-benefit-invite-stat-label {
+  font-size: 11px;
+  color: var(--gn-fg-3);
+}
+
+.gn-benefit-invite-stat-value {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  font-family: var(--gn-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-variant-numeric: tabular-nums;
+  font-size: 18px;
+  font-weight: 650;
+  color: var(--gn-fg-1);
+}
+
+.gn-benefit-invite-stat-value small {
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--gn-fg-3);
+}
+
+.gn-benefit-invite-stat-value.is-gold {
+  color: #d97706;
+}
+
+body[data-theme='dark'] .gn-benefit-invite-stat-value.is-gold {
+  color: #fbbf24;
+}
+
+.gn-benefit-invite-held {
+  font-size: 11px;
+  color: var(--gn-fg-3);
+}
+
+.gn-benefit-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  border: 1px solid var(--gn-br-1);
+  background: var(--gn-bg-panel-2);
+  color: var(--gn-fg-2);
+  transition-property: background-color, border-color, color, transform;
+  transition-duration: var(--gn-dur-fast, 140ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.gn-benefit-btn .anticon + span {
+  margin-inline-start: 0 !important;
+}
+
+.gn-benefit-btn.is-compact {
+  height: 25px;
+  padding: 0 9px;
+  font-size: 11px;
+}
+
+.gn-benefit-btn.is-primary {
+  background: var(--gn-accent);
+  border-color: var(--gn-accent);
+  color: var(--gn-ant-on-primary, #ffffff);
+}
+
+.gn-benefit-btn.is-primary:hover:not(:disabled) {
+  background: var(--gn-accent-strong, var(--gn-accent));
+  border-color: var(--gn-accent-strong, var(--gn-accent));
+}
+
+.gn-benefit-btn.is-secondary:hover:not(:disabled) {
+  border-color: var(--gn-accent);
+  color: var(--gn-accent);
+}
+
+.gn-benefit-btn.is-ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--gn-fg-3);
+}
+
+.gn-benefit-btn.is-ghost:hover:not(:disabled) {
+  background: var(--gn-bg-hover);
+  color: var(--gn-fg-1);
+}
+
+.gn-benefit-btn:active:not(:disabled) {
+  transform: scale(var(--gn-motion-press-scale, 0.98));
+}
+
+.gn-benefit-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+body[data-liquid-glass='on'] .gn-benefit-key-panel,
+body[data-liquid-glass='on'] .gn-benefit-invite,
+body[data-liquid-glass='on'] .gn-benefit-models {
+  background: var(--gn-glass-bg-card);
+  border-color: var(--gn-glass-border);
+  box-shadow: var(--gn-glass-specular);
+}
+
+body[data-liquid-glass='on'] .gn-benefit-code-row,
+body[data-liquid-glass='on'] .gn-benefit-endpoint-row,
+body[data-liquid-glass='on'] .gn-benefit-model-row,
+body[data-liquid-glass='on'] .gn-benefit-invite-stat {
+  background: var(--gn-glass-bg-control);
+  border-color: var(--gn-glass-border);
+}
+
+body[data-liquid-glass='on'] .gn-benefit-btn.is-secondary {
+  background: var(--gn-glass-bg-control);
+  border-color: var(--gn-glass-border);
+  box-shadow: var(--gn-glass-shadow-control);
+}
+
+body[data-liquid-glass='on'] .gn-benefit-btn.is-primary {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.36);
+}
+
+@media (max-width: 640px) {
+  .gn-benefit-usage-grid,
+  .gn-benefit-invite-stats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+body[data-motion-level='reduced'] .gn-benefit-model-row,
+body[data-motion-level='reduced'] .gn-benefit-invite-stat,
+body.gn-low-spec .gn-benefit-model-row,
+body.gn-low-spec .gn-benefit-invite-stat {
+  animation: none;
+}
+
+body[data-motion-level='reduced'] .gn-benefit-checkin,
+body[data-motion-level='reduced'] .gn-benefit-model-row,
+body[data-motion-level='reduced'] .gn-benefit-meter-fill,
+body[data-motion-level='reduced'] .gn-benefit-btn,
+body[data-motion-level='reduced'] .gn-benefit-invite-stat,
+body.gn-low-spec .gn-benefit-checkin,
+body.gn-low-spec .gn-benefit-model-row,
+body.gn-low-spec .gn-benefit-meter-fill,
+body.gn-low-spec .gn-benefit-btn,
+body.gn-low-spec .gn-benefit-invite-stat {
+  transition-duration: 1ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gn-benefit-model-row,
+  .gn-benefit-invite-stat {
+    animation: none;
+  }
+  .gn-benefit-checkin,
+  .gn-benefit-model-row,
+  .gn-benefit-meter-fill,
+  .gn-benefit-btn,
+  .gn-benefit-invite-stat {
+    transition-duration: 1ms;
+  }
+}

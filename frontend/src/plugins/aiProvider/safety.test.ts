@@ -37,7 +37,7 @@ describe('plugin provider identity and immutable config', () => {
     expect(result).toMatchObject({ type, model: 'old-model', secretRef: 'private-ref', hasSecret: true, apiKey: '' });
     expect(() => buildPluginProviderPayload(result as unknown as Record<string, unknown>, config(), 'test')).toThrow();
   });
-  it.each([{ apiFormat: 'openai' }, { cliPath: '/secret-cli' }, { cliEnv: { TOKEN: 'private' } }, { effort: 'high' }, { thinkingIntensity: 'medium' }, { supportsImages: true }, { authMode: 'bearer' }, { headerTimeoutSeconds: 30 }])('refuses to silently discard unsupported saved settings %j', (patch) => {
+  it.each([{ apiFormat: 'anthropic' }, { apiFormat: 'claude-cli' }, { cliPath: '/secret-cli' }, { cliEnv: { TOKEN: 'private' } }, { effort: 'high' }, { thinkingIntensity: 'medium' }, { supportsImages: true }, { authMode: 'bearer' }, { headerTimeoutSeconds: 30 }])('refuses to silently discard unsupported saved settings %j', (patch) => {
     const saved = { ...config(), ...patch } as AIProviderConfig;
     expect(() => buildPluginProviderPayload(pluginProviderEditorSession(saved).formValues!, saved, 'save')).toThrow();
     const cleared = buildPluginProviderPayload({ ...pluginProviderEditorSession(saved).formValues, ...clearedPluginProviderSettings }, saved, 'save');
@@ -70,10 +70,21 @@ describe('plugin provider identity and immutable config', () => {
   it('checks model ownership only on use, allows a catalog-sized context override, and keeps static catalog frozen', () => {
     const [source] = decodePluginAIProviders({ items: [view] }); expect(Object.isFrozen(source.models)).toBe(true);
     // 声明的窗口是默认值：网关别名在 models.dev 公共目录里可能更大，用户按目录改窗口不该被拦。
-    const values = { ...config(), model: 'gpt-test', contextWindow: 1048576 };
+    const values = { ...config(), model: 'gpt-test', contextWindow: 1048576, apiFormat: 'openai-responses' as const };
     expect(() => buildPluginProviderPayload(values, config(), 'save', source)).not.toThrow();
-    expect(buildPluginProviderPayload(values, config(), 'test', source).contextWindow).toBe(1048576);
+    expect(buildPluginProviderPayload(values, config(), 'test', source)).toMatchObject({
+      contextWindow: 1048576,
+      apiFormat: 'openai-responses',
+    });
+    expect(buildPluginProviderPayload({ ...values, apiFormat: 'openai' }, config(), 'save', source).apiFormat).toBe('openai');
     expect(() => buildPluginProviderPayload({ ...values, model: 'not-declared' }, config(), 'test', source)).toThrow();
+    // Explicitly scanned/selected custom models with an endpoint are testable too.
+    expect(buildPluginProviderPayload({
+      ...values,
+      baseUrl: 'https://api-a6api.asia/v1',
+      model: 'gpt-6.2-sol',
+      customModels: ['gpt-6.2-sol'],
+    }, config(), 'test', source).model).toBe('gpt-6.2-sol');
     // 取值范围仍由 validatePluginProviderConfig 兜底。
     expect(() => buildPluginProviderPayload({ ...values, contextWindow: 1 }, config(), 'test', source)).toThrow();
   });
