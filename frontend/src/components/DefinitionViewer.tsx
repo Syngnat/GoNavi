@@ -86,7 +86,16 @@ const DefinitionViewer: React.FC<DefinitionViewerProps> = ({ tab }) => {
                     <Alert type="warning" message={t(tab.type === 'job-def' ? 'database_jobs.warning.partial_definition' : 'definition_viewer.warning.refresh_latest_failed')} description={error} showIcon />
                 </div>
             )}
-            <div style={{ flex: 1, minHeight: 0 }}>
+            <div
+                style={{
+                    flex: 1,
+                    minHeight: 0,
+                    minWidth: 0,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    overflow: 'hidden',
+                }}
+            >
                 <Editor
                     path={editorModelPath}
                     height="100%"
