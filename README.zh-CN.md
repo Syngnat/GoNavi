@@ -102,52 +102,42 @@
 
 ### 产品截图
 
-每张均为 **完整 GoNavi 应用窗口**（1440×900），取自最新 dev 构建，再通过 README 宽度控件等比例缩小展示。
+每张均为 **完整 GoNavi 应用窗口**（2000×1022），截取自最新 dev 构建，再通过 README 宽度控件等比例缩小展示。
 
 <table>
   <tr>
     <td align="center" width="50%">
-      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/01-home-workbench.png" alt="GoNavi 全窗口 — 连接、已存查询与快捷操作的工作台" width="100%" />
-      <br /><sub><b>工作台</b> — 连接、已存查询、快捷操作</sub>
+      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/02-query-editor.jpg" alt="GoNavi 全窗口 — 多标签 SQL 编辑器、语法高亮、已存查询与对象树" width="100%" />
+      <br /><sub><b>SQL 编辑器</b> — 多标签查询、语法高亮、已存查询</sub>
     </td>
     <td align="center" width="50%">
-      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/02-query-editor.png" alt="GoNavi 全窗口 — SQL 编辑器、结果表格与对象树" width="100%" />
-      <br /><sub><b>SQL 编辑器</b> — 语法高亮、结果表格、对象树</sub>
+      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/06-new-connection.jpg" alt="GoNavi 全窗口 — 覆盖 60+ 数据源的分类连接选择器" width="100%" />
+      <br /><sub><b>新建连接</b> — 覆盖 60+ 数据源，支持搜索与分类筛选</sub>
     </td>
   </tr>
   <tr>
     <td align="center">
-      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/04-ai-assistant.png" alt="GoNavi 全窗口 — 带表结构上下文并生成 SQL 的 AI 助手" width="100%" />
-      <br /><sub><b>AI 助手</b> — 感知表结构的对话，生成 SQL 可插入 / 执行 / 预览</sub>
+      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/04-ai-assistant.jpg" alt="GoNavi 全窗口 — 数据表浏览与自动关联表结构的 AI 助手" width="100%" />
+      <br /><sub><b>数据表与 AI 助手</b> — 感知表结构，支持生成 SQL、解释、优化与 Schema 分析</sub>
     </td>
     <td align="center">
-      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/05-ai-settings.png" alt="GoNavi 全窗口 — AI 设置中的内置工具与推荐流程" width="100%" />
-      <br /><sub><b>AI 设置</b> — 内置工具与推荐排查流程</sub>
-    </td>
-  </tr>
-  <tr>
-    <td align="center">
-      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/06-new-connection.png" alt="GoNavi 全窗口 — 新建连接的数据源选择器" width="100%" />
-      <br /><sub><b>新建连接</b> — 可搜索、分类的数据源选择器</sub>
-    </td>
-    <td align="center">
-      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/08-sql-execution-history.png" alt="GoNavi 全窗口 — 带筛选与详情面板的 SQL 执行历史" width="100%" />
-      <br /><sub><b>SQL 执行历史</b> — 筛选、查看详情、一键填回编辑器</sub>
+      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/12-redis-monitor.jpg" alt="GoNavi 全窗口 — Redis 实例实时监控面板" width="100%" />
+      <br /><sub><b>Redis 实例监控</b> — QPS、CPU、内存开销、命中率、持久化与主从实时采样</sub>
     </td>
   </tr>
   <tr>
     <td align="center">
-      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/09-sql-audit.png" alt="GoNavi 全窗口 — SQL 审计中心" width="100%" />
-      <br /><sub><b>SQL 审计中心</b> — 跨连接的脱敏 SQL 审计证据</sub>
+      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/05-ai-settings.jpg" alt="GoNavi 全窗口 — 多模型供应商接入与 SQL AI 自动补全配置" width="100%" />
+      <br /><sub><b>AI 设置</b> — 多模型供应商、SQL AI 自动补全、上下文与安全控制</sub>
     </td>
     <td align="center">
-      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/07-settings-themes.png" alt="GoNavi 全窗口 — 含内置主题的设置中心" width="100%" />
-      <br /><sub><b>设置中心</b> — 内置主题、字体、工作区等</sub>
+      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/13-settings-about.jpg" alt="GoNavi 全窗口 — 设置中心、多通道更新与国内镜像源延迟检测" width="100%" />
+      <br /><sub><b>设置中心与更新</b> — 多通道更新、镜像源测速、全局代理与数据安全</sub>
     </td>
   </tr>
 </table>
 
-<p align="center"><sub>演示数据来自本地实验库 · 连接地址、密钥与供应商配置均未展示</sub></p>
+<p align="center"><sub>截取自最新 dev 构建 · 表格内敏感数据已打码 · 密钥与供应商配置均为占位示例</sub></p>
 
 ---
 
