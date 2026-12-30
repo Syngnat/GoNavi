@@ -45,9 +45,17 @@ export const saveSessionAgentListWidth = (width: number): void => {
 export const SessionAgentListResizeDivider: React.FC<{
   onCommit: (width: number) => void;
 }> = ({ onCommit }) => {
+  const abortInteractionRef = React.useRef<(() => void) | null>(null);
+
+  React.useEffect(() => () => {
+    abortInteractionRef.current?.();
+  }, []);
+
   const handleMouseDown = React.useCallback(
     (event: React.MouseEvent<HTMLDivElement>) => {
+      if (event.button !== 0) return;
       event.preventDefault();
+      abortInteractionRef.current?.();
       const target = event.currentTarget.previousElementSibling as HTMLElement | null;
       if (!target) return;
       const container = target.parentElement;
@@ -68,12 +76,29 @@ export const SessionAgentListResizeDivider: React.FC<{
       document.body.appendChild(overlay);
 
       let currentWidth = startWidth;
+      let rafId: number | null = null;
+      const canRaf = typeof window.requestAnimationFrame === 'function';
+
+      const applyWidth = (width: number) => {
+        target.style.flexBasis = `${width}px`;
+        target.style.width = `${width}px`;
+      };
+
       const cleanup = (commit: boolean) => {
+        if (abortInteractionRef.current !== abort) return;
+        abortInteractionRef.current = null;
+        if (rafId !== null && typeof window.cancelAnimationFrame === 'function') {
+          window.cancelAnimationFrame(rafId);
+        }
+        rafId = null;
         document.removeEventListener('mousemove', handleMouseMove);
         document.removeEventListener('mouseup', finish);
         window.removeEventListener('blur', abort);
         if (overlay.isConnected) overlay.remove();
-        if (commit) onCommit(currentWidth);
+        if (commit) {
+          applyWidth(currentWidth);
+          onCommit(currentWidth);
+        }
       };
       const abort = () => cleanup(false);
       const finish = () => cleanup(true);
@@ -87,10 +112,18 @@ export const SessionAgentListResizeDivider: React.FC<{
           maxWidth,
           Math.max(SESSION_AGENT_LIST_MIN_WIDTH, startWidth + moveEvent.clientX - startX),
         );
-        target.style.flexBasis = `${currentWidth}px`;
-        target.style.width = `${currentWidth}px`;
+        if (!canRaf) {
+          applyWidth(currentWidth);
+          return;
+        }
+        if (rafId !== null) return;
+        rafId = window.requestAnimationFrame(() => {
+          rafId = null;
+          applyWidth(currentWidth);
+        });
       };
 
+      abortInteractionRef.current = abort;
       document.addEventListener('mousemove', handleMouseMove);
       document.addEventListener('mouseup', finish);
       window.addEventListener('blur', abort);

@@ -193,6 +193,13 @@ body[data-ui-version] .ant-layout-sider[data-sidebar-panel='true'] {
   --gonavi-sidebar-collapse-duration: 200ms;
 }
 
+/* Non-inherited so writing the live resize width on the Sider never cascades style invalidation down the connection tree. */
+@property --gonavi-sidebar-resize-width {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 330px;
+}
+
 /*
  * Ant Design Sider defaults to `transition: all`. That is desirable for the
  * collapse/expand animation, but drag-resizing width must snap immediately —

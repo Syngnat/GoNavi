@@ -337,6 +337,13 @@ body[data-ui-version="v2"] .gn-v2-nacos-remote-notice__dismiss {
   }
 }
 
+/* Non-inherited so dragging the Nacos split divider only restyles the grid container. */
+@property --gn-nacos-sidebar-width {
+  syntax: '<length-percentage>';
+  inherits: false;
+  initial-value: 42%;
+}
+
 /*
  * Each pane owns its own header/body rows. A shared subgrid row sized by
  * max-content made the detail header follow the config toolbar's wrapping

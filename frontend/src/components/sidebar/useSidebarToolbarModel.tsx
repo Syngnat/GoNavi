@@ -1,6 +1,7 @@
 import { t } from '../../i18n';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useSidebarWorkbenchLaunchers } from './useSidebarWorkbenchLaunchers';
+import { useStore } from '../../store';
 import { useSidebarMockDataLauncher } from './useSidebarMockDataLauncher';
 import { usePluginWindowTools } from './usePluginWindowTools';
 import type { TitleBarQuickAction } from '../TitleBarQuickActions';
@@ -183,7 +184,10 @@ export const useSidebarToolbarModel = ({
 
   const handleOpenDataImportWorkbench = useCallback(() => {
     const node = selectedNodesRef.current[0];
-    const activeTab = tabs.find((tab) => tab.id === activeTabId);
+    const storeState = useStore.getState();
+    const resolvedTabId = activeTabId || storeState.activeTabId;
+    const currentActiveTab = tabs.find((tab) => tab.id === resolvedTabId)
+      || storeState.tabs.find((tab) => tab.id === resolvedTabId);
     const nodeConnectionId = String(
       node?.dataRef?.id || (node?.type === 'connection' ? node?.key : '') || '',
     ).trim();
@@ -196,8 +200,8 @@ export const useSidebarToolbarModel = ({
     const tableName = String(
       node?.type === 'table'
         ? (node?.dataRef?.tableName || node?.title || '')
-        : !node && activeTab?.type === 'table'
-          ? activeTab.tableName || ''
+        : !node && currentActiveTab?.type === 'table'
+          ? currentActiveTab.tableName || ''
           : '',
     ).trim();
     const mode = node?.type === 'database' ? 'database' : 'table';
@@ -207,13 +211,17 @@ export const useSidebarToolbarModel = ({
   const handleOpenMockDataWorkbench = useSidebarMockDataLauncher({ selectedNodesRef, tabs, activeTabId, connections, addTab });
   const handleOpenScriptWorkbench = useCallback(() => {
     const node = selectedNodesRef.current[0];
+    const storeState = useStore.getState();
+    const currentActiveTab = activeTab?.connectionId
+      ? activeTab
+      : storeState.tabs.find((tab) => tab.id === storeState.activeTabId);
     const nodeConnectionId = resolveScriptWorkbenchNodeConnectionId(node, connections);
     const connectionId = nodeConnectionId
-      || String(activeContext?.connectionId || activeTab?.connectionId || '').trim();
+      || String(activeContext?.connectionId || currentActiveTab?.connectionId || '').trim();
     const dbName = String(
       node?.type === 'database'
         ? (node?.dataRef?.dbName || node?.title || '')
-        : node?.dataRef?.dbName || activeContext?.dbName || activeTab?.dbName || '',
+        : node?.dataRef?.dbName || activeContext?.dbName || currentActiveTab?.dbName || '',
     ).trim();
     addTab(buildScriptWorkbenchTab({
       connectionId,

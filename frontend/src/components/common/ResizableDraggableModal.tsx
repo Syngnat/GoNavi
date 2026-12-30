@@ -90,7 +90,7 @@ const DraggableResizableModalFrame: React.FC<DraggableResizableModalFrameProps> 
     pendingClickCleanupRef.current?.();
   }, []);
 
-  const startDrag = useCallback((event: PointerEvent | MouseEvent) => {
+  const startDrag = useCallback((event: PointerEvent | MouseEvent, inputMode: 'pointer' | 'mouse') => {
     if (activeInteractionRef.current) return;
     if (!active || !draggable || event.button !== 0 || isInteractiveTarget(event.target)) return;
     const target = event.target instanceof HTMLElement ? event.target : null;
@@ -107,6 +107,26 @@ const DraggableResizableModalFrame: React.FC<DraggableResizableModalFrameProps> 
     const maxX = window.innerWidth - VIEWPORT_PADDING - rect.right + startPosition.x;
     const minY = VIEWPORT_PADDING - rect.top + startPosition.y;
     const maxY = window.innerHeight - VIEWPORT_PADDING - rect.bottom + startPosition.y;
+
+    const isPointerInteraction = inputMode === 'pointer';
+    const moveEventType = isPointerInteraction ? 'pointermove' : 'mousemove';
+    const upEventType = isPointerInteraction ? 'pointerup' : 'mouseup';
+    const canRaf = typeof window.requestAnimationFrame === 'function';
+    let livePosition = { ...startPosition };
+    let rafId: number | null = null;
+
+    const applyLivePosition = (next: ModalPosition) => {
+      if (wrapperElement) {
+        wrapperElement.style.transform = `translate3d(${next.x}px, ${next.y}px, 0)`;
+      }
+    };
+
+    const cancelPendingFrame = () => {
+      if (rafId !== null && typeof window.cancelAnimationFrame === 'function') {
+        window.cancelAnimationFrame(rafId);
+      }
+      rafId = null;
+    };
 
     event.preventDefault();
     pendingClickCleanupRef.current?.();
@@ -130,23 +150,37 @@ const DraggableResizableModalFrame: React.FC<DraggableResizableModalFrameProps> 
         abortDrag();
         return;
       }
-      const nextX = clamp(startPosition.x + moveEvent.clientX - startX, minX, maxX);
-      const nextY = clamp(startPosition.y + moveEvent.clientY - startY, minY, maxY);
-      setPosition({ x: nextX, y: nextY });
+      livePosition = {
+        x: clamp(startPosition.x + moveEvent.clientX - startX, minX, maxX),
+        y: clamp(startPosition.y + moveEvent.clientY - startY, minY, maxY),
+      };
+      if (!canRaf) {
+        applyLivePosition(livePosition);
+        setPosition(livePosition);
+        return;
+      }
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        applyLivePosition(livePosition);
+      });
     };
 
     const finishDrag = (completed: boolean, updateState = true) => {
       if (stopInteractionRef.current !== abortDrag) return;
       stopInteractionRef.current = null;
       activeInteractionRef.current = null;
+      cancelPendingFrame();
       if (updateState) {
+        applyLivePosition(livePosition);
+        setPosition(livePosition);
         setIsDragging(false);
       }
-      window.removeEventListener('pointermove', handleMove);
-      window.removeEventListener('mousemove', handleMove);
-      window.removeEventListener('pointerup', stopDrag);
-      window.removeEventListener('mouseup', stopDrag);
-      window.removeEventListener('pointercancel', handleAbortDrag);
+      window.removeEventListener(moveEventType, handleMove);
+      window.removeEventListener(upEventType, stopDrag);
+      if (isPointerInteraction) {
+        window.removeEventListener('pointercancel', handleAbortDrag);
+      }
       window.removeEventListener('blur', handleAbortDrag);
       if (completed) {
         pendingClickCleanupRef.current = removeClickSuppression;
@@ -162,15 +196,15 @@ const DraggableResizableModalFrame: React.FC<DraggableResizableModalFrameProps> 
     const handleAbortDrag = () => abortDrag();
 
     stopInteractionRef.current = abortDrag;
-    window.addEventListener('pointermove', handleMove);
-    window.addEventListener('mousemove', handleMove);
-    window.addEventListener('pointerup', stopDrag);
-    window.addEventListener('mouseup', stopDrag);
-    window.addEventListener('pointercancel', handleAbortDrag);
+    window.addEventListener(moveEventType, handleMove);
+    window.addEventListener(upEventType, stopDrag);
+    if (isPointerInteraction) {
+      window.addEventListener('pointercancel', handleAbortDrag);
+    }
     window.addEventListener('blur', handleAbortDrag);
   }, [active, draggable, position, wrapperElement]);
 
-  const startResize = useCallback((direction: ResizeDirection, event: PointerEvent | MouseEvent) => {
+  const startResize = useCallback((direction: ResizeDirection, event: PointerEvent | MouseEvent, inputMode: 'pointer' | 'mouse') => {
     if (activeInteractionRef.current) return;
     if (!active || !resizable || event.button !== 0) return;
     const modalContent = wrapperElement?.querySelector('.ant-modal-content');
@@ -187,16 +221,39 @@ const DraggableResizableModalFrame: React.FC<DraggableResizableModalFrameProps> 
     // axis at its measured pixel value and stop it following the viewport.
     const affectsWidth = direction !== 'south';
     const affectsHeight = direction !== 'east';
+    const isPointerInteraction = inputMode === 'pointer';
+    const moveEventType = isPointerInteraction ? 'pointermove' : 'mousemove';
+    const upEventType = isPointerInteraction ? 'pointerup' : 'mouseup';
+    const canRaf = typeof window.requestAnimationFrame === 'function';
+    let liveSize: ModalSize = {
+      width: affectsWidth ? rect.width : size.width,
+      height: affectsHeight ? rect.height : size.height,
+    };
+    let rafId: number | null = null;
+
+    const applyLiveSize = (next: ModalSize) => {
+      if (next.width) {
+        modalNode.style.width = `${next.width}px`;
+        wrapperElement?.style?.setProperty?.('--gn-modal-resized-width', `${next.width}px`);
+      }
+      if (next.height) {
+        wrapperElement?.style?.setProperty?.('--gn-modal-resized-height', `${next.height}px`);
+      }
+    };
+
+    const cancelPendingFrame = () => {
+      if (rafId !== null && typeof window.cancelAnimationFrame === 'function') {
+        window.cancelAnimationFrame(rafId);
+      }
+      rafId = null;
+    };
 
     event.preventDefault();
     event.stopPropagation();
     pendingClickCleanupRef.current?.();
     activeInteractionRef.current = 'resize';
     setIsResizing(true);
-    setSize((previous) => ({
-      width: affectsWidth ? rect.width : previous.width,
-      height: affectsHeight ? rect.height : previous.height,
-    }));
+    setSize(liveSize);
 
     const suppressInteractionClick = (clickEvent: MouseEvent) => {
       clickEvent.preventDefault();
@@ -217,24 +274,37 @@ const DraggableResizableModalFrame: React.FC<DraggableResizableModalFrameProps> 
       }
       const deltaX = moveEvent.clientX - startX;
       const deltaY = moveEvent.clientY - startY;
-      setSize((previous) => ({
-        width: affectsWidth ? clamp(rect.width + deltaX, minResizableWidth, maxWidth) : previous.width,
-        height: affectsHeight ? clamp(rect.height + deltaY, minResizableHeight, maxHeight) : previous.height,
-      }));
+      liveSize = {
+        width: affectsWidth ? clamp(rect.width + deltaX, minResizableWidth, maxWidth) : liveSize.width,
+        height: affectsHeight ? clamp(rect.height + deltaY, minResizableHeight, maxHeight) : liveSize.height,
+      };
+      if (!canRaf) {
+        applyLiveSize(liveSize);
+        setSize(liveSize);
+        return;
+      }
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        applyLiveSize(liveSize);
+      });
     };
 
     const finishResize = (completed: boolean, updateState = true) => {
       if (stopInteractionRef.current !== abortResize) return;
       stopInteractionRef.current = null;
       activeInteractionRef.current = null;
+      cancelPendingFrame();
       if (updateState) {
+        applyLiveSize(liveSize);
+        setSize(liveSize);
         setIsResizing(false);
       }
-      window.removeEventListener('pointermove', handleMove);
-      window.removeEventListener('mousemove', handleMove);
-      window.removeEventListener('pointerup', stopResize);
-      window.removeEventListener('mouseup', stopResize);
-      window.removeEventListener('pointercancel', handleAbortResize);
+      window.removeEventListener(moveEventType, handleMove);
+      window.removeEventListener(upEventType, stopResize);
+      if (isPointerInteraction) {
+        window.removeEventListener('pointercancel', handleAbortResize);
+      }
       window.removeEventListener('blur', handleAbortResize);
       if (completed) {
         pendingClickCleanupRef.current = removeClickSuppression;
@@ -250,13 +320,13 @@ const DraggableResizableModalFrame: React.FC<DraggableResizableModalFrameProps> 
     const handleAbortResize = () => abortResize();
 
     stopInteractionRef.current = abortResize;
-    window.addEventListener('pointermove', handleMove);
-    window.addEventListener('mousemove', handleMove);
-    window.addEventListener('pointerup', stopResize);
-    window.addEventListener('mouseup', stopResize);
-    window.addEventListener('pointercancel', handleAbortResize);
+    window.addEventListener(moveEventType, handleMove);
+    window.addEventListener(upEventType, stopResize);
+    if (isPointerInteraction) {
+      window.addEventListener('pointercancel', handleAbortResize);
+    }
     window.addEventListener('blur', handleAbortResize);
-  }, [active, minResizableHeight, minResizableWidth, resizable, wrapperElement]);
+  }, [active, minResizableHeight, minResizableWidth, resizable, size.height, size.width, wrapperElement]);
 
   useEffect(() => {
     const modalNode = wrapperElement?.closest('.ant-modal');
@@ -268,24 +338,24 @@ const DraggableResizableModalFrame: React.FC<DraggableResizableModalFrameProps> 
     };
   }, [size.width, wrapperElement]);
 
-  const handleFrameStart = useCallback((event: PointerEvent | MouseEvent) => {
+  const handleFrameStart = useCallback((event: PointerEvent | MouseEvent, inputMode: 'pointer' | 'mouse') => {
     const target = event.target instanceof HTMLElement ? event.target : null;
     const resizeHandle = target?.closest('.gn-modal-resize-handle');
     if (resizeHandle instanceof HTMLElement) {
       if (resizeHandle.classList.contains('gn-modal-resize-handle-south-east')) {
-        startResize('south-east', event);
+        startResize('south-east', event, inputMode);
         return;
       }
       if (resizeHandle.classList.contains('gn-modal-resize-handle-east')) {
-        startResize('east', event);
+        startResize('east', event, inputMode);
         return;
       }
       if (resizeHandle.classList.contains('gn-modal-resize-handle-south')) {
-        startResize('south', event);
+        startResize('south', event, inputMode);
         return;
       }
     }
-    startDrag(event);
+    startDrag(event, inputMode);
   }, [startDrag, startResize]);
 
   const bindWrapperRef = useCallback((node: HTMLDivElement | null) => {
@@ -296,12 +366,15 @@ const DraggableResizableModalFrame: React.FC<DraggableResizableModalFrameProps> 
   useEffect(() => {
     if (!wrapperElement) return undefined;
 
-    wrapperElement.addEventListener('pointerdown', handleFrameStart);
-    wrapperElement.addEventListener('mousedown', handleFrameStart);
+    const handlePointerDown = (event: PointerEvent) => handleFrameStart(event, 'pointer');
+    const handleMouseDown = (event: MouseEvent) => handleFrameStart(event, 'mouse');
+
+    wrapperElement.addEventListener('pointerdown', handlePointerDown);
+    wrapperElement.addEventListener('mousedown', handleMouseDown);
 
     return () => {
-      wrapperElement.removeEventListener('pointerdown', handleFrameStart);
-      wrapperElement.removeEventListener('mousedown', handleFrameStart);
+      wrapperElement.removeEventListener('pointerdown', handlePointerDown);
+      wrapperElement.removeEventListener('mousedown', handleMouseDown);
     };
   }, [handleFrameStart, wrapperElement]);
 
@@ -361,7 +434,7 @@ const DraggableResizableModalFrame: React.FC<DraggableResizableModalFrameProps> 
   const frameStyle = useMemo(() => {
     const style = {} as React.CSSProperties & Record<string, string>;
     if (position.x !== 0 || position.y !== 0) {
-      style.transform = `translate(${position.x}px, ${position.y}px)`;
+      style.transform = `translate3d(${position.x}px, ${position.y}px, 0)`;
     }
     if (size.width) {
       style['--gn-modal-resized-width'] = `${size.width}px`;

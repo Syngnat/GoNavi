@@ -17,6 +17,7 @@ import {
   resolveConnectionHostSummary,
 } from '../../../utils/tabDisplay';
 import { t } from '../../../i18n';
+import { useStore } from '../../../store';
 import {
   type NativeDetachTerminalPointer,
   resolveNativeDetachDragRelease,
@@ -255,7 +256,8 @@ export const useTabManagerItems = ({
       const { sql, runImmediately, connectionId: eventConnId, dbName: eventDbName } = e.detail;
       if (!sql) return;
 
-      const activeTab = tabs.find(t => t.id === activeTabId);
+      const currentActiveTabId = useStore.getState().activeTabId;
+      const activeTab = tabs.find(t => t.id === currentActiveTabId);
 
       // 🔧 runImmediately（点击"执行"）始终新建独立 tab，避免追加到已有 tab 导致 SQL 重复
       if (runImmediately) {
@@ -301,7 +303,7 @@ export const useTabManagerItems = ({
     };
     window.addEventListener('gonavi:insert-sql', handleGlobalInsertSql);
     return () => window.removeEventListener('gonavi:insert-sql', handleGlobalInsertSql);
-  }, [tabs, activeTabId, addTab, setActiveTab, connections]);
+  }, [tabs, addTab, setActiveTab, connections]);
 
   const tabIds = useMemo(() => dockedTabs.map((tab) => tab.id), [dockedTabs]);
   // 布局是全局设置；即使副行当前没有内容，页签条也保持双行高度。
@@ -313,7 +315,6 @@ export const useTabManagerItems = ({
 
   const renderTabBar: TabsProps['renderTabBar'] = useMemo(() => renderWorkbenchTabBar({
     tabs: dockedTabs,
-    activeTabId,
     connections,
     tabDisplay: appearance.tabDisplay,
     connectionGroupNameById,
@@ -324,7 +325,6 @@ export const useTabManagerItems = ({
       closeTabsWithSQLFilePrompt([tabId], () => closeTab(tabId));
     },
   }, t('tab_manager.overflow.more_aria')), [
-    activeTabId,
     appearance.tabDisplay,
     closeTab,
     closeTabsWithSQLFilePrompt,
@@ -443,7 +443,7 @@ export const useTabManagerItems = ({
         </TabSwitchPhaseProfiler>
       ),
     };
-  }), [dockedTabs, tabs, connections, connectionGroupNameById, appearance.tabDisplay, appearance.tabCloseButtonPosition, closeTab, closeTabsWithSQLFilePrompt, detachTabToWindow, true, languagePreference, shouldDestroyHiddenTab]);
+  }), [dockedTabs, tabs, connections, connectionGroupNameById, appearance.tabDisplay, appearance.tabCloseButtonPosition, closeTab, closeTabsWithSQLFilePrompt, detachTabToWindow, languagePreference, shouldDestroyHiddenTab]);
 
   const queryCapableConnections = useMemo(
     () => connections.filter((connection) => getDataSourceCapabilities(connection.config).supportsQueryEditor),

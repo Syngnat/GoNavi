@@ -25,7 +25,6 @@
   transform-origin: top left;
   background: rgba(22, 163, 74, 0.14);
   border: 1px solid rgba(22, 163, 74, 0.22);
-  will-change: transform, opacity;
 }
 
 body[data-theme="dark"] .gn-glide-flight-wash,
@@ -41,7 +40,6 @@ body[data-theme="dark"] .gn-glide-flight-wash,
   transform-origin: top left;
   background: var(--gn-accent, #16a34a);
   box-shadow: 0 0 8px rgba(22, 163, 74, 0.35);
-  will-change: transform, opacity;
 }
 
 @supports (background: color-mix(in srgb, #000, transparent)) {

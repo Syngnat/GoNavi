@@ -1,10 +1,11 @@
-import React, { useCallback, useEffect } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import {
     clampQueryEditorEditorHeight,
     resolveQueryEditorEditorHeightFromRatio,
     setQueryEditorTabSplitRatio,
     resolveQueryEditorEditorHeightRatio,
 } from '../../../utils/queryEditorSplitLayout';
+import { createSidebarResizeAwareFrameScheduler } from '../../../utils/sidebarResizeLifecycle';
 import type { QueryEditorCoreStateApi } from './useQueryEditorCoreState';
 import type { QueryEditorConnectionContextApi } from './useQueryEditorConnectionContext';
 import type { QueryEditorShortcutsAndSnippetsApi } from './useQueryEditorShortcutsAndSnippets';
@@ -63,8 +64,12 @@ export const useQueryEditorEditorSplit = ({
         return Number.isFinite(availableHeight) && availableHeight > 0 ? availableHeight : 0;
     }, []);
 
-    const clampEditorHeight = useCallback((height: number) => {
-        const availableHeight = resolveEditorSplitAvailableHeight();
+    const dragAvailableHeightRef = useRef(0);
+
+    const clampEditorHeight = useCallback((height: number, cachedAvailableHeight?: number) => {
+        const availableHeight = cachedAvailableHeight && cachedAvailableHeight > 0
+            ? cachedAvailableHeight
+            : resolveEditorSplitAvailableHeight();
         if (availableHeight > 0) {
             return clampQueryEditorEditorHeight(height, availableHeight);
         }
@@ -86,36 +91,19 @@ export const useQueryEditorEditorSplit = ({
 
     useEffect(() => {
         if (editorFullscreen.active || !isResultPanelVisible || !isActive) return;
-        let frame: number | null = null;
-        const requestFrame = typeof window.requestAnimationFrame === 'function'
-            ? window.requestAnimationFrame.bind(window)
-            : (callback: FrameRequestCallback) => window.setTimeout(() => callback(Date.now()), 16);
-        const cancelFrame = typeof window.cancelAnimationFrame === 'function'
-            ? window.cancelAnimationFrame.bind(window)
-            : window.clearTimeout.bind(window);
-        const scheduleApply = () => {
-            if (frame !== null) return;
-            frame = requestFrame(() => {
-                frame = null;
-                applyEditorHeightRatio();
-            });
-        };
-
-        scheduleApply();
+        const scheduler = createSidebarResizeAwareFrameScheduler(applyEditorHeightRatio);
+        scheduler.schedule();
         const ResizeObserverCtor = typeof ResizeObserver === 'function' ? ResizeObserver : null;
-        const resizeObserver = ResizeObserverCtor ? new ResizeObserverCtor(scheduleApply) : null;
+        const resizeObserver = ResizeObserverCtor ? new ResizeObserverCtor(scheduler.schedule) : null;
         if (resizeObserver) {
             if (queryEditorRootRef.current) resizeObserver.observe(queryEditorRootRef.current);
             if (editorPaneRef.current) resizeObserver.observe(editorPaneRef.current);
         }
-        window.addEventListener('resize', scheduleApply);
+        window.addEventListener('resize', scheduler.schedule);
         return () => {
-            if (frame !== null) {
-                cancelFrame(frame);
-                frame = null;
-            }
+            scheduler.dispose();
             resizeObserver?.disconnect();
-            window.removeEventListener('resize', scheduleApply);
+            window.removeEventListener('resize', scheduler.schedule);
         };
     }, [applyEditorHeightRatio, editorFullscreen.active, isActive, isResultPanelVisible, tab.id]);
 
@@ -153,23 +141,33 @@ export const useQueryEditorEditorSplit = ({
     }, [applyEditorHeightToDom]);
 
     // Handle Resizing
+    const handleMouseUpRef = useRef<(() => void) | null>(null);
+
     const handleMouseMove = useCallback((e: MouseEvent) => {
         if (!dragRef.current) return;
+        if (e.buttons === 0) {
+            handleMouseUpRef.current?.();
+            return;
+        }
         const delta = e.clientY - dragRef.current.startY;
-        const newHeight = clampEditorHeight(dragRef.current.startHeight + delta);
+        const newHeight = clampEditorHeight(dragRef.current.startHeight + delta, dragAvailableHeightRef.current);
         dragRef.current.currentHeight = newHeight;
         scheduleEditorHeightDomUpdate(newHeight);
     }, [clampEditorHeight, scheduleEditorHeightDomUpdate]);
 
     const handleMouseUp = useCallback(() => {
         const finalHeight = dragRef.current?.currentHeight;
+        const cachedAvailableHeight = dragAvailableHeightRef.current;
         dragRef.current = null;
+        dragAvailableHeightRef.current = 0;
         cancelEditorResizeFrame();
         if (typeof finalHeight === 'number') {
             pendingEditorHeightRef.current = finalHeight;
             applyEditorHeightToDom();
             setEditorHeight(finalHeight);
-            const availableHeight = resolveEditorSplitAvailableHeight();
+            const availableHeight = cachedAvailableHeight > 0
+                ? cachedAvailableHeight
+                : resolveEditorSplitAvailableHeight();
             if (availableHeight > 0) {
                 setQueryEditorTabSplitRatio(tab.id, resolveQueryEditorEditorHeightRatio(
                     finalHeight,
@@ -179,23 +177,30 @@ export const useQueryEditorEditorSplit = ({
         }
         document.removeEventListener('mousemove', handleMouseMove);
         document.removeEventListener('mouseup', handleMouseUp);
+        window.removeEventListener('blur', handleMouseUp);
     }, [applyEditorHeightToDom, cancelEditorResizeFrame, handleMouseMove, resolveEditorSplitAvailableHeight, tab.id]);
+
+    handleMouseUpRef.current = handleMouseUp;
 
     const handleMouseDown = useCallback((e: React.MouseEvent) => {
         e.preventDefault();
         const currentEditorHeight = Number((editorStageRef.current || editorShellRef.current)?.getBoundingClientRect?.().height || editorHeight);
         const startHeight = Number.isFinite(currentEditorHeight) && currentEditorHeight > 0 ? currentEditorHeight : editorHeight;
+        dragAvailableHeightRef.current = resolveEditorSplitAvailableHeight();
         dragRef.current = { startY: e.clientY, startHeight, currentHeight: startHeight };
         pendingEditorHeightRef.current = startHeight;
         document.addEventListener('mousemove', handleMouseMove);
         document.addEventListener('mouseup', handleMouseUp);
-    }, [editorHeight, handleMouseMove, handleMouseUp]);
+        window.addEventListener('blur', handleMouseUp);
+    }, [editorHeight, handleMouseMove, handleMouseUp, resolveEditorSplitAvailableHeight]);
 
     const abortEditorSplitDrag = useCallback(() => {
         dragRef.current = null;
+        dragAvailableHeightRef.current = 0;
         cancelEditorResizeFrame();
         document.removeEventListener('mousemove', handleMouseMove);
         document.removeEventListener('mouseup', handleMouseUp);
+        window.removeEventListener('blur', handleMouseUp);
     }, [cancelEditorResizeFrame, handleMouseMove, handleMouseUp]);
 
     useEffect(() => () => abortEditorSplitDrag(), [abortEditorSplitDrag]);

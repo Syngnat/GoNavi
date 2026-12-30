@@ -11,6 +11,7 @@ import {
 } from '../../utils/sidebarLocate';
 import { message } from 'antd';
 import { t } from '../../i18n';
+import { useStore } from '../../store';
 import { shouldHideSchemaPrefix } from './sidebarMetadataLoaders';
 import { resolveSidebarTitlebarObjectName } from './sidebarHelpers';
 import { buildOptionalSchemaContext } from './sidebarRootHelpers';
@@ -19,6 +20,7 @@ import { sidebarSchemaNodeKey } from './sidebarSchemaLoading';
 import {
   describeSidebarLocateFailure,
   dispatchSidebarActiveQueryTableLocate,
+  resolveSidebarActiveTabLocateAction,
 } from './sidebarLocateActiveTab';
 import {
   normalizeSidebarDatabaseRefreshRequest,
@@ -215,15 +217,26 @@ export const useSidebarLocate = ({
   };
 
   const handleLocateActiveTabInSidebar = () => {
-      if (activeTabLocateAction.kind === 'object') {
-          void locateObjectInSidebar(activeTabLocateAction.request).catch((error: unknown) => {
+      const state = useStore.getState();
+      const liveTab = state.activeTabId
+          ? state.tabs.find((tab) => tab.id === state.activeTabId) || null
+          : null;
+      const liveHasConnection = Boolean(
+          liveTab?.connectionId
+          && state.connections.some((connection) => connection.id === liveTab.connectionId),
+      );
+      const resolvedLocateAction = activeTabLocateAction.kind !== 'unavailable'
+          ? activeTabLocateAction
+          : resolveSidebarActiveTabLocateAction({ tab: liveTab, hasConnection: liveHasConnection });
+      if (resolvedLocateAction.kind === 'object') {
+          void locateObjectInSidebar(resolvedLocateAction.request).catch((error: unknown) => {
               console.error('GoNavi sidebar locate failed', error);
               message.error(t('sidebar.message.locate_failed', { detail: describeSidebarLocateFailure(error) }));
           });
           return;
       }
-      if (activeTabLocateAction.kind === 'query-line-table') {
-          dispatchSidebarActiveQueryTableLocate(activeTabLocateAction);
+      if (resolvedLocateAction.kind === 'query-line-table') {
+          dispatchSidebarActiveQueryTableLocate(resolvedLocateAction);
           return;
       }
       message.warning(t('sidebar.message.locate_current_table_unavailable'));

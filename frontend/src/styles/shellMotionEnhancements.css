@@ -141,6 +141,11 @@ body[data-motion-level='fluid']:not(.gn-reduce-motion):not(.gn-low-spec) .main-t
   animation: gn-workbench-tabpane-fade var(--gn-shell-tabpane-fade, 240ms) var(--gn-shell-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
+/* Avoid full-viewport opacity isolation over translucent Liquid Glass panes during tab switches. */
+body[data-liquid-glass="on"] .main-tabs .ant-tabs-tabpane-active {
+  animation: none;
+}
+
 /* 3. Sidebar Explorer Tree Micro-Interactions (safe for 10k-node virtualized trees) */
 body[data-ui-version='v2'] .gn-v2-explorer-tree-shell .ant-tree-treenode {
   transition: background-color var(--gn-shell-motion-fast, 180ms) var(--gn-shell-ease-out, cubic-bezier(0.22, 1, 0.36, 1));

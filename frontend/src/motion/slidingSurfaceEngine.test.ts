@@ -112,7 +112,15 @@ describe('slidingSurfaceEngine & registry', () => {
           <div class="ant-tree-treenode ant-tree-treenode-selected"><span>Dialog:L66666</span></div>
         </div>
       </div>
+      <div class="gn-v2-about-channel-switch">
+        <button class="gn-v2-about-channel-btn is-active">dev</button>
+      </div>
     `;
+
+    expect(findMatchingSlidingSurface(root.querySelector('.gn-v2-about-channel-btn'))?.rule).toMatchObject({
+      id: 'about-update-channel-switch',
+      edge: 'pill',
+    });
 
     expect(findMatchingSlidingSurface(root.querySelector('.gn-v2-redis-key-view-switch-btn'))?.rule).toMatchObject({
       id: 'redis-key-view-switch',

@@ -18,6 +18,8 @@ export const useAppLogPanelResize = () => {
   const logResizeRef = useRef<{ startY: number; startHeight: number } | null>(null);
   const logGhostRef = useRef<HTMLDivElement>(null);
   const logResizeListenersRef = useRef<LogResizeListeners | null>(null);
+  const logResizeRafRef = useRef<number | null>(null);
+  const logResizeBodyStyleRef = useRef<{ cursor: string; userSelect: string } | null>(null);
   const latestMouseYRef = useRef(0);
 
   const handleToggleLogPanel = useCallback(() => {
@@ -28,16 +30,32 @@ export const useAppLogPanelResize = () => {
     setIsLogPanelOpen(false);
   }, []);
 
+  const applyGhostPosition = useCallback((clientY: number) => {
+    if (!logGhostRef.current) return;
+    logGhostRef.current.style.transform = `translate3d(0, ${clientY}px, 0)`;
+  }, []);
+
   const detachLogResizeListeners = useCallback(() => {
-    const listeners = logResizeListenersRef.current;
-    if (!listeners) return;
-    logResizeListenersRef.current = null;
-    if (typeof document !== 'undefined') {
-      document.removeEventListener('mousemove', listeners.move);
-      document.removeEventListener('mouseup', listeners.up);
+    if (logResizeRafRef.current !== null && typeof window !== 'undefined' && typeof window.cancelAnimationFrame === 'function') {
+      window.cancelAnimationFrame(logResizeRafRef.current);
     }
-    if (typeof window !== 'undefined') {
-      window.removeEventListener('blur', listeners.blur);
+    logResizeRafRef.current = null;
+    const listeners = logResizeListenersRef.current;
+    if (listeners) {
+      logResizeListenersRef.current = null;
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('mousemove', listeners.move);
+        document.removeEventListener('mouseup', listeners.up);
+      }
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('blur', listeners.blur);
+      }
+    }
+    const previousStyles = logResizeBodyStyleRef.current;
+    logResizeBodyStyleRef.current = null;
+    if (previousStyles && typeof document !== 'undefined' && document.body?.style) {
+      document.body.style.cursor = previousStyles.cursor;
+      document.body.style.userSelect = previousStyles.userSelect;
     }
   }, []);
 
@@ -70,9 +88,19 @@ export const useAppLogPanelResize = () => {
     latestMouseYRef.current = e.clientY;
 
     if (logGhostRef.current) {
-      logGhostRef.current.style.top = `${e.clientY}px`;
+      applyGhostPosition(e.clientY);
       logGhostRef.current.style.display = 'block';
     }
+    if (typeof document !== 'undefined' && document.body?.style) {
+      logResizeBodyStyleRef.current = {
+        cursor: document.body.style.cursor,
+        userSelect: document.body.style.userSelect,
+      };
+      document.body.style.cursor = 'row-resize';
+      document.body.style.userSelect = 'none';
+    }
+
+    const canRaf = typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function';
 
     const handleMove = (event: MouseEvent) => {
       if (!logResizeRef.current) return;
@@ -81,9 +109,16 @@ export const useAppLogPanelResize = () => {
         finishLogResize(event.clientY);
         return;
       }
-      if (logGhostRef.current) {
-        logGhostRef.current.style.top = `${event.clientY}px`;
+      if (!canRaf) {
+        applyGhostPosition(event.clientY);
+        return;
       }
+      if (logResizeRafRef.current !== null) return;
+      logResizeRafRef.current = window.requestAnimationFrame(() => {
+        logResizeRafRef.current = null;
+        if (!logResizeRef.current) return;
+        applyGhostPosition(latestMouseYRef.current);
+      });
     };
     const handleUp = (event: MouseEvent) => finishLogResize(event.clientY);
     const handleBlur = () => finishLogResize();
@@ -96,7 +131,7 @@ export const useAppLogPanelResize = () => {
     document.addEventListener('mousemove', handleMove);
     document.addEventListener('mouseup', handleUp);
     window.addEventListener('blur', handleBlur);
-  }, [finishLogResize, logPanelHeight]);
+  }, [applyGhostPosition, finishLogResize, logPanelHeight]);
 
   useEffect(() => () => {
     finishLogResize(undefined, false);

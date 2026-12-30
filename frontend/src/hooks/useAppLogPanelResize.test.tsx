@@ -37,7 +37,7 @@ describe('useAppLogPanelResize interaction cleanup', () => {
   let resize: ReturnType<typeof useAppLogPanelResize> | null = null;
   let fakeWindow: FakeEventTarget;
   let fakeDocument: FakeEventTarget;
-  let ghost: { style: { display: string; top: string } };
+  let ghost: { style: { display: string; transform: string } };
 
   const Harness = () => {
     resize = useAppLogPanelResize();
@@ -57,7 +57,7 @@ describe('useAppLogPanelResize interaction cleanup', () => {
   beforeEach(() => {
     fakeWindow = new FakeEventTarget();
     fakeDocument = new FakeEventTarget();
-    ghost = { style: { display: 'none', top: '' } };
+    ghost = { style: { display: 'none', transform: '' } };
     Object.defineProperty(globalThis, 'window', { configurable: true, value: fakeWindow });
     Object.defineProperty(globalThis, 'document', { configurable: true, value: fakeDocument });
 
@@ -87,7 +87,7 @@ describe('useAppLogPanelResize interaction cleanup', () => {
     beginResize();
     act(() => fakeDocument.dispatch('mousemove', { buttons: 1, clientY: 450 }));
 
-    expect(ghost.style.top).toBe('450px');
+    expect(ghost.style.transform).toBe('translate3d(0, 450px, 0)');
     expect(fakeWindow.listenerCount('blur')).toBe(1);
 
     act(() => fakeWindow.dispatch('blur'));
