@@ -95,6 +95,29 @@ describe('releaseNotesParser', () => {
     expect(enParsed.items.some((item) => item.body.includes('華龍AI算力'))).toBe(false);
   });
 
+  it('collects multiple sponsor callouts (HuaLongAI and A6API) with clickable links', () => {
+    const multiSponsorNotes = [
+      HUALONG_SPONSOR_NOTICE,
+      '',
+      '> 🎁 **赞助商 · [A6API](https://a6api.ai/?auth=register&aff=oGEr)**：**每天免费 1000 万 Token**——每天自动刷新，天天能用。每邀请 1 位好友注册，再送 1000 万，永不过期！',
+      '',
+      '### 中文',
+      '',
+      '- **新增**：支持全新更新日志界面。',
+    ].join('\n');
+
+    const parsed = parseReleaseNotes(multiSponsorNotes, 'zh-CN');
+    expect(parsed.sponsorLines).toHaveLength(4);
+    const a6Line = parsed.sponsorLines[3];
+    expect(a6Line.find((span) => span.href === 'https://a6api.ai/?auth=register&aff=oGEr')).toEqual({
+      text: 'A6API',
+      bold: true,
+      href: 'https://a6api.ai/?auth=register&aff=oGEr',
+    });
+    expect(parsed.items).toHaveLength(1);
+    expect(parsed.items[0].body).toBe('支持全新更新日志界面。');
+  });
+
   it('defensively strips downloads, contributors, provenance, macOS hint, and technical details on GitHub fallback', () => {
     const fullGitHubReleaseBody = [
       '## 📥 下载 GoNavi 1.2.8',

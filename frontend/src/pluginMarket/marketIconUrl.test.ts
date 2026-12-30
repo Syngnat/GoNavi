@@ -27,6 +27,17 @@ describe('github market icon candidates', () => {
     ]);
   });
 
+  it('falls back to the -provider monorepo directory for official -ai plugins without providerId', () => {
+    expect(githubIconCandidates('https://github.com/Syngnat/GoNavi-Plugin-Market', 'icons/provider.png', {
+      official: true,
+      pluginId: 'com.gonavi.a6api-ai',
+    })).toEqual([
+      'https://raw.githubusercontent.com/Syngnat/GoNavi-Plugin-Market/HEAD/plugins/a6api-ai/icons/provider.png',
+      'https://raw.githubusercontent.com/Syngnat/GoNavi-Plugin-Market/HEAD/plugins/a6api-ai-provider/icons/provider.png',
+      'https://raw.githubusercontent.com/Syngnat/GoNavi-Plugin-Market/HEAD/icons/provider.png',
+    ]);
+  });
+
   it('falls back to the plugin id directory for other official plugins', () => {
     expect(githubIconCandidates('https://github.com/Syngnat/GoNavi-Plugin-Market', 'icon.png', {
       official: true,

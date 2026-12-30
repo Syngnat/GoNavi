@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Spin } from 'antd';
 import { AboutWorkbenchHero } from './AboutWorkbenchHero';
 import { AboutPolicyCards } from './AboutPolicyCards';
@@ -57,27 +57,37 @@ export const AboutGoNaviWorkbench: React.FC<AboutGoNaviWorkbenchProps> = (props)
     handleDownloadUpdateWithNotes, openDownloadedUpdateDirectory, handleInstallUpdateRequest,
   } = props;
 
-  const stableUpdateSnapshotRef = useRef<{
+  const [stableUpdateSnapshot, setStableUpdateSnapshot] = useState<{
     channel: string;
     info: AppUpdateAndDiagnosticsApi['lastUpdateInfo'];
-  }>({ channel: updateChannel, info: lastUpdateInfo });
+  }>(() => ({ channel: updateChannel, info: lastUpdateInfo }));
 
   const isManualCheckLoading = isCheckingForUpdates && !isUpdateChannelSaving;
   const isRefreshingUpdate = isUpdateChannelSaving || (isCheckingForUpdates && !lastUpdateInfo);
 
-  if (lastUpdateInfo) {
-    stableUpdateSnapshotRef.current = {
-      channel: lastUpdateInfo.channel || updateChannel,
-      info: lastUpdateInfo,
-    };
-  } else if (!isRefreshingUpdate) {
-    stableUpdateSnapshotRef.current = { channel: updateChannel, info: null };
-  }
+  useEffect(() => {
+    if (lastUpdateInfo) {
+      const nextChannel = lastUpdateInfo.channel || updateChannel;
+      setStableUpdateSnapshot((current) => (
+        current.channel === nextChannel && current.info === lastUpdateInfo
+          ? current
+          : { channel: nextChannel, info: lastUpdateInfo }
+      ));
+      return;
+    }
+    if (!isRefreshingUpdate) {
+      setStableUpdateSnapshot((current) => (
+        current.channel === updateChannel && current.info === null
+          ? current
+          : { channel: updateChannel, info: null }
+      ));
+    }
+  }, [isRefreshingUpdate, lastUpdateInfo, updateChannel]);
 
   const canReuseStableSnapshot = isUpdateChannelSaving
-    || (isCheckingForUpdates && stableUpdateSnapshotRef.current.channel === updateChannel);
+    || (isCheckingForUpdates && stableUpdateSnapshot.channel === updateChannel);
   const displayUpdateInfo = lastUpdateInfo
-    ?? (canReuseStableSnapshot ? stableUpdateSnapshotRef.current.info : null);
+    ?? (canReuseStableSnapshot ? stableUpdateSnapshot.info : null);
 
   const viewModel = resolveAboutWorkbenchViewModel({
     t,
@@ -90,11 +100,11 @@ export const AboutGoNaviWorkbench: React.FC<AboutGoNaviWorkbenchProps> = (props)
   });
 
   useEffect(() => {
-    if (!hasUnreadReleaseNotes || !lastUpdateInfo || isRefreshingUpdate) {
+    if ((aboutLoading && !aboutInfo) || !hasUnreadReleaseNotes || !lastUpdateInfo || isRefreshingUpdate) {
       return;
     }
     onMarkReleaseNotesRead?.();
-  }, [hasUnreadReleaseNotes, isRefreshingUpdate, lastUpdateInfo, onMarkReleaseNotesRead]);
+  }, [aboutInfo, aboutLoading, hasUnreadReleaseNotes, isRefreshingUpdate, lastUpdateInfo, onMarkReleaseNotesRead]);
 
   if (aboutLoading && !aboutInfo) {
     return (
@@ -128,7 +138,7 @@ export const AboutGoNaviWorkbench: React.FC<AboutGoNaviWorkbenchProps> = (props)
             updateDownloadActionLabel={updateDownloadActionLabel}
             updateInstallActionLabel={updateInstallActionLabel}
             onMuteLatestUpdate={muteLatestUpdate}
-            onCheckUpdates={() => { void checkForUpdates(false, true); }}
+            onCheckUpdates={() => { void checkForUpdates(false, false); }}
             onShowDownloadProgress={showUpdateDownloadProgress}
             onDownloadUpdateWithNotes={handleDownloadUpdateWithNotes}
             onOpenInstallDirectory={openDownloadedUpdateDirectory}
@@ -169,7 +179,7 @@ export const AboutGoNaviWorkbench: React.FC<AboutGoNaviWorkbenchProps> = (props)
         hasUpdateInfo={viewModel.hasUpdateInfo}
         hasUnreadReleaseNotes={hasUnreadReleaseNotes}
         packageTypeLabel={viewModel.packageTypeLabel}
-        onCheckUpdates={() => { void checkForUpdates(false, true); }}
+        onCheckUpdates={() => { void checkForUpdates(false, false); }}
         isCheckingForUpdates={isManualCheckLoading}
         isRefreshing={isRefreshingUpdate}
       />

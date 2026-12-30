@@ -325,9 +325,9 @@ body[data-ui-version="v2"] .gn-v2-redis-empty-value {
 }
 
 .gn-rolling-number-reel {
-  display: flex;
-  flex-direction: column;
-  height: 12em;
+  display: grid;
+  grid-template-rows: repeat(10, minmax(0, 1fr));
+  height: 1000%;
   transition-property: transform;
   transition-duration: var(--gn-dur-panel, 320ms);
   transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
@@ -344,16 +344,22 @@ body[data-motion-level="snappy"]:not(.gn-reduce-motion):not(.gn-low-spec) .gn-ro
 }
 
 .gn-rolling-number-digit {
-  display: block;
-  height: 1.2em;
-  line-height: 1.2em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  min-height: 0;
+  line-height: 1;
   text-align: center;
+  overflow: hidden;
 }
 
 .gn-rolling-number-static {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   height: 1.2em;
-  line-height: 1.2em;
+  line-height: 1;
   white-space: pre;
 }
 

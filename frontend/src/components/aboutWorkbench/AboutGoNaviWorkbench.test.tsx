@@ -215,6 +215,16 @@ describe('AboutGoNaviWorkbench', () => {
     });
     expect(openOnboardingGuide).toHaveBeenCalledWith({ mode: 'full' });
 
+    const checkBtn = renderer.root.findAllByType('button').find(
+      (btn) => collectText(btn).includes('app.about.action.check_updates'),
+    );
+    expect(checkBtn).toBeDefined();
+    act(() => {
+      checkBtn!.props.onClick();
+    });
+    // About workbench already shows persistent right-side Release Notes; manual check must not pop a duplicate modal.
+    expect(props.checkForUpdates).toHaveBeenCalledWith(false, false);
+
     const inspector = renderer.root.findByProps({ 'data-testid': 'about-release-notes-inspector' });
     const inspectorButtons = inspector.findAllByType('button');
     // Only the GitHub external link button remains; duplicate expand & view-modal buttons are removed.

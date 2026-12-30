@@ -96,6 +96,14 @@ describe('antd motion tokens', () => {
       '../../components/driverManager/DriverManagerLiquidGlass.css',
       '../../components/userManagement/UserManagementLiquidGlass.css',
       '../../components/sessionWorkbench/SessionWorkbenchLiquidGlass.css',
+      '../../components/ai/AIProviderDirectoryGallery.css',
+      '../../components/ai/AIProviderEditorWorkbench.css',
+      '../../components/ai/AIProviderEditorInspector.css',
+      '../../components/ai/AIProviderModelBubblePicker.css',
+      '../../components/ai/AIProviderEditorControls.css',
+      '../../components/ai/AIPluginProvider.css',
+      '../../components/ai/AIPluginProviderBenefitsCard.css',
+      '../../components/pluginManager/pluginManager.css',
       '../../motion/slidingSurfaceEngine.css',
       '../settings/motionLevelPreview.css',
     ];
@@ -294,6 +302,14 @@ describe('antd motion tokens', () => {
       '../../styles/v2ThemeWorkbench/v2-theme-workbench-12-v2-cloud-backup-controls.css',
       '../../styles/v2ThemeWorkbench/v2-theme-workbench-10-v2-redis-monitor-tables.css',
       '../../styles/v2ThemeWorkbench/v2-theme-workbench-19-v2-nacos-liquid-glass.css',
+      '../../components/ai/AIProviderDirectoryGallery.css',
+      '../../components/ai/AIProviderEditorWorkbench.css',
+      '../../components/ai/AIProviderEditorInspector.css',
+      '../../components/ai/AIProviderModelBubblePicker.css',
+      '../../components/ai/AIProviderEditorControls.css',
+      '../../components/ai/AIPluginProvider.css',
+      '../../components/ai/AIPluginProviderBenefitsCard.css',
+      '../../components/pluginManager/pluginManager.css',
     ];
     for (const relPath of noFullSheetBlurFiles) {
       const sheetCss = readFileSync(new URL(relPath, import.meta.url), 'utf8')

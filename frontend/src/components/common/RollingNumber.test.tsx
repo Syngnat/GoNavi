@@ -78,5 +78,24 @@ describe('RollingNumber & chartMotion', () => {
         expect(containerRule![1]).toContain('align-items: center;');
         expect(containerRule![1]).not.toContain('align-items: baseline');
         expect(css).toContain('.gn-rolling-number::before');
+
+        // Lock 10-track grid reel geometry to 1000% of slot height so WebKit
+        // fractional line-height rounding never shifts higher digits (e.g. 5/6)
+        // below lower digits (e.g. 0) when translated by -digit * 10%.
+        const reelRule = css.match(/\.gn-rolling-number-reel\s*\{([^}]+)\}/);
+        expect(reelRule).not.toBeNull();
+        expect(reelRule![1]).toContain('display: grid;');
+        expect(reelRule![1]).toContain('grid-template-rows: repeat(10, minmax(0, 1fr));');
+        expect(reelRule![1]).toContain('height: 1000%;');
+
+        const digitRule = css.match(/\.gn-rolling-number-digit\s*\{([^}]+)\}/);
+        expect(digitRule).not.toBeNull();
+        expect(digitRule![1]).toContain('min-height: 0;');
+        expect(digitRule![1]).toContain('line-height: 1;');
+
+        const staticRule = css.match(/\.gn-rolling-number-static\s*\{([^}]+)\}/);
+        expect(staticRule).not.toBeNull();
+        expect(staticRule![1]).toContain('display: inline-flex;');
+        expect(staticRule![1]).toContain('line-height: 1;');
     });
 });

@@ -46,6 +46,7 @@ function monorepoIconPaths(path: string, context: GithubIconContext): string[] {
   const directories = [
     providerId ? `plugins/${providerId}-ai-provider` : '',
     suffix ? `plugins/${suffix}` : '',
+    suffix.endsWith('-ai') ? `plugins/${suffix}-provider` : '',
   ].filter((directory, index, all) => directory && all.indexOf(directory) === index);
   return directories.map((directory) => `${directory}/${path}`);
 }
