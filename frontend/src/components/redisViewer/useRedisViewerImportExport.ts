@@ -4,6 +4,9 @@ import {
     type RedisExportScope,
     type RedisImportPreview,
     getRedisScanLoadCount,
+    matchesRedisExactSearchPattern,
+    mergeRedisKeyInfoLists,
+    mergeRedisKeyInfoListsKeepingExisting,
 } from './redisViewerHelpers';
 import { message } from 'antd';
 import { buildRpcConnectionConfig } from '../../utils/connectionRpcConfig';
@@ -34,11 +37,15 @@ export interface UseRedisViewerImportExportInput {
     setImportingKeys: RedisViewerStateApi['setImportingKeys'];
     importConflictMode: RedisViewerStateApi['importConflictMode'];
     setSelectedKeys: RedisViewerStateApi['setSelectedKeys'];
+    selectedKey?: RedisViewerStateApi['selectedKey'];
     setSelectedKey: RedisViewerStateApi['setSelectedKey'];
     setKeyValue: RedisViewerStateApi['setKeyValue'];
     setListSortOrder: RedisViewerStateApi['setListSortOrder'];
     setCursor: RedisViewerStateApi['setCursor'];
     loadKeys: RedisViewerKeyLoadingApi['loadKeys'];
+    syncSidebarOverview?: RedisViewerKeyLoadingApi['syncSidebarOverview'];
+    hasMore?: RedisViewerStateApi['hasMore'];
+    keys?: RedisViewerStateApi['keys'];
     redisTopology: RedisViewerStateApi['redisTopology'];
     searchMode: RedisViewerStateApi['searchMode'];
     setKeys: RedisViewerStateApi['setKeys'];
@@ -67,15 +74,25 @@ export const useRedisViewerImportExport = ({
     setImportingKeys,
     importConflictMode,
     setSelectedKeys,
+    selectedKey,
     setSelectedKey,
     setKeyValue,
     setListSortOrder,
     setCursor,
     loadKeys,
+    syncSidebarOverview,
+    hasMore = false,
+    keys = [],
     redisTopology,
     searchMode,
     setKeys,
 }: UseRedisViewerImportExportInput) => {
+    const selectedKeyRef = useRef(selectedKey ?? null);
+    selectedKeyRef.current = selectedKey ?? null;
+    const hasMoreRef = useRef(hasMore);
+    hasMoreRef.current = hasMore;
+    const keysLengthRef = useRef(keys.length);
+    keysLengthRef.current = keys.length;
     const {
         state: exportProgressState,
         reset: resetExportProgress,
@@ -230,6 +247,10 @@ export const useRedisViewerImportExport = ({
         if (!await confirmRedisMutation(`db${redisDB} / ${importPreview.file}`)) return;
 
         const scope = importSelectedKeys.length === importPreview.keys.length ? 'all' : 'selected';
+        const selectedImportKeySet = new Set(importSelectedKeys);
+        const importedCandidateKeys = scope === 'all'
+            ? importPreview.keys
+            : importPreview.keys.filter((item) => selectedImportKeySet.has(item.key));
         const jobId = buildRedisTransferJobID('import');
         activeImportJobIDRef.current = jobId;
         setCancellingImport(false);
@@ -261,14 +282,68 @@ export const useRedisViewerImportExport = ({
                 setSelectedKey(null);
                 setKeyValue(null);
                 setListSortOrder(null);
-                setCursor('0');
-                await loadKeys(
-                    searchPattern,
-                    '0',
+                void syncSidebarOverview?.();
+                const normalizedPattern = searchPattern.trim() || '*';
+                const initialBatchSize = getRedisScanLoadCount(
+                    normalizedPattern,
                     false,
-                    getRedisScanLoadCount(searchPattern, false, redisTopology === 'cluster'),
-                    searchMode !== 'exact' && searchPattern !== '*'
+                    redisTopology === 'cluster',
                 );
+                if (imported > 0) {
+                    const liveHasMore = hasMoreRef.current;
+                    const liveKeysLength = keysLengthRef.current;
+                    const canSafelyMergeInPlace = importConflictMode !== 'skip' || skipped === 0;
+                    if (normalizedPattern === '*') {
+                        if (canSafelyMergeInPlace && (liveHasMore || liveKeysLength + importedCandidateKeys.length > initialBatchSize)) {
+                            // Merge imported keys in place so multi-page or partial views do not bounce back and drop keys.
+                            setKeys((prev) => (
+                                importConflictMode === 'skip'
+                                    ? mergeRedisKeyInfoListsKeepingExisting(prev, importedCandidateKeys)
+                                    : mergeRedisKeyInfoLists(prev, importedCandidateKeys)
+                            ));
+                        } else {
+                            setCursor('0');
+                            await loadKeys(
+                                searchPattern,
+                                '0',
+                                false,
+                                initialBatchSize,
+                                false
+                            );
+                        }
+                    } else if (searchMode === 'exact') {
+                        const matchingExactKeys = importedCandidateKeys.filter((item) => (
+                            matchesRedisExactSearchPattern(item.key, normalizedPattern)
+                        ));
+                        if (canSafelyMergeInPlace && (liveHasMore || liveKeysLength + matchingExactKeys.length > initialBatchSize)) {
+                            if (matchingExactKeys.length > 0) {
+                                setKeys((prev) => (
+                                    importConflictMode === 'skip'
+                                        ? mergeRedisKeyInfoListsKeepingExisting(prev, matchingExactKeys)
+                                        : mergeRedisKeyInfoLists(prev, matchingExactKeys)
+                                ));
+                            }
+                        } else {
+                            setCursor('0');
+                            await loadKeys(
+                                searchPattern,
+                                '0',
+                                false,
+                                initialBatchSize,
+                                false
+                            );
+                        }
+                    } else {
+                        setCursor('0');
+                        await loadKeys(
+                            searchPattern,
+                            '0',
+                            false,
+                            initialBatchSize,
+                            true
+                        );
+                    }
+                }
                 message.success(tr('redis_viewer.message.import_summary', {
                     imported,
                     skipped,
@@ -279,6 +354,9 @@ export const useRedisViewerImportExport = ({
             if (resultData.canceled === true) {
                 const imported = Math.max(0, Number(resultData.imported) || 0);
                 const skipped = Math.max(0, Number(resultData.skipped) || 0);
+                if (imported > 0) {
+                    void syncSidebarOverview?.();
+                }
                 setImportProgress((prev) => prev ? {
                     ...prev,
                     current: imported + skipped,
@@ -314,7 +392,7 @@ export const useRedisViewerImportExport = ({
                 activeImportJobIDRef.current = '';
             }
         }
-    }, [confirmRedisMutation, getConfig, importConflictMode, importPreview, importSelectedKeys, loadKeys, redisDB, redisTopology, resetImportModalState, searchMode, searchPattern, tr]);
+    }, [confirmRedisMutation, getConfig, hasMore, importConflictMode, importPreview, importSelectedKeys, keys.length, loadKeys, redisDB, redisTopology, resetImportModalState, searchMode, searchPattern, setCursor, setKeyValue, setKeys, setListSortOrder, setSelectedKey, setSelectedKeys, syncSidebarOverview, tr]);
 
     const handleCancelImport = useCallback(async () => {
         const jobId = activeImportJobIDRef.current;
@@ -360,10 +438,13 @@ export const useRedisViewerImportExport = ({
     const removeMissingKeyFromView = useCallback((missingKey: string) => {
         setKeys(prev => prev.filter(item => item.key !== missingKey));
         setSelectedKeys(prev => prev.filter(item => item !== missingKey));
-        setSelectedKey(null);
-        setKeyValue(null);
-        setListSortOrder(null);
-    }, []);
+        if (selectedKeyRef.current === missingKey) {
+            setSelectedKey(null);
+            setKeyValue(null);
+            setListSortOrder(null);
+        }
+        void syncSidebarOverview?.();
+    }, [setKeyValue, setKeys, setListSortOrder, setSelectedKey, setSelectedKeys, syncSidebarOverview]);
     return {
         handleExportKeys,
         resetImportModalState,

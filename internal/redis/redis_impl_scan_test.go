@@ -681,3 +681,243 @@ func TestRedisClusterSearchReturnsMetadataErrors(t *testing.T) {
 		t.Fatalf("expected metadata error, got result %#v", result)
 	}
 }
+
+func TestRedisStandaloneBrowseUsesTwoThousandScanCount(t *testing.T) {
+	var mu sync.Mutex
+	var capturedCount string
+	scanCalls := 0
+
+	keys := make([]string, 188)
+	for i := range keys {
+		keys[i] = fmt.Sprintf("crypt:item:%d", i)
+	}
+	var response strings.Builder
+	response.WriteString("*2\r\n$1\r\n0\r\n")
+	response.WriteString(fmt.Sprintf("*%d\r\n", len(keys)))
+	for _, key := range keys {
+		response.WriteString(redisBulkString(key))
+	}
+
+	addr := startRedisProtocolTestServer(t, func(args []string) string {
+		switch strings.ToUpper(strings.TrimSpace(args[0])) {
+		case "HELLO":
+			return "-ERR unknown command 'HELLO'\r\n"
+		case "CLIENT":
+			return "-ERR unknown subcommand\r\n"
+		case "SCAN":
+			mu.Lock()
+			scanCalls++
+			for i := 0; i+1 < len(args); i++ {
+				if strings.EqualFold(args[i], "COUNT") {
+					capturedCount = args[i+1]
+				}
+			}
+			mu.Unlock()
+			return response.String()
+		case "TYPE":
+			return "+string\r\n"
+		case "TTL":
+			return ":-1\r\n"
+		}
+		return "+OK\r\n"
+	})
+
+	rawClient := goredis.NewClient(&goredis.Options{
+		Addr:     addr,
+		Protocol: 2,
+	})
+	client := &RedisClientImpl{
+		client:       rawClient,
+		singleClient: rawClient,
+	}
+	defer client.Close()
+
+	result, err := client.ScanKeys("*", 0, redisScanDefaultTargetCount)
+	if err != nil {
+		t.Fatalf("ScanKeys returned error: %v", err)
+	}
+	if result == nil || len(result.Keys) != 188 || result.Cursor != "0" {
+		t.Fatalf("expected all 188 keys in one completed scan, got %#v", result)
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if scanCalls != 1 {
+		t.Fatalf("expected single SCAN call for <=2000 keys, got %d", scanCalls)
+	}
+	if capturedCount != "2000" {
+		t.Fatalf("expected SCAN COUNT 2000, got %q", capturedCount)
+	}
+}
+
+func TestRedisClusterExactSearchHonorsOneThousandTargetCount(t *testing.T) {
+	var mu sync.Mutex
+	var capturedCount string
+
+	keys := make([]string, 1200)
+	for i := range keys {
+		keys[i] = fmt.Sprintf("crypt:item:%d", i)
+	}
+	var response strings.Builder
+	response.WriteString("*2\r\n$1\r\n0\r\n")
+	response.WriteString(fmt.Sprintf("*%d\r\n", len(keys)))
+	for _, key := range keys {
+		response.WriteString(redisBulkString(key))
+	}
+
+	addr := startRedisProtocolTestServer(t, func(args []string) string {
+		switch strings.ToUpper(strings.TrimSpace(args[0])) {
+		case "HELLO":
+			return "-ERR unknown command 'HELLO'\r\n"
+		case "CLIENT":
+			return "-ERR unknown subcommand\r\n"
+		case "SCAN":
+			mu.Lock()
+			for i := 0; i+1 < len(args); i++ {
+				if strings.EqualFold(args[i], "COUNT") {
+					capturedCount = args[i+1]
+				}
+			}
+			mu.Unlock()
+			return response.String()
+		case "TYPE":
+			if len(args) > 1 && args[1] == "crypt" {
+				return "+none\r\n"
+			}
+			return "+string\r\n"
+		case "TTL":
+			if len(args) > 1 && args[1] == "crypt" {
+				return ":-2\r\n"
+			}
+			return ":-1\r\n"
+		}
+		return "+OK\r\n"
+	})
+	clusterClient := newRedisProtocolClusterClient(t, addr)
+	client := &RedisClientImpl{
+		client:        clusterClient,
+		clusterClient: clusterClient,
+		isCluster:     true,
+	}
+
+	result, err := client.ScanKeys("crypt", 0, redisSearchMaxTargetCount)
+	if err != nil {
+		t.Fatalf("ScanKeys returned error: %v", err)
+	}
+	if result == nil || len(result.Keys) != int(redisSearchMaxTargetCount) {
+		t.Fatalf("expected cluster exact namespace search to return %d real child keys, got %d", redisSearchMaxTargetCount, len(result.Keys))
+	}
+	for _, info := range result.Keys {
+		if info.Key == "crypt" {
+			t.Fatalf("expected non-existent literal prefix key to be omitted")
+		}
+	}
+	if result.Cursor != "0" {
+		t.Fatalf("expected cluster cursor 0, got %q", result.Cursor)
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if capturedCount != "1000" {
+		t.Fatalf("expected cluster exact namespace SCAN COUNT 1000, got %q", capturedCount)
+	}
+}
+
+func TestRedisExactNamespaceSearchStillScansWhenTargetCountIsOneAndLiteralKeyMissing(t *testing.T) {
+	addr := startRedisProtocolTestServer(t, func(args []string) string {
+		switch strings.ToUpper(strings.TrimSpace(args[0])) {
+		case "HELLO":
+			return "-ERR unknown command 'HELLO'\r\n"
+		case "CLIENT":
+			return "-ERR unknown subcommand\r\n"
+		case "SCAN":
+			return "*2\r\n$1\r\n0\r\n*2\r\n$12\r\ncrypt:item:0\r\n$12\r\ncrypt:item:1\r\n"
+		case "TYPE":
+			if len(args) > 1 && args[1] == "crypt" {
+				return "+none\r\n"
+			}
+			return "+string\r\n"
+		case "TTL":
+			if len(args) > 1 && args[1] == "crypt" {
+				return ":-2\r\n"
+			}
+			return ":-1\r\n"
+		}
+		return "+OK\r\n"
+	})
+
+	t.Run("standalone", func(t *testing.T) {
+		rawClient := goredis.NewClient(&goredis.Options{Addr: addr, Protocol: 2})
+		client := &RedisClientImpl{client: rawClient, singleClient: rawClient}
+		defer client.Close()
+
+		result, err := client.ScanKeys("crypt", 0, 1)
+		if err != nil {
+			t.Fatalf("ScanKeys returned error: %v", err)
+		}
+		if result == nil || len(result.Keys) == 0 || result.Keys[0].Key != "crypt:item:0" {
+			t.Fatalf("expected standalone exact search to return child keys, got %#v", result)
+		}
+	})
+
+	t.Run("cluster", func(t *testing.T) {
+		clusterClient := newRedisProtocolClusterClient(t, addr)
+		client := &RedisClientImpl{client: clusterClient, clusterClient: clusterClient, isCluster: true}
+
+		result, err := client.ScanKeys("crypt", 0, 1)
+		if err != nil {
+			t.Fatalf("ScanKeys returned error: %v", err)
+		}
+		if result == nil || len(result.Keys) != 1 || result.Keys[0].Key != "crypt:item:0" {
+			t.Fatalf("expected cluster exact search to return 1 child key, got %#v", result)
+		}
+	})
+}
+
+func TestRedisScanKeysExactPrefixWithExistingLiteralKey(t *testing.T) {
+	addr := startRedisProtocolTestServer(t, func(args []string) string {
+		if len(args) == 0 {
+			return "+OK\r\n"
+		}
+		switch strings.ToUpper(args[0]) {
+		case "HELLO":
+			return "-ERR unknown command 'HELLO'\r\n"
+		case "CLIENT":
+			return "-ERR unknown subcommand\r\n"
+		case "SCAN":
+			return "*2\r\n$1\r\n0\r\n*2\r\n$12\r\ncrypt:item:0\r\n$12\r\ncrypt:item:1\r\n"
+		case "TYPE":
+			return "+string\r\n"
+		case "TTL":
+			return ":-1\r\n"
+		}
+		return "+OK\r\n"
+	})
+
+	t.Run("standalone", func(t *testing.T) {
+		rawClient := goredis.NewClient(&goredis.Options{Addr: addr, Protocol: 2})
+		client := &RedisClientImpl{client: rawClient, singleClient: rawClient}
+		defer client.Close()
+
+		result, err := client.ScanKeys("crypt", 0, 2)
+		if err != nil {
+			t.Fatalf("ScanKeys returned error: %v", err)
+		}
+		if result == nil || len(result.Keys) < 2 || result.Keys[0].Key != "crypt" || result.Keys[1].Key != "crypt:item:0" {
+			t.Fatalf("expected standalone exact search to include literal key and child keys, got %#v", result)
+		}
+	})
+
+	t.Run("cluster", func(t *testing.T) {
+		clusterClient := newRedisProtocolClusterClient(t, addr)
+		client := &RedisClientImpl{client: clusterClient, clusterClient: clusterClient, isCluster: true}
+
+		result, err := client.ScanKeys("crypt", 0, 2)
+		if err != nil {
+			t.Fatalf("ScanKeys returned error: %v", err)
+		}
+		if result == nil || len(result.Keys) != 2 || result.Keys[0].Key != "crypt" || result.Keys[1].Key != "crypt:item:0" {
+			t.Fatalf("expected cluster exact search to return literal key + 1 child within limit 2, got %#v", result)
+		}
+	})
+}

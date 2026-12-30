@@ -178,6 +178,7 @@ export const useDataGridDdlView = ({
     previewFrame?: number | null;
     moveHandler?: (event: MouseEvent) => void;
     upHandler?: () => void;
+    abortHandler?: () => void;
   } | null>(null);
   const ddlRequestSeqRef = React.useRef(0);
   const ddlRequestedContextKeyRef = React.useRef<string | null>(null);
@@ -424,6 +425,10 @@ export const useDataGridDdlView = ({
     };
     const startPreviewX = resolvePreviewX(startWidth, startX);
     const moveHandler = (moveEvent: MouseEvent) => {
+      if (moveEvent.buttons === 0) {
+        upHandler();
+        return;
+      }
       const nextWidth = Math.max(320, Math.min(760, startWidth + (startX - moveEvent.clientX)));
       if (ddlSidebarResizeRef.current) {
         ddlSidebarResizeRef.current.previewWidth = nextWidth;
@@ -433,20 +438,27 @@ export const useDataGridDdlView = ({
         setDdlSidebarResizePreviewX(nextPreviewX);
       }
     };
-    const upHandler = () => {
+    const cleanupResize = (commit: boolean) => {
       const resizeState = ddlSidebarResizeRef.current;
-      const nextWidth = resizeState?.previewWidth ?? startWidth;
-      if (resizeState?.previewFrame !== null && resizeState?.previewFrame !== undefined && typeof cancelAnimationFrame === 'function') {
+      if (!resizeState) return;
+      const nextWidth = resizeState.previewWidth ?? startWidth;
+      if (resizeState.previewFrame !== null && resizeState.previewFrame !== undefined && typeof cancelAnimationFrame === 'function') {
         cancelAnimationFrame(resizeState.previewFrame);
       }
       applyPreviewElementPosition(null);
-      setDdlSidebarWidth(nextWidth);
-      setDdlSidebarResizePreviewX(null);
       document.removeEventListener('mousemove', moveHandler);
       document.removeEventListener('mouseup', upHandler);
+      window.removeEventListener('blur', upHandler);
       ddlSidebarResizeRef.current = null;
+      if (commit) {
+        setDdlSidebarWidth(nextWidth);
+        setDdlSidebarResizePreviewX(null);
+      }
     };
+    const upHandler = () => cleanupResize(true);
+    const abortHandler = () => cleanupResize(false);
 
+    ddlSidebarResizeRef.current?.abortHandler?.();
     ddlSidebarResizeRef.current = {
       startX,
       startWidth,
@@ -456,6 +468,7 @@ export const useDataGridDdlView = ({
       previewFrame: null,
       moveHandler,
       upHandler,
+      abortHandler,
     };
     if (previewElement) {
       applyPreviewElementPosition(startPreviewX);
@@ -464,7 +477,12 @@ export const useDataGridDdlView = ({
     }
     document.addEventListener('mousemove', moveHandler);
     document.addEventListener('mouseup', upHandler);
+    window.addEventListener('blur', upHandler);
   }, [ddlSidebarWidth]);
+
+  React.useEffect(() => () => {
+    ddlSidebarResizeRef.current?.abortHandler?.();
+  }, []);
 
   const resetDdlViewState = React.useCallback(() => {
     ddlRequestedContextKeyRef.current = null;

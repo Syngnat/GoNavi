@@ -1,4 +1,6 @@
 import React from 'react';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import RedisViewer from '../RedisViewer';
@@ -574,5 +576,25 @@ describe('RedisViewer redesign workbench interactions', () => {
         expect(tooltipNode().props['data-tooltip-open']).toBe('true');
 
         renderer!.unmount();
+    });
+
+    it('provides opt-in Liquid Glass styling with 12px floating cards, 1px micro-gaps, transparent Monaco surface, and low-spec fallback', () => {
+        const css = readFileSync(
+            resolve(process.cwd(), 'src/styles/v2ThemeWorkbench/v2-theme-workbench-17-v2-redis-liquid-glass.css'),
+            'utf8',
+        );
+        expect(css).toContain('body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-redis-sidebar');
+        expect(css).toContain('body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-redis-value-top');
+        expect(css).toContain('body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-redis-value-card');
+        expect(css).toContain('gap: 1px !important;');
+        expect(css).toContain('border-radius: 12px !important;');
+        expect(css).toContain('--gn-monaco-bg: transparent;');
+        expect(css).toContain('body.gn-low-spec[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-redis-sidebar');
+        expect(css).toContain('body.gn-low-spec .gn-v2-redis-sidebar');
+        expect(css).toContain('[data-redis-resizing="true"]');
+        expect(css).toContain('[data-sidebar-resizing="true"]');
+        const strippedCss = css.replace(/\/\*[\s\S]*?\*\//g, '');
+        expect(strippedCss).not.toContain(':has(');
+        expect(strippedCss).not.toMatch(/background:\s*var\(--gn-bg-panel\)(?:\s*!important)?;/);
     });
 });

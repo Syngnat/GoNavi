@@ -29,6 +29,23 @@ type RedisOverviewConnectionLike = {
 type CachedOverviewEntry = {
   signature: string;
   overview: RedisSidebarOverview;
+  dbKeyCounts?: Record<number, number>;
+};
+
+const areDbKeyCountsEqual = (
+  left?: Record<number, number>,
+  right?: Record<number, number>,
+): boolean => {
+  if (left === right) return true;
+  if (!left || !right) return false;
+  const leftKeys = Object.keys(left);
+  const rightKeys = Object.keys(right);
+  if (leftKeys.length !== rightKeys.length) return false;
+  for (const key of leftKeys) {
+    const idx = Number(key);
+    if (left[idx] !== right[idx]) return false;
+  }
+  return true;
 };
 
 const overviewCache = new Map<string, CachedOverviewEntry>();
@@ -94,9 +111,27 @@ export const foldRedisDatabaseRowsOverview = (
   return { totalKeys, usedDatabases, totalDatabases };
 };
 
+export const foldRedisDatabaseKeyCounts = (
+  rows: ReadonlyArray<{ index?: unknown; keys?: unknown }> | null | undefined,
+): Record<number, number> => {
+  const counts: Record<number, number> = {};
+  if (!Array.isArray(rows) || rows.length === 0) return counts;
+  for (const row of rows) {
+    if (!row) continue;
+    const dbIndex = typeof row.index === 'number' ? row.index : Number(row.index);
+    if (!Number.isFinite(dbIndex) || dbIndex < 0) continue;
+    const keyCount = resolveRedisDbKeyCount(row.keys);
+    if (keyCount !== undefined) {
+      counts[Math.trunc(dbIndex)] = keyCount;
+    }
+  }
+  return counts;
+};
+
 export const setRedisSidebarOverviewCache = (
   connection: RedisOverviewConnectionLike,
   overview: RedisSidebarOverview | null,
+  dbKeyCounts?: Record<number, number>,
 ): void => {
   const connectionId = String(connection?.id || '').trim();
   if (!connectionId) return;
@@ -108,17 +143,35 @@ export const setRedisSidebarOverviewCache = (
   }
   const signature = buildRedisOverviewConfigSignature(connection);
   const previous = overviewCache.get(connectionId);
+  const nextDbKeyCounts = dbKeyCounts !== undefined
+    ? { ...dbKeyCounts }
+    : (previous?.signature === signature ? previous.dbKeyCounts : undefined);
   if (
     previous
     && previous.signature === signature
     && previous.overview.totalKeys === overview.totalKeys
     && previous.overview.usedDatabases === overview.usedDatabases
     && previous.overview.totalDatabases === overview.totalDatabases
+    && areDbKeyCountsEqual(previous.dbKeyCounts, nextDbKeyCounts)
   ) {
     return;
   }
-  overviewCache.set(connectionId, { signature, overview });
+  overviewCache.set(connectionId, { signature, overview, dbKeyCounts: nextDbKeyCounts });
   emitChange();
+};
+
+export const getRedisSidebarDbKeyCount = (
+  connection: RedisOverviewConnectionLike,
+  dbIndex: number,
+): number | undefined => {
+  const connectionId = String(connection?.id || '').trim();
+  if (!connectionId || !Number.isFinite(dbIndex) || dbIndex < 0) return undefined;
+  const entry = overviewCache.get(connectionId);
+  if (!entry || !entry.dbKeyCounts) return undefined;
+  if (entry.signature !== buildRedisOverviewConfigSignature(connection)) {
+    return undefined;
+  }
+  return entry.dbKeyCounts[Math.trunc(dbIndex)];
 };
 
 export const getRedisSidebarOverviewCache = (
@@ -175,5 +228,13 @@ export const useCachedRedisSidebarOverview = (
   connection: RedisOverviewConnectionLike,
 ): RedisSidebarOverview | null => {
   const snapshot = () => getRedisSidebarOverviewCache(connection);
+  return useSyncExternalStore(subscribe, snapshot, snapshot);
+};
+
+export const useCachedRedisSidebarDbKeyCount = (
+  connection: RedisOverviewConnectionLike,
+  dbIndex: number,
+): number | undefined => {
+  const snapshot = () => getRedisSidebarDbKeyCount(connection, dbIndex);
   return useSyncExternalStore(subscribe, snapshot, snapshot);
 };

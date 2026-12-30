@@ -3,10 +3,12 @@ import { Tag, Radio, Input, Button, Popconfirm, Tooltip, Spin, Tree } from 'antd
 import {
     getRedisTopologyTagLabel,
     REDIS_LARGE_KEYSPACE_MAX_EXPANDED_GROUPS,
+    resolveRedisKeyCountDisplay,
 } from './redisViewerHelpers';
 import { noAutoCapInputProps } from '../../utils/inputAutoCap';
 import { SearchOutlined, ReloadOutlined, PlusOutlined, DeleteOutlined } from '@ant-design/icons';
-import { MoreHorizontalIcon, PanelCollapseLeftIcon } from './RedisWorkbenchIcons';
+import { MoreHorizontalIcon, PanelCollapseLeftIcon, PartialScanInfoIcon } from './RedisWorkbenchIcons';
+import { RedisOverflowTooltip } from './RedisInspectorControls';
 import { GonaviSlidingActivePill } from '../../ui-kit/primitives/SlidingActivePill';
 import type { RedisViewerStateApi } from './useRedisViewerState';
 import type { RedisViewerStylesApi } from './useRedisViewerStyles';
@@ -35,6 +37,8 @@ export interface RedisViewerSidebarProps {
     redisSeedAddresses: RedisViewerStateApi['redisSeedAddresses'];
     redisSentinelMaster: RedisViewerStateApi['redisSentinelMaster'];
     keys: RedisViewerStateApi['keys'];
+    searchPattern: RedisViewerStateApi['searchPattern'];
+    dbApproxKeyCount: RedisViewerStateApi['dbApproxKeyCount'];
     searchMode: RedisViewerStateApi['searchMode'];
     handleSearchModeChange: RedisViewerKeyLoadingApi['handleSearchModeChange'];
     searchInput: RedisViewerStateApi['searchInput'];
@@ -94,6 +98,8 @@ export const RedisViewerSidebar = React.memo(({
     redisSeedAddresses,
     redisSentinelMaster,
     keys,
+    searchPattern,
+    dbApproxKeyCount,
     searchMode,
     handleSearchModeChange,
     searchInput,
@@ -141,6 +147,27 @@ export const RedisViewerSidebar = React.memo(({
     const [overflowMenuOpen, setOverflowMenuOpen] = useState(false);
     const overflowMenuRef = useRef<HTMLDivElement>(null);
     const keyViewSwitchRef = useRef<HTMLDivElement>(null);
+    const keyCountDisplay = resolveRedisKeyCountDisplay({
+        loadedCount: keys.length,
+        hasMore,
+        isCluster: redisTopology === 'cluster',
+        searchPattern,
+        dbApproxKeyCount,
+    });
+    const keyCountLabel = keyCountDisplay.mode === 'partial-estimated'
+        ? tr('redis_viewer.label.keys_count_partial_estimated', {
+            count: keyCountDisplay.loadedCount,
+            total: keyCountDisplay.estimatedTotal,
+        })
+        : keyCountDisplay.mode === 'partial-unknown'
+            ? tr('redis_viewer.label.keys_count_partial', { count: keyCountDisplay.loadedCount })
+            : tr('redis_viewer.label.keys_count', { count: keyCountDisplay.loadedCount });
+    const isPartialKeyCount = keyCountDisplay.mode !== 'exact';
+    const partialKeyCountTooltip = keyCountDisplay.mode === 'partial-estimated'
+        ? tr('redis_viewer.tooltip.partial_keys_count')
+        : tr('redis_viewer.tooltip.partial_keys_count_unknown');
+    const loadMoreLabel = tr('redis_viewer.action.load_more');
+    const loadAllLabel = tr('redis_viewer.action.load_all');
 
     useEffect(() => {
         if (!overflowMenuOpen) return;
@@ -194,9 +221,31 @@ export const RedisViewerSidebar = React.memo(({
                                 master: {redisSentinelMaster}
                             </Tag>
                         )}
-                        <Tag className="gn-v2-redis-keys-count" style={mutedPillTagStyle}>
-                            {tr('redis_viewer.label.keys_count', { count: keys.length })}
-                        </Tag>
+                        {(() => {
+                            const countTag = (
+                                <Tag
+                                    className={`gn-v2-redis-keys-count${isPartialKeyCount ? ' is-partial' : ''}`}
+                                    data-redis-keys-count-mode={keyCountDisplay.mode}
+                                    style={mutedPillTagStyle}
+                                >
+                                    <span className="gn-v2-redis-keys-count-text" data-redis-overflow-text="true">
+                                        {keyCountLabel}
+                                    </span>
+                                </Tag>
+                            );
+                            if (isPartialKeyCount) {
+                                return (
+                                    <Tooltip title={partialKeyCountTooltip} mouseEnterDelay={0.2}>
+                                        {countTag}
+                                    </Tooltip>
+                                );
+                            }
+                            return (
+                                <RedisOverflowTooltip text={keyCountLabel} placement="bottom">
+                                    {countTag}
+                                </RedisOverflowTooltip>
+                            );
+                        })()}
                     </div>
                     <div className="gn-v2-redis-header-actions">
                         <Tooltip title={tr('redis_viewer.action.refresh')}>
@@ -423,6 +472,18 @@ export const RedisViewerSidebar = React.memo(({
                         {keyMetaColumnTitle}
                     </span>
                 </div>
+                {hasMore && (
+                    <div
+                        className="gn-v2-redis-partial-notice"
+                        data-redis-partial-scan-notice="true"
+                        role="status"
+                    >
+                        <PartialScanInfoIcon size={13} className="gn-v2-redis-partial-notice-icon" />
+                        <span className="gn-v2-redis-partial-notice-text">
+                            {tr('redis_viewer.notice.partial_scan_unordered')}
+                        </span>
+                    </div>
+                )}
                 {isLargeKeyspace && keyViewMode !== 'list' && (
                     <div
                         className="gn-v2-redis-large-notice"
@@ -496,16 +557,37 @@ export const RedisViewerSidebar = React.memo(({
                     </div>
                 )}
                 {hasMore && (
-                    <div className="gn-v2-redis-load-more">
-                        <Button
-                            size="small"
-                            style={actionButtonStyle}
-                            onClick={handleLoadMore}
-                            loading={loading}
-                            disabled={!hasMore || loading}
-                        >
-                            {tr('redis_viewer.action.load_more')}
-                        </Button>
+                    <div className="gn-v2-redis-load-more" data-redis-pagination-footer="true">
+                        <RedisOverflowTooltip text={loadMoreLabel} placement="top">
+                            <span className="gn-v2-redis-load-more-slot">
+                                <Button
+                                    size="small"
+                                    className="gn-v2-redis-load-more-btn"
+                                    data-redis-load-more-btn="true"
+                                    style={actionButtonStyle}
+                                    onClick={handleLoadMore}
+                                    loading={loading && !loadingAllKeys}
+                                    disabled={!hasMore || loading}
+                                >
+                                    {loadMoreLabel}
+                                </Button>
+                            </span>
+                        </RedisOverflowTooltip>
+                        <RedisOverflowTooltip text={loadAllLabel} placement="top">
+                            <span className="gn-v2-redis-load-more-slot">
+                                <Button
+                                    size="small"
+                                    className="gn-v2-redis-load-all-btn"
+                                    data-redis-load-all-btn="true"
+                                    style={primaryActionButtonStyle}
+                                    onClick={handleLoadAllKeys}
+                                    loading={loadingAllKeys}
+                                    disabled={!hasMore || loading}
+                                >
+                                    {loadAllLabel}
+                                </Button>
+                            </span>
+                        </RedisOverflowTooltip>
                     </div>
                 )}
             </div>

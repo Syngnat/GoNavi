@@ -1,4 +1,8 @@
 import { useCallback, useEffect, useRef, type MutableRefObject, type RefObject } from 'react';
+import {
+  isSidebarResizeActive,
+  SIDEBAR_RESIZE_SETTLED_EVENT,
+} from '../../../utils/sidebarResizeLifecycle';
 
 interface QueryEditorLayoutHandle {
   updateOptions?: (options: { automaticLayout: boolean }) => void;
@@ -72,7 +76,7 @@ export const useQueryEditorViewportStabilizer = ({
 
     const flushLayout = () => {
       layoutFrame = null;
-      if (disposed) return;
+      if (disposed || isSidebarResizeActive()) return;
       const editor = scopeRef.current.editorRef.current;
       if (!editor) return;
       const nextSize = readElementSize(
@@ -90,6 +94,7 @@ export const useQueryEditorViewportStabilizer = ({
     const scheduleLayout = (forceRedraw = false) => {
       if (disposed) return;
       pendingForceRedraw = pendingForceRedraw || forceRedraw;
+      if (isSidebarResizeActive()) return;
       if (layoutFrame !== null) return;
       if (requestFrame) {
         layoutFrame = requestFrame(flushLayout);
@@ -99,7 +104,7 @@ export const useQueryEditorViewportStabilizer = ({
     };
 
     const scheduleForObservedSize = () => {
-      if (disposed) return;
+      if (disposed || isSidebarResizeActive()) return;
       const nextSize = readElementSize(
         scopeRef.current.editorStageRef.current || scopeRef.current.editorShellRef.current,
       );
@@ -140,6 +145,7 @@ export const useQueryEditorViewportStabilizer = ({
     if (shell) resizeObserver?.observe(shell);
 
     window.addEventListener?.('resize', scheduleForObservedSize);
+    window.addEventListener?.(SIDEBAR_RESIZE_SETTLED_EVENT, scheduleForObservedSize);
     window.addEventListener?.('focus', forceLayout);
     window.addEventListener?.('pageshow', forceLayout);
     document.addEventListener?.('visibilitychange', handleVisibilityChange);
@@ -165,6 +171,7 @@ export const useQueryEditorViewportStabilizer = ({
       }
       resizeObserver?.disconnect();
       window.removeEventListener?.('resize', scheduleForObservedSize);
+      window.removeEventListener?.(SIDEBAR_RESIZE_SETTLED_EVENT, scheduleForObservedSize);
       window.removeEventListener?.('focus', forceLayout);
       window.removeEventListener?.('pageshow', forceLayout);
       document.removeEventListener?.('visibilitychange', handleVisibilityChange);

@@ -1,16 +1,21 @@
 import React, { useEffect, useMemo } from 'react';
 import { Button, Progress } from 'antd';
-import { BrowserOpenURL } from '../../wailsjs/runtime';
 import Modal from './common/ResizableDraggableModal';
 import { t as fallbackTranslate } from '../i18n';
 import { useOptionalI18n } from '../i18n/provider';
 import {
   formatDisplayVersion,
   parseReleaseNotes,
-  type ReleaseNoteCategory,
   type ReleaseNoteItem,
-  type ReleaseNoteSpan,
 } from './updateReleaseNotes/releaseNotesParser';
+import {
+  formatReleasePublishedTime,
+  openReleaseExternalUrl,
+  ReleaseNotesItemsList,
+  ReleaseNotesSponsorCallout,
+  resolveReleaseChannelBadge,
+  type ReleaseNotesTranslateFn,
+} from './updateReleaseNotes/ReleaseNotesContentBlocks';
 
 export type UpdateReleaseNotesDownloadProgress = {
   status: 'idle' | 'start' | 'downloading' | 'done' | 'error' | 'canceled';
@@ -45,105 +50,7 @@ export type UpdateReleaseNotesModalProps = {
   footerActions?: React.ReactNode[];
 };
 
-type TranslateFn = (key: string, params?: Record<string, string | number>) => string;
-
-const formatReleaseTime = (value?: string): string => {
-  const text = String(value || '').trim();
-  if (!text) return '';
-  const date = new Date(text);
-  if (Number.isNaN(date.getTime())) return text;
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
-};
-
-const openExternalUrl = (href: string): void => {
-  const target = href.trim();
-  if (!target) return;
-  try {
-    BrowserOpenURL(target);
-  } catch {
-    window.open(target, '_blank', 'noopener,noreferrer');
-  }
-};
-
-const resolveCategoryLabel = (category: ReleaseNoteCategory, t: TranslateFn): string => {
-  switch (category) {
-    case 'feature':
-      return t('app.about.release_notes.category.feature');
-    case 'improve':
-      return t('app.about.release_notes.category.improve');
-    case 'fix':
-      return t('app.about.release_notes.category.fix');
-    case 'security':
-      return t('app.about.release_notes.category.security');
-    default:
-      return t('app.about.release_notes.category.general');
-  }
-};
-
-const resolveChannelBadge = (
-  channel: string | undefined,
-  t: TranslateFn,
-): { label: string; isDev: boolean } | null => {
-  const normalized = String(channel || '').trim().toLowerCase();
-  if (!normalized) return null;
-  if (normalized === 'dev' || normalized.includes('dev')) {
-    return { label: t('app.about.release_notes.channel.dev'), isDev: true };
-  }
-  if (normalized === 'latest' || normalized === 'stable') {
-    return { label: t('app.about.release_notes.channel.stable'), isDev: false };
-  }
-  return { label: String(channel || '').trim(), isDev: false };
-};
-
-const renderInlineSpans = (
-  spans: readonly ReleaseNoteSpan[],
-  keyPrefix: string,
-): React.ReactNode => spans.map((span, idx) => {
-  const key = `${keyPrefix}-${idx}`;
-  let content: React.ReactNode = span.text;
-  if (span.code) {
-    content = <code className="gn-v2-update-notes-inline-code">{content}</code>;
-  }
-  if (span.bold) {
-    content = <strong>{content}</strong>;
-  }
-  if (span.href) {
-    const href = span.href;
-    return (
-      <a
-        key={key}
-        className="gn-v2-update-notes-link"
-        href={href}
-        rel="noopener noreferrer"
-        onClick={(event) => {
-          event.preventDefault();
-          openExternalUrl(href);
-        }}
-      >
-        {content}
-      </a>
-    );
-  }
-  return <React.Fragment key={key}>{content}</React.Fragment>;
-});
-
-const TitleGlyph: React.FC<{ downloading: boolean }> = ({ downloading }) => (
-  downloading ? (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M12 3v12" />
-      <path d="m7 10 5 5 5-5" />
-      <path d="M5 20h14" />
-    </svg>
-  ) : (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-      <path d="M14 2v6h6" />
-      <path d="M8 13h8" />
-      <path d="M8 17h5" />
-    </svg>
-  )
-);
+type TranslateFn = ReleaseNotesTranslateFn;
 
 const formatSummaryHeading = (targetVersion: string, releaseName?: string): string => {
   if (targetVersion) {
@@ -246,33 +153,7 @@ const ReleaseNotesContentSection: React.FC<{
     </div>
     <div className="gn-v2-update-notes-card">
       {items.length > 0 ? (
-        <ul key={localeKey} className="gn-v2-update-notes-list">
-          {items.map((item, idx) => (
-            <li
-              key={`${item.category}-${idx}`}
-              className="gn-v2-update-notes-item"
-              style={{ '--gn-stagger-index': idx } as React.CSSProperties}
-            >
-              <span className={`gn-v2-update-notes-pill is-${item.category}`}>
-                {resolveCategoryLabel(item.category, t)}
-              </span>
-              <div className="gn-v2-update-notes-item-copy">
-                {item.title ? (
-                  <div className="gn-v2-update-notes-item-title">{item.title}</div>
-                ) : null}
-                {item.bodySpans.length > 0 ? (
-                  <div className={`gn-v2-update-notes-item-body${item.title ? ' is-secondary' : ''}`}>
-                    {renderInlineSpans(item.bodySpans, `item-${idx}`)}
-                  </div>
-                ) : (item.body ? (
-                  <div className={`gn-v2-update-notes-item-body${item.title ? ' is-secondary' : ''}`}>
-                    {item.body}
-                  </div>
-                ) : null)}
-              </div>
-            </li>
-          ))}
-        </ul>
+        <ReleaseNotesItemsList items={items} localeKey={localeKey} t={t} />
       ) : (
         <div className="gn-v2-update-notes-empty">
           {releaseUrl
@@ -282,26 +163,6 @@ const ReleaseNotesContentSection: React.FC<{
       )}
     </div>
   </section>
-);
-
-const ReleaseNotesSponsorCard: React.FC<{
-  sponsorLines: readonly ReleaseNoteSpan[][];
-  t: TranslateFn;
-}> = ({ sponsorLines, t }) => (
-  <aside className="gn-v2-update-notes-sponsor" data-testid="release-notes-sponsor">
-    <div className="gn-v2-update-notes-sponsor-header">
-      <span className="gn-v2-update-notes-sponsor-pill">
-        {t('app.about.release_notes.sponsor.badge')}
-      </span>
-    </div>
-    <div className="gn-v2-update-notes-sponsor-lines">
-      {sponsorLines.map((spans, idx) => (
-        <div key={`sponsor-${idx}`} className="gn-v2-update-notes-sponsor-line">
-          {renderInlineSpans(spans, `sponsor-${idx}`)}
-        </div>
-      ))}
-    </div>
-  </aside>
 );
 
 const UpdateReleaseNotesModal: React.FC<UpdateReleaseNotesModalProps> = ({
@@ -336,8 +197,11 @@ const UpdateReleaseNotesModal: React.FC<UpdateReleaseNotesModalProps> = ({
     [displayTargetVersion, releaseName],
   );
   const displayCurrentVersion = useMemo(() => formatDisplayVersion(currentVersion), [currentVersion]);
-  const publishedTime = useMemo(() => formatReleaseTime(releasePublishedAt), [releasePublishedAt]);
-  const channelBadge = useMemo(() => resolveChannelBadge(channel, t), [channel, t]);
+  const publishedTime = useMemo(
+    () => formatReleasePublishedTime(releasePublishedAt),
+    [releasePublishedAt],
+  );
+  const channelBadge = useMemo(() => resolveReleaseChannelBadge(channel, t), [channel, t]);
   const showSummaryCard = Boolean(summaryHeading || publishedTime || channelBadge);
 
   useEffect(() => {
@@ -353,16 +217,13 @@ const UpdateReleaseNotesModal: React.FC<UpdateReleaseNotesModalProps> = ({
 
   const modalTitle = (
     <span className="gn-v2-update-notes-title">
-      <span className="gn-v2-update-notes-title-icon" aria-hidden="true">
-        <TitleGlyph downloading={Boolean(progress)} />
-      </span>
       <span>{modalTitleText}</span>
     </span>
   );
 
   const defaultFooter = [
     url ? (
-      <Button key="github" onClick={() => openExternalUrl(url)}>
+      <Button key="github" onClick={() => openReleaseExternalUrl(url)}>
         {t('app.about.release_notes.modal.open_github')}
       </Button>
     ) : null,
@@ -406,7 +267,7 @@ const UpdateReleaseNotesModal: React.FC<UpdateReleaseNotesModalProps> = ({
       <div className="gonavi-update-release-notes-body gn-v2-update-notes-scroll">
         <ReleaseNotesContentSection items={parsed.items} releaseUrl={url} localeKey={activeLocale} t={t} />
         {parsed.sponsorLines.length > 0 ? (
-          <ReleaseNotesSponsorCard sponsorLines={parsed.sponsorLines} t={t} />
+          <ReleaseNotesSponsorCallout sponsorLines={parsed.sponsorLines} t={t} />
         ) : null}
       </div>
     </Modal>

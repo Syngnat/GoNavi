@@ -79,9 +79,27 @@ export const RedisHashFieldColumnHeader: React.FC<RedisHashFieldColumnHeaderProp
 
         const startX = event.clientX;
         const startWidth = columnWidth;
+        const headerCell = (event.currentTarget as HTMLElement | null)?.closest?.('th') as HTMLTableCellElement | null;
+        const colIndex = headerCell ? headerCell.cellIndex : -1;
+        const tableRoot = headerCell?.closest?.('.ant-table-container') as HTMLElement | null;
+        const colElements = colIndex >= 0 && tableRoot
+            ? Array.from(tableRoot.querySelectorAll<HTMLTableColElement>('colgroup'))
+                .map((group) => group.children[colIndex] as HTMLTableColElement | undefined)
+                .filter((col): col is HTMLTableColElement => Boolean(col))
+            : [];
         let latestWidth = startWidth;
         let rafId: number | null = null;
         const canRaf = typeof window.requestAnimationFrame === 'function';
+
+        const applyPreviewWidth = (width: number) => {
+            const px = `${width}px`;
+            if (headerCell?.style) {
+                headerCell.style.width = px;
+            }
+            for (const col of colElements) {
+                col.style.width = px;
+            }
+        };
 
         const detach = (commitWidth: boolean) => {
             if (rafId !== null && typeof window.cancelAnimationFrame === 'function') {
@@ -92,7 +110,8 @@ export const RedisHashFieldColumnHeader: React.FC<RedisHashFieldColumnHeaderProp
             document.removeEventListener('mouseup', onUp);
             window.removeEventListener('blur', onUp);
             cleanupRef.current = null;
-            if (commitWidth) {
+            if (commitWidth && latestWidth !== startWidth) {
+                applyPreviewWidth(latestWidth);
                 onResizeWidthRef.current(latestWidth);
             }
         };
@@ -102,15 +121,15 @@ export const RedisHashFieldColumnHeader: React.FC<RedisHashFieldColumnHeaderProp
                 detach(true);
                 return;
             }
-            latestWidth = Math.max(140, Math.min(640, startWidth + (moveEvent.clientX - startX)));
+            latestWidth = Math.max(140, Math.min(640, Math.round(startWidth + (moveEvent.clientX - startX))));
             if (!canRaf) {
-                onResizeWidthRef.current(latestWidth);
+                applyPreviewWidth(latestWidth);
                 return;
             }
             if (rafId !== null) return;
             rafId = window.requestAnimationFrame(() => {
                 rafId = null;
-                onResizeWidthRef.current(latestWidth);
+                applyPreviewWidth(latestWidth);
             });
         };
 

@@ -163,4 +163,25 @@ describe('sidebarResizeLifecycle', () => {
 
     expect(callback).not.toHaveBeenCalled();
   });
+
+  it('safely falls back in minimal non-DOM environments without getAttribute or requestAnimationFrame', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      Object.defineProperty(globalThis, 'window', { configurable: true, value: {} });
+      Object.defineProperty(globalThis, 'document', { configurable: true, value: { body: {} } });
+      Reflect.deleteProperty(globalThis, 'requestAnimationFrame');
+      Reflect.deleteProperty(globalThis, 'cancelAnimationFrame');
+
+      const callback = vi.fn();
+      const scheduler = createSidebarResizeAwareFrameScheduler(callback);
+
+      expect(() => scheduler.schedule()).not.toThrow();
+      vi.runAllTimers();
+      expect(callback).toHaveBeenCalledTimes(1);
+
+      expect(() => scheduler.dispose()).not.toThrow();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

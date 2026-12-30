@@ -26,6 +26,7 @@ import type { RedisSearchMode } from '../../utils/redisSearchPattern';
 import type { RedisInspectorLayoutMode } from './RedisMasterDetailSplit';
 import { Form } from 'antd';
 import type { RedisViewerProps } from '../RedisViewer';
+import { useCachedRedisSidebarDbKeyCount } from '../sidebar/redisSidebarOverviewCache';
 
 export interface UseRedisViewerStateInput {
     connectionId: RedisViewerProps['connectionId'];
@@ -66,6 +67,7 @@ export const useRedisViewerState = ({ connectionId, redisDB }: UseRedisViewerSta
     const redisSeedAddresses = useMemo(() => buildRedisSeedAddresses(connection), [connection]);
     const redisSentinelMaster = normalizeToolbarText(connection?.config?.redisSentinelMaster);
     const importRestricted = isConnectionDataImportRestricted(connection?.config);
+    const dbApproxKeyCount = useCachedRedisSidebarDbKeyCount(connection, redisDB);
 
     const [keys, setKeys] = useState<RedisKeyInfo[]>([]);
     const [loading, setLoading] = useState(false);
@@ -157,6 +159,9 @@ export const useRedisViewerState = ({ connectionId, redisDB }: UseRedisViewerSta
         setJsonEditModalOpen(false);
         setTreeContextMenu(null);
         setSelectedKeys([]);
+        setKeys([]);
+        setCursor('0');
+        setHasMore(false);
     }, [connectionId, redisDB]);
 
     useEffect(() => {
@@ -185,6 +190,7 @@ export const useRedisViewerState = ({ connectionId, redisDB }: UseRedisViewerSta
         redisSeedAddresses,
         redisSentinelMaster,
         importRestricted,
+        dbApproxKeyCount,
         keys,
         setKeys,
         loading,

@@ -14,6 +14,7 @@ import {
   type ActiveFlightHandle,
   type RectSnapshot,
 } from './slidingSurfaceFlight';
+import { isSidebarResizeActive } from '../utils/sidebarResizeLifecycle';
 
 interface TrackedSurfaceState {
   rule: SlidingSurfaceRule;
@@ -113,7 +114,10 @@ function attachSurfaceObserver(
 ): MutationObserver | null {
   if (typeof MutationObserver !== 'function' || !doc.body) return null;
   const observer = new MutationObserver((mutations) => {
-    if (doc.body && (doc.body.classList.contains('gn-reduce-motion') || doc.body.classList.contains('gn-low-spec'))) {
+    if (
+      isSidebarResizeActive()
+      || (doc.body && (doc.body.classList.contains('gn-reduce-motion') || doc.body.classList.contains('gn-low-spec')))
+    ) {
       return;
     }
     const flightLayer = doc.getElementById(GLIDE_FLIGHT_LAYER_ID);
@@ -180,7 +184,13 @@ function createSlidingSurfaceController(doc: Document): () => void {
     }
   };
 
+  const isGloballySuppressed = () => (
+    isSidebarResizeActive()
+    || Boolean(doc.body && (doc.body.classList.contains('gn-reduce-motion') || doc.body.classList.contains('gn-low-spec')))
+  );
+
   const capturePreInteractionSnapshot = (event: Event) => {
+    if (isGloballySuppressed()) return;
     const match = findMatchingSlidingSurface(event.target);
     if (!match || isMotionReducedForElement(match.container)) return;
     const currentActive = findActiveInContainer(match.container, match.rule);
@@ -190,13 +200,15 @@ function createSlidingSurfaceController(doc: Document): () => void {
         tracked.set(match.container, { rule: match.rule, activeEl: null, rect: null });
       }
     } else if (!prev || !prev.activeEl?.isConnected || prev.activeEl === currentActive) {
-      const rect = readRectSnapshot(currentActive);
+      const cachedRadius = prev?.activeEl === currentActive ? prev.rect?.radius : undefined;
+      const rect = readRectSnapshot(currentActive, cachedRadius);
       if (rect) tracked.set(match.container, { rule: match.rule, activeEl: currentActive, rect });
     }
     scheduleEvaluation(match);
   };
 
   const handlePostClickEvaluation = (event: Event) => {
+    if (isGloballySuppressed()) return;
     const match = findMatchingSlidingSurface(event.target);
     if (!match || isMotionReducedForElement(match.container)) return;
     scheduleEvaluation(match);

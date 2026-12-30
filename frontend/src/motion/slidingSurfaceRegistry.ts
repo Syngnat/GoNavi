@@ -218,6 +218,14 @@ export const SLIDING_SURFACE_RULES: readonly SlidingSurfaceRule[] = [
     animateContentPanel: false,
   },
   {
+    id: 'about-update-channel-switch',
+    containerSelector: '.gn-v2-about-channel-switch',
+    activeSelector: '.gn-v2-about-channel-btn.is-active',
+    edge: 'pill',
+    maxDistancePx: 320,
+    animateContentPanel: false,
+  },
+  {
     id: 'generic-aria-or-opt-in-surface',
     containerSelector: '[data-gn-glide-surface], [role="tablist"], [role="radiogroup"], [role="listbox"]',
     activeSelector: '[aria-selected="true"], [aria-checked="true"], [aria-pressed="true"], [aria-current="page"], [data-active="true"], .is-active, .is-selected',

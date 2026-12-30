@@ -4,9 +4,10 @@ export const SIDEBAR_RESIZE_SETTLED_EVENT = 'gonavi:sidebar-resize-settled';
 
 export const isSidebarResizeActive = (): boolean => (
   typeof document !== 'undefined'
+  && typeof document.body?.getAttribute === 'function'
   && (
-    document.body?.getAttribute(SIDEBAR_RESIZING_ATTRIBUTE) === 'true'
-    || document.body?.getAttribute(SIDEBAR_TRANSITIONING_ATTRIBUTE) === 'true'
+    document.body.getAttribute(SIDEBAR_RESIZING_ATTRIBUTE) === 'true'
+    || document.body.getAttribute(SIDEBAR_TRANSITIONING_ATTRIBUTE) === 'true'
   )
 );
 
@@ -35,9 +36,11 @@ export const createSidebarResizeAwareFrameScheduler = (
   let disposed = false;
   let dirty = false;
   let frameId: number | null = null;
+  let fallbackTimerId: ReturnType<typeof setTimeout> | null = null;
 
   const flush = () => {
     frameId = null;
+    fallbackTimerId = null;
     if (disposed || !dirty) return;
     if (isSidebarResizeActive()) return;
     dirty = false;
@@ -45,8 +48,12 @@ export const createSidebarResizeAwareFrameScheduler = (
   };
 
   const queueFrame = () => {
-    if (disposed || frameId !== null) return;
-    frameId = requestAnimationFrame(flush);
+    if (disposed || frameId !== null || fallbackTimerId !== null) return;
+    if (typeof requestAnimationFrame === 'function') {
+      frameId = requestAnimationFrame(flush);
+      return;
+    }
+    fallbackTimerId = setTimeout(flush, 0);
   };
 
   const schedule = () => {
@@ -61,7 +68,7 @@ export const createSidebarResizeAwareFrameScheduler = (
     queueFrame();
   };
 
-  if (typeof window !== 'undefined') {
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     window.addEventListener(SIDEBAR_RESIZE_SETTLED_EVENT, handleSidebarResizeSettled);
   }
 
@@ -70,11 +77,15 @@ export const createSidebarResizeAwareFrameScheduler = (
     dispose: () => {
       disposed = true;
       dirty = false;
-      if (frameId !== null) {
+      if (frameId !== null && typeof cancelAnimationFrame === 'function') {
         cancelAnimationFrame(frameId);
         frameId = null;
       }
-      if (typeof window !== 'undefined') {
+      if (fallbackTimerId !== null) {
+        clearTimeout(fallbackTimerId);
+        fallbackTimerId = null;
+      }
+      if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
         window.removeEventListener(SIDEBAR_RESIZE_SETTLED_EVENT, handleSidebarResizeSettled);
       }
     },

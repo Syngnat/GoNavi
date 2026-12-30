@@ -1,4 +1,5 @@
 import React from 'react';
+import { createSidebarResizeAwareFrameScheduler } from '../../utils/sidebarResizeLifecycle';
 
 const STORAGE_KEY = 'gonavi.ai.providers.layout.v1';
 const DEFAULT_WIDTH = 336;
@@ -90,21 +91,38 @@ export function useAIProviderLayout() {
   React.useEffect(() => {
     const workspace = workspaceRef.current;
     if (!workspace || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(() => setWidth(workspace.getBoundingClientRect().width));
-    setWidth(workspace.getBoundingClientRect().width);
+    const syncWidth = () => {
+      const nextWidth = Math.round(workspace.getBoundingClientRect().width);
+      setWidth((prev) => (prev === nextWidth ? prev : nextWidth));
+    };
+    const scheduler = createSidebarResizeAwareFrameScheduler(syncWidth);
+    const observer = new ResizeObserver(scheduler.schedule);
+    syncWidth();
     observer.observe(workspace);
-    return () => observer.disconnect();
+    return () => {
+      scheduler.dispose();
+      observer.disconnect();
+    };
   }, []);
   React.useEffect(() => {
     const catalog = catalogRef.current;
     if (!catalog || typeof ResizeObserver === 'undefined') return;
+    const syncHeight = () => {
+      if (drag.current || splitDrag.current) return;
+      const nextHeight = Math.round(catalog.getBoundingClientRect().height);
+      setCatalogHeight((prev) => (prev === nextHeight ? prev : nextHeight));
+    };
+    const scheduler = createSidebarResizeAwareFrameScheduler(syncHeight);
     const observer = new ResizeObserver(() => {
       if (drag.current || splitDrag.current) return;
-      setCatalogHeight(catalog.getBoundingClientRect().height);
+      scheduler.schedule();
     });
-    setCatalogHeight(catalog.getBoundingClientRect().height);
+    syncHeight();
     observer.observe(catalog);
-    return () => observer.disconnect();
+    return () => {
+      scheduler.dispose();
+      observer.disconnect();
+    };
   }, [narrow, preferences.catalogCollapsed]);
   React.useEffect(() => { setDrawerOpen(false); drag.current = null; splitDrag.current = null; setDragging(false); }, [narrow]);
   const setPreference = <K extends keyof LayoutPreferences>(key: K, value: LayoutPreferences[K]) =>

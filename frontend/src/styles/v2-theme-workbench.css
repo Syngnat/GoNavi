@@ -13,3 +13,8 @@
 @import './v2ThemeWorkbench/v2-theme-workbench-12-v2-cloud-backup-controls.css';
 @import './v2ThemeWorkbench/v2-theme-workbench-13-v2-cloud-backup-restore-modal.css';
 @import './v2ThemeWorkbench/v2-theme-workbench-14-v2-update-release-notes-modal.css';
+@import './v2ThemeWorkbench/v2-theme-workbench-15-v2-about-workbench.css';
+@import './v2ThemeWorkbench/v2-theme-workbench-16-v2-about-inspector-glass.css';
+@import './v2ThemeWorkbench/v2-theme-workbench-17-v2-redis-liquid-glass.css';
+@import './v2ThemeWorkbench/v2-theme-workbench-18-v2-redis-partial-scan.css';
+@import './v2ThemeWorkbench/v2-theme-workbench-19-v2-nacos-liquid-glass.css';

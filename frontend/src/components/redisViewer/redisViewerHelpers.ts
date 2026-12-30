@@ -4,12 +4,12 @@ export const REDIS_TREE_KEY_TYPE_WIDTH = 92;
 export const REDIS_TREE_KEY_TYPE_WIDTH_NARROW = 84;
 export const REDIS_TREE_KEY_TTL_WIDTH = 92;
 export const REDIS_TREE_HIDE_TTL_THRESHOLD = 460;
-const REDIS_KEY_INITIAL_LOAD_COUNT = 100;
-const REDIS_KEY_LOAD_MORE_COUNT = 100;
-const REDIS_CLUSTER_KEY_INITIAL_LOAD_COUNT = 2000;
-const REDIS_CLUSTER_KEY_LOAD_MORE_COUNT = 2000;
-const REDIS_KEY_SEARCH_INITIAL_LOAD_COUNT = 100;
-const REDIS_KEY_SEARCH_LOAD_MORE_COUNT = 100;
+export const REDIS_KEY_INITIAL_LOAD_COUNT = 2000;
+export const REDIS_KEY_LOAD_MORE_COUNT = 2000;
+export const REDIS_CLUSTER_KEY_INITIAL_LOAD_COUNT = 2000;
+export const REDIS_CLUSTER_KEY_LOAD_MORE_COUNT = 2000;
+export const REDIS_KEY_SEARCH_INITIAL_LOAD_COUNT = 1000;
+export const REDIS_KEY_SEARCH_LOAD_MORE_COUNT = 1000;
 export const REDIS_KEY_SEARCH_MAX_RESULT_COUNT = 10000;
 export const REDIS_LOAD_ALL_MAX_KEY_COUNT = 50000;
 export const REDIS_KEY_VIRTUAL_SCROLL_THRESHOLD = 500;
@@ -90,6 +90,114 @@ export const mergeRedisKeyInfoLists = (existing: RedisKeyInfo[], incoming: Redis
     existing.forEach((item) => keyMap.set(item.key, item));
     incoming.forEach((item) => keyMap.set(item.key, item));
     return Array.from(keyMap.values());
+};
+
+export const mergeRedisKeyInfoListsKeepingExisting = (
+    existing: RedisKeyInfo[],
+    incoming: RedisKeyInfo[],
+): RedisKeyInfo[] => {
+    const keyMap = new Map<string, RedisKeyInfo>();
+    existing.forEach((item) => keyMap.set(item.key, item));
+    incoming.forEach((item) => {
+        if (!keyMap.has(item.key)) {
+            keyMap.set(item.key, item);
+        }
+    });
+    return Array.from(keyMap.values());
+};
+
+export const unescapeRedisExactSearchPattern = (pattern: string): string => {
+    const trimmed = pattern.trim();
+    if (!trimmed || trimmed === '*') return '';
+    let result = '';
+    for (let i = 0; i < trimmed.length; i += 1) {
+        if (trimmed[i] === '\\' && i + 1 < trimmed.length) {
+            result += trimmed[i + 1];
+            i += 1;
+        } else {
+            result += trimmed[i];
+        }
+    }
+    return result;
+};
+
+export const matchesRedisExactSearchPattern = (key: string, escapedPattern: string): boolean => {
+    const literal = unescapeRedisExactSearchPattern(escapedPattern);
+    if (!literal) return true;
+    return key === literal || key.startsWith(`${literal}:`);
+};
+
+export const matchesRedisSearchPattern = (
+    key: string,
+    pattern: string,
+    searchMode?: 'prefix' | 'fuzzy' | 'exact',
+): boolean => {
+    const trimmed = pattern.trim();
+    if (!trimmed || trimmed === '*') return true;
+    if (searchMode === 'exact') {
+        return matchesRedisExactSearchPattern(key, trimmed);
+    }
+    // Convert Redis glob pattern (*, ?, escaped literals) to a safe RegExp.
+    let regexSource = '^';
+    for (let i = 0; i < trimmed.length; i += 1) {
+        const ch = trimmed[i];
+        if (ch === '\\' && i + 1 < trimmed.length) {
+            regexSource += trimmed[i + 1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            i += 1;
+        } else if (ch === '*') {
+            regexSource += '.*';
+        } else if (ch === '?') {
+            regexSource += '.';
+        } else {
+            regexSource += ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        }
+    }
+    regexSource += '$';
+    try {
+        return new RegExp(regexSource).test(key);
+    } catch {
+        return true;
+    }
+};
+
+export type RedisKeyCountDisplayState = {
+    mode: 'exact' | 'partial-estimated' | 'partial-unknown';
+    loadedCount: number;
+    estimatedTotal?: number;
+};
+
+export const resolveRedisKeyCountDisplay = ({
+    loadedCount,
+    hasMore,
+    isCluster,
+    searchPattern,
+    dbApproxKeyCount,
+}: {
+    loadedCount: number;
+    hasMore: boolean;
+    isCluster: boolean;
+    searchPattern: string;
+    dbApproxKeyCount?: number | null;
+}): RedisKeyCountDisplayState => {
+    const safeLoaded = Math.max(0, Math.trunc(loadedCount));
+    if (!hasMore) {
+        return { mode: 'exact', loadedCount: safeLoaded };
+    }
+    const isUnfiltered = (searchPattern.trim() || '*') === '*';
+    if (
+        !isCluster
+        && isUnfiltered
+        && typeof dbApproxKeyCount === 'number'
+        && Number.isFinite(dbApproxKeyCount)
+        && Math.trunc(dbApproxKeyCount) > safeLoaded
+    ) {
+        return {
+            mode: 'partial-estimated',
+            loadedCount: safeLoaded,
+            estimatedTotal: Math.trunc(dbApproxKeyCount),
+        };
+    }
+    return { mode: 'partial-unknown', loadedCount: safeLoaded };
 };
 
 export const resolveRedisTopology = (connection?: { config?: { topology?: string; hosts?: string[] } }): 'single' | 'replica' | 'cluster' | 'sentinel' => {

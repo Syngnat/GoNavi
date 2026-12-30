@@ -299,7 +299,7 @@ describe('RedisViewer tree interactions', () => {
     vi.stubGlobal('ResizeObserver', undefined);
   });
 
-  it('requests regular key pages in batches of one hundred', async () => {
+  it('requests regular key pages in batches of two thousand', async () => {
     redisBackend.RedisScanKeys.mockReset();
     redisBackend.RedisScanKeys
       .mockResolvedValueOnce({
@@ -323,7 +323,7 @@ describe('RedisViewer tree interactions', () => {
     });
     await flushEffects();
 
-    expect(redisBackend.RedisScanKeys.mock.calls[0]?.slice(1)).toEqual(['*', '0', 100]);
+    expect(redisBackend.RedisScanKeys.mock.calls[0]?.slice(1)).toEqual(['*', '0', 2000]);
 
     const loadMoreButton = findButtonByText(renderer!, 'Load more');
     expect(loadMoreButton).toBeTruthy();
@@ -332,7 +332,7 @@ describe('RedisViewer tree interactions', () => {
     });
     await flushEffects();
 
-    expect(redisBackend.RedisScanKeys.mock.calls[1]?.slice(1)).toEqual(['*', '27', 100]);
+    expect(redisBackend.RedisScanKeys.mock.calls[1]?.slice(1)).toEqual(['*', '27', 2000]);
     expect(countLeafNodes(antdState.treeProps.treeData)).toBe(2);
 
     renderer!.unmount();
@@ -592,7 +592,7 @@ describe('RedisViewer tree interactions', () => {
       expect.any(Object),
       '[aA][pP][pP]:[uU][sS][eE][rR]*',
       '0',
-      100,
+      1000,
     );
 
     groupTitleRenderer!.unmount();
@@ -950,7 +950,7 @@ describe('RedisViewer tree interactions', () => {
     renderer!.unmount();
   });
 
-  it('keeps exact searches on the existing initial page size', async () => {
+  it('keeps exact searches on the search batch size', async () => {
     let renderer: ReactTestRenderer;
     await act(async () => {
       renderer = create(<RedisViewer connectionId="redis-1" redisDB={0} />);
@@ -976,7 +976,7 @@ describe('RedisViewer tree interactions', () => {
       expect.any(Object),
       'app:user',
       '0',
-      100,
+      1000,
     );
 
     renderer!.unmount();
@@ -1017,8 +1017,8 @@ describe('RedisViewer tree interactions', () => {
     await flushEffects();
 
     expect(redisBackend.RedisScanKeys.mock.calls.map((call) => call.slice(1))).toEqual([
-      ['*[mM][pP][pP]*', '0', 100],
-      ['*[mM][pP][pP]*', '27', 100],
+      ['*[mM][pP][pP]*', '0', 1000],
+      ['*[mM][pP][pP]*', '27', 1000],
     ]);
     expect(countLeafNodes(antdState.treeProps.treeData)).toBe(2);
 
@@ -1038,8 +1038,8 @@ describe('RedisViewer tree interactions', () => {
     await flushEffects();
 
     expect(redisBackend.RedisScanKeys.mock.calls.map((call) => call.slice(1))).toEqual([
-      ['*[mM][pP][pP]*', '0', 100],
-      ['*[mM][pP][pP]*', '27', 100],
+      ['*[mM][pP][pP]*', '0', 1000],
+      ['*[mM][pP][pP]*', '27', 1000],
     ]);
     expect(countLeafNodes(antdState.treeProps.treeData)).toBe(2);
 
@@ -1102,7 +1102,7 @@ describe('RedisViewer tree interactions', () => {
     });
     await flushEffects();
 
-    expect(redisBackend.RedisScanKeys.mock.calls[0]?.slice(1)).toEqual(['app:user', '0', 100]);
+    expect(redisBackend.RedisScanKeys.mock.calls[0]?.slice(1)).toEqual(['app:user', '0', 1000]);
     expect(countLeafNodes(antdState.treeProps.treeData)).toBe(100);
     const loadMoreButton = findButtonByText(renderer!, 'Load more');
     expect(loadMoreButton).toBeTruthy();
@@ -1111,7 +1111,7 @@ describe('RedisViewer tree interactions', () => {
     });
     await flushEffects();
 
-    expect(redisBackend.RedisScanKeys.mock.calls[1]?.slice(1)).toEqual(['app:user', '27', 100]);
+    expect(redisBackend.RedisScanKeys.mock.calls[1]?.slice(1)).toEqual(['app:user', '27', 1000]);
     expect(countLeafNodes(antdState.treeProps.treeData)).toBe(101);
 
     renderer!.unmount();

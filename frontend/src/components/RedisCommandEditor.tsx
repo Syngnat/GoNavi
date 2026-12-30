@@ -13,6 +13,11 @@ import {
 } from '../utils/appearance';
 import { buildRedisWorkbenchTheme } from './redisViewerWorkbenchTheme';
 import { confirmProductionMutation } from '../utils/productionRiskConfirm';
+import {
+    foldRedisDatabaseKeyCounts,
+    foldRedisDatabaseRowsOverview,
+    setRedisSidebarOverviewCache,
+} from './sidebar/redisSidebarOverviewCache';
 
 interface RedisCommandEditorProps {
     connectionId: string;
@@ -131,7 +136,13 @@ const RedisCommandEditor: React.FC<RedisCommandEditorProps> = ({ connectionId, r
 
     // UI Layout state
     const [editorHeight, setEditorHeight] = useState(250);
-    const dragRef = useRef<{ startY: number; startHeight: number } | null>(null);
+    const dragRef = useRef<{
+        startY: number;
+        startHeight: number;
+        containerHeight: number | undefined;
+        latestHeight: number;
+    } | null>(null);
+    const dragRafRef = useRef<number | null>(null);
     const dragBodyStyleRef = useRef<{ cursor: string; userSelect: string } | null>(null);
     const dragListenersRef = useRef<{
         blur: () => void;
@@ -139,6 +150,7 @@ const RedisCommandEditor: React.FC<RedisCommandEditorProps> = ({ connectionId, r
         up: () => void;
     } | null>(null);
     const containerRef = useRef<HTMLDivElement>(null);
+    const inputPaneRef = useRef<HTMLDivElement>(null);
     const resultsEndRef = useRef<HTMLDivElement>(null);
 
     const editorRef = useRef<any>(null);
@@ -298,6 +310,24 @@ const RedisCommandEditor: React.FC<RedisCommandEditorProps> = ({ connectionId, r
 
         setResults(prev => [...prev, ...newResults]);
         setLoading(false);
+
+        const ranMutation = commands.some(commandMayMutate);
+        const anySucceeded = newResults.some((item) => !item.error);
+        if (ranMutation && anySucceeded && connection) {
+            const getDatabases = (window as unknown as {
+                go?: { app?: { App?: { RedisGetDatabases?: (cfg: unknown) => Promise<{ success?: boolean; data?: unknown }> } } };
+            })?.go?.app?.App?.RedisGetDatabases;
+            if (typeof getDatabases === 'function') {
+                void getDatabases(buildRpcConnectionConfig(config))
+                    .then((res) => {
+                        if (!res?.success || !Array.isArray(res.data)) return;
+                        const overview = foldRedisDatabaseRowsOverview(res.data, connection.includeRedisDatabases);
+                        const dbKeyCounts = foldRedisDatabaseKeyCounts(res.data);
+                        setRedisSidebarOverviewCache(connection, overview, overview ? dbKeyCounts : undefined);
+                    })
+                    .catch(() => undefined);
+            }
+        }
     };
 
     // Auto scroll to bottom when new results arrive
@@ -377,46 +407,83 @@ const RedisCommandEditor: React.FC<RedisCommandEditorProps> = ({ connectionId, r
         document.body.style.userSelect = previous.userSelect;
     }, []);
 
-    const finishDrag = useCallback((layoutEditor = true) => {
+    const cancelDragFrame = useCallback(() => {
+        if (dragRafRef.current !== null && typeof window !== 'undefined' && typeof window.cancelAnimationFrame === 'function') {
+            window.cancelAnimationFrame(dragRafRef.current);
+        }
+        dragRafRef.current = null;
+    }, []);
+
+    const finishDrag = useCallback((layoutEditor = true, commitHeight = true) => {
+        const dragState = dragRef.current;
         dragRef.current = null;
+        cancelDragFrame();
         detachDragListeners();
         restoreDragBodyStyles();
+        if (typeof containerRef.current?.removeAttribute === 'function') {
+            containerRef.current.removeAttribute('data-redis-command-resizing');
+        }
+        if (commitHeight && dragState) {
+            if (inputPaneRef.current?.style) {
+                inputPaneRef.current.style.height = `${dragState.latestHeight}px`;
+            }
+            setEditorHeight((prev) => (prev === dragState.latestHeight ? prev : dragState.latestHeight));
+        }
         if (layoutEditor && editorRef.current) {
             editorRef.current.layout();
         }
-    }, [detachDragListeners, restoreDragBodyStyles]);
+    }, [cancelDragFrame, detachDragListeners, restoreDragBodyStyles]);
 
     const handleDragMove = useCallback((e: MouseEvent) => {
-        if (!dragRef.current) return;
+        const dragState = dragRef.current;
+        if (!dragState) return;
         if (e.buttons === 0) {
-            finishDrag();
+            finishDrag(true, true);
             return;
         }
-        const delta = e.clientY - dragRef.current.startY;
-        let newHeight = dragRef.current.startHeight + delta;
-
-        // 限制输入区高度，避免拖拽后压缩掉底部输出区。
-        newHeight = clampRedisCommandEditorHeight(
-            newHeight,
-            containerRef.current?.clientHeight,
+        const delta = e.clientY - dragState.startY;
+        const newHeight = clampRedisCommandEditorHeight(
+            dragState.startHeight + delta,
+            dragState.containerHeight,
         );
+        dragState.latestHeight = newHeight;
 
-        setEditorHeight(newHeight);
+        const paintHeight = () => {
+            if (inputPaneRef.current?.style) {
+                inputPaneRef.current.style.height = `${dragState.latestHeight}px`;
+            }
+            editorRef.current?.layout?.();
+        };
 
-        // 更新编辑器布局
-        if (editorRef.current) {
-            editorRef.current.layout();
+        if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') {
+            paintHeight();
+            setEditorHeight((prev) => (prev === newHeight ? prev : newHeight));
+            return;
         }
+        if (dragRafRef.current !== null) return;
+        dragRafRef.current = window.requestAnimationFrame(() => {
+            dragRafRef.current = null;
+            if (!dragRef.current) return;
+            paintHeight();
+        });
     }, [finishDrag]);
 
     const handleDragStart = useCallback((e: React.MouseEvent) => {
         if (e.button !== 0) return;
         e.preventDefault();
 
-        finishDrag(false);
-        dragRef.current = { startY: e.clientY, startHeight: editorHeight };
-        const handleDragEnd = () => finishDrag();
-        const handleWindowBlur = () => finishDrag();
+        finishDrag(false, false);
+        dragRef.current = {
+            startY: e.clientY,
+            startHeight: editorHeight,
+            containerHeight: containerRef.current?.clientHeight,
+            latestHeight: editorHeight,
+        };
+        if (typeof containerRef.current?.setAttribute === 'function') {
+            containerRef.current.setAttribute('data-redis-command-resizing', 'true');
+        }
+        const handleDragEnd = () => finishDrag(true, true);
+        const handleWindowBlur = () => finishDrag(true, true);
         dragListenersRef.current = {
             blur: handleWindowBlur,
             move: handleDragMove,
@@ -434,7 +501,7 @@ const RedisCommandEditor: React.FC<RedisCommandEditorProps> = ({ connectionId, r
     }, [editorHeight, finishDrag, handleDragMove]);
 
     useEffect(() => () => {
-        finishDrag(false);
+        finishDrag(false, false);
     }, [finishDrag]);
 
     if (!connection) {
@@ -444,6 +511,7 @@ const RedisCommandEditor: React.FC<RedisCommandEditorProps> = ({ connectionId, r
     return (
         <div
             ref={containerRef}
+            className="gn-v2-redis-console"
             data-redis-command-editor="true"
             style={{
                 display: 'flex',
@@ -452,12 +520,12 @@ const RedisCommandEditor: React.FC<RedisCommandEditorProps> = ({ connectionId, r
                 overflow: 'hidden',
                 background: workbenchTheme.appBg,
                 color: workbenchTheme.textPrimary,
-                backdropFilter: workbenchTheme.backdropFilter,
-                WebkitBackdropFilter: workbenchTheme.backdropFilter,
             }}
         >
             {/* Editor Top Pane */}
             <div
+                ref={inputPaneRef}
+                className="gn-v2-redis-console-input-pane"
                 data-redis-command-input-pane="true"
                 style={{
                     height: editorHeight,
@@ -468,7 +536,7 @@ const RedisCommandEditor: React.FC<RedisCommandEditorProps> = ({ connectionId, r
                     borderBottom: workbenchTheme.panelBorder,
                 }}
             >
-                <div style={{ padding: '8px 12px', borderBottom: workbenchTheme.panelBorder, display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: workbenchTheme.panelBgStrong }}>
+                <div className="gn-v2-redis-console-header" style={{ padding: '8px 12px', borderBottom: workbenchTheme.panelBorder, display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: workbenchTheme.panelBgStrong }}>
                     <Space>
                         <span style={{ fontWeight: 600, color: workbenchTheme.textPrimary }}>{tr('redis_command.title.console')}</span>
                         <span style={{ color: workbenchTheme.textSecondary, fontSize: 13, background: workbenchTheme.statusTagMutedBg, border: workbenchTheme.statusTagMutedBorder, padding: '2px 8px', borderRadius: 12 }}>db{redisDB}</span>
@@ -484,7 +552,7 @@ const RedisCommandEditor: React.FC<RedisCommandEditorProps> = ({ connectionId, r
                         </Button>
                     </Space>
                 </div>
-                <div style={{ flex: 1, minHeight: 0, position: 'relative' }}>
+                <div className="gn-v2-redis-console-editor-wrap" style={{ flex: 1, minHeight: 0, position: 'relative' }}>
                     <Editor
                         theme={darkMode ? 'transparent-dark' : 'transparent-light'}
                         gonaviTypography="code"
@@ -508,7 +576,7 @@ const RedisCommandEditor: React.FC<RedisCommandEditorProps> = ({ connectionId, r
 
             {/* Resizer Handle */}
             <div
-                className="horizontal-resizer"
+                className="horizontal-resizer gn-v2-redis-console-resizer"
                 data-redis-command-resizer="true"
                 onMouseDown={handleDragStart}
                 style={{
@@ -528,6 +596,7 @@ const RedisCommandEditor: React.FC<RedisCommandEditorProps> = ({ connectionId, r
 
             {/* Results Terminal Bottom Pane */}
             <div
+                className="gn-v2-redis-console-output-pane"
                 data-redis-command-output-pane="true"
                 style={{
                     flex: 1,
@@ -538,11 +607,12 @@ const RedisCommandEditor: React.FC<RedisCommandEditorProps> = ({ connectionId, r
                     background: darkMode ? '#111418' : workbenchTheme.panelBg,
                 }}
             >
-                 <div style={{ padding: '4px 12px', background: darkMode ? '#1b1f27' : workbenchTheme.panelBgStrong, display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: workbenchTheme.panelBorder }}>
+                 <div className="gn-v2-redis-console-header" style={{ padding: '4px 12px', background: darkMode ? '#1b1f27' : workbenchTheme.panelBgStrong, display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: workbenchTheme.panelBorder }}>
                     <span style={{ color: workbenchTheme.textSecondary, fontSize: 12 }}>{tr('redis_command.output.title')}</span>
                     <Button type="text" size="small" icon={<ClearOutlined />} onClick={handleClear} style={{ color: workbenchTheme.textSecondary }}>{tr('redis_command.action.clear_console')}</Button>
                 </div>
                 <div
+                    className="gn-v2-redis-console-terminal"
                     data-redis-command-output-terminal="true"
                     style={{
                         flex: 1,

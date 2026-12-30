@@ -22,7 +22,11 @@ const RedisResizableDivider: React.FC<RedisResizableDividerProps> = ({
 
   useEffect(() => () => {
     abortInteractionRef.current?.();
-  }, []);
+    const parent = targetRef.current?.parentElement;
+    if (typeof parent?.removeAttribute === 'function') {
+      parent.removeAttribute('data-redis-divider-hover');
+    }
+  }, [targetRef]);
 
   const handleMouseDown = (event: React.MouseEvent) => {
     event.preventDefault();
@@ -48,6 +52,7 @@ const RedisResizableDivider: React.FC<RedisResizableDividerProps> = ({
           container.setAttribute('data-redis-resizing', 'true');
         } else {
           container.removeAttribute('data-redis-resizing');
+          container.removeAttribute('data-redis-divider-hover');
         }
       }
       if (!active && typeof window.dispatchEvent === 'function' && typeof Event === 'function') {
@@ -131,6 +136,18 @@ const RedisResizableDivider: React.FC<RedisResizableDividerProps> = ({
     <div
       className="redis-resizable-divider"
       onMouseDown={handleMouseDown}
+      onMouseEnter={() => {
+        const parent = targetRef.current?.parentElement;
+        if (typeof parent?.setAttribute === 'function') {
+          parent.setAttribute('data-redis-divider-hover', 'true');
+        }
+      }}
+      onMouseLeave={() => {
+        const parent = targetRef.current?.parentElement;
+        if (typeof parent?.removeAttribute === 'function') {
+          parent.removeAttribute('data-redis-divider-hover');
+        }
+      }}
       style={{
         width: 5,
         cursor: 'col-resize',

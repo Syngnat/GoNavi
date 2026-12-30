@@ -1,0 +1,781 @@
+/* V2 About GoNavi Dual-Pane Workbench (Upgrade Pipeline Hero + Bento Policy Cards + Persistent Release Notes Inspector)
+ * Solid V2 surfaces by default; Liquid Glass strictly gated under body[data-liquid-glass="on"].
+ * Single-layer backdrop-filter rule: only top-level shell cards (.gn-v2-about-hero, .gn-v2-about-inspector)
+ * use backdrop-filter in glass mode; nested tiles, tracks, pills, and sponsor callouts use translucent washes
+ * and specular rims with zero nested blur.
+ * Three-tier motion respects fluid / snappy / reduced / gn-low-spec / prefers-reduced-motion.
+ */
+
+@keyframes gn-about-card-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, var(--gn-motion-distance-sm, 8px), 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes gn-about-inspector-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(var(--gn-motion-distance-md, 14px), 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.gn-v2-about-loading {
+  height: 100%;
+  min-height: 240px;
+  display: grid;
+  place-items: center;
+}
+
+/* Flush full-bleed integration inside Settings Center (eliminates left 16px gutter & outer frame strips) */
+.gonavi-settings-center-workbench.gonavi-about-settings-host > div {
+  padding: 0 0 0 6px !important;
+}
+
+.gonavi-about-settings-host .gonavi-settings-center-layout {
+  gap: 0 !important;
+}
+
+.gonavi-about-settings-host .gonavi-settings-center-layout > .gonavi-settings-center-groups {
+  padding: 8px 12px 8px 0 !important;
+}
+
+.gonavi-about-settings-host .gonavi-settings-center-content > div {
+  padding: 0 !important;
+}
+
+.gonavi-about-settings-host .gn-settings-pane-stage + div:empty {
+  display: none !important;
+}
+
+body .gonavi-about-pane.gn-v2-about-shell {
+  padding: 0;
+  gap: 0;
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  overflow: hidden;
+  box-sizing: border-box;
+  border-radius: 0;
+  background: var(--gn-bg-canvas, var(--gn-bg-panel-2));
+  color: var(--gn-fg-1);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.gn-v2-about-shell .is-mono {
+  font-family: var(--gn-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.gn-v2-about-main-pane {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  container: about-main / inline-size;
+}
+
+.gn-v2-about-main-pane::-webkit-scrollbar,
+.gn-v2-about-inspector-body::-webkit-scrollbar {
+  width: 5px;
+}
+
+.gn-v2-about-main-pane::-webkit-scrollbar-track,
+.gn-v2-about-inspector-body::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.gn-v2-about-main-pane::-webkit-scrollbar-thumb,
+.gn-v2-about-inspector-body::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--gn-br-2, rgba(15, 23, 42, 0.14));
+}
+
+.gn-v2-about-main-pane::-webkit-scrollbar-thumb:hover,
+.gn-v2-about-inspector-body::-webkit-scrollbar-thumb:hover {
+  background: var(--gn-br-3, rgba(15, 23, 42, 0.26));
+}
+
+.gn-v2-about-container {
+  width: 100%;
+  min-height: 100%;
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* Staggered card entrance (backwards fill so hover lifts remain active after settle) */
+.gn-v2-about-stagger {
+  animation-name: gn-about-card-enter;
+  animation-duration: var(--gn-dur-base, 240ms);
+  animation-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+  animation-delay: calc(var(--gn-stagger-idx, 0) * var(--gn-stagger-step, 26ms));
+  animation-fill-mode: backwards;
+}
+
+/* 1. Shared Card Surfaces */
+.gn-v2-about-hero,
+.gn-v2-about-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-radius: 11px;
+  border: 1px solid var(--gn-br-1);
+  background: var(--gn-bg-panel-2);
+  box-shadow: var(--gn-shadow-sm);
+  transition-property: border-color, box-shadow;
+  transition-duration: var(--gn-dur-fast, 180ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.gn-v2-about-hero {
+  padding: 15px 16px;
+  gap: 13px;
+}
+
+.gn-v2-about-card {
+  padding: 14px 15px;
+  gap: 11px;
+}
+
+/* Hero Top Identity + Actions */
+.gn-v2-about-hero-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+}
+
+body .gn-v2-about-shell .gonavi-about-identity {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.gn-v2-about-brand-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--gn-fg-1);
+  line-height: 1.2;
+}
+
+.gn-v2-about-author-pill,
+.gn-v2-about-channel-pill,
+.gn-v2-about-count-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 21px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.gn-v2-about-author-pill .anticon + span,
+.gn-v2-about-channel-pill .anticon + span {
+  margin-inline-start: 0 !important;
+}
+
+.gn-v2-about-author-pill,
+.gn-v2-about-count-chip {
+  border: 1px solid var(--gn-br-1);
+  background: var(--gn-bg-hover);
+  color: var(--gn-fg-3);
+}
+
+.gn-v2-about-channel-pill {
+  border: 1px solid color-mix(in srgb, var(--gn-accent) 28%, transparent);
+  background: color-mix(in srgb, var(--gn-accent) 11%, transparent);
+  color: var(--gn-accent-2, var(--gn-accent));
+}
+
+.gn-v2-about-channel-pill.is-dev {
+  border-color: rgba(245, 158, 11, 0.34);
+  background: rgba(245, 158, 11, 0.12);
+  color: #b45309;
+}
+
+body[data-theme="dark"] .gn-v2-about-channel-pill {
+  border-color: color-mix(in srgb, var(--gn-accent) 36%, transparent);
+  background: color-mix(in srgb, var(--gn-accent) 16%, transparent);
+  color: var(--gn-accent);
+}
+
+body[data-theme="dark"] .gn-v2-about-channel-pill.is-dev {
+  border-color: rgba(251, 191, 36, 0.36);
+  background: rgba(251, 191, 36, 0.15);
+  color: #fbbf24;
+}
+
+.gn-v2-about-hero-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+
+.gn-v2-about-mute-btn {
+  color: var(--gn-fg-2);
+}
+
+/* 3-Node Horizontal Upgrade Pipeline Strip */
+.gn-v2-about-pipeline {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1.12fr);
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.gn-v2-about-pipe-node {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 9px 11px;
+  border-radius: 9px;
+  border: 1px solid var(--gn-br-1);
+  background: var(--gn-bg-hover);
+  transition-property: border-color, background-color;
+  transition-duration: var(--gn-dur-fast, 160ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.gn-v2-about-pipe-node.is-target-ready {
+  border-color: color-mix(in srgb, var(--gn-accent) 34%, transparent);
+  background: color-mix(in srgb, var(--gn-accent) 8%, var(--gn-bg-hover));
+}
+
+.gn-v2-about-pipe-node.is-ok {
+  border-color: rgba(16, 185, 129, 0.28);
+  background: color-mix(in srgb, rgba(16, 185, 129, 0.12) 45%, var(--gn-bg-hover));
+}
+
+.gn-v2-about-pipe-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  border-radius: 7px;
+  border: 1px solid var(--gn-br-1);
+  background: var(--gn-bg-input);
+  color: var(--gn-fg-2);
+  font-size: 13px;
+  line-height: 1;
+}
+
+.gn-v2-about-pipe-node.is-target-ready .gn-v2-about-pipe-icon {
+  border-color: color-mix(in srgb, var(--gn-accent) 30%, transparent);
+  color: var(--gn-accent);
+}
+
+.gn-v2-about-pipe-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.gn-v2-about-pipe-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--gn-fg-4);
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.gn-v2-about-pipe-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  flex: 0 0 6px;
+  background: #10b981;
+}
+
+.gn-v2-about-pipe-dot.is-accent {
+  background: var(--gn-accent);
+}
+
+.gn-v2-about-pipe-value {
+  display: block;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--gn-fg-1);
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gn-v2-about-pipe-value.is-accent-text {
+  color: var(--gn-accent-2, var(--gn-accent));
+}
+
+body[data-theme="dark"] .gn-v2-about-pipe-value.is-accent-text {
+  color: var(--gn-accent);
+}
+
+.gn-v2-about-pipe-value-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+}
+
+.gn-v2-about-pipe-inline-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gn-v2-about-pipe-inline-text.is-label {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.gn-v2-about-pipe-arrow {
+  display: inline-grid;
+  place-items: center;
+  color: var(--gn-fg-4);
+  font-size: 11px;
+  opacity: 0.72;
+}
+
+/* Hero Live Update Status Banner */
+.gn-v2-about-status-banner {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--gn-br-1);
+  background: var(--gn-bg-hover);
+  min-width: 0;
+}
+
+.gn-v2-about-status-banner.is-ready,
+.gn-v2-about-status-banner.is-ok {
+  border-color: rgba(16, 185, 129, 0.3);
+  background: rgba(16, 185, 129, 0.08);
+}
+
+body[data-theme="dark"] .gn-v2-about-status-banner.is-ready,
+body[data-theme="dark"] .gn-v2-about-status-banner.is-ok {
+  border-color: rgba(52, 211, 153, 0.28);
+  background: rgba(16, 185, 129, 0.11);
+}
+
+.gn-v2-about-status-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  font-size: 14px;
+  color: var(--gn-fg-3);
+}
+
+.gn-v2-about-status-banner.is-ready .gn-v2-about-status-icon,
+.gn-v2-about-status-banner.is-ok .gn-v2-about-status-icon {
+  color: #10b981;
+}
+
+.gn-v2-about-status-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.gn-v2-about-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.gn-v2-about-status-text {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--gn-fg-1);
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gn-v2-about-status-banner.is-ready .gn-v2-about-status-text,
+.gn-v2-about-status-banner.is-ok .gn-v2-about-status-text {
+  color: #047857;
+}
+
+body[data-theme="dark"] .gn-v2-about-status-banner.is-ready .gn-v2-about-status-text,
+body[data-theme="dark"] .gn-v2-about-status-banner.is-ok .gn-v2-about-status-text {
+  color: #6ee7b7;
+}
+
+.gn-v2-about-status-time {
+  font-size: 11.5px;
+  color: var(--gn-fg-3);
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+
+.gn-v2-about-status-progress {
+  margin: 0 !important;
+}
+
+/* 2. Middle 2-Column Grouped Settings Policy Cards (macOS System Settings row rhythm) */
+.gn-v2-about-policy-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  min-width: 0;
+}
+
+.gn-v2-about-policy-card {
+  padding: 2px 0;
+  gap: 0;
+  justify-content: space-between;
+}
+
+.gn-v2-about-setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 54px;
+  padding: 10px 15px;
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+.gn-v2-about-setting-row.is-compact {
+  min-height: 48px;
+  padding: 9px 15px;
+}
+
+.gn-v2-about-setting-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.gn-v2-about-setting-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--gn-fg-1);
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gn-v2-about-setting-hint {
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--gn-fg-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gn-v2-about-setting-divider {
+  height: 1px;
+  margin: 0 15px;
+  background: var(--gn-br-1);
+  flex: 0 0 auto;
+}
+
+.gn-v2-about-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.gn-v2-about-card-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.gn-v2-about-card-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--gn-fg-1);
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Custom Sliding Channel Switch using GonaviSlidingActivePill */
+.gn-v2-about-channel-switch {
+  position: relative;
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: max-content;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  border: 1px solid var(--gn-br-1);
+  background: var(--gn-bg-hover);
+  flex: 0 0 auto;
+}
+
+.gn-v2-about-channel-switch.is-disabled {
+  opacity: 0.78;
+  pointer-events: none;
+}
+
+.gn-v2-about-channel-switch .gn-sliding-active-pill {
+  border-radius: 6px;
+  background: var(--gn-bg-input);
+  border: 1px solid var(--gn-br-1);
+  box-shadow: var(--gn-shadow-sm);
+}
+
+.gn-v2-about-channel-btn {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  padding: 0 11px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--gn-fg-3);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  transition-property: color, transform;
+  transition-duration: var(--gn-dur-fast, 150ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.gn-v2-about-channel-btn:hover:not(:disabled) {
+  color: var(--gn-fg-1);
+}
+
+.gn-v2-about-channel-btn:active:not(:disabled) {
+  transform: scale(var(--gn-motion-press-scale, 0.97));
+}
+
+.gn-v2-about-channel-btn.is-active {
+  color: var(--gn-accent-2, var(--gn-accent));
+}
+
+.gn-v2-about-channel-switch:not([data-has-sliding-indicator="true"]) .gn-v2-about-channel-btn.is-active {
+  background: var(--gn-bg-input);
+  box-shadow: inset 0 0 0 1px var(--gn-br-1), var(--gn-shadow-sm);
+}
+
+body[data-theme="dark"] .gn-v2-about-channel-btn.is-active {
+  color: var(--gn-accent);
+}
+
+body .gn-v2-about-shell .gonavi-about-download-source {
+  position: static;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  gap: 12px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  margin: 0;
+  padding: 9px 15px;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+  background: transparent;
+  box-shadow: none !important;
+}
+
+body .gn-v2-about-shell .gonavi-about-download-source::before {
+  display: none !important;
+  content: none !important;
+}
+
+body .gn-v2-about-shell .gonavi-about-download-source:hover {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.gn-v2-about-mirror-select,
+.gn-v2-about-interval-select {
+  width: 184px;
+  min-width: 156px;
+  max-width: 210px;
+  flex: 0 1 184px;
+}
+
+body .gn-v2-about-shell .gn-v2-about-mirror-select .ant-select-selector,
+body .gn-v2-about-shell .gn-v2-about-interval-select .ant-select-selector {
+  border-radius: 8px !important;
+}
+
+/* 3. Bottom Project & Ecosystem Bento Hub */
+.gn-v2-about-project-card {
+  flex: 1 0 auto;
+}
+
+body .gn-v2-about-shell .gonavi-about-link-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  min-width: 0;
+}
+
+.gn-v2-about-project-tile {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  padding: 11px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--gn-br-1);
+  background: var(--gn-bg-hover);
+  color: var(--gn-fg-1);
+  text-align: left;
+  cursor: pointer;
+  transition-property: border-color, background-color, transform, box-shadow;
+  transition-duration: var(--gn-dur-fast, 160ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.gn-v2-about-project-tile.is-wide {
+  grid-column: span 2;
+}
+
+.gn-v2-about-project-tile:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--gn-accent) 34%, var(--gn-br-2));
+  background: var(--gn-bg-input);
+  transform: translate3d(0, var(--gn-motion-hover-lift, -1px), 0);
+  box-shadow: var(--gn-shadow-sm);
+}
+
+.gn-v2-about-project-tile:active:not(:disabled) {
+  transform: scale(var(--gn-motion-press-scale, 0.99));
+}
+
+.gn-v2-about-project-tile:disabled {
+  opacity: 0.56;
+  cursor: not-allowed;
+}
+
+.gn-v2-about-project-tile-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  border-radius: 8px;
+  border: 1px solid var(--gn-br-1);
+  background: var(--gn-bg-input);
+  color: var(--gn-accent);
+  font-size: 14px;
+  line-height: 1;
+}
+
+.gn-v2-about-project-tile-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.gn-v2-about-project-tile-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+.gn-v2-about-project-tile-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--gn-fg-1);
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gn-v2-about-project-tile-action {
+  display: inline-grid;
+  place-items: center;
+  color: var(--gn-fg-4);
+  font-size: 11px;
+  flex: 0 0 auto;
+  transition-property: color, transform;
+  transition-duration: var(--gn-dur-fast, 150ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.gn-v2-about-project-tile:hover:not(:disabled) .gn-v2-about-project-tile-action {
+  color: var(--gn-accent);
+  transform: translate3d(1px, 0, 0);
+}
+
+.gn-v2-about-project-tile-desc {
+  font-size: 11.5px;
+  color: var(--gn-fg-3);
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

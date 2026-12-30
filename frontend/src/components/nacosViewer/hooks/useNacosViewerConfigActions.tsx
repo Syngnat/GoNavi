@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo } from 'react';
 import { message, Tooltip } from 'antd';
 import {
+  createSidebarResizeAwareFrameScheduler,
+  isSidebarResizeActive,
+} from '../../../utils/sidebarResizeLifecycle';
+import {
   type NacosConfigItem,
   type NacosConfigDetail,
   nacosConfigChangedEventName,
@@ -184,7 +188,12 @@ export const useNacosViewerConfigActions = ({
     const el = listBodyRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return undefined;
 
+    const isResizing = () => (
+      isSidebarResizeActive() || Boolean(el.closest?.('[data-redis-resizing="true"]'))
+    );
+
     const measure = () => {
+      if (isResizing()) return;
       const bodyHeight = el.clientHeight;
       const paginationEl = el.querySelector('.ant-pagination') as HTMLElement | null;
       const tableEl = el.querySelector('.gn-nacos-config-table .ant-table') as HTMLElement | null;
@@ -197,15 +206,20 @@ export const useNacosViewerConfigActions = ({
       setListScrollY((prev) => (Math.abs(prev - next) < 2 ? prev : next));
     };
 
+    const scheduler = createSidebarResizeAwareFrameScheduler(measure);
     measure();
     const observer = new ResizeObserver(() => {
-      window.requestAnimationFrame(measure);
+      if (isResizing()) return;
+      scheduler.schedule();
     });
     observer.observe(el);
+    window.addEventListener('gonavi:redis-resize-settled', scheduler.schedule);
     // Pagination can mount after first paint — remeasure once settled.
-    const timer = window.setTimeout(measure, 50);
+    const timer = window.setTimeout(scheduler.schedule, 50);
     return () => {
+      scheduler.dispose();
       observer.disconnect();
+      window.removeEventListener('gonavi:redis-resize-settled', scheduler.schedule);
       window.clearTimeout(timer);
     };
   }, [items.length, pageSize, totalCount]);

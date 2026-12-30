@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
+import { isSidebarResizeActive, SIDEBAR_RESIZE_SETTLED_EVENT } from '../utils/sidebarResizeLifecycle';
 
 export interface SlidingIndicatorRect {
   x: number;
@@ -128,8 +129,9 @@ export function useSlidingActiveIndicator({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [measure, ...deps]);
 
-  // Synchronize ResizeObserver whenever the container ref attaches/changes or
-  // compact tab/segment children change size (e.g. live badge counts updating).
+  // Synchronize ResizeObserver whenever the container or active item changes.
+  // Observes only the container and active element (never O(N) sibling lists)
+  // and defers re-measurement during active sidebar or Redis divider drags.
   useEffect(() => {
     const container = containerRef.current;
     if (!container) {
@@ -139,7 +141,7 @@ export function useSlidingActiveIndicator({
       }
       observedContainerRef.current = null;
       observedTargetsRef.current.clear();
-      return;
+      return undefined;
     }
 
     const containerChanged = observedContainerRef.current !== container;
@@ -151,8 +153,27 @@ export function useSlidingActiveIndicator({
     }
 
     if (typeof ResizeObserver !== 'function') {
-      return;
+      return undefined;
     }
+
+    const isContainerResizing = () => (
+      isSidebarResizeActive() || Boolean(container.closest?.('[data-redis-resizing="true"]'))
+    );
+    let pendingAfterResize = false;
+
+    const handleResizeObserved = () => {
+      if (isContainerResizing()) {
+        pendingAfterResize = true;
+        return;
+      }
+      measureRef.current(false);
+    };
+
+    const handleResizeSettled = () => {
+      if (!pendingAfterResize) return;
+      pendingAfterResize = false;
+      measureRef.current(false);
+    };
 
     const desiredTargets = new Set<Element>([container]);
     const activeEl = typeof container.querySelector === 'function'
@@ -161,39 +182,42 @@ export function useSlidingActiveIndicator({
     if (activeEl) {
       desiredTargets.add(activeEl);
     }
-    if (container.children && container.children.length <= 16) {
-      for (const child of Array.from(container.children)) {
-        if (!child.classList.contains('gn-sliding-active-pill')) {
-          desiredTargets.add(child);
-        }
-      }
-    }
 
     if (containerChanged || !resizeObserverRef.current) {
       resizeObserverRef.current?.disconnect();
-      const observer = new ResizeObserver(() => measureRef.current(false));
+      const observer = new ResizeObserver(handleResizeObserved);
       desiredTargets.forEach((target) => observer.observe(target));
       resizeObserverRef.current = observer;
       observedTargetsRef.current = desiredTargets;
-      return;
-    }
-
-    const observer = resizeObserverRef.current;
-    const prevTargets = observedTargetsRef.current;
-    desiredTargets.forEach((target) => {
-      if (!prevTargets.has(target)) {
-        observer.observe(target);
-      }
-    });
-    if (typeof observer.unobserve === 'function') {
-      prevTargets.forEach((target) => {
-        if (!desiredTargets.has(target)) {
-          observer.unobserve(target);
+    } else {
+      const observer = resizeObserverRef.current;
+      const prevTargets = observedTargetsRef.current;
+      desiredTargets.forEach((target) => {
+        if (!prevTargets.has(target)) {
+          observer.observe(target);
         }
       });
+      if (typeof observer.unobserve === 'function') {
+        prevTargets.forEach((target) => {
+          if (!desiredTargets.has(target)) {
+            observer.unobserve(target);
+          }
+        });
+      }
+      observedTargetsRef.current = desiredTargets;
     }
-    observedTargetsRef.current = desiredTargets;
-  });
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener(SIDEBAR_RESIZE_SETTLED_EVENT, handleResizeSettled);
+      window.addEventListener('gonavi:redis-resize-settled', handleResizeSettled);
+      return () => {
+        window.removeEventListener(SIDEBAR_RESIZE_SETTLED_EVENT, handleResizeSettled);
+        window.removeEventListener('gonavi:redis-resize-settled', handleResizeSettled);
+      };
+    }
+    return undefined;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeSelector, containerRef, ...deps]);
 
   useEffect(() => () => {
     hasVisibleMeasureRef.current = false;

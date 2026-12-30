@@ -83,118 +83,38 @@ body[data-liquid-glass="on"][data-theme="dark"] .gonavi-plugin-root {
   --gn-glass-shadow-pill: inset 0 1px 0 rgba(255, 255, 255, 0.085), 0 3px 12px rgba(0, 0, 0, 0.46);
 }
 
-/* Prevent nested backdrop-filter (depth >= 2) when root window appearance.blur > 0 */
+/* Prevent nested backdrop-filter (depth >= 2) when root window appearance.blur > 0,
+ * and pause GPU backdrop blur during active sidebar drag-resizing for 60fps resizing.
+ */
 body[data-liquid-glass="on"][data-window-blur="on"],
 body[data-ui-version="v2"][data-liquid-glass="on"][data-window-blur="on"],
 body[data-ui-version="v2"][data-liquid-glass="on"][data-theme="dark"][data-window-blur="on"],
 body[data-liquid-glass="on"][data-window-blur="on"] .gonavi-plugin-root,
-body[data-liquid-glass="on"][data-theme="dark"][data-window-blur="on"] .gonavi-plugin-root {
+body[data-liquid-glass="on"][data-theme="dark"][data-window-blur="on"] .gonavi-plugin-root,
+body[data-liquid-glass="on"][data-sidebar-resizing="true"],
+body[data-ui-version="v2"][data-liquid-glass="on"][data-sidebar-resizing="true"],
+body[data-ui-version="v2"][data-liquid-glass="on"][data-theme="dark"][data-sidebar-resizing="true"] {
   --gn-glass-blur: none;
 }
 
-/* 1. Workbench Main Tabs, Generic AntD Tabs & Plugin Dock Tabs */
-body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-main-tabs > .ant-tabs-nav .ant-tabs-tab {
+/* 1. Workbench Main Tabs (typography & transitions; rounded pill surfaces live in liquidGlassShell.css) */
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-main-tabs > .ant-tabs-nav .ant-tabs-tab,
+body[data-ui-layout="navicat"][data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-main-tabs > .ant-tabs-nav .ant-tabs-tab {
   transition-property: background-color, border-color, box-shadow, color, opacity;
   transition-duration: var(--gn-dur-fast, 200ms);
   transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 0.9, 0.32, 1));
 }
 
-body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-main-tabs > .ant-tabs-nav .ant-tabs-tab:not(.ant-tabs-tab-active) {
-  background: color-mix(in srgb, var(--gn-bg-panel-2, #f8fafc) 45%, transparent) !important;
-  border: 1px solid color-mix(in srgb, var(--gn-br-2, rgba(15, 23, 42, 0.14)) 72%, transparent) !important;
-  opacity: 0.78;
-}
-
-body[data-ui-version="v2"][data-liquid-glass="on"][data-theme="dark"] .gn-v2-main-tabs > .ant-tabs-nav .ant-tabs-tab:not(.ant-tabs-tab-active) {
-  background: rgba(255, 255, 255, 0.025) !important;
-  border: 1px solid rgba(255, 255, 255, 0.09) !important;
-  opacity: 0.76;
-}
-
-body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-main-tabs > .ant-tabs-nav .ant-tabs-tab:hover:not(.ant-tabs-tab-active) {
-  background: var(--gn-glass-bg-control) !important;
-  border-color: var(--gn-glass-border-strong) !important;
-  box-shadow: var(--gn-glass-specular);
-  opacity: 0.96;
-}
-
-body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-main-tabs > .ant-tabs-nav .ant-tabs-tab.ant-tabs-tab-active {
-  opacity: 1;
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--gn-bg-input, #ffffff) 92%, color-mix(in srgb, var(--gn-accent, #2563eb) 18%, transparent)) 0%,
-    color-mix(in srgb, var(--gn-bg-panel-2, #eef2f6) 80%, color-mix(in srgb, var(--gn-accent, #2563eb) 14%, transparent)) 100%
-  ) !important;
-  border: 1px solid color-mix(in srgb, var(--gn-accent, #2563eb) 46%, var(--gn-br-2, rgba(15, 23, 42, 0.16))) !important;
-  backdrop-filter: var(--gn-glass-blur);
-  -webkit-backdrop-filter: var(--gn-glass-blur);
-  box-shadow:
-    inset 0 2px 0 var(--gn-accent, #2563eb),
-    inset 0 1px 0 rgba(255, 255, 255, 0.65),
-    0 4px 14px color-mix(in srgb, var(--gn-accent, #2563eb) 20%, rgba(15, 23, 42, 0.08)) !important;
-}
-
-body[data-ui-version="v2"][data-liquid-glass="on"][data-theme="dark"] .gn-v2-main-tabs > .ant-tabs-nav .ant-tabs-tab.ant-tabs-tab-active {
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--gn-bg-panel-2, #262e3d) 74%, color-mix(in srgb, var(--gn-accent, #3b82f6) 30%, transparent)) 0%,
-    color-mix(in srgb, var(--gn-bg-canvas, #151923) 82%, color-mix(in srgb, var(--gn-accent, #3b82f6) 16%, transparent)) 100%
-  ) !important;
-  border-color: color-mix(in srgb, var(--gn-accent, #3b82f6) 58%, rgba(255, 255, 255, 0.14)) !important;
-  box-shadow:
-    inset 0 2px 0 var(--gn-accent, #3b82f6),
-    inset 0 1px 0 rgba(255, 255, 255, 0.12),
-    0 4px 16px color-mix(in srgb, var(--gn-accent, #3b82f6) 24%, rgba(0, 0, 0, 0.46)) !important;
-}
-
-body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-main-tabs > .ant-tabs-nav .ant-tabs-tab.ant-tabs-tab-active .gn-v2-tab-label-main {
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-main-tabs > .ant-tabs-nav .ant-tabs-tab.ant-tabs-tab-active .gn-v2-tab-label-main,
+body[data-ui-layout="navicat"][data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-main-tabs > .ant-tabs-nav .ant-tabs-tab.ant-tabs-tab-active .gn-v2-tab-label-main {
   color: var(--gn-fg-1) !important;
 }
 
-body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-main-tabs > .ant-tabs-nav .ant-tabs-tab.ant-tabs-tab-active .gn-v2-tab-kind-badge {
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-main-tabs > .ant-tabs-nav .ant-tabs-tab.ant-tabs-tab-active .gn-v2-tab-kind-badge,
+body[data-ui-layout="navicat"][data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-main-tabs > .ant-tabs-nav .ant-tabs-tab.ant-tabs-tab-active .gn-v2-tab-kind-badge {
   border-color: color-mix(in srgb, var(--gn-accent, #2563eb) 36%, transparent);
   background: color-mix(in srgb, var(--gn-accent, #2563eb) 16%, transparent);
   color: var(--gn-accent, #2563eb);
-}
-
-/* Reconcile Navicat flush-tab layout with Liquid Glass: borderless inactive tabs + top-rounded active glass tab */
-body[data-ui-layout="navicat"][data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-main-tabs > .ant-tabs-nav .ant-tabs-tab:not(.ant-tabs-tab-active) {
-  border: 0 !important;
-  border-radius: 6px 6px 0 0 !important;
-  background: transparent !important;
-  box-shadow: none !important;
-  opacity: 0.82;
-}
-
-body[data-ui-layout="navicat"][data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-main-tabs > .ant-tabs-nav .ant-tabs-tab:hover:not(.ant-tabs-tab-active) {
-  border: 0 !important;
-  border-radius: 6px 6px 0 0 !important;
-  background: var(--gn-glass-bg-control) !important;
-  box-shadow: var(--gn-glass-specular) !important;
-  opacity: 0.96;
-}
-
-body[data-ui-layout="navicat"][data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-main-tabs > .ant-tabs-nav .ant-tabs-tab.ant-tabs-tab-active,
-body[data-ui-layout="navicat"][data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-main-tabs > .ant-tabs-nav .ant-tabs-tab.ant-tabs-tab-active:hover {
-  border-radius: 6px 6px 0 0 !important;
-  border: 1px solid color-mix(in srgb, var(--gn-accent, #2563eb) 42%, var(--gn-glass-border)) !important;
-  border-bottom-color: transparent !important;
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--gn-bg-input, #ffffff) 92%, color-mix(in srgb, var(--gn-accent, #2563eb) 18%, transparent)) 0%,
-    color-mix(in srgb, var(--gn-bg-panel-2, #eef2f6) 80%, color-mix(in srgb, var(--gn-accent, #2563eb) 14%, transparent)) 100%
-  ) !important;
-}
-
-body[data-ui-layout="navicat"][data-ui-version="v2"][data-liquid-glass="on"][data-theme="dark"] .gn-v2-main-tabs > .ant-tabs-nav .ant-tabs-tab.ant-tabs-tab-active,
-body[data-ui-layout="navicat"][data-ui-version="v2"][data-liquid-glass="on"][data-theme="dark"] .gn-v2-main-tabs > .ant-tabs-nav .ant-tabs-tab.ant-tabs-tab-active:hover {
-  border-color: color-mix(in srgb, var(--gn-accent, #3b82f6) 54%, rgba(255, 255, 255, 0.14)) !important;
-  border-bottom-color: transparent !important;
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--gn-bg-panel-2, #262e3d) 74%, color-mix(in srgb, var(--gn-accent, #3b82f6) 30%, transparent)) 0%,
-    color-mix(in srgb, var(--gn-bg-canvas, #151923) 82%, color-mix(in srgb, var(--gn-accent, #3b82f6) 16%, transparent)) 100%
-  ) !important;
 }
 
 body[data-ui-version="v2"][data-liquid-glass="on"] .ant-tabs-top:not(.gn-v2-main-tabs):not(.ant-tabs-card) > .ant-tabs-nav .ant-tabs-tab {
@@ -308,16 +228,32 @@ body[data-liquid-glass="on"] .gn-filter-pill-active-pill {
 
 body[data-liquid-glass="on"] .gn-settings-tree-active-pill,
 body[data-liquid-glass="on"] .gn-ai-sidebar-active-pill {
-  border: 1px solid var(--gn-glass-border);
-  background: var(--gn-glass-bg-control);
-  box-shadow: var(--gn-glass-shadow-control);
+  border: 1px solid var(--gn-glass-border-strong) !important;
+  border-radius: 7px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--gn-accent, #2563eb) 14%, color-mix(in srgb, var(--gn-bg-input, #ffffff) 74%, transparent)) 0%,
+    color-mix(in srgb, var(--gn-accent, #2563eb) 9%, color-mix(in srgb, var(--gn-bg-panel-2, #eef2f6) 62%, transparent)) 100%
+  ) !important;
+  box-shadow: var(--gn-glass-shadow-pill) !important;
+}
+
+body[data-liquid-glass="on"][data-theme="dark"] .gn-settings-tree-active-pill,
+body[data-liquid-glass="on"][data-theme="dark"] .gn-ai-sidebar-active-pill {
+  border-color: color-mix(in srgb, var(--gn-accent, #3b82f6) 42%, rgba(255, 255, 255, 0.1)) !important;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--gn-accent, #3b82f6) 24%, rgba(24, 30, 42, 0.72)) 0%,
+    color-mix(in srgb, var(--gn-accent, #3b82f6) 14%, rgba(16, 20, 30, 0.62)) 100%
+  ) !important;
 }
 
 /* 3. Global Liquid Glass Pill & Action Buttons (Zero Nested Blur, Specular Glass Gradients) */
-body[data-ui-version="v2"][data-liquid-glass="on"] .ant-btn-default:not(:where(.ant-btn-text, .ant-btn-link, .ant-btn-dangerous, :disabled, .ant-btn-disabled, .titlebar-window-control-btn, .ant-input-search-button, .gn-v2-redis-icon-only-btn, .gn-v2-redis-new-key-btn, .gn-v2-redis-primary-btn, .gn-v2-redis-delete-key-btn, .gn-v2-redis-batch-delete-btn)),
+body[data-ui-version="v2"][data-liquid-glass="on"] .ant-btn-default:not(:where(.ant-btn-text, .ant-btn-link, .ant-btn-dangerous, :disabled, .ant-btn-disabled, .titlebar-window-control-btn, .ant-input-search-button, .gn-v2-redis-icon-only-btn, .gn-v2-redis-new-key-btn, .gn-v2-redis-load-all-btn, .gn-v2-redis-primary-btn, .gn-v2-redis-delete-key-btn, .gn-v2-redis-batch-delete-btn)),
 body[data-ui-version="v2"][data-liquid-glass="on"] .gonavi-settings-pill,
 body[data-ui-version="v2"][data-liquid-glass="on"] .gonavi-ai-mcp-filter-pill,
-body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-redis-prefix-pill {
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-redis-prefix-pill,
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-redis-load-more .gn-v2-redis-load-more-btn.ant-btn:not(:disabled):not(.ant-btn-disabled) {
   border-color: var(--gn-glass-border) !important;
   background: var(--gn-glass-bg-control) !important;
   box-shadow: var(--gn-glass-shadow-control) !important;
@@ -329,11 +265,12 @@ body[data-ui-version="v2"][data-liquid-glass="on"] .plugin-market-category-pills
   box-shadow: none !important;
 }
 
-body[data-ui-version="v2"][data-liquid-glass="on"] .ant-btn-default:not(:where(.ant-btn-text, .ant-btn-link, .ant-btn-dangerous, :disabled, .ant-btn-disabled, .titlebar-window-control-btn, .ant-input-search-button, .gn-v2-redis-icon-only-btn, .gn-v2-redis-new-key-btn, .gn-v2-redis-primary-btn, .gn-v2-redis-delete-key-btn, .gn-v2-redis-batch-delete-btn)):hover,
+body[data-ui-version="v2"][data-liquid-glass="on"] .ant-btn-default:not(:where(.ant-btn-text, .ant-btn-link, .ant-btn-dangerous, :disabled, .ant-btn-disabled, .titlebar-window-control-btn, .ant-input-search-button, .gn-v2-redis-icon-only-btn, .gn-v2-redis-new-key-btn, .gn-v2-redis-load-all-btn, .gn-v2-redis-primary-btn, .gn-v2-redis-delete-key-btn, .gn-v2-redis-batch-delete-btn)):hover,
 body[data-ui-version="v2"][data-liquid-glass="on"] .gonavi-settings-pill:not(:disabled):hover,
 body[data-ui-version="v2"][data-liquid-glass="on"] .gonavi-ai-mcp-filter-pill:not(:disabled):hover,
 body[data-ui-version="v2"][data-liquid-glass="on"] .plugin-market-category-pill:not(:disabled):not([data-active="true"]):hover,
-body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-redis-prefix-pill:not(:disabled):hover {
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-redis-prefix-pill:not(:disabled):hover,
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-redis-load-more .gn-v2-redis-load-more-btn.ant-btn:not(:disabled):not(.ant-btn-disabled):hover {
   border-color: var(--gn-glass-border-strong) !important;
   background: var(--gn-glass-bg-control-hover) !important;
   box-shadow: var(--gn-glass-shadow-control-hover) !important;
@@ -428,8 +365,9 @@ body[data-ui-version="v2"][data-liquid-glass="on"][data-theme="dark"] .ant-btn-d
   ) !important;
 }
 
-body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-redis-new-key-btn.ant-btn,
-body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-redis-value-actionbar .gn-v2-redis-primary-btn.ant-btn {
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-redis-new-key-btn.ant-btn:not(:disabled):not(.ant-btn-disabled),
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-redis-load-more .gn-v2-redis-load-all-btn.ant-btn:not(:disabled):not(.ant-btn-disabled),
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-redis-value-actionbar .gn-v2-redis-primary-btn.ant-btn:not(:disabled):not(.ant-btn-disabled) {
   border-color: color-mix(in srgb, var(--gn-accent) 34%, transparent) !important;
   background: linear-gradient(
     180deg,
@@ -439,8 +377,22 @@ body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-redis-value-actionbar 
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 2px 8px color-mix(in srgb, var(--gn-accent) 12%, transparent) !important;
 }
 
-body[data-ui-version="v2"][data-liquid-glass="on"][data-theme="dark"] .gn-v2-redis-new-key-btn.ant-btn,
-body[data-ui-version="v2"][data-liquid-glass="on"][data-theme="dark"] .gn-v2-redis-value-actionbar .gn-v2-redis-primary-btn.ant-btn {
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-redis-new-key-btn.ant-btn:not(:disabled):not(.ant-btn-disabled):hover,
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-redis-load-more .gn-v2-redis-load-all-btn.ant-btn:not(:disabled):not(.ant-btn-disabled):hover,
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-redis-value-actionbar .gn-v2-redis-primary-btn.ant-btn:not(:disabled):not(.ant-btn-disabled):hover {
+  border-color: color-mix(in srgb, var(--gn-accent) 76%, rgba(255, 255, 255, 0.22)) !important;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--gn-accent) 92%, transparent) 0%,
+    var(--gn-accent-strong, var(--gn-accent)) 100%
+  ) !important;
+  color: var(--gn-ant-on-primary, #ffffff) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 4px 14px color-mix(in srgb, var(--gn-accent) 30%, transparent) !important;
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"][data-theme="dark"] .gn-v2-redis-new-key-btn.ant-btn:not(:disabled):not(.ant-btn-disabled),
+body[data-ui-version="v2"][data-liquid-glass="on"][data-theme="dark"] .gn-v2-redis-load-more .gn-v2-redis-load-all-btn.ant-btn:not(:disabled):not(.ant-btn-disabled),
+body[data-ui-version="v2"][data-liquid-glass="on"][data-theme="dark"] .gn-v2-redis-value-actionbar .gn-v2-redis-primary-btn.ant-btn:not(:disabled):not(.ant-btn-disabled) {
   border-color: color-mix(in srgb, var(--gn-accent) 42%, rgba(255, 255, 255, 0.08)) !important;
   background: linear-gradient(
     180deg,
@@ -448,6 +400,41 @@ body[data-ui-version="v2"][data-liquid-glass="on"][data-theme="dark"] .gn-v2-red
     color-mix(in srgb, var(--gn-accent) 13%, rgba(15, 20, 30, 0.4)) 100%
   ) !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 2px 8px rgba(0, 0, 0, 0.32) !important;
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"][data-theme="dark"] .gn-v2-redis-new-key-btn.ant-btn:not(:disabled):not(.ant-btn-disabled):hover,
+body[data-ui-version="v2"][data-liquid-glass="on"][data-theme="dark"] .gn-v2-redis-load-more .gn-v2-redis-load-all-btn.ant-btn:not(:disabled):not(.ant-btn-disabled):hover,
+body[data-ui-version="v2"][data-liquid-glass="on"][data-theme="dark"] .gn-v2-redis-value-actionbar .gn-v2-redis-primary-btn.ant-btn:not(:disabled):not(.ant-btn-disabled):hover {
+  border-color: color-mix(in srgb, var(--gn-accent) 64%, rgba(255, 255, 255, 0.16)) !important;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--gn-accent) 78%, #0b1220) 0%,
+    color-mix(in srgb, var(--gn-accent-strong, var(--gn-accent)) 86%, #070d18) 100%
+  ) !important;
+  color: var(--gn-ant-on-primary, #ffffff) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 4px 14px rgba(0, 0, 0, 0.4) !important;
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-redis-keys-count.is-partial.ant-tag,
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-redis-partial-notice {
+  border-color: var(--gn-glass-border-strong) !important;
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--gn-accent) 12%, color-mix(in srgb, var(--gn-bg-panel-2) 72%, transparent)) 0%,
+    color-mix(in srgb, var(--gn-accent) 6%, transparent) 100%
+  ) !important;
+  box-shadow: var(--gn-glass-specular);
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"][data-theme="dark"] .gn-v2-redis-keys-count.is-partial.ant-tag,
+body[data-ui-version="v2"][data-liquid-glass="on"][data-theme="dark"] .gn-v2-redis-partial-notice {
+  border-color: color-mix(in srgb, var(--gn-accent) 38%, rgba(255, 255, 255, 0.08)) !important;
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--gn-accent) 18%, rgba(15, 20, 30, 0.56)) 0%,
+    color-mix(in srgb, var(--gn-accent) 10%, rgba(15, 20, 30, 0.44)) 100%
+  ) !important;
+  box-shadow: var(--gn-glass-specular);
 }
 
 /* Keep sliding-pill active buttons transparent so the gliding Liquid Glass pill shows through */
@@ -461,10 +448,14 @@ body[data-ui-version="v2"][data-liquid-glass="on"] .plugin-market-category-pills
 }
 
 /* 4. Low-spec GPU fallback (defense-in-depth alongside JS data-liquid-glass="off") */
-body.gn-low-spec {
+body.gn-low-spec,
+body.gn-low-spec[data-ui-version="v2"][data-liquid-glass="on"],
+body.gn-low-spec[data-ui-version="v2"][data-liquid-glass="on"][data-theme="dark"] {
   --gn-glass-blur: none;
 }
 
+body.gn-low-spec[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-main-tabs > .ant-tabs-nav .ant-tabs-tab,
+body.gn-low-spec[data-ui-version="v2"][data-liquid-glass="on"] .gn-plugin-view-dock-tab,
 body.gn-low-spec .gn-v2-main-tabs > .ant-tabs-nav .ant-tabs-tab,
 body.gn-low-spec .gn-plugin-view-dock-tab {
   backdrop-filter: none !important;

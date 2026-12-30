@@ -86,3 +86,11 @@ export const SaveIcon: React.FC<IconProps> = ({ size = 13, className }) => (
         <rect x="5" y="9" width="6" height="4.5" rx="0.5" />
     </svg>
 );
+
+export const PartialScanInfoIcon: React.FC<IconProps> = ({ size = 13, className }) => (
+    <svg {...baseSvgProps(size, className)}>
+        <circle cx="8" cy="8" r="5.75" />
+        <line x1="8" y1="7.25" x2="8" y2="11" />
+        <circle cx="8" cy="5" r="0.65" fill="currentColor" stroke="none" />
+    </svg>
+);

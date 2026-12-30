@@ -110,22 +110,17 @@ export const setTabSwitchProbeEnabled = (enabled: boolean): void => {
   }
 };
 
-/** 探针是否开启：显式开关优先，dev 模式默认开启。带 1s TTL 缓存，关闭路径近乎零开销。 */
+// Opt-in only (gonavi.perf.tabSwitch.enabled === '1'); cached with 1s TTL for zero idle overhead.
 export const isTabSwitchProbeEnabled = (): boolean => {
   const now = Date.now();
   if (cachedEnabled !== null && now - cachedEnabledAt < ENABLED_CACHE_TTL_MS) {
     return cachedEnabled;
   }
-  let enabled: boolean | null = null;
+  let enabled = false;
   try {
-    const raw = localStorage.getItem(TAB_SWITCH_ENABLED_KEY);
-    if (raw === '1') enabled = true;
-    else if (raw === '0') enabled = false;
+    enabled = localStorage.getItem(TAB_SWITCH_ENABLED_KEY) === '1';
   } catch {
-    // localStorage 不可用（隐私模式）时只看 dev 标志
-  }
-  if (enabled === null) {
-    enabled = Boolean((import.meta as any).env?.DEV);
+    enabled = false;
   }
   cachedEnabled = enabled;
   cachedEnabledAt = now;

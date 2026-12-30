@@ -14,6 +14,7 @@ import '../../styles/motion/workbenchPanelsMotion.css';
 import '../../styles/motion/controlsAndWorkspacesMotion.css';
 import '../../styles/motion/slidingIndicatorMotion.css';
 import '../../styles/motion/liquidGlassControls.css';
+import '../../styles/motion/liquidGlassShell.css';
 import '../../motion/slidingSurfaceEngine.css';
 import '../../styles/low-spec-runtime.css';
 import { installSlidingSurfaceEngine } from '../../motion/slidingSurfaceEngine';

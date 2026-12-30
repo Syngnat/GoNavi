@@ -29,6 +29,10 @@ import {
 } from './monacoEditor/oceanBaseNavigationFallback';
 import { installPrintableInputFallback } from './monacoEditor/printableInputFallback';
 import { installWebKitImeScrollStabilizer } from './monacoEditor/webKitImeScrollStabilizer';
+import {
+  isSidebarResizeActive,
+  SIDEBAR_RESIZE_SETTLED_EVENT,
+} from '../utils/sidebarResizeLifecycle';
 export {
   GONAVI_MONACO_SURFACE_CLASS,
   GONAVI_MONACO_BG_CSS_VAR,
@@ -67,6 +71,8 @@ const MonacoEditor: React.FC<MonacoEditorProps> = ({
   const clipboardPasteCleanupRef = useRef<(() => void) | null>(null);
   const clipboardEditorRef = useRef<Parameters<OnMount>[0] | null>(null);
   const clipboardMonacoRef = useRef<Parameters<OnMount>[1] | null>(null);
+  const surfaceRef = useRef<HTMLDivElement | null>(null);
+  const manageAutomaticLayout = options?.automaticLayout === true && gonaviTypography !== 'sql';
   // Monaco theme is process-global; never fall back to "light" or other editors get polluted.
   const resolvedTheme = theme
     ?? (appTheme === 'dark' ? 'transparent-dark' : 'transparent-light');
@@ -142,6 +148,79 @@ const MonacoEditor: React.FC<MonacoEditorProps> = ({
     clipboardMonacoRef.current = null;
   }, []);
 
+  // Replace Monaco's built-in 100ms automaticLayout polling timer across non-SQL
+  // editors with a single visibility- and resize-aware ResizeObserver so hidden
+  // keep-alive tabs and active sidebar/divider drags do zero layout work.
+  useEffect(() => {
+    if (!manageAutomaticLayout || !ready) return undefined;
+    const surface = surfaceRef.current;
+    if (!surface || typeof ResizeObserver !== 'function') return undefined;
+
+    let frameId: number | null = null;
+    let pendingAfterResize = false;
+    let lastWidth = 0;
+    let lastHeight = 0;
+
+    const isContainerResizing = () => (
+      isSidebarResizeActive()
+      || Boolean(surface.closest?.('[data-redis-resizing="true"], [data-redis-command-resizing="true"]'))
+    );
+
+    const flushLayout = () => {
+      frameId = null;
+      const editor = clipboardEditorRef.current;
+      if (!editor) return;
+      if (isContainerResizing()) {
+        pendingAfterResize = true;
+        return;
+      }
+      const width = surface.clientWidth;
+      const height = surface.clientHeight;
+      if (width <= 0 || height <= 0) return;
+      if (width === lastWidth && height === lastHeight) return;
+      lastWidth = width;
+      lastHeight = height;
+      editor.layout();
+    };
+
+    const scheduleLayout = () => {
+      if (isContainerResizing()) {
+        pendingAfterResize = true;
+        return;
+      }
+      if (frameId !== null) return;
+      if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+        frameId = window.requestAnimationFrame(flushLayout);
+      } else {
+        flushLayout();
+      }
+    };
+
+    const handleResizeSettled = () => {
+      if (!pendingAfterResize) return;
+      pendingAfterResize = false;
+      scheduleLayout();
+    };
+
+    const observer = new ResizeObserver((entries) => {
+      const box = entries[0]?.contentRect;
+      if (box && (box.width <= 0 || box.height <= 0)) return;
+      scheduleLayout();
+    });
+    observer.observe(surface);
+    window.addEventListener(SIDEBAR_RESIZE_SETTLED_EVENT, handleResizeSettled);
+    window.addEventListener('gonavi:redis-resize-settled', handleResizeSettled);
+
+    return () => {
+      observer.disconnect();
+      if (frameId !== null && typeof window !== 'undefined' && typeof window.cancelAnimationFrame === 'function') {
+        window.cancelAnimationFrame(frameId);
+      }
+      window.removeEventListener(SIDEBAR_RESIZE_SETTLED_EVENT, handleResizeSettled);
+      window.removeEventListener('gonavi:redis-resize-settled', handleResizeSettled);
+    };
+  }, [manageAutomaticLayout, ready]);
+
   const handleMount: OnMount = useCallback((editor, monaco) => {
     clipboardEditorRef.current = editor;
     clipboardMonacoRef.current = monaco;
@@ -180,6 +259,7 @@ const MonacoEditor: React.FC<MonacoEditorProps> = ({
 
     return {
       ...options,
+      ...(manageAutomaticLayout ? { automaticLayout: false } : {}),
       editContext: false,
       // Measure every glyph. A fallback font that is not truly monospace otherwise
       // walks the caret further right on each character (issue #1574).
@@ -236,7 +316,7 @@ const MonacoEditor: React.FC<MonacoEditorProps> = ({
   }
 
   return (
-    <div className={GONAVI_MONACO_SURFACE_CLASS} style={surfaceStyle}>
+    <div ref={surfaceRef} className={GONAVI_MONACO_SURFACE_CLASS} style={surfaceStyle}>
       <Editor
         {...props}
         height="100%"

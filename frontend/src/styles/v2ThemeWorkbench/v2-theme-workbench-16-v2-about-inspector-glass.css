@@ -1,0 +1,632 @@
+/* V2 About GoNavi Persistent Release Notes Inspector, Liquid Glass & Responsive Rules
+ * Solid V2 surfaces by default; Liquid Glass strictly gated under body[data-liquid-glass="on"].
+ * Single-layer GPU budget: main-pane hero and policy cards use luminous translucent frosted
+ * gradients + specular rims over the unified ambient canvas (zero animated backdrop-filter
+ * re-compositing); only the floating .gn-v2-about-inspector uses backdrop-filter when idle
+ * and suspends blur automatically during sidebar drag-resizing or low-spec mode.
+ */
+
+/* Mirror Pipeline Node: Latency-Driven Dynamic Liquid Flow
+ * Color tiers & flow cadence track live TCPing latency (fast <= 500ms emerald,
+ * medium <= 1200ms amber, slow/timeout coral-red, probing sky-accent).
+ * Uses pure GPU transform: translate3d seamless tiling with zero will-change,
+ * paused automatically in hidden tab panes and frozen under reduced/low-spec modes.
+ */
+@keyframes gn-about-mirror-flow {
+  from {
+    transform: translate3d(-50%, 0, 0);
+  }
+  to {
+    transform: none;
+  }
+}
+
+.gn-v2-about-pipe-node.is-mirror-node {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  --gn-mirror-tone: var(--gn-accent, #3b82f6);
+  --gn-mirror-tone-bright: #60a5fa;
+  --gn-mirror-tone-text: var(--gn-accent-2, var(--gn-accent, #2563eb));
+  --gn-mirror-flow-dur: 3.2s;
+  border-color: color-mix(in srgb, var(--gn-mirror-tone) 34%, var(--gn-br-1));
+  background: color-mix(in srgb, var(--gn-mirror-tone) 6%, var(--gn-bg-hover));
+  transition-property: border-color, background-color, box-shadow;
+  transition-duration: var(--gn-dur-base, 240ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.gn-v2-about-pipe-node.is-mirror-node.is-latency-fast {
+  --gn-mirror-tone: #10b981;
+  --gn-mirror-tone-bright: #34d399;
+  --gn-mirror-tone-text: #059669;
+  --gn-mirror-flow-dur: 2.8s;
+}
+
+.gn-v2-about-pipe-node.is-mirror-node.is-latency-medium {
+  --gn-mirror-tone: #f59e0b;
+  --gn-mirror-tone-bright: #fbbf24;
+  --gn-mirror-tone-text: #d97706;
+  --gn-mirror-flow-dur: 4.2s;
+}
+
+.gn-v2-about-pipe-node.is-mirror-node.is-latency-slow {
+  --gn-mirror-tone: #ef4444;
+  --gn-mirror-tone-bright: #fb7185;
+  --gn-mirror-tone-text: #dc2626;
+  --gn-mirror-flow-dur: 6s;
+}
+
+.gn-v2-about-pipe-node.is-mirror-node.is-latency-probing {
+  --gn-mirror-tone: var(--gn-accent, #3b82f6);
+  --gn-mirror-tone-bright: #60a5fa;
+  --gn-mirror-tone-text: var(--gn-accent-2, var(--gn-accent, #2563eb));
+  --gn-mirror-flow-dur: 3.2s;
+}
+
+body[data-theme="dark"] .gn-v2-about-pipe-node.is-mirror-node.is-latency-fast {
+  --gn-mirror-tone: #34d399;
+  --gn-mirror-tone-bright: #6ee7b7;
+  --gn-mirror-tone-text: #4ade80;
+}
+
+body[data-theme="dark"] .gn-v2-about-pipe-node.is-mirror-node.is-latency-medium {
+  --gn-mirror-tone: #fbbf24;
+  --gn-mirror-tone-bright: #fde68a;
+  --gn-mirror-tone-text: #fbbf24;
+}
+
+body[data-theme="dark"] .gn-v2-about-pipe-node.is-mirror-node.is-latency-slow {
+  --gn-mirror-tone: #f87171;
+  --gn-mirror-tone-bright: #fda4af;
+  --gn-mirror-tone-text: #f87171;
+}
+
+body[data-theme="dark"] .gn-v2-about-pipe-node.is-mirror-node.is-latency-probing {
+  --gn-mirror-tone: var(--gn-accent, #60a5fa);
+  --gn-mirror-tone-bright: #93c5fd;
+  --gn-mirror-tone-text: var(--gn-accent, #60a5fa);
+}
+
+.gn-v2-about-pipe-node.is-mirror-node > * {
+  position: relative;
+  z-index: 1;
+}
+
+.gn-v2-about-pipe-node.is-mirror-node::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 200%;
+  pointer-events: none;
+  z-index: 0;
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--gn-mirror-tone) 6%, transparent) 18%,
+    color-mix(in srgb, var(--gn-mirror-tone-bright) 24%, transparent) 46%,
+    color-mix(in srgb, var(--gn-mirror-tone) 11%, transparent) 70%,
+    transparent 100%
+  );
+  background-size: 50% 100%;
+  background-repeat: repeat-x;
+  animation: gn-about-mirror-flow var(--gn-mirror-flow-dur, 2.8s) linear infinite;
+}
+
+.gn-v2-about-pipe-node.is-mirror-node::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 200%;
+  height: 2px;
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0.92;
+  background-image: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--gn-mirror-tone) 18%, transparent) 0%,
+    color-mix(in srgb, var(--gn-mirror-tone) 50%, transparent) 24%,
+    var(--gn-mirror-tone-bright) 50%,
+    color-mix(in srgb, var(--gn-mirror-tone) 50%, transparent) 76%,
+    color-mix(in srgb, var(--gn-mirror-tone) 18%, transparent) 100%
+  );
+  background-size: 50% 100%;
+  background-repeat: repeat-x;
+  animation: gn-about-mirror-flow calc(var(--gn-mirror-flow-dur, 2.8s) * 0.72) linear infinite;
+}
+
+.gn-v2-about-pipe-node.is-mirror-node .gn-v2-about-pipe-icon {
+  border-color: color-mix(in srgb, var(--gn-mirror-tone) 32%, var(--gn-br-1));
+  color: var(--gn-mirror-tone-text);
+  transition-property: border-color, color;
+  transition-duration: var(--gn-dur-base, 240ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.gn-v2-about-pipe-node.is-mirror-node .gn-v2-about-pipe-dot.is-latency-dot {
+  background: var(--gn-mirror-tone);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--gn-mirror-tone) 20%, transparent);
+  transition-property: background-color, box-shadow;
+  transition-duration: var(--gn-dur-base, 240ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.gn-v2-about-pipe-latency-value {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 1px;
+  flex: 0 0 auto;
+  min-width: 48px;
+  color: var(--gn-mirror-tone-text);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  transition-property: color;
+  transition-duration: var(--gn-dur-base, 240ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+body[data-liquid-glass="on"] .gn-v2-about-pipe-node.is-mirror-node {
+  border-color: color-mix(in srgb, var(--gn-mirror-tone) 38%, var(--gn-glass-border, transparent));
+  background: color-mix(
+    in srgb,
+    var(--gn-mirror-tone) 8%,
+    color-mix(in srgb, var(--gn-bg-input, #ffffff) 48%, transparent)
+  );
+  box-shadow:
+    var(--gn-glass-specular, inset 0 1px 0 rgba(255, 255, 255, 0.52)),
+    0 1px 2px color-mix(in srgb, var(--gn-mirror-tone) 10%, transparent);
+}
+
+body[data-liquid-glass="on"][data-theme="dark"] .gn-v2-about-pipe-node.is-mirror-node {
+  border-color: color-mix(in srgb, var(--gn-mirror-tone) 36%, rgba(255, 255, 255, 0.08));
+  background: color-mix(
+    in srgb,
+    var(--gn-mirror-tone) 10%,
+    color-mix(in srgb, var(--gn-bg-panel-2) 52%, transparent)
+  );
+}
+
+body[data-theme="dark"] .gn-v2-about-pipe-node.is-mirror-node::before {
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--gn-mirror-tone) 6%, transparent) 18%,
+    color-mix(in srgb, var(--gn-mirror-tone-bright) 18%, transparent) 46%,
+    color-mix(in srgb, var(--gn-mirror-tone) 9%, transparent) 70%,
+    transparent 100%
+  );
+}
+
+body[data-motion-level="snappy"] .gn-v2-about-pipe-node.is-mirror-node::before {
+  opacity: 0.78;
+}
+
+.ant-tabs-tabpane-hidden .gn-v2-about-pipe-node.is-mirror-node::before,
+.ant-tabs-tabpane-hidden .gn-v2-about-pipe-node.is-mirror-node::after,
+body[data-sidebar-resizing="true"] .gn-v2-about-pipe-node.is-mirror-node::before,
+body[data-sidebar-resizing="true"] .gn-v2-about-pipe-node.is-mirror-node::after {
+  animation-play-state: paused;
+}
+
+/* Right Persistent Release Notes Inspector Drawer */
+.gn-v2-about-inspector {
+  width: clamp(320px, 34%, 400px);
+  flex: 0 0 clamp(320px, 34%, 400px);
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-inline-start: 1px solid var(--gn-br-1);
+  background: var(--gn-bg-panel-2);
+  animation: gn-about-inspector-enter var(--gn-dur-base, 240ms) var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
+}
+
+.gn-v2-about-inspector-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 13px 14px 10px;
+  border-bottom: 1px solid var(--gn-br-1);
+  flex: 0 0 auto;
+}
+
+.gn-v2-about-inspector-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.gn-v2-about-inspector-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--gn-fg-1);
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.gn-v2-about-unread-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #16a34a;
+  flex: 0 0 7px;
+}
+
+body[data-theme="dark"] .gn-v2-about-unread-dot {
+  background: #4ade80;
+}
+
+.gn-v2-about-inspector-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+
+.gn-v2-about-inspector-meta {
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--gn-br-1);
+  background: var(--gn-bg-hover);
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.gn-v2-about-inspector-meta-text {
+  display: block;
+  font-size: 11.5px;
+  color: var(--gn-fg-3);
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gn-v2-about-inspector-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  transition-property: opacity;
+  transition-duration: var(--gn-dur-fast, 160ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.gn-v2-about-inspector-body.is-refreshing {
+  opacity: 0.58;
+}
+
+.gn-v2-about-inspector-notes-card {
+  border-radius: 11px;
+  border: 1px solid var(--gn-br-1);
+  background: var(--gn-bg-hover);
+  padding: 12px 13px;
+}
+
+.gn-v2-about-inspector-empty {
+  border-radius: 11px;
+  border: 1px dashed var(--gn-br-2);
+  background: var(--gn-bg-hover);
+  padding: 20px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+}
+
+.gn-v2-about-inspector-empty-text {
+  margin: 0;
+  font-size: 12px;
+  color: var(--gn-fg-3);
+  line-height: 1.5;
+}
+
+.gn-v2-about-inspector-footer {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--gn-br-1);
+  background: var(--gn-bg-hover);
+}
+
+.gn-v2-about-inspector-footer-hint {
+  font-size: 11.5px;
+  color: var(--gn-fg-3);
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+/* Liquid Glass Adaptation (strictly gated under body[data-liquid-glass="on"])
+ * Shell stays transparent so the unified full-window Liquid Glass ambient canvas
+ * flows seamlessly behind sidebar, top tabs, settings nav, and About cards.
+ * Hero and policy cards use frosted translucent gradients + specular rims with zero
+ * backdrop-filter so the live mirror flow animation never forces 60fps Metal backdrop
+ * re-compositing; only the right .gn-v2-about-inspector uses single-layer backdrop-filter.
+ */
+body[data-liquid-glass="on"] .gonavi-about-pane.gn-v2-about-shell {
+  background: transparent;
+}
+
+body[data-liquid-glass="on"] .gn-v2-about-hero,
+body[data-liquid-glass="on"] .gn-v2-about-card {
+  border-radius: 12px;
+  border-color: var(--gn-glass-border, var(--gn-br-2));
+  background: linear-gradient(
+    155deg,
+    color-mix(in srgb, var(--gn-bg-panel-2, #f8fafc) 76%, rgba(255, 255, 255, 0.4)) 0%,
+    color-mix(in srgb, var(--gn-bg-panel-2, #f1f5f9) 60%, transparent) 100%
+  );
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow:
+    var(--gn-glass-specular, inset 0 1px 0 rgba(255, 255, 255, 0.6)),
+    0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+body[data-liquid-glass="on"] .gn-v2-about-pipe-node,
+body[data-liquid-glass="on"] .gn-v2-about-project-tile {
+  border-color: var(--gn-glass-border, var(--gn-br-1));
+  background: color-mix(in srgb, var(--gn-bg-input, #ffffff) 48%, transparent);
+  box-shadow: var(--gn-glass-specular, inset 0 1px 0 rgba(255, 255, 255, 0.48));
+}
+
+body[data-liquid-glass="on"] .gn-v2-about-pipe-node.is-target-ready {
+  border-color: color-mix(in srgb, var(--gn-accent) 36%, var(--gn-glass-border, transparent));
+  background: color-mix(in srgb, var(--gn-accent) 12%, color-mix(in srgb, var(--gn-bg-input, #ffffff) 48%, transparent));
+}
+
+body[data-liquid-glass="on"] .gn-v2-about-pipe-node.is-ok {
+  border-color: rgba(16, 185, 129, 0.34);
+  background: color-mix(in srgb, rgba(16, 185, 129, 0.14) 55%, color-mix(in srgb, var(--gn-bg-input, #ffffff) 48%, transparent));
+}
+
+body[data-liquid-glass="on"][data-theme="dark"] .gn-v2-about-pipe-node.is-ok {
+  border-color: rgba(52, 211, 153, 0.34);
+  background: color-mix(in srgb, rgba(16, 185, 129, 0.16) 55%, color-mix(in srgb, var(--gn-bg-panel-2) 52%, transparent));
+}
+
+body[data-liquid-glass="on"] .gn-v2-about-project-tile:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--gn-accent) 42%, var(--gn-glass-border, transparent));
+  background: color-mix(in srgb, var(--gn-bg-input, #ffffff) 72%, transparent);
+}
+
+body[data-liquid-glass="on"] .gn-v2-about-setting-divider {
+  background: var(--gn-glass-border, var(--gn-br-1));
+}
+
+body[data-liquid-glass="on"] .gn-v2-about-channel-switch {
+  border-color: var(--gn-glass-border, var(--gn-br-1));
+  background: var(--gn-glass-bg-track, rgba(15, 23, 42, 0.05));
+  box-shadow: var(--gn-glass-track-shadow, inset 0 1px 2px rgba(15, 23, 42, 0.06));
+}
+
+body[data-liquid-glass="on"] .gn-v2-about-channel-switch .gn-sliding-active-pill {
+  background: var(--gn-glass-bg-pill);
+  border-color: var(--gn-glass-border-strong);
+  box-shadow: var(--gn-glass-shadow-pill);
+}
+
+body[data-liquid-glass="on"][data-theme="dark"] .gn-v2-about-channel-switch .gn-sliding-active-pill {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--gn-bg-panel-2, #232a38) 88%, color-mix(in srgb, var(--gn-accent, #3b82f6) 14%, transparent)) 0%,
+    color-mix(in srgb, var(--gn-bg-canvas, #141821) 86%, transparent) 100%
+  );
+  border-color: color-mix(in srgb, var(--gn-accent, #3b82f6) 42%, rgba(255, 255, 255, 0.1));
+  box-shadow: var(--gn-glass-shadow-pill);
+}
+
+body[data-liquid-glass="on"] .gn-v2-about-shell .gn-v2-about-mirror-select .ant-select-selector,
+body[data-liquid-glass="on"] .gn-v2-about-shell .gn-v2-about-interval-select .ant-select-selector {
+  border-color: var(--gn-glass-border, var(--gn-br-2)) !important;
+  background: color-mix(in srgb, var(--gn-bg-input, #ffffff) 62%, transparent) !important;
+  box-shadow: var(--gn-glass-specular, inset 0 1px 0 rgba(255, 255, 255, 0.5)) !important;
+}
+
+body[data-liquid-glass="on"][data-theme="dark"] .gn-v2-about-shell .gn-v2-about-mirror-select .ant-select-selector,
+body[data-liquid-glass="on"][data-theme="dark"] .gn-v2-about-shell .gn-v2-about-interval-select .ant-select-selector {
+  border-color: var(--gn-glass-border, rgba(255, 255, 255, 0.09)) !important;
+  background: color-mix(in srgb, var(--gn-bg-panel-2, #181c24) 64%, transparent) !important;
+  box-shadow: var(--gn-glass-specular, inset 0 1px 0 rgba(255, 255, 255, 0.06)) !important;
+}
+
+/* Floating Liquid Glass Right Release Notes Inspector (aligned onto 1px micro-gap) */
+body[data-liquid-glass="on"] .gn-v2-about-main-pane {
+  padding: 0;
+}
+
+body[data-liquid-glass="on"] .gn-v2-about-container,
+body[data-liquid-glass="on"] .gn-v2-about-policy-grid {
+  gap: 1px;
+}
+
+body[data-liquid-glass="on"] .gn-v2-about-inspector {
+  margin: 0 0 0 1px;
+  height: 100%;
+  border-radius: 12px;
+  border: 1px solid var(--gn-glass-border, var(--gn-br-2));
+  overflow: hidden;
+  background: linear-gradient(
+    155deg,
+    color-mix(in srgb, var(--gn-bg-panel-2, #f8fafc) 72%, rgba(255, 255, 255, 0.36)) 0%,
+    color-mix(in srgb, var(--gn-bg-panel-2, #f1f5f9) 54%, transparent) 100%
+  );
+  backdrop-filter: var(--gn-glass-blur, blur(8px) saturate(135%));
+  -webkit-backdrop-filter: var(--gn-glass-blur, blur(8px) saturate(135%));
+  box-shadow:
+    var(--gn-glass-specular, inset 0 1px 0 rgba(255, 255, 255, 0.62)),
+    0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+body[data-liquid-glass="on"] .gn-v2-about-inspector-header,
+body[data-liquid-glass="on"] .gn-v2-about-inspector-footer {
+  border-color: var(--gn-glass-border, var(--gn-br-1));
+  background: color-mix(in srgb, var(--gn-bg-panel-2) 16%, transparent);
+}
+
+body[data-liquid-glass="on"] .gn-v2-about-inspector-meta {
+  border-color: var(--gn-glass-border, var(--gn-br-1));
+  background: color-mix(in srgb, var(--gn-bg-panel-2) 24%, transparent);
+}
+
+body[data-liquid-glass="on"] .gn-v2-about-inspector-notes-card,
+body[data-liquid-glass="on"] .gn-v2-about-inspector-empty {
+  border-color: var(--gn-glass-border, var(--gn-br-1));
+  background: color-mix(in srgb, var(--gn-bg-input, #ffffff) 46%, transparent);
+  box-shadow: var(--gn-glass-specular, inset 0 1px 0 rgba(255, 255, 255, 0.52));
+}
+
+body[data-liquid-glass="on"] .gn-v2-about-inspector .gn-v2-update-notes-sponsor {
+  border-color: rgba(244, 114, 182, 0.38);
+  background: linear-gradient(
+    150deg,
+    rgba(244, 114, 182, 0.17) 0%,
+    color-mix(in srgb, rgba(244, 114, 182, 0.1) 60%, color-mix(in srgb, var(--gn-bg-input, #ffffff) 38%, transparent)) 100%
+  );
+  box-shadow:
+    var(--gn-glass-specular, inset 0 1px 0 rgba(255, 255, 255, 0.52)),
+    0 2px 10px rgba(244, 114, 182, 0.08);
+}
+
+body[data-liquid-glass="on"][data-theme="dark"] .gn-v2-about-hero,
+body[data-liquid-glass="on"][data-theme="dark"] .gn-v2-about-card,
+body[data-liquid-glass="on"][data-theme="dark"] .gn-v2-about-inspector {
+  border-color: var(--gn-glass-border, rgba(255, 255, 255, 0.09));
+  background: linear-gradient(
+    155deg,
+    color-mix(in srgb, var(--gn-bg-panel-2, #181c24) 76%, rgba(255, 255, 255, 0.035)) 0%,
+    color-mix(in srgb, var(--gn-bg-canvas, #11141b) 62%, transparent) 100%
+  );
+  box-shadow:
+    var(--gn-glass-specular, inset 0 1px 0 rgba(255, 255, 255, 0.08)),
+    0 6px 24px rgba(0, 0, 0, 0.38);
+}
+
+body[data-liquid-glass="on"][data-theme="dark"] .gn-v2-about-inspector-header,
+body[data-liquid-glass="on"][data-theme="dark"] .gn-v2-about-inspector-footer {
+  background: color-mix(in srgb, var(--gn-bg-panel-2) 22%, transparent);
+}
+
+body[data-liquid-glass="on"][data-theme="dark"] .gn-v2-about-inspector-meta {
+  background: color-mix(in srgb, var(--gn-bg-panel-2) 30%, transparent);
+}
+
+body[data-liquid-glass="on"][data-theme="dark"] .gn-v2-about-pipe-node,
+body[data-liquid-glass="on"][data-theme="dark"] .gn-v2-about-project-tile,
+body[data-liquid-glass="on"][data-theme="dark"] .gn-v2-about-inspector-notes-card,
+body[data-liquid-glass="on"][data-theme="dark"] .gn-v2-about-inspector-empty {
+  border-color: var(--gn-glass-border, rgba(255, 255, 255, 0.08));
+  background: color-mix(in srgb, var(--gn-bg-panel-2) 52%, transparent);
+  box-shadow: var(--gn-glass-specular, inset 0 1px 0 rgba(255, 255, 255, 0.06));
+}
+
+body[data-liquid-glass="on"][data-theme="dark"] .gn-v2-about-inspector .gn-v2-update-notes-sponsor {
+  border-color: rgba(244, 114, 182, 0.32);
+  background: linear-gradient(
+    150deg,
+    rgba(244, 114, 182, 0.16) 0%,
+    color-mix(in srgb, rgba(244, 114, 182, 0.1) 56%, color-mix(in srgb, var(--gn-bg-panel-2) 52%, transparent)) 100%
+  );
+  box-shadow: var(--gn-glass-specular, inset 0 1px 0 rgba(255, 255, 255, 0.08));
+}
+
+body[data-liquid-glass="on"][data-sidebar-resizing="true"] .gn-v2-about-inspector,
+body.gn-low-spec[data-liquid-glass="on"] .gn-v2-about-hero,
+body.gn-low-spec[data-liquid-glass="on"] .gn-v2-about-card,
+body.gn-low-spec[data-liquid-glass="on"] .gn-v2-about-inspector,
+body.gn-low-spec .gn-v2-about-hero,
+body.gn-low-spec .gn-v2-about-card,
+body.gn-low-spec .gn-v2-about-inspector {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* Reduced Motion & Low-Spec Degradation */
+body[data-motion-level="reduced"] .gn-v2-about-stagger,
+body[data-motion-level="reduced"] .gn-v2-about-inspector,
+body[data-motion-level="reduced"] .gn-v2-about-pipe-node.is-mirror-node::before,
+body[data-motion-level="reduced"] .gn-v2-about-pipe-node.is-mirror-node::after,
+body.gn-low-spec .gn-v2-about-stagger,
+body.gn-low-spec .gn-v2-about-inspector,
+body.gn-low-spec .gn-v2-about-pipe-node.is-mirror-node::before,
+body.gn-low-spec .gn-v2-about-pipe-node.is-mirror-node::after {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gn-v2-about-stagger,
+  .gn-v2-about-inspector,
+  .gn-v2-about-pipe-node.is-mirror-node::before,
+  .gn-v2-about-pipe-node.is-mirror-node::after {
+    animation: none;
+  }
+}
+
+/* Responsive Container & Narrow Viewport Collapse */
+@container about-main (max-width: 620px) {
+  .gn-v2-about-pipeline {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .gn-v2-about-pipe-arrow {
+    display: none;
+  }
+
+  .gn-v2-about-policy-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  body .gn-v2-about-shell .gonavi-about-link-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .gn-v2-about-project-tile.is-wide {
+    grid-column: span 1;
+  }
+}
+
+@media (max-width: 1020px) {
+  body .gonavi-about-pane.gn-v2-about-shell {
+    flex-direction: column;
+    overflow-y: auto;
+  }
+
+  .gn-v2-about-main-pane {
+    height: auto;
+    overflow: visible;
+    padding: 10px;
+  }
+
+  .gn-v2-about-inspector {
+    width: 100%;
+    flex: 0 0 auto;
+    height: auto;
+    border-inline-start: none;
+    border-top: 1px solid var(--gn-br-1);
+  }
+
+  body[data-liquid-glass="on"] .gn-v2-about-inspector {
+    margin: 1px 0 0 0;
+    width: 100%;
+    height: auto;
+  }
+
+  .gn-v2-about-inspector-body {
+    overflow: visible;
+  }
+}

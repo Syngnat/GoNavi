@@ -46,23 +46,8 @@ body[data-ui-version="v2"] .ant-modal.gn-v2-update-notes-modal .ant-modal-footer
 .gn-v2-update-notes-title {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
   line-height: 22px;
   min-width: 0;
-}
-
-.gn-v2-update-notes-title-icon {
-  display: inline-grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  flex: 0 0 24px;
-  border-radius: 7px;
-  border: 1px solid color-mix(in srgb, var(--gn-accent) 26%, transparent);
-  background: color-mix(in srgb, var(--gn-accent) 11%, var(--gn-bg-input));
-  color: var(--gn-accent);
-  font-size: 13px;
-  line-height: 1;
 }
 
 /* Version & Channel Summary Strip */
@@ -210,7 +195,7 @@ body[data-theme="dark"] .gn-v2-update-notes-channel-pill.is-dev {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding-inline-end: 2px;
+  padding-inline-end: 6px;
 }
 
 .gn-v2-update-notes-section {
@@ -270,8 +255,9 @@ body.gn-low-spec .gn-v2-update-notes-item {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 44px;
-  height: 22px;
+  box-sizing: border-box;
+  min-width: 52px;
+  height: 20px;
   padding: 0 8px;
   margin-top: 1px;
   border-radius: 999px;
@@ -283,6 +269,10 @@ body.gn-low-spec .gn-v2-update-notes-item {
   border: 1px solid var(--gn-br-1);
   background: var(--gn-bg-hover);
   color: var(--gn-fg-2);
+}
+
+.gn-v2-update-notes-list.is-wide-pills .gn-v2-update-notes-pill {
+  min-width: 72px;
 }
 
 .gn-v2-update-notes-pill.is-feature {
@@ -334,7 +324,7 @@ body[data-theme="dark"] .gn-v2-update-notes-pill.is-security {
   flex-direction: column;
   gap: 2px;
   font-size: 13px;
-  line-height: 1.6;
+  line-height: 22px;
   color: var(--gn-fg-1);
   word-break: break-word;
   user-select: text;
@@ -365,8 +355,17 @@ body[data-theme="dark"] .gn-v2-update-notes-pill.is-security {
   color: var(--gn-fg-1);
 }
 
-.gn-v2-update-notes-link {
+.gn-v2-update-notes-link,
+.gn-v2-update-notes-link strong {
   color: var(--gn-accent-2, var(--gn-accent));
+}
+
+body[data-theme="dark"] .gn-v2-update-notes-link,
+body[data-theme="dark"] .gn-v2-update-notes-link strong {
+  color: var(--gn-accent);
+}
+
+.gn-v2-update-notes-link {
   text-decoration: underline;
   text-underline-offset: 2px;
   transition-property: color, opacity;
@@ -447,6 +446,16 @@ body[data-theme="dark"] .gn-v2-update-notes-sponsor-pill {
 .gn-v2-update-notes-sponsor-line strong {
   color: var(--gn-fg-1);
   font-weight: 650;
+}
+
+.gn-v2-update-notes-sponsor-line .gn-v2-update-notes-link,
+.gn-v2-update-notes-sponsor-line .gn-v2-update-notes-link strong {
+  color: var(--gn-accent-2, var(--gn-accent));
+}
+
+body[data-theme="dark"] .gn-v2-update-notes-sponsor-line .gn-v2-update-notes-link,
+body[data-theme="dark"] .gn-v2-update-notes-sponsor-line .gn-v2-update-notes-link strong {
+  color: var(--gn-accent);
 }
 
 /* Liquid Glass Adaptation (strictly gated under body[data-liquid-glass="on"], single-layer blur) */

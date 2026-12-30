@@ -5,8 +5,11 @@
 ### 中文
 
 - **新增**：提供可选的液态玻璃外观质感开关，并支持灵动、干脆、精简三档界面动效切换。
+- **新增**：重构「关于 GoNavi」双栏工作台，支持版本升级流程一览、镜像延迟状态动态展示与右侧常驻更新日志。
 - **新增**：数据导入与数据同步入口新增按需开启的回滚快照开关，并实时展示快照备份的表与行级进度。
-- **优化**：全面重构 Redis 键值浏览器与实时实例监控面板，提升大数据查看流畅度与监控图表顺滑度。
+- **优化**：扩展全局液态玻璃外观至侧栏连接树、顶栏标签页、设置中心、Redis、Nacos 与云端备份工作台并统一微缝布局。
+- **优化**：全面重构 Redis 键值浏览器与实时实例监控面板，补充局部扫描与一键加载全部提示，并同步更新侧栏键数统计。
+- **优化**：显著优化侧栏与分栏宽高拖拽及标签页切换流畅度，减少后台编辑器的额外资源与显存占用。
 - **优化**：升级云端备份与恢复向导，支持按分类清晰查看合并或覆盖策略，并提升双向同步可靠性。
 - **优化**：支持配置侧边栏自动打开对象概览，并优化多模式对象概览与表概览加载速度。
 - **优化**：应用内更新日志改用面向普通用户的清晰摘要，并自动适配当前界面语言显示。
@@ -15,8 +18,11 @@
 ### English
 
 - **New**: Added an optional Liquid Glass appearance toggle and three UI motion tiers (Fluid, Snappy, and Reduced).
+- **New**: Redesigned the About GoNavi dual-pane workbench with an upgrade pipeline overview, live mirror latency flow, and a persistent release notes sidebar.
 - **New**: Added an opt-in rollback snapshot switch with live table and row progress for data import and synchronization.
-- **Improved**: Redesigned the Redis key browser and live instance monitor for smoother large-value inspection and real-time charts.
+- **Improved**: Extended the Liquid Glass appearance across the connection tree sidebar, top tab bar, Settings Center, Redis, Nacos, and Cloud Backup workbenches with unified micro-gap spacing.
+- **Improved**: Redesigned the Redis key browser and live instance monitor with clearer partial-scan guidance, one-click load-all support, and synced sidebar key counts.
+- **Improved**: Smoothed panel width/height drag-resizing and tab switching while reducing background editor memory and GPU usage.
 - **Improved**: Upgraded the cloud backup and restore dialog with clear per-category merge/replace guidance and more reliable bidirectional sync.
 - **Improved**: Added an option to automatically open object overviews from the sidebar and accelerated multi-schema and table overview loading.
 - **Improved**: Rebuilt in-app release notes into concise, user-friendly summaries that automatically match your interface language.

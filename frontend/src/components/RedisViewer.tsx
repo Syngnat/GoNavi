@@ -46,6 +46,7 @@ const RedisViewer: React.FC<RedisViewerProps> = ({ connectionId, redisDB }) => {
         redisSeedAddresses,
         redisSentinelMaster,
         importRestricted,
+        dbApproxKeyCount,
         keys,
         setKeys,
         loading,
@@ -160,6 +161,7 @@ const RedisViewer: React.FC<RedisViewerProps> = ({ connectionId, redisDB }) => {
     const {
         confirmRedisMutation,
         loadKeys,
+        syncSidebarOverview,
         executeSearch,
         handleSearch,
         handleSearchInputChange,
@@ -230,11 +232,15 @@ const RedisViewer: React.FC<RedisViewerProps> = ({ connectionId, redisDB }) => {
         setImportingKeys,
         importConflictMode,
         setSelectedKeys,
+        selectedKey,
         setSelectedKey,
         setKeyValue,
         setListSortOrder,
         setCursor,
         loadKeys,
+        syncSidebarOverview,
+        hasMore,
+        keys,
         redisTopology,
         searchMode,
         setKeys,
@@ -268,6 +274,9 @@ const RedisViewer: React.FC<RedisViewerProps> = ({ connectionId, redisDB }) => {
         ttlForm,
         setTtlModalOpen,
         handleRefresh,
+        syncSidebarOverview,
+        searchPattern,
+        searchMode,
         keyValue,
         setEditModalOpen,
         setEditModalInitial,
@@ -280,8 +289,6 @@ const RedisViewer: React.FC<RedisViewerProps> = ({ connectionId, redisDB }) => {
         renameKeyForm,
         setRenameKeyModalOpen,
         renameTargetKey,
-        keys,
-        selectedKeys,
     });
 
     const {
@@ -323,6 +330,7 @@ const RedisViewer: React.FC<RedisViewerProps> = ({ connectionId, redisDB }) => {
         showTreeKeyTTL,
         formatTTL,
         keyAccentColor,
+        hasMore,
     });
 
     const handleExpandSidebar = useCallback(() => {
@@ -610,6 +618,8 @@ const RedisViewer: React.FC<RedisViewerProps> = ({ connectionId, redisDB }) => {
                 redisSeedAddresses={redisSeedAddresses}
                 redisSentinelMaster={redisSentinelMaster}
                 keys={keys}
+                searchPattern={searchPattern}
+                dbApproxKeyCount={dbApproxKeyCount}
                 searchMode={searchMode}
                 handleSearchModeChange={handleSearchModeChange}
                 searchInput={searchInput}

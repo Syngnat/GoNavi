@@ -15,7 +15,10 @@ import {
   resolveSidebarActiveTabLocateAction,
   canLocateSidebarActiveTab,
 } from './sidebarLocateActiveTab';
+import { DRIVER_MANAGER_WORKBENCH_TAB_ID } from '../../utils/driverManagerTab';
+import { PLUGIN_MANAGER_WORKBENCH_TAB_ID } from '../../utils/pluginManagerTab';
 import { buildOverlayWorkbenchTheme } from '../../utils/overlayWorkbenchTheme';
+import type { TabData } from '../../types';
 
 export const useSidebarStoreState = () => {
   const connections = useStore(state => state.connections);
@@ -39,7 +42,36 @@ export const useSidebarStoreState = () => {
   const addTab = useStore(state => state.addTab);
   const updateQueryTabDraft = useStore(state => state.updateQueryTabDraft);
   const tabs = useWorkbenchTabs();
-  const activeTabId = useStore(state => state.activeTabId);
+  // Subscribe only to narrow primitives derived from activeTabId so normal tab
+  // switches never force a full Sidebar + virtualized tree re-render.
+  const activeTabId = useStore((state) => (
+    state.activeTabId === DRIVER_MANAGER_WORKBENCH_TAB_ID
+    || state.activeTabId === PLUGIN_MANAGER_WORKBENCH_TAB_ID
+      ? state.activeTabId
+      : null
+  ));
+  const activeSpecialTabType = useStore((state) => {
+    const tab = state.activeTabId ? state.tabs.find((item) => item.id === state.activeTabId) : null;
+    if (tab?.type === 'session-workbench' || tab?.type === 'user-management') {
+      return tab.type;
+    }
+    return null;
+  });
+  const activeTabHasConnection = useStore((state) => {
+    const tab = state.activeTabId ? state.tabs.find((item) => item.id === state.activeTabId) : null;
+    return Boolean(
+      tab?.connectionId
+      && state.connections.some((connection) => connection.id === tab.connectionId),
+    );
+  });
+  const canLocateActiveTab = useStore((state) => {
+    const tab = state.activeTabId ? state.tabs.find((item) => item.id === state.activeTabId) : null;
+    const hasConnection = Boolean(
+      tab?.connectionId
+      && state.connections.some((connection) => connection.id === tab.connectionId),
+    );
+    return canLocateSidebarActiveTab(resolveSidebarActiveTabLocateAction({ tab, hasConnection }));
+  });
   const setActiveContext = useStore(state => state.setActiveContext);
   const removeConnection = useStore(state => state.removeConnection);
   const connectionTags = useStore(state => state.connectionTags);
@@ -98,19 +130,14 @@ export const useSidebarStoreState = () => {
   const tableSortPreferenceRef = useRef(tableSortPreference);
   sidebarTreeOrdersRef.current = sidebarTreeOrders;
   tableSortPreferenceRef.current = tableSortPreference;
-  const activeTab = useMemo(() => tabs.find(tab => tab.id === activeTabId) || null, [tabs, activeTabId]);
-  const activeTabHasConnection = useMemo(
-    () => Boolean(
-      activeTab?.connectionId
-      && connections.some((connection) => connection.id === activeTab.connectionId),
-    ),
-    [activeTab?.connectionId, connections],
+  const activeTab = useMemo<TabData | null>(
+    () => (activeSpecialTabType ? ({ id: '', type: activeSpecialTabType, title: '', connectionId: '' } as TabData) : null),
+    [activeSpecialTabType],
   );
   const activeTabLocateAction = useMemo(() => resolveSidebarActiveTabLocateAction({
-    tab: activeTab,
-    hasConnection: activeTabHasConnection,
-  }), [activeTab, activeTabHasConnection]);
-  const canLocateActiveTab = canLocateSidebarActiveTab(activeTabLocateAction);
+    tab: null,
+    hasConnection: false,
+  }), []);
 
   // Background Helper (Duplicate logic for now, ideally shared)
   const getBg = (darkHex: string) => {

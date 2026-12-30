@@ -248,7 +248,10 @@ export const useAppSettingsCenterRender = ({
       },
   ];
   const isSettingsCenterContainedScrollPane =
-      activeSettingsCenterPane?.key === 'theme' || activeSettingsCenterPane?.key === 'ai' || ['tabs-settings', 'editor-settings', 'fonts-settings', 'colors-settings'].includes(activeSettingsCenterPane?.key || '');
+      activeSettingsCenterPane?.key === 'theme'
+      || activeSettingsCenterPane?.key === 'ai'
+      || activeSettingsCenterPane?.key === 'about-go-navi'
+      || ['tabs-settings', 'editor-settings', 'fonts-settings', 'colors-settings'].includes(activeSettingsCenterPane?.key || '');
   const isV2ThemeSettingsPane = activeSettingsCenterPane?.key === 'theme';
   const activeSettingsCenterDetailPanelStyle: React.CSSProperties = {
       ...toolCenterDetailPanelStyle,

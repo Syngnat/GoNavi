@@ -30,10 +30,19 @@ export function isMotionReducedForElement(el: HTMLElement): boolean {
   return readEffectiveElementMotionLevel(el) === 'reduced';
 }
 
-export function readRectSnapshot(el: HTMLElement): RectSnapshot | null {
+export function readRectSnapshot(el: HTMLElement, cachedRadius?: string): RectSnapshot | null {
   const rect = el.getBoundingClientRect();
   if (rect.width <= 0 || rect.height <= 0) {
     return null;
+  }
+  if (cachedRadius) {
+    return {
+      left: rect.left,
+      top: rect.top,
+      width: rect.width,
+      height: rect.height,
+      radius: cachedRadius,
+    };
   }
   const computed = typeof window !== 'undefined' && typeof window.getComputedStyle === 'function'
     ? window.getComputedStyle(el)
@@ -155,6 +164,7 @@ function buildFlightAnimations(
   washEl.style.width = `${toRect.width}px`;
   washEl.style.height = `${toRect.height}px`;
   washEl.style.borderRadius = toRect.radius;
+  washEl.style.willChange = 'transform, opacity';
   clipEl.appendChild(washEl);
   const animations: Animation[] = [];
 
@@ -185,6 +195,7 @@ function buildFlightAnimations(
     barEl.style.width = `${toBar.width}px`;
     barEl.style.height = `${toBar.height}px`;
     barEl.style.borderRadius = toBar.radius;
+    barEl.style.willChange = 'transform, opacity';
     clipEl.appendChild(barEl);
     if (typeof barEl.animate === 'function') {
       const barScaleX = toBar.width > 0 ? fromBar.width / toBar.width : 1;
