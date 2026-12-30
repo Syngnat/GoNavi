@@ -33,28 +33,27 @@ afterEach(() => {
 });
 
 describe('useMacNativeMenuBridge', () => {
-  it('routes native menu clicks to the latest handlers and syncs the language', () => {
+  it('coalesces initial and simultaneous language+theme syncs and routes native clicks to the latest handlers', () => {
     const first = { onOpenPreferences: vi.fn(), onToggleTheme: vi.fn(), onOpenThemeSettings: vi.fn(), onOpenDrivers: vi.fn(), onCheckUpdate: vi.fn(), onOpenAbout: vi.fn() };
     const second = { onOpenPreferences: vi.fn(), onToggleTheme: vi.fn(), onOpenThemeSettings: vi.fn(), onOpenDrivers: vi.fn(), onCheckUpdate: vi.fn(), onOpenAbout: vi.fn() };
     let renderer!: ReturnType<typeof create>;
     act(() => {
-      renderer = create(<Harness enabled language="zh-CN" themeMode="light" {...first} />);
+      renderer = create(<Harness enabled language="zh-CN" themeMode="dark" {...first} />);
     });
-    // 首次挂载：语言与主题模式都同步给原生菜单。
+    // Initial mount emits a single coalesced sync event instead of back-to-back language + theme events.
     expect(emitted).toEqual([
-      [MAC_NATIVE_MENU_EVENTS.language, ['zh-CN']],
-      [MAC_NATIVE_MENU_EVENTS.theme, ['light']],
+      [MAC_NATIVE_MENU_EVENTS.sync, [{ language: 'zh-CN', theme: 'dark' }]],
     ]);
     expect(listenerCount()).toBe(6);
 
-    // 父组件重渲染换了新回调：不重新订阅，但点击走最新回调。
+    // Parent re-render with new callbacks and both language + theme updated: keeps listeners and coalesces sync.
     act(() => {
-      renderer.update(<Harness enabled language="en-US" themeMode="dark" {...second} />);
+      renderer.update(<Harness enabled language="en-US" themeMode="light" {...second} />);
     });
     expect(listenerCount()).toBe(6);
-    expect(emitted.slice(-2)).toEqual([
-      [MAC_NATIVE_MENU_EVENTS.language, ['en-US']],
-      [MAC_NATIVE_MENU_EVENTS.theme, ['dark']],
+    expect(emitted).toEqual([
+      [MAC_NATIVE_MENU_EVENTS.sync, [{ language: 'zh-CN', theme: 'dark' }]],
+      [MAC_NATIVE_MENU_EVENTS.sync, [{ language: 'en-US', theme: 'light' }]],
     ]);
 
     fire(MAC_NATIVE_MENU_EVENTS.openPreferences);
@@ -78,28 +77,73 @@ describe('useMacNativeMenuBridge', () => {
     expect(listenerCount()).toBe(0);
   });
 
-  it('re-syncs the theme mode to the native menu only when it actually changes', () => {
+  it('emits individual language or theme events when only one field changes and ignores unchanged rerenders', () => {
     const handlers = { onOpenPreferences: vi.fn(), onToggleTheme: vi.fn(), onOpenThemeSettings: vi.fn(), onOpenDrivers: vi.fn(), onCheckUpdate: vi.fn(), onOpenAbout: vi.fn() };
     let renderer!: ReturnType<typeof create>;
     act(() => {
       renderer = create(<Harness enabled language="zh-CN" themeMode="light" {...handlers} />);
     });
-    const themeEmits = () => emitted.filter(([name]) => name === MAC_NATIVE_MENU_EVENTS.theme);
-    expect(themeEmits()).toEqual([[MAC_NATIVE_MENU_EVENTS.theme, ['light']]]);
+    expect(emitted).toEqual([
+      [MAC_NATIVE_MENU_EVENTS.sync, [{ language: 'zh-CN', theme: 'light' }]],
+    ]);
 
-    // 重渲染但模式没变：不重复发事件。
+    // Unchanged rerender (including surrounding whitespace on language) must not re-emit.
     act(() => {
-      renderer.update(<Harness enabled language="zh-CN" themeMode="light" {...handlers} />);
+      renderer.update(<Harness enabled language=" zh-CN " themeMode="light" {...handlers} />);
     });
-    expect(themeEmits()).toHaveLength(1);
+    expect(emitted).toHaveLength(1);
 
-    // 用户切到暗色（无论从菜单、标题栏还是快捷键）：菜单标签随之校正。
+    // Theme-only change emits only the lightweight theme event.
     act(() => {
       renderer.update(<Harness enabled language="zh-CN" themeMode="dark" {...handlers} />);
     });
-    expect(themeEmits()).toEqual([
-      [MAC_NATIVE_MENU_EVENTS.theme, ['light']],
+    expect(emitted).toEqual([
+      [MAC_NATIVE_MENU_EVENTS.sync, [{ language: 'zh-CN', theme: 'light' }]],
       [MAC_NATIVE_MENU_EVENTS.theme, ['dark']],
+    ]);
+
+    // Language-only change emits only the language event.
+    act(() => {
+      renderer.update(<Harness enabled language="ja-JP" themeMode="dark" {...handlers} />);
+    });
+    expect(emitted).toEqual([
+      [MAC_NATIVE_MENU_EVENTS.sync, [{ language: 'zh-CN', theme: 'light' }]],
+      [MAC_NATIVE_MENU_EVENTS.theme, ['dark']],
+      [MAC_NATIVE_MENU_EVENTS.language, ['ja-JP']],
+    ]);
+  });
+
+  it('handles empty initial language and re-syncs when re-enabled', () => {
+    const handlers = { onOpenPreferences: vi.fn(), onToggleTheme: vi.fn(), onOpenThemeSettings: vi.fn(), onOpenDrivers: vi.fn(), onCheckUpdate: vi.fn(), onOpenAbout: vi.fn() };
+    let renderer!: ReturnType<typeof create>;
+    act(() => {
+      renderer = create(<Harness enabled language="" themeMode="dark" {...handlers} />);
+    });
+    expect(emitted).toEqual([
+      [MAC_NATIVE_MENU_EVENTS.theme, ['dark']],
+    ]);
+
+    act(() => {
+      renderer.update(<Harness enabled language="zh-CN" themeMode="dark" {...handlers} />);
+    });
+    expect(emitted).toEqual([
+      [MAC_NATIVE_MENU_EVENTS.theme, ['dark']],
+      [MAC_NATIVE_MENU_EVENTS.language, ['zh-CN']],
+    ]);
+
+    // Toggling enabled off then on clears cached state and re-emits a coalesced sync.
+    act(() => {
+      renderer.update(<Harness enabled={false} language="zh-CN" themeMode="dark" {...handlers} />);
+    });
+    expect(listenerCount()).toBe(0);
+    act(() => {
+      renderer.update(<Harness enabled language="zh-CN" themeMode="dark" {...handlers} />);
+    });
+    expect(listenerCount()).toBe(6);
+    expect(emitted).toEqual([
+      [MAC_NATIVE_MENU_EVENTS.theme, ['dark']],
+      [MAC_NATIVE_MENU_EVENTS.language, ['zh-CN']],
+      [MAC_NATIVE_MENU_EVENTS.sync, [{ language: 'zh-CN', theme: 'dark' }]],
     ]);
   });
 
