@@ -16,6 +16,7 @@ import (
 	"GoNavi-Wails/internal/appdata"
 	"GoNavi-Wails/internal/cloudbackup"
 	"GoNavi-Wails/internal/connection"
+	"GoNavi-Wails/internal/logger"
 )
 
 func (a *App) buildCloudBackupPayload(config CloudBackupConfig) ([]byte, error) {
@@ -247,7 +248,10 @@ func (a *App) CloudBackupSyncNow() (CloudBackupStatus, error) {
 		return CloudBackupStatus{}, err
 	}
 	defer done()
-	return a.cloudBackupSyncWithOptions(ctx, true)
+	return a.cloudBackupSyncWithOptions(ctx, cloudBackupSyncOptions{
+		primeSnapshotCache: true,
+		bidirectionalPull:  true,
+	})
 }
 
 func (a *App) acquireCloudBackupSyncLock(ctx context.Context) error {
@@ -275,10 +279,10 @@ func (a *App) acquireCloudBackupSyncLock(ctx context.Context) error {
 }
 
 func (a *App) cloudBackupSync(parent context.Context) (CloudBackupStatus, error) {
-	return a.cloudBackupSyncWithOptions(parent, false)
+	return a.cloudBackupSyncWithOptions(parent, cloudBackupSyncOptions{})
 }
 
-func (a *App) cloudBackupSyncWithOptions(parent context.Context, primeSnapshotCache bool) (CloudBackupStatus, error) {
+func (a *App) cloudBackupSyncWithOptions(parent context.Context, opts cloudBackupSyncOptions) (CloudBackupStatus, error) {
 	if parent == nil {
 		parent = context.Background()
 	}
@@ -305,22 +309,55 @@ func (a *App) cloudBackupSyncWithOptions(parent context.Context, primeSnapshotCa
 		return a.recordCloudBackupFailure(config, err)
 	}
 	defer closeRemote()
+
+	ctx, cancel := context.WithTimeout(parent, 120*time.Second)
+	defer cancel()
+
+	var pulled cloudBackupBidirectionalSummary
+	if opts.bidirectionalPull {
+		remotePayload, hasRemote, fetchErr := a.fetchCloudBackupPayloadForSync(ctx, remote, config, secrets)
+		if fetchErr != nil {
+			logger.Error(fetchErr, "云端双向同步失败：场景=立即同步 | 操作=拉取远端备份 | 结果=失败 | 失败阶段=读取并解密远端快照 | 初步判断=远端不可达、权限不足或加密密码不匹配 | 建议=检查网络通道与加密密码后重试，本次未覆盖远端备份 | 服务=%s", config.Provider)
+			return a.recordCloudBackupFailure(config, fetchErr)
+		}
+		if hasRemote {
+			var mergeErr error
+			pulled, mergeErr = a.mergeMissingCloudBackupPayload(config, remotePayload)
+			if mergeErr != nil {
+				logger.Error(mergeErr, "云端双向同步失败：场景=立即同步 | 操作=本地优先合并缺失项 | 结果=失败 | 失败阶段=合并远端独有项到本地 | 初步判断=本地存储读写失败或远端快照结构异常 | 建议=检查本地配置目录权限后重试，本次未覆盖远端备份 | 服务=%s", config.Provider)
+				return a.recordCloudBackupFailure(config, mergeErr)
+			}
+			if pulled.pulledConnections > 0 {
+				a.notifySavedConnectionsChanged()
+			}
+		}
+	}
+
 	payload, err := a.buildCloudBackupPayload(config)
 	if err != nil {
+		if pulled.hasPulled() {
+			a.markCloudBackupDirty()
+		}
 		return a.recordCloudBackupFailure(config, err)
 	}
 	defer clear(payload)
 	envelope, err := cloudbackup.Encrypt(payload, secrets.EncryptionPassword)
 	if err != nil {
+		if pulled.hasPulled() {
+			a.markCloudBackupDirty()
+		}
 		return a.recordCloudBackupFailure(config, err)
 	}
-	ctx, cancel := context.WithTimeout(parent, 120*time.Second)
-	defer cancel()
 	metadata, err := remote.Put(ctx, envelope)
 	if err != nil {
+		if pulled.hasPulled() {
+			a.markCloudBackupDirty()
+		}
+		logger.Error(err, "云端备份上传失败：场景=云端同步 | 操作=上传加密快照 | 结果=失败 | 失败阶段=写入远端对象 | 初步判断=网络中断或远端写入被拒绝 | 建议=检查远端目录写权限与网络连接后重试 | 服务=%s", config.Provider)
 		return a.recordCloudBackupFailure(config, err)
 	}
-	if primeSnapshotCache {
+	a.clearCloudBackupPreviewCache()
+	if opts.primeSnapshotCache {
 		a.storeCloudBackupRemoteSnapshotCache(config, secrets.EncryptionPassword, metadata, envelope)
 	} else {
 		a.clearCloudBackupRemoteSnapshotCache()
@@ -341,7 +378,15 @@ func (a *App) cloudBackupSyncWithOptions(parent context.Context, primeSnapshotCa
 		a.clearCloudBackupDirty(dirtyRevision)
 	}
 	dirty, _ = a.cloudBackupDirtyState()
-	return a.cloudBackupStatusFromConfig(updatedConfig, dirty), nil
+	result := a.cloudBackupStatusFromConfig(updatedConfig, dirty)
+	result.PulledConnections = pulled.pulledConnections
+	result.PulledQueries = pulled.pulledQueries
+	result.PulledFiles = pulled.pulledFiles
+	result.RestartRequired = pulled.restartRequired
+	if opts.bidirectionalPull {
+		logger.Infof("云端双向同步完成：场景=立即同步 | 操作=本地优先上传并补全缺失项 | 结果=成功 | 服务=%s 补全连接=%d 补全查询=%d 补全配置文件=%d 需重启=%v", config.Provider, pulled.pulledConnections, pulled.pulledQueries, pulled.pulledFiles, pulled.restartRequired)
+	}
+	return result, nil
 }
 
 func (a *App) recordCloudBackupFailure(config CloudBackupConfig, syncErr error) (CloudBackupStatus, error) {

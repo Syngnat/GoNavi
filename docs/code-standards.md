@@ -66,6 +66,11 @@
 - tag 只能打在 `main` 上，且该 commit 或其后继 commit 有成功的 `CI Gate`。
 - `release.yml` 的 `Verify CI Gate` 未通过时不得构建/发布；旧 tag 重跑必须显式
   `allow_missing_ci`。
+- **用户可读双语更新日志契约**（由 `internal/repoguard/changelog_contract_test.go` 与 `tools/generate-release-notes.test.py` 自动化守卫）：
+  - 仓库根目录维护 [`CHANGELOG.md`](../CHANGELOG.md)，正式版 `vX.Y.Z` 发版前必须具备对应 `## X.Y.Z` 小节，且同时包含 `### 中文` 与 `### English`；`dev-latest`（`dev-publish.yml`）优先读取 `## Unreleased` 草稿，无内容时自动回退提交摘要；
+  - `### 中文` 与 `### English` 直接面向**普通终端用户**展示在应用内更新弹窗中：每条以 `- **新增**：` / `- **优化**：` / `- **修复**：` / `- **安全**：`（英文 `- **New**:` / `- **Improved**:` / `- **Fixed**:` / `- **Security**:`）开头，使用平实易懂的一句话描述（中文 ≤ 130 字、英文 ≤ 240 字符）；
+  - **严禁**在 `CHANGELOG.md` 中编写 `#### 技术细节` / `#### Technical Details` 小节，**严禁**出现反引号代码符号（`` `...` ``）、源码路径、内部常量标识符、缩进嵌套技术子项、Conventional Commit 前缀、`(#123)` PR 编号或 `@mention`；工程排查与实现说明一律留在 commit body、PR 描述或 `LESSONS.md`；
+  - 静态更新清单（`latest.json` / `latest-dev.json`）仅内嵌赞助提示（`HUALONG_SPONSOR_NOTICE`）与双语用户更新摘要；安装包下载表、贡献者 `@mention`、未签名 macOS 安装提示与 provenance HTML 注释仅保留在 GitHub Release 页面。
 - 发布资产必须满足 `publish-release.yml` 的精确资产契约；版本号、Latest、校验和、
   安装包/CLI/驱动资产缺一不可。
 - 没有真实验证过的平台/数据库，不在 release notes 里写成“已支持”。

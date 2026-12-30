@@ -32,6 +32,7 @@ import (
 	"GoNavi-Wails/internal/deeplink"
 	"GoNavi-Wails/internal/desktop"
 	"GoNavi-Wails/internal/fileassoc"
+	"GoNavi-Wails/internal/logger"
 	"GoNavi-Wails/internal/mcpserver"
 	"GoNavi-Wails/internal/nativewindow"
 	"GoNavi-Wails/internal/plugin"
@@ -206,6 +207,7 @@ func main() {
 	defer func() {
 		if r := recover(); r != nil {
 			reportStartupFailure("panic", fmt.Sprint(r), webviewBrowserPath, debug.Stack())
+			logger.Close()
 			os.Exit(2)
 		}
 	}()
@@ -295,16 +297,23 @@ func main() {
 
 	var wailsApp *application.App
 	var mainWindow *application.WebviewWindow
-	showInitialWindow := func() {
+	showInitialWindow := func(reason string) {
 		if mainWindow != nil && startupWindowPresented.CompareAndSwap(false, true) {
+			if reason == "fallback_timeout" {
+				logger.Warnf("前端首屏握手超时，仍显示主窗口：场景=桌面应用启动 | 操作=显示主窗口 | 结果=降级成功 | 失败阶段=frontend_ready | 初步判断=前端未在5秒内上报就绪事件 | 建议=检查前端启动日志或WebView加载状态")
+			} else {
+				logger.Infof("主窗口首次显示完成：场景=桌面应用启动 | 操作=显示主窗口 | 结果=成功 | 触发来源=%s", reason)
+			}
 			presentMainWindow(mainWindow)
 		}
 	}
-	presentExistingWindow := func() {
+	presentExistingWindow := func(reason string) {
 		if mainWindow == nil {
 			return
 		}
-		startupWindowPresented.Store(true)
+		if startupWindowPresented.CompareAndSwap(false, true) {
+			logger.Infof("主窗口首次显示完成：场景=桌面应用启动 | 操作=显示主窗口 | 结果=成功 | 触发来源=%s", reason)
+		}
 		presentMainWindow(mainWindow)
 	}
 	queueOrDispatchDeepLink(nil, firstDeepLinkArg(os.Args[1:]))
@@ -341,14 +350,14 @@ func main() {
 			// the handler's allow flag, so the retried quit passes through.
 			return shouldAllowApplicationQuit(&quitting, closeGuard)
 		},
+		PanicHandler: func(details *application.PanicDetails) {
+			handleWailsRuntimePanic(details, startupWindowPresented.Load(), webviewBrowserPath, reportStartupFailure, func() {
+				logger.Close()
+				os.Exit(1)
+			})
+		},
 		ErrorHandler: func(err error) {
-			if err == nil {
-				return
-			}
-			log.Printf("wails error: %v", err)
-			if shouldReportStartupErrorDialog(err, startupWindowPresented.Load()) {
-				reportStartupFailure("wails", err.Error(), webviewBrowserPath, debug.Stack())
-			}
+			handleWailsRuntimeError(err, startupWindowPresented.Load(), webviewBrowserPath, reportStartupFailure)
 		},
 		PostShutdown: desktop.DestroyRemainingWindowsForExit,
 	}
@@ -357,7 +366,7 @@ func main() {
 		appOptions.SingleInstance = &application.SingleInstanceOptions{
 			UniqueID: singleInstance.UniqueID,
 			OnSecondInstanceLaunch: func(data application.SecondInstanceData) {
-				presentExistingWindow()
+				presentExistingWindow("second_instance")
 				queueOrDispatchDeepLink(wailsApp, firstDeepLinkArg(data.Args))
 				queueOrOpenFiles(wailsApp, sqlFileArgs(data.Args))
 			},
@@ -389,9 +398,13 @@ func main() {
 			OnClick(func(*application.Context) {
 				wailsApp.Event.Emit("gonavi:native-select-current-line")
 			})
-		localizer, localizerErr := i18n.NewLocalizer(resolveStartupMenuLanguage())
+		startupMenuLanguage := resolveStartupMenuLanguage()
+		localizer, localizerErr := i18n.NewLocalizer(startupMenuLanguage)
 		if localizerErr != nil {
+			logger.Warnf("加载 macOS 原生菜单语言目录失败：场景=桌面应用启动 | 操作=初始化原生菜单 | 结果=降级继续 | 失败阶段=加载i18n目录 | 初步判断=内置语言目录读取失败 | 建议=检查安装包完整性 | 语言=%s | 错误=%v", startupMenuLanguage, localizerErr)
 			log.Printf("load menu language catalog failed: %v", localizerErr)
+		} else {
+			logger.Debugf("macOS 原生菜单初始化完成：场景=桌面应用启动 | 操作=初始化原生菜单 | 结果=成功 | 初始语言=%s", startupMenuLanguage)
 		}
 		preferences := newMacPreferencesMenu(localizer, func(event string) {
 			wailsApp.Event.Emit(event)
@@ -399,13 +412,33 @@ func main() {
 		preferences.appendTo(menu)
 		wailsApp.Menu.SetApplicationMenu(menu)
 		wailsApp.Event.On(nativeMenuLanguageEvent, func(event *application.CustomEvent) {
-			if value, ok := event.Data.(string); ok && preferences.setLanguage(value) {
-				menu.Update()
+			if event == nil {
+				return
+			}
+			if value, ok := parseMacMenuStringPayload(event.Data); ok {
+				preferences.setLanguage(value)
+			} else if event.Data != nil {
+				logger.Warnf("忽略无效 macOS 原生菜单语言事件：场景=桌面菜单同步 | 操作=解析语言载荷 | 结果=忽略 | 失败阶段=载荷解析 | 初步判断=前端事件载荷格式不符合预期 | 建议=检查前端事件契约 | 事件=%s | 类型=%T", nativeMenuLanguageEvent, event.Data)
 			}
 		})
 		wailsApp.Event.On(nativeMenuThemeEvent, func(event *application.CustomEvent) {
-			if value, ok := event.Data.(string); ok && preferences.setTheme(value) {
-				menu.Update()
+			if event == nil {
+				return
+			}
+			if value, ok := parseMacMenuStringPayload(event.Data); ok {
+				preferences.setTheme(value)
+			} else if event.Data != nil {
+				logger.Warnf("忽略无效 macOS 原生菜单主题事件：场景=桌面菜单同步 | 操作=解析主题载荷 | 结果=忽略 | 失败阶段=载荷解析 | 初步判断=前端事件载荷格式不符合预期 | 建议=检查前端事件契约 | 事件=%s | 类型=%T", nativeMenuThemeEvent, event.Data)
+			}
+		})
+		wailsApp.Event.On(nativeMenuSyncEvent, func(event *application.CustomEvent) {
+			if event == nil {
+				return
+			}
+			if payload, ok := parseMacMenuSyncPayload(event.Data); ok {
+				preferences.syncPreferences(payload)
+			} else if event.Data != nil {
+				logger.Warnf("忽略无效 macOS 原生菜单合并同步事件：场景=桌面菜单同步 | 操作=解析合并同步载荷 | 结果=忽略 | 失败阶段=载荷解析 | 初步判断=前端事件载荷格式不符合预期 | 建议=检查前端事件契约 | 事件=%s | 类型=%T", nativeMenuSyncEvent, event.Data)
 			}
 		})
 	}
@@ -422,7 +455,7 @@ func main() {
 		appcore.SetFrontendIdleForMemoryTrim(backend, false)
 		desktop.TuneWebViewDevToolsMemory()
 		backend.ScheduleStartupMemoryTrim()
-		presentExistingWindow()
+		presentExistingWindow("frontend_ready")
 		if runtime.GOOS == "windows" {
 			brandIconOnce.Do(func() {
 				if err := appcore.InitializePersistedNativeBrandIcon(backend, context.Background()); err != nil {
@@ -446,13 +479,13 @@ func main() {
 		// macOS delivers cold-start URLs here, not through os.Args; queue until
 		// the React listeners exist.
 		if queueOrDispatchDeepLink(wailsApp, event.Context().URL()) {
-			presentExistingWindow()
+			presentExistingWindow("deep_link")
 		}
 	})
 	wailsApp.Event.OnApplicationEvent(events.Common.ApplicationOpenedWithFile, func(event *application.ApplicationEvent) {
 		eventContext := event.Context()
 		if queueOrOpenNativeFiles(wailsApp, openedFilePaths(eventContext.Filename(), eventContext.OpenedFiles()), runtime.GOOS == "windows") {
-			presentExistingWindow()
+			presentExistingWindow("open_file")
 		}
 	})
 
@@ -551,13 +584,16 @@ func main() {
 	if hideUntilFrontendReady {
 		// The frontend shows the window after its first paint; this fallback
 		// keeps a broken bundle visible instead of leaving an invisible app.
-		time.AfterFunc(5*time.Second, showInitialWindow)
+		time.AfterFunc(5*time.Second, func() {
+			showInitialWindow("fallback_timeout")
+		})
 	} else {
-		showInitialWindow()
+		showInitialWindow("immediate")
 	}
 
 	if err := wailsApp.Run(); err != nil {
-		reportStartupFailure("run", err.Error(), webviewBrowserPath, debug.Stack())
+		reportStartupFailure("run", safeErrorMessage(err), webviewBrowserPath, debug.Stack())
+		logger.Close()
 		log.Fatal(err)
 	}
 }

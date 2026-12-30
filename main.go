@@ -280,20 +280,31 @@ func main() {
 			defer signalStartupNativeIconReady()
 			runtimeCtx = ctx
 			if preferencesMenu != nil {
+				preferencesMenu.bindMenuUpdater(func() {
+					wailsRuntime.MenuUpdateApplicationMenu(ctx)
+				})
 				wailsRuntime.EventsOn(ctx, nativeMenuLanguageEvent, func(data ...interface{}) {
 					if len(data) == 0 {
 						return
 					}
-					if language, ok := data[0].(string); ok && preferencesMenu.setLanguage(language) {
-						wailsRuntime.MenuUpdateApplicationMenu(ctx)
+					if language, ok := parseMacMenuStringPayload(data[0]); ok {
+						preferencesMenu.setLanguage(language)
 					}
 				})
 				wailsRuntime.EventsOn(ctx, nativeMenuThemeEvent, func(data ...interface{}) {
 					if len(data) == 0 {
 						return
 					}
-					if mode, ok := data[0].(string); ok && preferencesMenu.setTheme(mode) {
-						wailsRuntime.MenuUpdateApplicationMenu(ctx)
+					if mode, ok := parseMacMenuStringPayload(data[0]); ok {
+						preferencesMenu.setTheme(mode)
+					}
+				})
+				wailsRuntime.EventsOn(ctx, nativeMenuSyncEvent, func(data ...interface{}) {
+					if len(data) == 0 {
+						return
+					}
+					if payload, ok := parseMacMenuSyncPayload(data[0]); ok {
+						preferencesMenu.syncPreferences(payload)
 					}
 				})
 			}

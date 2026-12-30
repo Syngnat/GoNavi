@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 
 import { EventsEmit, EventsOn } from '../../wailsjs/runtime';
 
-/** 与 Go 侧 mac_preferences_menu.go 中的事件名一一对应。 */
+// Event names shared with mac_preferences_menu.go and cmd/wails3app/menu.go.
 export const MAC_NATIVE_MENU_EVENTS = {
   openPreferences: 'gonavi:native-open-preferences',
   toggleTheme: 'gonavi:native-toggle-theme',
@@ -12,14 +12,20 @@ export const MAC_NATIVE_MENU_EVENTS = {
   openAbout: 'gonavi:native-open-about',
   language: 'gonavi:native-menu-language',
   theme: 'gonavi:native-menu-theme',
+  sync: 'gonavi:native-menu-sync',
 } as const;
 
-export interface MacNativeMenuBridgeOptions {
-  /** 仅 macOS 桌面运行时有原生菜单栏；其余环境整个 hook 不做任何事。 */
-  enabled: boolean;
-  /** 当前界面语言，变化时同步给原生菜单重打标签。 */
+export interface MacNativeMenuSyncPayload {
   language: string;
-  /** 当前主题模式，变化时同步给原生菜单，让「切换主题」标签说明点击后会切到哪个模式。 */
+  theme: 'light' | 'dark';
+}
+
+export interface MacNativeMenuBridgeOptions {
+  // Only macOS desktop runtime exposes the native menu bar; inactive elsewhere.
+  enabled: boolean;
+  // Current UI language; changes are synced to relabel the native menu bar.
+  language: string;
+  // Current theme mode; controls the toggle-theme menu item label.
   themeMode: 'light' | 'dark';
   onOpenPreferences: () => void;
   onToggleTheme: () => void;
@@ -29,13 +35,11 @@ export interface MacNativeMenuBridgeOptions {
   onOpenAbout: () => void;
 }
 
-/**
- * 把 macOS 菜单栏「GoNavi 设置」「主题」「驱动管理」「关于」（检查更新 / 打开关于页）菜单接到前端已有的处理函数上。
- *
- * 原生菜单只负责发事件，行为全部复用标题栏按钮的回调，两处入口不会走偏。
- * 回调走 ref：订阅只在 enabled 变化时重建，不会因为父组件每次渲染生成新
- * 闭包而反复注销/注册 Wails 事件。
- */
+// Connects macOS native menu bar items (Settings / Theme / Driver Manager / About)
+// to existing frontend handlers and syncs language/theme changes back to Go.
+// Startup or simultaneous language + theme changes are coalesced into a single
+// `gonavi:native-menu-sync` event so Go updates labels in one serialized pass;
+// single-field changes continue emitting individual language/theme events.
 export function useMacNativeMenuBridge({
   enabled,
   language,
@@ -49,6 +53,8 @@ export function useMacNativeMenuBridge({
 }: MacNativeMenuBridgeOptions): void {
   const handlersRef = useRef({ onOpenPreferences, onToggleTheme, onOpenThemeSettings, onOpenDrivers, onCheckUpdate, onOpenAbout });
   handlersRef.current = { onOpenPreferences, onToggleTheme, onOpenThemeSettings, onOpenDrivers, onCheckUpdate, onOpenAbout };
+
+  const lastSyncedRef = useRef<{ language: string; themeMode: 'light' | 'dark' } | null>(null);
 
   useEffect(() => {
     if (!enabled) {
@@ -68,14 +74,41 @@ export function useMacNativeMenuBridge({
   }, [enabled]);
 
   useEffect(() => {
-    if (enabled && language) {
-      EventsEmit(MAC_NATIVE_MENU_EVENTS.language, language);
+    if (!enabled) {
+      lastSyncedRef.current = null;
+      return;
     }
-  }, [enabled, language]);
 
-  useEffect(() => {
-    if (enabled) {
-      EventsEmit(MAC_NATIVE_MENU_EVENTS.theme, themeMode);
+    const normalizedLanguage = typeof language === 'string' ? language.trim() : '';
+    const prev = lastSyncedRef.current;
+    const languageChanged = normalizedLanguage.length > 0 && prev?.language !== normalizedLanguage;
+    const themeChanged = prev?.themeMode !== themeMode;
+
+    if (languageChanged && themeChanged) {
+      const payload: MacNativeMenuSyncPayload = {
+        language: normalizedLanguage,
+        theme: themeMode,
+      };
+      EventsEmit(MAC_NATIVE_MENU_EVENTS.sync, payload);
+      lastSyncedRef.current = { language: normalizedLanguage, themeMode };
+      return;
     }
-  }, [enabled, themeMode]);
+
+    if (languageChanged) {
+      EventsEmit(MAC_NATIVE_MENU_EVENTS.language, normalizedLanguage);
+      lastSyncedRef.current = {
+        language: normalizedLanguage,
+        themeMode: prev?.themeMode ?? themeMode,
+      };
+      return;
+    }
+
+    if (themeChanged) {
+      EventsEmit(MAC_NATIVE_MENU_EVENTS.theme, themeMode);
+      lastSyncedRef.current = {
+        language: prev?.language ?? '',
+        themeMode,
+      };
+    }
+  }, [enabled, language, themeMode]);
 }

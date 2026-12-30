@@ -16,10 +16,12 @@ description: >-
 3. 迁移本地改动：未提交修改随工作区带过去；已提交改动用 `cherry-pick`。
 4. 未经用户明确要求，不主动 `commit`、不主动 `push`。
 
-## 2. 提交规范
+## 2. 提交与更新日志规范
 
 - 遵循 `CONTRIBUTING.md`：`emoji type(scope): 中文描述`（可搭配 `git-commit-message-cn`）。
 - commit body 写清根因、用户可见变化、验证命令与未运行项。
+- 面向用户的显著功能/优化/修复同步补充到根目录 `CHANGELOG.md` 的 `## Unreleased`（`### 中文` + `### English`，面向普通用户的一句话摘要；禁止 `#### 技术细节` / `#### Technical Details`、反引号、文件路径、代码标识符与嵌套技术子项；详见 `docs/code-standards.md` §8）。
+- 正式打 `vX.Y.Z` tag 前须将 `## Unreleased` 收口为 `## X.Y.Z` 并通过 `python3 tools/generate-release-notes.py --validate-changelog CHANGELOG.md --tag vX.Y.Z` 与 `go test -count=1 ./internal/repoguard/...`。
 - 改了 `shared/i18n/*.json` 必须同步全部 6 语言并运行 `go generate ./shared/i18n` 提交最新 `shared/i18n/catalog.zip`。
 
 ## 3. 创建 PR 与自动合并

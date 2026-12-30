@@ -229,10 +229,17 @@ func TestCloudBackupCacheLifecycleWeakETagAndShutdownCancellation(t *testing.T) 
 		t.Fatal("background cloudBackupSync must not cache remote snapshot in memory")
 	}
 
-	// Interactive CloudBackupSyncNow caches encrypted envelope with weak ETag; PreviewRestore gets HTTP 304.
+	// Interactive CloudBackupSyncNow performs a bidirectional pull against the uncached remote
+	// (1 full GET) before uploading and priming remoteSnapshotCache with the weak ETag.
 	if _, err := application.CloudBackupSyncNow(); err != nil {
 		t.Fatalf("CloudBackupSyncNow failed: %v", err)
 	}
+	if got := get200Hits.Load(); got != 1 {
+		t.Fatalf("expected bidirectional CloudBackupSyncNow to read uncached remote once, got 200=%d", got)
+	}
+	get200Hits.Store(0)
+
+	// Subsequent PreviewRestore must hit HTTP 304 with 0 full downloads using the primed weak ETag cache.
 	preview, err := application.CloudBackupPreviewRestore()
 	if err != nil {
 		t.Fatalf("CloudBackupPreviewRestore failed: %v", err)

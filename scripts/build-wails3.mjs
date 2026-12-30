@@ -39,4 +39,7 @@ const output = process.platform === 'win32'
   : process.platform === 'darwin'
     ? 'build/bin/GoNavi.app'
     : 'build/bin/GoNavi';
+if (process.platform === 'darwin') {
+  run('bash', ['scripts/codesign-dev-app.sh', output]);
+}
 console.log(`built ${output}`);

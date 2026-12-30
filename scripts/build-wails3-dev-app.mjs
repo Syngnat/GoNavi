@@ -23,7 +23,7 @@ if (process.platform !== 'darwin') {
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const binDir = process.argv[2] || 'bin';
 const appName = process.argv[3] || 'GoNavi';
-const appDir = join(root, binDir, `${appName}.app`);
+const appDir = resolve(root, binDir, `${appName}.app`);
 const contentsDir = join(appDir, 'Contents');
 const macOSDir = join(contentsDir, 'MacOS');
 const resourcesDir = join(contentsDir, 'Resources');
@@ -66,6 +66,12 @@ execFileSync(
     '--output',
     join(contentsDir, 'Info.plist'),
   ],
+  { cwd: root, stdio: 'inherit' },
+);
+
+execFileSync(
+  'bash',
+  [join(root, 'scripts/codesign-dev-app.sh'), appDir],
   { cwd: root, stdio: 'inherit' },
 );
 console.log(`built ${join(binDir, `${appName}.app`)}`);

@@ -34,9 +34,14 @@ WINDOWS_MSI_PREFIXES = (
 
 PLATFORM_SENSITIVE_EXACT = frozenset({
     ".github/workflows/backend-tests.yml",
+    "Taskfile.yml",
     "go.mod",
     "go.sum",
     "main.go",
+    "scripts/build-wails3-dev-app.mjs",
+    "scripts/build-wails3.mjs",
+    "scripts/ci-build-wails3-release.sh",
+    "scripts/codesign-dev-app.sh",
     "scripts/render-darwin-info-plist.py",
     "tools/ci-detect-backend-scope.py",
     "tools/macos-file-associations.test.py",

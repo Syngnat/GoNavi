@@ -117,9 +117,17 @@ func TestSaveCloudBackupConfigValidatesEndpointWhenEnabled(t *testing.T) {
 }
 
 func TestCloudBackupOnExitSkipsSyncWhenNotDirty(t *testing.T) {
-	var hits atomic.Int32
+	var putHits atomic.Int32
+	var totalHits atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		hits.Add(1)
+		totalHits.Add(1)
+		if r.Method == http.MethodGet {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		if r.Method == http.MethodPut {
+			putHits.Add(1)
+		}
 		w.WriteHeader(http.StatusCreated)
 	}))
 	defer server.Close()
@@ -143,12 +151,13 @@ func TestCloudBackupOnExitSkipsSyncWhenNotDirty(t *testing.T) {
 	if _, err := application.CloudBackupSyncNow(); err != nil {
 		t.Fatalf("CloudBackupSyncNow failed: %v", err)
 	}
-	if got := hits.Load(); got != 1 {
+	if got := putHits.Load(); got != 1 {
 		t.Fatalf("expected 1 upload from CloudBackupSyncNow, got %d", got)
 	}
+	hitsAfterSync := totalHits.Load()
 	application.shutdownCloudBackup()
-	if got := hits.Load(); got != 1 {
-		t.Fatalf("shutdownCloudBackup uploaded despite clean state: hits=%d", got)
+	if got := putHits.Load(); got != 1 || totalHits.Load() != hitsAfterSync {
+		t.Fatalf("shutdownCloudBackup made extra requests despite clean state: puts=%d total=%d (afterSync=%d)", got, totalHits.Load(), hitsAfterSync)
 	}
 }
 
@@ -272,6 +281,10 @@ func TestCloudBackupPreviewIncludesConnectionSidebarGroupsDBTypesAndUses304Cache
 			w.Header().Set("ETag", currentETag)
 			w.WriteHeader(http.StatusCreated)
 		case http.MethodGet:
+			if len(storedEnvelope) == 0 {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
 			if r.Header.Get("If-None-Match") == currentETag && currentETag != "" {
 				get304Hits.Add(1)
 				w.Header().Set("ETag", currentETag)

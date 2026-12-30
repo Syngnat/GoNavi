@@ -5,11 +5,21 @@ import type {
   SavedQuery,
   SavedQueryGroup,
 } from '../../types';
-import { CLOUD_BACKUP_CATEGORY_IDS } from '../CloudBackupCategorySelector';
 import type {
   CloudBackupRestorePreview,
   CloudBackupRestoreResult,
 } from '../CloudBackupRestoreDialog';
+
+export const CLOUD_BACKUP_CATEGORY_IDS = [
+  'connections',
+  'saved_queries',
+  'ai_settings',
+  'proxy_settings',
+  'daily_secrets',
+  'update_settings',
+] as const;
+
+export type CloudBackupCategoryID = typeof CLOUD_BACKUP_CATEGORY_IDS[number];
 
 export type CloudBackupTranslate = (key: string, params?: I18nParams) => string;
 
@@ -92,12 +102,20 @@ export interface CloudBackupPreviewItemResult {
   truncated?: boolean;
 }
 
+export interface CloudBackupSyncStatus {
+  lastSyncAt?: string;
+  pulledConnections?: number;
+  pulledQueries?: number;
+  pulledFiles?: number;
+  restartRequired?: boolean;
+}
+
 export interface CloudBackupBindings {
   CloudBackupGetConfig?: () => Promise<CloudBackupConfig>;
   SaveCloudBackupConfig?: (input: Record<string, unknown>) => Promise<CloudBackupConfig>;
   CloudBackupRevealSecret?: (field: CloudBackupSecretField) => Promise<string>;
   CloudBackupTestConnection?: (input: Record<string, unknown>) => Promise<CloudBackupTestResult>;
-  CloudBackupSyncNow?: () => Promise<{ lastSyncAt?: string }>;
+  CloudBackupSyncNow?: () => Promise<CloudBackupSyncStatus>;
   CloudBackupPreviewRestore?: () => Promise<CloudBackupRestorePreview>;
   CloudBackupPreviewItem?: (
     confirmationToken: string,

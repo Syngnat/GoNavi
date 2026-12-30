@@ -103,52 +103,42 @@ Most database GUIs are Electron shells with megabytes of tax. GoNavi takes a dif
 
 ### Product screenshots
 
-Each image is a **full GoNavi application window** (1440×900) captured from the latest dev build, scaled proportionally for README display.
+Each image is a **full GoNavi application window** (2000×1022) captured from the latest dev build, scaled proportionally for README display.
 
 <table>
   <tr>
     <td align="center" width="50%">
-      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/01-home-workbench.png" alt="GoNavi full window — workbench with connections, saved queries, and quick actions" width="100%" />
-      <br /><sub><b>Workbench</b> — connections, saved queries, quick actions</sub>
+      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/02-query-editor.jpg" alt="GoNavi full window — multi-tab SQL editor with syntax highlighting, saved queries, and object tree" width="100%" />
+      <br /><sub><b>SQL editor</b> — multi-tab queries, syntax highlighting, saved queries</sub>
     </td>
     <td align="center" width="50%">
-      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/02-query-editor.png" alt="GoNavi full window — SQL editor with result grid and object tree" width="100%" />
-      <br /><sub><b>SQL editor</b> — highlighting, result grid, object tree</sub>
+      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/06-new-connection.jpg" alt="GoNavi full window — categorized data-source picker with 60+ data sources" width="100%" />
+      <br /><sub><b>New connection</b> — searchable picker across 60+ data sources</sub>
     </td>
   </tr>
   <tr>
     <td align="center">
-      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/04-ai-assistant.png" alt="GoNavi full window — AI assistant with schema context and generated SQL" width="100%" />
-      <br /><sub><b>AI assistant</b> — schema-aware chat, insert / run / preview generated SQL</sub>
+      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/04-ai-assistant.jpg" alt="GoNavi full window — data grid alongside GoNavi AI assistant with table schema context" width="100%" />
+      <br /><sub><b>Data grid &amp; AI assistant</b> — schema-aware SQL generation, explanation, and optimization</sub>
     </td>
     <td align="center">
-      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/05-ai-settings.png" alt="GoNavi full window — AI settings, built-in tools and recommended flows" width="100%" />
-      <br /><sub><b>AI settings</b> — built-in tools and recommended inspection flows</sub>
-    </td>
-  </tr>
-  <tr>
-    <td align="center">
-      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/06-new-connection.png" alt="GoNavi full window — new connection data-source selector" width="100%" />
-      <br /><sub><b>New connection</b> — searchable, categorized data-source picker</sub>
-    </td>
-    <td align="center">
-      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/08-sql-execution-history.png" alt="GoNavi full window — SQL execution history with filters and detail panel" width="100%" />
-      <br /><sub><b>SQL execution history</b> — filter, inspect, refill into the editor</sub>
+      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/12-redis-monitor.jpg" alt="GoNavi full window — real-time Redis instance monitoring dashboard" width="100%" />
+      <br /><sub><b>Redis monitor</b> — real-time QPS, CPU, memory, cache hit rate, and replication</sub>
     </td>
   </tr>
   <tr>
     <td align="center">
-      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/09-sql-audit.png" alt="GoNavi full window — SQL audit center" width="100%" />
-      <br /><sub><b>SQL audit center</b> — desensitized SQL evidence across connections</sub>
+      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/05-ai-settings.jpg" alt="GoNavi full window — AI provider configuration and SQL AI autocomplete settings" width="100%" />
+      <br /><sub><b>AI settings</b> — multi-provider setup, SQL AI autocomplete, context &amp; guardrails</sub>
     </td>
     <td align="center">
-      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/07-settings-themes.png" alt="GoNavi full window — settings center with built-in themes" width="100%" />
-      <br /><sub><b>Settings</b> — built-in themes, fonts, workspace, and more</sub>
+      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/13-settings-about.jpg" alt="GoNavi full window — settings center with update channels and mirror selection" width="100%" />
+      <br /><sub><b>Settings &amp; updates</b> — update channels, mirror latency check, proxy, and safety</sub>
     </td>
   </tr>
 </table>
 
-<p align="center"><sub>Sample data from a local lab database · connection addresses, keys, and provider configuration are not shown</sub></p>
+<p align="center"><sub>Captured from the latest dev build · sensitive table cells redacted · API keys are placeholders</sub></p>
 
 ---
 

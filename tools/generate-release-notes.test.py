@@ -307,7 +307,9 @@ class GenerateReleaseNotesTests(unittest.TestCase):
 
     def test_release_workflow_uses_tested_generator_and_pull_request_metadata(self) -> None:
         release = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+        backend_tests = (ROOT / ".github" / "workflows" / "backend-tests.yml").read_text(encoding="utf-8")
         # dev 渠道的发布阶段已拆到 dev-publish.yml。
+        dev_publish = (ROOT / ".github" / "workflows" / "dev-publish.yml").read_text(encoding="utf-8")
         dev_build = "\n".join(
             (ROOT / path).read_text(encoding="utf-8")
             for path in (".github/workflows/dev-build.yml", ".github/workflows/dev-publish.yml")
@@ -316,19 +318,38 @@ class GenerateReleaseNotesTests(unittest.TestCase):
         self.assertIn("pull-requests: read", release)
         self.assertIn("python3 tools/generate-release-notes.py", release)
         self.assertNotIn("git log \"$RANGE\" --no-merges --pretty=format:'%s'", release)
+        self.assertIn("--validate-changelog", release)
+
         changelog_step = release.split("- name: Generate Changelog", 1)[1].split(
             "- name: Create Release", 1
         )[0]
         for expected in (
             "GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}",
             'CHANGELOG_FILE="$RUNNER_TEMP/changelog.md"',
+            'APP_NOTES_FILE="$RUNNER_TEMP/app-release-notes.md"',
             '--repo "${{ github.repository }}"',
             '--tag "$RELEASE_TAG"',
             '--repository-url "${{ github.server_url }}/${{ github.repository }}"',
+            "--changelog-file CHANGELOG.md",
+            "--changelog-mode required",
             '--output "$CHANGELOG_FILE"',
+            '--app-output "$APP_NOTES_FILE"',
             'echo "changelog_file=$CHANGELOG_FILE" >> "$GITHUB_OUTPUT"',
+            'echo "app_notes_file=$APP_NOTES_FILE" >> "$GITHUB_OUTPUT"',
+            'APP_NOTES_FILE="${{ steps.changelog.outputs.app_notes_file }}"',
+            '--release-notes-file "$APP_NOTES_FILE"',
         ):
             self.assertIn(expected, changelog_step)
+
+        for expected in (
+            "--changelog-file CHANGELOG.md",
+            "--changelog-mode prefer-unreleased",
+            "--no-auto-previous-tag",
+            '--app-output "$APP_NOTES_FILE"',
+            'echo "changelog_file=$APP_NOTES_FILE" >> "$GITHUB_OUTPUT"',
+        ):
+            self.assertIn(expected, dev_publish)
+
         create_release_step = release.split("- name: Create Release", 1)[1]
         self.assertIn(
             "body_path: ${{ steps.release_body.outputs.body_file }}",
@@ -352,8 +373,399 @@ class GenerateReleaseNotesTests(unittest.TestCase):
             "--tag dev-latest",
         ):
             self.assertIn(expected, dev_build)
-        for workflow in (release, dev_build):
+        for workflow in (release, dev_build, backend_tests):
             self.assertIn("python3 tools/generate-release-notes.test.py", workflow)
+
+    def test_repo_changelog_matches_user_facing_bilingual_contract(self) -> None:
+        changelog_path = ROOT / "CHANGELOG.md"
+        self.assertTrue(changelog_path.is_file(), "CHANGELOG.md must exist at repository root")
+        errors = MODULE.validate_changelog_document(changelog_path.read_text(encoding="utf-8"))
+        self.assertEqual(errors, [])
+
+    def test_changelog_contract_rejects_technical_details_and_developer_jargon(self) -> None:
+        bad_with_tech = """# Changelog
+
+## 1.2.8
+
+### 中文
+
+- **修复**：修复导出卡顿。
+
+#### 技术细节
+
+- 修改了内部缓冲策略。
+
+### English
+
+- **Fixed**: Fixed export stutter.
+"""
+        errors = MODULE.validate_changelog_document(bad_with_tech)
+        self.assertTrue(any("technical details" in err.lower() for err in errors), errors)
+
+        bad_dev_jargon = """# Changelog
+
+## 1.2.8
+
+### 中文
+
+- ✨ feat(redis): 修改 `internal/app/methods_update.go` 与 `ERROR_BUSY` (#1803) (contributed by **@Alice**)
+  - 内部嵌套子项
+
+### English
+
+- **Fixed**: Updated methods_update.go for reliability.
+"""
+        jargon_errors = MODULE.validate_changelog_document(bad_dev_jargon)
+        self.assertGreaterEqual(len(jargon_errors), 6, jargon_errors)
+        self.assertTrue(any("conventional commit" in err.lower() for err in jargon_errors), jargon_errors)
+        self.assertTrue(any("@mention" in err.lower() for err in jargon_errors), jargon_errors)
+
+        dup_lang_doc = """# Changelog
+
+## 1.2.8
+
+### 中文
+
+- **新增**：第一项。
+
+### 中文
+
+- **修复**：第二项。
+
+### English
+
+- **New**: First item.
+"""
+        dup_errors = MODULE.validate_changelog_document(dup_lang_doc)
+        self.assertTrue(any("duplicate language" in err.lower() for err in dup_errors), dup_errors)
+
+        empty_optional_lang = """# Changelog
+
+## 1.2.8
+
+### 中文
+
+- **新增**：第一项。
+
+### English
+
+- **New**: First item.
+
+### 日本語
+"""
+        opt_errors = MODULE.validate_changelog_document(empty_optional_lang)
+        self.assertTrue(any("ja-jp" in err.lower() for err in opt_errors), opt_errors)
+
+        email_allowed_doc = """# Changelog
+
+## 1.2.8
+
+### 中文
+
+- **优化**：反馈入口支持填写 support@example.com。
+
+### English
+
+- **Improved**: Feedback dialog accepts support@example.com.
+"""
+        self.assertEqual(MODULE.validate_changelog_document(email_allowed_doc), [])
+
+        empty_unreleased = """# Changelog
+
+## Unreleased
+
+### 中文
+
+### English
+"""
+        self.assertEqual(MODULE.validate_changelog_document(empty_unreleased), [])
+
+        partial_unreleased = """# Changelog
+
+## Unreleased
+
+### 中文
+
+- **新增**：新增一键备份开关。
+"""
+        partial_errors = MODULE.validate_changelog_document(partial_unreleased)
+        self.assertTrue(any("English" in err for err in partial_errors), partial_errors)
+
+    def test_required_changelog_mode_separates_app_and_github_outputs(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="gonavi-changelog-required-") as tmp:
+            repo = pathlib.Path(tmp)
+            self.run_git(repo, "init")
+            self.run_git(repo, "config", "user.name", "Syngnat")
+            self.run_git(repo, "config", "user.email", "owner@example.test")
+
+            (repo / "fixture.txt").write_text("base\n", encoding="utf-8")
+            self.run_git(repo, "add", "fixture.txt")
+            self.run_git(repo, "commit", "-m", "🔧 chore: baseline")
+            self.run_git(repo, "tag", "v1.2.7")
+
+            (repo / "CHANGELOG.md").write_text(
+                "# Changelog\n\n"
+                "## 1.2.8\n\n"
+                "### 中文\n\n"
+                "- **新增**：应用内更新日志支持按界面语言清晰展示。\n"
+                "- **修复**：修复导出向导中的字段显示问题。\n\n"
+                "### English\n\n"
+                "- **New**: In-app release notes now display concise localized summaries.\n"
+                "- **Fixed**: Fixed a field display issue in the export wizard.\n",
+                encoding="utf-8",
+            )
+            self.run_git(repo, "add", "CHANGELOG.md")
+            contributor_env = {
+                **os.environ,
+                "GIT_AUTHOR_NAME": "Outside User",
+                "GIT_AUTHOR_EMAIL": "123+OutsideUser@users.noreply.github.com",
+                "GIT_COMMITTER_NAME": "Outside User",
+                "GIT_COMMITTER_EMAIL": "123+OutsideUser@users.noreply.github.com",
+            }
+            self.run_git(repo, "commit", "-m", "✨ feat(release): add changelog", env=contributor_env)
+            ext_sha = self.run_git(repo, "rev-parse", "HEAD").strip()
+            self.run_git(repo, "tag", "v1.2.8")
+
+            attributions = repo / "attributions.json"
+            attributions.write_text(json.dumps({ext_sha: "OutsideUser"}), encoding="utf-8")
+            gh_out = repo / "github.md"
+            app_out = repo / "app.md"
+
+            subprocess.check_call(
+                [
+                    sys.executable,
+                    str(MODULE_PATH),
+                    "--repo",
+                    "Syngnat/GoNavi",
+                    "--tag",
+                    "v1.2.8",
+                    "--previous-tag",
+                    "v1.2.7",
+                    "--repository-url",
+                    "https://github.com/Syngnat/GoNavi",
+                    "--attributions-file",
+                    str(attributions),
+                    "--changelog-file",
+                    str(repo / "CHANGELOG.md"),
+                    "--changelog-mode",
+                    "required",
+                    "--output",
+                    str(gh_out),
+                    "--app-output",
+                    str(app_out),
+                ],
+                cwd=repo,
+                env={key: value for key, value in os.environ.items() if key != "GITHUB_TOKEN"},
+            )
+
+            gh_body = gh_out.read_text(encoding="utf-8")
+            app_body = app_out.read_text(encoding="utf-8")
+
+            # Both preserve sponsor notice and bilingual user-facing content.
+            self.assertTrue(gh_body.startswith(MODULE.HUALONG_SPONSOR_NOTICE))
+            self.assertTrue(app_body.startswith(MODULE.HUALONG_SPONSOR_NOTICE))
+            self.assertIn("### 中文", app_body)
+            self.assertIn("### English", app_body)
+            self.assertIn("应用内更新日志支持按界面语言清晰展示", app_body)
+            self.assertIn("In-app release notes now display concise localized summaries", app_body)
+
+            # GitHub output keeps contributor mentions and compare link; app output excludes them.
+            self.assertIn("### 🙏 贡献者 / Contributors", gh_body)
+            self.assertIn("**@OutsideUser**", gh_body)
+            self.assertIn("https://github.com/Syngnat/GoNavi/compare/v1.2.7...v1.2.8", gh_body)
+            self.assertNotIn("@OutsideUser", app_body)
+            self.assertNotIn("贡献者 / Contributors", app_body)
+            self.assertNotIn("/compare/", app_body)
+
+            # Missing release section in required mode must fail non-zero.
+            missing_proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(MODULE_PATH),
+                    "--validate-changelog",
+                    str(repo / "CHANGELOG.md"),
+                    "--tag",
+                    "v1.2.9",
+                ],
+                cwd=repo,
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            self.assertNotEqual(missing_proc.returncode, 0)
+            self.assertIn("## 1.2.9", missing_proc.stderr)
+
+            # Existing release section passes standalone validation.
+            subprocess.check_call(
+                [
+                    sys.executable,
+                    str(MODULE_PATH),
+                    "--validate-changelog",
+                    str(repo / "CHANGELOG.md"),
+                    "--tag",
+                    "v1.2.8",
+                ],
+                cwd=repo,
+            )
+
+    def test_prefer_unreleased_mode_uses_unreleased_and_falls_back_when_empty(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="gonavi-changelog-dev-") as tmp:
+            repo = pathlib.Path(tmp)
+            self.run_git(repo, "init")
+            self.run_git(repo, "config", "user.name", "Syngnat")
+            self.run_git(repo, "config", "user.email", "owner@example.test")
+
+            (repo / "fixture.txt").write_text("v1\n", encoding="utf-8")
+            self.run_git(repo, "add", "fixture.txt")
+            self.run_git(repo, "commit", "-m", "🔧 chore: base")
+            base_sha = self.run_git(repo, "rev-parse", "HEAD").strip()
+
+            changelog = repo / "CHANGELOG.md"
+            changelog.write_text(
+                "# Changelog\n\n"
+                "## Unreleased\n\n"
+                "### 中文\n\n"
+                "- **新增**：开发版草稿功能预览。\n\n"
+                "### English\n\n"
+                "- **New**: Preview feature drafted in Unreleased.\n",
+                encoding="utf-8",
+            )
+            self.run_git(repo, "add", "CHANGELOG.md")
+            self.run_git(repo, "commit", "-m", "✨ feat(dev): draft feature")
+            head_sha = self.run_git(repo, "rev-parse", "HEAD").strip()
+
+            attributions = repo / "attributions.json"
+            attributions.write_text(json.dumps({head_sha: "OutsideDev"}), encoding="utf-8")
+            gh_out = repo / "dev-gh.md"
+            app_out = repo / "dev-app.md"
+
+            # Case 1: Populated Unreleased wins even without previous baseline.
+            subprocess.check_call(
+                [
+                    sys.executable,
+                    str(MODULE_PATH),
+                    "--repo",
+                    "Syngnat/GoNavi",
+                    "--tag",
+                    head_sha,
+                    "--previous-tag",
+                    "",
+                    "--no-auto-previous-tag",
+                    "--repository-url",
+                    "https://github.com/Syngnat/GoNavi",
+                    "--changelog-file",
+                    str(changelog),
+                    "--changelog-mode",
+                    "prefer-unreleased",
+                    "--output",
+                    str(gh_out),
+                    "--app-output",
+                    str(app_out),
+                ],
+                cwd=repo,
+            )
+            self.assertIn("开发版草稿功能预览", app_out.read_text(encoding="utf-8"))
+            self.assertIn("Preview feature drafted in Unreleased", app_out.read_text(encoding="utf-8"))
+            self.assertTrue(app_out.read_text(encoding="utf-8").startswith(MODULE.HUALONG_SPONSOR_NOTICE))
+
+            # Case 2: Empty Unreleased falls back to commits when previous baseline exists.
+            changelog.write_text("# Changelog\n\n## Unreleased\n\n### 中文\n\n### English\n", encoding="utf-8")
+            subprocess.check_call(
+                [
+                    sys.executable,
+                    str(MODULE_PATH),
+                    "--repo",
+                    "Syngnat/GoNavi",
+                    "--tag",
+                    head_sha,
+                    "--previous-tag",
+                    base_sha,
+                    "--no-auto-previous-tag",
+                    "--attributions-file",
+                    str(attributions),
+                    "--repository-url",
+                    "https://github.com/Syngnat/GoNavi",
+                    "--changelog-file",
+                    str(changelog),
+                    "--changelog-mode",
+                    "prefer-unreleased",
+                    "--output",
+                    str(gh_out),
+                    "--app-output",
+                    str(app_out),
+                ],
+                cwd=repo,
+            )
+            gh_commit_body = gh_out.read_text(encoding="utf-8")
+            app_commit_body = app_out.read_text(encoding="utf-8")
+            self.assertIn("draft feature (contributed by **@OutsideDev**)", gh_commit_body)
+            self.assertIn("draft feature", app_commit_body)
+            self.assertNotIn("@OutsideDev", app_commit_body)
+            self.assertNotIn("/compare/", app_commit_body)
+            self.assertTrue(app_commit_body.startswith(MODULE.HUALONG_SPONSOR_NOTICE))
+
+            # Case 3: Empty Unreleased AND no previous baseline falls back cleanly without dumping git log.
+            subprocess.check_call(
+                [
+                    sys.executable,
+                    str(MODULE_PATH),
+                    "--repo",
+                    "Syngnat/GoNavi",
+                    "--tag",
+                    head_sha,
+                    "--previous-tag",
+                    "",
+                    "--no-auto-previous-tag",
+                    "--repository-url",
+                    "https://github.com/Syngnat/GoNavi",
+                    "--changelog-file",
+                    str(changelog),
+                    "--changelog-mode",
+                    "prefer-unreleased",
+                    "--output",
+                    str(gh_out),
+                    "--app-output",
+                    str(app_out),
+                ],
+                cwd=repo,
+            )
+            fallback_app = app_out.read_text(encoding="utf-8")
+            self.assertTrue(fallback_app.startswith(MODULE.HUALONG_SPONSOR_NOTICE))
+            self.assertIn("### 中文", fallback_app)
+            self.assertIn("### English", fallback_app)
+            self.assertNotIn(head_sha, fallback_app)
+            self.assertIn(head_sha, gh_out.read_text(encoding="utf-8"))
+
+            # Case 4: Empty Unreleased with previous_tag == head_sha (0 commits) also uses bilingual fallback.
+            subprocess.check_call(
+                [
+                    sys.executable,
+                    str(MODULE_PATH),
+                    "--repo",
+                    "Syngnat/GoNavi",
+                    "--tag",
+                    head_sha,
+                    "--previous-tag",
+                    head_sha,
+                    "--no-auto-previous-tag",
+                    "--repository-url",
+                    "https://github.com/Syngnat/GoNavi",
+                    "--changelog-file",
+                    str(changelog),
+                    "--changelog-mode",
+                    "prefer-unreleased",
+                    "--output",
+                    str(gh_out),
+                    "--app-output",
+                    str(app_out),
+                ],
+                cwd=repo,
+            )
+            same_sha_app = app_out.read_text(encoding="utf-8")
+            self.assertTrue(same_sha_app.startswith(MODULE.HUALONG_SPONSOR_NOTICE))
+            self.assertIn("### 中文", same_sha_app)
+            self.assertIn("### English", same_sha_app)
+            self.assertNotIn("暂无提交记录", same_sha_app)
 
     @staticmethod
     def run_git(repo: pathlib.Path, *args: str, env=None) -> str:

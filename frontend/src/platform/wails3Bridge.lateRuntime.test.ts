@@ -3,11 +3,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const runtimeMock = vi.hoisted(() => ({
   setPosition: vi.fn(async () => undefined),
+  emit: vi.fn(async () => false),
 }));
 
 vi.mock('@wailsio/runtime', () => ({
   Window: {
     SetPosition: runtimeMock.setPosition,
+  },
+  Events: {
+    Emit: runtimeMock.emit,
   },
 }));
 
@@ -38,5 +42,16 @@ describe('installWails3Bridge runtime readiness', () => {
     await expect(pending).resolves.toBeUndefined();
     expect(runtimeMock.setPosition).toHaveBeenCalledWith(12, 34);
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('forwards single-object native menu sync payloads unwrapped to @wailsio/runtime Events.Emit', async () => {
+    runtimeWindow.__GONAVI_WAILS3__ = true;
+    runtimeWindow._wails = {};
+    installWails3Bridge();
+
+    const payload = { language: 'zh-CN', theme: 'dark' };
+    await runtimeWindow.runtime.EventsEmit('gonavi:native-menu-sync', payload);
+
+    expect(runtimeMock.emit).toHaveBeenCalledWith('gonavi:native-menu-sync', payload);
   });
 });
