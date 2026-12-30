@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { message } from 'antd';
 import {
   normalizeUpdateInfo,
@@ -236,16 +236,24 @@ export const useAppUpdateCheck = ({
     finishUpdateCheck();
   }, [captureUpdateDownloadTaskSession, formatAboutUpdateStatus, isCurrentUpdateDownloadTaskSession, isUpdateCenterOpen, onManualCheckHasUpdateRef, openUpdateCenter, t]);
 
+  const lastUpdateInfoRef = useRef(lastUpdateInfo);
+  lastUpdateInfoRef.current = lastUpdateInfo;
+  const hasLoadedAboutInfoRef = useRef(false);
+
   const loadAboutInfo = useCallback(async () => {
-    setAboutLoading(true);
+    if (!hasLoadedAboutInfoRef.current) {
+      setAboutLoading(true);
+    }
     try {
       const backendApp = (window as any).go?.app?.App;
       if (typeof backendApp?.GetAppInfo !== 'function') {
+        hasLoadedAboutInfoRef.current = true;
         setAboutInfo(DEFAULT_ABOUT_INFO);
         return;
       }
       const res = await backendApp.GetAppInfo();
       if (res?.success) {
+        hasLoadedAboutInfoRef.current = true;
         setAboutInfo(normalizeAboutInfo(res.data));
       } else {
         setAboutInfo(DEFAULT_ABOUT_INFO);
@@ -260,11 +268,12 @@ export const useAppUpdateCheck = ({
     }
   }, [t]);
 
-  /** 关于页（设置中心或旧弹窗）打开时刷新状态与应用信息 */
+  // Keep prepareAboutSurface referentially stable across lastUpdateInfo updates so
+  // switching update channels does not re-trigger the About pane mount effect.
   const prepareAboutSurface = useCallback(() => {
-    setAboutUpdateStatus(formatAboutUpdateStatus(lastUpdateInfo));
+    setAboutUpdateStatus(formatAboutUpdateStatus(lastUpdateInfoRef.current));
     void loadAboutInfo();
-  }, [formatAboutUpdateStatus, lastUpdateInfo, loadAboutInfo]);
+  }, [formatAboutUpdateStatus, loadAboutInfo]);
 
   const loadUpdateChannel = useCallback(async () => {
     const backendApp = (window as any).go?.app?.App;
@@ -346,7 +355,9 @@ export const useAppUpdateCheck = ({
       const error = e?.message || t('common.unknown');
       void message.error(t('app.about.message.channel_switch_failed_with_error', { error }));
     } finally {
-      setIsUpdateChannelSaving(false);
+      if (channelChangeRequest === updateChannelChangeRequestRef.current) {
+        setIsUpdateChannelSaving(false);
+      }
     }
   }, [checkForUpdates, installMode, resetLocalUpdateArtifacts, t]);
 
