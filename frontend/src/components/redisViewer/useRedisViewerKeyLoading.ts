@@ -17,6 +17,7 @@ import {
 } from '../../utils/redisSearchPattern';
 import {
     buildRedisOverviewConfigSignature,
+    foldRedisDatabaseKeyCounts,
     foldRedisDatabaseRowsOverview,
     setRedisSidebarOverviewCache,
 } from '../sidebar/redisSidebarOverviewCache';
@@ -85,6 +86,11 @@ export const useRedisViewerKeyLoading = ({
     searchPatternRef.current = searchPattern;
     const searchModeRef = useRef(searchMode);
     searchModeRef.current = searchMode;
+    const keysRef = useRef(keys);
+    keysRef.current = keys;
+    const cursorRef = useRef(cursor);
+    cursorRef.current = cursor;
+    const latestOverviewSyncRequestIdRef = useRef(0);
 
     const connectionRpcSignature = useMemo(() => {
         if (!connection) return '';
@@ -222,13 +228,15 @@ export const useRedisViewerKeyLoading = ({
         if (!config) return;
         const getDatabases = (window as any)?.go?.app?.App?.RedisGetDatabases;
         if (typeof getDatabases !== 'function') return;
+        const requestId = latestOverviewSyncRequestIdRef.current + 1;
+        latestOverviewSyncRequestIdRef.current = requestId;
         try {
             const res = await getDatabases(buildRpcConnectionConfig(config));
-            if (isCancelled?.() || !res?.success || !Array.isArray(res.data)) return;
+            if (isCancelled?.() || requestId !== latestOverviewSyncRequestIdRef.current) return;
+            if (!res?.success || !Array.isArray(res.data)) return;
             const overview = foldRedisDatabaseRowsOverview(res.data, activeConnection.includeRedisDatabases);
-            if (overview) {
-                setRedisSidebarOverviewCache(activeConnection, overview);
-            }
+            const dbKeyCounts = foldRedisDatabaseKeyCounts(res.data);
+            setRedisSidebarOverviewCache(activeConnection, overview, overview ? dbKeyCounts : undefined);
         } catch {
             // Best-effort sidebar keyspace summary sync; never block key browsing.
         }
@@ -241,7 +249,7 @@ export const useRedisViewerKeyLoading = ({
         return () => {
             cancelled = true;
         };
-    }, [connectionRpcSignature, syncSidebarOverview]);
+    }, [connectionRpcSignature, redisDB, syncSidebarOverview]);
 
     useEffect(() => {
         if (!connectionRpcSignature) return;
@@ -312,15 +320,26 @@ export const useRedisViewerKeyLoading = ({
 
         const normalizedPattern = searchPattern.trim() || '*';
         const batchSize = getRedisScanLoadCount(normalizedPattern, true, redisTopologyRef.current === 'cluster');
+        const keyMap = new Map<string, RedisKeyInfo>();
+        keysRef.current.forEach((item) => keyMap.set(item.key, item));
+
+        if (keyMap.size >= REDIS_LOAD_ALL_MAX_KEY_COUNT) {
+            message.warning(
+                trRef.current('redis_viewer.message.load_all_limit_reached', {
+                    count: REDIS_LOAD_ALL_MAX_KEY_COUNT,
+                }),
+            );
+            return;
+        }
+
         const requestId = latestLoadRequestIdRef.current + 1;
         latestLoadRequestIdRef.current = requestId;
 
         setLoading(true);
         setLoadingAllKeys(true);
         try {
-            let nextCursor = '0';
+            let nextCursor = normalizeRedisCursor(cursorRef.current);
             let reachedCap = false;
-            const keyMap = new Map<string, RedisKeyInfo>();
             const visitedCursors = new Set<string>();
 
             do {
@@ -338,9 +357,11 @@ export const useRedisViewerKeyLoading = ({
                 if (requestId !== latestLoadRequestIdRef.current) {
                     return;
                 }
+                let droppedFromCurrentBatch = false;
                 for (const item of scannedKeys) {
                     if (keyMap.size >= REDIS_LOAD_ALL_MAX_KEY_COUNT && !keyMap.has(item.key)) {
                         reachedCap = true;
+                        droppedFromCurrentBatch = true;
                         break;
                     }
                     keyMap.set(item.key, item);
@@ -348,7 +369,10 @@ export const useRedisViewerKeyLoading = ({
                 if (scannedCursor !== '0' && scannedCursor === nextCursor) {
                     throw new Error(`Redis scan cursor repeated: ${scannedCursor}`);
                 }
-                nextCursor = scannedCursor;
+                // Keep the batch's starting cursor whenever the cap drops keys from this page so manual Load more can recover them.
+                if (!droppedFromCurrentBatch) {
+                    nextCursor = scannedCursor;
+                }
                 if (reachedCap || (keyMap.size >= REDIS_LOAD_ALL_MAX_KEY_COUNT && nextCursor !== '0')) {
                     reachedCap = true;
                     break;
@@ -360,8 +384,8 @@ export const useRedisViewerKeyLoading = ({
             setHasMore(nextCursor !== '0');
             if (reachedCap) {
                 message.warning(
-                    trRef.current('redis_viewer.message.load_keys_failed', {
-                        detail: `Load limit reached (${REDIS_LOAD_ALL_MAX_KEY_COUNT} Keys)`,
+                    trRef.current('redis_viewer.message.load_all_limit_reached', {
+                        count: REDIS_LOAD_ALL_MAX_KEY_COUNT,
                     }),
                 );
             }
@@ -402,6 +426,7 @@ export const useRedisViewerKeyLoading = ({
     return {
         confirmRedisMutation,
         loadKeys,
+        syncSidebarOverview,
         executeSearch,
         handleSearch,
         handleSearchInputChange,

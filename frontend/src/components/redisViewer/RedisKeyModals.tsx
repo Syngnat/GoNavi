@@ -227,8 +227,13 @@ export const RedisKeyModals: React.FC<RedisKeyModalsProps> = ({
                 styles={simpleModalStyles}
             >
                 <Form form={ttlForm} layout="vertical">
-                    <Form.Item name="ttl" label={tr('redis_viewer.field.ttl_seconds')} help={tr('redis_viewer.help.ttl_forever')}>
-                        <InputNumber style={{ width: '100%' }} min={-1} />
+                    <Form.Item
+                        name="ttl"
+                        label={tr('redis_viewer.field.ttl_seconds')}
+                        help={tr('redis_viewer.help.ttl_forever')}
+                        rules={[{ required: true, message: tr('redis_viewer.validation.ttl_required') }]}
+                    >
+                        <InputNumber style={{ width: '100%' }} min={-1} precision={0} />
                     </Form.Item>
                 </Form>
             </Modal>

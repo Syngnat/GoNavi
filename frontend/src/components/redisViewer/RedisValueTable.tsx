@@ -1,5 +1,6 @@
 import React, { useRef, useState, useEffect, useMemo, useCallback } from 'react';
 import { type TableProps, Table } from 'antd';
+import { isSidebarResizeActive, SIDEBAR_RESIZE_SETTLED_EVENT } from '../../utils/sidebarResizeLifecycle';
 import {
     REDIS_VALUE_TABLE_DEFAULT_SCROLL_HEIGHT,
     REDIS_VALUE_TABLE_PAGE_SIZE,
@@ -97,10 +98,11 @@ export function RedisValueTable<TRecord extends object = Record<string, unknown>
             setScrollHeight((current) => current === nextHeight ? current : nextHeight);
         };
         const scheduleMeasure = () => {
-            if (shell.closest?.('[data-redis-resizing="true"]')) return;
-            if (animationFrame) window.cancelAnimationFrame(animationFrame);
+            if (isSidebarResizeActive() || shell.closest?.('[data-redis-resizing="true"]')) return;
+            if (animationFrame) return;
             animationFrame = window.requestAnimationFrame(() => {
                 animationFrame = 0;
+                if (isSidebarResizeActive() || shell.closest?.('[data-redis-resizing="true"]')) return;
                 measure();
             });
         };
@@ -111,12 +113,14 @@ export function RedisValueTable<TRecord extends object = Record<string, unknown>
         observer?.observe(shell);
         window.addEventListener('resize', scheduleMeasure);
         window.addEventListener('gonavi:redis-resize-settled', scheduleMeasure);
+        window.addEventListener(SIDEBAR_RESIZE_SETTLED_EVENT, scheduleMeasure);
         return () => {
             scheduleMeasureRef.current = null;
             if (animationFrame) window.cancelAnimationFrame(animationFrame);
             observer?.disconnect();
             window.removeEventListener('resize', scheduleMeasure);
             window.removeEventListener('gonavi:redis-resize-settled', scheduleMeasure);
+            window.removeEventListener(SIDEBAR_RESIZE_SETTLED_EVENT, scheduleMeasure);
         };
     }, []);
 

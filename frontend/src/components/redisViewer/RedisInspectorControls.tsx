@@ -115,9 +115,19 @@ export const isElementTextOverflowing = (element: HTMLElement | null): boolean =
         || node.scrollHeight > node.clientHeight + 1
     );
     if (isClipped(element)) return true;
-    const nested = element.querySelectorAll<HTMLElement>('[data-redis-overflow-text="true"]');
+    const nested = element.querySelectorAll<HTMLElement>(
+        '[data-redis-overflow-text="true"], button > span:not(.ant-btn-icon)',
+    );
     for (let i = 0; i < nested.length; i += 1) {
         if (isClipped(nested[i])) return true;
+    }
+    if (element.tagName === 'BUTTON') {
+        for (let i = 0; i < element.children.length; i += 1) {
+            const child = element.children[i] as HTMLElement;
+            if (child.tagName === 'SPAN' && !child.classList.contains('ant-btn-icon') && isClipped(child)) {
+                return true;
+            }
+        }
     }
     return false;
 };

@@ -392,7 +392,7 @@ describe('RedisViewer tree interactions', () => {
     renderer!.unmount();
   });
 
-  it('loads every key page when the load-all action is clicked', async () => {
+  it('resumes from the current cursor with the large batch when the load-all action is clicked', async () => {
     redisBackend.RedisScanKeys.mockReset();
     redisBackend.RedisScanKeys
       .mockResolvedValueOnce({
@@ -408,18 +408,9 @@ describe('RedisViewer tree interactions', () => {
       .mockResolvedValueOnce({
         success: true,
         data: {
-          cursor: '1',
-          keys: [
-            { key: 'app:user:1', type: 'string', ttl: -1 },
-            { key: 'app:user:2', type: 'string', ttl: -1 },
-          ],
-        },
-      })
-      .mockResolvedValueOnce({
-        success: true,
-        data: {
           cursor: '0',
           keys: [
+            { key: 'app:user:2', type: 'string', ttl: -1 },
             { key: 'app:user:3', type: 'string', ttl: -1 },
           ],
         },
@@ -439,9 +430,9 @@ describe('RedisViewer tree interactions', () => {
     });
     await flushEffects();
 
-    expect(redisBackend.RedisScanKeys).toHaveBeenCalledTimes(3);
-    expect(redisBackend.RedisScanKeys.mock.calls[1]?.[2]).toBe('0');
-    expect(redisBackend.RedisScanKeys.mock.calls[2]?.[2]).toBe('1');
+    expect(redisBackend.RedisScanKeys).toHaveBeenCalledTimes(2);
+    expect(redisBackend.RedisScanKeys.mock.calls[0]?.slice(1)).toEqual(['*', '0', 2000]);
+    expect(redisBackend.RedisScanKeys.mock.calls[1]?.slice(1)).toEqual(['*', '1', 2000]);
 
     expect(countLeafNodes(antdState.treeProps.treeData)).toBe(3);
 
@@ -454,13 +445,6 @@ describe('RedisViewer tree interactions', () => {
   it('stops load-all when the backend repeats a cursor', async () => {
     redisBackend.RedisScanKeys.mockReset();
     redisBackend.RedisScanKeys
-      .mockResolvedValueOnce({
-        success: true,
-        data: {
-          cursor: '1',
-          keys: [{ key: 'app:user:1', type: 'string', ttl: -1 }],
-        },
-      })
       .mockResolvedValueOnce({
         success: true,
         data: {
@@ -488,8 +472,8 @@ describe('RedisViewer tree interactions', () => {
     });
     await flushEffects();
 
-    expect(redisBackend.RedisScanKeys).toHaveBeenCalledTimes(3);
-    expect(redisBackend.RedisScanKeys.mock.calls.slice(1).map((call) => call[2])).toEqual(['0', '1']);
+    expect(redisBackend.RedisScanKeys).toHaveBeenCalledTimes(2);
+    expect(redisBackend.RedisScanKeys.mock.calls.map((call) => call[2])).toEqual(['0', '1']);
     expect(antdState.message.error).toHaveBeenCalledWith(expect.stringContaining('cursor'));
     expect(findButtonByText(renderer!, 'Load all')?.props.loading).toBe(false);
 

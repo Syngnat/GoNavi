@@ -79,7 +79,7 @@ const SidebarFilterSlot = React.memo(({
   const cachedRedisOverview = useCachedRedisSidebarOverview(
     isRedisConnection(activeConnection) ? activeConnection : null,
   );
-  const redisOverview = resolveRedisSidebarOverview(activeConnection, treeData) ?? cachedRedisOverview;
+  const redisOverview = cachedRedisOverview ?? resolveRedisSidebarOverview(activeConnection, treeData);
   const showTabs = navicatLayout
     ? family === 'nacos' && options.length > 0
     : options.length > 0 || (!activeConnection && hasRelationalFilterConnection);

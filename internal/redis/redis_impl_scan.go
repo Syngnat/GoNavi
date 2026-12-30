@@ -83,12 +83,19 @@ func (s redisClientSnapshot) scanClusterKeys(parentCtx context.Context, plan red
 	ctx, cancel := context.WithTimeout(parentCtx, plan.maxDuration+5*time.Second)
 	defer cancel()
 
-	keys := make([]string, 0, int(plan.targetCount))
-	seen := make(map[string]struct{}, int(plan.targetCount))
+	targetLimit := int(plan.targetCount)
+	keys := make([]string, 0, targetLimit)
+	seen := make(map[string]struct{}, targetLimit)
 	var mu sync.Mutex
 	if plan.exactPhysicalKey != "" {
-		keys = append(keys, plan.exactPhysicalKey)
-		seen[plan.exactPhysicalKey] = struct{}{}
+		// Check whether the literal key itself exists before scanning children so
+		// non-existent namespace prefixes never consume a slot and existing literal
+		// keys never cause silent truncation beyond targetLimit.
+		exactType, typeErr := s.client.Type(ctx, plan.exactPhysicalKey).Result()
+		if typeErr == nil && exactType != "" && exactType != "none" {
+			keys = append(keys, plan.exactPhysicalKey)
+			seen[plan.exactPhysicalKey] = struct{}{}
+		}
 	}
 
 	err := s.clusterClient.ForEachMaster(ctx, func(nodeCtx context.Context, node *redis.Client) error {
@@ -100,7 +107,7 @@ func (s redisClientSnapshot) scanClusterKeys(parentCtx context.Context, plan red
 				break
 			}
 			mu.Lock()
-			enough := len(keys) >= int(plan.targetCount)
+			enough := len(keys) >= targetLimit
 			mu.Unlock()
 			if enough {
 				break
@@ -118,7 +125,7 @@ func (s redisClientSnapshot) scanClusterKeys(parentCtx context.Context, plan red
 				}
 				seen[key] = struct{}{}
 				keys = append(keys, key)
-				if len(keys) >= int(plan.targetCount) {
+				if len(keys) >= targetLimit {
 					break
 				}
 			}
@@ -136,9 +143,14 @@ func (s redisClientSnapshot) scanClusterKeys(parentCtx context.Context, plan red
 		return nil, err
 	}
 
+	keyInfos := s.loadRedisKeyInfos(ctx, keys)
+	if len(keyInfos) > targetLimit {
+		keyInfos = keyInfos[:targetLimit]
+	}
+
 	// 集群模式 cursor 无意义，始终返回 "0" 表示扫描完成
 	return &RedisScanResult{
-		Keys:   s.loadRedisKeyInfos(ctx, keys),
+		Keys:   keyInfos,
 		Cursor: "0",
 	}, nil
 }
@@ -210,14 +222,18 @@ func (s redisClientSnapshot) scanStandaloneKeys(parentCtx context.Context, curso
 	round := 0
 	scanStartedAt := time.Now()
 
-	keys := make([]string, 0, int(plan.targetCount))
-	seen := make(map[string]struct{}, int(plan.targetCount))
+	scanLimit := int(plan.targetCount)
+	keys := make([]string, 0, scanLimit)
+	seen := make(map[string]struct{}, scanLimit)
 	if plan.exactPhysicalKey != "" && currentCursor == 0 {
-		keys = append(keys, plan.exactPhysicalKey)
-		seen[plan.exactPhysicalKey] = struct{}{}
+		exactType, typeErr := s.client.Type(ctx, plan.exactPhysicalKey).Result()
+		if typeErr == nil && exactType != "" && exactType != "none" {
+			keys = append(keys, plan.exactPhysicalKey)
+			seen[plan.exactPhysicalKey] = struct{}{}
+		}
 	}
 
-	for len(keys) < int(plan.targetCount) {
+	for len(keys) < scanLimit || (plan.exactPhysicalKey != "" && currentCursor == 0 && round == 0) {
 		if time.Since(scanStartedAt) >= plan.maxDuration {
 			break
 		}
