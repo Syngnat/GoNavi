@@ -506,6 +506,8 @@ body[data-liquid-glass="on"] .gn-v2-cloud-backup-switch .gn-sliding-active-pill 
 }
 
 body[data-liquid-glass="on"] .gn-v2-cb-inspector-pane {
+  height: 100%;
+  margin: 0 0 0 1px;
   border-radius: 12px;
   border-color: var(--gn-glass-border, var(--gn-br-2));
   background: var(--gn-glass-bg-card);
@@ -516,9 +518,8 @@ body[data-liquid-glass="on"] .gn-v2-cb-inspector-pane {
 }
 
 .gn-v2-cb-inspector-pane[data-cb-preview-resizing="true"],
-.gn-v2-cb-inspector-pane[data-cb-preview-resizing="true"] *,
 .gn-v2-cb-inspector-pane[data-cb-preview-resizing="true"] .gn-v2-cb-item-preview,
-.gn-v2-cb-inspector-pane[data-cb-preview-resizing="true"] .gn-v2-cb-item-preview * {
+.gn-v2-cb-inspector-pane[data-cb-preview-resizing="true"] .gn-v2-cb-inspector-body {
   transition: none !important;
 }
 

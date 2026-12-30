@@ -14,20 +14,10 @@
   -webkit-user-select: none;
 }
 
-body[data-liquid-glass="on"] .gn-v2-redis-monitor-shell {
-  background:
-    radial-gradient(640px circle at 12% 4%, color-mix(in srgb, var(--gn-accent) 9%, transparent) 0%, transparent 62%),
-    radial-gradient(560px circle at 88% 12%, rgba(16, 185, 129, 0.075) 0%, transparent 58%),
-    radial-gradient(720px circle at 52% 96%, rgba(99, 102, 241, 0.065) 0%, transparent 64%),
-    var(--gn-bg-canvas, var(--gn-bg-panel-2));
-}
-
+/* Unified ambient canvas flows from .gn-v2-app-root when Liquid Glass is active. */
+body[data-liquid-glass="on"] .gn-v2-redis-monitor-shell,
 body[data-liquid-glass="on"][data-theme="dark"] .gn-v2-redis-monitor-shell {
-  background:
-    radial-gradient(640px circle at 12% 4%, color-mix(in srgb, var(--gn-accent) 14%, transparent) 0%, transparent 62%),
-    radial-gradient(560px circle at 88% 12%, rgba(16, 185, 129, 0.1) 0%, transparent 58%),
-    radial-gradient(720px circle at 52% 96%, rgba(99, 102, 241, 0.1) 0%, transparent 64%),
-    var(--gn-bg-canvas, var(--gn-bg-panel-2));
+  background: transparent;
 }
 
 .gn-v2-redis-monitor-shell input,
@@ -78,6 +68,13 @@ body[data-liquid-glass="on"][data-theme="dark"] .gn-v2-redis-monitor-header-card
   box-shadow:
     var(--gn-glass-specular, inset 0 1px 0 rgba(255, 255, 255, 0.065)),
     0 6px 22px rgba(0, 0, 0, 0.34);
+}
+
+body[data-liquid-glass="on"][data-sidebar-resizing="true"] .gn-v2-redis-monitor-header-card,
+body.gn-low-spec[data-liquid-glass="on"] .gn-v2-redis-monitor-header-card,
+body.gn-low-spec .gn-v2-redis-monitor-header-card {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 .gn-v2-redis-monitor-header-top {

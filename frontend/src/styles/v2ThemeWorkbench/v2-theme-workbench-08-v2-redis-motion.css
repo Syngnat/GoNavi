@@ -182,7 +182,8 @@ body[data-ui-version="v2"] .gn-v2-redis-workbench .redis-tree-expander-button:ac
   animation: gn-redis-menu-pop-in var(--gn-dur-fast, 180ms) var(--gn-ease-pop, cubic-bezier(0.34, 1.32, 0.64, 1)) backwards;
 }
 
-.gn-v2-redis-selection-bar {
+.gn-v2-redis-selection-bar,
+.gn-v2-redis-partial-notice {
   animation: gn-redis-chip-pop-in var(--gn-dur-fast, 180ms) var(--gn-ease-pop, cubic-bezier(0.34, 1.32, 0.64, 1)) backwards;
 }
 

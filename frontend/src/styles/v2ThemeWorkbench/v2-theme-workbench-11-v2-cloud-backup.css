@@ -100,22 +100,20 @@
   -webkit-user-select: text;
 }
 
-body[data-liquid-glass="on"] .gn-v2-cb-shell {
-  background:
-    radial-gradient(640px circle at 10% 4%, color-mix(in srgb, var(--gn-accent) 10%, transparent) 0%, transparent 62%),
-    radial-gradient(560px circle at 92% 14%, rgba(16, 185, 129, 0.11) 0%, transparent 58%),
-    radial-gradient(540px circle at 88% 84%, color-mix(in srgb, var(--gn-accent) 11%, transparent) 0%, transparent 60%),
-    radial-gradient(700px circle at 48% 96%, rgba(99, 102, 241, 0.07) 0%, transparent 64%),
-    var(--gn-bg-canvas, var(--gn-bg-panel-2));
+/* Unified ambient canvas flows from .gn-v2-app-root when Liquid Glass is active. */
+body[data-liquid-glass="on"] .gn-v2-cb-shell,
+body[data-liquid-glass="on"][data-theme="dark"] .gn-v2-cb-shell {
+  background: transparent;
 }
 
-body[data-liquid-glass="on"][data-theme="dark"] .gn-v2-cb-shell {
-  background:
-    radial-gradient(640px circle at 10% 4%, color-mix(in srgb, var(--gn-accent) 15%, transparent) 0%, transparent 62%),
-    radial-gradient(560px circle at 92% 14%, rgba(16, 185, 129, 0.13) 0%, transparent 58%),
-    radial-gradient(540px circle at 88% 84%, color-mix(in srgb, var(--gn-accent) 14%, transparent) 0%, transparent 60%),
-    radial-gradient(700px circle at 48% 96%, rgba(99, 102, 241, 0.11) 0%, transparent 64%),
-    var(--gn-bg-canvas, var(--gn-bg-panel-2));
+body[data-liquid-glass="on"] .gn-v2-cb-main-pane,
+body[data-liquid-glass="on"] .gn-v2-cb-shell.has-inspector .gn-v2-cb-main-pane {
+  padding: 0;
+}
+
+body[data-liquid-glass="on"] .gn-v2-cb-container,
+body[data-liquid-glass="on"] .gn-v2-cb-bento-grid {
+  gap: 1px;
 }
 
 .gn-v2-cb-container {
@@ -194,6 +192,13 @@ body[data-liquid-glass="on"][data-theme="dark"] .gn-v2-cb-card {
   box-shadow:
     var(--gn-glass-specular, inset 0 1px 0 rgba(255, 255, 255, 0.065)),
     0 6px 22px rgba(0, 0, 0, 0.34);
+}
+
+body[data-liquid-glass="on"][data-sidebar-resizing="true"] .gn-v2-cb-hero,
+body.gn-low-spec[data-liquid-glass="on"] .gn-v2-cb-hero,
+body.gn-low-spec .gn-v2-cb-hero {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 .gn-v2-cb-hero-top {

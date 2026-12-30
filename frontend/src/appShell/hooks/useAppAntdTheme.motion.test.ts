@@ -78,6 +78,7 @@ describe('antd motion tokens', () => {
       '../../styles/motion/controlsAndWorkspacesMotion.css',
       '../../styles/motion/slidingIndicatorMotion.css',
       '../../styles/motion/liquidGlassControls.css',
+      '../../styles/motion/liquidGlassShell.css',
       '../../styles/v2ThemeWorkbench/v2-theme-workbench-06-v2-redis-inspector.css',
       '../../styles/v2ThemeWorkbench/v2-theme-workbench-07-v2-redis-sidebar.css',
       '../../styles/v2ThemeWorkbench/v2-theme-workbench-08-v2-redis-motion.css',
@@ -87,6 +88,11 @@ describe('antd motion tokens', () => {
       '../../styles/v2ThemeWorkbench/v2-theme-workbench-12-v2-cloud-backup-controls.css',
       '../../styles/v2ThemeWorkbench/v2-theme-workbench-13-v2-cloud-backup-restore-modal.css',
       '../../styles/v2ThemeWorkbench/v2-theme-workbench-14-v2-update-release-notes-modal.css',
+      '../../styles/v2ThemeWorkbench/v2-theme-workbench-15-v2-about-workbench.css',
+      '../../styles/v2ThemeWorkbench/v2-theme-workbench-16-v2-about-inspector-glass.css',
+      '../../styles/v2ThemeWorkbench/v2-theme-workbench-17-v2-redis-liquid-glass.css',
+      '../../styles/v2ThemeWorkbench/v2-theme-workbench-18-v2-redis-partial-scan.css',
+      '../../styles/v2ThemeWorkbench/v2-theme-workbench-19-v2-nacos-liquid-glass.css',
       '../../components/driverManager/DriverManagerLiquidGlass.css',
       '../../components/userManagement/UserManagementLiquidGlass.css',
       '../../components/sessionWorkbench/SessionWorkbenchLiquidGlass.css',
@@ -120,6 +126,7 @@ describe('antd motion tokens', () => {
       '../../styles/motion/controlsAndWorkspacesMotion.css',
       '../../styles/motion/slidingIndicatorMotion.css',
       '../../styles/motion/liquidGlassControls.css',
+      '../../styles/motion/liquidGlassShell.css',
     ];
 
     const getSubjectCompound = (selector: string): string => {
@@ -171,6 +178,7 @@ describe('antd motion tokens', () => {
       '../../styles/motion/controlsAndWorkspacesMotion.css',
       '../../styles/motion/slidingIndicatorMotion.css',
       '../../styles/motion/liquidGlassControls.css',
+      '../../styles/motion/liquidGlassShell.css',
     ];
 
     const violations: string[] = [];
@@ -260,6 +268,24 @@ describe('antd motion tokens', () => {
     );
     expect(app09Css).not.toContain('0.01ms');
 
+    const app08Css = readFileSync(
+      new URL('../../styles/app/app-08-non-inherited-so.css', import.meta.url),
+      'utf8',
+    ).replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(app08Css).toMatch(/@property\s+--gonavi-sidebar-resize-width\s*\{[^}]*inherits\s*:\s*false/s);
+
+    const nacosWorkbenchCss = readFileSync(
+      new URL('../../styles/v2ThemeWorkbench/v2-theme-workbench-03-v2-redis-workbench.css', import.meta.url),
+      'utf8',
+    ).replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(nacosWorkbenchCss).toMatch(/@property\s+--gn-nacos-sidebar-width\s*\{[^}]*inherits\s*:\s*false/s);
+
+    const flightEngineCss = readFileSync(
+      new URL('../../motion/slidingSurfaceEngine.css', import.meta.url),
+      'utf8',
+    ).replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(flightEngineCss).not.toMatch(/will-change\s*:/i);
+
     // Ensure full-viewport interactive/scrolling/input Liquid Glass sheets do not apply backdrop-filter.
     const noFullSheetBlurFiles = [
       '../../components/driverManager/DriverManagerLiquidGlass.css',
@@ -267,6 +293,7 @@ describe('antd motion tokens', () => {
       '../../components/sessionWorkbench/SessionWorkbenchLiquidGlass.css',
       '../../styles/v2ThemeWorkbench/v2-theme-workbench-12-v2-cloud-backup-controls.css',
       '../../styles/v2ThemeWorkbench/v2-theme-workbench-10-v2-redis-monitor-tables.css',
+      '../../styles/v2ThemeWorkbench/v2-theme-workbench-19-v2-nacos-liquid-glass.css',
     ];
     for (const relPath of noFullSheetBlurFiles) {
       const sheetCss = readFileSync(new URL(relPath, import.meta.url), 'utf8')
@@ -292,24 +319,40 @@ describe('antd motion tokens', () => {
 
     const glassCss = readFileSync(new URL('../../styles/motion/liquidGlassControls.css', import.meta.url), 'utf8')
       .replace(/\/\*[\s\S]*?\*\//g, '');
+    const shellGlassCss = readFileSync(new URL('../../styles/motion/liquidGlassShell.css', import.meta.url), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '');
+    const redisGlassCss = readFileSync(
+      new URL('../../styles/v2ThemeWorkbench/v2-theme-workbench-17-v2-redis-liquid-glass.css', import.meta.url),
+      'utf8',
+    ).replace(/\/\*[\s\S]*?\*\//g, '');
+    const nacosGlassCss = readFileSync(
+      new URL('../../styles/v2ThemeWorkbench/v2-theme-workbench-19-v2-nacos-liquid-glass.css', import.meta.url),
+      'utf8',
+    ).replace(/\/\*[\s\S]*?\*\//g, '');
     const ruleRegex = /([^{}@]+)\{([^{}]+)\}/g;
     const ungatedGlobalSelectors: string[] = [];
-    for (const match of glassCss.matchAll(ruleRegex)) {
-      const [, rawSelector] = match;
-      for (const sel of splitTopLevel(rawSelector, ',')) {
-        const trimmed = sel.trim();
-        if (!trimmed) continue;
-        if (!trimmed.includes('[data-liquid-glass="on"]') && !trimmed.startsWith('body.gn-low-spec')) {
-          ungatedGlobalSelectors.push(trimmed);
+    for (const cssSource of [glassCss, shellGlassCss, redisGlassCss, nacosGlassCss]) {
+      for (const match of cssSource.matchAll(ruleRegex)) {
+        const [, rawSelector] = match;
+        for (const sel of splitTopLevel(rawSelector, ',')) {
+          const trimmed = sel.trim();
+          if (!trimmed) continue;
+          if (!trimmed.includes('[data-liquid-glass="on"]') && !trimmed.startsWith('body.gn-low-spec')) {
+            ungatedGlobalSelectors.push(trimmed);
+          }
         }
       }
     }
     expect(ungatedGlobalSelectors).toEqual([]);
+    expect(shellGlassCss).not.toContain(':has(');
+    expect(redisGlassCss).not.toContain(':has(');
     expect(glassCss).toContain('[data-window-blur="on"]');
+    expect(glassCss).toContain('[data-sidebar-resizing="true"]');
     expect(glassCss).toContain('[data-ui-layout="navicat"][data-ui-version="v2"][data-liquid-glass="on"]');
     expect(glassCss).toMatch(/\.ant-btn-default:not\(:where\([^)]*\.ant-btn-dangerous[^)]*:disabled[^)]*\.ant-btn-disabled/);
 
     const monitorGlassFiles = [
+      '../../styles/motion/liquidGlassShell.css',
       '../../styles/v2ThemeWorkbench/v2-theme-workbench-08-v2-redis-motion.css',
       '../../styles/v2ThemeWorkbench/v2-theme-workbench-09-v2-redis-monitor.css',
       '../../styles/v2ThemeWorkbench/v2-theme-workbench-10-v2-redis-monitor-tables.css',
@@ -317,6 +360,11 @@ describe('antd motion tokens', () => {
       '../../styles/v2ThemeWorkbench/v2-theme-workbench-12-v2-cloud-backup-controls.css',
       '../../styles/v2ThemeWorkbench/v2-theme-workbench-13-v2-cloud-backup-restore-modal.css',
       '../../styles/v2ThemeWorkbench/v2-theme-workbench-14-v2-update-release-notes-modal.css',
+      '../../styles/v2ThemeWorkbench/v2-theme-workbench-15-v2-about-workbench.css',
+      '../../styles/v2ThemeWorkbench/v2-theme-workbench-16-v2-about-inspector-glass.css',
+      '../../styles/v2ThemeWorkbench/v2-theme-workbench-17-v2-redis-liquid-glass.css',
+      '../../styles/v2ThemeWorkbench/v2-theme-workbench-18-v2-redis-partial-scan.css',
+      '../../styles/v2ThemeWorkbench/v2-theme-workbench-19-v2-nacos-liquid-glass.css',
       '../../components/driverManager/DriverManagerLiquidGlass.css',
       '../../components/userManagement/UserManagementLiquidGlass.css',
       '../../components/sessionWorkbench/SessionWorkbenchLiquidGlass.css',

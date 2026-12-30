@@ -126,8 +126,7 @@ export const AppSider = ({
                         alignItems: 'center',
                         justifyContent: 'center',
                         padding: 16,
-                        background: darkMode ? 'rgba(7, 12, 20, 0.42)' : 'rgba(255, 255, 255, 0.58)',
-                        backdropFilter: 'blur(4px)',
+                        background: darkMode ? 'rgba(7, 12, 20, 0.56)' : 'rgba(255, 255, 255, 0.72)',
                         zIndex: 1,
                     }}
                 >
@@ -158,6 +157,12 @@ export const AppSider = ({
     {!isSidebarCollapsed && <div
         data-sidebar-resize-handle="true"
         onMouseDown={handleSidebarMouseDown}
+        onMouseEnter={() => {
+            siderRef.current?.setAttribute('data-sidebar-resize-hover', 'true');
+        }}
+        onMouseLeave={() => {
+            siderRef.current?.removeAttribute('data-sidebar-resize-hover');
+        }}
         onContextMenu={(event) => {
             event.preventDefault();
             event.stopPropagation();

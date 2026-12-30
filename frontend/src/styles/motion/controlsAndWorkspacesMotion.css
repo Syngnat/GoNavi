@@ -244,3 +244,43 @@ body[data-ui-version="v2"] .ant-table-tbody > tr > td {
 .plugin-inspector-pane {
   animation: gn-chat-bubble-float-in var(--gn-dur-base, 260ms) var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
 }
+
+/* 6. Tactile Sidebar & Split-Pane Resize Handle Edge Highlight (Hover & Drag) */
+body[data-ui-version="v2"] [data-sidebar-resize-handle="true"]::after,
+body[data-ui-version="v2"] .gn-v2-redis-workbench > .redis-resizable-divider::after,
+body[data-ui-version="v2"] .gn-v2-nacos-split > .redis-resizable-divider::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 2px;
+  border-radius: 999px;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateX(-50%) scaleX(0.5);
+  background: color-mix(in srgb, var(--gn-accent, #2563eb) 54%, var(--gn-br-3, rgba(15, 23, 42, 0.18)));
+  transition-property: opacity, transform, background-color, box-shadow;
+  transition-duration: var(--gn-dur-fast, 160ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+body[data-ui-version="v2"] [data-sidebar-resize-handle="true"]:hover::after,
+body[data-ui-version="v2"] .gn-v2-redis-workbench > .redis-resizable-divider:hover::after,
+body[data-ui-version="v2"] .gn-v2-nacos-split > .redis-resizable-divider:hover::after {
+  opacity: 1;
+  transform: translateX(-50%) scaleX(1);
+}
+
+body[data-ui-version="v2"][data-theme="dark"] [data-sidebar-resize-handle="true"]:hover::after,
+body[data-ui-version="v2"][data-theme="dark"] .gn-v2-redis-workbench > .redis-resizable-divider:hover::after,
+body[data-ui-version="v2"][data-theme="dark"] .gn-v2-nacos-split > .redis-resizable-divider:hover::after {
+  background: color-mix(in srgb, var(--gn-accent, #3b82f6) 62%, rgba(255, 255, 255, 0.18));
+}
+
+body[data-ui-version="v2"][data-sidebar-resizing="true"] [data-sidebar-resize-handle="true"]::after,
+body[data-ui-version="v2"] .ant-layout-sider[data-sidebar-resizing="true"] [data-sidebar-resize-handle="true"]::after {
+  opacity: 1;
+  transform: translateX(-50%) scaleX(1);
+  background: var(--gn-accent, #2563eb);
+}

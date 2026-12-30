@@ -58,7 +58,8 @@
 1. **双态适配范围（开启开关时必须全覆盖，关闭时回归干净实体 V2 风格）**：
    - **Tab 切换与分段控件**：默认使用清晰实体底面 + 物理弹簧滑块 `<GonaviSlidingActivePill />`；在 `body[data-liquid-glass="on"]` 下自动升级为内凹半透明磨砂底槽（`--gn-glass-bg-track` + `--gn-glass-track-shadow`）配浮起的液态玻璃实体滑块（`--gn-glass-bg-pill` + `--gn-glass-shadow-pill`），覆盖工作台主 Tab、通用 AntD Tabs、插件停靠 Tab、分段开关、设置胶囊与筛选条。
    - **操作按钮与状态胶囊**：在 `body[data-liquid-glass="on"]` 下，次按钮走 `--gn-glass-bg-control` + `--gn-glass-border` + `--gn-glass-shadow-control`；主按钮走半透明强调渐变 + 顶边高光反射 `inset 0 1px 0 rgba(255,255,255,0.42)` + 柔和主题色辉光；危险按钮与状态徽章走对应语义色半透明玻璃洗底 + 顶边高光。
-   - **仪表盘 / 监控卡片**：默认使用实体 `--gn-bg-panel-2` + `--gn-br-1` + `--gn-shadow-sm`；在 `body[data-liquid-glass="on"]` 下卡片升级为 `--gn-glass-bg-card` + `--gn-glass-blur` + `--gn-glass-specular` 顶边高光，底画布铺极淡的多径向微光渐变衬出玻璃层次。
+   - **仪表盘 / 监控卡片与壳体玻璃卡**：默认使用实体 `--gn-bg-panel-2` + `--gn-br-1` + `--gn-shadow-sm`；在 `body[data-liquid-glass="on"]` 下，由顶层 `.gn-v2-app-root` 铺一张统一的淡色多径向微光画布，各玻璃板块（左侧连接树、顶部 Tab 栏、设置中心导航与内容卡、关于页/云端备份卡片等）各自保持 `12px` 四角圆弧玻璃描边 + `--gn-glass-specular` 顶边高光 + 紧贴边缘的微投影（避免宽外阴影被父级 `overflow: hidden` 硬切出灰竖线）。
+   - **【强制 1px 微缝】** Liquid Glass 模式下相邻玻璃板块之间及玻璃壳体与窗口边缘之间**统一采用 `1px` 微缝**（外边距/内边距/卡片 `gap` 均为 `1px`），确保既完整呈现 `12px` 圆角玻璃弧线、又紧凑无大块割裂留白；且**严禁在祖先容器上同时写 `overflow: hidden` 与 `border-radius`**（会触发 WebKit 隔离子级 `backdrop-filter` 导致毛玻璃失效）。
 2. **开关门禁、单层模糊、三主题与低配降级铁律**：
    - **【强制门禁】** 所有 `backdrop-filter`、半透明毛玻璃渐变与镜面边框规则**必须限定在 `body[data-liquid-glass="on"]` 选择器之下**（默认 `off` 状态不得泄露任何玻璃样式，且由 `useAppAntdTheme.motion.test.ts` 自动化拦截）；
    - **【强制单层模糊】严禁嵌套 `backdrop-filter`**（最大模糊深度 ≤ 1、半径 ≤ `8px`）：仅顶栏/活动主 Tab 等极少数静止顶层壳体可使用轻量 `backdrop-filter`，卡片内部的胶囊、按钮、轨道、滑块及大面积实时图表卡片**严禁**叠加 `backdrop-filter`，统一通过半透明渐变 + `--gn-glass-specular` 高光顶边 + 阴影呈现玻璃层次，避免 macOS Retina 多通道模糊拉满 GPU；
