@@ -150,6 +150,10 @@ export function CloudBackupListRestorePoints() {
   return window['go']['app']['App']['CloudBackupListRestorePoints']();
 }
 
+export function CloudBackupPreviewItem(arg1, arg2, arg3) {
+  return window['go']['app']['App']['CloudBackupPreviewItem'](arg1, arg2, arg3);
+}
+
 export function CloudBackupPreviewRestore() {
   return window['go']['app']['App']['CloudBackupPreviewRestore']();
 }
@@ -158,8 +162,16 @@ export function CloudBackupRestore(arg1) {
   return window['go']['app']['App']['CloudBackupRestore'](arg1);
 }
 
+export function CloudBackupRevealSecret(arg1) {
+  return window['go']['app']['App']['CloudBackupRevealSecret'](arg1);
+}
+
 export function CloudBackupSyncNow() {
   return window['go']['app']['App']['CloudBackupSyncNow']();
+}
+
+export function CloudBackupTestConnection(arg1) {
+  return window['go']['app']['App']['CloudBackupTestConnection'](arg1);
 }
 
 export function ConfigureDriverRuntimeDirectory(arg1) {
@@ -1020,6 +1032,10 @@ export function ImportDataWithProgressOptions(arg1, arg2, arg3, arg4, arg5) {
 
 export function ImportDatabaseSQL(arg1, arg2, arg3, arg4, arg5) {
   return window['go']['app']['App']['ImportDatabaseSQL'](arg1, arg2, arg3, arg4, arg5);
+}
+
+export function ImportDatabaseSQLWithConfig(arg1, arg2, arg3, arg4, arg5) {
+  return window['go']['app']['App']['ImportDatabaseSQLWithConfig'](arg1, arg2, arg3, arg4, arg5);
 }
 
 export function ImportDatabaseSQLWithOptions(arg1, arg2, arg3, arg4, arg5, arg6) {

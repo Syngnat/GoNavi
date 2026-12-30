@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 )
 
 type sqlInsertExportConsumer struct {
@@ -24,6 +25,9 @@ type sqlInsertExportConsumer struct {
 	mode              sqlInsertExportMode
 	pendingRows       int
 	statementBuf      strings.Builder
+	onRowProgress     func(exportedRows int64)
+	lastReportedRows  int64
+	lastReportedAt    time.Time
 }
 
 type sqlInsertExportMode int
@@ -158,6 +162,7 @@ func (c *sqlInsertExportConsumer) consumeValueBuf() error {
 			return err
 		}
 		c.rowCount++
+		c.maybeReportRowProgress(false)
 		return nil
 	}
 }
@@ -226,7 +231,23 @@ func (c *sqlInsertExportConsumer) Flush() error {
 	c.rowCount += int64(c.pendingRows)
 	c.pendingRows = 0
 	c.statementBuf.Reset()
+	c.maybeReportRowProgress(false)
 	return nil
+}
+
+func (c *sqlInsertExportConsumer) maybeReportRowProgress(force bool) {
+	if c == nil || c.onRowProgress == nil {
+		return
+	}
+	now := time.Now()
+	if !force {
+		if c.rowCount-c.lastReportedRows < exportProgressRowInterval && !c.lastReportedAt.IsZero() && now.Sub(c.lastReportedAt) < exportProgressTimeInterval {
+			return
+		}
+	}
+	c.lastReportedRows = c.rowCount
+	c.lastReportedAt = now
+	c.onRowProgress(c.rowCount)
 }
 
 type sqlInsertExportFileWriter struct {

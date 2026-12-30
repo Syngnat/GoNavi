@@ -37,6 +37,7 @@ type ExportFileOptions struct {
 	InsertSQLColumnTypes           map[string]string                 `json:"insertSQLColumnTypes,omitempty"`
 	InsertSQLTargetColumns         map[string]string                 `json:"insertSQLTargetColumns,omitempty"`
 	InsertSQLAllowEmptyTargetTable bool                              `json:"insertSQLAllowEmptyTargetTable,omitempty"`
+	onObjectProgress               func(objectName string, current, total int, exportedRows int64)
 }
 
 func normalizeExportFileOptions(format string, options ExportFileOptions) ExportFileOptions {
@@ -69,6 +70,7 @@ func normalizeExportFileOptions(format string, options ExportFileOptions) Export
 		InsertSQLColumnTypes:           options.InsertSQLColumnTypes,
 		InsertSQLTargetColumns:         options.InsertSQLTargetColumns,
 		InsertSQLAllowEmptyTargetTable: options.InsertSQLAllowEmptyTargetTable,
+		onObjectProgress:               options.onObjectProgress,
 	}
 }
 

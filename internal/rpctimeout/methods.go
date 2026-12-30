@@ -37,6 +37,7 @@ func IsLongRunningAppMethod(method string) bool {
 		"ExportDataWithOptions",
 		"ImportDatabaseSQL",
 		"ImportDatabaseSQLWithOptions",
+		"ImportDatabaseSQLWithConfig",
 		"ImportDataWithProgress",
 		"ImportDataWithProgressOptions",
 		"ResumeImportJob",

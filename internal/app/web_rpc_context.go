@@ -27,7 +27,7 @@ var requiredIssue1098WebRPCContextMethods = []string{
 	"DataSyncJobList", "DataSyncJobGet", "DataSyncRunGet", "DataSyncRunList", "DataSyncRunPage", "DataSyncRunEventList",
 	"DataSyncErrorRowList", "DataSyncErrorRowGet", "DataSyncCheckpointGet", "DataSync", "DataSyncAnalyze", "DataSyncPreview",
 	"PreviewImportFile", "PreviewImportFileWithOptions", "InferImportTableSchema", "ImportDataWithProgress", "ImportDataWithProgressOptions",
-	"ImportDatabaseSQL", "ImportDatabaseSQLWithOptions", "PreflightDatabaseSQLImport", "ExecuteSQLFile", "ResumeImportJob", "RetryImportJobFailedRows", "VerifySQLAuditIntegrity",
+	"ImportDatabaseSQL", "ImportDatabaseSQLWithOptions", "ImportDatabaseSQLWithConfig", "PreflightDatabaseSQLImport", "ExecuteSQLFile", "ResumeImportJob", "RetryImportJobFailedRows", "VerifySQLAuditIntegrity",
 	"MockDataInspect", "MockDataPreview", "MockDataGenerate",
 	"TestConnectionWithProgress", "NacosTestConnectionWithProgress",
 	"BackgroundGalleryRefresh", "BackgroundGalleryDownload",
@@ -285,6 +285,9 @@ func WebRPCContextHandlers(a *App) map[string]any {
 		},
 		"ImportDatabaseSQLWithOptions": func(ctx context.Context, config connection.ConnectionConfig, dbName, filePath, jobID string, continueOnError bool, mysqlGTIDMode string) connection.QueryResult {
 			return a.importDatabaseSQLContext(ctx, config, dbName, filePath, jobID, continueOnError, mysqlGTIDMode)
+		},
+		"ImportDatabaseSQLWithConfig": func(ctx context.Context, config connection.ConnectionConfig, dbName, filePath, jobID string, options DatabaseSQLImportOptions) connection.QueryResult {
+			return a.importDatabaseSQLWithConfigContext(ctx, config, dbName, filePath, jobID, options)
 		},
 		"PreflightDatabaseSQLImport": func(ctx context.Context, config connection.ConnectionConfig, dbName, filePath string) connection.QueryResult {
 			return a.preflightDatabaseSQLImportContext(ctx, config, dbName, filePath)

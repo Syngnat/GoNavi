@@ -104,20 +104,21 @@ type importPreviewData struct {
 // directly as database column names. A non-nil map enables explicit source-to-target
 // mapping; entries with an empty target are skipped.
 type ImportFileOptions struct {
-	LosslessHive        bool              `json:"losslessHive,omitempty"`
-	ColumnMappings      map[string]string `json:"columnMappings,omitempty"`
-	JobID               string            `json:"jobId,omitempty"`
-	ContinueOnError     *bool             `json:"continueOnError,omitempty"`
-	Encoding            string            `json:"encoding,omitempty"`
-	Delimiter           string            `json:"delimiter,omitempty"`
-	HeaderRow           int               `json:"headerRow,omitempty"`
-	NullToken           *string           `json:"nullToken,omitempty"`
-	EmptyStringAsNull   bool              `json:"emptyStringAsNull,omitempty"`
-	SheetName           string            `json:"sheetName,omitempty"`
-	SourceIdentityToken string            `json:"sourceIdentityToken,omitempty"`
-	ConflictPolicy      string            `json:"conflictPolicy,omitempty"`
-	ConflictKeyColumns  []string          `json:"conflictKeyColumns,omitempty"`
-	ResumeJobID         string            `json:"resumeJobId,omitempty"`
+	LosslessHive           bool              `json:"losslessHive,omitempty"`
+	ColumnMappings         map[string]string `json:"columnMappings,omitempty"`
+	JobID                  string            `json:"jobId,omitempty"`
+	ContinueOnError        *bool             `json:"continueOnError,omitempty"`
+	Encoding               string            `json:"encoding,omitempty"`
+	Delimiter              string            `json:"delimiter,omitempty"`
+	HeaderRow              int               `json:"headerRow,omitempty"`
+	NullToken              *string           `json:"nullToken,omitempty"`
+	EmptyStringAsNull      bool              `json:"emptyStringAsNull,omitempty"`
+	SheetName              string            `json:"sheetName,omitempty"`
+	SourceIdentityToken    string            `json:"sourceIdentityToken,omitempty"`
+	ConflictPolicy         string            `json:"conflictPolicy,omitempty"`
+	ConflictKeyColumns     []string          `json:"conflictKeyColumns,omitempty"`
+	CreateRollbackSnapshot *bool             `json:"createRollbackSnapshot,omitempty"`
+	ResumeJobID            string            `json:"resumeJobId,omitempty"`
 	// TypeRow / CommentRow 是表头之外的类型行与注释行（1 起，0 表示没有）。
 	// 这两行会作为元数据读取并从数据行中跳过，不会导入。
 	TypeRow    int `json:"typeRow,omitempty"`
@@ -141,6 +142,12 @@ func resolveImportContinueOnError(options ImportFileOptions) bool {
 	return options.ContinueOnError == nil || *options.ContinueOnError
 }
 
+func resolveImportCreateRollbackSnapshot(options ImportFileOptions) bool {
+	// Preserve legacy programmatic callers when omitted; UI workbenches always
+	// send an explicit boolean (defaulting to false).
+	return options.CreateRollbackSnapshot == nil || *options.CreateRollbackSnapshot
+}
+
 type importProgressState struct {
 	JobID          string `json:"jobId,omitempty"`
 	Current        int    `json:"current"`
@@ -152,6 +159,9 @@ type importProgressState struct {
 	BytesRead      int64  `json:"bytesRead,omitempty"`
 	TotalBytes     int64  `json:"totalBytes,omitempty"`
 	Stage          string `json:"stage,omitempty"`
+	StageDetail    string `json:"stageDetail,omitempty"`
+	SnapshotTable  string `json:"snapshotTable,omitempty"`
+	SnapshotRows   int64  `json:"snapshotRows,omitempty"`
 	CheckpointSafe bool   `json:"checkpointSafe,omitempty"`
 }
 
