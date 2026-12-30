@@ -41,8 +41,13 @@ func (executor appDataSyncJobExecutor) executeCompareJob(
 		}
 		mappings = enumerated
 	}
-	if len(mappings) == 0 {
+	if len(mappings) == 0 && !definition.HasProgrammableObjectSync() {
 		return syncjob.ExecutionOutcome{}, fmt.Errorf("源库里没有可比对的表")
+	}
+	if len(mappings) > 0 {
+		if ordered, orderErr := orderTDengineSyncJobMappings(ctx, executor.app, source, target, mappings); orderErr == nil {
+			mappings = ordered
+		}
 	}
 	config, err := buildDataSyncCompareEngineConfig(definition, request.Run.ID, source, target, mappings)
 	if err != nil {
@@ -62,7 +67,7 @@ func (executor appDataSyncJobExecutor) executeCompareJob(
 			_ = reporter.Emit(syncjob.RunEventProgress, event.Stage, mustJSON(event))
 		},
 	}
-	analysis := syncbackend.NewSyncEngine(adapter).Analyze(config)
+	analysis := syncbackend.NewSyncEngine(adapter).AnalyzeContext(ctx, config)
 	if !analysis.Success {
 		return syncjob.ExecutionOutcome{}, fmt.Errorf("%s", analysis.Message)
 	}
@@ -152,15 +157,17 @@ func buildDataSyncCompareEngineConfig(
 		engineMappings = append(engineMappings, engineMapping)
 		tableOptions[sourceTable] = syncbackend.TableOptions{}
 	}
-	if len(tables) == 0 {
+	if len(tables) == 0 && !definition.HasProgrammableObjectSync() {
 		return syncbackend.SyncConfig{}, fmt.Errorf("源库里没有可比对的表")
 	}
 	config.Tables = tables
 	config.Mappings = engineMappings
 	config.TableOptions = tableOptions
+	config.SourceSchema = firstNonEmptySyncJob(source.Schema, definition.Source.Schema)
 	config.TargetSchema = firstNonEmptySyncJob(target.Schema, definition.Target.Schema)
 	config.AutoAddColumns = false
 	config.CreateIndexes = false
 	config.TargetTableStrategy = "existing_only"
+	config.ProgrammableObjects = toSyncProgrammableOptions(definition.Options.ProgrammableObjects)
 	return config, nil
 }

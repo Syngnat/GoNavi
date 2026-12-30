@@ -14,6 +14,8 @@ import type {
   DataSyncColumnDefinitionView,
   DataSyncCompareDiffStats,
   DataSyncIndexStructureDiff,
+  DataSyncProgrammableObjectDiffSummary,
+  DataSyncProgrammableObjectKind,
 } from './model';
 import {
   isRecord,
@@ -287,6 +289,57 @@ const decodeDiffStats = (
   };
 };
 
+const PROGRAMMABLE_KINDS = [
+  'view',
+  'materialized_view',
+  'function',
+  'procedure',
+  'trigger',
+] as const satisfies readonly DataSyncProgrammableObjectKind[];
+
+const PROGRAMMABLE_STATUSES = [
+  'missing_in_target',
+  'changed',
+  'identical',
+  'unsupported',
+  'error',
+] as const satisfies readonly DataSyncProgrammableObjectDiffSummary['status'][];
+
+const decodeProgrammableObjectDiffs = (
+  value: unknown,
+  path: string,
+): DataSyncProgrammableObjectDiffSummary[] | undefined => {
+  if (!Array.isArray(value)) return undefined;
+  return value
+    .map((entry, idx) => {
+      const itemPath = `${path}[${idx}]`;
+      const item = record(entry, itemPath);
+      const kind = PROGRAMMABLE_KINDS.find((k) => k === optionalString(item.kind, `${itemPath}.kind`));
+      const status = PROGRAMMABLE_STATUSES.find((s) => s === optionalString(item.status, `${itemPath}.status`));
+      if (!kind || !status) return null;
+      return {
+        kind,
+        name: string(item.name, `${itemPath}.name`),
+        sourceObject: optionalString(item.sourceObject, `${itemPath}.sourceObject`) || undefined,
+        targetObject: optionalString(item.targetObject, `${itemPath}.targetObject`) || undefined,
+        tableName: optionalString(item.tableName, `${itemPath}.tableName`) || undefined,
+        status,
+        canSync: optionalBoolean(item.canSync, `${itemPath}.canSync`, false),
+        targetExists: optionalBoolean(item.targetExists, `${itemPath}.targetExists`, false),
+        statements: Array.isArray(item.statements)
+          ? item.statements.map((stmt, sIdx) => string(stmt, `${itemPath}.statements[${sIdx}]`))
+          : undefined,
+        sourceDdl: optionalString(item.sourceDdl, `${itemPath}.sourceDdl`) || undefined,
+        targetDdl: optionalString(item.targetDdl, `${itemPath}.targetDdl`) || undefined,
+        message: optionalString(item.message, `${itemPath}.message`) || undefined,
+        warnings: Array.isArray(item.warnings)
+          ? item.warnings.map((w, wIdx) => string(w, `${itemPath}.warnings[${wIdx}]`))
+          : undefined,
+      };
+    })
+    .filter((item): item is NonNullable<typeof item> => item !== null);
+};
+
 export const decodeCompareResult = (
   value: unknown,
   path: string,
@@ -378,6 +431,34 @@ export const decodeCompareResult = (
                 summary.targetTableExists,
                 `${path}.tables[${index}].targetTableExists`,
               ),
+          tableKind: (['stable', 'normal', 'child'] as const).find(
+            (candidate) =>
+              candidate ===
+              optionalString(summary.tableKind, `${path}.tables[${index}].tableKind`)
+                .trim()
+                .toLowerCase(),
+          ),
+          targetTableKind: (['stable', 'normal', 'child'] as const).find(
+            (candidate) =>
+              candidate ===
+              optionalString(
+                summary.targetTableKind,
+                `${path}.tables[${index}].targetTableKind`,
+              )
+                .trim()
+                .toLowerCase(),
+          ),
+          parentStable:
+            optionalString(summary.parentStable, `${path}.tables[${index}].parentStable`) ||
+            undefined,
+          preDataSql: Array.isArray(summary.preDataSql)
+            ? summary.preDataSql.map((statement, stmtIndex) =>
+                string(statement, `${path}.tables[${index}].preDataSql[${stmtIndex}]`),
+              )
+            : undefined,
+          createTableSql:
+            optionalString(summary.createTableSql, `${path}.tables[${index}].createTableSql`) ||
+            undefined,
           plannedAction:
             optionalString(summary.plannedAction, `${path}.tables[${index}].plannedAction`) ||
             undefined,
@@ -404,6 +485,14 @@ export const decodeCompareResult = (
       (mode) => mode === optionalString(result.content, `${path}.content`),
     ),
     tables,
+    ...(decodeProgrammableObjectDiffs(result.programmableObjects, `${path}.programmableObjects`)
+      ? {
+          programmableObjects: decodeProgrammableObjectDiffs(
+            result.programmableObjects,
+            `${path}.programmableObjects`,
+          ),
+        }
+      : {}),
   };
 };
 

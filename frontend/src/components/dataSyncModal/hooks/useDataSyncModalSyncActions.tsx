@@ -36,6 +36,7 @@ export interface UseDataSyncModalSyncActionsInput {
     setLoading: DataSyncModalStateApi['setLoading'];
     setAnalyzing: DataSyncModalStateApi['setAnalyzing'];
     setDiffTables: DataSyncModalStateApi['setDiffTables'];
+    setDiffProgrammableObjects: DataSyncModalStateApi['setDiffProgrammableObjects'];
     setAnalyzedFingerprint: DataSyncModalStateApi['setAnalyzedFingerprint'];
     setTableOptions: DataSyncModalStateApi['setTableOptions'];
     setSyncLogs: DataSyncModalStateApi['setSyncLogs'];
@@ -54,6 +55,7 @@ export interface UseDataSyncModalSyncActionsInput {
     createIndexes: DataSyncModalStateApi['createIndexes'];
     indexNamePrefix: DataSyncModalStateApi['indexNamePrefix'];
     mongoCollectionName: DataSyncModalStateApi['mongoCollectionName'];
+    programmableObjects: DataSyncModalStateApi['programmableObjects'];
     currentAnalysisFingerprintRef: DataSyncModalStateApi['currentAnalysisFingerprintRef'];
     setPreviewOpen: DataSyncModalStateApi['setPreviewOpen'];
     setPreviewTable: DataSyncModalStateApi['setPreviewTable'];
@@ -82,10 +84,12 @@ export interface UseDataSyncModalSyncActionsInput {
 export const useDataSyncModalSyncActions = ({
     sourceDatasetMode, selectedTables, sourceQuery, syncContent, tr, sourceConnId, targetConnId,
     sourceDb, targetDb, ensureTargetSchemaSelected, setLoading, setAnalyzing, setDiffTables,
+    setDiffProgrammableObjects,
     setAnalyzedFingerprint, setTableOptions, setSyncLogs, analysisRequestSeqRef,
     currentAnalysisFingerprint, analysisAbortRef, connections, jobIdRef, autoScrollRef,
     setSyncProgress, normalizeConnConfig, targetSchema, syncMode, autoAddColumns,
-    effectiveTargetTableStrategy, createIndexes, indexNamePrefix, mongoCollectionName, currentAnalysisFingerprintRef,
+    effectiveTargetTableStrategy, createIndexes, indexNamePrefix, mongoCollectionName,
+    programmableObjects, currentAnalysisFingerprintRef,
     setPreviewOpen, setPreviewTable, setPreviewLoading, setPreviewData, previewRequestSeqRef,
     previewAbortRef, executionReadiness, runSyncGuardRef, setSyncing, setCurrentStep, setSyncResult,
     resolvedTaskKey, tableOptions, i18nLanguage, previewData, previewTable, diffTables,
@@ -97,6 +101,7 @@ export const useDataSyncModalSyncActions = ({
         selectedTables,
         sourceQuery,
         syncContent,
+        programmableObjects,
       });
       if (selectionError) return message.error(tr(selectionError));
       if (!sourceConnId || !targetConnId)
@@ -108,6 +113,7 @@ export const useDataSyncModalSyncActions = ({
       setLoading(true);
       setAnalyzing(true);
       setDiffTables([]);
+      setDiffProgrammableObjects([]);
       setAnalyzedFingerprint("");
       setTableOptions({});
       setSyncLogs([]);
@@ -147,6 +153,7 @@ export const useDataSyncModalSyncActions = ({
         createIndexes,
         indexNamePrefix,
         mongoCollectionName,
+        programmableObjects,
         jobId,
       });
 
@@ -165,7 +172,9 @@ export const useDataSyncModalSyncActions = ({
         }
         if (res.success) {
           const tables = ((res.data as any)?.tables || []) as TableDiffSummary[];
+          const progObjects = ((res.data as any)?.programmableObjects || []) as any[];
           setDiffTables(tables);
+          setDiffProgrammableObjects(progObjects);
           const init: Record<string, TableOps> = {};
           tables.forEach((t) => {
             init[t.table] = buildInitialDataSyncTableOptions(t, syncMode);
@@ -278,6 +287,7 @@ export const useDataSyncModalSyncActions = ({
         selectedTables,
         sourceQuery,
         syncContent,
+        programmableObjects,
       });
       if (selectionError) {
         message.error(tr(selectionError));
@@ -362,6 +372,7 @@ export const useDataSyncModalSyncActions = ({
           createIndexes,
           indexNamePrefix,
           mongoCollectionName,
+          programmableObjects,
           tableOptions,
           jobId,
         });

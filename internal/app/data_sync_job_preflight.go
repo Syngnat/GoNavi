@@ -106,10 +106,11 @@ func (a *App) preflightDataSyncJobContext(ctx context.Context, input syncjob.Job
 			result.Issues = append(result.Issues, preflightIssue("same_object", DataSyncJobPreflightBlocker, "mappings", "source and target resolve to the same physical object", dataSyncJobMappingKey(mapping)))
 		}
 	}
-	if !result.Capability.CanExecute {
+	if !result.Capability.CanExecute && !(countEnabledDataSyncMappings(definition) == 0 && dataSyncJobHasAnySupportedProgrammableKind(definition, result.Capability)) {
 		message := fmt.Sprintf("migration route %s -> %s is %s", result.Capability.SourceType, result.Capability.TargetType, result.Capability.SupportLevel)
 		result.Issues = append(result.Issues, preflightIssue("route_unsupported", DataSyncJobPreflightBlocker, "endpoints", message, ""))
 	}
+	result.Issues = append(result.Issues, preflightDataSyncProgrammableObjectIssues(definition, result.Capability, target)...)
 	result.Issues = append(result.Issues, appendOnlyTargetPreflightIssues(definition, result.Capability)...)
 	if definition.Kind != syncjob.JobKindCompare {
 		for _, mapping := range definition.Mappings {

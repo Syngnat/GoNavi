@@ -34,6 +34,7 @@ export interface DataSyncStudioTableInspectorProps {
   task: DataSyncTaskDefinition;
   mapping: DataSyncTableMapping | null;
   gateway: DataSyncWorkbenchGateway;
+  sourceObjects?: DataSyncMetadataResult<DataSyncObjectMetadata>;
   targetObjects: DataSyncMetadataResult<DataSyncObjectMetadata>;
   t: DataSyncWorkbenchTranslate;
   onChangeMapping: (mapping: DataSyncTableMapping) => void;
@@ -49,6 +50,7 @@ export const DataSyncStudioTableInspector: React.FC<DataSyncStudioTableInspector
   task,
   mapping,
   gateway,
+  sourceObjects,
   targetObjects,
   t,
   onChangeMapping,
@@ -72,6 +74,22 @@ export const DataSyncStudioTableInspector: React.FC<DataSyncStudioTableInspector
   const targetNamespace = effectiveEndpointNamespace(task.target);
   const sourceNamespace = effectiveEndpointNamespace(task.source);
 
+  const sourceObjectMeta = useMemo(() => {
+    if (!mapping || !sourceObjects) return undefined;
+    return sourceObjects.items.find(
+      (item) => normalizeName(item.name) === normalizeName(mapping.sourceObject),
+    );
+  }, [mapping, sourceObjects]);
+
+  const parentStableOverride = useMemo(() => {
+    const parent = sourceObjectMeta?.parentStable?.trim();
+    if (!parent) return undefined;
+    const parentMapping = task.mappings.find(
+      (item) => item.enabled && normalizeName(item.sourceObject) === normalizeName(parent),
+    );
+    return parentMapping ? (parentMapping.targetObject || parentMapping.sourceObject).trim() : undefined;
+  }, [sourceObjectMeta?.parentStable, task.mappings]);
+
   const ddlPreview = useMemo(() => {
     if (!mapping) return '';
     return buildStudioTableDdlPreview({
@@ -82,12 +100,16 @@ export const DataSyncStudioTableInspector: React.FC<DataSyncStudioTableInspector
       targetExists,
       sourceFields: sourceFields.items,
       targetFields: targetFields.items,
+      sourceObjectMeta,
+      parentStableOverride,
       autoAddColumns: Boolean(task.delivery.autoAddColumns),
       createIndexes: Boolean(task.delivery.createIndexes),
     });
   }, [
     mapping,
+    parentStableOverride,
     sourceFields.items,
+    sourceObjectMeta,
     targetExists,
     targetFields.items,
     targetNamespace,

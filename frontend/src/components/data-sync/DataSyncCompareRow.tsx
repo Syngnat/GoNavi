@@ -26,6 +26,16 @@ export function DataSyncCompareRow({ summary, compareMode, t }: Props) {
               : t('compare.status_same')}
         </span>
         <code className="gn-data-sync-mono">{summary.table}</code>
+        {summary.tableKind ? (
+          <span
+            className="gn-data-sync-compare-badge"
+            data-tdengine-table-kind={summary.tableKind}
+          >
+            {summary.tableKind === 'child' && summary.parentStable
+              ? t('studio.objects.kind_child_of', { parent: summary.parentStable })
+              : t(`studio.objects.kind_${summary.tableKind}`)}
+          </span>
+        ) : null}
       </div>
       {/* The backend explains per-table outcomes only through
                     Message/Warnings; dropping them left failures invisible. */}

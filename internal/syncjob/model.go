@@ -127,8 +127,9 @@ type ExecutionOptions struct {
 	TableConcurrency       int         `json:"tableConcurrency,omitempty"`
 	ErrorPolicy            ErrorPolicy `json:"errorPolicy,omitempty"`
 	MaxRetries             int         `json:"maxRetries,omitempty"`
-	RetryBackoffMillis     int         `json:"retryBackoffMillis,omitempty"`
-	CaptureErrorPayload    bool        `json:"captureErrorPayload,omitempty"`
+	RetryBackoffMillis     int                        `json:"retryBackoffMillis,omitempty"`
+	CaptureErrorPayload    bool                       `json:"captureErrorPayload,omitempty"`
+	ProgrammableObjects    *ProgrammableObjectOptions `json:"programmableObjects,omitempty"`
 }
 
 func contentAllowsSchemaChanges(content string) bool {

@@ -127,13 +127,18 @@ describe('repair SQL covers indexes', () => {
 });
 
 describe('repair SQL covers default/comment drift', () => {
-  it('emits SET DEFAULT for a changed default', () => {
+  it('emits SET DEFAULT or DROP DEFAULT matching source default', () => {
     const sql = buildCompareRepairSQL(result([{
       ...base,
-      attributeDiffs: [{ column: 'flag', kind: 'default', source: '1', target: '' }],
+      attributeDiffs: [
+        { column: 'flag', kind: 'default', source: '1', target: '' },
+        { column: 'old_flag', kind: 'default', source: '', target: '0' },
+      ],
     }]), { dialect: 'mysql' });
 
-    expect(sql).toContain('ALTER COLUMN `flag` SET DROP DEFAULT');
+    expect(sql).toContain('ALTER COLUMN `flag` SET DEFAULT 1;');
+    expect(sql).toContain('ALTER COLUMN `old_flag` DROP DEFAULT;');
+    expect(sql).not.toContain('SET DROP DEFAULT');
     expect(sql).toContain('无默认值');
   });
 

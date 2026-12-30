@@ -388,6 +388,39 @@ func TestTDengineGetTablesIncludesSuperTables(t *testing.T) {
 	}
 }
 
+func TestTDengineGetTablesReadsStableNameColumnOnTDengine3(t *testing.T) {
+	t.Parallel()
+
+	dbConn, state := openTDengineRecordingDB(t)
+	state.mu.Lock()
+	state.queryResults["SHOW TABLES FROM `metrics`"] = tdengineQueryResult{
+		columns: []string{"TABLE_NAME", "DB_NAME", "CREATE_TIME", "COLUMNS", "STABLE_NAME"},
+		rows: [][]driver.Value{
+			{"d001", "metrics", "2026-01-01 00:00:00", 2, "meters"},
+			{"sensor_log", "metrics", "2026-01-01 00:00:00", 2, ""},
+		},
+	}
+	state.queryResults["SHOW STABLES FROM `metrics`"] = tdengineQueryResult{
+		columns: []string{"STABLE_NAME", "CREATED_TIME", "COLUMNS", "TAGS", "TABLES"},
+		rows: [][]driver.Value{
+			{"meters", "2026-01-01 00:00:00", 2, 2, 1},
+		},
+	}
+	state.mu.Unlock()
+
+	td := &TDengineDB{conn: dbConn}
+	for i := 0; i < 10; i++ {
+		tables, err := td.GetTables("metrics")
+		if err != nil {
+			t.Fatalf("GetTables returned error: %v", err)
+		}
+		want := []string{"d001", "meters", "sensor_log"}
+		if !reflect.DeepEqual(tables, want) {
+			t.Fatalf("iteration %d: unexpected TDengine 3.x tables: got=%v want=%v", i, tables, want)
+		}
+	}
+}
+
 func TestTDengineGetTablesFallsBackToLegacyFromSyntax(t *testing.T) {
 	t.Parallel()
 

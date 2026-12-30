@@ -22,6 +22,10 @@ func TestResolveMigrationCapability_MySQLToPostgresUsesFullPlanner(t *testing.T)
 		SupportsAutoAddColumns: true,
 		RequiresExistingTarget: false,
 		SupportsMutations:      true,
+		ProgrammableObjects: ResolveProgrammableObjectCapability(
+			connection.ConnectionConfig{Type: "mysql"},
+			connection.ConnectionConfig{Type: "postgres"},
+		),
 	}
 
 	if got != want {
@@ -46,6 +50,10 @@ func TestResolveMigrationCapability_PostgresToKingbaseUsesSameFamilyPlanner(t *t
 		SupportsAutoAddColumns: true,
 		RequiresExistingTarget: false,
 		SupportsMutations:      true,
+		ProgrammableObjects: ResolveProgrammableObjectCapability(
+			connection.ConnectionConfig{Type: "postgres"},
+			connection.ConnectionConfig{Type: "kingbase"},
+		),
 	}
 
 	if got != want {
@@ -71,6 +79,10 @@ func TestResolveMigrationCapability_OracleToSQLServerSupportsLegacyAutoCreate(t 
 		SupportsAutoAddColumns: true,
 		RequiresExistingTarget: false,
 		SupportsMutations:      true,
+		ProgrammableObjects: ResolveProgrammableObjectCapability(
+			connection.ConnectionConfig{Type: "oracle"},
+			connection.ConnectionConfig{Type: "sqlserver"},
+		),
 	}
 
 	if got != want {
@@ -95,6 +107,10 @@ func TestResolveMigrationCapability_MongoToOracleReportsPlannedNonExecutablePath
 		SupportsAutoAddColumns: false,
 		RequiresExistingTarget: true,
 		SupportsMutations:      true,
+		ProgrammableObjects: ResolveProgrammableObjectCapability(
+			connection.ConnectionConfig{Type: "mongodb"},
+			connection.ConnectionConfig{Type: "oracle"},
+		),
 	}
 
 	if got != want {
@@ -119,6 +135,10 @@ func TestResolveMigrationCapability_RedisToMongoReportsFullKeyspaceBridge(t *tes
 		SupportsAutoAddColumns: false,
 		RequiresExistingTarget: false,
 		SupportsMutations:      true,
+		ProgrammableObjects: ResolveProgrammableObjectCapability(
+			connection.ConnectionConfig{Type: "redis"},
+			connection.ConnectionConfig{Type: "mongodb"},
+		),
 	}
 
 	if got != want {
@@ -143,6 +163,10 @@ func TestResolveMigrationCapability_MongoToRedisReportsFullKeyspaceBridge(t *tes
 		SupportsAutoAddColumns: false,
 		RequiresExistingTarget: false,
 		SupportsMutations:      true,
+		ProgrammableObjects: ResolveProgrammableObjectCapability(
+			connection.ConnectionConfig{Type: "mongodb"},
+			connection.ConnectionConfig{Type: "redis"},
+		),
 	}
 
 	if got != want {
@@ -167,6 +191,10 @@ func TestResolveMigrationCapability_CustomPostgresUsesResolvedDriverFamily(t *te
 		SupportsAutoAddColumns: true,
 		RequiresExistingTarget: false,
 		SupportsMutations:      true,
+		ProgrammableObjects: ResolveProgrammableObjectCapability(
+			connection.ConnectionConfig{Type: "custom", Driver: "pgx"},
+			connection.ConnectionConfig{Type: "kingbase"},
+		),
 	}
 
 	if got != want {
@@ -191,6 +219,10 @@ func TestResolveMigrationCapability_KafkaToQdrantIsUnsupported(t *testing.T) {
 		SupportsAutoAddColumns: false,
 		RequiresExistingTarget: true,
 		SupportsMutations:      true,
+		ProgrammableObjects: ResolveProgrammableObjectCapability(
+			connection.ConnectionConfig{Type: "kafka"},
+			connection.ConnectionConfig{Type: "qdrant"},
+		),
 	}
 
 	if got != want {

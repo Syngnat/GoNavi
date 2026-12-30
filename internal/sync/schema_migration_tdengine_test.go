@@ -353,17 +353,17 @@ func TestBuildTDengineToTDenginePlan_AutoCreateWhenTargetMissing(t *testing.T) {
 	if !plan.AutoCreate {
 		t.Fatalf("expected auto create enabled")
 	}
-	if !strings.Contains(plan.CreateTableSQL, "CREATE TABLE `dst`.`cpu`") {
+	if !strings.Contains(plan.CreateTableSQL, "CREATE STABLE IF NOT EXISTS `dst`.`cpu`") {
 		t.Fatalf("unexpected create sql: %s", plan.CreateTableSQL)
 	}
 	if !strings.Contains(plan.CreateTableSQL, "`ts` TIMESTAMP") {
 		t.Fatalf("expected timestamp preserved, got: %s", plan.CreateTableSQL)
 	}
-	if !strings.Contains(plan.CreateTableSQL, "`region` NCHAR(32)") {
-		t.Fatalf("expected tag degrade to regular nchar column, got: %s", plan.CreateTableSQL)
+	if !strings.Contains(plan.CreateTableSQL, "TAGS (\n  `region` NCHAR(32)\n)") {
+		t.Fatalf("expected TAG column preserved in TAGS clause, got: %s", plan.CreateTableSQL)
 	}
-	if !strings.Contains(strings.Join(plan.Warnings, " "), "TAG") {
-		t.Fatalf("expected TAG degrade warning, got: %v", plan.Warnings)
+	if !plan.SkipDataSync {
+		t.Fatalf("expected super table to mark SkipDataSync=true")
 	}
 }
 

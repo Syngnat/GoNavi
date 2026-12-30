@@ -14,6 +14,7 @@ type SyncConfig struct {
 	TargetConfig          connection.ConnectionConfig `json:"targetConfig"`
 	SourceDatabase        string                      `json:"sourceDatabase,omitempty"`
 	TargetDatabase        string                      `json:"targetDatabase,omitempty"`
+	SourceSchema          string                      `json:"sourceSchema,omitempty"`
 	TargetSchema          string                      `json:"targetSchema,omitempty"`
 	Tables                []string                    `json:"tables"`
 	SourceQuery           string                      `json:"sourceQuery,omitempty"`
@@ -38,6 +39,9 @@ type SyncConfig struct {
 	// column-identity object rename. It is intentionally not part of the public
 	// config payload: callers express it through Mappings.
 	identityMappingTarget SyncObjectRef
+	// TDengineParentTargets carries job-wide source->target super-table renames so
+	// single-mapping child-table execution still binds USING to the renamed target stable.
+	TDengineParentTargets map[string]SyncObjectRef `json:"-"`
 	BatchSize             int    `json:"batchSize,omitempty"`
 	RowErrorPolicy        string `json:"rowErrorPolicy,omitempty"`
 	// ExistingTargetInsertWithoutKey 允许「目标表已存在 + 源表无物理主键」的
@@ -49,6 +53,7 @@ type SyncConfig struct {
 	// ReusableSourceDB and ReusableTargetDB allow a caller-owned worker to keep
 	// one source/target connection open across multiple tables instead of opening
 	// and closing fresh physical connections per table. Callers own Close().
-	ReusableSourceDB db.Database `json:"-"`
-	ReusableTargetDB db.Database `json:"-"`
+	ReusableSourceDB    db.Database                `json:"-"`
+	ReusableTargetDB    db.Database                `json:"-"`
+	ProgrammableObjects *ProgrammableObjectOptions `json:"programmableObjects,omitempty"`
 }

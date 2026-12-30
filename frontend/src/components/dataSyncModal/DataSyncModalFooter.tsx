@@ -1,4 +1,5 @@
 import { Button } from "antd";
+import { hasDataSyncProgrammableObjectsEnabled } from "../data-sync/model";
 import type { DataSyncModalPresentationApi } from "./hooks/useDataSyncModalPresentation";
 import type { DataSyncModalStateApi } from "./hooks/useDataSyncModalState";
 import type { DataSyncModalTableSelectionApi } from "./hooks/useDataSyncModalTableSelection";
@@ -19,6 +20,7 @@ export interface DataSyncModalFooterProps {
   isCompareEntry: DataSyncModalStateApi['isCompareEntry'];
   syncContent: DataSyncModalStateApi['syncContent'];
   selectedTables: DataSyncModalStateApi['selectedTables'];
+  programmableObjects: DataSyncModalStateApi['programmableObjects'];
   analyzing: DataSyncModalStateApi['analyzing'];
   sourceQuery: DataSyncModalStateApi['sourceQuery'];
   entryPresentation: DataSyncModalStateApi['entryPresentation'];
@@ -33,9 +35,15 @@ export interface DataSyncModalFooterProps {
 export const DataSyncModalFooter = ({
   modalFooterBarStyle, currentStep, nextToTables, loading, isSourceQueryMode,
   migrationCapabilityStatus, capabilityPresentation, tr, setCurrentStep, analyzeDiff,
-  isCompareEntry, syncContent, selectedTables, analyzing, sourceQuery, entryPresentation, onClose,
+  isCompareEntry, syncContent, selectedTables, programmableObjects, analyzing, sourceQuery, entryPresentation, onClose,
   runSync, executionReadiness, syncing, onBack, handleReturnToPrevious,
-}: DataSyncModalFooterProps) => (
+}: DataSyncModalFooterProps) => {
+  const programmableOnlyReady =
+    !isSourceQueryMode &&
+    syncContent !== "data" &&
+    hasDataSyncProgrammableObjectsEnabled(programmableObjects);
+  const hasSelection = selectedTables.length > 0 || programmableOnlyReady;
+  return (
   <div style={modalFooterBarStyle}>
     {currentStep === 0 && (
       <Button
@@ -64,8 +72,8 @@ export const DataSyncModalFooter = ({
           onClick={analyzeDiff}
           loading={loading}
           disabled={
-            (isCompareEntry ? false : syncContent === "schema") ||
-            selectedTables.length === 0 ||
+            (isCompareEntry ? false : syncContent === "schema" && !programmableOnlyReady) ||
+            !hasSelection ||
             analyzing ||
             (!isSourceQueryMode && migrationCapabilityStatus !== "ready") ||
             (!isSourceQueryMode && capabilityPresentation?.blocksExecution === true) ||
@@ -88,7 +96,7 @@ export const DataSyncModalFooter = ({
             onClick={runSync}
             loading={loading}
             disabled={
-              selectedTables.length === 0 ||
+              !hasSelection ||
               (isSourceQueryMode && !sourceQuery.trim()) ||
               (!isSourceQueryMode && migrationCapabilityStatus !== "ready") ||
               (!isSourceQueryMode && capabilityPresentation?.blocksExecution === true) ||
@@ -124,4 +132,5 @@ export const DataSyncModalFooter = ({
       </Button>
     ) : null}
   </div>
-);
+  );
+};

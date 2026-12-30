@@ -9,24 +9,30 @@ import (
 )
 
 type SchemaMigrationPlan struct {
-	characterLengthTarget *characterLengthTarget
-	SourceSchema          string
-	SourceTable           string
-	SourceQueryTable      string
-	TargetSchema          string
-	TargetTable           string
-	TargetQueryTable      string
-	TargetTableExists     bool
-	AutoCreate            bool
-	PlannedAction         string
-	Warnings              []string
-	UnsupportedObjects    []string
-	UnmigratedIndexes     []UnmigratedIndex
-	IndexesToCreate       int
-	IndexesSkipped        int
-	CreateTableSQL        string
-	PreDataSQL            []string
-	PostDataSQL           []string
+	characterLengthTarget       *characterLengthTarget
+	SourceSchema                string
+	SourceTable                 string
+	SourceQueryTable            string
+	TargetSchema                string
+	TargetTable                 string
+	TargetQueryTable            string
+	TargetTableExists           bool
+	AutoCreate                  bool
+	SkipDataSync                bool
+	SkipDataReason              string
+	TDengineTableKind           TDengineTableKind
+	TDengineTargetTableKind     TDengineTableKind
+	TDengineParentStable        string
+	TDengineKindMismatchMessage string
+	PlannedAction               string
+	Warnings                    []string
+	UnsupportedObjects          []string
+	UnmigratedIndexes           []UnmigratedIndex
+	IndexesToCreate             int
+	IndexesSkipped              int
+	CreateTableSQL              string
+	PreDataSQL                  []string
+	PostDataSQL                 []string
 }
 
 type IndexMigrationColumn struct {

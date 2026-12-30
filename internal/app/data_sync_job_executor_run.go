@@ -42,6 +42,10 @@ func (executor appDataSyncJobExecutor) Execute(ctx context.Context, request sync
 		return syncjob.ExecutionOutcome{}, err
 	}
 	enabledMappings := enabledDataSyncTableMappings(definition)
+	enabledMappings, err = orderTDengineSyncJobMappings(ctx, executor.app, source, target, enabledMappings)
+	if err != nil {
+		return syncjob.ExecutionOutcome{}, err
+	}
 	// 只读对比：不写目标、不建表、不留回滚快照，全部表合并成一次分析。
 	if definition.Kind == syncjob.JobKindCompare {
 		return executor.executeCompareJob(ctx, request, definition, source, target, reporter)
@@ -60,15 +64,15 @@ func (executor appDataSyncJobExecutor) Execute(ctx context.Context, request sync
 	if definition.IncrementalMode == syncjob.IncrementalWatermark {
 		return executor.executeWatermarkJob(ctx, request, definition, enabledMappings, source, target, reporter)
 	}
-	startIndex, err := dataSyncJobResumeIndex(request, enabledMappings)
+	definitionHash, err := dataSyncJobEffectiveDefinitionHash(definition, enabledMappings)
 	if err != nil {
 		return syncjob.ExecutionOutcome{}, err
 	}
-	definitionHash, err := dataSyncJobDefinitionHash(definition)
+	startIndex, err := dataSyncJobResumeIndexWithHash(request, enabledMappings, definitionHash)
 	if err != nil {
 		return syncjob.ExecutionOutcome{}, err
 	}
-	return executor.executeSnapshotMappings(
+	outcome, err := executor.executeSnapshotMappings(
 		ctx,
 		request,
 		definition,
@@ -79,4 +83,29 @@ func (executor appDataSyncJobExecutor) Execute(ctx context.Context, request sync
 		target,
 		reporter,
 	)
+	if err != nil {
+		return outcome, err
+	}
+	if definition.HasProgrammableObjectSync() {
+		progOutcome, progErr := executor.executeDataSyncProgrammableObjects(
+			ctx,
+			request,
+			definition,
+			enabledMappings,
+			source,
+			target,
+			reporter,
+		)
+		if progErr != nil {
+			return outcome, progErr
+		}
+		if progOutcome.Synced > 0 || progOutcome.Skipped > 0 {
+			outcome.Message = fmt.Sprintf(
+				"data sync job completed (programmable objects synced=%d, skipped=%d)",
+				progOutcome.Synced,
+				progOutcome.Skipped,
+			)
+		}
+	}
+	return outcome, nil
 }

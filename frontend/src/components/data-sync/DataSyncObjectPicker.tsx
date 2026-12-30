@@ -264,7 +264,13 @@ export const DataSyncObjectPicker: React.FC<{
                 />
                 <span className="gn-data-sync-object-picker__object">
                   <strong title={object.name}>{object.name}</strong>
-                  <small>{t(`mapping.object_kind.${object.kind}`)}</small>
+                  <small>
+                    {object.tableKind
+                      ? object.tableKind === 'child' && object.parentStable
+                        ? t('studio.objects.kind_child_of', { parent: object.parentStable })
+                        : t(`studio.objects.kind_${object.tableKind}`)
+                      : t(`mapping.object_kind.${object.kind}`)}
+                  </small>
                 </span>
                 <ObjectFacts object={object} t={t} />
                 {alreadyMapped ? (

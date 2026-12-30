@@ -1,4 +1,4 @@
-import { Checkbox, Transfer, Form, Alert, Select, Divider, Table, Button } from "antd";
+import { Checkbox, Transfer, Form, Alert, Select, Divider, Table, Button, Tag } from "antd";
 import { Text, TextArea, Option } from "./dataSyncModalUiParts";
 import type { DataSyncModalPresentationApi } from "./hooks/useDataSyncModalPresentation";
 import type { DataSyncModalStateApi } from "./hooks/useDataSyncModalState";
@@ -19,6 +19,7 @@ export interface DataSyncCompareStepProps {
   sourceQuery: DataSyncModalStateApi['sourceQuery'];
   setSourceQuery: DataSyncModalStateApi['setSourceQuery'];
   diffTables: DataSyncModalStateApi['diffTables'];
+  diffProgrammableObjects: DataSyncModalStateApi['diffProgrammableObjects'];
   analysisWarnings: DataSyncModalSyncActionsApi['analysisWarnings'];
   tableOptions: DataSyncModalStateApi['tableOptions'];
   analyzing: DataSyncModalStateApi['analyzing'];
@@ -29,7 +30,7 @@ export interface DataSyncCompareStepProps {
 export const DataSyncCompareStep = ({
   quietPanelStyle, isSourceQueryMode, isCompareEntry, entryPresentation, tr, showSameTables,
   setShowSameTables, allTables, selectedTables, setSelectedTables, sourceQuery, setSourceQuery,
-  diffTables, analysisWarnings, tableOptions, analyzing, updateTableOption, openPreview,
+  diffTables, diffProgrammableObjects, analysisWarnings, tableOptions, analyzing, updateTableOption, openPreview,
 }: DataSyncCompareStepProps) => (
   <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
     <div style={quietPanelStyle}>
@@ -176,6 +177,26 @@ export const DataSyncCompareStep = ({
               dataIndex: "table",
               key: "table",
               ellipsis: true,
+              render: (value: string, r: any) => {
+                const kind = String(r.tableKind || "").trim().toLowerCase();
+                if (!kind) return value;
+                const badgeText =
+                  kind === "stable"
+                    ? "STABLE"
+                    : kind === "child"
+                      ? r.parentStable
+                        ? `CHILD (${r.parentStable})`
+                        : "CHILD"
+                      : "NORMAL";
+                return (
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 6, maxWidth: "100%" }}>
+                    <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{value}</span>
+                    <Tag color={kind === "stable" ? "blue" : "default"} style={{ marginInlineEnd: 0 }}>
+                      {badgeText}
+                    </Tag>
+                  </span>
+                );
+              },
             },
             {
               title: tr("data_sync.table.target_table"),
@@ -353,6 +374,82 @@ export const DataSyncCompareStep = ({
                   </Button>
                 );
               },
+            },
+          ]}
+        />
+      </div>
+    )}
+
+    {diffProgrammableObjects.length > 0 && (
+      <div style={quietPanelStyle}>
+        <Divider orientation="left" style={{ marginTop: 0 }}>
+          {tr("data_sync.title.programmable_compare_result")}
+        </Divider>
+        <Table
+          size="small"
+          pagination={false}
+          rowKey={(r: any, idx?: number) => `${r.kind}:${r.name}:${idx ?? 0}`}
+          dataSource={diffProgrammableObjects}
+          columns={[
+            {
+              title: tr("data_sync.table.object_kind"),
+              dataIndex: "kind",
+              key: "kind",
+              width: 110,
+              render: (kind: string) => {
+                const keyMap: Record<string, string> = {
+                  view: "data_sync.option.programmable.views",
+                  materialized_view: "data_sync.option.programmable.materialized_views",
+                  function: "data_sync.option.programmable.functions",
+                  procedure: "data_sync.option.programmable.procedures",
+                  trigger: "data_sync.option.programmable.triggers",
+                };
+                const i18nKey = keyMap[String(kind || "").toLowerCase()];
+                return <Tag>{i18nKey ? tr(i18nKey) : String(kind || "").toUpperCase()}</Tag>;
+              },
+            },
+            {
+              title: tr("data_sync.table.object_name"),
+              dataIndex: "name",
+              key: "name",
+              ellipsis: true,
+            },
+            {
+              title: tr("data_sync.table.target_table"),
+              key: "status",
+              width: 140,
+              render: (_: any, r: any) => {
+                const statusKeyMap: Record<string, string> = {
+                  missing_in_target: "data_sync.status.programmable.missing_in_target",
+                  changed: "data_sync.status.programmable.changed",
+                  identical: "data_sync.status.programmable.identical",
+                  unsupported: "data_sync.status.programmable.unsupported",
+                  error: "data_sync.status.programmable.error",
+                };
+                const statusKey = statusKeyMap[String(r.status || "").toLowerCase()];
+                return (
+                  <Tag
+                    color={
+                      r.status === "identical"
+                        ? "green"
+                        : r.status === "error"
+                          ? "red"
+                          : r.status === "unsupported"
+                            ? "default"
+                            : "blue"
+                    }
+                  >
+                    {statusKey ? tr(statusKey) : String(r.status || "")}
+                  </Tag>
+                );
+              },
+            },
+            {
+              title: tr("data_sync.table.risk"),
+              key: "message",
+              ellipsis: true,
+              render: (_: any, r: any) =>
+                r.message || (Array.isArray(r.warnings) ? r.warnings.join("; ") : "-"),
             },
           ]}
         />

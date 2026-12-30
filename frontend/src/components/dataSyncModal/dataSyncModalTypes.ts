@@ -24,6 +24,9 @@ export type TableDiffSummary = {
   schemaDiffCount?: number;
   message?: string;
   targetTableExists?: boolean;
+  tableKind?: 'stable' | 'normal' | 'child';
+  targetTableKind?: 'stable' | 'normal' | 'child';
+  parentStable?: string;
   plannedAction?: string;
   warnings?: string[];
   unsupportedObjects?: string[];

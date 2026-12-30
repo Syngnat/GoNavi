@@ -35,16 +35,19 @@ func (counts appliedChangeCounts) addToResult(result *SyncResult) {
 
 // SyncResult holds the result of the sync operation
 type SyncResult struct {
-	Success        bool     `json:"success"`
-	Message        string   `json:"message"`
-	Logs           []string `json:"logs"`
-	TablesSynced   int      `json:"tablesSynced"`
-	RowsInserted   int      `json:"rowsInserted"`
-	RowsUpdated    int      `json:"rowsUpdated"`
-	RowsDeleted    int      `json:"rowsDeleted"`
-	RowsSkipped    int      `json:"rowsSkipped,omitempty"`
-	Cancelled      bool     `json:"cancelled,omitempty"`
-	OutcomeUnknown bool     `json:"outcomeUnknown,omitempty"`
+	Success                   bool                         `json:"success"`
+	Message                   string                       `json:"message"`
+	Logs                      []string                     `json:"logs"`
+	TablesSynced              int                          `json:"tablesSynced"`
+	RowsInserted              int                          `json:"rowsInserted"`
+	RowsUpdated               int                          `json:"rowsUpdated"`
+	RowsDeleted               int                          `json:"rowsDeleted"`
+	RowsSkipped               int                          `json:"rowsSkipped,omitempty"`
+	ProgrammableObjectsSynced int                          `json:"programmableObjectsSynced,omitempty"`
+	ProgrammableObjectsSkipped int                         `json:"programmableObjectsSkipped,omitempty"`
+	ProgrammableObjectDetails []ProgrammableObjectSyncItem `json:"programmableObjectDetails,omitempty"`
+	Cancelled                 bool                         `json:"cancelled,omitempty"`
+	OutcomeUnknown            bool                         `json:"outcomeUnknown,omitempty"`
 }
 
 type SyncEngine struct {
@@ -161,6 +164,12 @@ func (s *SyncEngine) runSync(config SyncConfig) SyncResult {
 	db.BindMetadataContext(targetDB, s.context())
 	defer db.ClearMetadataContext(targetDB)
 
+	if resolveMigrationDBType(config.SourceConfig) == "tdengine" &&
+		resolveMigrationDBType(config.TargetConfig) == "tdengine" &&
+		len(config.Tables) > 1 {
+		config.Tables = sortTDengineTablesForSync(s.context(), config, sourceDB, config.Tables)
+	}
+
 	tableFailures := make([]string, 0)
 	for i, tableName := range config.Tables {
 		tableFailure := ""
@@ -214,7 +223,7 @@ func (s *SyncEngine) runSync(config SyncConfig) SyncResult {
 					opts = configured
 				}
 			}
-			if syncData && (len(opts.SelectedInsertPKs) > 0 || len(opts.SelectedUpdatePKs) > 0 || len(opts.SelectedDeletePKs) > 0) {
+			if syncData && !plan.SkipDataSync && (len(opts.SelectedInsertPKs) > 0 || len(opts.SelectedUpdatePKs) > 0 || len(opts.SelectedDeletePKs) > 0) {
 				keyColumns, keyErr := syncKeyColumnsForTable(config, tableName, cols)
 				if keyErr != nil {
 					message := fmt.Sprintf("解析表 %s 的稳定 key 失败: %v", tableName, keyErr)
@@ -229,7 +238,7 @@ func (s *SyncEngine) runSync(config SyncConfig) SyncResult {
 					return
 				}
 			}
-			if syncData {
+			if syncData && !plan.SkipDataSync {
 				if err := validateTableComparisonKeys(config, tableName, plan, cols, opts); err != nil {
 					markTableFailure(err.Error())
 					return
@@ -261,6 +270,12 @@ func (s *SyncEngine) runSync(config SyncConfig) SyncResult {
 					markTableFailure(message)
 					return
 				}
+			}
+			if plan.TargetTableExists && strings.TrimSpace(plan.TDengineKindMismatchMessage) != "" {
+				message := fmt.Sprintf("表 %s %s", tableName, plan.TDengineKindMismatchMessage)
+				s.appendLog(config.JobID, &result, "warn", message)
+				markTableFailure(message)
+				return
 			}
 			if schemaChangesAllowed && plan.TargetTableExists {
 				unsupportedDiffs := unsupportedExistingTargetSchemaDiffs(diffColumnStructures(
@@ -333,7 +348,14 @@ func (s *SyncEngine) runSync(config SyncConfig) SyncResult {
 				}
 			}
 
-			if !syncData {
+			if !syncData || plan.SkipDataSync {
+				if syncData && plan.SkipDataSync {
+					reason := strings.TrimSpace(plan.SkipDataReason)
+					if reason == "" {
+						reason = "当前对象仅同步结构，已跳过直接数据写入"
+					}
+					s.appendLog(config.JobID, &result, "info", fmt.Sprintf("  -> %s", reason))
+				}
 				if len(plan.PostDataSQL) > 0 {
 					s.progress(config.JobID, i, totalTables, tableName, "创建索引")
 					if err := executeSyncSQLStatementsContext(s.context(), targetDB, plan.PostDataSQL); err != nil {
@@ -664,6 +686,30 @@ func (s *SyncEngine) runSync(config SyncConfig) SyncResult {
 	if len(tableFailures) > 0 {
 		message := fmt.Sprintf("数据同步未全部完成：成功 %d/%d 个表，失败 %d 个；%s", result.TablesSynced, totalTables, len(tableFailures), strings.Join(tableFailures, "；"))
 		return s.fail(config.JobID, totalTables, result, message)
+	}
+	if config.ProgrammableObjects.HasAnyEnabled() && schemaChangesAllowed {
+		s.progress(config.JobID, totalTables, totalTables, "", "同步视图/函数/存储过程/触发器")
+		progOutcome, progErr := SyncProgrammableObjectsContext(
+			s.context(),
+			sourceDB,
+			targetDB,
+			buildProgrammableSyncRequestFromConfig(config),
+			func(level, msg string) {
+				s.appendLog(config.JobID, &result, level, msg)
+			},
+		)
+		result.ProgrammableObjectsSynced = progOutcome.Synced
+		result.ProgrammableObjectsSkipped = progOutcome.Skipped
+		result.ProgrammableObjectDetails = progOutcome.Items
+		if progErr != nil {
+			return s.fail(config.JobID, totalTables, result, progErr.Error())
+		}
+		if strings.TrimSpace(result.Message) == "" && (totalTables == 0 || progOutcome.Synced > 0 || progOutcome.Skipped > 0) {
+			result.Message = fmt.Sprintf(
+				"同步完成：数据表 %d 个，数据库对象 %d 个（跳过 %d 个）",
+				result.TablesSynced, progOutcome.Synced, progOutcome.Skipped,
+			)
+		}
 	}
 	s.progress(config.JobID, totalTables, totalTables, "", syncCompletedStage)
 	return result

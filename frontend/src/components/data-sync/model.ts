@@ -46,9 +46,13 @@ export type DataSyncDatabaseMetadata = {
   name: string;
 };
 
+export type DataSyncTDengineTableKind = 'stable' | 'normal' | 'child';
+
 export type DataSyncObjectMetadata = {
   name: string;
   kind: 'table' | 'view' | 'collection';
+  tableKind?: DataSyncTDengineTableKind;
+  parentStable?: string;
   rowCount?: number;
   dataBytes?: number;
   indexBytes?: number;
@@ -60,6 +64,7 @@ export type DataSyncFieldMetadata = {
   nullable: boolean;
   ordinal: number;
   key: boolean;
+  tag?: boolean;
 };
 
 export type DataSyncFieldMapping = {
@@ -89,6 +94,74 @@ export type DataSyncTableMapping = {
   fields: DataSyncFieldMapping[];
 };
 
+export type DataSyncProgrammableObjectKind =
+  | 'view'
+  | 'materialized_view'
+  | 'function'
+  | 'procedure'
+  | 'trigger';
+
+export type DataSyncProgrammableConflictPolicy =
+  | 'replace'
+  | 'skip_existing'
+  | 'drop_recreate';
+
+export type DataSyncProgrammableObjectOptions = {
+  includeViews?: boolean;
+  includeFunctions?: boolean;
+  includeProcedures?: boolean;
+  includeTriggers?: boolean;
+  conflictPolicy?: DataSyncProgrammableConflictPolicy;
+  stripDefiner?: boolean;
+  selectedViews?: string[];
+  selectedFunctions?: string[];
+  selectedProcedures?: string[];
+  selectedTriggers?: string[];
+};
+
+export const hasDataSyncProgrammableObjectsEnabled = (
+  opts?: DataSyncProgrammableObjectOptions | null,
+): boolean =>
+  Boolean(
+    opts &&
+      (opts.includeViews ||
+        opts.includeFunctions ||
+        opts.includeProcedures ||
+        opts.includeTriggers),
+  );
+
+export type DataSyncProgrammableObjectCapability = {
+  views: boolean;
+  materializedViews?: boolean;
+  functions: boolean;
+  procedures: boolean;
+  triggers: boolean;
+  crossDialect?: boolean;
+  sourceFamily?: string;
+  targetFamily?: string;
+  supportsStripDefiner?: boolean;
+  viewsReason?: string;
+  functionsReason?: string;
+  proceduresReason?: string;
+  triggersReason?: string;
+};
+
+export type DataSyncProgrammableObjectDiffSummary = {
+  kind: DataSyncProgrammableObjectKind;
+  name: string;
+  sourceObject?: string;
+  targetObject?: string;
+  tableName?: string;
+  status: 'missing_in_target' | 'changed' | 'identical' | 'unsupported' | 'error';
+  canSync: boolean;
+  targetExists: boolean;
+  statements?: string[];
+  sourceDdl?: string;
+  targetDdl?: string;
+  message?: string;
+  warnings?: string[];
+};
+
 export type DataSyncDeliveryPolicy = {
   writeMode: 'none' | 'append' | 'upsert' | 'overwrite';
   errorPolicy: 'stop' | 'skip' | 'quarantine';
@@ -102,6 +175,7 @@ export type DataSyncDeliveryPolicy = {
   autoAddColumns: boolean;
   createIndexes: boolean;
   captureErrorPayload: boolean;
+  programmableObjects?: DataSyncProgrammableObjectOptions;
 };
 
 export type DataSyncTriggerPolicy =
@@ -251,6 +325,7 @@ export type DataSyncRouteCapability = {
   cdcProbeReason?: string;
   /** Adapter resolved by the backend from the source type. */
   cdcAdapter?: string;
+  programmableObjects?: DataSyncProgrammableObjectCapability;
 };
 
 export type DataSyncRunStatus =
@@ -432,6 +507,11 @@ export type DataSyncTableDiffSummary = {
   hasSchema?: boolean;
   message?: string;
   targetTableExists?: boolean;
+  tableKind?: DataSyncTDengineTableKind;
+  targetTableKind?: DataSyncTDengineTableKind;
+  parentStable?: string;
+  preDataSql?: string[];
+  createTableSql?: string;
   plannedAction?: string;
   warnings?: string[];
 };
@@ -447,6 +527,7 @@ export type DataSyncCompareResult = {
    */
   content?: DataSyncCompareMode;
   tables: DataSyncTableDiffSummary[];
+  programmableObjects?: DataSyncProgrammableObjectDiffSummary[];
 };
 
 export type DataSyncErrorRow = {

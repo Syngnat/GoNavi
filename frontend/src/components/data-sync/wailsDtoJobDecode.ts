@@ -4,6 +4,8 @@ import {
   type DataSyncColumnAttributeDiff,
   type DataSyncColumnStructureDiff,
   type DataSyncIndexStructureDiff,
+  type DataSyncProgrammableConflictPolicy,
+  type DataSyncProgrammableObjectOptions,
   type DataSyncTaskLifecycle,
   type DataSyncTaskDefinition,
   DATA_SYNC_TASK_SCHEMA_VERSION,
@@ -127,6 +129,46 @@ const tableMappingFromWire = (
     keyColumns: keys,
     ...(watermark ? { watermark } : {}),
     fields: columns,
+  };
+};
+
+const PROGRAMMABLE_CONFLICT_POLICIES = [
+  'replace',
+  'skip_existing',
+  'drop_recreate',
+] as const satisfies readonly DataSyncProgrammableConflictPolicy[];
+
+const decodeProgrammableObjectOptions = (
+  value: unknown,
+  path: string,
+): DataSyncProgrammableObjectOptions | undefined => {
+  if (!isRecord(value)) return undefined;
+  const includeViews = optionalBoolean(value.includeViews, `${path}.includeViews`, false);
+  const includeFunctions = optionalBoolean(value.includeFunctions, `${path}.includeFunctions`, false);
+  const includeProcedures = optionalBoolean(value.includeProcedures, `${path}.includeProcedures`, false);
+  const includeTriggers = optionalBoolean(value.includeTriggers, `${path}.includeTriggers`, false);
+  if (!includeViews && !includeFunctions && !includeProcedures && !includeTriggers) {
+    return undefined;
+  }
+  const rawPolicy = optionalString(value.conflictPolicy, `${path}.conflictPolicy`);
+  const conflictPolicy = PROGRAMMABLE_CONFLICT_POLICIES.find((p) => p === rawPolicy) || 'replace';
+  const decodeList = (list: unknown, field: string): string[] | undefined =>
+    Array.isArray(list) && list.length > 0
+      ? list.map((item, idx) => string(item, `${path}.${field}[${idx}]`))
+      : undefined;
+  return {
+    includeViews,
+    includeFunctions,
+    includeProcedures,
+    includeTriggers,
+    conflictPolicy,
+    ...(value.stripDefiner !== undefined
+      ? { stripDefiner: optionalBoolean(value.stripDefiner, `${path}.stripDefiner`, true) }
+      : {}),
+    ...(decodeList(value.selectedViews, 'selectedViews') ? { selectedViews: decodeList(value.selectedViews, 'selectedViews') } : {}),
+    ...(decodeList(value.selectedFunctions, 'selectedFunctions') ? { selectedFunctions: decodeList(value.selectedFunctions, 'selectedFunctions') } : {}),
+    ...(decodeList(value.selectedProcedures, 'selectedProcedures') ? { selectedProcedures: decodeList(value.selectedProcedures, 'selectedProcedures') } : {}),
+    ...(decodeList(value.selectedTriggers, 'selectedTriggers') ? { selectedTriggers: decodeList(value.selectedTriggers, 'selectedTriggers') } : {}),
   };
 };
 
@@ -348,6 +390,14 @@ export const decodeDataSyncJobDefinition = (
         options.captureErrorPayload,
         'job.options.captureErrorPayload',
       ),
+      ...(decodeProgrammableObjectOptions(options.programmableObjects, 'job.options.programmableObjects')
+        ? {
+            programmableObjects: decodeProgrammableObjectOptions(
+              options.programmableObjects,
+              'job.options.programmableObjects',
+            ),
+          }
+        : {}),
     },
     trigger: scheduleFromWire(job.schedule, concurrencyPolicy),
     incremental,

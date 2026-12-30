@@ -1,6 +1,7 @@
 package sync
 
 import (
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -89,6 +90,7 @@ func (s *SyncEngine) compareSchemaTable(
 	summary.SourceObject = plan.SourceQueryTable
 	summary.TargetObject = plan.TargetQueryTable
 	summary.PlannedAction = plan.PlannedAction
+	populateSummaryTDengineMetadata(&summary, plan)
 	summary.UnsupportedObjects = append(summary.UnsupportedObjects, plan.UnsupportedObjects...)
 	summary.UnmigratedIndexes = append(summary.UnmigratedIndexes, plan.UnmigratedIndexes...)
 	summary.IndexesToCreate = plan.IndexesToCreate
@@ -131,8 +133,13 @@ func (s *SyncEngine) compareSchemaTable(
 	if len(summary.ColumnDiffs) > summary.SchemaDiffCount {
 		summary.SchemaDiffCount = len(summary.ColumnDiffs)
 	}
+	if strings.TrimSpace(plan.TDengineKindMismatchMessage) != "" && summary.SchemaDiffCount == 0 {
+		summary.SchemaDiffCount = 1
+	}
 	summary.DiffStats = buildTableDiffStats(summary.ColumnDiffs, summary.IndexDiffs, false)
 	switch {
+	case strings.TrimSpace(plan.TDengineKindMismatchMessage) != "":
+		summary.Message = plan.TDengineKindMismatchMessage
 	case len(summary.ColumnDiffs) > 0:
 		// 结构差异以列级明细为准：plan 没有 ALTER 可生成时 PlannedAction 会说
 		// 「表结构已一致」，那会掩盖类型/可空性漂移。

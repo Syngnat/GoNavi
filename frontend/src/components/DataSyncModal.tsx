@@ -47,8 +47,8 @@ const DataSyncModal: React.FC<DataSyncModalProps> = ({
       syncMode, setSyncMode, autoAddColumns, setAutoAddColumns, targetTableStrategy,
       setTargetTableStrategy, createIndexes, setCreateIndexes, indexNamePrefix, setIndexNamePrefix,
       mongoCollectionName,
-      setMongoCollectionName, showSameTables, setShowSameTables, analyzing, setAnalyzing,
-      diffTables, setDiffTables, setAnalyzedFingerprint, tableOptions, setTableOptions, previewOpen,
+      setMongoCollectionName, programmableObjects, setProgrammableObjects, showSameTables, setShowSameTables, analyzing, setAnalyzing,
+      diffTables, setDiffTables, diffProgrammableObjects, setDiffProgrammableObjects, setAnalyzedFingerprint, tableOptions, setTableOptions, previewOpen,
       setPreviewOpen, previewTable, setPreviewTable, previewLoading, setPreviewLoading, previewData,
       setPreviewData, syncResult, setSyncResult, syncing, setSyncing, syncLogs, setSyncLogs,
       syncProgress, setSyncProgress, jobIdRef, runSyncGuardRef, analysisRequestSeqRef,
@@ -69,7 +69,7 @@ const DataSyncModal: React.FC<DataSyncModalProps> = ({
       setTargetTableStrategy, createIndexes, setCreateIndexes, isDataCompareEntry,
       migrationCapability, targetTableStrategyTouchedRef, autoAddColumns, setAutoAddColumns,
       selectedTables, setSelectedTables, sourceDatabaseRequestSeqRef, setSourceConnId, setSourceDb,
-      setSourceDbs, setDiffTables, setAnalyzedFingerprint, setTableOptions, connections, setLoading,
+      setSourceDbs, setDiffTables, setDiffProgrammableObjects, setAnalyzedFingerprint, setTableOptions, connections, setLoading,
       normalizeConnConfig, tr, targetDatabaseRequestSeqRef, setTargetConnId, setTargetDb,
       setTargetDbs, setTargetSchema, setTargetSchemas, setTargetSchemaLoading,
       targetSupportsSchemaSelection, targetSchema, sourceConnId, targetConnId, isSourceQueryMode,
@@ -86,10 +86,12 @@ const DataSyncModal: React.FC<DataSyncModalProps> = ({
   } = useDataSyncModalSyncActions({
       sourceDatasetMode, selectedTables, sourceQuery, syncContent, tr, sourceConnId, targetConnId,
       sourceDb, targetDb, ensureTargetSchemaSelected, setLoading, setAnalyzing, setDiffTables,
+      setDiffProgrammableObjects,
       setAnalyzedFingerprint, setTableOptions, setSyncLogs, analysisRequestSeqRef,
       currentAnalysisFingerprint, analysisAbortRef, connections, jobIdRef, autoScrollRef,
       setSyncProgress, normalizeConnConfig, targetSchema, syncMode, autoAddColumns,
       effectiveTargetTableStrategy, createIndexes, indexNamePrefix, mongoCollectionName,
+      programmableObjects,
       currentAnalysisFingerprintRef, setPreviewOpen, setPreviewTable, setPreviewLoading,
       setPreviewData, previewRequestSeqRef, previewAbortRef, executionReadiness, runSyncGuardRef,
       setSyncing, setCurrentStep, setSyncResult, resolvedTaskKey, tableOptions, i18nLanguage,
@@ -155,6 +157,7 @@ const DataSyncModal: React.FC<DataSyncModalProps> = ({
               autoAddColumns={autoAddColumns} setAutoAddColumns={setAutoAddColumns}
               createIndexes={createIndexes} setCreateIndexes={setCreateIndexes}
               indexNamePrefix={indexNamePrefix} setIndexNamePrefix={setIndexNamePrefix}
+              programmableObjects={programmableObjects} setProgrammableObjects={setProgrammableObjects}
               capabilityStatusPresentation={capabilityStatusPresentation}
             />
           </div>
@@ -169,6 +172,7 @@ const DataSyncModal: React.FC<DataSyncModalProps> = ({
             allTables={allTables} selectedTables={selectedTables}
             setSelectedTables={setSelectedTables} sourceQuery={sourceQuery}
             setSourceQuery={setSourceQuery} diffTables={diffTables}
+            diffProgrammableObjects={diffProgrammableObjects}
             analysisWarnings={analysisWarnings} tableOptions={tableOptions} analyzing={analyzing}
             updateTableOption={updateTableOption} openPreview={openPreview}
           />
@@ -191,7 +195,7 @@ const DataSyncModal: React.FC<DataSyncModalProps> = ({
         migrationCapabilityStatus={migrationCapabilityStatus}
         capabilityPresentation={capabilityPresentation} tr={tr} setCurrentStep={setCurrentStep}
         analyzeDiff={analyzeDiff} isCompareEntry={isCompareEntry} syncContent={syncContent}
-        selectedTables={selectedTables} analyzing={analyzing} sourceQuery={sourceQuery}
+        selectedTables={selectedTables} programmableObjects={programmableObjects} analyzing={analyzing} sourceQuery={sourceQuery}
         entryPresentation={entryPresentation} onClose={onClose} runSync={runSync}
         executionReadiness={executionReadiness} syncing={syncing} onBack={onBack}
         handleReturnToPrevious={handleReturnToPrevious}

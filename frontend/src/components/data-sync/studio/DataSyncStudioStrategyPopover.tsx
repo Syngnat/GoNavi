@@ -5,16 +5,20 @@ import { isPostgresCdcSourceType } from '../dataSyncCdcFixSnippets';
 import { saveDataSyncRollbackSnapshotPreference } from '../dataSyncRollbackPreference';
 import {
   canUseDataSyncRowErrorIsolation,
+  hasDataSyncProgrammableObjectsEnabled,
   type DataSyncDeliveryPolicy,
   type DataSyncIncrementalPolicy,
+  type DataSyncRouteCapability,
   type DataSyncTaskDefinition,
   type DataSyncTriggerPolicy,
 } from '../model';
 import type { TaskPatchUpdater } from '../taskEditor/taskEditorModel';
 import type { DataSyncWorkbenchTranslate } from '../text';
+import { DataSyncProgrammableObjectsSection } from './DataSyncProgrammableObjectsSection';
 
 export interface DataSyncStudioStrategyPopoverProps {
   task: DataSyncTaskDefinition;
+  capability?: DataSyncRouteCapability;
   t: DataSyncWorkbenchTranslate;
   onPatch: (patch: TaskPatchUpdater) => void;
   onPatchDelivery: (patch: Partial<DataSyncDeliveryPolicy>) => void;
@@ -24,6 +28,7 @@ export interface DataSyncStudioStrategyPopoverProps {
 // Advanced delivery, incremental watermark, and trigger policy popover.
 export const DataSyncStudioStrategyPopover: React.FC<DataSyncStudioStrategyPopoverProps> = ({
   task,
+  capability,
   t,
   onPatch,
   onPatchDelivery,
@@ -47,10 +52,21 @@ export const DataSyncStudioStrategyPopover: React.FC<DataSyncStudioStrategyPopov
               task.incremental.mode === 'watermark' ? task.incremental.overlapWindowMs : 0,
           }
         : { mode: 'snapshot' };
+    const needsDeliveryUpdate =
+      (mode === 'watermark' && task.delivery.writeMode === 'append') ||
+      (mode === 'watermark' && hasDataSyncProgrammableObjectsEnabled(task.delivery.programmableObjects));
     onPatch({
       incremental: nextIncremental,
-      ...(mode === 'watermark' && task.delivery.writeMode === 'append'
-        ? { delivery: { ...task.delivery, writeMode: 'upsert' } }
+      ...(needsDeliveryUpdate
+        ? {
+            delivery: {
+              ...task.delivery,
+              ...(mode === 'watermark' && task.delivery.writeMode === 'append'
+                ? { writeMode: 'upsert' as const }
+                : {}),
+              ...(mode === 'watermark' ? { programmableObjects: undefined } : {}),
+            },
+          }
         : {}),
     });
   };
@@ -171,7 +187,7 @@ export const DataSyncStudioStrategyPopover: React.FC<DataSyncStudioStrategyPopov
                 } else {
                   onPatchTrigger({
                     mode: 'cron',
-                    expression: '0 */15 * * * *',
+                    expression: '*/15 * * * *',
                     timezone: 'Asia/Shanghai',
                     overlap: 'skip',
                   });
@@ -190,13 +206,14 @@ export const DataSyncStudioStrategyPopover: React.FC<DataSyncStudioStrategyPopov
             <span>{t('trigger.interval')}</span>
             <input
               type="number"
-              min={5}
+              min={60}
+              step={1}
               className="gn-ds-input gn-ds-mono"
               value={task.trigger.intervalSeconds}
               onChange={(event) =>
                 onPatchTrigger({
                   mode: 'interval',
-                  intervalSeconds: Math.max(5, Number(event.target.value) || 60),
+                  intervalSeconds: Math.max(60, Math.trunc(Number(event.target.value) || 60)),
                   timezone:
                     task.trigger.mode === 'interval'
                       ? task.trigger.timezone
@@ -370,6 +387,17 @@ export const DataSyncStudioStrategyPopover: React.FC<DataSyncStudioStrategyPopov
           <span>{t('studio.strategy.propagate_deletes')}</span>
         </label>
       </div>
+
+      {(task.kind === 'migration' || task.kind === 'reconcile') &&
+      task.incremental.mode === 'snapshot' ? (
+        <DataSyncProgrammableObjectsSection
+          task={task}
+          capability={capability}
+          t={t}
+          onPatch={onPatch}
+          onPatchDelivery={onPatchDelivery}
+        />
+      ) : null}
     </div>
   );
 };

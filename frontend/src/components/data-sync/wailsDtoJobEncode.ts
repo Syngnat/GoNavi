@@ -2,6 +2,7 @@ import {
   type DataSyncTaskDefinition,
   type DataSyncTableMapping,
   canUseDataSyncRowErrorIsolation,
+  hasDataSyncProgrammableObjectsEnabled,
   DATA_SYNC_TASK_SCHEMA_VERSION,
 } from './model';
 import {
@@ -234,6 +235,34 @@ export const encodeDataSyncJobDefinition = (
       retryBackoffMillis: task.delivery.retryBackoffMs,
       captureErrorPayload:
         task.delivery.errorPolicy === 'quarantine' || task.delivery.captureErrorPayload,
+      ...(hasDataSyncProgrammableObjectsEnabled(task.delivery.programmableObjects)
+        ? {
+            programmableObjects: {
+              ...(task.delivery.programmableObjects?.includeViews ? { includeViews: true } : {}),
+              ...(task.delivery.programmableObjects?.includeFunctions ? { includeFunctions: true } : {}),
+              ...(task.delivery.programmableObjects?.includeProcedures ? { includeProcedures: true } : {}),
+              ...(task.delivery.programmableObjects?.includeTriggers ? { includeTriggers: true } : {}),
+              ...(task.delivery.programmableObjects?.conflictPolicy
+                ? { conflictPolicy: task.delivery.programmableObjects.conflictPolicy }
+                : {}),
+              ...(task.delivery.programmableObjects?.stripDefiner !== undefined
+                ? { stripDefiner: task.delivery.programmableObjects.stripDefiner }
+                : {}),
+              ...(task.delivery.programmableObjects?.selectedViews?.length
+                ? { selectedViews: task.delivery.programmableObjects.selectedViews }
+                : {}),
+              ...(task.delivery.programmableObjects?.selectedFunctions?.length
+                ? { selectedFunctions: task.delivery.programmableObjects.selectedFunctions }
+                : {}),
+              ...(task.delivery.programmableObjects?.selectedProcedures?.length
+                ? { selectedProcedures: task.delivery.programmableObjects.selectedProcedures }
+                : {}),
+              ...(task.delivery.programmableObjects?.selectedTriggers?.length
+                ? { selectedTriggers: task.delivery.programmableObjects.selectedTriggers }
+                : {}),
+            },
+          }
+        : {}),
     },
     schedule: scheduleToWire(task),
     ...(task.kind === 'cdc' && task.incremental.mode === 'cdc'

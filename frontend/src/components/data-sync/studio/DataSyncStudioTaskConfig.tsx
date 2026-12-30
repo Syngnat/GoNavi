@@ -443,6 +443,7 @@ export const DataSyncStudioTaskConfig: React.FC<DataSyncStudioTaskConfigProps> =
             task={task}
             mapping={selectedMapping}
             gateway={gateway}
+            sourceObjects={sourceObjects}
             targetObjects={targetObjects}
             t={t}
             onChangeMapping={changeMapping}
