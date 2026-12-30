@@ -53,37 +53,43 @@ func planSQLImportRollbackReader(reader io.Reader, dbType string, maxStatementBy
 }
 
 func addSQLImportRollbackStatement(plan *sqlImportRollbackPlan, statement, dbType string) error {
+	for depth := 0; depth < 4; depth++ {
+		expanded, changed, ok := expandSQLExecutableBlockComments(statement, dbType)
+		if !ok {
+			return errSQLImportRollbackPlanWholeDatabase
+		}
+		if !changed {
+			break
+		}
+		statement = expanded
+		if strings.TrimSpace(statement) == "" {
+			return nil
+		}
+	}
 	keyword, position := nextSQLKeyword(statement, 0)
+	if keyword == "" && skipSQLTrivia(statement, 0) >= len(statement) {
+		return nil
+	}
 	switch keyword {
 	case "create":
 		return addSQLImportCreateRollbackPlan(plan, statement, position, dbType)
 	case "insert", "replace":
 		plan.AdditiveOnly = false
-		position = skipSQLImportModifiers(statement, position, "low_priority", "delayed", "high_priority", "ignore")
-		next, end := nextSQLKeyword(statement, position)
-		if next != "into" {
-			return errSQLImportRollbackPlanWholeDatabase
-		}
-		return addSQLImportRollbackTable(plan, statement, end, dbType)
+		return addSQLImportInsertRollbackPlan(plan, statement, position, dbType)
 	case "update":
 		plan.AdditiveOnly = false
 		position = skipSQLImportModifiers(statement, position, "low_priority", "ignore")
-		if hasSQLImportTopLevelJoin(statement) {
-			return errSQLImportRollbackPlanWholeDatabase
-		}
-		return addSQLImportRollbackTable(plan, statement, position, dbType)
+		return addSQLImportUpdateRollbackPlan(plan, statement, position, dbType)
 	case "delete":
 		plan.AdditiveOnly = false
-		next, end := nextSQLKeyword(statement, position)
-		if next != "from" {
-			return errSQLImportRollbackPlanWholeDatabase
-		}
-		return addSQLImportRollbackTable(plan, statement, end, dbType)
+		return addSQLImportDeleteRollbackPlan(plan, statement, position, dbType)
 	case "alter":
 		next, end := nextSQLKeyword(statement, position)
 		switch next {
 		case "table", "view":
 			plan.AdditiveOnly = false
+			end = skipSQLImportIfExists(statement, end)
+			end = skipSQLImportModifiers(statement, end, "only")
 			return addSQLImportRollbackTable(plan, statement, end, dbType)
 		case "database", "schema":
 			return errSQLImportRollbackPlanWholeDatabase
@@ -105,9 +111,9 @@ func addSQLImportRollbackStatement(plan *sqlImportRollbackPlan, statement, dbTyp
 		plan.AdditiveOnly = false
 		next, end := nextSQLKeyword(statement, position)
 		if next == "table" {
-			return addSQLImportRollbackTable(plan, statement, end, dbType)
+			position = end
 		}
-		return addSQLImportRollbackTable(plan, statement, position, dbType)
+		return addSQLImportTruncateTableList(plan, statement, position, dbType)
 	case "load":
 		plan.AdditiveOnly = false
 		position = skipSQLImportThroughKeyword(statement, position, "into")
@@ -214,19 +220,34 @@ func (plan *sqlImportRollbackPlan) addTable(name string) {
 }
 
 func readSQLImportTableName(statement string, position int, dbType string) (string, int, bool) {
-	name, end, ok := readSQLIdentifierName(statement, position, dbType)
-	if !ok || name == "" {
+	first, end, ok := readSQLIdentifierName(statement, position, dbType)
+	if !ok || first == "" {
 		return "", position, false
 	}
-	position = skipSQLTrivia(statement, end)
-	if position >= len(statement) || statement[position] != '.' {
-		return name, end, true
+	pos := skipSQLTrivia(statement, end)
+	if pos >= len(statement) || statement[pos] != '.' {
+		return first, end, true
 	}
-	next, nextEnd, ok := readSQLIdentifierName(statement, position+1, dbType)
-	if !ok || next == "" {
-		return name, end, true
+	second, secondEnd, ok := readSQLIdentifierName(statement, pos+1, dbType)
+	if !ok || second == "" {
+		return first, end, true
 	}
-	return name + "." + next, nextEnd, true
+	pos = skipSQLTrivia(statement, secondEnd)
+	if pos >= len(statement) || statement[pos] != '.' {
+		return first + "." + second, secondEnd, true
+	}
+	third, thirdEnd, ok := readSQLIdentifierName(statement, pos+1, dbType)
+	if !ok || third == "" {
+		return first + "." + second, secondEnd, true
+	}
+	afterThird := skipSQLTrivia(statement, thirdEnd)
+	if afterThird < len(statement) && statement[afterThird] == '.' {
+		if _, _, hasFourth := readSQLIdentifierName(statement, afterThird+1, dbType); hasFourth {
+			return "", position, false
+		}
+	}
+	// Three-part names (`catalog.schema.table`) map to `schema.table` within the pinned database.
+	return second + "." + third, thirdEnd, true
 }
 
 func skipSQLImportModifiers(statement string, position int, modifiers ...string) int {
@@ -285,19 +306,4 @@ func skipSQLImportThroughKeyword(statement string, position int, target string) 
 		position = end
 	}
 	return -1
-}
-
-func hasSQLImportTopLevelJoin(statement string) bool {
-	position := 0
-	for position < len(statement) {
-		next, end := nextSQLKeyword(statement, position)
-		if next == "join" {
-			return true
-		}
-		if end <= position {
-			return false
-		}
-		position = end
-	}
-	return false
 }
