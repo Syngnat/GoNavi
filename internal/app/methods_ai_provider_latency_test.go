@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	"GoNavi-Wails/internal/connection"
 )
 
 func TestProbeAIProviderEndpointLatencyTLSUsesHandshakeNotSlowResponse(t *testing.T) {
@@ -126,6 +128,11 @@ func TestProbeAIProviderEndpointLatencyStripsQueryAndDoesNotFollowCrossHostRedir
 }
 
 func TestProbeAIProviderEndpointLatencyCacheDeduplicatesAndForceBypasses(t *testing.T) {
+	restoreGlobalProxyAfterTest(t)
+	if _, err := setGlobalProxyConfig(false, connection.ProxyConfig{}); err != nil {
+		t.Fatalf("disable global proxy for latency cache test: %v", err)
+	}
+	setHTTPProxyEnvironmentForTest(t, "", "", "")
 	resetAIProviderLatencyCache()
 	t.Cleanup(resetAIProviderLatencyCache)
 
