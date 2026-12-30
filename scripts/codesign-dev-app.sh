@@ -74,14 +74,16 @@ if [ -z "$identity" ] || [ "$identity" = "GoNavi Dev Signing" ]; then
   fi
 fi
 
+codesign_bin=${GONAVI_CODESIGN_BIN:-/usr/bin/codesign}
+
 if [ -z "$identity" ]; then
   echo "GoNavi dev signing: no stable identity found; falling back to ad-hoc bundle signature." >&2
   echo "GoNavi dev signing: run scripts/create-dev-signing-cert.sh (no Apple Developer" >&2
   echo "GoNavi dev signing: account needed) or set GONAVI_MACOS_DEV_SIGNING_IDENTITY to" >&2
   echo "GoNavi dev signing: stop the macOS Keychain prompt on every rebuild." >&2
-  /usr/bin/codesign --force --deep --sign - "$target_path"
+  "$codesign_bin" --force --deep --sign - "$target_path"
   exit 0
 fi
 
 echo "GoNavi dev signing: $identity_label"
-/usr/bin/codesign --force --deep --sign "$identity" "$target_path"
+"$codesign_bin" --force --deep --sign "$identity" "$target_path"

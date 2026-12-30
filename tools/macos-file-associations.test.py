@@ -134,7 +134,8 @@ class MacOSFileAssociationsTest(unittest.TestCase):
         )
 
         codesign_script = (ROOT / "scripts" / "codesign-dev-app.sh").read_text(encoding="utf-8")
-        self.assertIn('/usr/bin/codesign --force --deep --sign - "$target_path"', codesign_script)
+        self.assertIn("codesign_bin=${GONAVI_CODESIGN_BIN:-/usr/bin/codesign}", codesign_script)
+        self.assertIn('"$codesign_bin" --force --deep --sign - "$target_path"', codesign_script)
         self.assertIn("scripts/create-dev-signing-cert.sh", codesign_script)
 
         scope_script = ROOT / "tools" / "ci-detect-backend-scope.py"
@@ -222,6 +223,21 @@ class MacOSFileAssociationsTest(unittest.TestCase):
             encoding="utf-8",
         )
         security_bin.chmod(security_bin.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+    def _write_fake_codesign(self, bin_dir: Path, args_log: Path) -> Path:
+        codesign_bin = bin_dir / "fake-codesign"
+        codesign_bin.write_text(
+            "#!/bin/sh\n"
+            f'log_file="{args_log}"\n'
+            ': > "$log_file"\n'
+            'for arg in "$@"; do\n'
+            '  printf "%s\\n" "$arg" >> "$log_file"\n'
+            "done\n"
+            "exit 0\n",
+            encoding="utf-8",
+        )
+        codesign_bin.chmod(codesign_bin.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+        return codesign_bin
 
     def test_codesign_dev_app_behavior(self) -> None:
         script_path = ROOT / "scripts" / "codesign-dev-app.sh"
@@ -338,6 +354,8 @@ class MacOSFileAssociationsTest(unittest.TestCase):
                 first_hash = "1111111111111111111111111111111111111111"
                 second_hash = "2222222222222222222222222222222222222222"
                 other_hash = "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+                args_log = tmp_dir / "dup-hash-codesign.args"
+                fake_codesign = self._write_fake_codesign(fake_bin, args_log)
                 self._write_fake_security(
                     fake_bin,
                     f'  1) AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA "Apple Development: Test"\n'
@@ -348,6 +366,7 @@ class MacOSFileAssociationsTest(unittest.TestCase):
                 )
                 env = os.environ.copy()
                 env.pop("GONAVI_MACOS_DEV_SIGNING_IDENTITY", None)
+                env["GONAVI_CODESIGN_BIN"] = str(fake_codesign)
                 env["PATH"] = f"{fake_bin}:{env.get('PATH', '')}"
 
                 result = subprocess.run(
@@ -357,11 +376,14 @@ class MacOSFileAssociationsTest(unittest.TestCase):
                     env=env,
                     check=False,
                 )
-                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn(first_hash, result.stdout)
-                self.assertIn(first_hash, result.stderr)
                 self.assertNotIn(other_hash, result.stdout)
                 self.assertNotIn(second_hash, result.stdout)
+                self.assertEqual(
+                    args_log.read_text(encoding="utf-8").splitlines(),
+                    ["--force", "--deep", "--sign", first_hash, str(app_dir)],
+                )
 
             with self.subTest("explicit_adhoc_env_override_signs_without_missing_identity_hint"):
                 app_dir = self._create_unsigned_test_app_bundle(tmp_dir / "explicit-adhoc-case")
@@ -477,6 +499,8 @@ class MacOSFileAssociationsTest(unittest.TestCase):
                 app_dir = self._create_unsigned_test_app_bundle(tmp_dir / "explicit-dup-name-case")
                 first_hash = "3333333333333333333333333333333333333333"
                 second_hash = "4444444444444444444444444444444444444444"
+                args_log = tmp_dir / "explicit-dup-codesign.args"
+                fake_codesign = self._write_fake_codesign(fake_bin, args_log)
                 self._write_fake_security(
                     fake_bin,
                     f'  1) {first_hash} "GoNavi Dev Signing"\n'
@@ -485,6 +509,7 @@ class MacOSFileAssociationsTest(unittest.TestCase):
                 )
                 env = os.environ.copy()
                 env["GONAVI_MACOS_DEV_SIGNING_IDENTITY"] = "  GoNavi Dev Signing  "
+                env["GONAVI_CODESIGN_BIN"] = str(fake_codesign)
                 env["PATH"] = f"{fake_bin}:{env.get('PATH', '')}"
 
                 result = subprocess.run(
@@ -494,10 +519,13 @@ class MacOSFileAssociationsTest(unittest.TestCase):
                     env=env,
                     check=False,
                 )
-                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn(first_hash, result.stdout)
-                self.assertIn(first_hash, result.stderr)
                 self.assertNotIn(second_hash, result.stdout)
+                self.assertEqual(
+                    args_log.read_text(encoding="utf-8").splitlines(),
+                    ["--force", "--deep", "--sign", first_hash, str(app_dir)],
+                )
 
             with self.subTest("nonexistent_target_exits_2"):
                 nonexistent = subprocess.run(
