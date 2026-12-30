@@ -482,7 +482,7 @@ jobs:
           DEV_VERSION="${{ steps.version.outputs.version }}"
           BUILD_TIME="${{ steps.build_time.outputs.display }}"
           PREV_SHA="${{ steps.prev_dev.outputs.sha }}"
-          CHANGELOG_FILE="$RUNNER_TEMP/dev-changelog.md"
+          APP_NOTES_FILE="$RUNNER_TEMP/dev-app-notes.md"
           BODY_FILE="$RUNNER_TEMP/dev-release-body.md"
           NOTES_CORE="$RUNNER_TEMP/dev-changelog-core.md"
 
@@ -500,25 +500,17 @@ jobs:
 
           EOF
 
-          if [[ -n "$PREV_SHA" ]]; then
-            python3 tools/generate-release-notes.py \
-              --repo "${{ github.repository }}" \
-              --tag "${{ steps.source.outputs.sha }}" \
-              --previous-tag "$PREV_SHA" \
-              --max-commits 100 \
-              --repository-url "${{ github.server_url }}/${{ github.repository }}" \
-              --output "$NOTES_CORE" || {
-                echo "warning: generate-release-notes failed; falling back to empty commit list" >&2
-                echo "（未能生成提交变更列表）" > "$NOTES_CORE"
-              }
-          else
-            cat > "$NOTES_CORE" <<EOF
-          ## 📝 变更说明
-
-          - 未能解析上一测试版基线，本次仅发布当前构建。
-          - 当前提交：\`${{ steps.source.outputs.sha }}\`
-          EOF
-          fi
+          python3 tools/generate-release-notes.py \
+            --repo "${{ github.repository }}" \
+            --tag "${{ steps.source.outputs.sha }}" \
+            --previous-tag "$PREV_SHA" \
+            --no-auto-previous-tag \
+            --max-commits 100 \
+            --repository-url "${{ github.server_url }}/${{ github.repository }}" \
+            --changelog-file CHANGELOG.md \
+            --changelog-mode prefer-unreleased \
+            --output "$NOTES_CORE" \
+            --app-output "$APP_NOTES_FILE"
 
           DOWNLOADS_FILE="$RUNNER_TEMP/dev-downloads.md"
           python3 tools/render-release-downloads.py \
@@ -530,28 +522,18 @@ jobs:
             --repository-url "${{ github.server_url }}/${{ github.repository }}" \
             --output "$DOWNLOADS_FILE"
 
-          # 应用内弹窗只放 changelog（不含下载表格，避免更新弹窗堆满安装包链接）
-          {
-            cat "$HEADER_FILE"
-            echo "## 更新日志（相对上一测试版）"
-            echo
-            cat "$NOTES_CORE"
-          } > "$CHANGELOG_FILE"
-
-          # GitHub Release 页面在更新日志前插入“按系统选包”表格
+          # GitHub Release 页面保留测试版元信息与按系统下载表，应用内弹窗仅放干净的双语更新摘要（含赞助提示）。
           {
             cat "$HEADER_FILE"
             cat "$DOWNLOADS_FILE"
             echo "---"
             echo
-            echo "## 更新日志（相对上一测试版）"
-            echo
             cat "$NOTES_CORE"
           } > "$BODY_FILE"
 
-          echo "changelog_file=$CHANGELOG_FILE" >> "$GITHUB_OUTPUT"
+          echo "changelog_file=$APP_NOTES_FILE" >> "$GITHUB_OUTPUT"
           echo "body_file=$BODY_FILE" >> "$GITHUB_OUTPUT"
-          echo "📄 dev changelog ready (changelog=$(wc -c < "$CHANGELOG_FILE") bytes, body=$(wc -c < "$BODY_FILE") bytes)"
+          echo "📄 dev changelog ready (app=$(wc -c < "$APP_NOTES_FILE") bytes, body=$(wc -c < "$BODY_FILE") bytes)"
 
       # 静态更新清单：dev 通道读
       # https://github.com/Syngnat/GoNavi/releases/download/dev-latest/latest-dev.json
@@ -574,7 +556,14 @@ jobs:
             --release-notes-file "$CHANGELOG_FILE" \
             --output release-assets/latest-dev.json
           test -s release-assets/latest-dev.json
-          jq -e '(.releaseNotes | type == "string" and length > 0)' release-assets/latest-dev.json >/dev/null
+          jq -e '
+            (.releaseNotes | type == "string" and length > 0)
+            and (.releaseNotes | contains("華龍AI算力"))
+            and (.releaseNotes | contains("## 📥 下载") | not)
+            and (.releaseNotes | contains("贡献者 / Contributors") | not)
+            and (.releaseNotes | contains("gonavi-release-provenance") | not)
+            and (.releaseNotes | contains("macOS 安装提示") | not)
+          ' release-assets/latest-dev.json >/dev/null
           echo "📄 latest-dev.json ready:"
           head -n 40 release-assets/latest-dev.json
 

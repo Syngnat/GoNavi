@@ -183,6 +183,9 @@ jobs:
       - name: Check Linux Wails build tags
         run: python3 tools/backend-workflow.test.py
 
+      - name: Check release notes and CHANGELOG contract
+        run: python3 tools/generate-release-notes.test.py
+
       - name: Run backend tests
         run: go test -tags webkit2_41 ./... -count=1 -timeout=30m
 

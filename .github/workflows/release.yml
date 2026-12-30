@@ -68,6 +68,22 @@ jobs:
           echo "sha=${sha}" >> "$GITHUB_OUTPUT"
           echo "🧭 Releasing immutable tag ${tag} at ${sha}"
 
+      - name: Validate CHANGELOG.md for release tag
+        if: ${{ !inputs.drivers_only }}
+        env:
+          RELEASE_TAG: ${{ steps.resolve.outputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          CHANGELOG_CONTENT="$RUNNER_TEMP/tag-changelog.md"
+          if ! git show "${RELEASE_TAG}:CHANGELOG.md" > "$CHANGELOG_CONTENT" 2>/dev/null; then
+            echo "::error::Tag ${RELEASE_TAG} is missing CHANGELOG.md"
+            exit 1
+          fi
+          python3 tools/generate-release-notes.py \
+            --validate-changelog "$CHANGELOG_CONTENT" \
+            --tag "$RELEASE_TAG"
+
   verify_ci:
     name: Verify CI Gate
     needs: validate_release_tag
@@ -2238,6 +2254,7 @@ jobs:
           set -euo pipefail
           cd repo-for-changelog
           CHANGELOG_FILE="$RUNNER_TEMP/changelog.md"
+          APP_NOTES_FILE="$RUNNER_TEMP/app-release-notes.md"
           NOTES_RANGE_ARGS=()
           NOTES_RANGE_FILE=".github/release-notes-ranges.json"
           if [[ -f "$NOTES_RANGE_FILE" ]]; then
@@ -2261,9 +2278,13 @@ jobs:
             --repo "${{ github.repository }}" \
             --tag "$RELEASE_TAG" \
             --repository-url "${{ github.server_url }}/${{ github.repository }}" \
+            --changelog-file CHANGELOG.md \
+            --changelog-mode required \
             --output "$CHANGELOG_FILE" \
+            --app-output "$APP_NOTES_FILE" \
             "${NOTES_RANGE_ARGS[@]}"
           echo "changelog_file=$CHANGELOG_FILE" >> "$GITHUB_OUTPUT"
+          echo "app_notes_file=$APP_NOTES_FILE" >> "$GITHUB_OUTPUT"
 
       - name: Annotate macOS signing status
         if: ${{ !inputs.drivers_only }}
@@ -2283,7 +2304,7 @@ jobs:
               >> "$CHANGELOG_FILE"
           fi
 
-      # 将同一份 changelog 写入 latest.json，供应用内「更新日志」弹窗使用（静态清单优先路径）。
+      # 将面向终端用户的双语更新摘要（含赞助提示，不含下载表/贡献者/macOS提示/provenance）写入 latest.json。
       - name: Embed changelog into latest.json
         if: ${{ !inputs.drivers_only }}
         shell: bash
@@ -2291,8 +2312,8 @@ jobs:
           set -euo pipefail
           TAG="$RELEASE_TAG"
           VERSION="${TAG#v}"
-          CHANGELOG_FILE="${{ steps.changelog.outputs.changelog_file }}"
-          test -s "$CHANGELOG_FILE"
+          APP_NOTES_FILE="${{ steps.changelog.outputs.app_notes_file }}"
+          test -s "$APP_NOTES_FILE"
           test -d release-assets
           python3 tools/generate-update-latest-manifest.py \
             --assets-dir release-assets \
@@ -2302,9 +2323,18 @@ jobs:
             --component gui \
             --download-dispatcher-url https://download-dispatch.syngnat.top/v1/resolve \
             --download-path-prefix /gonavi/releases/download \
-            --release-notes-file "$CHANGELOG_FILE" \
+            --release-notes-file "$APP_NOTES_FILE" \
             --output release-assets/latest.json
-          jq -e '(.releaseNotes | type == "string" and length > 0)' release-assets/latest.json >/dev/null
+          jq -e '
+            (.releaseNotes | type == "string" and length > 0)
+            and (.releaseNotes | contains("華龍AI算力"))
+            and (.releaseNotes | contains("### 中文"))
+            and (.releaseNotes | contains("### English"))
+            and (.releaseNotes | contains("## 📥 下载") | not)
+            and (.releaseNotes | contains("贡献者 / Contributors") | not)
+            and (.releaseNotes | contains("gonavi-release-provenance") | not)
+            and (.releaseNotes | contains("macOS 安装提示") | not)
+          ' release-assets/latest.json >/dev/null
           echo "📄 latest.json releaseNotes embedded ($(jq -r '.releaseNotes | length' release-assets/latest.json) chars)"
 
       - name: Record release provenance
