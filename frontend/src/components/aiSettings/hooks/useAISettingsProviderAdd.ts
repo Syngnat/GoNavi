@@ -56,7 +56,7 @@ export function useAISettingsProviderAdd(input: UseAISettingsProviderEditingInpu
       });
       if (session.formValues) session.formValues = { ...session.formValues, name: label };
       applyProviderEditorSession(session);
-      void messageApi.success(t('ai_settings.provider.partner.base_url_applied'));
+      void messageApi.success(t('ai_settings.provider.partner.base_url_applied', { name: label }));
   });
   return { handleAddProvider, handleApplyPartnerBaseUrl };
 }

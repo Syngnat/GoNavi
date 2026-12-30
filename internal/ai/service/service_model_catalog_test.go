@@ -105,6 +105,28 @@ func TestAIResolveModelCatalogFallsBackWhenCatalogUnavailable(t *testing.T) {
 	}
 }
 
+func TestAIListProviderCatalogModelsReturnsRankedModels(t *testing.T) {
+	useModelCatalogServer(t, `{
+	  "openai": {
+	    "id": "openai",
+	    "name": "OpenAI",
+	    "models": {
+	      "gpt-6.3-astra": { "id": "gpt-6.3-astra", "name": "GPT-6.3 Astra", "release_date": "2026-12-11", "tool_call": true, "limit": { "context": 1050000 } },
+	      "gpt-old": { "id": "gpt-old", "name": "GPT Old", "status": "deprecated", "limit": { "context": 128000 } }
+	    }
+	  }
+	}`, http.StatusOK)
+	service := newCatalogTestService(t)
+
+	result := service.AIListProviderCatalogModels("openai", "", "https://api.openai.com/v1")
+	if result["success"] != true || result["available"] != true {
+		t.Fatalf("result = %+v", result)
+	}
+	if result["source"] != "models-dev-provider" || result["defaultModel"] != "gpt-6.3-astra" {
+		t.Fatalf("result = %+v", result)
+	}
+}
+
 func TestAIResolveModelCatalogWithEmptyInputSkipsNetwork(t *testing.T) {
 	useModelCatalogServer(t, modelCatalogTestPayload, http.StatusOK)
 	service := newCatalogTestService(t)

@@ -1,0 +1,320 @@
+/* Context window tier switcher, completion model bubbles, and custom request body JSON editor.
+ * Solid V2 surfaces by default; Liquid Glass strictly gated behind body[data-liquid-glass="on"].
+ * Zero nested backdrop-filter, zero transition:all.
+ */
+
+/* 1. Context Window Sliding Tier Switcher */
+.gonavi-ai-context-tier-switch {
+  position: relative;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  max-width: 100%;
+  border: 1px solid var(--gn-br-1);
+  border-radius: 10px;
+  background: var(--gn-bg-subtle);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.gonavi-ai-context-tier-pill {
+  border-radius: 7px;
+  background: var(--gn-bg-panel-2);
+  border: 1px solid var(--gn-br-1);
+  box-shadow: var(--gn-shadow-sm);
+}
+
+.gonavi-ai-context-tier-btn {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--gn-fg-3);
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition-property: color, background-color;
+  transition-duration: var(--gn-dur-fast, 140ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.gonavi-ai-context-tier-btn:hover:not(:disabled) {
+  color: var(--gn-fg-1);
+}
+
+.gonavi-ai-context-tier-btn.is-active {
+  color: var(--gn-accent);
+  font-weight: 650;
+}
+
+.gonavi-ai-context-tier-switch:not([data-has-sliding-indicator="true"]) .gonavi-ai-context-tier-btn.is-active {
+  background: var(--gn-bg-panel-2);
+  box-shadow: var(--gn-shadow-sm);
+}
+
+.gonavi-ai-context-tier-btn:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+
+.gonavi-ai-context-tier-size {
+  font-family: var(--gn-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.gonavi-ai-context-tier-default {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--gn-accent) 12%, transparent);
+  color: var(--gn-accent);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+/* 2. Completion Model Compact Bubble Picker */
+.gonavi-ai-completion-bubbles {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.gonavi-ai-completion-bubbles-toolbar {
+  display: flex;
+  align-items: center;
+}
+
+.gonavi-ai-completion-bubbles-search {
+  max-width: 260px;
+}
+
+.gonavi-ai-model-bubble.is-follow-chat {
+  border-style: dashed;
+}
+
+.gonavi-ai-model-bubble.is-follow-chat.is-active {
+  border-style: solid;
+}
+
+.gonavi-ai-completion-expand-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 11px;
+  border: 1px dashed var(--gn-br-2);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--gn-fg-3);
+  font-size: 11px;
+  font-weight: 550;
+  cursor: pointer;
+  transition-property: border-color, color, background-color;
+  transition-duration: var(--gn-dur-fast, 140ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.gonavi-ai-completion-expand-chip:hover {
+  border-color: var(--gn-accent);
+  color: var(--gn-accent);
+}
+
+.gonavi-ai-completion-expand-chip.is-expanded .gonavi-ai-model-expand-caret {
+  transform: rotate(180deg);
+}
+
+/* 3. Custom Request Body JSON Editor */
+.gonavi-ai-editor-extra-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--gn-br-1);
+}
+
+.gonavi-ai-extra-body-collapsed {
+  display: flex;
+  align-items: center;
+}
+
+.gonavi-ai-extra-body-editor {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--gn-br-1);
+  border-radius: 10px;
+  background: var(--gn-bg-subtle);
+  overflow: hidden;
+  transition-property: border-color, box-shadow;
+  transition-duration: var(--gn-dur-fast, 140ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.gonavi-ai-extra-body-editor:focus-within {
+  border-color: var(--gn-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--gn-accent) 14%, transparent);
+}
+
+.gonavi-ai-extra-body-editor.is-invalid {
+  border-color: var(--gn-danger, #ef4444);
+}
+
+.gonavi-ai-extra-body-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--gn-br-1);
+  background: var(--gn-bg-panel-2);
+}
+
+.gonavi-ai-extra-body-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--gn-accent) 12%, transparent);
+  color: var(--gn-accent);
+  font-family: var(--gn-font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.gonavi-ai-extra-body-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 550;
+}
+
+.gonavi-ai-extra-body-status.is-valid {
+  color: color-mix(in srgb, var(--gn-success, #10b981) 88%, var(--gn-fg-1));
+}
+
+.gonavi-ai-extra-body-actions {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.gonavi-ai-extra-body-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--gn-br-1);
+  border-radius: 6px;
+  background: var(--gn-bg-subtle);
+  color: var(--gn-fg-2);
+  font-size: 11px;
+  font-weight: 550;
+  cursor: pointer;
+  transition-property: border-color, color, background-color;
+  transition-duration: var(--gn-dur-fast, 140ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.gonavi-ai-extra-body-tool-btn:hover:not(:disabled) {
+  border-color: var(--gn-accent);
+  color: var(--gn-accent);
+}
+
+.gonavi-ai-extra-body-tool-btn.is-clear:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--gn-danger, #ef4444) 55%, var(--gn-br-1));
+  color: var(--gn-danger, #ef4444);
+}
+
+.gonavi-ai-extra-body-tool-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.gonavi-ai-extra-body-textarea {
+  width: 100%;
+  min-height: 84px;
+  max-height: 220px;
+  padding: 9px 11px;
+  border: 0;
+  outline: none;
+  resize: vertical;
+  background: transparent;
+  color: var(--gn-fg-1);
+  font-family: var(--gn-font-mono);
+  font-size: 12px;
+  line-height: 1.5;
+  box-sizing: border-box;
+}
+
+.gonavi-ai-extra-body-textarea::placeholder {
+  color: var(--gn-fg-4);
+}
+
+/* Liquid Glass Overrides (zero nested backdrop-filter) */
+body[data-liquid-glass="on"] .gonavi-ai-context-tier-switch {
+  background: var(--gn-glass-bg-track);
+  border-color: var(--gn-glass-border);
+  box-shadow: var(--gn-glass-track-shadow);
+}
+
+body[data-liquid-glass="on"] .gonavi-ai-context-tier-pill,
+body[data-liquid-glass="on"] .gonavi-ai-context-tier-switch:not([data-has-sliding-indicator="true"]) .gonavi-ai-context-tier-btn.is-active {
+  background: var(--gn-glass-bg-pill);
+  border-color: var(--gn-glass-border);
+  box-shadow: var(--gn-glass-specular), var(--gn-glass-shadow-pill);
+}
+
+body[data-liquid-glass="on"] .gonavi-ai-extra-body-editor {
+  background: var(--gn-glass-bg-track);
+  border-color: var(--gn-glass-border);
+}
+
+body[data-liquid-glass="on"] .gonavi-ai-extra-body-toolbar {
+  background: var(--gn-glass-bg-card);
+  border-bottom-color: var(--gn-glass-border);
+}
+
+body[data-liquid-glass="on"] .gonavi-ai-extra-body-tool-btn {
+  background: var(--gn-glass-bg-control);
+  border-color: var(--gn-glass-border);
+  box-shadow: var(--gn-glass-specular), var(--gn-glass-shadow-control);
+}
+
+/* Motion Tier & Low-Spec Degradation */
+body[data-motion-level="reduced"] .gonavi-ai-context-tier-btn,
+body[data-motion-level="reduced"] .gonavi-ai-completion-expand-chip,
+body[data-motion-level="reduced"] .gonavi-ai-extra-body-editor,
+body[data-motion-level="reduced"] .gonavi-ai-extra-body-tool-btn,
+body.gn-low-spec .gonavi-ai-context-tier-btn,
+body.gn-low-spec .gonavi-ai-completion-expand-chip,
+body.gn-low-spec .gonavi-ai-extra-body-editor,
+body.gn-low-spec .gonavi-ai-extra-body-tool-btn {
+  transition: none;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gonavi-ai-context-tier-btn,
+  .gonavi-ai-completion-expand-chip,
+  .gonavi-ai-extra-body-editor,
+  .gonavi-ai-extra-body-tool-btn {
+    transition: none;
+    transform: none;
+  }
+}

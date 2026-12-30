@@ -68,13 +68,11 @@ export interface AIProviderConfig {
   /** Per-configuration suggestions only; absent fields preserve legacy behavior. */
   disabledModels?: string[];
   customModels?: string[];
-  /**
-   * 用户从模型列表里删除的模型：删除后不再出现在列表里（含内置预设与上游同步来的同名项），
-   * 因此需要持久化。与 disabledModels 的区别是「删除」而非「停用」。
-   */
+  // User-deleted models stay hidden even if re-imported by built-in presets or upstream sync.
   removedModels?: string[];
   apiFormat?: string; // openai 可选 openai-responses；custom 支持 openai/anthropic/gemini/CLI 等格式
   headers?: Record<string, string>;
+  extraBody?: Record<string, unknown>;
   maxTokens: number;
   contextWindow?: number;
   /** false: the model reads text only, so images are not sent to it (the desktop recognizes their text instead). */
@@ -83,12 +81,9 @@ export interface AIProviderConfig {
   cliPath?: string;
   cliEnv?: Record<string, string>;
   temperature: number;
-  /** API 供应商的思考强度；合法值域由供应商 profile 决定。 */
+  // API provider thinking intensity; valid values come from provider profile.
   thinkingIntensity?: string;
-  /**
-   * 本机 CLI 供应商的推理档位。合法值域由目标 CLI 决定，三个 CLI 两两不同，
-   * 候选值来自后端 AIGetCLICapabilities，前端不维护副本。空表示沿用 CLI 默认。
-   */
+  // Local CLI reasoning effort; candidates come from backend AIGetCLICapabilities.
   effort?: string;
 }
 
@@ -211,7 +206,7 @@ export interface AIMCPVerifyResult {
 }
 
 export interface AIMCPHTTPServerStatus {
-  /** 用户持久化的启用意图；与真实进程运行状态分离。 */
+  // Persisted user intent to enable; decoupled from actual process runtime state.
   enabled?: boolean;
   running: boolean;
   addr: string;

@@ -1,0 +1,406 @@
+/* Proposal B Right Diagnostics Inspector, Footer & Liquid Glass Adaptation
+ * Solid V2 surfaces by default; Liquid Glass strictly gated under body[data-liquid-glass="on"].
+ * Zero nested blur inside editor cards, pills, and controls.
+ */
+
+.gonavi-ai-editor-status-dot {
+  display: inline-grid;
+  place-items: center;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--gn-fg-4);
+  flex: 0 0 auto;
+}
+
+.gonavi-ai-editor-status-dot.is-success {
+  background: var(--gn-success, #10b981);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--gn-success, #10b981) 20%, transparent);
+}
+
+.gonavi-ai-editor-status-dot.is-error {
+  background: var(--gn-danger, #ef4444);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--gn-danger, #ef4444) 20%, transparent);
+}
+
+.gonavi-ai-editor-status-dot.is-testing {
+  width: auto;
+  height: auto;
+  background: transparent;
+  color: var(--gn-accent);
+  font-size: 13px;
+}
+
+.gonavi-ai-editor-diag-list {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--gn-br-1);
+  border-radius: 9px;
+  background: var(--gn-bg-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.gonavi-ai-editor-diag-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.gonavi-ai-editor-diag-row dt {
+  margin: 0;
+  flex: 0 0 auto;
+  font-size: 12px;
+  color: var(--gn-fg-3);
+}
+
+.gonavi-ai-editor-diag-row dd {
+  margin: 0;
+  min-width: 0;
+  text-align: right;
+  font-size: 12px;
+  color: var(--gn-fg-1);
+}
+
+.gonavi-ai-editor-diag-model-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  min-width: 0;
+}
+
+.gonavi-ai-editor-diag-model-cell .gonavi-ai-editor-diag-val,
+.gonavi-ai-editor-diag-model-cell .gonavi-ai-editor-diag-sub {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  text-align: right;
+  line-height: 1.35;
+}
+
+.gonavi-ai-editor-diag-inline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.gonavi-ai-editor-diag-val {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 550;
+}
+
+.gonavi-ai-editor-diag-val.is-mono {
+  font-family: var(--gn-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.gonavi-ai-editor-diag-val.is-accent {
+  color: var(--gn-accent);
+  font-weight: 650;
+}
+
+.gonavi-ai-editor-diag-val.is-muted {
+  color: var(--gn-fg-3);
+  font-weight: 500;
+}
+
+.gonavi-ai-editor-diag-sub {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--gn-fg-3);
+}
+
+.gonavi-ai-editor-sql-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.gonavi-ai-editor-sql-pill .anticon + span {
+  margin-inline-start: 0 !important;
+}
+
+.gonavi-ai-editor-sql-pill.is-on {
+  border: 1px solid color-mix(in srgb, var(--gn-success, #10b981) 38%, transparent);
+  background: color-mix(in srgb, var(--gn-success, #10b981) 12%, transparent);
+  color: color-mix(in srgb, var(--gn-success, #10b981) 88%, var(--gn-fg-1));
+}
+
+.gonavi-ai-editor-sql-pill.is-off {
+  border: 1px solid var(--gn-br-1);
+  background: var(--gn-bg-panel-2);
+  color: var(--gn-fg-3);
+}
+
+.gonavi-ai-editor-readiness {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.gonavi-ai-editor-ready-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--gn-br-1);
+  border-radius: 999px;
+  background: var(--gn-bg-subtle);
+  color: var(--gn-fg-3);
+  font-size: 11px;
+  font-weight: 550;
+  line-height: 1;
+}
+
+.gonavi-ai-editor-ready-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--gn-warning, #f59e0b);
+  flex: 0 0 auto;
+}
+
+.gonavi-ai-editor-ready-chip.is-ready {
+  border-color: color-mix(in srgb, var(--gn-success, #10b981) 34%, transparent);
+  background: color-mix(in srgb, var(--gn-success, #10b981) 10%, transparent);
+  color: color-mix(in srgb, var(--gn-success, #10b981) 88%, var(--gn-fg-1));
+}
+
+.gonavi-ai-editor-ready-chip.is-ready .gonavi-ai-editor-ready-dot {
+  background: var(--gn-success, #10b981);
+}
+
+.gonavi-ai-editor-ready-chip.is-missing {
+  border-color: color-mix(in srgb, var(--gn-warning, #f59e0b) 36%, transparent);
+  background: color-mix(in srgb, var(--gn-warning, #f59e0b) 10%, transparent);
+  color: color-mix(in srgb, var(--gn-warning, #f59e0b) 88%, var(--gn-fg-1));
+}
+
+.gonavi-ai-editor-diag-result {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.gonavi-ai-editor-test-btn {
+  font-weight: 600;
+}
+
+.gonavi-ai-editor-diag-callout {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  min-width: 0;
+  padding: 9px 11px;
+  border: 1px solid var(--gn-br-1);
+  border-radius: 9px;
+  background: var(--gn-bg-subtle);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--gn-fg-2);
+}
+
+.gonavi-ai-editor-diag-callout-text {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 7px;
+  min-width: 0;
+}
+
+.gonavi-ai-editor-diag-callout-text .anticon {
+  margin-top: 2px;
+  flex: 0 0 auto;
+}
+
+.gonavi-ai-editor-diag-callout.is-idle {
+  border-color: color-mix(in srgb, var(--gn-accent) 26%, var(--gn-br-1));
+  background: color-mix(in srgb, var(--gn-accent) 7%, transparent);
+  color: var(--gn-fg-2);
+}
+
+.gonavi-ai-editor-diag-callout.is-idle .anticon {
+  color: var(--gn-accent);
+}
+
+.gonavi-ai-editor-diag-callout.is-testing {
+  border-color: color-mix(in srgb, var(--gn-accent) 34%, var(--gn-br-1));
+  background: color-mix(in srgb, var(--gn-accent) 8%, transparent);
+  color: var(--gn-accent);
+}
+
+.gonavi-ai-editor-diag-callout.is-success {
+  border-color: color-mix(in srgb, var(--gn-success, #10b981) 36%, var(--gn-br-1));
+  background: color-mix(in srgb, var(--gn-success, #10b981) 10%, transparent);
+  color: color-mix(in srgb, var(--gn-success, #10b981) 88%, var(--gn-fg-1));
+}
+
+.gonavi-ai-editor-diag-callout.is-error {
+  border-color: color-mix(in srgb, var(--gn-danger, #ef4444) 38%, var(--gn-br-1));
+  background: color-mix(in srgb, var(--gn-danger, #ef4444) 8%, transparent);
+  color: var(--gn-danger, #cf4343);
+}
+
+.gonavi-ai-editor-diag-callout .gonavi-ai-provider-test-result-summary {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+
+.gonavi-ai-editor-security-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--gn-br-1);
+  border-radius: 12px;
+  background: var(--gn-bg-subtle);
+  animation: gnAiEditorCardIn var(--gn-dur-base, 220ms) var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+  animation-delay: calc(2 * var(--gn-stagger-step, 28ms));
+}
+
+.gonavi-ai-editor-security-icon {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  border: 1px solid var(--gn-br-1);
+  background: var(--gn-bg-panel-2);
+  color: var(--gn-fg-3);
+  font-size: 12px;
+}
+
+.gonavi-ai-editor-security-copy {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--gn-fg-3);
+}
+
+/* Sticky Bottom Action Bar */
+.gonavi-ai-editor-footer {
+  flex: 0 0 auto;
+  padding-top: 10px;
+  margin-top: 4px;
+  border-top: 1px solid var(--gn-br-1);
+}
+
+.gonavi-ai-editor-footer .gonavi-ai-provider-actions {
+  padding-top: 0;
+  min-height: 36px;
+}
+
+.gonavi-ai-editor-draft-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--gn-fg-3);
+  white-space: nowrap;
+}
+
+.gonavi-ai-editor-draft-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--gn-success, #10b981);
+  flex: 0 0 auto;
+}
+
+.gonavi-ai-editor-draft-state.is-dirty .gonavi-ai-editor-draft-dot {
+  background: var(--gn-warning, #f59e0b);
+}
+
+/* Liquid Glass Material Adaptation (Strictly Gated under body[data-liquid-glass="on"], Zero Nested Blur) */
+body[data-liquid-glass="on"] .gonavi-ai-editor-card,
+body[data-liquid-glass="on"] .gonavi-ai-editor-security-card {
+  background: var(--gn-glass-bg-card);
+  border-color: var(--gn-glass-border);
+  box-shadow: var(--gn-glass-specular), var(--gn-glass-shadow-control);
+}
+
+body[data-liquid-glass="on"] .gonavi-ai-editor-diag-list {
+  background: var(--gn-glass-bg-track);
+  border-color: var(--gn-glass-border);
+}
+
+body[data-liquid-glass="on"] .gonavi-ai-editor-mode-switch {
+  background: var(--gn-glass-bg-track);
+  border-color: var(--gn-glass-border);
+  box-shadow: var(--gn-glass-track-shadow);
+}
+
+body[data-liquid-glass="on"] .gonavi-ai-editor-mode-pill,
+body[data-liquid-glass="on"] .gonavi-ai-editor-mode-switch:not([data-has-sliding-indicator="true"]) .gonavi-ai-editor-mode-btn.is-active {
+  background: var(--gn-glass-bg-pill);
+  border-color: var(--gn-glass-border);
+  box-shadow: var(--gn-glass-specular), var(--gn-glass-shadow-pill);
+}
+
+body[data-liquid-glass="on"] .gonavi-ai-editor-back-btn,
+body[data-liquid-glass="on"] .gonavi-ai-editor-card-actions .gonavi-ai-provider-model-sync,
+body[data-liquid-glass="on"] .gonavi-ai-editor-security-icon {
+  background: var(--gn-glass-bg-control);
+  border-color: var(--gn-glass-border);
+  box-shadow: var(--gn-glass-specular), var(--gn-glass-shadow-control);
+}
+
+/* Reduced Motion & Low-Spec Degradation */
+body[data-motion-level="reduced"] .gonavi-ai-editor-card,
+body[data-motion-level="reduced"] .gonavi-ai-editor-security-card,
+body[data-motion-level="reduced"] .gonavi-ai-editor-back-btn,
+body[data-motion-level="reduced"] .gonavi-ai-editor-mode-btn,
+body[data-motion-level="reduced"] .gonavi-ai-editor-card-actions .gonavi-ai-provider-model-sync,
+body[data-motion-level="reduced"] .gonavi-ai-editor-card-actions .gonavi-ai-provider-model-count,
+body.gn-low-spec .gonavi-ai-editor-card,
+body.gn-low-spec .gonavi-ai-editor-security-card,
+body.gn-low-spec .gonavi-ai-editor-back-btn,
+body.gn-low-spec .gonavi-ai-editor-mode-btn,
+body.gn-low-spec .gonavi-ai-editor-card-actions .gonavi-ai-provider-model-sync,
+body.gn-low-spec .gonavi-ai-editor-card-actions .gonavi-ai-provider-model-count {
+  animation: none;
+  transition: none;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gonavi-ai-editor-card,
+  .gonavi-ai-editor-security-card,
+  .gonavi-ai-editor-back-btn,
+  .gonavi-ai-editor-mode-btn,
+  .gonavi-ai-editor-card-actions .gonavi-ai-provider-model-sync,
+  .gonavi-ai-editor-card-actions .gonavi-ai-provider-model-count {
+    animation: none;
+    transition: none;
+    transform: none;
+  }
+}

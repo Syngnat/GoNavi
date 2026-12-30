@@ -1,5 +1,6 @@
 import type { AIProviderAuthMode, AIProviderConfig, AIProviderType } from '../types';
 import { rowsFromRecord } from './aiProviderKeyValue';
+import { formatExtraBodyJson } from './aiProviderExtraBody';
 import { isPluginAIProviderNamespace } from '../plugins/aiProvider/identity';
 
 type ProviderEditorStatus = 'idle' | 'success' | 'error';
@@ -58,6 +59,7 @@ export const buildAddProviderEditorSession = ({
       authMode,
       connectionMode,
       headerRows: [],
+      extraBodyJson: '',
       cliEnvRows: [],
       cliPath: '',
     },
@@ -76,6 +78,7 @@ export const buildEditProviderEditorSession = ({
     presetKey: provider.presetKey,
     apiFormat: isPluginAIProviderNamespace(provider.type) ? provider.apiFormat ?? '' : provider.apiFormat || 'openai',
     headerRows: rowsFromRecord(provider.headers),
+    extraBodyJson: formatExtraBodyJson(provider.extraBody),
     cliEnvRows: rowsFromRecord(provider.cliEnv),
     cliPath: provider.cliPath || '',
   },

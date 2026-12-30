@@ -7,7 +7,12 @@
 export interface ModelCatalogEntry {
   id: string;
   name: string;
+  family?: string;
+  releaseDate?: string;
   contextWindow: number;
+  reasoning?: boolean;
+  multimodal?: boolean;
+  toolCall?: boolean;
 }
 
 const asRecord = (value: unknown): Record<string, unknown> | null =>
@@ -33,7 +38,17 @@ export function decodeModelCatalogResponse(raw: unknown): ModelCatalogResponse {
       const id = typeof entry?.id === 'string' ? entry.id.trim() : '';
       if (!id) continue;
       const context = typeof entry?.contextWindow === 'number' && Number.isFinite(entry.contextWindow) ? entry.contextWindow : 0;
-      entries.push({ id, name: typeof entry?.name === 'string' ? entry.name.trim() : '', contextWindow: context > 0 ? context : 0 });
+      const itemEntry: ModelCatalogEntry = {
+        id,
+        name: typeof entry?.name === 'string' ? entry.name.trim() : '',
+        contextWindow: context > 0 ? context : 0,
+      };
+      if (typeof entry?.family === 'string' && entry.family.trim()) itemEntry.family = entry.family.trim();
+      if (typeof entry?.releaseDate === 'string' && entry.releaseDate.trim()) itemEntry.releaseDate = entry.releaseDate.trim();
+      if (entry?.reasoning === true) itemEntry.reasoning = true;
+      if (entry?.multimodal === true || entry?.vision === true) itemEntry.multimodal = true;
+      if (entry?.toolCall === true) itemEntry.toolCall = true;
+      entries.push(itemEntry);
     }
   }
   return {

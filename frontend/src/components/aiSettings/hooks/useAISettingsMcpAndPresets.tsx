@@ -398,11 +398,14 @@ export const useAISettingsMcpAndPresets = (checkInput: UseAISettingsMcpAndPreset
           models: undefined,
           disabledModels: [],
           customModels: [],
+          removedModels: [],
           inlineCompletionModel: '',
           effort: undefined,
           authMode,
           apiKey: '',
           headerRows: [],
+          extraBodyJson: '',
+          extraBody: undefined,
           cliEnvRows: [],
           cliPath: '',
           contextWindow: undefined,
@@ -452,9 +455,12 @@ export const useAISettingsMcpAndPresets = (checkInput: UseAISettingsMcpAndPreset
           model,
           disabledModels: [],
           customModels: [],
+          removedModels: [],
           inlineCompletionModel: '',
           effort: undefined,
-          ...(crossingLocalBoundary ? { apiKey: '', headerRows: [], cliPath: '', cliEnvRows: [] } : {}),
+          ...(crossingLocalBoundary
+            ? { apiKey: '', headerRows: [], extraBodyJson: '', extraBody: undefined, cliPath: '', cliEnvRows: [] }
+            : {}),
       });
       refreshProviderDirty();
   };
@@ -487,6 +493,9 @@ export const useAISettingsMcpAndPresets = (checkInput: UseAISettingsMcpAndPreset
               baseUrl: '',
               apiKey: '',
               headerRows: [],
+              extraBodyJson: '',
+              extraBody: undefined,
+              removedModels: [],
               model: '',
               effort: undefined,
           });
@@ -500,6 +509,7 @@ export const useAISettingsMcpAndPresets = (checkInput: UseAISettingsMcpAndPreset
               baseUrl: connection?.baseUrl || preset.defaultBaseUrl,
               cliPath: '',
               cliEnvRows: [],
+              removedModels: [],
               effort: undefined,
               model: form.getFieldValue('model') || preset.defaultModel,
           });

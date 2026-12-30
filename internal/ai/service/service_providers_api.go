@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"GoNavi-Wails/internal/ai"
+	"GoNavi-Wails/internal/ai/provider"
 	"GoNavi-Wails/internal/logger"
 
 	"github.com/google/uuid"
@@ -203,15 +204,7 @@ func (s *Service) AIDeleteProvider(id string) error {
 	return s.saveConfig()
 }
 
-// AITestProvider 返回实际执行的检查范围。本机认证 CLI 不发送聊天消息；
-// 其他兼容路径可能发送最小探测请求，只有读到模型回复才标记 modelVerified。
-func (s *Service) AITestProvider(config ai.ProviderConfig) map[string]interface{} {
-	if isPluginProviderConfig(config) {
-		return s.testPluginProvider(config)
-	}
-	if isBuiltinAIProviderConfig(config) {
-		return s.testBuiltinAIProvider()
-	}
+func (s *Service) resolveTestProviderConfig(config ai.ProviderConfig) (ai.ProviderConfig, error) {
 	localCLIAuth := isLocalCLIAuthProvider(config)
 	if localCLIAuth {
 		config = clearLocalCLIProviderSecrets(config)
@@ -253,21 +246,35 @@ func (s *Service) AITestProvider(config ai.ProviderConfig) map[string]interface{
 			} else {
 				resolved, err := s.resolveProviderConfigSecrets(config)
 				if err != nil {
-					return s.providerTestResult("none", err)
+					return config, err
 				}
 				config = resolved
 			}
 		} else {
 			resolved, err := s.resolveProviderConfigSecrets(config)
 			if err != nil {
-				return s.providerTestResult("none", err)
+				return config, err
 			}
 			config = resolved
 		}
 	}
+	return normalizeProviderConfig(config), nil
+}
 
-	config = normalizeProviderConfig(config)
-	checkKind, err := s.checkLegacyProviderHealth(config)
+// AITestProvider 返回实际执行的检查范围。本机认证 CLI 不发送聊天消息；
+// 其他兼容路径可能发送最小探测请求，只有读到模型回复才标记 modelVerified。
+func (s *Service) AITestProvider(config ai.ProviderConfig) map[string]interface{} {
+	if isPluginProviderConfig(config) {
+		return s.testPluginProvider(config)
+	}
+	if isBuiltinAIProviderConfig(config) {
+		return s.testBuiltinAIProvider()
+	}
+	resolved, err := s.resolveTestProviderConfig(config)
+	if err != nil {
+		return s.providerTestResult("none", err)
+	}
+	checkKind, err := s.checkLegacyProviderHealth(resolved)
 	return s.providerTestResult(checkKind, err)
 }
 
@@ -281,7 +288,7 @@ func (s *Service) providerTestResult(checkKind string, err error) map[string]int
 		"modelVerified": err == nil && checkKind == "model-response",
 	}
 	if err != nil {
-		result["message"] = s.providerTestFailedMessage(err.Error())
+		result["message"] = s.providerTestFailedMessage(provider.RedactAIUpstreamLogText(err.Error()))
 		return result
 	}
 	messageKey := "ai_service.backend.message.provider_test_success"

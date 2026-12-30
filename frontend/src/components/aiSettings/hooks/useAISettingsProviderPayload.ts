@@ -2,6 +2,7 @@ import { normalizeProviderPresetKey, findPreset, getProviderPresetMode, localize
 import { getSingletonCLIIdentity, resolvePresetTransport, resolvePresetModelSelection, resolvePresetBaseURL } from '../../../utils/aiProviderPresets';
 import type { AIProviderConfig } from '../../../types';
 import { recordFromRows } from '../../../utils/aiProviderKeyValue';
+import { parseExtraBodyJson } from '../../../utils/aiProviderExtraBody';
 import { isProviderSecretRequirementSatisfied, resolveProviderSecretDraft, canRetainExistingProviderSecret } from '../../../utils/providerSecretDraft';
 import { normalizeProviderModels } from '../../../utils/aiProviderManagement';
 import { usePluginProviderCatalog } from '../../../plugins/aiProvider/context';
@@ -18,7 +19,7 @@ export function useAISettingsProviderPayload(input: UseAISettingsProviderEditing
       // leak legacy values back into a saved provider.
       values = { ...form.getFieldsValue(true), ...values };
       if (isPluginAIProviderNamespace(values.type ?? editingProvider?.type)) return buildPluginProviderPayload(values, editingProvider, purpose, catalog?.find(values.type ?? editingProvider?.type));
-      const { headerRows, cliEnvRows, models: _removedModels, maxTokens: _removedMaxTokens, ...formFields } = values;
+      const { headerRows, extraBodyJson, cliEnvRows, models: _removedModels, maxTokens: _removedMaxTokens, ...formFields } = values;
       const presetKey = normalizeProviderPresetKey(values.presetKey || 'openai');
       const preset = findPreset(presetKey);
       const selectedMode = getProviderPresetMode(preset, formFields.connectionMode);
@@ -59,6 +60,22 @@ export function useAISettingsProviderPayload(input: UseAISettingsProviderEditing
           apiKeyInput,
           retainExistingSecret: !String(apiKeyInput || '').trim() && canRetainExistingProviderSecret({ currentAuthMode: authMode, editingProvider }),
       });
+      let extraBody: Record<string, unknown> | undefined;
+      if (authMode !== 'local-cli') {
+          if (typeof extraBodyJson === 'string') {
+              const parsedExtra = parseExtraBodyJson(extraBodyJson);
+              if (!parsedExtra.ok) {
+                  throw new Error(t(
+                      parsedExtra.reason === 'not-object'
+                          ? 'ai_settings.form.custom_body_error_object'
+                          : 'ai_settings.form.custom_body_error_json',
+                  ));
+              }
+              extraBody = parsedExtra.value;
+          } else if (values.extraBody && typeof values.extraBody === 'object' && !Array.isArray(values.extraBody)) {
+              extraBody = Object.keys(values.extraBody).length > 0 ? values.extraBody : undefined;
+          }
+      }
       const payload = {
           ...editingProvider,
           ...formFields,
@@ -79,10 +96,11 @@ export function useAISettingsProviderPayload(input: UseAISettingsProviderEditing
           // 供应商的上下文档位：按当前模型校验，落不到可选档位就回默认（0）
           contextWindow: Math.max(0, Math.trunc(Number(values.contextWindow) || 0)),
           headers: authMode === 'local-cli' ? {} : recordFromRows(headerRows),
+          extraBody,
           cliPath: authMode === 'local-cli' ? String(values.cliPath || '').trim() : '',
           cliEnv: authMode === 'local-cli' ? recordFromRows(cliEnvRows) : {},
       } as AIProviderConfig;
-      if (payload.disabledModels?.includes(model) || (payload.inlineCompletionModel && payload.disabledModels?.includes(payload.inlineCompletionModel))) {
+      if (purpose === 'save' && (payload.disabledModels?.includes(model) || (payload.inlineCompletionModel && payload.disabledModels?.includes(payload.inlineCompletionModel)))) {
           throw new Error(t('ai_settings.models.required_disabled'));
       }
       const identity = getSingletonCLIIdentity(payload);

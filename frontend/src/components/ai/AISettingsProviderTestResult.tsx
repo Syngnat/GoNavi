@@ -1,5 +1,5 @@
 import React from 'react';
-import { CheckOutlined } from '@ant-design/icons';
+import { CheckOutlined, InfoCircleOutlined, LoadingOutlined } from '@ant-design/icons';
 
 import type { ProviderCheckResult } from '../../utils/aiProviderManagement';
 
@@ -19,6 +19,8 @@ export const copyProviderTestError = async (text: string): Promise<boolean> => {
 interface AISettingsProviderTestResultProps {
   testStatus: 'idle' | 'success' | 'error';
   testResult?: ProviderCheckResult | null;
+  testing?: boolean;
+  variant?: 'footer' | 'inspector';
   copy: (key: string, params?: Record<string, string | number>) => string;
   testAction: React.ReactNode;
   saveAction: React.ReactNode;
@@ -27,6 +29,8 @@ interface AISettingsProviderTestResultProps {
 const AISettingsProviderTestResult: React.FC<AISettingsProviderTestResultProps> = ({
   testStatus,
   testResult,
+  testing = false,
+  variant = 'footer',
   copy,
   testAction,
   saveAction,
@@ -52,6 +56,73 @@ const AISettingsProviderTestResult: React.FC<AISettingsProviderTestResultProps> 
       ? <><CheckOutlined /> {copy(`ai_settings.test.${testResult.checkKind}`)}</>
       : testResult.message)
     : null;
+
+  if (variant === 'inspector') {
+    const stateClass = testing
+      ? 'is-testing'
+      : testStatus === 'success'
+        ? 'is-success'
+        : testStatus === 'error'
+          ? 'is-error'
+          : 'is-idle';
+
+    return (
+      <div className="gonavi-ai-editor-diag-result">
+        {testAction}
+        <div
+          className={`gonavi-ai-editor-diag-callout ${stateClass}`}
+          role={testStatus === 'error' ? 'alert' : 'status'}
+          data-error={testStatus === 'error'}
+        >
+          {testing ? (
+            <span className="gonavi-ai-editor-diag-callout-text">
+              <LoadingOutlined aria-hidden="true" />
+              <span>{copy('ai_settings.provider.editor.diagnostics_testing')}</span>
+            </span>
+          ) : summary ? (
+            <span className="gonavi-ai-provider-test-result-summary">{summary}</span>
+          ) : (
+            <span className="gonavi-ai-editor-diag-callout-text">
+              <InfoCircleOutlined aria-hidden="true" />
+              <span>{copy('ai_settings.provider.editor.diagnostics_ready')}</span>
+            </span>
+          )}
+        </div>
+        {canInspectError && (
+          <div className="gonavi-ai-provider-test-error-disclosure">
+            <button
+              type="button"
+              className="gonavi-ai-provider-test-result-toggle"
+              aria-expanded={detailsOpen}
+              aria-controls={PROVIDER_TEST_ERROR_DETAILS_ID}
+              onClick={() => setDetailsOpen((open) => !open)}
+            >
+              {copy(detailsOpen ? 'ai_settings.test.error.hide' : 'ai_settings.test.error.details')}
+            </button>
+          </div>
+        )}
+        {canInspectError && detailsOpen && (
+          <div id={PROVIDER_TEST_ERROR_DETAILS_ID} className="gonavi-ai-provider-test-error-details">
+            <pre className="gonavi-ai-provider-test-error-body">{errorMessage}</pre>
+            <div className="gonavi-ai-provider-test-error-toolbar">
+              <button
+                type="button"
+                className="gonavi-ai-provider-test-error-copy"
+                onClick={() => { void handleCopy(); }}
+              >
+                {copy(copyState === 'copied' ? 'ai_settings.test.error.copied' : 'ai_settings.test.error.copy')}
+              </button>
+              {copyState === 'failed' && (
+                <span className="gonavi-ai-provider-test-error-copy-failed" role="status">
+                  {copy('ai_settings.clipboard.error.unsupported')}
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="gonavi-ai-provider-footer">

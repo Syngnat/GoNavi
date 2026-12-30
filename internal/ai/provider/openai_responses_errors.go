@@ -3,7 +3,6 @@ package provider
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -204,7 +203,7 @@ func readOpenAIResponsesStreamingErrorBody(body io.ReadCloser, contentLength int
 }
 
 func (p *OpenAIResponsesProvider) doRequest(ctx context.Context, body openAIResponsesRequest) (io.ReadCloser, error) {
-	jsonBody, err := json.Marshal(body)
+	jsonBody, logBody, err := MarshalRequestBodyWithExtra(body, p.config.ExtraBody)
 	if err != nil {
 		return nil, fmt.Errorf("serialize request failed: %w", err)
 	}
@@ -213,9 +212,10 @@ func (p *OpenAIResponsesProvider) doRequest(ctx context.Context, body openAIResp
 	if isDeepSeekResponsesBaseURL(p.baseURL) {
 		endpoint = strings.TrimRight(p.baseURL, "/") + "/responses"
 	}
-	requestLog := logAIUpstreamRequestStart(p.Name(), http.MethodPost, endpoint, body)
+	requestLog := logAIUpstreamRequestStart(p.Name(), http.MethodPost, endpoint, logBody)
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(jsonBody))
 	if err != nil {
+		err = sanitizeAIUpstreamTransportError(err)
 		logAIUpstreamRequestFinish(requestLog, 0, err)
 		return nil, fmt.Errorf("create HTTP request failed: %w", err)
 	}
@@ -232,8 +232,9 @@ func (p *OpenAIResponsesProvider) doRequest(ctx context.Context, body openAIResp
 
 	resp, err := openAIResponsesHTTPClientForRequest(p.client, body.Stream).Do(httpReq)
 	if err != nil {
+		err = sanitizeAIUpstreamTransportError(err)
 		logAIUpstreamRequestFinish(requestLog, 0, err)
-		return nil, fmt.Errorf("request to %s failed: %w", endpoint, err)
+		return nil, fmt.Errorf("request to %s failed: %w", sanitizeAIUpstreamURL(endpoint), err)
 	}
 	if resp.StatusCode != http.StatusOK {
 		defer resp.Body.Close()

@@ -1,0 +1,614 @@
+/* Proposal B: Full-Canvas Inline AI Provider Directory Gallery */
+
+@keyframes gnAiDirFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.gonavi-ai-dir-gallery {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 16px 20px 24px;
+  color: var(--gn-fg-1);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.gonavi-ai-dir-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--gn-br-1);
+}
+
+.gonavi-ai-dir-heading {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.gonavi-ai-dir-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.3;
+  color: var(--gn-fg-1);
+}
+
+.gonavi-ai-dir-subtitle {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--gn-fg-3);
+}
+
+.gonavi-ai-dir-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.gonavi-ai-dir-search {
+  width: 220px;
+}
+
+.gonavi-ai-dir-search input {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.gonavi-ai-dir-empty {
+  padding: 36px 20px;
+  border: 1px dashed var(--gn-br-2);
+  border-radius: 12px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--gn-fg-3);
+}
+
+.gonavi-ai-dir-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.gonavi-ai-dir-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.gonavi-ai-dir-section-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gonavi-ai-dir-section-refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--gn-br-1);
+  border-radius: 999px;
+  background: var(--gn-bg-panel-2);
+  color: var(--gn-fg-2);
+  font-size: 11px;
+  font-weight: 550;
+  line-height: 1;
+  cursor: pointer;
+  transition-property: border-color, color, background-color, transform;
+  transition-duration: var(--gn-dur-fast, 140ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.gonavi-ai-dir-section-refresh .anticon + span {
+  margin-inline-start: 0 !important;
+}
+
+.gonavi-ai-dir-section-refresh:hover:not(:disabled) {
+  border-color: var(--gn-accent);
+  color: var(--gn-accent);
+}
+
+.gonavi-ai-dir-section-refresh:active:not(:disabled) {
+  transform: scale(var(--gn-motion-press-scale, 0.98));
+}
+
+.gonavi-ai-dir-section-refresh:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.gonavi-ai-dir-section-title {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--gn-fg-1);
+}
+
+.gonavi-ai-dir-section-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 20px;
+  padding: 0 8px;
+  border: 1px solid var(--gn-br-1);
+  border-radius: 999px;
+  background: var(--gn-bg-subtle);
+  color: var(--gn-fg-3);
+  font-size: 11px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Sponsor Bento Spotlight Cards */
+.gonavi-ai-dir-sponsor-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 12px;
+}
+
+.gonavi-ai-dir-sponsor-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--gn-br-1);
+  border-radius: 12px;
+  background: var(--gn-bg-panel-2);
+  box-shadow: var(--gn-shadow-sm);
+  animation: gnAiDirFadeIn var(--gn-dur-base, 220ms) var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+  animation-delay: calc(var(--gn-stagger-index, 0) * var(--gn-stagger-step, 26ms));
+  transition-property: border-color, box-shadow, transform;
+  transition-duration: var(--gn-dur-fast, 140ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.gonavi-ai-dir-sponsor-card:hover {
+  border-color: color-mix(in srgb, var(--gn-accent) 42%, var(--gn-br-2));
+  transform: translateY(var(--gn-motion-hover-lift, -1px));
+}
+
+.gonavi-ai-dir-sponsor-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+
+.gonavi-ai-dir-sponsor-logo {
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid var(--gn-br-1);
+  border-radius: 10px;
+  background: var(--gn-bg-canvas);
+  overflow: hidden;
+}
+
+.gonavi-ai-dir-sponsor-logo img {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+}
+
+.gonavi-ai-dir-sponsor-head {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.gonavi-ai-dir-sponsor-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 8px;
+}
+
+.gonavi-ai-dir-sponsor-name {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--gn-fg-1);
+  line-height: 1.3;
+}
+
+.gonavi-ai-dir-sponsor-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 22px;
+  padding: 0 9px;
+  border: 1px solid color-mix(in srgb, var(--gn-success, #10b981) 42%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--gn-success, #10b981) 12%, transparent);
+  color: color-mix(in srgb, var(--gn-success, #10b981) 88%, var(--gn-fg-1));
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.gonavi-ai-dir-sponsor-badge-text {
+  display: inline-block;
+}
+
+.gonavi-ai-dir-sponsor-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--gn-fg-3);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.gonavi-ai-dir-sponsor-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--gn-br-1);
+}
+
+.gonavi-ai-dir-sponsor-meta-btn,
+.gonavi-ai-dir-sponsor-endpoint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--gn-br-1);
+  border-radius: 7px;
+  background: var(--gn-bg-subtle);
+  color: var(--gn-fg-2);
+  font-size: 11px;
+  line-height: 1;
+}
+
+.gonavi-ai-dir-sponsor-meta-btn {
+  border-style: dashed;
+  cursor: copy;
+  transition-property: border-color, color, background-color, transform;
+  transition-duration: var(--gn-dur-fast, 140ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.gonavi-ai-dir-sponsor-meta-btn:hover:not(:disabled) {
+  border-color: var(--gn-accent);
+  color: var(--gn-accent);
+}
+
+.gonavi-ai-dir-sponsor-meta-btn:active:not(:disabled) {
+  transform: scale(var(--gn-motion-press-scale, 0.98));
+}
+
+.gonavi-ai-dir-sponsor-meta-btn.is-copied {
+  border-color: var(--gn-success, #10b981);
+  color: var(--gn-success, #10b981);
+}
+
+.gonavi-ai-dir-sponsor-meta-btn.is-error {
+  border-color: var(--gn-danger);
+  color: var(--gn-danger);
+}
+
+.gonavi-ai-dir-sponsor-meta-btn code,
+.gonavi-ai-dir-sponsor-endpoint code {
+  font-family: var(--gn-font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.gonavi-ai-dir-sponsor-meta-icon {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+}
+
+.gonavi-ai-dir-sponsor-meta-state {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.gonavi-ai-dir-sponsor-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.gonavi-ai-dir-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--gn-br-2);
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition-property: background-color, border-color, color, box-shadow, transform;
+  transition-duration: var(--gn-dur-fast, 140ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.gonavi-ai-dir-btn .anticon + span {
+  margin-inline-start: 0 !important;
+}
+
+.gonavi-ai-dir-btn.is-secondary {
+  background: var(--gn-bg-panel-2);
+  color: var(--gn-fg-1);
+}
+
+.gonavi-ai-dir-btn.is-secondary:hover:not(:disabled) {
+  border-color: var(--gn-accent);
+  color: var(--gn-accent);
+}
+
+.gonavi-ai-dir-btn.is-primary {
+  border-color: var(--gn-accent);
+  background: var(--gn-accent);
+  color: var(--gn-ant-on-primary, #ffffff);
+}
+
+.gonavi-ai-dir-btn.is-primary:hover:not(:disabled) {
+  background: var(--gn-accent-strong, var(--gn-accent));
+  border-color: var(--gn-accent-strong, var(--gn-accent));
+}
+
+.gonavi-ai-dir-btn:active:not(:disabled) {
+  transform: scale(var(--gn-motion-press-scale, 0.98));
+}
+
+.gonavi-ai-dir-btn:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+
+/* Plugin Account Capability Strip */
+.gonavi-ai-dir-plugin-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 10px;
+}
+
+.gonavi-ai-dir-plugin-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--gn-br-1);
+  border-radius: 10px;
+  background: var(--gn-bg-panel-2);
+  animation: gnAiDirFadeIn var(--gn-dur-base, 220ms) var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+  animation-delay: calc(var(--gn-stagger-index, 0) * var(--gn-stagger-step, 26ms));
+  transition-property: border-color, transform;
+  transition-duration: var(--gn-dur-fast, 140ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.gonavi-ai-dir-plugin-card:hover:not(.is-unavailable) {
+  border-color: color-mix(in srgb, var(--gn-accent) 42%, var(--gn-br-2));
+  transform: translateY(var(--gn-motion-hover-lift, -1px));
+}
+
+.gonavi-ai-dir-plugin-card.is-unavailable {
+  opacity: 0.72;
+}
+
+.gonavi-ai-dir-plugin-icon {
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid var(--gn-br-1);
+  border-radius: 9px;
+  background: var(--gn-bg-subtle);
+}
+
+.gonavi-ai-dir-plugin-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.gonavi-ai-dir-plugin-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--gn-fg-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gonavi-ai-dir-plugin-detail {
+  font-size: 11px;
+  color: var(--gn-fg-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Built-in Provider Card Matrix */
+.gonavi-ai-dir-builtin-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+  gap: 10px;
+}
+
+.gonavi-ai-dir-builtin-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 92px;
+  padding: 12px 10px;
+  border: 1px solid var(--gn-br-1);
+  border-radius: 10px;
+  background: var(--gn-bg-panel-2);
+  color: var(--gn-fg-1);
+  text-align: center;
+  cursor: pointer;
+  animation: gnAiDirFadeIn var(--gn-dur-base, 220ms) var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+  animation-delay: calc(var(--gn-stagger-index, 0) * var(--gn-stagger-step, 26ms));
+  transition-property: border-color, background-color, box-shadow, transform;
+  transition-duration: var(--gn-dur-fast, 140ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.gonavi-ai-dir-builtin-card:hover:not(:disabled),
+.gonavi-ai-dir-builtin-card:focus-visible:not(:disabled) {
+  border-color: color-mix(in srgb, var(--gn-accent) 48%, var(--gn-br-2));
+  background: var(--gn-bg-hover);
+  transform: translateY(var(--gn-motion-hover-lift, -1px));
+  outline: none;
+}
+
+.gonavi-ai-dir-builtin-card:active:not(:disabled) {
+  transform: scale(var(--gn-motion-press-scale, 0.98));
+}
+
+.gonavi-ai-dir-builtin-card:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.gonavi-ai-dir-builtin-icon {
+  width: 34px;
+  height: 34px;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid var(--gn-br-1);
+  border-radius: 9px;
+  background: var(--gn-bg-subtle);
+}
+
+.gonavi-ai-dir-builtin-icon .gonavi-ai-provider-logo {
+  width: 20px;
+  height: 20px;
+}
+
+.gonavi-ai-dir-builtin-name {
+  max-width: 100%;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--gn-fg-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gonavi-ai-dir-builtin-desc {
+  max-width: 100%;
+  font-size: 11px;
+  line-height: 1.25;
+  color: var(--gn-fg-4);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Liquid Glass Material Adaptation (Opt-in via body[data-liquid-glass="on"], flat layered tint) */
+body[data-liquid-glass="on"] .gonavi-ai-dir-sponsor-card,
+body[data-liquid-glass="on"] .gonavi-ai-dir-plugin-card,
+body[data-liquid-glass="on"] .gonavi-ai-dir-builtin-card {
+  background: var(--gn-glass-bg-card);
+  border-color: var(--gn-glass-border);
+  box-shadow: var(--gn-glass-specular), var(--gn-glass-shadow-control);
+}
+
+body[data-liquid-glass="on"] .gonavi-ai-dir-sponsor-card:hover,
+body[data-liquid-glass="on"] .gonavi-ai-dir-plugin-card:hover:not(.is-unavailable),
+body[data-liquid-glass="on"] .gonavi-ai-dir-builtin-card:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--gn-accent) 46%, var(--gn-glass-border));
+  background: var(--gn-glass-bg-control);
+}
+
+body[data-liquid-glass="on"] .gonavi-ai-dir-btn.is-secondary,
+body[data-liquid-glass="on"] .gonavi-ai-dir-sponsor-meta-btn,
+body[data-liquid-glass="on"] .gonavi-ai-dir-sponsor-endpoint,
+body[data-liquid-glass="on"] .gonavi-ai-dir-section-pill,
+body[data-liquid-glass="on"] .gonavi-ai-dir-section-refresh {
+  background: var(--gn-glass-bg-control);
+  border-color: var(--gn-glass-border);
+  box-shadow: var(--gn-glass-specular), var(--gn-glass-shadow-control);
+}
+
+body[data-liquid-glass="on"] .gonavi-ai-dir-btn.is-primary {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--gn-accent) 92%, #ffffff 8%),
+    color-mix(in srgb, var(--gn-accent) 96%, #000000 4%)
+  );
+  border-color: color-mix(in srgb, var(--gn-accent) 72%, rgba(255, 255, 255, 0.45));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 4px 12px color-mix(in srgb, var(--gn-accent) 28%, transparent);
+}
+
+body[data-motion-level="reduced"] .gonavi-ai-dir-sponsor-card,
+body[data-motion-level="reduced"] .gonavi-ai-dir-plugin-card,
+body[data-motion-level="reduced"] .gonavi-ai-dir-builtin-card,
+body[data-motion-level="reduced"] .gonavi-ai-dir-btn,
+body[data-motion-level="reduced"] .gonavi-ai-dir-sponsor-meta-btn,
+body[data-motion-level="reduced"] .gonavi-ai-dir-section-refresh,
+body.gn-low-spec .gonavi-ai-dir-sponsor-card,
+body.gn-low-spec .gonavi-ai-dir-plugin-card,
+body.gn-low-spec .gonavi-ai-dir-builtin-card,
+body.gn-low-spec .gonavi-ai-dir-btn,
+body.gn-low-spec .gonavi-ai-dir-sponsor-meta-btn,
+body.gn-low-spec .gonavi-ai-dir-section-refresh {
+  animation: none;
+  transition: none;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gonavi-ai-dir-sponsor-card,
+  .gonavi-ai-dir-plugin-card,
+  .gonavi-ai-dir-builtin-card,
+  .gonavi-ai-dir-btn,
+  .gonavi-ai-dir-sponsor-meta-btn,
+  .gonavi-ai-dir-section-refresh {
+    animation: none;
+    transition: none;
+    transform: none;
+  }
+}

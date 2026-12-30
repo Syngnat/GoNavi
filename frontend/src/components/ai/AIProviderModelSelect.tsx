@@ -1,6 +1,13 @@
 import React from 'react';
 import { Input, Select, Tooltip } from 'antd';
 import { HINT_TOOLTIP_OVERLAY_CLASS, passThroughHintTooltip } from '../common/tooltipTiming';
+import {
+  formatContextTier,
+  modelCatalogEntryFor,
+  type ModelCatalogEntry,
+} from '../../utils/modelsDevCatalog';
+import { useModelsDevCatalog } from './useModelsDevCatalog';
+import type { ModelsDevProviderModel } from './useModelsDevProviderPresets';
 
 // How long a row keeps its "enabled / disabled / blocked" popover after a click.
 export const MODEL_ROW_FLASH_MS = 1600;
@@ -30,7 +37,7 @@ interface ModelManagementRowProps {
   setDefaultLabel: string;
   showSetDefault: boolean;
   removeLabel: string;
-  /** 空字符串表示可以删除；否则是本地化的阻止原因（默认模型 / 自动补全模型不允许删除）。 */
+  // Empty string means removable; otherwise localized reason blocking removal (default/completion model).
   removeReason: string;
   onSetDefault: (value: string) => void;
   onToggle: (value: string, enabled: boolean, reason: string, label: string) => void;
@@ -88,6 +95,14 @@ interface AIProviderModelSelectProps extends React.AriaAttributes {
   value?: string;
   onChange?: (value: string) => void;
   options: Array<{ value: string; label: string }>;
+  catalog?: Map<string, ModelCatalogEntry>;
+  providerModelsById?: Map<string, ModelsDevProviderModel>;
+  upstreamModelIds?: ReadonlySet<string>;
+  tagLabels?: {
+    recommended?: string;
+    upstream?: string;
+    reasoning?: string;
+  };
   label: string;
   placeholder: string;
   customLabel: string;
@@ -100,16 +115,18 @@ interface AIProviderModelSelectProps extends React.AriaAttributes {
 // A searchable single-choice dropdown with an explicit custom-model option.
 // Search is separate from value, so opening a configured model shows all options.
 const AIProviderModelSelect: React.FC<AIProviderModelSelectProps> = ({
-  value, onChange, options, label, placeholder, customLabel, loading, id, management,
+  value, onChange, options, catalog, providerModelsById, upstreamModelIds, tagLabels,
+  label, placeholder, customLabel, loading, id, management,
   managementRequest = 0, disabledModels = [], ...ariaProps
 }) => {
   const [search, setSearch] = React.useState('');
+  const [debouncedCustom, setDebouncedCustom] = React.useState('');
   const [open, setOpen] = React.useState(false);
   const [mode, setMode] = React.useState<'select' | 'manage'>('select');
   // Feedback is anchored to the row it concerns instead of a shared footer line,
   // so "disabled" is never ambiguous; it clears itself after MODEL_ROW_FLASH_MS.
   const [flash, setFlash] = React.useState<{ model: string; text: string } | null>(null);
-  // 已停用 / 已移除的模型默认折叠，避免列表被不可用项淹没。
+  // Inactive models stay collapsed by default so active models stay uncluttered.
   const [inactiveExpanded, setInactiveExpanded] = React.useState(false);
   const flashTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const announce = (model: string, text: string) => {
@@ -127,6 +144,24 @@ const AIProviderModelSelect: React.FC<AIProviderModelSelectProps> = ({
   if (management?.allowDefaultFallback) candidates.unshift({ value: '', label: placeholder });
   const customValue = search.trim();
   const customExists = allCandidates.some((option) => option.value.toLowerCase() === customValue.toLowerCase());
+  React.useEffect(() => {
+    if (!customValue || customExists || customValue.length < 2) {
+      setDebouncedCustom('');
+      return undefined;
+    }
+    const timer = setTimeout(() => setDebouncedCustom(customValue), 160);
+    return () => clearTimeout(timer);
+  }, [customValue, customExists]);
+  const liveCustomCatalog = useModelsDevCatalog(debouncedCustom ? [debouncedCustom] : []);
+  const resolvedCatalog = React.useMemo(() => {
+    if (!catalog?.size && !liveCustomCatalog.index.size) return undefined;
+    const merged = new Map<string, ModelCatalogEntry>();
+    catalog?.forEach((entry, key) => merged.set(key, entry));
+    liveCustomCatalog.index.forEach((entry, key) => {
+      if (!merged.has(key)) merged.set(key, entry);
+    });
+    return merged;
+  }, [catalog, liveCustomCatalog.index]);
   if (customValue && !customExists) {
     candidates.push({ value: customValue, label: `${customLabel} ${customValue}` });
   }
@@ -172,8 +207,11 @@ const AIProviderModelSelect: React.FC<AIProviderModelSelectProps> = ({
   const stableToggle = React.useCallback((model: string, enabled: boolean, reason: string, label: string) =>
     rowHandlersRef.current.toggleModel(model, enabled, reason, label), []);
   const renderManagement = (menu: React.ReactElement) => {
-    const matches = (option: { value: string; label: string }) =>
-      option.label.toLowerCase().includes(search.trim().toLowerCase());
+    const matches = (option: { value: string; label: string }) => {
+      const needle = search.trim().toLowerCase();
+      if (!needle) return true;
+      return option.label.toLowerCase().includes(needle) || option.value.toLowerCase().includes(needle);
+    };
     const renderRow = (option: { value: string; label: string }) => {
       const enabled = !disabled.has(option.value);
       const isDefault = option.value === management!.defaultModel;
@@ -240,7 +278,7 @@ const AIProviderModelSelect: React.FC<AIProviderModelSelectProps> = ({
         <div className="gonavi-ai-model-management-list" role="group" aria-label={copy('ai_settings.models.manage')}>
           {visibleCandidates.map(renderRow)}
           {canAdd && <button type="button" className="gonavi-ai-model-add" onClick={add}>{copy('ai_settings.models.add', { model: customValue })}</button>}
-          {/* 已停用 / 已移除的模型折叠起来：默认只显示可用模型，列表本身保持清爽。 */}
+          {/* Fold disabled/removed models by default to keep the active model list clean. */}
           {inactiveCandidates.length > 0 && (
             <button type="button" className="gonavi-ai-model-inactive-toggle" aria-expanded={inactiveExpanded}
               onClick={() => setInactiveExpanded((value) => !value)}>
@@ -254,6 +292,55 @@ const AIProviderModelSelect: React.FC<AIProviderModelSelectProps> = ({
       <div className="gonavi-ai-model-management-live" role="status" aria-live="polite">{flash?.text || ''}</div>
     </div>;
   };
+  const renderOption = (option: { value?: unknown; label?: React.ReactNode }) => {
+    const rawId = typeof option.value === 'string' ? option.value : '';
+    const fallbackLabel = typeof option.label === 'string' ? option.label : rawId;
+    if (!rawId) {
+      return <span className="gonavi-ai-model-option-name">{fallbackLabel}</span>;
+    }
+    const isCustomEntry = Boolean(customValue && !customExists && rawId === customValue);
+    const entry = modelCatalogEntryFor(resolvedCatalog, rawId);
+    const normalizedKey = rawId.trim().toLowerCase();
+    const tailKey = normalizedKey.split('/').pop() || normalizedKey;
+    const providerMeta = providerModelsById?.get(normalizedKey) ?? providerModelsById?.get(tailKey);
+    const contextTier = formatContextTier(entry?.contextWindow || providerMeta?.contextWindow);
+    const resolvedName = entry?.name || providerMeta?.name || '';
+    const displayName = resolvedName && resolvedName.toLowerCase() !== rawId.toLowerCase()
+      ? resolvedName
+      : '';
+    const isUpstream = Boolean(upstreamModelIds?.has(rawId));
+    const isRecommended = Boolean(providerMeta?.recommended);
+    const isReasoning = Boolean(providerMeta?.reasoning);
+    return (
+      <div className="gonavi-ai-model-option-row">
+        <div className="gonavi-ai-model-option-main">
+          <span className="gonavi-ai-model-option-name">
+            {isCustomEntry ? `${customLabel} ${rawId}` : (displayName || rawId)}
+          </span>
+          {(displayName && !isCustomEntry) ? (
+            <span className="gonavi-ai-model-option-id">{rawId}</span>
+          ) : (isCustomEntry && displayName) ? (
+            <span className="gonavi-ai-model-option-id">{displayName}</span>
+          ) : null}
+        </div>
+        <span className="gonavi-ai-model-option-badges">
+          {isUpstream && tagLabels?.upstream ? (
+            <span className="gonavi-ai-model-option-badge is-upstream">{tagLabels.upstream}</span>
+          ) : null}
+          {isRecommended && tagLabels?.recommended ? (
+            <span className="gonavi-ai-model-option-badge is-recommended">{tagLabels.recommended}</span>
+          ) : null}
+          {isReasoning && tagLabels?.reasoning ? (
+            <span className="gonavi-ai-model-option-badge is-reasoning">{tagLabels.reasoning}</span>
+          ) : null}
+          {contextTier ? (
+            <span className="gonavi-ai-model-option-tier">{contextTier}</span>
+          ) : null}
+        </span>
+      </div>
+    );
+  };
+
   return (
     <Select
       {...ariaProps}
@@ -264,7 +351,15 @@ const AIProviderModelSelect: React.FC<AIProviderModelSelectProps> = ({
       allowClear
       showSearch={mode === 'select'}
       optionFilterProp="label"
+      filterOption={(input, option) => {
+        const needle = input.trim().toLowerCase();
+        if (!needle) return true;
+        const optVal = String((option as { value?: string } | undefined)?.value || '').toLowerCase();
+        const optLabel = String((option as { label?: string } | undefined)?.label || '').toLowerCase();
+        return optVal.includes(needle) || optLabel.includes(needle);
+      }}
       optionLabelProp="value"
+      optionRender={renderOption}
       size="middle"
       value={value || undefined}
       searchValue={search}

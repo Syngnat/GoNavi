@@ -1,15 +1,35 @@
 import { useMemo } from 'react';
-import { applyModelCatalogLabels } from '../../../utils/modelsDevCatalog';
+import { applyModelCatalogLabels, type ModelCatalogEntry } from '../../../utils/modelsDevCatalog';
 import { useModelsDevCatalog } from '../../ai/useModelsDevCatalog';
 
-/**
- * 内置供应商的模型候选统一补上 models.dev 的名称与上下文档位。
- *
- * value 仍是写进配置的原始 ID，只有下拉与管理列表的 label 变可读，
- * 与插件供应商编辑器共用同一份目录（Go 侧的 AIResolveModelCatalog）。
- */
-export function useProviderModelCatalogLabels(options: Array<{ value: string; label: string }>) {
-  const ids = useMemo(() => options.map((option) => option.value), [options]);
+export interface ProviderModelCatalogResult {
+  options: Array<{ value: string; label: string }>;
+  index: Map<string, ModelCatalogEntry>;
+  available: boolean;
+}
+
+// Enriches built-in provider model candidates with models.dev display names and context tiers.
+// Keeps the raw model ID as `value` while exposing the catalog index for live editor diagnostics.
+export function useProviderModelCatalog(
+  options: Array<{ value: string; label: string }>,
+  extraIds: readonly string[] = [],
+): ProviderModelCatalogResult {
+  const ids = useMemo(() => {
+    const merged = options.map((option) => option.value);
+    for (const id of extraIds) {
+      if (id && !merged.includes(id)) merged.push(id);
+    }
+    return merged;
+  }, [options, extraIds]);
   const catalog = useModelsDevCatalog(ids);
-  return useMemo(() => applyModelCatalogLabels(options, catalog.index), [options, catalog.index]);
+  const labeled = useMemo(() => applyModelCatalogLabels(options, catalog.index), [options, catalog.index]);
+  return useMemo(() => ({
+    options: labeled,
+    index: catalog.index,
+    available: catalog.available,
+  }), [labeled, catalog.index, catalog.available]);
+}
+
+export function useProviderModelCatalogLabels(options: Array<{ value: string; label: string }>) {
+  return useProviderModelCatalog(options).options;
 }
