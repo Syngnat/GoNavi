@@ -228,6 +228,10 @@ func TestCloudBackupSyncCompletionPreservesConcurrentProviderConfig(t *testing.T
 	requestStarted := make(chan struct{})
 	releaseRequest := make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
 		if r.Method != http.MethodPut {
 			w.WriteHeader(http.StatusMethodNotAllowed)
 			return

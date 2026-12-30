@@ -1,15 +1,18 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { message } from 'antd';
+import type { CloudBackupRestorePreview } from '../CloudBackupRestoreDialog';
+import { countCloudBackupPulledItems } from './cloudBackupRestoreSummary';
 import {
-  showCloudBackupRestoreDialog,
-  type CloudBackupRestorePreview,
-} from '../CloudBackupRestoreDialog';
+  extractCloudBackupErrorMessage,
+  notifyCloudBackupSyncResult,
+  refreshRestoredCloudBackupStoreState,
+  showCloudBackupSuccessFeedback,
+} from './cloudBackupSyncFeedback';
 import {
   buildCloudBackupPayloadInput,
   DEFAULT_CLOUD_BACKUP_CONFIG,
   EMPTY_SECRET_DRAFT,
   fallbackText,
-  formatSyncTimestamp,
   getCloudBackupBindings,
   hasUnsavedCloudBackupChanges,
   inferCloudBackupHint,
@@ -22,77 +25,7 @@ import {
   type CloudBackupTestResult,
   type CloudBackupTranslate,
 } from './cloudBackupTypes';
-import { useStore } from '../../store';
-import {
-  flushActiveConnectionSidebarLayout,
-  refreshActiveConnectionSidebarLayout,
-} from '../../utils/connectionSidebarLayoutCoordinator';
-
-const showSuccessFeedback = (key: string, title: string, description: string): void => {
-  void message.success({
-    key,
-    duration: 4,
-    content: React.createElement(
-      'span',
-      { className: 'gonavi-cloud-backup-feedback' },
-      React.createElement('span', { className: 'gonavi-cloud-backup-feedback__title' }, title),
-      React.createElement('span', { className: 'gonavi-cloud-backup-feedback__description' }, description),
-    ),
-  });
-};
-
-const extractErrorMessage = (err: unknown): string => {
-  if (err instanceof Error && err.message) return err.message;
-  if (err && typeof err === 'object' && 'message' in err) {
-    return String((err as { message?: unknown }).message || err);
-  }
-  return String(err);
-};
-
-async function refreshRestoredStoreState(): Promise<void> {
-  const bindings = getCloudBackupBindings();
-  const state = useStore.getState();
-  if (typeof bindings?.GetSavedConnections === 'function') {
-    try {
-      const connections = await bindings.GetSavedConnections();
-      if (Array.isArray(connections)) state.replaceConnections(connections);
-    } catch {
-      // Keep existing store state as fallback.
-    }
-  }
-  try {
-    const refreshedViaCoordinator = await refreshActiveConnectionSidebarLayout();
-    if (!refreshedViaCoordinator && typeof bindings?.LoadConnectionSidebarLayout === 'function') {
-      const layout = await bindings.LoadConnectionSidebarLayout();
-      if (layout?.initialized) {
-        state.replaceConnectionSidebarLayout({
-          connectionTags: Array.isArray(layout.connectionTags) ? layout.connectionTags : [],
-          sidebarRootOrder: Array.isArray(layout.sidebarRootOrder) ? layout.sidebarRootOrder : [],
-          rootSortMode: layout.rootSortMode,
-          rootConnectionSortMode: layout.rootConnectionSortMode,
-        });
-      }
-    }
-  } catch {
-    // Keep existing sidebar layout state as fallback.
-  }
-  if (typeof bindings?.GetSavedQueries === 'function') {
-    try {
-      const queries = await bindings.GetSavedQueries();
-      if (Array.isArray(queries)) state.replaceSavedQueries(queries);
-    } catch {
-      // Keep existing store state as fallback.
-    }
-  }
-  if (typeof bindings?.GetSavedQueryGroups === 'function') {
-    try {
-      const groups = await bindings.GetSavedQueryGroups();
-      if (Array.isArray(groups)) state.replaceSavedQueryGroups(groups);
-    } catch {
-      // Keep existing saved query groups as fallback.
-    }
-  }
-}
+import { flushActiveConnectionSidebarLayout } from '../../utils/connectionSidebarLayoutCoordinator';
 
 const REVEALED_SECRET_AUTO_HIDE_MS = 60_000;
 
@@ -125,6 +58,9 @@ export function useCloudBackupController(t: CloudBackupTranslate) {
   const [revealedSecrets, setRevealedSecrets] = useState<Partial<Record<CloudBackupSecretField, string>>>({});
   const [revealingField, setRevealingField] = useState<CloudBackupSecretField | null>(null);
   const [secretResetVersion, setSecretResetVersion] = useState(0);
+  const [restoreModalOpen, setRestoreModalOpen] = useState(false);
+  const [restoreModalPreview, setRestoreModalPreview] = useState<CloudBackupRestorePreview | null>(null);
+  const [restoreModalError, setRestoreModalError] = useState('');
 
   const mountedRef = useRef(true);
   const configRef = useRef(config);
@@ -232,7 +168,7 @@ export function useCloudBackupController(t: CloudBackupTranslate) {
       return next;
     } catch (loadError) {
       if (mountedRef.current && loadConfigRequestIdRef.current === requestId) {
-        setError(extractErrorMessage(loadError));
+        setError(extractCloudBackupErrorMessage(loadError));
       }
       return null;
     } finally {
@@ -277,7 +213,7 @@ export function useCloudBackupController(t: CloudBackupTranslate) {
         return null;
       }
       if (!options.silent) {
-        setError(extractErrorMessage(previewError));
+        setError(extractCloudBackupErrorMessage(previewError));
       }
       return null;
     } finally {
@@ -299,6 +235,9 @@ export function useCloudBackupController(t: CloudBackupTranslate) {
     setPreviewItemError('');
     setLoadingPreviewItemKey(null);
     setAutoLoadingPreview(false);
+    setRestoreModalOpen(false);
+    setRestoreModalPreview(null);
+    setRestoreModalError('');
   }, [
     config.provider,
     config.webdavEndpoint,
@@ -388,7 +327,7 @@ export function useCloudBackupController(t: CloudBackupTranslate) {
         ? fallbackText(t, 'app.cloud_backup.provider.s3', 'S3')
         : fallbackText(t, 'app.cloud_backup.provider.webdav', 'WebDAV');
       const scheduleLabel = fallbackText(t, `app.cloud_backup.schedule.${normalized.schedule}`, normalized.schedule);
-      showSuccessFeedback(
+      showCloudBackupSuccessFeedback(
         'cloud-backup-config-saved',
         fallbackText(t, 'app.cloud_backup.feedback.saved.title', 'Cloud backup settings saved'),
         fallbackText(
@@ -400,7 +339,7 @@ export function useCloudBackupController(t: CloudBackupTranslate) {
       );
     } catch (saveError) {
       if (mountedRef.current) {
-        setError(extractErrorMessage(saveError));
+        setError(extractCloudBackupErrorMessage(saveError));
       }
     } finally {
       if (mountedRef.current) {
@@ -443,7 +382,7 @@ export function useCloudBackupController(t: CloudBackupTranslate) {
       }
     } catch (testError) {
       if (!mountedRef.current || testRequestIdRef.current !== requestId) return;
-      const errMsg = extractErrorMessage(testError);
+      const errMsg = extractCloudBackupErrorMessage(testError);
       const elapsed = Math.max(
         1,
         Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt),
@@ -478,28 +417,21 @@ export function useCloudBackupController(t: CloudBackupTranslate) {
       await flushActiveConnectionSidebarLayout().catch(() => undefined);
       const syncStatus = await bindings.CloudBackupSyncNow();
       if (!mountedRef.current) return;
+      const pulledTotal = countCloudBackupPulledItems(syncStatus);
+      if (pulledTotal > 0) {
+        await refreshRestoredCloudBackupStoreState();
+        if (!mountedRef.current) return;
+      }
       const nextConfig = await loadConfig({ suppressAutoPreview: true, silentLoading: true });
       if (!mountedRef.current) return;
+      setTestResult(null);
       const effectiveConfig = nextConfig ?? configRef.current;
       const destKey = buildAutoPreviewDestKey(effectiveConfig);
       void refreshPreview({ silent: true, destKey });
-      const providerLabel = effectiveConfig.provider === 's3'
-        ? fallbackText(t, 'app.cloud_backup.provider.s3', 'S3')
-        : fallbackText(t, 'app.cloud_backup.provider.webdav', 'WebDAV');
-      const syncedAt = formatSyncTimestamp(syncStatus?.lastSyncAt) || formatSyncTimestamp(new Date().toISOString());
-      showSuccessFeedback(
-        'cloud-backup-sync-complete',
-        fallbackText(t, 'app.cloud_backup.feedback.synced.title', 'Cloud backup synced'),
-        fallbackText(
-          t,
-          'app.cloud_backup.feedback.synced.description',
-          `Encrypted and synced ${effectiveConfig.backupCategories.length} categories to ${providerLabel} at ${syncedAt}.`,
-          { provider: providerLabel, count: effectiveConfig.backupCategories.length, time: syncedAt },
-        ),
-      );
+      notifyCloudBackupSyncResult(t, effectiveConfig, syncStatus);
     } catch (syncError) {
       if (mountedRef.current) {
-        setError(extractErrorMessage(syncError));
+        setError(extractCloudBackupErrorMessage(syncError));
       }
     } finally {
       if (mountedRef.current) {
@@ -551,7 +483,7 @@ export function useCloudBackupController(t: CloudBackupTranslate) {
       return value;
     } catch (revealError) {
       if (mountedRef.current && revealRequestIdsRef.current[field] === requestId) {
-        setError(extractErrorMessage(revealError));
+        setError(extractCloudBackupErrorMessage(revealError));
       }
       return null;
     } finally {
@@ -603,7 +535,7 @@ export function useCloudBackupController(t: CloudBackupTranslate) {
         setSelectedPreviewItem(item);
       } catch (firstErr) {
         if (!isCurrent()) return;
-        const firstMsg = extractErrorMessage(firstErr).toLowerCase();
+        const firstMsg = extractCloudBackupErrorMessage(firstErr).toLowerCase();
         if (
           (firstMsg.includes('expired') || firstMsg.includes('preview'))
           && typeof bindings.CloudBackupPreviewRestore === 'function'
@@ -625,7 +557,7 @@ export function useCloudBackupController(t: CloudBackupTranslate) {
     } catch (itemErr) {
       if (!isCurrent()) return;
       setSelectedPreviewItem(null);
-      setPreviewItemError(extractErrorMessage(itemErr));
+      setPreviewItemError(extractCloudBackupErrorMessage(itemErr));
     } finally {
       if (mountedRef.current && previewItemRequestIdRef.current === requestId) {
         setLoadingPreviewItemKey(null);
@@ -636,10 +568,67 @@ export function useCloudBackupController(t: CloudBackupTranslate) {
   const handleRestore = useCallback(async () => {
     const bindings = getCloudBackupBindings();
     if (!bindings?.CloudBackupRestore || remoteOperationsDisabled || activeAction !== 'idle') return;
-    setActiveAction('restore');
+    setError('');
+    setRestoreModalError('');
+    if (preview && String(preview.confirmationToken || '').trim()) {
+      setRestoreModalPreview(preview);
+      setRestoreModalOpen(true);
+      return;
+    }
+    if (typeof bindings.CloudBackupPreviewRestore !== 'function') {
+      setError(fallbackText(t, 'app.cloud_backup.unavailable', 'Cloud backup is unavailable in this runtime.'));
+      return;
+    }
+    setActiveAction('check-drawer');
     try {
-      const outcome = await showCloudBackupRestoreDialog({ bindings, preview, t });
-      if (!mountedRef.current || outcome.cancelled) return;
+      const freshPreview = await refreshPreview({ silent: false, destKey: buildAutoPreviewDestKey(savedConfig) });
+      if (!mountedRef.current || !freshPreview) return;
+      if (!String(freshPreview.confirmationToken || '').trim()) {
+        setError(fallbackText(
+          t,
+          'app.cloud_backup.restore.preview_expired',
+          'The restore preview is no longer valid. Check the remote backup again.',
+        ));
+        return;
+      }
+      setRestoreModalPreview(freshPreview);
+      setRestoreModalOpen(true);
+    } finally {
+      if (mountedRef.current) {
+        setActiveAction('idle');
+      }
+    }
+  }, [activeAction, preview, refreshPreview, remoteOperationsDisabled, savedConfig, t]);
+
+  const handleCloseRestoreModal = useCallback(() => {
+    if (activeAction === 'restore') return;
+    setRestoreModalOpen(false);
+    setRestoreModalError('');
+  }, [activeAction]);
+
+  const handleConfirmRestore = useCallback(async (selectedCategories: string[]) => {
+    const bindings = getCloudBackupBindings();
+    if (!bindings?.CloudBackupRestore || activeAction !== 'idle') return;
+    if (selectedCategories.length === 0) return;
+    const confirmationToken = String(restoreModalPreview?.confirmationToken || '').trim();
+    if (!confirmationToken) {
+      setRestoreModalError(fallbackText(
+        t,
+        'app.cloud_backup.restore.preview_expired',
+        'The restore preview is no longer valid. Check the remote backup again.',
+      ));
+      return;
+    }
+    setActiveAction('restore');
+    setRestoreModalError('');
+    try {
+      const result = await bindings.CloudBackupRestore({
+        confirmationToken,
+        categories: selectedCategories,
+      });
+      if (!mountedRef.current) return;
+      setRestoreModalOpen(false);
+      setRestoreModalPreview(null);
       previewEpochRef.current += 1;
       previewRequestIdRef.current += 1;
       previewItemRequestIdRef.current += 1;
@@ -648,28 +637,63 @@ export function useCloudBackupController(t: CloudBackupTranslate) {
       setSelectedPreviewItem(null);
       setPreviewItemError('');
       setLoadingPreviewItemKey(null);
-      await refreshRestoredStoreState();
+      await refreshRestoredCloudBackupStoreState();
       if (!mountedRef.current) return;
-      if (outcome.result?.restartRequired) {
+      if (result?.restartRequired) {
         message.warning(fallbackText(
           t,
           'app.cloud_backup.restore.restart_required',
           'Restore completed. Restart GoNavi to apply the restored settings and credentials.',
         ));
       } else {
-        message.success(fallbackText(t, 'app.cloud_backup.action.restore', 'Restore'));
+        showCloudBackupSuccessFeedback(
+          'cloud-backup-restore-complete',
+          fallbackText(t, 'app.cloud_backup.feedback.restored.title', 'Restored from cloud backup'),
+          fallbackText(
+            t,
+            'app.cloud_backup.feedback.restored.description',
+            `Restored ${selectedCategories.length} categories from the cloud snapshot.`,
+            { count: selectedCategories.length },
+          ),
+        );
       }
       await loadConfig({ silentLoading: true });
     } catch (restoreError) {
       if (mountedRef.current) {
-        setError(extractErrorMessage(restoreError));
+        const errMsg = extractCloudBackupErrorMessage(restoreError);
+        const lowerMsg = errMsg.toLowerCase();
+        const isExpiredConfirmation = lowerMsg.includes('expired')
+          || lowerMsg.includes('confirmation')
+          || lowerMsg.includes('preview');
+        if (isExpiredConfirmation) {
+          const refreshed = await refreshPreview({
+            silent: true,
+            destKey: buildAutoPreviewDestKey(savedConfig),
+          });
+          if (!mountedRef.current) return;
+          if (refreshed && String(refreshed.confirmationToken || '').trim()) {
+            setRestoreModalPreview(refreshed);
+            setRestoreModalError(fallbackText(
+              t,
+              'app.cloud_backup.restore.preview_refreshed',
+              'The restore preview expired or the cloud snapshot changed. Contents have been refreshed automatically — please review and confirm again.',
+            ));
+          } else {
+            setPreview(null);
+            setRestoreModalPreview(null);
+            setRestoreModalOpen(false);
+            setError(errMsg);
+          }
+        } else {
+          setRestoreModalError(errMsg);
+        }
       }
     } finally {
       if (mountedRef.current) {
         setActiveAction('idle');
       }
     }
-  }, [activeAction, loadConfig, preview, remoteOperationsDisabled, t]);
+  }, [activeAction, loadConfig, refreshPreview, restoreModalPreview?.confirmationToken, savedConfig, t]);
 
   return {
     config,
@@ -688,6 +712,9 @@ export function useCloudBackupController(t: CloudBackupTranslate) {
     revealedSecrets,
     revealingField,
     secretResetVersion,
+    restoreModalOpen,
+    restoreModalPreview,
+    restoreModalError,
     unavailable,
     hasUnsavedChanges,
     remoteOperationsDisabled,
@@ -705,5 +732,7 @@ export function useCloudBackupController(t: CloudBackupTranslate) {
     handleRevealSecret,
     handleHideSecret,
     handleRestore,
+    handleConfirmRestore,
+    handleCloseRestoreModal,
   };
 }

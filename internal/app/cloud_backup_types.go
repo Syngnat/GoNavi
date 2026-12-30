@@ -181,15 +181,19 @@ type CloudBackupConfigInput struct {
 }
 
 type CloudBackupStatus struct {
-	Configured      bool   `json:"configured"`
-	Enabled         bool   `json:"enabled"`
-	Provider        string `json:"provider"`
-	LastSyncAt      string `json:"lastSyncAt,omitempty"`
-	LastSyncSuccess bool   `json:"lastSyncSuccess"`
-	LastSyncError   string `json:"lastSyncError,omitempty"`
-	RemoteAvailable bool   `json:"remoteAvailable"`
-	RemoteUpdatedAt string `json:"remoteUpdatedAt,omitempty"`
-	Dirty           bool   `json:"dirty"`
+	Configured        bool   `json:"configured"`
+	Enabled           bool   `json:"enabled"`
+	Provider          string `json:"provider"`
+	LastSyncAt        string `json:"lastSyncAt,omitempty"`
+	LastSyncSuccess   bool   `json:"lastSyncSuccess"`
+	LastSyncError     string `json:"lastSyncError,omitempty"`
+	RemoteAvailable   bool   `json:"remoteAvailable"`
+	RemoteUpdatedAt   string `json:"remoteUpdatedAt,omitempty"`
+	Dirty             bool   `json:"dirty"`
+	PulledConnections int    `json:"pulledConnections,omitempty"`
+	PulledQueries     int    `json:"pulledQueries,omitempty"`
+	PulledFiles       int    `json:"pulledFiles,omitempty"`
+	RestartRequired   bool   `json:"restartRequired,omitempty"`
 }
 
 type CloudBackupRestorePoint struct {

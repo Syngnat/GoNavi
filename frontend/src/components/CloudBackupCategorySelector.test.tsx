@@ -13,6 +13,7 @@ vi.mock('antd', () => {
     ),
     Checkbox,
     Space: ({ children }: any) => <div>{children}</div>,
+    Tooltip: ({ children }: any) => children,
     Typography: {
       Text: ({ children }: any) => <span>{children}</span>,
     },
@@ -42,5 +43,34 @@ describe('CloudBackupCategorySelector', () => {
 
     await act(async () => buttons[1].props.onClick());
     expect(onChange).toHaveBeenLastCalledWith([]);
+  });
+
+  it('renders Bento restore tiles with counts, strategy badges, and restart badges', async () => {
+    let renderer!: ReactTestRenderer;
+    await act(async () => {
+      renderer = create(
+        <CloudBackupCategorySelector
+          categories={[
+            { id: 'connections', itemCount: 8, restartRequired: false },
+            { id: 'ai_settings', itemCount: 1, restartRequired: true },
+          ]}
+          selected={['connections', 'ai_settings']}
+          title="Choose what to restore"
+          t={(key) => key}
+          variant="bento"
+          showCounts
+          showRestoreBadges
+          staggerEntrance
+          onChange={vi.fn()}
+        />,
+      );
+    });
+
+    const output = JSON.stringify(renderer.toJSON());
+    expect(output).toContain('8 connections');
+    expect(output).toContain('1 files');
+    expect(output).toContain('Merge by ID');
+    expect(output).toContain('Replace local');
+    expect(output).toContain('Restart required');
   });
 });

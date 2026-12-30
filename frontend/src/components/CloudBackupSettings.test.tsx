@@ -13,7 +13,9 @@ vi.mock('../store', () => {
   const state = {
     connections: [{ id: 'c1' }, { id: 'c2' }],
     replaceConnections: vi.fn(),
+    replaceConnectionSidebarLayout: vi.fn(),
     replaceSavedQueries: vi.fn(),
+    replaceSavedQueryGroups: vi.fn(),
   };
   const useStore = (selector: (s: typeof state) => unknown) => selector(state);
   useStore.getState = () => state;
@@ -26,6 +28,24 @@ vi.mock('../ui-kit/primitives/SlidingActivePill', () => ({
 
 vi.mock('./CloudBackupRestoreDialog', () => ({
   showCloudBackupRestoreDialog: vi.fn().mockResolvedValue({ cancelled: true }),
+  CloudBackupRestoreModal: ({ open, providerLabel, remoteObjectName, preview, error, onConfirm, onCancel }: any) => (
+    open ? (
+      <div
+        data-testid="cloud-backup-restore-modal"
+        data-provider={providerLabel}
+        data-object={remoteObjectName}
+        data-token={preview?.confirmationToken || ''}
+        data-error={error || ''}
+      >
+        <button type="button" data-testid="mock-restore-confirm" onClick={() => onConfirm(['connections'])}>
+          Confirm restore
+        </button>
+        <button type="button" data-testid="mock-restore-cancel" onClick={onCancel}>
+          Cancel restore
+        </button>
+      </div>
+    ) : null
+  ),
 }));
 
 vi.mock('./redisViewer/RedisInspectorControls', () => ({
@@ -852,5 +872,236 @@ describe('CloudBackupSettings Plan B workbench', () => {
 
     // Stale WebDAV test result (200.0 KB) must NOT appear on S3 view.
     expect(JSON.stringify(renderer.toJSON())).not.toContain('200.0 KB');
+  });
+
+  it('executes one-click bidirectional Sync now, refreshes local store when remote-only items are pulled, and opens V2 Restore from cloud modal', async () => {
+    const { message } = await import('antd');
+    const getSavedConnections = vi.fn().mockResolvedValue([{ id: 'c1' }, { id: 'c2' }, { id: 'c-remote' }]);
+    const getSavedQueries = vi.fn().mockResolvedValue([{ id: 'q-remote' }]);
+    const getSavedQueryGroups = vi.fn().mockResolvedValue([{ id: 'qg-remote' }]);
+    const syncNow = vi.fn().mockResolvedValue({
+      lastSyncAt: '2026-12-30T03:00:00Z',
+      pulledConnections: 1,
+      pulledQueries: 1,
+      pulledFiles: 1,
+      restartRequired: true,
+    });
+    const restoreBinding = vi.fn().mockResolvedValue({
+      createdAt: '2026-12-30T03:00:00Z',
+      connectionCount: 3,
+      fileCount: 0,
+      files: [],
+      restartRequired: false,
+      categories: [{ id: 'connections', itemCount: 3 }],
+    });
+    const previewRestore = vi.fn().mockResolvedValue({
+      createdAt: '2026-12-30T03:00:00Z',
+      connectionCount: 3,
+      fileCount: 1,
+      files: ['ai_config.json'],
+      categories: [
+        { id: 'connections', itemCount: 3 },
+        { id: 'ai_settings', itemCount: 1, restartRequired: true },
+      ],
+      confirmationToken: 'tok-modal-1',
+    });
+
+    (window as any).go = {
+      app: {
+        App: {
+          CloudBackupGetConfig: vi.fn().mockResolvedValue({
+            enabled: true,
+            provider: 'webdav',
+            webdavEndpoint: 'https://z.syngnat.top/dav',
+            webdavFilePath: 'gonavi/backup.gonavi',
+            proxyMode: 'direct',
+            allowInsecureHttp: false,
+            schedule: '1h',
+            backupCategories: ['connections', 'saved_queries', 'ai_settings'],
+            hasWebdavCredential: true,
+            hasS3Credential: false,
+            hasEncryptionKey: true,
+            webdavLastSyncSuccess: true,
+            webdavRemoteAvailable: true,
+            s3LastSyncSuccess: false,
+            s3RemoteAvailable: false,
+          }),
+          CloudBackupSyncNow: syncNow,
+          CloudBackupPreviewRestore: previewRestore,
+          CloudBackupRestore: restoreBinding,
+          GetSavedConnections: getSavedConnections,
+          GetSavedQueries: getSavedQueries,
+          GetSavedQueryGroups: getSavedQueryGroups,
+        },
+      },
+    };
+
+    let renderer!: ReactTestRenderer;
+    await act(async () => {
+      renderer = create(<CloudBackupSettings t={(key) => key} />);
+    });
+
+    const textOf = (node: any): string => {
+      if (typeof node === 'string' || typeof node === 'number') return String(node);
+      if (Array.isArray(node)) return node.map(textOf).join('');
+      if (node && Array.isArray(node.children)) return node.children.map(textOf).join('');
+      return '';
+    };
+    const findButtonByText = (label: string) => renderer.root.findAllByType('button').find(
+      (btn) => textOf(btn).includes(label),
+    );
+
+    // 1. One-click Sync now runs directly without opening any confirm dialog and refreshes pulled items.
+    await act(async () => {
+      await findButtonByText('Sync now')!.props.onClick();
+    });
+    expect(syncNow).toHaveBeenCalledTimes(1);
+    expect(getSavedConnections).toHaveBeenCalledTimes(1);
+    expect(getSavedQueries).toHaveBeenCalledTimes(1);
+    expect(getSavedQueryGroups).toHaveBeenCalledTimes(1);
+    expect(message.success).toHaveBeenCalled();
+    expect(message.warning).toHaveBeenCalled();
+
+    // 2. Right inspector button reads "Restore from cloud" and opens the declarative V2 Bento modal.
+    const restoreBtn = findButtonByText('Restore from cloud');
+    expect(restoreBtn).toBeDefined();
+    await act(async () => {
+      await restoreBtn!.props.onClick();
+    });
+
+    const modal = renderer.root.find((node) => node.props['data-testid'] === 'cloud-backup-restore-modal');
+    expect(modal.props['data-provider']).toBe('WebDAV');
+    expect(modal.props['data-object']).toBe('backup.gonavi');
+    expect(modal.props['data-token']).toBe('tok-modal-1');
+
+    const confirmBtn = renderer.root.find((node) => node.props['data-testid'] === 'mock-restore-confirm');
+    await act(async () => {
+      await confirmBtn.props.onClick();
+    });
+    expect(restoreBinding).toHaveBeenCalledWith({
+      confirmationToken: 'tok-modal-1',
+      categories: ['connections'],
+    });
+  });
+
+  it('auto-refreshes expired restore confirmation token in-place and clears stale remoteExists=false test result after Sync now', async () => {
+    let remoteAvailable = false;
+    const getConfig = vi.fn().mockImplementation(async () => ({
+      enabled: true,
+      provider: 'webdav',
+      webdavEndpoint: 'https://z.syngnat.top/dav',
+      webdavFilePath: 'gonavi/backup.gonavi',
+      proxyMode: 'direct',
+      allowInsecureHttp: false,
+      schedule: 'manual',
+      backupCategories: ['connections'],
+      hasWebdavCredential: true,
+      hasS3Credential: false,
+      hasEncryptionKey: true,
+      webdavLastSyncSuccess: remoteAvailable,
+      webdavRemoteAvailable: remoteAvailable,
+      webdavRemoteUpdatedAt: remoteAvailable ? '2026-12-30T03:30:00Z' : '',
+      s3LastSyncSuccess: false,
+      s3RemoteAvailable: false,
+    }));
+    const testConnection = vi.fn().mockResolvedValue({
+      success: true,
+      provider: 'webdav',
+      latencyMs: 12,
+      remoteExists: false,
+    });
+    const syncNow = vi.fn().mockImplementation(async () => {
+      remoteAvailable = true;
+      return { lastSyncAt: '2026-12-30T03:30:00Z' };
+    });
+    const previewRestore = vi.fn()
+      .mockResolvedValueOnce({
+        createdAt: '2026-12-30T03:30:00Z',
+        connectionCount: 2,
+        fileCount: 0,
+        files: [],
+        categories: [{ id: 'connections', itemCount: 2 }],
+        confirmationToken: 'tok-stale',
+      })
+      .mockResolvedValueOnce({
+        createdAt: '2026-12-30T03:35:00Z',
+        connectionCount: 3,
+        fileCount: 0,
+        files: [],
+        categories: [{ id: 'connections', itemCount: 3 }],
+        confirmationToken: 'tok-refreshed',
+      });
+    const restoreBinding = vi.fn()
+      .mockRejectedValueOnce(new Error('cloud backup restore confirmation is invalid or expired; preview the backup again'))
+      .mockResolvedValueOnce({
+        createdAt: '2026-12-30T03:35:00Z',
+        connectionCount: 3,
+        fileCount: 0,
+        files: [],
+        restartRequired: false,
+        categories: [{ id: 'connections', itemCount: 3 }],
+      });
+
+    (window as any).go = {
+      app: {
+        App: {
+          CloudBackupGetConfig: getConfig,
+          CloudBackupTestConnection: testConnection,
+          CloudBackupSyncNow: syncNow,
+          CloudBackupPreviewRestore: previewRestore,
+          CloudBackupRestore: restoreBinding,
+        },
+      },
+    };
+
+    let renderer!: ReactTestRenderer;
+    await act(async () => {
+      renderer = create(<CloudBackupSettings t={(key) => key} />);
+    });
+
+    const textOf = (node: any): string => {
+      if (typeof node === 'string' || typeof node === 'number') return String(node);
+      if (Array.isArray(node)) return node.map(textOf).join('');
+      if (node && Array.isArray(node.children)) return node.children.map(textOf).join('');
+      return '';
+    };
+    const findButtonByText = (label: string) => renderer.root.findAllByType('button').find(
+      (btn) => textOf(btn).includes(label),
+    );
+
+    // 1. Test connection reports remoteExists=false ("No backup file yet").
+    await act(async () => {
+      await findButtonByText('Test connection')!.props.onClick();
+    });
+    expect(JSON.stringify(renderer.toJSON())).toContain('No backup file yet');
+
+    // 2. Sync now uploads first backup -> stale testResult must be cleared!
+    await act(async () => {
+      await findButtonByText('Sync now')!.props.onClick();
+    });
+    expect(JSON.stringify(renderer.toJSON())).not.toContain('No backup file yet');
+
+    // 3. Open restore modal with tok-stale, confirm fails with expired token -> auto-refreshes to tok-refreshed!
+    await act(async () => {
+      await findButtonByText('Restore from cloud')!.props.onClick();
+    });
+    let modal = renderer.root.find((node) => node.props['data-testid'] === 'cloud-backup-restore-modal');
+    expect(modal.props['data-token']).toBe('tok-stale');
+
+    await act(async () => {
+      await renderer.root.find((node) => node.props['data-testid'] === 'mock-restore-confirm').props.onClick();
+    });
+    modal = renderer.root.find((node) => node.props['data-testid'] === 'cloud-backup-restore-modal');
+    expect(modal.props['data-token']).toBe('tok-refreshed');
+    expect(modal.props['data-error']).toContain('Contents have been refreshed automatically');
+
+    // 4. Confirming again succeeds with tok-refreshed!
+    await act(async () => {
+      await renderer.root.find((node) => node.props['data-testid'] === 'mock-restore-confirm').props.onClick();
+    });
+    expect(restoreBinding).toHaveBeenLastCalledWith({
+      confirmationToken: 'tok-refreshed',
+      categories: ['connections'],
+    });
   });
 });

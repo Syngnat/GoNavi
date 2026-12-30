@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { Alert, Spin } from 'antd';
+import { CloudBackupRestoreModal } from './CloudBackupRestoreDialog';
 import { CloudBackupCredentialsCard } from './cloudBackup/CloudBackupCredentialsCard';
 import { CloudBackupPipelineHero } from './cloudBackup/CloudBackupPipelineHero';
 import { CloudBackupScopeCard } from './cloudBackup/CloudBackupScopeCard';
@@ -7,6 +8,7 @@ import { CloudBackupSnapshotDrawer } from './cloudBackup/CloudBackupSnapshotDraw
 import { CloudBackupStorageCard } from './cloudBackup/CloudBackupStorageCard';
 import {
   fallbackText,
+  getActiveRemoteObjectLabel,
   type CloudBackupTranslate,
 } from './cloudBackup/cloudBackupTypes';
 import { useCloudBackupController } from './cloudBackup/useCloudBackupController';
@@ -37,6 +39,7 @@ export default function CloudBackupSettings({ t: tProp }: Props = {}) {
   const providerLabel = ctrl.config.provider === 's3'
     ? fallbackText(t, 'app.cloud_backup.provider.s3', 'S3')
     : fallbackText(t, 'app.cloud_backup.provider.webdav', 'WebDAV');
+  const remoteObjectName = getActiveRemoteObjectLabel(ctrl.config);
 
   return (
     <div className="gonavi-cloud-backup-settings gn-v2-cb-shell has-inspector">
@@ -130,6 +133,18 @@ export default function CloudBackupSettings({ t: tProp }: Props = {}) {
         onSelectItem={(category, itemKey) => void ctrl.handleSelectPreviewItem(category, itemKey)}
         onClearSelectedItem={ctrl.handleClearSelectedPreviewItem}
         onRestore={() => void ctrl.handleRestore()}
+      />
+
+      <CloudBackupRestoreModal
+        open={ctrl.restoreModalOpen}
+        preview={ctrl.restoreModalPreview}
+        providerLabel={providerLabel}
+        remoteObjectName={remoteObjectName}
+        restoring={ctrl.activeAction === 'restore'}
+        error={ctrl.restoreModalError}
+        t={t}
+        onConfirm={(categories) => void ctrl.handleConfirmRestore(categories)}
+        onCancel={ctrl.handleCloseRestoreModal}
       />
     </div>
   );

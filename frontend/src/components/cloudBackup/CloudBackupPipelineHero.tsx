@@ -1,16 +1,16 @@
 import React from 'react';
-import { Button, Switch } from 'antd';
+import { Button, Switch, Tooltip } from 'antd';
 import {
   ArrowRightOutlined,
   CheckCircleOutlined,
   CloseCircleOutlined,
+  SwapOutlined,
   WarningOutlined,
 } from '@ant-design/icons';
 import {
   GnBoltIcon,
   GnCloudIcon,
   GnDatabaseIcon,
-  GnExportIcon,
   GnGlobeIcon,
   GnLockIcon,
   GnRefreshIcon,
@@ -377,7 +377,7 @@ export const CloudBackupPipelineHero: React.FC<CloudBackupPipelineHeroProps> = (
               {fallbackText(
                 t,
                 'app.cloud_backup.description',
-                'Encrypt GoNavi connections and application settings before syncing them to WebDAV or S3.',
+                'Encrypt GoNavi connections and settings to WebDAV or S3. Sync now merges bidirectionally (local-first); Restore from cloud applies the remote snapshot.',
               )}
             </p>
           </div>
@@ -395,14 +395,23 @@ export const CloudBackupPipelineHero: React.FC<CloudBackupPipelineHeroProps> = (
           >
             {fallbackText(t, 'app.cloud_backup.action.check', 'Check remote')}
           </Button>
-          <Button
-            icon={<GnExportIcon />}
-            loading={activeAction === 'sync'}
-            disabled={remoteOperationsDisabled || (activeAction !== 'idle' && activeAction !== 'sync')}
-            onClick={onSyncNow}
+          <Tooltip
+            title={fallbackText(
+              t,
+              'app.cloud_backup.action.sync_tooltip',
+              'Bidirectional sync (local-first): uploads your local data encrypted to the cloud and pulls remote-only items missing locally without overwriting existing local items.',
+            )}
+            mouseEnterDelay={0.25}
           >
-            {fallbackText(t, 'app.cloud_backup.action.sync', 'Sync now')}
-          </Button>
+            <Button
+              icon={<SwapOutlined />}
+              loading={activeAction === 'sync'}
+              disabled={remoteOperationsDisabled || (activeAction !== 'idle' && activeAction !== 'sync')}
+              onClick={onSyncNow}
+            >
+              {fallbackText(t, 'app.cloud_backup.action.sync', 'Sync now')}
+            </Button>
+          </Tooltip>
           <Button type="primary" icon={<GnSaveIcon />} loading={saving} disabled={unavailable} onClick={onSave}>
             {fallbackText(t, 'app.cloud_backup.action.save_config', 'Save settings')}
           </Button>

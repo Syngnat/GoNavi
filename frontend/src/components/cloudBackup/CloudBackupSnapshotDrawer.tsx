@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Button, Spin, message } from 'antd';
+import { Button, Spin, Tooltip, message } from 'antd';
 import CloudBackupRemotePreview from '../CloudBackupRemotePreview';
 import type { CloudBackupRestorePreview } from '../CloudBackupRestoreDialog';
 import MonacoEditor from '../MonacoEditor';
@@ -378,18 +378,27 @@ export const CloudBackupSnapshotDrawer: React.FC<CloudBackupSnapshotDrawerProps>
           {fallbackText(
             t,
             'app.cloud_backup.restore.footer_warning',
-            'Restoring merges connections and replaces selected local settings.',
+            'Applies the cloud snapshot: merges connections & queries by ID (cloud overwrites matching IDs) and replaces other selected settings.',
           )}
         </span>
-        <Button
-          danger
-          icon={<GnImportIcon />}
-          loading={activeAction === 'restore'}
-          disabled={!preview || remoteOperationsDisabled || (activeAction !== 'idle' && activeAction !== 'restore')}
-          onClick={onRestore}
+        <Tooltip
+          title={fallbackText(
+            t,
+            'app.cloud_backup.action.restore_tooltip',
+            'Choose categories to restore from the cloud snapshot (cloud overwrites matching IDs for connections/queries and replaces other selected settings).',
+          )}
+          mouseEnterDelay={0.25}
         >
-          {fallbackText(t, 'app.cloud_backup.action.restore', 'Restore')}
-        </Button>
+          <Button
+            danger
+            icon={<GnImportIcon />}
+            loading={activeAction === 'restore'}
+            disabled={!preview || remoteOperationsDisabled || (activeAction !== 'idle' && activeAction !== 'restore')}
+            onClick={onRestore}
+          >
+            {fallbackText(t, 'app.cloud_backup.action.restore', 'Restore from cloud')}
+          </Button>
+        </Tooltip>
       </footer>
     </aside>
   );
