@@ -99,11 +99,11 @@ export const useQueryEditorEditorSplit = ({
             if (queryEditorRootRef.current) resizeObserver.observe(queryEditorRootRef.current);
             if (editorPaneRef.current) resizeObserver.observe(editorPaneRef.current);
         }
-        window.addEventListener('resize', scheduler.schedule);
+        window.addEventListener?.('resize', scheduler.schedule);
         return () => {
             scheduler.dispose();
             resizeObserver?.disconnect();
-            window.removeEventListener('resize', scheduler.schedule);
+            window.removeEventListener?.('resize', scheduler.schedule);
         };
     }, [applyEditorHeightRatio, editorFullscreen.active, isActive, isResultPanelVisible, tab.id]);
 
@@ -175,9 +175,9 @@ export const useQueryEditorEditorSplit = ({
                 ));
             }
         }
-        document.removeEventListener('mousemove', handleMouseMove);
-        document.removeEventListener('mouseup', handleMouseUp);
-        window.removeEventListener('blur', handleMouseUp);
+        document.removeEventListener?.('mousemove', handleMouseMove);
+        document.removeEventListener?.('mouseup', handleMouseUp);
+        window.removeEventListener?.('blur', handleMouseUp);
     }, [applyEditorHeightToDom, cancelEditorResizeFrame, handleMouseMove, resolveEditorSplitAvailableHeight, tab.id]);
 
     handleMouseUpRef.current = handleMouseUp;
@@ -189,18 +189,18 @@ export const useQueryEditorEditorSplit = ({
         dragAvailableHeightRef.current = resolveEditorSplitAvailableHeight();
         dragRef.current = { startY: e.clientY, startHeight, currentHeight: startHeight };
         pendingEditorHeightRef.current = startHeight;
-        document.addEventListener('mousemove', handleMouseMove);
-        document.addEventListener('mouseup', handleMouseUp);
-        window.addEventListener('blur', handleMouseUp);
+        document.addEventListener?.('mousemove', handleMouseMove);
+        document.addEventListener?.('mouseup', handleMouseUp);
+        window.addEventListener?.('blur', handleMouseUp);
     }, [editorHeight, handleMouseMove, handleMouseUp, resolveEditorSplitAvailableHeight]);
 
     const abortEditorSplitDrag = useCallback(() => {
         dragRef.current = null;
         dragAvailableHeightRef.current = 0;
         cancelEditorResizeFrame();
-        document.removeEventListener('mousemove', handleMouseMove);
-        document.removeEventListener('mouseup', handleMouseUp);
-        window.removeEventListener('blur', handleMouseUp);
+        document.removeEventListener?.('mousemove', handleMouseMove);
+        document.removeEventListener?.('mouseup', handleMouseUp);
+        window.removeEventListener?.('blur', handleMouseUp);
     }, [cancelEditorResizeFrame, handleMouseMove, handleMouseUp]);
 
     useEffect(() => () => abortEditorSplitDrag(), [abortEditorSplitDrag]);
