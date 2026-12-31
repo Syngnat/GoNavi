@@ -523,9 +523,19 @@ func (h *AgentRunHarness) run(execution *runExecution) {
 						// approve command starts a fresh owner worker.
 						return
 					}
+					if errors.Is(approvalErr, context.Canceled) || execution.cancelRequested.Load() || execution.shutdownRequested.Load() || ctx.Err() != nil {
+						if !h.finishIfCanceled(run.ID, execution) {
+							h.finishCanceled(h.durableContext(), run.ID, "canceled", execution)
+						}
+						return
+					}
 					if errors.Is(approvalErr, ErrRunSteered) || execution.hasSteer() {
 						if steer := execution.takeSteerRequest(); steer.content != "" {
 							if steerErr := h.supersedeAndSteer(ctx, &run, &messages, result.ToolCalls[intentIndex:], steer.content, steer.requestID, steer.transitionExpectedRevision(), execution); steerErr != nil {
+								if errors.Is(steerErr, context.Canceled) || execution.cancelRequested.Load() || execution.shutdownRequested.Load() || ctx.Err() != nil {
+									h.finishIfCanceled(run.ID, execution)
+									return
+								}
 								h.failRun(h.durableContext(), run, "steer", steerErr, execution)
 								return
 							}
@@ -548,10 +558,16 @@ func (h *AgentRunHarness) run(execution *runExecution) {
 				// A steer/cancel may have arrived after the approval decision but
 				// before this invocation crosses its durable start fence. Re-check
 				// here so an approved, stale call cannot issue an external effect.
-				h.consumeControlCommands(ctx, execution)
+				if h.finishIfCanceled(run.ID, execution) {
+					return
+				}
 				if execution.hasSteer() {
 					if steer := execution.takeSteerRequest(); steer.content != "" {
 						if steerErr := h.supersedeAndSteer(ctx, &run, &messages, result.ToolCalls[intentIndex:], steer.content, steer.requestID, steer.transitionExpectedRevision(), execution); steerErr != nil {
+							if errors.Is(steerErr, context.Canceled) || execution.cancelRequested.Load() || execution.shutdownRequested.Load() || ctx.Err() != nil {
+								h.finishIfCanceled(run.ID, execution)
+								return
+							}
 							h.failRun(h.durableContext(), run, "steer", steerErr, execution)
 							return
 						}
@@ -559,14 +575,6 @@ func (h *AgentRunHarness) run(execution *runExecution) {
 						break
 					}
 					continue
-				}
-				if execution.cancelRequested.Load() {
-					h.finishCanceled(h.durableContext(), run.ID, "canceled", execution)
-					return
-				}
-				if execution.shutdownRequested.Load() {
-					h.finishCanceled(h.durableContext(), run.ID, "harness_shutdown", execution)
-					return
 				}
 			}
 			execution.sideEffect.Store(intent.Effect == ToolEffectSideEffect || intent.Effect == ToolEffectSideEffectUnknown)
@@ -581,7 +589,9 @@ func (h *AgentRunHarness) run(execution *runExecution) {
 			// returning, or may be observed immediately before its start fence. In
 			// either case the remaining intents from this provider response must be
 			// superseded as one batch; never fall through to the next intent.
-			if errors.Is(toolErr, ErrRunSteered) || execution.hasSteer() {
+			// Cancel/shutdown always takes precedence over a concurrent steer.
+			cancelPending := execution.cancelRequested.Load() || execution.shutdownRequested.Load() || ctx.Err() != nil
+			if !cancelPending && (errors.Is(toolErr, ErrRunSteered) || execution.hasSteer()) {
 				steer := execution.takeSteerRequest()
 				if steer.content != "" {
 					remaining := result.ToolCalls[intentIndex+1:]
@@ -592,6 +602,10 @@ func (h *AgentRunHarness) run(execution *runExecution) {
 						remaining = result.ToolCalls[intentIndex:]
 					}
 					if steerErr := h.supersedeAndSteer(ctx, &run, &messages, remaining, steer.content, steer.requestID, steer.transitionExpectedRevision(), execution); steerErr != nil {
+						if errors.Is(steerErr, context.Canceled) || execution.cancelRequested.Load() || execution.shutdownRequested.Load() || ctx.Err() != nil {
+							h.finishIfCanceled(run.ID, execution)
+							return
+						}
 						h.failRun(h.durableContext(), run, "steer", steerErr, execution)
 						return
 					}
@@ -631,6 +645,13 @@ func (h *AgentRunHarness) run(execution *runExecution) {
 			if toolResult.UnknownOutcome && (intent.Effect == ToolEffectSideEffect || intent.Effect == ToolEffectSideEffectUnknown) {
 				return
 			}
+			// A cancel command may arrive while a tool is running (read-only
+			// canceled immediately, or a side effect settling before cancel).
+			// Consume any pending cross-process command and terminate immediately
+			// without launching remaining queued tools.
+			if h.finishIfCanceled(run.ID, execution) {
+				return
+			}
 		}
 		if steeredBatch {
 			continue
@@ -645,4 +666,20 @@ func (h *AgentRunHarness) run(execution *runExecution) {
 			failedToolRounds = 0
 		}
 	}
+}
+
+func (h *AgentRunHarness) finishIfCanceled(runID string, execution *runExecution) bool {
+	if execution == nil {
+		return false
+	}
+	h.consumeControlCommands(h.durableContext(), execution)
+	if !execution.cancelRequested.Load() && !execution.shutdownRequested.Load() && execution.ctx.Err() == nil {
+		return false
+	}
+	reason := "canceled"
+	if execution.shutdownRequested.Load() {
+		reason = "harness_shutdown"
+	}
+	h.finishCanceled(h.durableContext(), runID, reason, execution)
+	return true
 }

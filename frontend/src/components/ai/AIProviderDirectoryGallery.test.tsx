@@ -124,6 +124,26 @@ describe('AIProviderDirectoryGallery (Proposal B)', () => {
     expect(onSelectPreset).toHaveBeenCalledWith('plugin:com.gonavi.hualong-ai:hualong');
   });
 
+  it('labels already-configured plugin providers with the edit action in the directory', () => {
+    const bothAvailablePlugins = pluginPresets.map((item) => ({ ...item, available: true }));
+    const renderer = create(
+      <AIProviderDirectoryGallery
+        presets={presets}
+        canSelect={() => true}
+        partners={partners}
+        pluginPresets={bothAvailablePlugins}
+        configuredPluginTypes={new Set(['plugin:com.gonavi.a6api-ai:a6api'])}
+        copy={copy}
+        onSelectPreset={vi.fn()}
+      />,
+    );
+
+    const configuredCard = renderer.root.findByProps({ 'data-dir-plugin': 'plugin:com.gonavi.a6api-ai:a6api' });
+    const freshCard = renderer.root.findByProps({ 'data-dir-plugin': 'plugin:com.gonavi.hualong-ai:hualong' });
+    expect(configuredCard.findByType('button').findByType('span').children.join('')).toBe('ai_settings.provider.action.edit');
+    expect(freshCard.findByType('button').findByType('span').children.join('')).toBe('使用插件配置');
+  });
+
   it('filters sponsors, plugins, and built-in cards by search query', () => {
     const renderer = create(
       <AIProviderDirectoryGallery

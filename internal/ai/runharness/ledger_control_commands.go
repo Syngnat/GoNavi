@@ -322,6 +322,9 @@ func (l *Ledger) ApplyCancelControlCommand(ctx context.Context, commandID, owner
 	if err := l.markClaimedControlCommandAppliedTx(ctx, tx, state.command, ownerToken, now); err != nil {
 		return ControlCancelCommandResult{}, err
 	}
+	if _, err := tx.ExecContext(ctx, `UPDATE approvals SET status='expired',decided_at=? WHERE run_id=? AND status='pending'`, toNano(now), state.run.ID); err != nil {
+		return ControlCancelCommandResult{}, err
+	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO events(run_id,sequence,schema_version,kind,resulting_state,run_revision,attempt,timestamp,payload) VALUES(?,?,?,?,?,?,?,?,?)`,
 		state.run.ID, sequence, CurrentSchemaVersion, EventCheckpoint, RunStateCanceling, newRevision, state.run.Attempt, toNano(now), sealed); err != nil {
 		return ControlCancelCommandResult{}, err

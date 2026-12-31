@@ -10,13 +10,17 @@ export function pluginProviderEditorSession(provider: AIProviderConfig, source?:
   // The shipped gateway is a real default, not a placeholder: an empty field would silently
   // depend on the plugin's own fallback, so prefill it and let the user overwrite it.
   const baseUrl = provider.baseUrl || source?.defaultBaseUrl || '';
-  return { editingProvider: { ...provider, baseUrl, presetKey: provider.type },
-    formValues: { ...provider, baseUrl, presetKey: provider.type,
+  const customModels = normalizeProviderModels(provider.customModels);
+  const contextWindow = typeof provider.contextWindow === 'number' && Number.isFinite(provider.contextWindow)
+    ? provider.contextWindow
+    : 0;
+  return { editingProvider: { ...provider, baseUrl, customModels, contextWindow, presetKey: provider.type },
+    formValues: { ...provider, baseUrl, customModels, contextWindow, presetKey: provider.type,
       apiFormat: provider.apiFormat ?? '', headerRows: rowsFromRecord(provider.headers), cliEnvRows: rowsFromRecord(provider.cliEnv) }, isEditing: true, testStatus: 'idle' };
 }
 export function newPluginProviderSession(provider: PluginAIProviderView): ProviderEditorSession {
   return pluginProviderEditorSession({ id: '', type: provider.type, name: provider.name, apiKey: '', baseUrl: provider.defaultBaseUrl || '', model: provider.models[0].id,
-    ...clearedPluginProviderSettings, authMode: 'api-key', maxTokens: 0, temperature: 0.7 });
+    ...clearedPluginProviderSettings, authMode: 'api-key', maxTokens: 0, temperature: 0.7, customModels: [], contextWindow: 0 });
 }
 export function buildPluginProviderPayload(values: Record<string, unknown>, editing: AIProviderConfig | null, purpose: 'save' | 'test', source?: PluginAIProviderView): AIProviderConfig {
   const raw: Record<string, unknown> = { ...editing, ...values };

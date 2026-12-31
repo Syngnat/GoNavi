@@ -254,14 +254,6 @@ func (h *AgentRunHarness) consumeControlCommands(ctx context.Context, execution 
 		retryLater := false
 		switch command.Action {
 		case ControlCancel:
-			if execution.sideEffect.Load() {
-				// The external operation has crossed its start fence. Leave the
-				// command unapplied until it settles; otherwise a crash here could
-				// lose the cancellation request.
-				execution.wakeWorker()
-				execution.clearControlClaim(command.ID)
-				continue
-			}
 			result, cancelErr := h.ledger.ApplyCancelControlCommand(h.durableContext(), command.ID, h.controlOwnerToken(execution))
 			if cancelErr != nil {
 				retryLater = true
@@ -275,11 +267,18 @@ func (h *AgentRunHarness) consumeControlCommands(ctx context.Context, execution 
 				}
 				if result.Applied {
 					// The persistent canceling checkpoint and applied command are now
-					// one transaction behind us; only now may we interrupt local work.
+					// one transaction behind us. Always record cancelRequested so any
+					// settling side effect terminates cleanly instead of starting the
+					// next tool/turn, but only interrupt the active step context when
+					// no external side effect is in flight.
 					applied = true
 					execution.cancelRequested.Store(true)
-					execution.cancel()
-					execution.cancelStep()
+					if !execution.sideEffect.Load() {
+						execution.cancel()
+						execution.cancelStep()
+					} else {
+						execution.wakeWorker()
+					}
 				}
 			}
 		case ControlSteer:

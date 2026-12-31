@@ -6517,6 +6517,7 @@
   "data_grid.message.ddl_load_failed": "Не удалось загрузить DDL",
   "data_grid.message.ddl_missing_context": "У текущей таблицы отсутствует подключение или имя таблицы, поэтому DDL нельзя просмотреть",
   "data_grid.message.drag_select_cells_to_copy": "Сначала перетащите, чтобы выбрать ячейки для копирования",
+  "data_grid.message.duplicated_rows_as_new": "Дублировано строк как новых: {{count}}. Проверьте перед сохранением.",
   "data_grid.message.export_failed": "Не удалось экспортировать: {{detail}}",
   "data_grid.message.export_success": "Экспорт завершен",
   "data_grid.message.export_with_uncommitted_changes": "Есть незафиксированные изменения. Для экспорта будут использованы видимые данные таблицы. Если нужны полные данные длинных полей, сначала зафиксируйте изменения.",

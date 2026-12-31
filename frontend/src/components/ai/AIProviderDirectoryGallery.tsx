@@ -38,6 +38,7 @@ export interface AIProviderDirectoryGalleryProps {
   canSelect: (preset: DirectoryPresetItem) => boolean;
   partners: readonly DirectoryPartnerItem[];
   pluginPresets: readonly PluginPresetOption[];
+  configuredPluginTypes?: ReadonlySet<string>;
   onRefreshPlugins?: () => void;
   pluginsRefreshing?: boolean;
   disabled?: boolean;
@@ -150,6 +151,7 @@ const AIProviderDirectoryGallery: React.FC<AIProviderDirectoryGalleryProps> = ({
   canSelect,
   partners,
   pluginPresets,
+  configuredPluginTypes,
   onRefreshPlugins,
   pluginsRefreshing,
   disabled,
@@ -323,7 +325,11 @@ const AIProviderDirectoryGallery: React.FC<AIProviderDirectoryGalleryProps> = ({
                 >
                   <span>
                     {preset.available
-                      ? copy('ai_settings.provider.directory.plugin_use_action')
+                      ? copy(
+                        configuredPluginTypes?.has(preset.key)
+                          ? 'ai_settings.provider.action.edit'
+                          : 'ai_settings.provider.directory.plugin_use_action',
+                      )
                       : copy('plugin.ai_provider.unavailable')}
                   </span>
                 </button>

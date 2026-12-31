@@ -14,6 +14,7 @@ Rules enforced here mirror internal/repoguard/changelog_contract_test.go:
 from __future__ import annotations
 
 import re
+from collections import Counter
 from dataclasses import dataclass
 from typing import Iterable
 
@@ -408,6 +409,72 @@ def extract_changelog_section(
         return unreleased.name, _clean_extracted_body(unreleased.body)
 
     raise ChangelogError("either version or allow_unreleased must be specified")
+
+
+def _parse_language_bullets(body: str) -> list[tuple[str, str, list[str]]]:
+    """Parse a section body into ordered (heading_line, lang_key, bullet_lines)."""
+    cleaned = strip_html_comments(body.replace("\r\n", "\n").replace("\r", "\n"))
+    groups: list[tuple[str, str, list[str]]] = []
+    current_bullets: list[str] | None = None
+    for raw in cleaned.splitlines():
+        trimmed = raw.strip()
+        if not trimmed:
+            continue
+        sub_match = SUB_HEADING_RE.match(trimmed)
+        if sub_match:
+            hashes, raw_title = sub_match.group(1), sub_match.group(2).strip()
+            lang = LANGUAGE_HEADINGS.get(raw_title.casefold()) if hashes == "###" else None
+            if lang is not None:
+                current_bullets = []
+                groups.append((f"### {raw_title}", lang, current_bullets))
+            else:
+                current_bullets = None
+            continue
+        if current_bullets is None:
+            continue
+        stripped_start = raw.lstrip(" \t")
+        if (stripped_start.startswith("- ") or stripped_start.startswith("* ")) and stripped_start[2:].strip():
+            current_bullets.append(raw.rstrip())
+    return groups
+
+
+def _normalize_bullet_key(line: str) -> str:
+    stripped = line.lstrip(" \t")
+    if stripped.startswith("- ") or stripped.startswith("* "):
+        stripped = stripped[2:]
+    return " ".join(stripped.strip().split())
+
+
+def extract_unreleased_delta(current_body: str, previous_body: str) -> str:
+    """Return only bullets in current_body that were not already in previous_body."""
+    cleaned_current = _clean_extracted_body(current_body)
+    if not cleaned_current:
+        return ""
+    if not previous_body.strip():
+        return cleaned_current
+
+    prev_by_lang: dict[str, Counter[str]] = {}
+    for _, lang, bullets in _parse_language_bullets(previous_body):
+        bucket = prev_by_lang.setdefault(lang, Counter())
+        for bullet in bullets:
+            bucket[_normalize_bullet_key(bullet)] += 1
+
+    if not any(prev_by_lang.values()):
+        return cleaned_current
+
+    blocks: list[str] = []
+    for heading, lang, bullets in _parse_language_bullets(cleaned_current):
+        remaining = Counter(prev_by_lang.get(lang, Counter()))
+        added: list[str] = []
+        for bullet in bullets:
+            key = _normalize_bullet_key(bullet)
+            if remaining.get(key, 0) > 0:
+                remaining[key] -= 1
+                continue
+            added.append(bullet)
+        if added:
+            blocks.append(f"{heading}\n\n" + "\n".join(added))
+    return "\n\n".join(blocks).strip()
 
 
 def format_errors(errors: Iterable[str]) -> str:

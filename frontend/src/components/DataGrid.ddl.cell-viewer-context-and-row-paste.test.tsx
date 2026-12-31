@@ -3,6 +3,7 @@ import { Checkbox } from 'antd';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import DataGrid, { GONAVI_ROW_KEY } from './DataGrid';
+import DataGridToolbarFrame from './DataGridToolbarFrame';
 import { t } from '../i18n';
 import { backendApp, testRenderState, messageApi } from './dataGridDdlTestState';
 import { textContent, findButton, waitForEffects, createRenderedCellTarget } from './dataGridDdlTestHelpers';
@@ -1103,7 +1104,9 @@ describe('DataGrid DDL interactions', () => {
       });
     });
 
-    expect(messageApi.success).toHaveBeenCalledWith(t('data_grid.message.copied_rows', { count: 1 }));
+    expect(messageApi.success).toHaveBeenCalledWith(t('data_grid.message.duplicated_rows_as_new', { count: 1 }));
+    expect(testRenderState.latestTableProps.dataSource).toHaveLength(2);
+    expect(testRenderState.latestTableProps.dataSource[1][GONAVI_ROW_KEY]).toContain('paste-');
 
     await openMenu();
     await act(async () => {
@@ -1114,8 +1117,129 @@ describe('DataGrid DDL interactions', () => {
     });
 
     expect(messageApi.success).toHaveBeenCalledWith(t('data_grid.message.pasted_rows_as_new', { count: 1 }));
-    expect(testRenderState.latestTableProps.dataSource).toHaveLength(2);
-    expect(testRenderState.latestTableProps.dataSource[1][GONAVI_ROW_KEY]).toContain('paste-');
+    expect(testRenderState.latestTableProps.dataSource).toHaveLength(3);
+    expect(testRenderState.latestTableProps.dataSource[2][GONAVI_ROW_KEY]).toContain('paste-');
+    renderer!.unmount();
+  });
+
+  it('duplicates all checkbox-selected rows in one click when invoking copy_row_as_new on a selected row', async () => {
+    let renderer: ReactTestRenderer;
+    await act(async () => {
+      renderer = create(
+        <DataGrid
+          data={[
+            { __gonavi_row_key__: 'row-1', id: 1, name: 'alpha' },
+            { __gonavi_row_key__: 'row-2', id: 2, name: 'beta' },
+          ]}
+          columnNames={['id', 'name']}
+          loading={false}
+          tableName="users"
+          dbName="main"
+          connectionId="conn-1"
+          pkColumns={['id']}
+        />,
+      );
+    });
+    await waitForEffects();
+
+    await act(async () => {
+      testRenderState.latestTableProps.rowSelection?.onChange?.(['row-1', 'row-2'], []);
+    });
+    await waitForEffects();
+
+    const nameColumn = testRenderState.latestColumns.find((column) => column.key === 'name');
+    const contextTarget = {
+      closest: (selector: string) => selector === '[data-row-key][data-col-name]'
+        ? {
+            getAttribute: (name: string) => {
+              if (name === 'data-row-key') return 'row-1';
+              if (name === 'data-col-name') return 'name';
+              return null;
+            },
+          }
+        : null,
+    } as unknown as HTMLElement;
+    const cellProps = nameColumn.onCell({ __gonavi_row_key__: 'row-1', id: 1, name: 'alpha' });
+    await act(async () => {
+      cellProps.onContextMenu({
+        preventDefault: vi.fn(),
+        stopPropagation: vi.fn(),
+        clientX: 160,
+        clientY: 120,
+        currentTarget: contextTarget,
+        target: contextTarget,
+      });
+    });
+
+    await act(async () => {
+      findButton(renderer!, t('data_grid.context_menu.copy_row_as_new')).props.onClick({
+        preventDefault: vi.fn(),
+        stopPropagation: vi.fn(),
+      });
+    });
+    await waitForEffects();
+
+    expect(messageApi.success).toHaveBeenCalledWith(t('data_grid.message.duplicated_rows_as_new', { count: 2 }));
+    expect(testRenderState.latestTableProps.dataSource).toHaveLength(4);
+    expect(testRenderState.latestTableProps.dataSource[2]).toMatchObject({ id: 1, name: 'alpha' });
+    expect(testRenderState.latestTableProps.dataSource[3]).toMatchObject({ id: 2, name: 'beta' });
+
+    // Following up with toolbar Add Row clears stale duplicated-row selection so
+    // direct Ctrl/Cmd+V targets the fresh blank row instead of overwriting a duplicated row.
+    await act(async () => {
+      renderer!.root.findByType(DataGridToolbarFrame).props.onAddRow();
+    });
+    await waitForEffects();
+    expect(renderer!.root.findByType(DataGridToolbarFrame).props.selectedRowKeysLength).toBe(0);
+    expect(testRenderState.latestTableProps.dataSource).toHaveLength(5);
+    expect(String(testRenderState.latestTableProps.dataSource[4][GONAVI_ROW_KEY])).toContain('new-');
+    renderer!.unmount();
+  });
+
+  it('keeps unsaved newly added rows visible at the bottom when queryResult client-side filtering is active', async () => {
+    let renderer: ReactTestRenderer;
+    await act(async () => {
+      renderer = create(
+        <DataGrid
+          data={[
+            { __gonavi_row_key__: 'row-1', id: 1, name: 'alpha' },
+            { __gonavi_row_key__: 'row-2', id: 2, name: 'beta' },
+          ]}
+          columnNames={['id', 'name']}
+          loading={false}
+          tableName="users"
+          dbName="main"
+          connectionId="conn-1"
+          pkColumns={['id']}
+          exportScope="queryResult"
+        />,
+      );
+    });
+    await waitForEffects();
+
+    const nameColumn = testRenderState.latestColumns.find((column) => column.key === 'name');
+    const headerProps = nameColumn.onHeaderCell(nameColumn);
+    expect(headerProps).toBeTruthy();
+
+    await act(async () => {
+      renderer!.root.findByType(DataGridToolbarFrame).props.onAddRow();
+    });
+    await waitForEffects();
+    expect(testRenderState.latestTableProps.dataSource).toHaveLength(3);
+    expect(String(testRenderState.latestTableProps.dataSource[2][GONAVI_ROW_KEY])).toContain('new-');
+
+    const latestNameColumn = testRenderState.latestColumns.find((column) => column.key === 'name');
+    const columnFilter = latestNameColumn?.title?.props?.columnFilter;
+    expect(columnFilter).toBeTruthy();
+    await act(async () => {
+      columnFilter.onApply({ op: '=', value: 'alpha', value2: '' });
+    });
+    await waitForEffects();
+
+    const filteredRows = testRenderState.latestTableProps.dataSource as Array<Record<string, unknown>>;
+    expect(filteredRows).toHaveLength(2);
+    expect(filteredRows[0]).toMatchObject({ id: 1, name: 'alpha' });
+    expect(String(filteredRows[1][GONAVI_ROW_KEY])).toContain('new-');
     renderer!.unmount();
   });
 });

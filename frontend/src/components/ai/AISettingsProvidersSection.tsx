@@ -594,9 +594,28 @@ const AISettingsProvidersSection: React.FC<AISettingsProvidersSectionProps> = ({
     const full = providerPresets.find((item) => item.key === preset.key);
     return full ? canSelectPreset(full, editingProvider?.id) && (!hiddenKeys.has(full.key) || full.key === presetKeyFromForm) : false;
   };
+  const configuredPluginTypes = React.useMemo(() => new Set(
+    providers
+      .filter((provider) => isPluginAIProviderNamespace(provider.type))
+      .map((provider) => provider.type),
+  ), [providers]);
+
   const handleChooseProviderKey = (key: string) => {
-    if (isEditing) onPresetChange(key);
-    else { onAddProvider(key); layout.closeDrawer(); }
+    if (isEditing) {
+      onPresetChange(key);
+      return;
+    }
+    if (isPluginAIProviderNamespace(key)) {
+      const existingPlugin = providers.find((provider) => provider.type === key && provider.id === activeProviderId)
+        || providers.find((provider) => provider.type === key);
+      if (existingPlugin) {
+        onEditProvider(existingPlugin);
+        layout.closeDrawer();
+        return;
+      }
+    }
+    onAddProvider(key);
+    layout.closeDrawer();
   };
 
   return <div className={`gonavi-ai-provider-management${treeHostedView === 'connected' ? ' is-connected-only' : ''}`} style={rootStyle}>
@@ -771,6 +790,7 @@ const AISettingsProvidersSection: React.FC<AISettingsProvidersSectionProps> = ({
             canSelect={canChoosePreset}
             partners={partnerItems}
             pluginPresets={pluginPresets}
+            configuredPluginTypes={configuredPluginTypes}
             onRefreshPlugins={onRefreshPluginProviders}
             pluginsRefreshing={pluginProvidersLoading}
             disabled={providersLoading || Boolean(loadError) || loading}

@@ -6517,6 +6517,7 @@
   "data_grid.message.ddl_load_failed": "DDL の読み込みに失敗しました",
   "data_grid.message.ddl_missing_context": "現在のテーブルに接続またはテーブル名がないため、DDL を表示できません",
   "data_grid.message.drag_select_cells_to_copy": "先にコピーするセルをドラッグして選択してください",
+  "data_grid.message.duplicated_rows_as_new": "{{count}} 行を新規行として複製しました。コミット前に確認してください。",
   "data_grid.message.export_failed": "エクスポートに失敗しました: {{detail}}",
   "data_grid.message.export_success": "エクスポートが完了しました",
   "data_grid.message.export_with_uncommitted_changes": "未コミットの変更があります。エクスポートには表示中のグリッドデータが使用されます。長いフィールドの完全なデータが必要な場合は先にコミットしてください。",

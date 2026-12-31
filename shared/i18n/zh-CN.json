@@ -6517,6 +6517,7 @@
   "data_grid.message.ddl_load_failed": "加载 DDL 失败",
   "data_grid.message.ddl_missing_context": "当前表缺少连接或表名，无法查看 DDL",
   "data_grid.message.drag_select_cells_to_copy": "请先拖动选择要复制的单元格",
+  "data_grid.message.duplicated_rows_as_new": "已复制并新增 {{count}} 行，提交前请先检查。",
   "data_grid.message.export_failed": "导出失败：{{detail}}",
   "data_grid.message.export_success": "导出完成",
   "data_grid.message.export_with_uncommitted_changes": "存在未提交修改，将按可见表格数据导出。如需完整长字段数据，请先提交。",

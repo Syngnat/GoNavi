@@ -8,8 +8,60 @@ import (
 	"strings"
 	"time"
 
+	"GoNavi-Wails/internal/logger"
 	"github.com/google/uuid"
 )
+
+const toolCancelDetachGrace = 150 * time.Millisecond
+
+func executeToolInvocation(
+	toolCtx context.Context,
+	executor ToolExecutor,
+	request ToolExecutionRequest,
+	isSideEffect bool,
+) (ToolExecutionResult, error) {
+	if isSideEffect {
+		return executor.Execute(toolCtx, request)
+	}
+	type toolExecOutcome struct {
+		result ToolExecutionResult
+		err    error
+	}
+	resultCh := make(chan toolExecOutcome, 1)
+	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				logger.Errorf("AI 工具执行发生 panic: tool=%s call=%s err=%v", request.ToolName, request.CallID, r)
+				resultCh <- toolExecOutcome{
+					result: ToolExecutionResult{Status: "failed", ErrorCode: "tool_panic"},
+					err:    fmt.Errorf("tool %s panicked: %v", request.ToolName, r),
+				}
+			}
+		}()
+		res, err := executor.Execute(toolCtx, request)
+		resultCh <- toolExecOutcome{result: res, err: err}
+	}()
+	select {
+	case outcome := <-resultCh:
+		return outcome.result, outcome.err
+	case <-toolCtx.Done():
+		// Give cooperative executors a short grace window to return cleanly
+		// before detaching from a driver/socket that ignores ctx cancellation.
+		grace := time.NewTimer(toolCancelDetachGrace)
+		defer grace.Stop()
+		select {
+		case outcome := <-resultCh:
+			return outcome.result, outcome.err
+		case <-grace.C:
+			err := toolCtx.Err()
+			code := "canceled"
+			if errors.Is(err, context.DeadlineExceeded) {
+				code = "deadline"
+			}
+			return ToolExecutionResult{Status: "failed", ErrorCode: code}, err
+		}
+	}
+}
 
 func (h *AgentRunHarness) executeTool(ctx context.Context, run RunSnapshot, intent ToolIntent, execution *runExecution, ownerToken string) (ToolExecutionResult, error) {
 	return h.executeToolWithRecord(ctx, run, intent, execution, ownerToken, nil, false)
@@ -205,7 +257,13 @@ func (h *AgentRunHarness) executeToolWithRecord(ctx context.Context, run RunSnap
 		toolCtx, cancel = context.WithTimeout(toolCtx, toolTimeout)
 		defer cancel()
 	}
-	result, execErr := executor.Execute(toolCtx, ToolExecutionRequest{RunID: run.ID, CallID: intent.CallID, Attempt: attempt, ToolName: intent.ToolName, Effect: effectiveEffect, Arguments: intent.Arguments, Context: snapshot, Idempotency: fmt.Sprintf("%s:%s:%d", run.ID, intent.CallID, attempt)})
+	isSideEffect := effectiveEffect == ToolEffectSideEffect || effectiveEffect == ToolEffectSideEffectUnknown
+	result, execErr := executeToolInvocation(
+		toolCtx,
+		executor,
+		ToolExecutionRequest{RunID: run.ID, CallID: intent.CallID, Attempt: attempt, ToolName: intent.ToolName, Effect: effectiveEffect, Arguments: intent.Arguments, Context: snapshot, Idempotency: fmt.Sprintf("%s:%s:%d", run.ID, intent.CallID, attempt)},
+		isSideEffect,
+	)
 	status := result.Status
 	if status == "" {
 		status = "completed"
@@ -213,7 +271,7 @@ func (h *AgentRunHarness) executeToolWithRecord(ctx context.Context, run RunSnap
 			status = "failed"
 		}
 	}
-	if effectiveEffect == ToolEffectSideEffect || effectiveEffect == ToolEffectSideEffectUnknown {
+	if isSideEffect {
 		// Unknown means the external operation may have committed even when
 		// an executor returned nil (for example, a driver reports the result
 		// through a side channel). Treat the marker as authoritative.
@@ -245,18 +303,33 @@ func (h *AgentRunHarness) executeToolWithRecord(ctx context.Context, run RunSnap
 	}
 	if latestErr == nil {
 		toolMessage := &Message{ID: uuid.NewString(), SessionID: run.SessionID, RunID: run.ID, Role: "tool", ToolCallID: intent.CallID, Content: string(encodedResult.JSON), CreatedAt: time.Now().UTC()}
-		finished, finishErr := h.ledger.FinishToolAndEvent(finishCtx, FinishToolAndEventRequest{
-			FinishToolRequest: FinishToolRequest{RunID: run.ID, CallID: intent.CallID, Attempt: attempt, Status: status, Result: result.Value, ResultJSON: encodedResult.JSON, ErrorCode: result.ErrorCode, UnknownOutcome: result.UnknownOutcome, Truncated: encodedResult.Truncated, OriginalBytes: encodedResult.OriginalBytes, MaxResultBytes: effectiveToolResultBytes(run.Policy, descriptor), ExpectedRevision: latest.Revision, OwnerToken: ownerToken},
-			WorkspaceSnapshot: workspaceReference,
-			ResultingState: func() RunState {
-				if status == "unknown" {
-					return RunStateRecoveryRequired
-				}
-				return RunStateRunningModel
-			}(),
-			ToolEvent:   ToolEvent{CallID: intent.CallID, ToolName: intent.ToolName, Effect: effectiveEffect, Status: status, ErrorCode: result.ErrorCode, Result: encodedResult.JSON, Truncated: encodedResult.Truncated, OriginalBytes: encodedResult.OriginalBytes},
-			ToolMessage: toolMessage,
-		})
+		finishTool := func(snapshotRun RunSnapshot) (FinishToolAndEventResult, error) {
+			if snapshotRun.State.Terminal() {
+				return FinishToolAndEventResult{}, ErrTerminalRun
+			}
+			resultingState := RunStateRunningModel
+			if status == "unknown" {
+				resultingState = RunStateRecoveryRequired
+			} else if snapshotRun.State == RunStateCanceling {
+				resultingState = RunStateCanceling
+			}
+			return h.ledger.FinishToolAndEvent(finishCtx, FinishToolAndEventRequest{
+				FinishToolRequest: FinishToolRequest{RunID: run.ID, CallID: intent.CallID, Attempt: attempt, Status: status, Result: result.Value, ResultJSON: encodedResult.JSON, ErrorCode: result.ErrorCode, UnknownOutcome: result.UnknownOutcome, Truncated: encodedResult.Truncated, OriginalBytes: encodedResult.OriginalBytes, MaxResultBytes: effectiveToolResultBytes(run.Policy, descriptor), ExpectedRevision: snapshotRun.Revision, OwnerToken: ownerToken},
+				WorkspaceSnapshot: workspaceReference,
+				ResultingState:    resultingState,
+				ToolEvent:         ToolEvent{CallID: intent.CallID, ToolName: intent.ToolName, Effect: effectiveEffect, Status: status, ErrorCode: result.ErrorCode, Result: encodedResult.JSON, Truncated: encodedResult.Truncated, OriginalBytes: encodedResult.OriginalBytes},
+				ToolMessage:       toolMessage,
+			})
+		}
+		finished, finishErr := finishTool(latest)
+		if errors.Is(finishErr, ErrRevisionConflict) {
+			if refreshed, refreshErr := h.ledger.GetRun(finishCtx, run.ID); refreshErr == nil &&
+				refreshed.Revision != latest.Revision &&
+				(refreshed.State == RunStateCanceling || refreshed.State == RunStateRunningTool) &&
+				(strings.TrimSpace(ownerToken) == "" || refreshed.ownerToken == ownerToken) {
+				finished, finishErr = finishTool(refreshed)
+			}
+		}
 		if finishErr != nil {
 			return result, finishErr
 		}

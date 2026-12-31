@@ -4,6 +4,10 @@
 
 ### 中文
 
+- **优化**：开发测试版更新日志改为仅展示相对上一开发版的增量变更，避免重复列出历史条目。
+- **优化**：数据表右键“复制本行为新增行”改为一键直接追加到底部并自动定位，同时修复在底部新增行直接粘贴表格数据时内容丢失的问题。
+- **修复**：修复 AI 助手运行中（包括只读 SQL 工具执行与审批等待阶段）点击停止按钮无响应的问题，支持立即中止当前步骤并跳过后续排队工具。
+- **修复**：修复从模型供应商目录再次进入已保存的插件提供方时新建空白草稿、导致已获取模型列表丢失并回退到默认模型的问题。
 - **新增**：数据表列筛选支持从数据库统计全量特定值及出现次数，方便直接查看全部离散值并及时发现异常数据。
 - **新增**：SQL 编辑器新增括号范围实时高亮与双击选中，并在数据表与 SQL 编辑器右键菜单中支持按列类型智能加引号的逗号拼接。
 - **新增**：关于页面新增赞助商横排展示区，并在应用内与项目文档同步补充官方 QQ 问题反馈群入口。
@@ -26,6 +30,10 @@
 
 ### English
 
+- **Improved**: Development build release notes now display only incremental changes since the previous dev build instead of repeating earlier unreleased items.
+- **Improved**: Duplicating a row as new in the data grid now appends and scrolls to the new row in one click, and pasting tabular data onto a newly added bottom row preserves all pasted rows.
+- **Fixed**: Fixed the AI assistant stop button becoming unresponsive while running (including during read-only SQL tool execution and approval waits) so active runs cancel promptly without starting remaining queued tools.
+- **Fixed**: Fixed reopening an already configured plugin AI provider from the provider directory creating a blank draft instead of loading saved models and the selected model.
 - **New**: Added database-backed distinct value counts in data grid column filters so you can inspect all values across the full table and spot anomalies quickly.
 - **New**: Added live bracket-scope highlighting and double-click inner selection in the SQL editor, plus column-type-aware smart-quoted comma joining in both the data grid and SQL editor context menus.
 - **New**: Added a compact horizontal sponsors showcase to the About GoNavi page and published the official QQ feedback group across the app and documentation.

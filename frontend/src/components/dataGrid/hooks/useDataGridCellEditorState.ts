@@ -22,6 +22,7 @@ import {
 import { EXTERNAL_HORIZONTAL_SCROLL_IDLE_SETTLE_MS } from '../dataGridScrollTiming';
 import { useControllableDataGridSelection } from '../../useControllableDataGridSelection';
 import { isTemporalPickerPopupTarget } from '../../dataGridTemporal';
+import { scrollDataGridToBottom, type ScrollableDataGridTableInstance } from '../batchActions/cellSelectionPasteHelpers';
 import {
     calculateAutoFitColumnWidths,
     createDataGridCanvasTextMeasurer,
@@ -357,11 +358,11 @@ export const useDataGridCellEditorState = ({
     const rowIndexMapRef = useRef<Map<string, number>>(new Map());
 
     const scrollTableBodyToBottom = useCallback(() => {
-        const root = containerRef.current;
-        if (!root) return;
-        const body = root.querySelector('.ant-table-body') as HTMLElement | null;
-        if (!body) return;
-        body.scrollTop = body.scrollHeight;
+        scrollDataGridToBottom(
+            containerRef.current,
+            tableRef.current as ScrollableDataGridTableInstance | null,
+            mergedDisplayDataRef.current.length - 1,
+        );
     }, []);
 
     useEffect(() => () => {

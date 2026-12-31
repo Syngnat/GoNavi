@@ -276,12 +276,14 @@ export const useDataGridCellEditing = ({
     });
 
     const displayData = useMemo(() => {
-        // 查询结果页没有服务端 WHERE 回调时，用列头筛选条件在客户端过滤当前结果集
+        // 查询结果页没有服务端 WHERE 回调时，用列头筛选条件在客户端过滤当前结果集；
+        // 未保存的新增行始终保留在底部，避免往新增行粘贴数据后被筛选条件隐藏。
         if (exportScope === 'queryResult' && filterConditions.length > 0) {
-            return filterRowsByGridConditions(rowsBeforeClientFilter, filterConditions);
+            const filteredBase = filterRowsByGridConditions(baseData, filterConditions);
+            return addedRows.length > 0 ? [...filteredBase, ...addedRows] : filteredBase;
         }
         return rowsBeforeClientFilter;
-    }, [exportScope, filterConditions, rowsBeforeClientFilter]);
+    }, [addedRows, baseData, exportScope, filterConditions, rowsBeforeClientFilter]);
 
     useEffect(() => {
         displayDataRef.current = displayData;

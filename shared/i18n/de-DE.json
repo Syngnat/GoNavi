@@ -6517,6 +6517,7 @@
   "data_grid.message.ddl_load_failed": "DDL konnte nicht geladen werden",
   "data_grid.message.ddl_missing_context": "Für die aktuelle Tabelle fehlen Verbindung oder Tabellenname, daher kann die DDL nicht angezeigt werden",
   "data_grid.message.drag_select_cells_to_copy": "Zuerst die zu kopierenden Zellen durch Ziehen auswählen",
+  "data_grid.message.duplicated_rows_as_new": "{{count}} Zeilen als neue Zeilen dupliziert. Bitte vor dem Commit prüfen.",
   "data_grid.message.export_failed": "Export fehlgeschlagen: {{detail}}",
   "data_grid.message.export_success": "Export abgeschlossen",
   "data_grid.message.export_with_uncommitted_changes": "Es gibt nicht übernommene Änderungen. Der Export verwendet die sichtbaren Rasterdaten. Übernimm die Änderungen zuerst, wenn du vollständige Daten langer Felder benötigst.",

@@ -850,15 +850,13 @@ describe('AIChatPanel agent run branch submission', () => {
     await act(async () => {
       await harnessMock.inputProps?.onStop();
     });
-    await act(async () => {
-      await harnessMock.inputProps?.onStop();
-    });
 
     expect(harnessMock.readAgentRun).toHaveBeenCalledWith({
       runId: 'run-1',
       afterSequence: 0,
       limit: 1,
     }, harnessMock.service);
+    expect(harnessMock.controlAgentRun).toHaveBeenCalledTimes(2);
     expect(harnessMock.controlAgentRun).toHaveBeenLastCalledWith(
       expect.objectContaining({ expectedRevision: 2 }),
       harnessMock.service,
@@ -917,6 +915,51 @@ describe('AIChatPanel agent run branch submission', () => {
     expect(useStore.getState().aiChatHistory['source-session']).not.toEqual(expect.arrayContaining([
       expect.objectContaining({ id: 'agent-run-run-1-stop-error' }),
     ]));
+    await act(async () => renderer?.unmount());
+  });
+
+  it('discovers and cancels an untracked active run via terminal guard fallback', async () => {
+    let terminalGuard: (() => Promise<boolean>) | null = null;
+    harnessMock.readAgentSession.mockResolvedValueOnce({
+      id: 'source-session',
+      revision: 3,
+      runs: [{ id: 'run-remote', sessionId: 'source-session', state: 'running_tool', revision: 7 }],
+    });
+    harnessMock.controlAgentRun.mockResolvedValueOnce({ state: 'canceling', revision: 8 });
+    let renderer: ReactTestRenderer | undefined;
+    await act(async () => {
+      renderer = create(
+        <AIChatPanel
+          darkMode={false}
+          onClose={() => undefined}
+          overlayTheme={buildOverlayWorkbenchTheme(false)}
+          onRegisterTerminalGuard={(guard) => {
+            terminalGuard = guard;
+          }}
+        />,
+      );
+    });
+
+    expect(terminalGuard).not.toBeNull();
+    let ok = false;
+    await act(async () => {
+      ok = await terminalGuard!();
+    });
+
+    expect(ok).toBe(true);
+    expect(harnessMock.readAgentSession).toHaveBeenCalledWith(
+      { sessionId: 'source-session', limit: 1 },
+      harnessMock.service,
+    );
+    expect(harnessMock.controlAgentRun).toHaveBeenCalledWith(
+      expect.objectContaining({
+        runId: 'run-remote',
+        sessionId: 'source-session',
+        action: 'cancel',
+        expectedRevision: 7,
+      }),
+      harnessMock.service,
+    );
     await act(async () => renderer?.unmount());
   });
 });
