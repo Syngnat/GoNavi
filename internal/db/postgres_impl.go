@@ -20,10 +20,11 @@ import (
 )
 
 type PostgresDB struct {
-	conn               *sql.DB
-	pingTimeout        time.Duration
-	forwarder          *ssh.LocalForwarder // Store SSH tunnel forwarder
-	metadataQueryState *pgMetadataQueryState
+	conn                    *sql.DB
+	pingTimeout             time.Duration
+	forwarder               *ssh.LocalForwarder // Store SSH tunnel forwarder
+	metadataQueryState      *pgMetadataQueryState
+	readOnlySessionFallback bool
 }
 
 var _ BatchApplierContext = (*PostgresDB)(nil)
@@ -150,27 +151,19 @@ func (p *PostgresDB) Connect(config connection.ConnectionConfig) (err error) {
 		}
 
 		attemptDBs := resolvePostgresConnectDatabases(sslConfig)
-		for _, dbName := range attemptDBs {
+		for dbIndex, dbName := range attemptDBs {
 			attemptConfig := sslConfig
 			attemptConfig.Database = dbName
 			dsn := p.getDSN(attemptConfig)
 
-			dbConn, err := openPostgresDB("postgres", dsn)
+			failureStage, explicitSearchPathHandled, err := p.openAndVerifyDatabase(attemptConfig, dsn)
 			if err != nil {
 				lastErr = err
-				failures = append(failures, fmt.Sprintf("%s 数据库=%s 打开连接失败: %v", sslLabel, dbName, err))
-				continue
-			}
-			configureSQLConnectionPool(dbConn, "postgres", attemptConfig)
-			p.conn = dbConn
-
-			// Force verification
-			if err := p.Ping(); err != nil {
-				lastErr = err
-				failures = append(failures, fmt.Sprintf("%s 数据库=%s 验证失败: %v", sslLabel, dbName, err))
-				_ = dbConn.Close()
-				p.conn = nil
-				continue
+				failures = append(failures, fmt.Sprintf("%s 数据库=%s %s: %v", sslLabel, dbName, failureStage, err))
+				if dbIndex+1 < len(attemptDBs) && shouldTryNextPostgresDatabase(err) {
+					continue
+				}
+				break
 			}
 
 			if sslIndex > 0 {
@@ -180,15 +173,17 @@ func (p *PostgresDB) Connect(config connection.ConnectionConfig) (err error) {
 				logger.Infof("PostgreSQL 自动选择连接数据库：%s", dbName)
 			}
 
-			// search_path 必须在连接建立时写入 DSN，避免连接池中的连接配置不一致。
-			if err := p.ensureSearchPath(config, dsn); err != nil {
-				lastErr = err
-				failures = append(failures, fmt.Sprintf("%s 数据库=%s 配置 search_path 失败: %v", sslLabel, dbName, err))
-				if p.conn != nil {
-					_ = p.conn.Close()
-					p.conn = nil
+			// search_path 优先在连接建立时写入 DSN；遇到 PgBouncer 等拒绝启动参数的代理时自动降级为会话级 SET。
+			if !explicitSearchPathHandled {
+				if err := p.ensureSearchPath(attemptConfig, dsn); err != nil {
+					lastErr = err
+					failures = append(failures, fmt.Sprintf("%s 数据库=%s 配置 search_path 失败: %v", sslLabel, dbName, err))
+					if p.conn != nil {
+						_ = p.conn.Close()
+						p.conn = nil
+					}
+					return newConnectAttemptError("连接建立后验证失败", failures, lastErr)
 				}
-				continue
 			}
 
 			return nil
@@ -203,6 +198,7 @@ func (p *PostgresDB) Connect(config connection.ConnectionConfig) (err error) {
 
 func (p *PostgresDB) Close() error {
 	p.metadataQueryState = nil
+	p.readOnlySessionFallback = false
 	// Close SSH forwarder first if exists
 	if p.forwarder != nil {
 		if err := p.forwarder.Release(); err != nil {
@@ -603,6 +599,10 @@ func (p *PostgresDB) ensureSearchPath(config connection.ConnectionConfig, baseDS
 	if strings.TrimSpace(searchPathSQL) == "" {
 		return nil
 	}
+	if p.readOnlySessionFallback {
+		// 已经确认代理拒绝了只读启动参数并切到会话级只读，重建池必须继续通过会话初始化保持只读约束。
+		return p.degradeAutoSearchPathToSession(config, baseDSN, searchPathSQL, nil)
+	}
 
 	newDSN, err := postgresDSNWithSearchPath(baseDSN, searchPathSQL)
 	if err != nil {
@@ -611,6 +611,9 @@ func (p *PostgresDB) ensureSearchPath(config connection.ConnectionConfig, baseDS
 
 	newDB, err := openPostgresDB("postgres", newDSN)
 	if err != nil {
+		if isPostgresUnsupportedStartupParamError(err, "search_path") {
+			return p.degradeAutoSearchPathToSession(config, baseDSN, searchPathSQL, err)
+		}
 		return fmt.Errorf("打开带 search_path 的连接失败: %w", err)
 	}
 	configureSQLConnectionPool(newDB, "postgres", config)
@@ -620,6 +623,9 @@ func (p *PostgresDB) ensureSearchPath(config connection.ConnectionConfig, baseDS
 	if err := p.Ping(); err != nil {
 		_ = newDB.Close()
 		p.conn = oldConn
+		if isPostgresUnsupportedStartupParamError(err, "search_path") {
+			return p.degradeAutoSearchPathToSession(config, baseDSN, searchPathSQL, err)
+		}
 		return fmt.Errorf("验证带 search_path 的连接失败: %w", err)
 	}
 
