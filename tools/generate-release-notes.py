@@ -32,7 +32,9 @@ if str(SCRIPT_DIR) not in sys.path:
 from changelog_contract import (  # noqa: E402
     ChangelogError,
     extract_changelog_section,
+    extract_unreleased_delta,
     format_errors,
+    parse_changelog_sections,
     validate_changelog_document,
 )
 
@@ -640,10 +642,32 @@ def run_validate_changelog(path: Path, tag: str = "") -> int:
     return 0
 
 
+def read_git_file_at_ref(ref: str, file_path: Path) -> str | None:
+    """Return the contents of file_path at a given git ref, or None if unavailable."""
+    ref = ref.strip()
+    if not ref:
+        return None
+    rel_path = file_path.as_posix()
+    try:
+        repo_root = Path(run_git("rev-parse", "--show-toplevel").strip()).resolve()
+        resolved = file_path.resolve()
+        rel_path = resolved.relative_to(repo_root).as_posix()
+    except (subprocess.CalledProcessError, OSError, ValueError):
+        pass
+    try:
+        return run_git("show", f"{ref}:{rel_path}")
+    except subprocess.CalledProcessError:
+        return None
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
     if args.validate_changelog is not None:
         return run_validate_changelog(args.validate_changelog, tag=args.tag)
+
+    previous_tag = args.previous_tag.strip()
+    if not previous_tag and not args.no_auto_previous_tag:
+        previous_tag = resolve_previous_tag(args.tag)
 
     changelog_section: str | None = None
     changelog_body = ""
@@ -670,10 +694,22 @@ def main(argv: Sequence[str] | None = None) -> int:
             except ChangelogError as exc:
                 print(f"error: {exc}", file=sys.stderr)
                 return 1
-
-    previous_tag = args.previous_tag.strip()
-    if not previous_tag and not args.no_auto_previous_tag:
-        previous_tag = resolve_previous_tag(args.tag)
+            if changelog_body and previous_tag:
+                prev_content = read_git_file_at_ref(previous_tag, args.changelog_file)
+                if prev_content is not None:
+                    prev_sections, _ = parse_changelog_sections(prev_content)
+                    prev_unreleased = next(
+                        (sec.body for sec in prev_sections if sec.is_unreleased),
+                        "",
+                    )
+                    delta_body = extract_unreleased_delta(changelog_body, prev_unreleased)
+                    if delta_body:
+                        if delta_body != changelog_body:
+                            changelog_section = "Unreleased(delta)"
+                        changelog_body = delta_body
+                    else:
+                        changelog_section = None
+                        changelog_body = ""
 
     commits: list[Commit] = []
     attributions: dict[str, str] = {}

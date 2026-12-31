@@ -769,6 +769,144 @@ class GenerateReleaseNotesTests(unittest.TestCase):
             self.assertIn("### English", same_sha_app)
             self.assertNotIn("暂无提交记录", same_sha_app)
 
+    def test_prefer_unreleased_mode_emits_only_incremental_delta_since_previous_dev_baseline(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="gonavi-changelog-delta-") as tmp:
+            repo = pathlib.Path(tmp)
+            self.run_git(repo, "init")
+            self.run_git(repo, "config", "user.name", "Syngnat")
+            self.run_git(repo, "config", "user.email", "owner@example.test")
+
+            changelog = repo / "CHANGELOG.md"
+            old_changelog = (
+                "# Changelog\n\n"
+                "## Unreleased\n\n"
+                "### 中文\n\n"
+                "- **新增**：上一个开发版已发布的功能甲。\n"
+                "- **修复**：上一个开发版已修复的问题乙。\n\n"
+                "### English\n\n"
+                "- **New**: Feature A shipped in the previous dev build.\n"
+                "- **Fixed**: Bug B fixed in the previous dev build.\n"
+            )
+            changelog.write_text(old_changelog, encoding="utf-8")
+            self.run_git(repo, "add", "CHANGELOG.md")
+            self.run_git(repo, "commit", "-m", "✨ feat(dev): previous dev release")
+            prev_dev_sha = self.run_git(repo, "rev-parse", "HEAD").strip()
+
+            # Case 1: New dev build adds 1 new bullet pair to Unreleased -> emit ONLY the new bullet.
+            changelog.write_text(
+                "# Changelog\n\n"
+                "## Unreleased\n\n"
+                "### 中文\n\n"
+                "- **修复**：本次开发版新增修复 AI 停止按钮无响应。\n"
+                "- **新增**：上一个开发版已发布的功能甲。\n"
+                "- **修复**：上一个开发版已修复的问题乙。\n\n"
+                "### English\n\n"
+                "- **Fixed**: Fixed the AI stop button in this dev build.\n"
+                "- **New**: Feature A shipped in the previous dev build.\n"
+                "- **Fixed**: Bug B fixed in the previous dev build.\n",
+                encoding="utf-8",
+            )
+            self.run_git(repo, "add", "CHANGELOG.md")
+            self.run_git(repo, "commit", "-m", "🐛 fix(ai): stop button works")
+            next_dev_sha = self.run_git(repo, "rev-parse", "HEAD").strip()
+
+            gh_out = repo / "delta-gh.md"
+            app_out = repo / "delta-app.md"
+            attributions = repo / "attr.json"
+            attributions.write_text(json.dumps({next_dev_sha: "Syngnat"}), encoding="utf-8")
+            subprocess.check_call(
+                [
+                    sys.executable,
+                    str(MODULE_PATH),
+                    "--repo",
+                    "Syngnat/GoNavi",
+                    "--tag",
+                    next_dev_sha,
+                    "--previous-tag",
+                    prev_dev_sha,
+                    "--no-auto-previous-tag",
+                    "--attributions-file",
+                    str(attributions),
+                    "--repository-url",
+                    "https://github.com/Syngnat/GoNavi",
+                    "--changelog-file",
+                    str(changelog),
+                    "--changelog-mode",
+                    "prefer-unreleased",
+                    "--output",
+                    str(gh_out),
+                    "--app-output",
+                    str(app_out),
+                ],
+                cwd=repo,
+            )
+
+            app_text = app_out.read_text(encoding="utf-8")
+            gh_text = gh_out.read_text(encoding="utf-8")
+            self.assertIn("本次开发版新增修复 AI 停止按钮无响应", app_text)
+            self.assertIn("Fixed the AI stop button in this dev build", app_text)
+            self.assertNotIn("上一个开发版已发布的功能甲", app_text)
+            self.assertNotIn("Feature A shipped in the previous dev build", app_text)
+            self.assertNotIn("上一个开发版已发布的功能甲", gh_text)
+
+            # Case 2: Follow-up dev build does not edit Unreleased -> falls back to incremental commit list.
+            (repo / "small.txt").write_text("small patch\n", encoding="utf-8")
+            self.run_git(repo, "add", "small.txt")
+            self.run_git(repo, "commit", "-m", "🐛 fix(grid): small patch without changelog")
+            third_dev_sha = self.run_git(repo, "rev-parse", "HEAD").strip()
+            attributions = repo / "attr.json"
+            attributions.write_text(json.dumps({third_dev_sha: "Syngnat"}), encoding="utf-8")
+
+            subprocess.check_call(
+                [
+                    sys.executable,
+                    str(MODULE_PATH),
+                    "--repo",
+                    "Syngnat/GoNavi",
+                    "--tag",
+                    third_dev_sha,
+                    "--previous-tag",
+                    next_dev_sha,
+                    "--no-auto-previous-tag",
+                    "--attributions-file",
+                    str(attributions),
+                    "--repository-url",
+                    "https://github.com/Syngnat/GoNavi",
+                    "--changelog-file",
+                    str(changelog),
+                    "--changelog-mode",
+                    "prefer-unreleased",
+                    "--output",
+                    str(gh_out),
+                    "--app-output",
+                    str(app_out),
+                ],
+                cwd=repo,
+            )
+            fallback_text = app_out.read_text(encoding="utf-8")
+            self.assertIn("small patch without changelog", fallback_text)
+            self.assertNotIn("上一个开发版已发布的功能甲", fallback_text)
+            self.assertNotIn("本次开发版新增修复 AI 停止按钮无响应", fallback_text)
+
+    def test_extract_unreleased_delta_subtracts_duplicates_by_count(self) -> None:
+        previous_body = (
+            "### 中文\n\n"
+            "- **修复**：修复稳定性问题。\n\n"
+            "### English\n\n"
+            "- **Fixed**: Fixed a stability issue.\n"
+        )
+        current_body = (
+            "### 中文\n\n"
+            "- **修复**：修复稳定性问题。\n"
+            "- **修复**：修复稳定性问题。\n\n"
+            "### English\n\n"
+            "- **Fixed**: Fixed a stability issue.\n"
+            "- **Fixed**: Fixed a stability issue.\n"
+        )
+        delta = MODULE.extract_unreleased_delta(current_body, previous_body)
+        self.assertEqual(delta.count("修复稳定性问题"), 1)
+        self.assertEqual(delta.count("Fixed a stability issue"), 1)
+
     @staticmethod
     def run_git(repo: pathlib.Path, *args: str, env=None) -> str:
         return subprocess.check_output(
