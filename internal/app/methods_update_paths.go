@@ -497,3 +497,59 @@ func ensureMacUpdateTargetWritable(targetApp string) error {
 	}
 	return nil
 }
+
+// isLinuxSystemManagedExecutable reports whether targetExe lives in a
+// system-managed Linux binary directory (such as /usr/bin/gonavi installed via
+// pacman or another distribution package manager).
+func isLinuxSystemManagedExecutable(targetExe string) bool {
+	cleaned := filepath.ToSlash(filepath.Clean(strings.TrimSpace(targetExe)))
+	for _, prefix := range []string{"/usr/bin/", "/usr/sbin/", "/bin/", "/sbin/"} {
+		if strings.HasPrefix(cleaned, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// ensureLinuxUpdateTargetWritable verifies before closing the app that the
+// Linux executable is neither managed by a system package manager (e.g. Arch
+// pacman at /usr/bin/gonavi, which would be broken by out-of-band binary
+// replacement) nor located in a read-only directory.
+func ensureLinuxUpdateTargetWritable(targetExe string) error {
+	targetExe = strings.TrimSpace(targetExe)
+	if targetExe == "" {
+		return localizedUpdateError{key: "app.update.backend.error.install_target_unresolved"}
+	}
+	targetDir := strings.TrimSpace(filepath.Dir(targetExe))
+	if targetDir == "" || targetDir == "." {
+		return localizedUpdateError{key: "app.update.backend.error.install_target_unresolved"}
+	}
+	if isLinuxSystemManagedExecutable(targetExe) {
+		return localizedUpdateError{
+			key: "app.update.backend.error.install_target_not_writable",
+			params: map[string]any{
+				"path":   targetDir,
+				"detail": "managed by system package manager; update via pacman -U or AUR",
+			},
+		}
+	}
+
+	probePath := filepath.Join(targetDir, fmt.Sprintf(".gonavi-update-write-probe-%d.tmp", time.Now().UnixNano()))
+	file, err := os.OpenFile(probePath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return localizedUpdateError{
+			key: "app.update.backend.error.install_target_not_writable",
+			params: map[string]any{
+				"path":   targetDir,
+				"detail": err.Error(),
+			},
+		}
+	}
+	if closeErr := file.Close(); closeErr != nil {
+		logger.Warnf("关闭 Linux 更新写入探针失败：%v", closeErr)
+	}
+	if removeErr := os.Remove(probePath); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
+		logger.Warnf("清理 Linux 更新写入探针失败：%v", removeErr)
+	}
+	return nil
+}

@@ -54,6 +54,16 @@ func (a *App) InstallUpdateAndRestart(closeAllWindowsInstancesConfirmed bool) co
 			}
 		}
 	}
+	if stdRuntime.GOOS == "linux" {
+		if err := ensureLinuxUpdateTargetWritable(strings.TrimSpace(updateResolveInstallTarget())); err != nil {
+			return connection.QueryResult{
+				Success: false,
+				Message: a.appText("app.update.backend.message.install_launch_failed", map[string]any{
+					"detail": a.localizedUpdateError(err),
+				}),
+			}
+		}
+	}
 	resumeSyncJobs, err := a.suspendDataSyncJobs()
 	installStarted := false
 	defer func() {

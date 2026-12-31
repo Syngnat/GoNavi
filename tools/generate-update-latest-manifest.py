@@ -62,7 +62,7 @@ GUI_ASSET_PATTERNS = (
     ),
     re.compile(
         r"^GoNavi-[A-Za-z0-9][A-Za-z0-9._-]*-Linux-"
-        r"(?:Amd64(?:-WebKit41)?\.(?:tar\.gz|AppImage)|Arm64\.tar\.gz)$"
+        r"(?:Amd64(?:-WebKit41)?\.(?:tar\.gz|AppImage)|Amd64-Arch\.pkg\.tar\.zst|Arm64\.tar\.gz)$"
     ),
 )
 CLI_ASSET_PATTERNS = (

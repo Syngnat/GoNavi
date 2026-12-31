@@ -65,6 +65,8 @@ class LegalReleaseAssetsTest(unittest.TestCase):
                 self.assertIn("AppDir/usr/share/doc/gonavi", source)
                 self.assertIn("cp ../../LICENSE AppDir/usr/share/doc/gonavi/LICENSE", source)
                 self.assertIn("cp ../../NOTICE AppDir/usr/share/doc/gonavi/NOTICE", source)
+                self.assertIn("--license ../../LICENSE", source)
+                self.assertIn("--notice ../../NOTICE", source)
                 self.assertIn('run: install -m 0644 LICENSE NOTICE release-assets/', source)
                 self.assertIn('-d "LicenseFile=$licenseFile"', source)
                 self.assertIn('-d "NoticeFile=$noticeFile"', source)

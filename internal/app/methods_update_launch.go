@@ -508,6 +508,9 @@ if [ -z "$NEWBIN" ] || [ ! -f "$NEWBIN" ]; then
   NEWBIN=$(find "$UPDATE_TMP_DIR" -type f -name "GoNavi" | head -n 1)
 fi
 if [ -z "$NEWBIN" ] || [ ! -f "$NEWBIN" ]; then
+  NEWBIN=$(find "$UPDATE_TMP_DIR" -maxdepth 2 -type f -name "gonavi-build-linux-*" | head -n 1)
+fi
+if [ -z "$NEWBIN" ] || [ ! -f "$NEWBIN" ]; then
   exit 1
 fi
 cp -f "$NEWBIN" "$TARGET"

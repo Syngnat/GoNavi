@@ -26,6 +26,12 @@ case "$VERSION" in
 esac
 if [ "$GOOS" = "linux" ]; then
   TAGSET="wails3,gtk3${PROD_TAGS}"
+  if [ -z "${GONAVI_BUILD_VARIANT:-}" ]; then
+    # Wails v3 gtk3 binaries always link WebKitGTK 4.1; bake the variant in so
+    # installs named /usr/bin/gonavi (Arch package / AppImage) still identify as
+    # WebKit41 instead of falling back to WebKitGTK 4.0 by executable filename.
+    GONAVI_BUILD_VARIANT="webkit41"
+  fi
 else
   TAGSET="wails3${PROD_TAGS}"
 fi

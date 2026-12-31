@@ -413,7 +413,7 @@ The build detects whether WebKitGTK 4.1 or 4.0 is installed. The frontend build 
 
 Grab the latest stable build from **[Releases](https://github.com/Syngnat/GoNavi/releases/latest)** and pick by scenario (see “Which download should I pick?” above):
 
-- **Windows / macOS / Linux desktop**: download the desktop installer and open it.
+- **Windows / macOS / Linux desktop**: download the desktop installer and open it; on Arch Linux derivatives (Arch / Manjaro / EndeavourOS, etc.), download `GoNavi-<version>-Linux-Amd64-Arch.pkg.tar.zst` and install with `sudo pacman -U GoNavi-<version>-Linux-Amd64-Arch.pkg.tar.zst` (see [packaging/arch/README.md](packaging/arch/README.md) for AUR `PKGBUILD` generation).
 - **Headless Linux server (e.g. Kylin ARM64)**: download `GoNavi-<version>-Linux-Arm64.tar.gz` (use `-Linux-Amd64.tar.gz` on x64), extract it, and run the pure-Go `gonavi-web-server-linux-arm64`; see “Headless Linux server (Web Server)” below.
 - **Server with Docker**: use the `docker/` template or the `ghcr.io/syngnat/gonavi-web-server` image.
 

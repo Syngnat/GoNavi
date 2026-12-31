@@ -296,6 +296,33 @@ class RenderReleaseDownloadsTest(unittest.TestCase):
                 win7_row,
             )
 
+    def test_renders_arch_linux_package_row_and_pacman_hint(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            assets = Path(tmp) / "release-assets"
+            self.write_assets(
+                assets,
+                [
+                    "GoNavi-1.2.6-Linux-Amd64-Arch.pkg.tar.zst",
+                    "GoNavi-1.2.6-Linux-Amd64-WebKit41.tar.gz",
+                    "GoNavi-1.2.6-Linux-Amd64-WebKit41.AppImage",
+                ],
+            )
+            body = self.run_script(
+                assets, channel="stable", version="1.2.6", tag="v1.2.6"
+            )
+
+            arch_row = next(
+                line for line in body.splitlines() if "Arch Linux / Manjaro / EndeavourOS" in line
+            )
+            self.assertIn(
+                f"[Arch 安装包 .pkg.tar.zst]({REPO_URL}/releases/download/v1.2.6/GoNavi-1.2.6-Linux-Amd64-Arch.pkg.tar.zst) · 1.0 KB",
+                arch_row,
+            )
+            self.assertIn(
+                "sudo pacman -U GoNavi-1.2.6-Linux-Amd64-Arch.pkg.tar.zst",
+                body,
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

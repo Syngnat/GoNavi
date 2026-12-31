@@ -406,7 +406,7 @@ sudo pacman -S --needed base-devel gtk3 webkit2gtk-4.1
 
 前往 **[Releases](https://github.com/Syngnat/GoNavi/releases/latest)** 按场景下载（不确定选哪个，先看上方「我该下载哪个？」）：
 
-- **Windows / macOS / 带桌面的 Linux**：下载桌面安装包，安装后双击打开。
+- **Windows / macOS / 带桌面的 Linux**：下载桌面安装包，安装后双击打开；Arch Linux 系发行版（Arch / Manjaro / EndeavourOS 等）可直接下载 `GoNavi-<版本>-Linux-Amd64-Arch.pkg.tar.zst` 后执行 `sudo pacman -U GoNavi-<版本>-Linux-Amd64-Arch.pkg.tar.zst` 安装（AUR `PKGBUILD` 生成说明见 [packaging/arch/README.md](packaging/arch/README.md)）。
 - **无头 Linux 服务器（如银河麒麟 ARM64）**：下载 `GoNavi-<版本>-Linux-Arm64.tar.gz`（x64 用 `-Linux-Amd64.tar.gz`），解压后运行包内纯 Go 无头版 `gonavi-web-server-linux-arm64`，详细步骤见下方「无头 Linux 服务器（Web Server）」。
 - **有 Docker 的服务器**：用 `docker/` 模板或 `ghcr.io/syngnat/gonavi-web-server` 镜像。
 

@@ -344,6 +344,12 @@ func main() {
 			DisabledFeatures:      appdata.DefaultWindowsWebView2DisabledFeatures(),
 			AdditionalBrowserArgs: appdata.DefaultWindowsWebView2BrowserArgs(),
 		},
+		Linux: application.LinuxOptions{
+			// Pin GTK g_set_prgname() so Wayland app_id and X11 WM_CLASS stay
+			// aligned with gonavi.desktop (StartupWMClass=gonavi) regardless of
+			// the executable basename (/usr/bin/gonavi vs gonavi-build-linux-*).
+			ProgramName: "gonavi",
+		},
 		ShouldQuit: func() bool {
 			// Cmd+Q and the menu quit path must honour the same pending-edit
 			// confirmation as the window close button. ForceQuitApplication sets

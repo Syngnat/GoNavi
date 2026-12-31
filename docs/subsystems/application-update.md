@@ -38,6 +38,7 @@ macOS 不使用“由 launchd 直接承载耗时 DMG/替换安装流程”的模
 - macOS 外层 `.app` 替换优先在 `Contents/` 层完成原地切换，避免改变 Dock 固定图标绑定的目录 inode，且不使用 `open -n` 在旧进程未退出时重复拉起实例。
 - Windows 主动退出路径（`ForceQuitApplication`、重启、更新退出）必须通过 Wails 正常关闭监听器等待每个 WebView2 宿主的原生窗口销毁后再结束消息循环；`PostShutdown` 仅作为残留窗口的同步销毁兜底。更新脚本按 `HasExited` 区分“仍在运行”与“退出码已置位但线程残留”的半退出宿主，并立即强制清理，避免等满 90 秒后放弃安装且不重启。
 - 安装包成功校验前不得执行替换；替换失败必须保留备份并回滚。
+- Linux Wails v3 构建（`scripts/ci-build-wails3-release.sh`）默认注入 `AppBuildVariant=webkit41`，`resolveLinuxReleaseArtifactSuffix` 优先依据编译期变体识别 `-WebKit41`，避免以 `/usr/bin/gonavi` 安装后误选 WebKitGTK 4.0 包；`InstallUpdateAndRestart` 在 Linux 退出前经 `ensureLinuxUpdateTargetWritable` 拦截 `/usr/bin/*` 等系统包管理器受管路径或只读目录（提示通过 `pacman -U` / AUR 升级，避免越权替换破坏 `pacman -Qkk` 校验），便携 `.tar.gz` 更新脚本支持按 `gonavi-build-linux-*` 回退查找桌面二进制。
 - 成功路径先启动新进程，再删除更新缓存；失败路径保留安装包与日志。
 
 ## 失败语义
