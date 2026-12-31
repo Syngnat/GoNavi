@@ -107,8 +107,10 @@ export const useDataGridV2CellActions = ({
                   if (rowKey === undefined || rowKey === null) {
                       void message.info(translateDataGrid('data_grid.message.no_copyable_rows'));
                   } else {
-                      setSelectedRowKeys([rowKey]);
-                      copyRowsForPaste([rowKey]);
+                      const hasMultiSelection = selectedRowKeys.length > 1
+                          && selectedRowKeys.some((key: unknown) => String(key) === String(rowKey));
+                      const targetKeys = hasMultiSelection ? selectedRowKeys : [rowKey];
+                      copyRowsForPaste(targetKeys, { insertImmediately: true });
                   }
               }
               closeMenu();
@@ -222,7 +224,7 @@ export const useDataGridV2CellActions = ({
       handleOpenContextMenuRowEditor,
       handlePasteCopiedColumnsToSelectedRows,
       handlePasteCopiedRowsAsNew,
-      selectedRowKeys.length,
+      selectedRowKeys,
       translateDataGrid,
   ]);
 

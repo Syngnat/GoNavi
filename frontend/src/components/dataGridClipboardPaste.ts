@@ -320,3 +320,55 @@ export const buildDataGridClipboardPasteRows = ({
 
   return { rows: pasteRows, updatedCellCount };
 };
+
+export const buildDataGridClipboardAppendedRows = ({
+  matrix,
+  columnNames,
+  startRowIndex,
+  startColumnIndex,
+  existingRowCount,
+  rowKeyField,
+  isWritableColumn,
+  createRowKey,
+}: {
+  matrix: DataGridClipboardValue[][];
+  columnNames: string[];
+  startRowIndex: number;
+  startColumnIndex: number;
+  existingRowCount: number;
+  rowKeyField: string;
+  isWritableColumn: (columnName: string) => boolean;
+  createRowKey: (offset: number) => string;
+}): { rows: Array<Record<string, unknown>>; appendedCellCount: number } => {
+  if (!matrix.length || startRowIndex < 0 || startColumnIndex < 0) {
+    return { rows: [], appendedCellCount: 0 };
+  }
+  const appendedRows: Array<Record<string, unknown>> = [];
+  let appendedCellCount = 0;
+
+  matrix.forEach((sourceValues, sourceRowIndex) => {
+    const targetRowIndex = startRowIndex + sourceRowIndex;
+    if (targetRowIndex < existingRowCount) return;
+
+    const rowValues: Record<string, unknown> = {
+      [rowKeyField]: createRowKey(appendedRows.length),
+    };
+    columnNames.forEach((columnName) => {
+      if (isWritableColumn(columnName)) rowValues[columnName] = '';
+    });
+
+    let writtenCells = 0;
+    sourceValues.forEach((value, sourceColumnIndex) => {
+      const columnName = columnNames[startColumnIndex + sourceColumnIndex];
+      if (!columnName || !isWritableColumn(columnName)) return;
+      rowValues[columnName] = value;
+      writtenCells += 1;
+    });
+
+    if (writtenCells === 0) return;
+    appendedRows.push(rowValues);
+    appendedCellCount += writtenCells;
+  });
+
+  return { rows: appendedRows, appendedCellCount };
+};

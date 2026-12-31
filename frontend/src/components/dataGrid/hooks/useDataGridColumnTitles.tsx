@@ -307,15 +307,19 @@ export const useDataGridColumnTitles = ({
 
     useEffect(() => { selectedRowKeysRef.current = selectedRowKeys; }, [selectedRowKeys]);
 
+    const prevAddedRowCountRef = useRef(addedRows.length);
+
     useEffect(() => {
-        if (!pendingScrollToBottomRef.current) return;
+        const addedRowCountIncreased = addedRows.length > prevAddedRowCountRef.current;
+        prevAddedRowCountRef.current = addedRows.length;
+        if (!pendingScrollToBottomRef.current && !addedRowCountIncreased) return;
         pendingScrollToBottomRef.current = false;
-        // 等待 Table 渲染出新增行后再滚动到底部（virtual 模式也适用）
+        // 等待 Table 渲染出新增行后再滚动到底部（virtual 模式与多行粘贴追加也适用）
         requestAnimationFrame(() => {
             scrollTableBodyToBottom();
             requestAnimationFrame(() => scrollTableBodyToBottom());
         });
-    }, [addedRows.length, scrollTableBodyToBottom]);
+    }, [addedRows.length, pendingScrollToBottomRef, scrollTableBodyToBottom]);
 
     const rowKeyStr = useCallback((k: React.Key) => String(k), []);
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import type React from 'react';
 import { message } from 'antd';
 import {
@@ -424,6 +424,28 @@ const handleBatchFillCells = useCallback(() => {
     setCellContextMenu((prev: any) => ({ ...prev, visible: false }));
   }, [GONAVI_ROW_KEY, addedRows, canModifyData, canUseCellSelectionAsFillTemplateTargets, currentSelectionRef, deletedRowKeys, displayDataRef, effectiveEditLocator, getColumnType, isCellValueEqualForDiff, isWritableResultColumn, makeCellKey, modifiedRows, rowKeyStr, selectedCells, setAddedRows, setCellContextMenu, setModifiedColumns, setModifiedRows, splitCellKey, translateDataGrid]);
 
+  const recentAddedRowKeyRef = useRef<string | null>(null);
+  const prevAddedRowCountRef = useRef<number>(addedRows.length);
+
+  useEffect(() => {
+    if (addedRows.length > prevAddedRowCountRef.current) {
+      const latest = addedRows[addedRows.length - 1];
+      const latestKey = latest?.[GONAVI_ROW_KEY];
+      recentAddedRowKeyRef.current = latestKey !== undefined && latestKey !== null
+        ? rowKeyStr(latestKey)
+        : null;
+    } else if (recentAddedRowKeyRef.current) {
+      const stillPresent = addedRows.some((row) => {
+        const key = row?.[GONAVI_ROW_KEY];
+        return key !== undefined && key !== null && rowKeyStr(key) === recentAddedRowKeyRef.current;
+      });
+      if (!stillPresent) {
+        recentAddedRowKeyRef.current = null;
+      }
+    }
+    prevAddedRowCountRef.current = addedRows.length;
+  }, [GONAVI_ROW_KEY, addedRows, rowKeyStr]);
+
   // 事件委托：在容器级别处理单元格拖选。可编辑结果会自动进入编辑模式，
   // 只读/聚合查询结果仅保留选区与复制能力，不触发任何数据修改入口。
   useEffect(() => {
@@ -443,7 +465,7 @@ const handleBatchFillCells = useCallback(() => {
     } = createCellSelectionHandlers({
       isInteractiveTarget, selectSingleCell, container, getCellInfo, applySelectionUpdate,
       beginCellSelection, ensureAutoScroll, getScrollViewport, getCellInfoFromPoint,
-      scheduleSelectionUpdate, stopAutoScroll, ctx,
+      scheduleSelectionUpdate, stopAutoScroll, recentAddedRowKeyRef, ctx,
     });
 
     const onVisibilityChange = () => {
