@@ -42,6 +42,7 @@ const createMockMonaco = () => {
   const definitionProviders: any[] = [];
   const renameProviders: any[] = [];
   const hoverProviders: any[] = [];
+  const selectionRangeProviders: any[] = [];
 
   class MockRange {
     startLineNumber: number;
@@ -89,10 +90,14 @@ const createMockMonaco = () => {
         hoverProviders.push(provider);
         return { dispose: vi.fn() };
       }),
+      registerSelectionRangeProvider: vi.fn((_lang: string, provider: any) => {
+        selectionRangeProviders.push(provider);
+        return { dispose: vi.fn() };
+      }),
     },
   };
 
-  return { monaco, markersByUri, codeActionProviders, definitionProviders, renameProviders, hoverProviders };
+  return { monaco, markersByUri, codeActionProviders, definitionProviders, renameProviders, hoverProviders, selectionRangeProviders };
 };
 
 const createMockEditor = (initialSql: string, languageId = 'sql', uri = 'inmemory://model/sql-lsp-1') => {
@@ -717,5 +722,47 @@ describe('SQL LSP bridge, catalog builder, diagnostics, and Monaco providers', (
     expect(detail?.schema).toBe('dbo');
     expect(detail?.columnsLoaded).toBe(true);
     expect(detail?.columns?.map((c) => c.name)).toContain('SCBZ');
+  });
+
+  it('registers SelectionRangeProvider and maps SQLSelectionRange chains to Monaco ranges', async () => {
+    const sqlSelectionRangeMock = vi.fn().mockResolvedValue({
+      success: true,
+      data: {
+        supported: true,
+        chains: [[
+          { range: { startLine: 1, startColumn: 16, endLine: 1, endColumn: 39 } },
+          { range: { startLine: 1, startColumn: 15, endLine: 1, endColumn: 40 } },
+        ]],
+      },
+    });
+    (globalThis as any).go = { app: { App: { SQLSelectionRange: sqlSelectionRangeMock } } };
+
+    delete _g.__gonaviSqlLspProviderState;
+    const mock = createMockMonaco();
+    registerQueryEditorSqlLspProviders(mock.monaco);
+    expect(mock.selectionRangeProviders.length).toBeGreaterThan(0);
+
+    const { model } = createMockEditor('SELECT * FROM (SELECT a.id FROM orders a)');
+    setSharedActiveEditorModelUri(model.uri.toString());
+
+    const result = await mock.selectionRangeProviders[0].provideSelectionRanges(
+      model,
+      [{ lineNumber: 1, column: 18 }],
+    );
+    expect(sqlSelectionRangeMock).toHaveBeenCalledTimes(1);
+    expect(result).toHaveLength(1);
+    expect(result[0]).toHaveLength(2);
+    expect(result[0][0].range).toMatchObject({
+      startLineNumber: 1,
+      startColumn: 16,
+      endLineNumber: 1,
+      endColumn: 39,
+    });
+    expect(result[0][1].range).toMatchObject({
+      startLineNumber: 1,
+      startColumn: 15,
+      endLineNumber: 1,
+      endColumn: 40,
+    });
   });
 });

@@ -6,10 +6,10 @@ import {
 import { isSharedQueryEditorModelCurrent, isSqlCompletionRequestCancelled } from '../queryEditorLazyTablesCache';
 import { buildSqlLspCatalogSnapshot, resolveActiveSqlLspDialectContext } from './sqlLspCatalogBuilder';
 import { getSqlLspDiagnosticsForModel } from './sqlLspDiagnostics';
-import { sqlLspDefinition, sqlLspHover, sqlLspRename } from './sqlLspRpc';
+import { sqlLspDefinition, sqlLspHover, sqlLspRename, sqlLspSelectionRange } from './sqlLspRpc';
 import type { SqlLspRange } from './sqlLspTypes';
 
-const SQL_LSP_PROVIDERS_VERSION = '20261223-sql-lsp-v2';
+const SQL_LSP_PROVIDERS_VERSION = '20261231-sql-lsp-v3';
 const SQL_LSP_PROVIDERS_MODULE_TOKEN = {};
 const SKIP_HOVER_KEYWORDS = new Set([
   'select', 'from', 'where', 'and', 'or', 'not', 'in', 'is', 'null', 'as', 'on',
@@ -33,6 +33,38 @@ const rangesIntersect = (a: SqlLspRange, b: any): boolean => {
 
 const toMonacoRange = (monaco: any, r: SqlLspRange) =>
   new monaco.Range(r.startLine, r.startColumn, r.endLine, r.endColumn);
+
+const createSqlSelectionRangeProvider = (monaco: any) => ({
+  provideSelectionRanges: async (
+    model: any,
+    positions: Array<{ lineNumber: number; column: number }>,
+    token?: { isCancellationRequested?: boolean },
+  ) => {
+    if (!isSharedQueryEditorModelCurrent(model) || isSqlCompletionRequestCancelled(token)) {
+      return [];
+    }
+    const sql = String(model?.getValue?.() || '');
+    if (!sql.trim() || !Array.isArray(positions) || positions.length === 0) {
+      return [];
+    }
+    const { dialect, driver, oceanBaseProtocol } = resolveActiveSqlLspDialectContext();
+    const resp = await sqlLspSelectionRange({
+      sql,
+      positions: positions.map((pos) => ({ line: pos.lineNumber, column: pos.column })),
+      dialect,
+      driver,
+      oceanBaseProtocol,
+    });
+    if (isSqlCompletionRequestCancelled(token) || !resp?.supported || !Array.isArray(resp.chains)) {
+      return [];
+    }
+    return resp.chains.map((chain) => (
+      Array.isArray(chain)
+        ? chain.map((node) => ({ range: toMonacoRange(monaco, node.range) }))
+        : []
+    ));
+  },
+});
 
 /**
  * Registers Monaco CodeAction (QuickFix), Definition (F12), Rename (F2), and
@@ -202,6 +234,8 @@ export const registerQueryEditorSqlLspProviders = (monaco: any): void => {
     },
   };
 
+  const selectionRangeProvider = createSqlSelectionRangeProvider(monaco);
+
   QUERY_EDITOR_MONACO_LANGUAGE_IDS.forEach((languageId) => {
     if (typeof monaco.languages.registerCodeActionProvider === 'function') {
       state.disposables.push(monaco.languages.registerCodeActionProvider(languageId, codeActionProvider));
@@ -214,6 +248,9 @@ export const registerQueryEditorSqlLspProviders = (monaco: any): void => {
     }
     if (typeof monaco.languages.registerHoverProvider === 'function') {
       state.disposables.push(monaco.languages.registerHoverProvider(languageId, scopeHoverProvider));
+    }
+    if (typeof monaco.languages.registerSelectionRangeProvider === 'function') {
+      state.disposables.push(monaco.languages.registerSelectionRangeProvider(languageId, selectionRangeProvider));
     }
   });
 };

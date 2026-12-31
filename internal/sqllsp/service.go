@@ -112,6 +112,15 @@ func (s *Service) Rename(ctx context.Context, req RenameRequest) RenameResponse 
 	return RenameSymbol(req, profile)
 }
 
+// SelectionRange computes nested semantic selection ranges (token -> brackets -> call -> statement -> document).
+func (s *Service) SelectionRange(ctx context.Context, req SelectionRangeRequest) SelectionRangeResponse {
+	if ctx != nil && ctx.Err() != nil {
+		return SelectionRangeResponse{}
+	}
+	profile := ResolveDialect(req.Dialect, req.Driver, req.OceanBaseProtocol)
+	return ComputeSelectionRanges(ctx, req, profile)
+}
+
 func deduplicateDiagnostics(in []Diagnostic) []Diagnostic {
 	if len(in) <= 1 {
 		return in

@@ -73,6 +73,9 @@ describe('QueryEditor external SQL save', () => {
     expect(findEditorAction('gonavi.queryEditor.transformToLowercase')).toMatchObject({
       label: 'convert to lowercase',
     });
+    expect(findEditorAction('gonavi.queryEditor.joinWithComma')).toMatchObject({
+      label: 'Join with commas (smart quotes)',
+    });
     expect(findEditorAction('gonavi.selectCurrentStatement')).toMatchObject({
       label: 'GoNavi: Select Current Line and Copy',
     });
@@ -111,6 +114,9 @@ describe('QueryEditor external SQL save', () => {
     expect(findEditorAction('gonavi.queryEditor.transformToLowercase')).toMatchObject({
       label: '转小写',
     });
+    expect(findEditorAction('gonavi.queryEditor.joinWithComma')).toMatchObject({
+      label: '拼接逗号（智能引号）',
+    });
     expect(findEditorAction('gonavi.selectCurrentStatement')).toMatchObject({
       label: 'GoNavi: 选择当前行并复制',
     });
@@ -132,6 +138,7 @@ describe('QueryEditor external SQL save', () => {
     expect(findEditorActionLabels('gonavi.insertSqlSnippet')).toContain('Insert SQL Snippet');
     expect(findEditorActionLabels('gonavi.queryEditor.transformToUppercase')).toContain('convert to uppercase');
     expect(findEditorActionLabels('gonavi.queryEditor.transformToLowercase')).toContain('convert to lowercase');
+    expect(findEditorActionLabels('gonavi.queryEditor.joinWithComma')).toContain('Join with commas (smart quotes)');
     expect(findEditorActionLabels('gonavi.selectCurrentStatement')).toContain('GoNavi: Select Current Line and Copy');
     expect(findEditorActionLabels('gonavi.duplicateCurrentLine')).toContain('GoNavi: Duplicate Current Line Below');
     expect(findEditorActionLabels('gonavi.saveQuery')).toContain('GoNavi: Save Query');
@@ -149,6 +156,9 @@ describe('QueryEditor external SQL save', () => {
     });
     expect(findEditorAction('gonavi.queryEditor.transformToLowercase')).toMatchObject({
       label: 'convert to lowercase',
+    });
+    expect(findEditorAction('gonavi.queryEditor.joinWithComma')).toMatchObject({
+      label: 'Join with commas (smart quotes)',
     });
     expect(findEditorAction('gonavi.selectCurrentStatement')).toMatchObject({
       label: 'GoNavi: Select Current Line and Copy',

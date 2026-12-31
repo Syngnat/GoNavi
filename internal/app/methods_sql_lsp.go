@@ -15,6 +15,7 @@ var sqlLSPWebRPCMethodNames = []string{
 	"SQLDefinition",
 	"SQLHover",
 	"SQLRename",
+	"SQLSelectionRange",
 }
 
 func withSQLLSPContextHandlers(a *App, handlers map[string]any) map[string]any {
@@ -32,6 +33,9 @@ func withSQLLSPContextHandlers(a *App, handlers map[string]any) map[string]any {
 	}
 	handlers["SQLRename"] = func(ctx context.Context, req sqllsp.RenameRequest) connection.QueryResult {
 		return a.sqlRenameContext(ctx, req)
+	}
+	handlers["SQLSelectionRange"] = func(ctx context.Context, req sqllsp.SelectionRangeRequest) connection.QueryResult {
+		return a.sqlSelectionRangeContext(ctx, req)
 	}
 	return handlers
 }
@@ -96,6 +100,19 @@ func (a *App) SQLRename(req sqllsp.RenameRequest) connection.QueryResult {
 
 func (a *App) sqlRenameContext(ctx context.Context, req sqllsp.RenameRequest) connection.QueryResult {
 	resp := sharedSQLLSPService.Rename(ctx, req)
+	return connection.QueryResult{
+		Success: true,
+		Data:    resp,
+	}
+}
+
+// SQLSelectionRange resolves nested semantic selection ranges for Monaco Smart Select.
+func (a *App) SQLSelectionRange(req sqllsp.SelectionRangeRequest) connection.QueryResult {
+	return a.sqlSelectionRangeContext(a.sqlLSPParentContext(), req)
+}
+
+func (a *App) sqlSelectionRangeContext(ctx context.Context, req sqllsp.SelectionRangeRequest) connection.QueryResult {
+	resp := sharedSQLLSPService.SelectionRange(ctx, req)
 	return connection.QueryResult{
 		Success: true,
 		Data:    resp,
