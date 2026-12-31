@@ -879,4 +879,43 @@ describe('provider settings mounted controls', () => {
     await act(async () => syncButton().props.onClick({ preventDefault() {}, stopPropagation() {} }));
     expect(modelBubbleIds()).toEqual(['disabled-model', 'usable-model']);
   });
+
+  it('reopens an already-saved plugin provider from the directory instead of creating a blank draft', async () => {
+    const pluginType = 'plugin:com.gonavi.a6api-ai:a6api';
+    const firstSaved = {
+      id: 'provider-a6-old',
+      name: 'A6API Old',
+      type: pluginType,
+      model: 'gpt-5.4',
+      customModels: ['gpt-5.4'],
+    };
+    const activeSaved = {
+      id: 'provider-a6-active',
+      name: 'A6API',
+      type: pluginType,
+      model: 'gpt-6.2-sol',
+      customModels: ['gpt-6.2-sol'],
+    };
+    const freshType = 'plugin:com.gonavi.hualong-ai:hualong';
+    await render({
+      isEditing: false,
+      editingProvider: null,
+      treeHostedView: 'workspace',
+      providers: [firstSaved, activeSaved],
+      activeProviderId: activeSaved.id,
+      pluginPresets: [
+        { key: pluginType, label: 'A6API', available: true, detail: 'v1.1.1' },
+        { key: freshType, label: 'HuaLongAI', available: true, detail: 'v1.1.1' },
+      ],
+    });
+
+    const a6Card = renderer!.root.findByProps({ 'data-dir-plugin': pluginType });
+    await act(async () => a6Card.findByType('button').props.onClick());
+    expect(props.onEditProvider).toHaveBeenCalledWith(activeSaved);
+    expect(props.onAddProvider).not.toHaveBeenCalled();
+
+    const hualongCard = renderer!.root.findByProps({ 'data-dir-plugin': freshType });
+    await act(async () => hualongCard.findByType('button').props.onClick());
+    expect(props.onAddProvider).toHaveBeenCalledWith(freshType);
+  });
 });

@@ -317,10 +317,10 @@ export function AIPluginProviderEditor(props: AISettingsProvidersSectionProps) {
 
   const firstKey = account.keys.items.find((item) => item.key)?.key ?? '';
   useEffect(() => {
-    if (!firstKey || hasSavedKey) return;
+    if (editingProvider?.id || !firstKey || hasSavedKey) return;
     if (String(form.getFieldValue('apiKey') ?? '').trim()) return;
     form.setFieldsValue({ apiKey: firstKey });
-  }, [firstKey, hasSavedKey, form]);
+  }, [editingProvider?.id, firstKey, hasSavedKey, form]);
 
   const keyChoices = useMemo(() => {
     const items = account.keys.items;

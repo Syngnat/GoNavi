@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strings"
 
+	"GoNavi-Wails/internal/logger"
 	"github.com/google/uuid"
 )
 
@@ -156,7 +157,11 @@ func (l *Ledger) DecideApproval(ctx context.Context, request DecideApprovalReque
 		// the same transaction before returning the conflict so stale UI/CLI
 		// approval cards cannot remain actionable.
 		if status == "pending" {
-			_, _ = tx.ExecContext(ctx, `UPDATE approvals SET status='expired',decided_at=? WHERE id=? AND status='pending'`, toNano(nowUTC()), request.ApprovalID)
+			if _, expireErr := tx.ExecContext(ctx, `UPDATE approvals SET status='expired',decided_at=? WHERE id=? AND status='pending'`, toNano(nowUTC()), request.ApprovalID); expireErr != nil {
+				logger.Warnf("过期旧审批记录失败: approval=%s err=%v", request.ApprovalID, expireErr)
+			} else if commitErr := tx.Commit(); commitErr != nil {
+				logger.Warnf("提交过期审批事务失败: approval=%s err=%v", request.ApprovalID, commitErr)
+			}
 		}
 		return ApprovalRecord{}, fmt.Errorf("%w: run revision changed", ErrApprovalConflict)
 	}

@@ -41,7 +41,7 @@ vi.mock('antd', async () => {
 vi.mock('../i18n/provider', async () => {
   const { t } = await import('../i18n/catalog');
   const translate = (key: string, params?: any) => t('en-US', key, params);
-  return { useI18n: () => ({ t: translate }) };
+  return { useI18n: () => ({ t: translate }), useOptionalI18n: () => ({ t: translate }) };
 });
 vi.mock('../store', () => ({ useStore: (select: any) => select({ aiChatOpenMode: 'dock', setAIChatOpenMode: vi.fn() }) }));
 vi.mock('./ai/aiSettingsModalConfig', async (original) => ({ ...await original<object>(), waitForAIService: mocks.resolve }));
