@@ -6517,6 +6517,7 @@
   "data_grid.message.ddl_load_failed": "Failed to load DDL",
   "data_grid.message.ddl_missing_context": "The current table is missing a connection or table name, so DDL cannot be viewed",
   "data_grid.message.drag_select_cells_to_copy": "Drag to select cells to copy first",
+  "data_grid.message.duplicated_rows_as_new": "Duplicated {{count}} rows as new rows. Review them before committing.",
   "data_grid.message.export_failed": "Export failed: {{detail}}",
   "data_grid.message.export_success": "Export completed",
   "data_grid.message.export_with_uncommitted_changes": "There are uncommitted changes. Export will use the visible grid data. Commit first if you need full long-field data.",
