@@ -4,6 +4,7 @@ import { message } from 'antd';
 import { DragEndEvent } from '@dnd-kit/core';
 import { useDataGridReloadReset } from '../../useDataGridReloadReset';
 import { useDataGridBatchActions } from '../../useDataGridBatchActions';
+import { DATA_GRID_CELL_SELECT_DRAGGING_CLASS } from '../batchActions/cellSelectionInteraction';
 import { useDataGridGridGestures } from './useDataGridGridGestures';
 import {
     CELL_SELECTION_DRAG_THRESHOLD_PX,
@@ -140,6 +141,7 @@ export const useDataGridCellEditing = ({
       cellSelectionAnchorSourceRef.current = null;
       pendingCellSelectionStartRef.current = null;
       isDraggingRef.current = false;
+      document.body?.classList?.remove(DATA_GRID_CELL_SELECT_DRAGGING_CLASS);
       cellSelectionPointerRef.current = null;
       if (cellSelectionRafRef.current !== null) {
         cancelAnimationFrame(cellSelectionRafRef.current);

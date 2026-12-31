@@ -551,6 +551,7 @@ export type V2CellContextMenuActionKey =
   | 'copy-row-for-paste'
   | 'paste-row-as-new'
   | 'copy-column-data'
+  | 'copy-comma-joined'
   | 'undo-cell-change'
   | 'set-null'
   | 'set-null-selected'
@@ -573,6 +574,7 @@ export type V2ColumnHeaderContextMenuActionKey =
   | 'copy-field-name'
   | 'copy-column-comment'
   | 'copy-column-data'
+  | 'copy-comma-joined'
   | 'sort-asc'
   | 'sort-desc'
   | 'clear-sort'
@@ -634,6 +636,7 @@ export const V2ColumnHeaderContextMenuView: React.FC<{
           { action: 'copy-field-name', icon: <CopyOutlined />, title: t('data_grid.context_menu.copy_field_name'), kbd: primaryShortcut('C', shortcutPlatform), featured: true },
           ...(normalizedComment ? [{ action: 'copy-column-comment', icon: <CopyOutlined />, title: t('data_grid.context_menu.copy_column_comment') }] : []),
           { action: 'copy-column-data', icon: <CopyOutlined />, title: t('data_grid.context_menu.copy_column_data') },
+          { action: 'copy-comma-joined', icon: <CopyOutlined />, title: t('data_grid.context_menu.copy_comma_joined'), kbd: 'IN' },
         ])}
 
         <div className="gn-v2-context-menu-section-title">{t('data_grid.context_menu.sort_section')}</div>
@@ -782,6 +785,7 @@ export const V2CellContextMenuView: React.FC<{
         {renderItems([
           ...(!regularCopyMenu ? [{ action: 'copy-row-data', icon: <CopyOutlined />, title: t('data_grid.context_menu.copy_row_data') }] : []),
           { action: 'copy-column-data', icon: <CopyOutlined />, title: t('data_grid.context_menu.copy_column_data') },
+          { action: 'copy-comma-joined', icon: <CopyOutlined />, title: t('data_grid.context_menu.copy_comma_joined'), kbd: 'IN' },
           ...(supportsCopyInsert ? [
             { action: 'copy-insert' as const, icon: <ConsoleSqlOutlined />, title: t('data_grid.context_menu.copy_as_insert'), kbd: 'SQL' },
             { action: 'copy-update' as const, icon: <ConsoleSqlOutlined />, title: t('data_grid.context_menu.copy_as_update') },

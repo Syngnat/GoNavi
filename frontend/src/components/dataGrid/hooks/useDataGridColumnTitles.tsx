@@ -13,6 +13,7 @@ import {
     filterRowsByGridConditions,
 } from '../../../utils/dataGridClientFilter';
 import DataGridColumnTitle, { type DataGridColumnFilterDraft } from '../../DataGridColumnTitle';
+import { useColumnDatabaseValueCountsLoader } from '../columnValueCounts/useColumnDatabaseValueCountsLoader';
 import { useDataGridDdlView } from '../../useDataGridDdlView';
 import { isEditableElement, isShortcutMatch } from '../../../utils/shortcuts';
 import { syncDataGridCellSelectionVisuals } from '../../dataGridCellHighlight';
@@ -187,6 +188,17 @@ export const useDataGridColumnTitles = ({
             return counts;
         };
     }, [exportScope, filterConditions, rowsBeforeClientFilter]);
+    const { getColumnDatabaseValueCountsProvider } = useColumnDatabaseValueCountsLoader({
+        exportScope,
+        currentConnConfig,
+        connectionId,
+        dbName,
+        tableName,
+        dbType,
+        appliedFilterConditions,
+        quickWhereCondition,
+        getColumnFilterType,
+    });
     const columnHeaderFilterEnabled = !!onApplyFilter || exportScope === 'queryResult';
     const columnHeaderFilterOpOptions = useMemo(
         () => filterOpOptions.filter((option) => option.value !== 'CUSTOM'),
@@ -240,6 +252,7 @@ export const useDataGridColumnTitles = ({
                 translate={translateDataGrid}
                 onOpenForeignKey={foreignKeyTarget ? () => openForeignKeyTarget(foreignKeyTarget) : undefined}
                 loadCurrentValueCounts={() => getCurrentColumnValueCounts(normalizedName)}
+                databaseValueCounts={columnFilterState ? getColumnDatabaseValueCountsProvider(normalizedName) : null}
                 columnFilter={columnFilterState ? {
                     active: columnFilterState.active,
                     operatorOptions: columnHeaderFilterOpOptions,
@@ -276,6 +289,7 @@ export const useDataGridColumnTitles = ({
         densityParams.metaFontSize,
         foreignKeyMap,
         foreignKeyMapByLowerName,
+        getColumnDatabaseValueCountsProvider,
         getColumnHeaderFilterState,
         getCurrentColumnValueCounts,
         highlightedColumnName,

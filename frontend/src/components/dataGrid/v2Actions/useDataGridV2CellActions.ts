@@ -24,6 +24,7 @@ export interface UseDataGridV2CellActionsInput {
   copyRowsForPaste: DataGridV2ActionsContext['copyRowsForPaste'];
   handlePasteCopiedRowsAsNew: DataGridV2ActionsContext['handlePasteCopiedRowsAsNew'];
   handleCopyColumnData: DataGridV2ActionsContext['handleCopyColumnData'];
+  handleCopyCommaJoined: DataGridV2ColumnActionsApi['handleCopyCommaJoined'];
   handleUndoContextMenuCellChange: DataGridV2ActionsContext['handleUndoContextMenuCellChange'];
   handleCellSetNull: DataGridV2ActionsContext['handleCellSetNull'];
   handleSetNullForSelectedCells: DataGridV2ActionsContext['handleSetNullForSelectedCells'];
@@ -76,7 +77,7 @@ export interface UseDataGridV2CellActionsInput {
 export const useDataGridV2CellActions = ({
   cellContextMenu, setCellContextMenu, handleCopyContextMenuFieldName, GONAVI_ROW_KEY,
   translateDataGrid, setSelectedRowKeys, copyRowsForPaste, handlePasteCopiedRowsAsNew,
-  handleCopyColumnData, handleUndoContextMenuCellChange, handleCellSetNull,
+  handleCopyColumnData, handleCopyCommaJoined, handleUndoContextMenuCellChange, handleCellSetNull,
   handleSetNullForSelectedCells, handleOpenContextMenuRowEditor, handleOpenContextMenuCellEditor,
   selectedRowKeys, handleBatchFillToSelected, copiedCellPatch,
   handlePasteCopiedColumnsToSelectedRows, copyToClipboard, buildClipboardMarkdown,
@@ -118,6 +119,10 @@ export const useDataGridV2CellActions = ({
               return;
           case 'copy-column-data':
               handleCopyColumnData(cellContextMenu.dataIndex);
+              closeMenu();
+              return;
+          case 'copy-comma-joined':
+              handleCopyCommaJoined(record, cellContextMenu.dataIndex);
               closeMenu();
               return;
           case 'undo-cell-change':
@@ -209,6 +214,7 @@ export const useDataGridV2CellActions = ({
       handleCopyInsert,
       handleCopyJson,
       handleCopyColumnData,
+      handleCopyCommaJoined,
       handleCopyRowData,
       handleCopyUpdate,
       handleExportSelected,

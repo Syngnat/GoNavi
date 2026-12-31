@@ -302,4 +302,38 @@ describe('useDataGridFilters enable/disable all (issue #1302)', () => {
 
     renderer?.unmount();
   });
+
+  it('clears valueSelection when updateFilter edits column, op, or value while preserving it on enabled toggle', () => {
+    const initial = [{
+      id: 1,
+      enabled: true,
+      logic: 'AND' as const,
+      column: 'code',
+      op: 'IN',
+      value: '',
+      value2: '',
+      valueSelection: { values: ['A', 'B'] },
+    }];
+    let latest: UseDataGridFiltersResult | undefined;
+    let renderer: ReactTestRenderer | undefined;
+    const Harness = () => {
+      latest = useDataGridFilters(createFilterHookProps({ appliedFilterConditions: initial }));
+      return null;
+    };
+    act(() => {
+      renderer = create(<Harness />);
+    });
+
+    act(() => {
+      latest?.updateFilter(1, 'enabled', false);
+    });
+    expect(latest?.filterConditions[0].valueSelection).toEqual({ values: ['A', 'B'] });
+
+    act(() => {
+      latest?.updateFilter(1, 'op', 'CONTAINS');
+    });
+    expect(latest?.filterConditions[0].valueSelection).toBeUndefined();
+
+    renderer?.unmount();
+  });
 });
