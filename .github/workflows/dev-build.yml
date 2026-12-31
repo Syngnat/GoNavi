@@ -40,16 +40,22 @@ jobs:
         with:
           go-version-file: 'go.mod'
 
-      - name: Install 7-Zip
+      - name: Install 7-Zip and zstd
         shell: bash
         run: |
           set -euo pipefail
-          # 驱动总包是 LZMA2 固实 7z（tools/driver_bundle_7z.py），打包、补齐与其测试都依赖 7z 命令行。
+          # 驱动总包是 LZMA2 固实 7z（tools/driver_bundle_7z.py），打包、补齐与其测试都依赖 7z 命令行；
+          # Arch Linux 打包单测（tools/package-arch-linux.test.py）依赖 zstd。
           if ! command -v 7zz >/dev/null 2>&1 && ! command -v 7z >/dev/null 2>&1; then
             sudo apt-get update -qq
             sudo apt-get install -y -qq 7zip || sudo apt-get install -y -qq p7zip-full
           fi
+          if ! command -v zstd >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq zstd
+          fi
           echo "Using 7-Zip: $(command -v 7zz || command -v 7z)"
+          zstd --version
 
       - name: Resolve Go bin path
         id: go_bin
@@ -103,6 +109,8 @@ jobs:
           python3 tools/stage-docker-release-templates.test.py
           python3 tools/verify-ghcr-image-tag.test.py
           python3 tools/windows-win7-release.test.py
+          python3 tools/package-arch-linux.test.py
+          python3 tools/generate-arch-pkgbuild.test.py
           python3 tools/upload-github-release-assets.test.py
           python3 tools/prune-ghcr-dev-snapshots.test.py
 
@@ -798,7 +806,7 @@ jobs:
           sudo apt-get install -y libgtk-3-dev
 
           if [ "${{ matrix.linux_webkit }}" = "4.1" ]; then
-            sudo apt-get install -y libwebkit2gtk-4.1-dev libsoup-3.0-dev
+            sudo apt-get install -y libwebkit2gtk-4.1-dev libsoup-3.0-dev zstd
           else
             sudo apt-get install -y libwebkit2gtk-4.0-dev
           fi
@@ -1577,6 +1585,14 @@ jobs:
           fi
 
           chmod +x "$TARGET"
+
+          # Arch Linux 包使用未加 UPX 壳的标准 ELF64，确保真机 ldd 与 hardened 内核兼容。
+          ARCH_UNPACKED_TARGET=""
+          if [ "${{ matrix.linux_webkit }}" = "4.1" ] && [ "${{ matrix.arch_name }}" = "Amd64" ]; then
+              ARCH_UNPACKED_TARGET="${TARGET}.arch-elf"
+              cp "$TARGET" "$ARCH_UNPACKED_TARGET"
+          fi
+
           BEFORE_BYTES=$(wc -c <"$TARGET" | tr -d '[:space:]')
           echo "🗜️ 正在使用 UPX 压缩 Linux 可执行文件: $TARGET ..."
           upx --best --lzma --force "$TARGET"
@@ -1615,6 +1631,26 @@ jobs:
           echo "📦 正在打包 $TAR_NAME..."
           tar -czvf "$TAR_NAME" "$TARGET" "$WEB_TARGET" docker -C ../.. LICENSE NOTICE
           mv "$TAR_NAME" ../../
+
+          if [ "${{ matrix.linux_webkit }}" = "4.1" ] && [ "${{ matrix.arch_name }}" = "Amd64" ]; then
+              ARCH_PKG_NAME="GoNavi-$VERSION-${{ matrix.os_name }}-${{ matrix.arch_name }}-Arch.pkg.tar.zst"
+              ARCH_BUILD_DATE="$(git -C ../.. log -1 --format=%ct)"
+              echo "📦 正在生成 Arch Linux 安装包 $ARCH_PKG_NAME..."
+              python3 ../../tools/package-arch-linux.py \
+                --binary "$ARCH_UNPACKED_TARGET" \
+                --version "$VERSION" \
+                --icon ../../build/appicon.png \
+                --license ../../LICENSE \
+                --notice ../../NOTICE \
+                --arch x86_64 \
+                --zstd-level 19 \
+                --build-date "$ARCH_BUILD_DATE" \
+                --output "../../$ARCH_PKG_NAME"
+              rm -f "$ARCH_UNPACKED_TARGET"
+              echo "🧪 正在在真实 archlinux:latest 容器中验证 $ARCH_PKG_NAME 安装与运行..."
+              bash ../../tools/verify-arch-linux-package.sh "../../$ARCH_PKG_NAME"
+              echo "✅ Arch Linux 安装包生成并验证成功: $ARCH_PKG_NAME"
+          fi
 
           if [ -f /tmp/skip-appimage ]; then
               echo "⚠️ 跳过 AppImage 打包"
@@ -1681,6 +1717,7 @@ jobs:
             GoNavi-*.msi
             GoNavi-*.tar.gz
             GoNavi-*.AppImage
+            GoNavi-*.pkg.tar.zst
             drivers/**
             driver-provenance/**
           retention-days: 7

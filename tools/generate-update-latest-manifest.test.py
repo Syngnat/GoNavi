@@ -320,6 +320,39 @@ class GenerateUpdateLatestManifestTest(unittest.TestCase):
             self.assertIn("releaseNotes", data)
             self.assertIn("示例变更", data["releaseNotes"])
 
+    def test_gui_manifest_includes_arch_linux_package(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            assets = Path(tmp)
+            arch_name = "GoNavi-1.2.6-Linux-Amd64-Arch.pkg.tar.zst"
+            (assets / arch_name).write_bytes(b"fake-arch-pkg")
+            (assets / "SHA256SUMS").write_text(
+                f"{'e' * 64}  {arch_name}\n",
+                encoding="utf-8",
+            )
+            out = assets / "latest.json"
+            subprocess.check_call(
+                [
+                    sys.executable,
+                    str(SCRIPT),
+                    "--assets-dir",
+                    str(assets),
+                    "--version",
+                    "1.2.6",
+                    "--tag",
+                    "v1.2.6",
+                    "--channel",
+                    "latest",
+                    "--component",
+                    "gui",
+                    "--output",
+                    str(out),
+                ],
+                cwd=str(ROOT),
+            )
+            data = json.loads(out.read_text(encoding="utf-8"))
+            self.assertEqual([asset["name"] for asset in data["assets"]], [arch_name])
+            self.assertEqual(data["assets"][0]["sha256"], "e" * 64)
+
 
 if __name__ == "__main__":
     unittest.main()

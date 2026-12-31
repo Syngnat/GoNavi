@@ -170,16 +170,22 @@ jobs:
         with:
           go-version-file: 'go.mod'
 
-      - name: Install 7-Zip
+      - name: Install 7-Zip and zstd
         shell: bash
         run: |
           set -euo pipefail
-          # 驱动总包是 LZMA2 固实 7z（tools/driver_bundle_7z.py），打包、补齐与其测试都依赖 7z 命令行。
+          # 驱动总包是 LZMA2 固实 7z（tools/driver_bundle_7z.py），打包、补齐与其测试都依赖 7z 命令行；
+          # Arch Linux 打包单测（tools/package-arch-linux.test.py）依赖 zstd。
           if ! command -v 7zz >/dev/null 2>&1 && ! command -v 7z >/dev/null 2>&1; then
             sudo apt-get update -qq
             sudo apt-get install -y -qq 7zip || sudo apt-get install -y -qq p7zip-full
           fi
+          if ! command -v zstd >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq zstd
+          fi
           echo "Using 7-Zip: $(command -v 7zz || command -v 7z)"
+          zstd --version
 
       - name: Test release asset contracts
         run: |
@@ -212,6 +218,8 @@ jobs:
           python3 tools/stage-docker-release-templates.test.py
           python3 tools/verify-ghcr-image-tag.test.py
           python3 tools/windows-win7-release.test.py
+          python3 tools/package-arch-linux.test.py
+          python3 tools/generate-arch-pkgbuild.test.py
           if [[ -f tools/upload-github-release-assets.test.py ]]; then
             python3 tools/upload-github-release-assets.test.py
           fi
@@ -806,7 +814,7 @@ jobs:
 
           # WebKitGTK 4.1 需要 libsoup3；4.0 使用 libsoup2（通常由 webkit2gtk dev 包拉起）
           if [ "${{ matrix.linux_webkit }}" = "4.1" ]; then
-            sudo apt-get install -y libwebkit2gtk-4.1-dev libsoup-3.0-dev
+            sudo apt-get install -y libwebkit2gtk-4.1-dev libsoup-3.0-dev zstd
           else
             sudo apt-get install -y libwebkit2gtk-4.0-dev
           fi
@@ -1608,6 +1616,15 @@ jobs:
           fi
 
           chmod +x "$TARGET"
+
+          # Arch Linux 包必须装入未加 UPX 壳的标准 ELF64，保证 ldd/DT_NEEDED、
+          # linux-hardened 内核兼容性与 zstd -19 压缩效率；先留出副本再对 tar.gz/AppImage 加壳。
+          ARCH_UNPACKED_TARGET=""
+          if [ "${{ matrix.linux_webkit }}" = "4.1" ] && [ "${{ matrix.arch_name }}" = "Amd64" ]; then
+              ARCH_UNPACKED_TARGET="${TARGET}.arch-elf"
+              cp "$TARGET" "$ARCH_UNPACKED_TARGET"
+          fi
+
           BEFORE_BYTES=$(wc -c <"$TARGET" | tr -d '[:space:]')
           echo "🗜️ 正在使用 UPX 压缩 Linux 可执行文件: $TARGET ..."
           upx --best --lzma --force "$TARGET"
@@ -1648,7 +1665,28 @@ jobs:
           tar -czvf "$TAR_NAME" "$TARGET" "$WEB_TARGET" docker -C ../.. LICENSE NOTICE
           mv "$TAR_NAME" ../../
 
-          # 2. Create AppImage (skip for ARM64 or if tools unavailable)
+          # 2. Create and runtime-verify Arch Linux .pkg.tar.zst (unpacked ELF64 + WebKitGTK 4.1)
+          if [ "${{ matrix.linux_webkit }}" = "4.1" ] && [ "${{ matrix.arch_name }}" = "Amd64" ]; then
+              ARCH_PKG_NAME="GoNavi-$VERSION-${{ matrix.os_name }}-${{ matrix.arch_name }}-Arch.pkg.tar.zst"
+              ARCH_BUILD_DATE="$(git -C ../.. log -1 --format=%ct)"
+              echo "📦 正在生成 Arch Linux 安装包 $ARCH_PKG_NAME..."
+              python3 ../../tools/package-arch-linux.py \
+                --binary "$ARCH_UNPACKED_TARGET" \
+                --version "$VERSION" \
+                --icon ../../build/appicon.png \
+                --license ../../LICENSE \
+                --notice ../../NOTICE \
+                --arch x86_64 \
+                --zstd-level 19 \
+                --build-date "$ARCH_BUILD_DATE" \
+                --output "../../$ARCH_PKG_NAME"
+              rm -f "$ARCH_UNPACKED_TARGET"
+              echo "🧪 正在在真实 archlinux:latest 容器中验证 $ARCH_PKG_NAME 安装与运行..."
+              bash ../../tools/verify-arch-linux-package.sh "../../$ARCH_PKG_NAME"
+              echo "✅ Arch Linux 安装包生成并验证成功: $ARCH_PKG_NAME"
+          fi
+
+          # 3. Create AppImage (skip for ARM64 or if tools unavailable)
           if [ -f /tmp/skip-appimage ]; then
               echo "⚠️ 跳过 AppImage 打包"
               exit 0
@@ -1722,6 +1760,7 @@ jobs:
             GoNavi-*.msi
             GoNavi-*.tar.gz
             GoNavi-*.AppImage
+            GoNavi-*.pkg.tar.zst
             drivers/**
             driver-provenance/**
           retention-days: 1
@@ -2104,6 +2143,23 @@ jobs:
           grep -Fq "PackageIdentifier: Syngnat.GoNavi.CLI" "$RUNNER_TEMP/Syngnat.GoNavi.CLI.yaml"
           grep -Fq "gonavi-cli_${version}_windows_amd64.zip" "$RUNNER_TEMP/Syngnat.GoNavi.CLI.yaml"
           grep -Fq "gonavi-cli_${version}_windows_arm64.zip" "$RUNNER_TEMP/Syngnat.GoNavi.CLI.yaml"
+
+      - name: Generate Arch Linux AUR PKGBUILD
+        if: ${{ !inputs.drivers_only }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${RELEASE_TAG#v}"
+          arch_out="$RUNNER_TEMP/arch-aur-pkgbuild"
+          python3 tools/generate-arch-pkgbuild.py \
+            --version "$version" \
+            --checksums release-assets/SHA256SUMS \
+            --output-dir "$arch_out"
+          test -s "$arch_out/PKGBUILD"
+          test -s "$arch_out/.SRCINFO"
+          grep -Fq "pkgname=gonavi-bin" "$arch_out/PKGBUILD"
+          grep -Fq "pkgver=${version}" "$arch_out/PKGBUILD"
+          grep -Fq "GoNavi-${version}-Linux-Amd64-Arch.pkg.tar.zst" "$arch_out/.SRCINFO"
 
       # 静态更新清单：客户端优先下载 github.com/.../latest/download/latest.json，
       # 避免终端用户检查更新打爆 api.github.com 未认证配额。

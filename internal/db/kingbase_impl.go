@@ -243,7 +243,7 @@ func (k *KingbaseDB) Connect(config connection.ConnectionConfig) (err error) {
 					_ = k.conn.Close()
 					k.conn = nil
 				}
-				continue
+				return kingbaseConnectFailureError(failures, usingMaintenanceFallback, lastErr)
 			}
 
 			return nil

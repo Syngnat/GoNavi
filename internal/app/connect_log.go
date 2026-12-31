@@ -70,11 +70,17 @@ func classifyConnectFailureForLog(err error) connectFailureLogInfo {
 			judgment: "用户名、密码或账号权限校验失败",
 			advice:   "检查用户名、密码、认证来源和账号授权范围",
 		}
-	case containsAnyConnectFailureHint(text, "unknown database", "error 1049", "database does not exist"):
+	case containsAnyConnectFailureHint(text, "unknown database", "error 1049", "database does not exist", "no such database"):
 		return connectFailureLogInfo{
 			stage:    "选择数据库",
 			judgment: "目标数据库不存在或当前账号无权访问",
 			advice:   "检查数据库名和账号权限，或先不指定数据库再连接",
+		}
+	case containsAnyConnectFailureHint(text, "unsupported startup parameter"):
+		return connectFailureLogInfo{
+			stage:    "连接参数兼容",
+			judgment: "服务端或连接池代理（如 PgBouncer）拒绝了启动参数",
+			advice:   "检查额外连接参数（如 options / search_path）或连接池的 ignore_startup_parameters 配置",
 		}
 	case containsAnyConnectFailureHint(text, "i/o timeout", "connection timed out", "connect timeout", "deadline exceeded"):
 		return connectFailureLogInfo{

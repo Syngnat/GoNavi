@@ -4,6 +4,8 @@
 
 ### 中文
 
+- **新增**：新增原生 Arch Linux 桌面安装包与 AUR 构建配置，支持 Arch、Manjaro、EndeavourOS 等发行版直接通过包管理器安装与卸载。
+- **修复**：修复通过 PgBouncer 连接池连接 PostgreSQL 时因启动参数被拒或未填写数据库名导致连接失败的问题。
 - **优化**：开发测试版更新日志改为仅展示相对上一开发版的增量变更，避免重复列出历史条目。
 - **优化**：数据表右键“复制本行为新增行”改为一键直接追加到底部并自动定位，同时修复在底部新增行直接粘贴表格数据时内容丢失的问题。
 - **修复**：修复 AI 助手运行中（包括只读 SQL 工具执行与审批等待阶段）点击停止按钮无响应的问题，支持立即中止当前步骤并跳过后续排队工具。
@@ -30,6 +32,8 @@
 
 ### English
 
+- **New**: Added native Arch Linux desktop packages and AUR build definitions for direct installation and removal via pacman on Arch-based distributions.
+- **Fixed**: Fixed PostgreSQL connections through PgBouncer failing when startup parameters are rejected or when the database name is left blank.
 - **Improved**: Development build release notes now display only incremental changes since the previous dev build instead of repeating earlier unreleased items.
 - **Improved**: Duplicating a row as new in the data grid now appends and scrolls to the new row in one click, and pasting tabular data onto a newly added bottom row preserves all pasted rows.
 - **Fixed**: Fixed the AI assistant stop button becoming unresponsive while running (including during read-only SQL tool execution and approval waits) so active runs cancel promptly without starting remaining queued tools.

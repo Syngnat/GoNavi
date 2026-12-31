@@ -345,6 +345,16 @@ func resolveWindowsReleaseArtifactSuffix(buildVariant string, runningOnWin7 bool
 }
 
 func resolveLinuxReleaseArtifactSuffix(executablePath string) string {
+	return resolveLinuxReleaseArtifactSuffixWithVariant(AppBuildVariant, executablePath)
+}
+
+func resolveLinuxReleaseArtifactSuffixWithVariant(buildVariant string, executablePath string) string {
+	normalizedVariant := strings.ToLower(strings.TrimSpace(buildVariant))
+	compactVariant := strings.NewReplacer("_", "", "-", "").Replace(normalizedVariant)
+	if strings.Contains(compactVariant, "webkit41") || strings.Contains(compactVariant, "webkit241") || normalizedVariant == "arch" {
+		return "-WebKit41"
+	}
+
 	normalizedPath := strings.ToLower(strings.TrimSpace(executablePath))
 	if normalizedPath == "" {
 		return ""

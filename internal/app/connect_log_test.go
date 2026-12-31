@@ -131,6 +131,20 @@ func TestClassifyConnectFailureForLog(t *testing.T) {
 			wantAdvicePart:   "数据库名",
 		},
 		{
+			name:             "pgbouncer no such database",
+			err:              errors.New("pq: no such database: template1 (08P01)"),
+			wantStage:        "选择数据库",
+			wantJudgmentPart: "数据库不存在",
+			wantAdvicePart:   "数据库名",
+		},
+		{
+			name:             "pgbouncer unsupported startup parameter",
+			err:              errors.New("pq: unsupported startup parameter: options (08P01)"),
+			wantStage:        "连接参数兼容",
+			wantJudgmentPart: "PgBouncer",
+			wantAdvicePart:   "ignore_startup_parameters",
+		},
+		{
 			name:             "mysql compatibility",
 			err:              errors.New("multiStatements compatibility failed: Error 1064 syntax error"),
 			wantStage:        "MySQL参数兼容",
