@@ -104,6 +104,11 @@ describe('antd motion tokens', () => {
       '../../components/ai/AIPluginProvider.css',
       '../../components/ai/AIPluginProviderBenefitsCard.css',
       '../../components/pluginManager/pluginManager.css',
+      '../../components/pluginHub/pluginHubRail.css',
+      '../../components/pluginHub/pluginHubDetail.css',
+      '../../components/pluginHub/pluginHubReview.css',
+      '../../components/pluginHub/pluginHubLiquidGlass.css',
+      '../../components/dataGrid/columnValueCounts/dataGridColumnValueCounts.css',
       '../../motion/slidingSurfaceEngine.css',
       '../settings/motionLevelPreview.css',
     ];
@@ -310,6 +315,11 @@ describe('antd motion tokens', () => {
       '../../components/ai/AIPluginProvider.css',
       '../../components/ai/AIPluginProviderBenefitsCard.css',
       '../../components/pluginManager/pluginManager.css',
+      '../../components/pluginHub/pluginHubRail.css',
+      '../../components/pluginHub/pluginHubDetail.css',
+      '../../components/pluginHub/pluginHubReview.css',
+      '../../components/pluginHub/pluginHubLiquidGlass.css',
+      '../../components/dataGrid/columnValueCounts/dataGridColumnValueCounts.css',
     ];
     for (const relPath of noFullSheetBlurFiles) {
       const sheetCss = readFileSync(new URL(relPath, import.meta.url), 'utf8')
@@ -345,9 +355,13 @@ describe('antd motion tokens', () => {
       new URL('../../styles/v2ThemeWorkbench/v2-theme-workbench-19-v2-nacos-liquid-glass.css', import.meta.url),
       'utf8',
     ).replace(/\/\*[\s\S]*?\*\//g, '');
+    const pluginHubGlassCss = readFileSync(
+      new URL('../../components/pluginHub/pluginHubLiquidGlass.css', import.meta.url),
+      'utf8',
+    ).replace(/\/\*[\s\S]*?\*\//g, '');
     const ruleRegex = /([^{}@]+)\{([^{}]+)\}/g;
     const ungatedGlobalSelectors: string[] = [];
-    for (const cssSource of [glassCss, shellGlassCss, redisGlassCss, nacosGlassCss]) {
+    for (const cssSource of [glassCss, shellGlassCss, redisGlassCss, nacosGlassCss, pluginHubGlassCss]) {
       for (const match of cssSource.matchAll(ruleRegex)) {
         const [, rawSelector] = match;
         for (const sel of splitTopLevel(rawSelector, ',')) {

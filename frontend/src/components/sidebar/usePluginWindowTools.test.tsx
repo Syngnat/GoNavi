@@ -179,4 +179,20 @@ describe('title bar plugin entries', () => {
     await mount();
     expect(actions).toHaveLength(0);
   });
+
+  it('keeps running toolbar entries mounted without flashing empty during lifecycle or focus refresh', async () => {
+    await mount();
+    expect(actions).toHaveLength(1);
+    let resolveNext!: (items: PluginStatus[]) => void;
+    api.list.mockImplementationOnce(() => new Promise<PluginStatus[]>((resolve) => { resolveNext = resolve; }));
+    await act(async () => {
+      window.dispatchEvent(new Event('gonavi:plugin-lifecycle'));
+    });
+    // Existing running toolbar entries stay visible while the re-check is in flight.
+    expect(actions).toHaveLength(1);
+    await act(async () => {
+      resolveNext([plugin()]);
+    });
+    expect(actions).toHaveLength(1);
+  });
 });

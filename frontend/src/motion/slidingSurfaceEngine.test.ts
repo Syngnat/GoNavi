@@ -237,6 +237,12 @@ describe('slidingSurfaceEngine & registry', () => {
       <div class="gn-plugin-api-format-switch" role="radiogroup">
         <button class="gn-plugin-format-btn is-active" role="radio" aria-checked="true">OpenAI Responses</button>
       </div>
+      <div class="gn-col-filter-source-switch" role="tablist">
+        <button class="gn-col-filter-source-btn is-active" role="tab" aria-selected="true">Current</button>
+      </div>
+      <div class="gn-col-filter-selection-mode" role="group">
+        <button class="gn-col-filter-selection-mode-btn" aria-pressed="true">Include</button>
+      </div>
     `;
     expect(findMatchingSlidingSurface(root.querySelector('.gn-session-slice-btn'))?.rule).toMatchObject({
       id: 'session-workbench-quick-slices',
@@ -265,6 +271,16 @@ describe('slidingSurfaceEngine & registry', () => {
     });
     expect(findMatchingSlidingSurface(root.querySelector('.gn-plugin-api-format-switch .gn-plugin-format-btn'))?.rule).toMatchObject({
       id: 'plugin-provider-api-format-switch',
+      edge: 'pill',
+      animateContentPanel: false,
+    });
+    expect(findMatchingSlidingSurface(root.querySelector('.gn-col-filter-source-switch .gn-col-filter-source-btn'))?.rule).toMatchObject({
+      id: 'data-grid-column-filter-source-switch',
+      edge: 'pill',
+      animateContentPanel: false,
+    });
+    expect(findMatchingSlidingSurface(root.querySelector('.gn-col-filter-selection-mode .gn-col-filter-selection-mode-btn'))?.rule).toMatchObject({
+      id: 'data-grid-column-filter-selection-mode',
       edge: 'pill',
       animateContentPanel: false,
     });
@@ -582,5 +598,39 @@ describe('slidingSurfaceEngine & registry', () => {
     // Geometry check runs cleanly during the batched rAF flush.
     flushRaf();
     expect(inkRectSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('matches Scheme C Plugin Hub sliding surfaces (mode switch, capsules, detail tabs, master list)', () => {
+    root.innerHTML = `
+      <div class="gn-plugin-hub-mode-switch">
+        <button class="gn-plugin-hub-mode-btn" data-active="true">Market</button>
+      </div>
+      <div class="gn-plugin-hub-capsules">
+        <button class="gn-plugin-hub-capsule" data-active="true">All</button>
+      </div>
+      <div class="gn-plugin-hub-detail-tabs">
+        <button class="gn-plugin-hub-detail-tab" data-active="true">Overview</button>
+      </div>
+      <div class="gn-plugin-hub-list">
+        <button class="gn-plugin-hub-row is-active">A6API</button>
+      </div>
+    `;
+
+    expect(findMatchingSlidingSurface(root.querySelector('.gn-plugin-hub-mode-btn'))?.rule).toMatchObject({
+      id: 'plugin-hub-mode-switch',
+      edge: 'pill',
+    });
+    expect(findMatchingSlidingSurface(root.querySelector('.gn-plugin-hub-capsule'))?.rule).toMatchObject({
+      id: 'plugin-hub-capsules',
+      edge: 'pill',
+    });
+    expect(findMatchingSlidingSurface(root.querySelector('.gn-plugin-hub-detail-tab'))?.rule).toMatchObject({
+      id: 'plugin-hub-detail-tabs',
+      edge: 'bottom',
+    });
+    expect(findMatchingSlidingSurface(root.querySelector('.gn-plugin-hub-row'))?.rule).toMatchObject({
+      id: 'plugin-hub-master-list',
+      edge: 'left',
+    });
   });
 });
