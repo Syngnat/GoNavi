@@ -1,6 +1,7 @@
 import type { AIProviderConfig } from '../../../types';
-import { enabledProviderModels } from '../../../utils/aiProviderManagement';
+import { enabledProviderModels, normalizeProviderModels } from '../../../utils/aiProviderManagement';
 import { isLocalCLISubscriptionProvider } from '../../../utils/aiProviderPresets';
+import { isPluginAIProviderNamespace } from '../../../plugins/aiProvider/identity';
 
 export interface ComposerProviderGroup {
   provider: AIProviderConfig;
@@ -33,16 +34,24 @@ export const modelsForProvider = (
   activeProviderId: string,
   dynamicModels: string[],
   discoveredModels: string[] = [],
-): string[] => enabledProviderModels(
-  [
-    ...(provider.id === activeProviderId && dynamicModels.length > 0
-      ? dynamicModels
-      : discoveredModels.length > 0 ? discoveredModels : (provider.models || [])),
-    ...(provider.customModels || []),
-    ...(String(provider.model || '').trim() ? [String(provider.model).trim()] : []),
-  ],
-  provider.disabledModels,
-);
+): string[] => {
+  if (isPluginAIProviderNamespace(provider.type)) {
+    const selectedPluginModels = normalizeProviderModels(provider.customModels);
+    if (selectedPluginModels.length > 0) {
+      return enabledProviderModels(selectedPluginModels, provider.disabledModels);
+    }
+  }
+  return enabledProviderModels(
+    [
+      ...(provider.id === activeProviderId && dynamicModels.length > 0
+        ? dynamicModels
+        : discoveredModels.length > 0 ? discoveredModels : (provider.models || [])),
+      ...(provider.customModels || []),
+      ...(String(provider.model || '').trim() ? [String(provider.model).trim()] : []),
+    ],
+    provider.disabledModels,
+  );
+};
 
 export const buildProviderGroups = (
   providers: AIProviderConfig[] | undefined,

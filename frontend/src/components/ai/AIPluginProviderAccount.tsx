@@ -27,16 +27,37 @@ const resolveAccountAvatarGlyph = (providerName?: string, pluginId?: string): st
 
 type CopyText = (key: string, params?: Record<string, string | number>) => string;
 
-const accountMetrics = (status: AccountStatus | null | undefined, t: CopyText) => [
-  { key: 'balance', label: t('plugin.ai_provider.account.metric_balance'), value: formatAccountAmount(status?.balance) },
-  { key: 'frozen', label: t('plugin.ai_provider.account.metric_frozen'), value: formatAccountAmount(status?.frozenBalance) },
-  { key: 'recharged', label: t('plugin.ai_provider.account.metric_recharged'), value: formatAccountAmount(status?.totalRecharged) },
-  {
-    key: 'concurrency',
-    label: t('plugin.ai_provider.account.metric_concurrency'),
-    value: status?.concurrency === undefined ? '-' : String(status.concurrency),
-  },
-];
+const isNewAPIStyleAccount = (pluginId?: string): boolean =>
+  (pluginId ?? '').toLowerCase().includes('a6api');
+
+const accountMetrics = (status: AccountStatus | null | undefined, t: CopyText, pluginId?: string) => {
+  const legacyNewAPI = isNewAPIStyleAccount(pluginId);
+  const useAffBalance = status?.affBalance !== undefined || legacyNewAPI;
+  const useTotalQuota = status?.totalQuota !== undefined || legacyNewAPI;
+  const useRequestCount = status?.requestCount !== undefined || legacyNewAPI;
+  const requestTotal = status?.requestCount ?? (legacyNewAPI ? status?.concurrency : undefined);
+
+  return [
+    { key: 'balance', label: t('plugin.ai_provider.account.metric_balance'), value: formatAccountAmount(status?.balance) },
+    {
+      key: useAffBalance ? 'affBalance' : 'frozen',
+      label: t(useAffBalance ? 'plugin.ai_provider.account.metric_aff_balance' : 'plugin.ai_provider.account.metric_frozen'),
+      value: formatAccountAmount(status?.affBalance ?? status?.frozenBalance),
+    },
+    {
+      key: useTotalQuota ? 'totalQuota' : 'recharged',
+      label: t(useTotalQuota ? 'plugin.ai_provider.account.metric_total_quota' : 'plugin.ai_provider.account.metric_recharged'),
+      value: formatAccountAmount(status?.totalQuota ?? status?.totalRecharged),
+    },
+    {
+      key: useRequestCount ? 'requests' : 'concurrency',
+      label: t(useRequestCount ? 'plugin.ai_provider.account.metric_requests' : 'plugin.ai_provider.account.metric_concurrency'),
+      value: useRequestCount
+        ? (requestTotal === undefined ? '-' : String(requestTotal))
+        : (status?.concurrency === undefined ? '-' : String(status.concurrency)),
+    },
+  ];
+};
 
 // The account block opens the provider form, so it stays frameless: one header line,
 // one ruled stat strip, then a quiet key list. No nested cards, no full-width buttons.
@@ -52,7 +73,7 @@ function AIPluginProviderAccountInner({ pluginId, providerName, showTitle = true
   const showShell = account.pending || ready;
   const loginLoading = account.busy || account.polling;
   const email = status?.email || status?.userId || '';
-  const metrics = accountMetrics(ready ? status : null, t);
+  const metrics = accountMetrics(ready ? status : null, t, pluginId);
   const keys = account.pending || account.keys.state === 'loading'
     ? { ...account.keys, state: 'loading' as const, items: account.keys.items }
     : account.keys;

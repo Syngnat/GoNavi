@@ -221,3 +221,23 @@ type RenameResponse struct {
 	OldName string     `json:"oldName,omitempty"`
 	Edits   []TextEdit `json:"edits,omitempty"`
 }
+
+// SelectionRangeRequest asks the language service for nested semantic selection ranges.
+type SelectionRangeRequest struct {
+	SQL               string     `json:"sql"`
+	Positions         []Position `json:"positions"`
+	Dialect           string     `json:"dialect"`
+	Driver            string     `json:"driver,omitempty"`
+	OceanBaseProtocol string     `json:"oceanBaseProtocol,omitempty"`
+}
+
+// SelectionRangeNode represents one level of nested selection range (innermost to outermost).
+type SelectionRangeNode struct {
+	Range Range `json:"range"`
+}
+
+// SelectionRangeResponse returns one innermost-to-outermost range chain per requested position.
+type SelectionRangeResponse struct {
+	Supported bool                   `json:"supported"`
+	Chains    [][]SelectionRangeNode `json:"chains"`
+}

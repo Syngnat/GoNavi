@@ -37,7 +37,7 @@ describe('plugin provider identity and immutable config', () => {
     expect(result).toMatchObject({ type, model: 'old-model', secretRef: 'private-ref', hasSecret: true, apiKey: '' });
     expect(() => buildPluginProviderPayload(result as unknown as Record<string, unknown>, config(), 'test')).toThrow();
   });
-  it.each([{ apiFormat: 'anthropic' }, { apiFormat: 'claude-cli' }, { cliPath: '/secret-cli' }, { cliEnv: { TOKEN: 'private' } }, { effort: 'high' }, { thinkingIntensity: 'medium' }, { supportsImages: true }, { authMode: 'bearer' }, { headerTimeoutSeconds: 30 }])('refuses to silently discard unsupported saved settings %j', (patch) => {
+  it.each([{ apiFormat: 'cursor-agent' }, { apiFormat: 'claude-cli' }, { cliPath: '/secret-cli' }, { cliEnv: { TOKEN: 'private' } }, { effort: 'high' }, { thinkingIntensity: 'medium' }, { supportsImages: true }, { authMode: 'bearer' }, { headerTimeoutSeconds: 30 }])('refuses to silently discard unsupported saved settings %j', (patch) => {
     const saved = { ...config(), ...patch } as AIProviderConfig;
     expect(() => buildPluginProviderPayload(pluginProviderEditorSession(saved).formValues!, saved, 'save')).toThrow();
     const cleared = buildPluginProviderPayload({ ...pluginProviderEditorSession(saved).formValues, ...clearedPluginProviderSettings }, saved, 'save');
@@ -77,12 +77,29 @@ describe('plugin provider identity and immutable config', () => {
       apiFormat: 'openai-responses',
     });
     expect(buildPluginProviderPayload({ ...values, apiFormat: 'openai' }, config(), 'save', source).apiFormat).toBe('openai');
+    expect(buildPluginProviderPayload({ ...values, apiFormat: 'anthropic' }, config(), 'save', source).apiFormat).toBe('anthropic');
+    expect(buildPluginProviderPayload({ ...values, apiFormat: 'anthropic' }, config(), 'test', source).apiFormat).toBe('anthropic');
+    expect(buildPluginProviderPayload({ ...values, apiFormat: 'gemini' }, config(), 'save', source).apiFormat).toBe('gemini');
+    expect(buildPluginProviderPayload({ ...values, apiFormat: 'gemini' }, config(), 'test', source).apiFormat).toBe('gemini');
     expect(() => buildPluginProviderPayload({ ...values, model: 'not-declared' }, config(), 'test', source)).toThrow();
     // Explicitly scanned/selected custom models with an endpoint are testable too.
     expect(buildPluginProviderPayload({
       ...values,
       baseUrl: 'https://api-a6api.asia/v1',
       model: 'gpt-6.2-sol',
+      customModels: ['gpt-6.2-sol'],
+    }, config(), 'test', source).model).toBe('gpt-6.2-sol');
+    // Stale manifest default model reconciles to the first selected custom model on save/test.
+    expect(buildPluginProviderPayload({
+      ...values,
+      baseUrl: 'https://api-a6api.asia/v1',
+      model: 'gpt-test',
+      customModels: ['gpt-6.2-sol'],
+    }, config(), 'save', source).model).toBe('gpt-6.2-sol');
+    expect(buildPluginProviderPayload({
+      ...values,
+      baseUrl: 'https://api-a6api.asia/v1',
+      model: 'gpt-test',
       customModels: ['gpt-6.2-sol'],
     }, config(), 'test', source).model).toBe('gpt-6.2-sol');
     // 取值范围仍由 validatePluginProviderConfig 兜底。

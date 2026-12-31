@@ -205,6 +205,7 @@ function AIPluginProviderModelScanInner({
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {
             if (event.key !== 'Enter') return;
+            if (event.nativeEvent.isComposing || event.keyCode === 229) return;
             event.preventDefault();
             addDraft();
           }}

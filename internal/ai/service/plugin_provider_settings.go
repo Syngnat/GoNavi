@@ -132,8 +132,15 @@ func (s *Service) testPluginProvider(config ai.ProviderConfig) map[string]interf
 	if err != nil {
 		return s.providerTestResult("model-response", errors.New("plugin provider is unavailable"))
 	}
-	response, err := instance.Chat(ctx, ai.ChatRequest{Messages: []ai.Message{{Role: "user", Content: "Reply briefly to confirm this model is available."}}, Temperature: 0, MaxTokens: 1})
+	probeMaxTokens := 16
+	if resolved.MaxTokens > 0 && resolved.MaxTokens < probeMaxTokens {
+		probeMaxTokens = resolved.MaxTokens
+	}
+	response, err := instance.Chat(ctx, ai.ChatRequest{Messages: []ai.Message{{Role: "user", Content: "Reply briefly to confirm this model is available."}}, Temperature: 0, MaxTokens: probeMaxTokens})
 	if err != nil {
+		if errors.Is(err, provider.ErrPluginProviderOperation) && err != provider.ErrPluginProviderOperation {
+			return s.providerTestResult("model-response", err)
+		}
 		return s.providerTestResult("model-response", errors.New("plugin provider model check failed"))
 	}
 	if response == nil || (response.Content == "" && response.ReasoningContent == "") {

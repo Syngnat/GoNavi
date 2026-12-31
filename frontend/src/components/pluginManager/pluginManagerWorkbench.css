@@ -3,7 +3,7 @@
   height: 100%;
   min-height: 0;
   overflow: hidden;
-  padding: 12px 16px 16px;
+  padding: 0;
   background: var(--gn-bg-app);
   color: var(--gn-fg-1);
 }
@@ -11,13 +11,5 @@
 .gn-plugin-manager-workbench-body {
   height: 100%;
   min-height: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
-  overscroll-behavior: contain;
-}
-
-@media (max-width: 820px) {
-  .gn-plugin-manager-workbench {
-    padding: 10px 12px 12px;
-  }
+  overflow: hidden;
 }

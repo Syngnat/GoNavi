@@ -4,6 +4,11 @@
 
 ### 中文
 
+- **新增**：数据表列筛选支持从数据库统计全量特定值及出现次数，方便直接查看全部离散值并及时发现异常数据。
+- **新增**：SQL 编辑器新增括号范围实时高亮与双击选中，并在数据表与 SQL 编辑器右键菜单中支持按列类型智能加引号的逗号拼接。
+- **新增**：关于页面新增赞助商横排展示区，并在应用内与项目文档同步补充官方 QQ 问题反馈群入口。
+- **优化**：重做插件市场、已安装管理、市场来源与本地安装界面，支持流畅切页动效、评价时间格式化与详情缓存预热以减少闪烁。
+- **修复**：修复数据表多选单元格复制误带左侧行号的问题，以及插件 AI 供应商离线误报、多格式协议支持、密钥保存重复、删除受阻与并发计数异常。
 - **新增**：新增 A6API 赞助商高速通道与账号登录插件体验，支持查看每日免费额度、签到解锁、免费密钥一键填入与好友邀请奖励。
 - **新增**：重构 AI 模型供应商目录与编辑工作台，内置模型目录自动补全、气泡式模型选择、上下文窗口档位切换、自定义请求体及 Responses 协议切换。
 - **新增**：数据比对与数据同步新增视图、函数、存储过程与触发器等可编程对象支持，并区分 TDengine 超级表、普通表与子表同步。
@@ -21,6 +26,11 @@
 
 ### English
 
+- **New**: Added database-backed distinct value counts in data grid column filters so you can inspect all values across the full table and spot anomalies quickly.
+- **New**: Added live bracket-scope highlighting and double-click inner selection in the SQL editor, plus column-type-aware smart-quoted comma joining in both the data grid and SQL editor context menus.
+- **New**: Added a compact horizontal sponsors showcase to the About GoNavi page and published the official QQ feedback group across the app and documentation.
+- **Improved**: Redesigned the Plugin Hub marketplace, installed details, market sources, and local install views with smooth tab transitions, formatted review timestamps, and detail caching to eliminate flicker.
+- **Fixed**: Fixed multi-cell copy accidentally including row numbers in the data grid, plus plugin AI provider offline status, Gemini and Claude protocol formats, duplicate key creation, key deletion errors, and concurrency counter bugs.
 - **New**: Added A6API sponsor fast-lane support and enhanced account-login plugin workspaces with daily free quota tracking, check-in status, one-click free key fill, and invite rewards.
 - **New**: Redesigned the AI provider directory and editor workbench with automatic public model catalog matching, bubble model selection, context-window tier toggles, custom request bodies, and Responses protocol switching.
 - **New**: Added schema comparison and synchronization support for programmable objects (views, functions, procedures, and triggers), plus native TDengine super/normal/child table handling.

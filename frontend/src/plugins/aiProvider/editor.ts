@@ -29,14 +29,23 @@ export function buildPluginProviderPayload(values: Record<string, unknown>, edit
   if (editing?.id && editing.type !== type) throw new PluginAPIError('plugin.ai_provider.error.identity');
   const apiKey = text('apiKey');
   const rawFormat = text('apiFormat');
-  const apiFormat = rawFormat === 'openai' || rawFormat === 'openai-responses' ? rawFormat : '';
+  const apiFormat = rawFormat === 'openai'
+    || rawFormat === 'openai-responses'
+    || rawFormat === 'anthropic'
+    || rawFormat === 'gemini'
+    ? rawFormat
+    : '';
   const headers = pluginProviderHeaders(values.headerRows, raw.headers as Record<string, string> | undefined);
   const sendHeaders = Object.keys(headers).length > 0 || !editing?.id || raw.pluginUnsupportedCleared === true || Object.keys(editing.headers ?? {}).length > 0;
   const customModels = normalizeProviderModels(raw.customModels);
+  const rawModel = text('model');
+  const resolvedModel = customModels.length > 0 && !customModels.includes(rawModel)
+    ? customModels[0]
+    : rawModel;
   const result: AIProviderConfig = { id: editing?.id || text('id'), type, name: text('name'), apiKey,
     hasSecret: apiKey !== '' || Boolean(editing?.hasSecret || editing?.secretRef || editing?.apiKey), secretRef: editing?.secretRef,
     baseUrl: text('baseUrl'), apiFormat, cliPath: '', cliEnv: raw.pluginUnsupportedCleared === true ? {} : undefined,
-    effort: '', thinkingIntensity: '', headerTimeoutSeconds: 0, model: text('model'), inlineCompletionModel: text('inlineCompletionModel'), authMode: 'api-key',
+    effort: '', thinkingIntensity: '', headerTimeoutSeconds: 0, model: resolvedModel, inlineCompletionModel: text('inlineCompletionModel'), authMode: 'api-key',
     headers: sendHeaders ? headers : undefined, supportsImages: source?.supportsImages ?? false, models: [], maxTokens: 0,
     temperature: raw.temperature === undefined ? 0.7 : Number(raw.temperature), contextWindow: raw.contextWindow === undefined ? 0 : Number(raw.contextWindow),
     customModels };

@@ -16,7 +16,7 @@ export interface GridGestureRowLike {
 }
 
 // 输入类控件内的 Cmd/Ctrl+A 必须保持原生行为（全选文本），不劫持。
-const GRID_SELECT_ALL_INTERACTIVE_SELECTOR = 'input, textarea, [contenteditable="true"], .ant-picker, .ant-select, .ant-dropdown, .ant-modal';
+const GRID_SELECT_ALL_INTERACTIVE_SELECTOR = 'input:not([type="checkbox"]):not([type="radio"]), textarea, [contenteditable="true"], .ant-picker, .ant-select, .ant-dropdown, .ant-modal';
 
 export const isSelectAllKeyCombo = (event: {
   key: string;

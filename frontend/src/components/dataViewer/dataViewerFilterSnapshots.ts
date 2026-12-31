@@ -61,6 +61,7 @@ export const normalizeViewerFilterConditions = (conditions: FilterCondition[] | 
     enabled: cond?.enabled !== false,
     logic: String(cond?.logic || '').trim().toUpperCase() === 'OR' ? 'OR' : 'AND',
     column: String(cond?.column || ''),
+    ...(cond?.columnType ? { columnType: String(cond.columnType) } : {}),
     op: String(cond?.op || '='),
     value: String(cond?.value ?? ''),
     value2: String(cond?.value2 ?? ''),

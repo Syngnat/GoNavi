@@ -6,6 +6,25 @@ import { useI18n } from '../i18n/provider';
 import type { MarketRating } from './types';
 import { MarketRatingComposer } from './MarketRatingComposer';
 
+export function formatMarketTimestamp(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  // Normalize space separator and Go RFC3339Nano (>3 fractional digits, with optional timezone)
+  // so WebKit/Safari Date.parse never returns NaN.
+  const normalized = trimmed
+    .replace(/^(\d{4}-\d{2}-\d{2})\s+/, '$1T')
+    .replace(/(\.\d{3})\d+(?=(?:Z|[+-]\d{2}:?\d{2})?$)/i, '$1');
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(normalized)) {
+    return trimmed;
+  }
+  const date = new Date(normalized);
+  if (Number.isNaN(date.getTime())) {
+    return trimmed;
+  }
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 export interface MarketRatingsPanelProps {
   ratings: MarketRating[];
   websiteURL: string;
@@ -25,7 +44,9 @@ export function MarketRatingsPanel({ ratings, websiteURL, allowed, saving, write
     {ratings.length === 0 && <div className="market-detail-rating-empty"><Typography.Text type="secondary">{t('plugin.market.detail_reviews_empty')}</Typography.Text></div>}
     {ratings.slice((currentPage - 1) * 10, currentPage * 10).map((rating, index) => <article className="market-detail-rating" key={`${rating.userId}-${index}`}>
       <div className="market-detail-rating-header"><Typography.Text strong>{rating.anonymous ? t('plugin.market.anonymous_reviewer') : rating.userName || rating.userId}</Typography.Text><Rate disabled value={rating.stars} /></div>
-      <Typography.Text type="secondary" className="market-detail-rating-meta">{rating.version} · {rating.updatedAt}</Typography.Text>
+      <Typography.Text type="secondary" className="market-detail-rating-meta" title={rating.updatedAt}>
+        {rating.version} · {formatMarketTimestamp(rating.updatedAt)}
+      </Typography.Text>
       <p className="plugin-rating-body">{rating.body}</p>
     </article>)}
     {ratings.length > 10 && <Pagination current={currentPage} onChange={setPage} total={ratings.length} pageSize={10} showSizeChanger={false} />}

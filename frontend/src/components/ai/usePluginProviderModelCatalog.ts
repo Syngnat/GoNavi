@@ -15,16 +15,25 @@ const MAX_PLUGIN_CONTEXT_WINDOW = 8_000_000;
 const MIN_PLUGIN_CONTEXT_WINDOW = 1024;
 const DEFAULT_PLUGIN_CUSTOM_CONTEXT_WINDOW = 128_000;
 
-function mergePluginModels(declaredIds: readonly string[], customModels?: readonly string[]): string[] {
+function normalizeModelIds(ids?: readonly string[]): string[] {
   const seen = new Set<string>();
-  const merged: string[] = [];
-  for (const raw of [...declaredIds, ...(customModels ?? [])]) {
+  const normalized: string[] = [];
+  for (const raw of ids ?? []) {
     const id = typeof raw === 'string' ? raw.trim() : '';
     if (!id || seen.has(id)) continue;
     seen.add(id);
-    merged.push(id);
+    normalized.push(id);
   }
-  return merged;
+  return normalized;
+}
+
+// When the user has explicitly scanned or chosen models for a plugin provider,
+// project only that chosen list instead of re-injecting the plugin manifest's
+// static fallback models into the chat model picker.
+function resolvePluginProviderModels(declaredIds: readonly string[], customModels?: readonly string[]): string[] {
+  const chosen = normalizeModelIds(customModels);
+  if (chosen.length > 0) return chosen;
+  return normalizeModelIds(declaredIds);
 }
 
 function resolvePluginContextProfile(
@@ -78,7 +87,7 @@ export function usePluginProviderModelCatalog(input: PluginModelProjectionInput)
       for (const provider of pluginProviders) {
         const source = catalog.find(provider.type);
         next[provider.id] = source?.available
-          ? mergePluginModels(source.models.map((model) => model.id), provider.customModels)
+          ? resolvePluginProviderModels(source.models.map((model) => model.id), provider.customModels)
           : [];
       }
       return next;
@@ -87,7 +96,7 @@ export function usePluginProviderModelCatalog(input: PluginModelProjectionInput)
       const source = catalog.find(activeProvider.type);
       setDynamicModels(
         source?.available
-          ? mergePluginModels(source.models.map((entry) => entry.id), activeProvider.customModels)
+          ? resolvePluginProviderModels(source.models.map((entry) => entry.id), activeProvider.customModels)
           : [],
       );
       setModelContextProfile(resolvePluginContextProfile(activeProvider, source));

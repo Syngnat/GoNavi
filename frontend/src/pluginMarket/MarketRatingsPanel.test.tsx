@@ -13,7 +13,7 @@ vi.mock('antd', () => {
   const element = (name: string) => ({ children, ...props }: React.PropsWithChildren<Record<string, unknown>>) => React.createElement('div', { ...props, 'data-component': name }, children);
   return { Button: element('button'), Pagination: element('pagination'), Rate: element('rate'), Typography: { Title: element('title'), Text: element('text') } };
 });
-import { MarketRatingsPanel } from './MarketRatingsPanel';
+import { formatMarketTimestamp, MarketRatingsPanel } from './MarketRatingsPanel';
 let renderer: ReturnType<typeof create> | undefined;
 const elements = (name: string) => renderer!.root.findAllByProps({ 'data-component': name });
 async function mount(ratings: MarketRating[] = []) {
@@ -67,5 +67,29 @@ describe('desktop anonymous ratings and public reviews', () => {
     await mount(ratings);
     const texts = renderer!.root.findAllByProps({ 'data-component': 'text' });
     expect(texts.some((node) => node.props.children === '55629071')).toBe(true);
+  });
+  it('formats RFC3339Nano review timestamps into readable YYYY-MM-DD HH:mm', async () => {
+    const formatted = formatMarketTimestamp('2026-10-30T03:25:26.483497Z');
+    expect(formatted).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
+    expect(formatted).not.toContain('T');
+    expect(formatted).not.toContain('Z');
+    expect(formatMarketTimestamp('now')).toBe('now');
+    await mount([{ userId: 'u1', userName: 'Syngnat', pluginId: 'test.ssh', stars: 5, body: 'OK', version: '0.1.1', updatedAt: '2026-10-30T03:25:26.483497Z' }]);
+    const meta = renderer!.root.findByProps({ className: 'market-detail-rating-meta' });
+    const rendered = Array.isArray(meta.props.children) ? meta.props.children.join('') : String(meta.props.children);
+    expect(rendered).toContain(formatted);
+    expect(rendered).not.toContain('.483497Z');
+  });
+
+  it('formats space-separated and timezone-less nanosecond timestamps cleanly', () => {
+    expect(formatMarketTimestamp('2026-10-30 03:25:26.483497Z')).toBe(
+      formatMarketTimestamp('2026-10-30T03:25:26.483497Z'),
+    );
+    expect(formatMarketTimestamp('2026-10-30 03:25:26.483497+08:00')).toBe(
+      formatMarketTimestamp('2026-10-30T03:25:26.483497+08:00'),
+    );
+    expect(formatMarketTimestamp('2026-10-30 03:25:26.483497123')).toBe('2026-10-30 03:25');
+    expect(formatMarketTimestamp('2026-10-30T03:25:26.483497123')).toBe('2026-10-30 03:25');
+    expect(formatMarketTimestamp('2026-12-31 09:00')).toBe('2026-12-31 09:00');
   });
 });

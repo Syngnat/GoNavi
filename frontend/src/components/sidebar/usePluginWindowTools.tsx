@@ -60,11 +60,24 @@ function useWindowToolCatalog(web: boolean) {
   const startup = useRef<ReturnType<typeof setTimeout>>();
   const until = useRef(0);
   const cancelRequest = useRef<() => void>();
-  const publish = useCallback((items: PluginStatus[]) => { current.current.plugins = items; setPlugins(items); }, []);
+  const lastPublishedFingerprint = useRef('');
+  const publish = useCallback((items: PluginStatus[]) => {
+    current.current.plugins = items;
+    const fingerprint = items.map((item) => `${item.manifest.id}:${identity(item)}:${item.manifest.name}:${item.state}`).join('|');
+    if (fingerprint === lastPublishedFingerprint.current) return;
+    lastPublishedFingerprint.current = fingerprint;
+    setPlugins(items);
+  }, []);
   const refresh = useCallback(async (background = false) => {
     if (!current.current.alive) return;
     clearTimeout(startup.current);
-    if (!background) { until.current = Date.now() + STARTUP_WINDOW_MS; publish([]); }
+    until.current = Date.now() + STARTUP_WINDOW_MS;
+    // Never wipe already-running toolbar buttons to [] during focus/lifecycle refreshes;
+    // real revocations are applied synchronously by subscribePluginContributionInvalidation
+    // and atomically replaced once pluginAPI.list() resolves.
+    if (!background && current.current.plugins.length === 0) {
+      publish([]);
+    }
     const ticket = ++current.current.epoch;
     cancelRequest.current?.();
     try {

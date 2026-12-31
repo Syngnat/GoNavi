@@ -1,0 +1,148 @@
+/* Scheme C Plugin Hub Liquid Glass Layer
+ * Strictly gated under body[data-liquid-glass="on"].
+ * Uses ONLY real GoNavi tokens defined in liquidGlassControls.css:
+ *   --gn-glass-bg-card, --gn-glass-bg-control, --gn-glass-bg-control-hover,
+ *   --gn-glass-bg-pill, --gn-glass-bg-track, --gn-glass-border,
+ *   --gn-glass-border-strong, --gn-glass-specular, --gn-glass-track-shadow,
+ *   --gn-glass-shadow-control, --gn-glass-shadow-pill.
+ * 1px micro-gap between master rail and detail stage, 12px rounded cards,
+ * zero nested backdrop-filter, full light/dark/custom accent parity.
+ */
+
+body[data-liquid-glass="on"] .gn-plugin-manager-workbench {
+  padding: 1px;
+  background: transparent;
+}
+
+body[data-liquid-glass="on"] .gn-plugin-hub {
+  gap: 1px;
+  background: transparent;
+}
+
+body[data-liquid-glass="on"] .gn-plugin-hub-rail,
+body[data-liquid-glass="on"] .gn-plugin-hub-stage {
+  border-radius: 12px;
+  border: 1px solid var(--gn-glass-border);
+  background: var(--gn-glass-bg-card);
+  box-shadow:
+    var(--gn-glass-specular),
+    0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+body[data-liquid-glass="on"][data-theme="dark"] .gn-plugin-hub-rail,
+body[data-liquid-glass="on"][data-theme="dark"] .gn-plugin-hub-stage {
+  border-color: var(--gn-glass-border);
+  box-shadow:
+    var(--gn-glass-specular),
+    0 1px 3px rgba(0, 0, 0, 0.32);
+}
+
+body[data-liquid-glass="on"] .gn-plugin-hub-detail-header,
+body[data-liquid-glass="on"] .gn-plugin-hub-review-topbar,
+body[data-liquid-glass="on"] .gn-plugin-hub-review-footer,
+body[data-liquid-glass="on"] .gn-plugin-hub-rail-footer {
+  background: color-mix(in srgb, var(--gn-bg-panel-2) 22%, transparent);
+  border-color: var(--gn-glass-border);
+}
+
+body[data-liquid-glass="on"] .gn-plugin-hub-capsules {
+  border-bottom-color: var(--gn-glass-border);
+}
+
+body[data-liquid-glass="on"] .gn-plugin-hub-mode-switch {
+  background: var(--gn-glass-bg-track);
+  border-color: var(--gn-glass-border);
+  box-shadow: var(--gn-glass-track-shadow);
+}
+
+body[data-liquid-glass="on"] .gn-plugin-hub-mode-pill {
+  background: var(--gn-glass-bg-pill);
+  box-shadow: var(--gn-glass-shadow-pill);
+}
+
+body[data-liquid-glass="on"] .gn-plugin-hub-icon-btn,
+body[data-liquid-glass="on"] .gn-plugin-hub-footer-btn {
+  background: var(--gn-glass-bg-control);
+  border-color: var(--gn-glass-border);
+  box-shadow: var(--gn-glass-shadow-control);
+}
+
+body[data-liquid-glass="on"] .gn-plugin-hub-icon-btn:hover:not(:disabled),
+body[data-liquid-glass="on"] .gn-plugin-hub-footer-btn:hover:not(:disabled) {
+  background: var(--gn-glass-bg-control-hover);
+  border-color: var(--gn-glass-border-strong);
+  box-shadow: var(--gn-glass-shadow-control-hover);
+}
+
+body[data-liquid-glass="on"] .gn-plugin-hub-card {
+  background: var(--gn-glass-bg-control);
+  border-color: var(--gn-glass-border);
+  box-shadow:
+    var(--gn-glass-specular),
+    0 1px 2px rgba(15, 23, 42, 0.035);
+}
+
+body[data-liquid-glass="on"][data-theme="dark"] .gn-plugin-hub-card {
+  box-shadow:
+    var(--gn-glass-specular),
+    0 1px 3px rgba(0, 0, 0, 0.24);
+}
+
+body[data-liquid-glass="on"] .gn-plugin-hub-row.is-active {
+  background: color-mix(in srgb, var(--gn-accent) 12%, var(--gn-glass-bg-control));
+  border-color: var(--gn-glass-border-strong);
+  box-shadow: var(--gn-glass-specular);
+}
+
+body[data-liquid-glass="on"] .gn-plugin-hub-capsule {
+  background: var(--gn-glass-bg-track);
+}
+
+body[data-liquid-glass="on"] .gn-plugin-hub-capsule[data-active="true"] {
+  background: transparent;
+  color: var(--gn-fg-1);
+}
+
+body[data-liquid-glass="on"] .gn-plugin-hub-capsule-pill {
+  background: var(--gn-glass-bg-pill);
+  box-shadow: var(--gn-glass-shadow-pill);
+}
+
+body[data-liquid-glass="on"] .gn-plugin-hub-kv-row,
+body[data-liquid-glass="on"] .gn-plugin-hub-cap-item,
+body[data-liquid-glass="on"] .gn-plugin-hub-perm-chip,
+body[data-liquid-glass="on"] .gn-plugin-hub-diff-list {
+  background: color-mix(in srgb, var(--gn-glass-bg-track) 64%, transparent);
+  border-color: var(--gn-glass-border);
+}
+
+body[data-liquid-glass="on"] .gn-plugin-hub-row-icon,
+body[data-liquid-glass="on"] .gn-plugin-hub-detail-icon {
+  background: var(--gn-glass-bg-pill);
+  border-color: var(--gn-glass-border);
+  box-shadow: var(--gn-glass-specular);
+}
+
+body[data-liquid-glass="on"] .gn-plugin-hub-diff-row {
+  border-top-color: var(--gn-glass-border);
+}
+
+body[data-liquid-glass="on"] .gn-plugin-hub-local-stage-body .plugin-local-install,
+body[data-liquid-glass="on"] .plugin-market-source-row {
+  background: var(--gn-glass-bg-control);
+  border-color: var(--gn-glass-border);
+  box-shadow:
+    var(--gn-glass-specular),
+    0 1px 2px rgba(15, 23, 42, 0.035);
+}
+
+body[data-liquid-glass="on"] .gn-plugin-hub-local-stage-body .plugin-dev-watch,
+body[data-liquid-glass="on"] .plugin-market-source-manager .plugin-stack > .ant-typography {
+  background: color-mix(in srgb, var(--gn-glass-bg-track) 64%, transparent);
+  border-color: var(--gn-glass-border);
+}
+
+body.gn-low-spec .gn-plugin-hub-rail,
+body.gn-low-spec .gn-plugin-hub-stage {
+  backdrop-filter: none !important;
+}

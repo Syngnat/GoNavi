@@ -10,10 +10,11 @@ const GroupChip = ({ name, rate, t }: { name: string; rate?: number; t: CopyText
 );
 
 export default function AIPluginProviderAccountGroupPicker({
-  groups, groupId, t, onChange,
+  groups, groupId, disabled = false, t, onChange,
 }: {
   groups: AccountGroupItem[];
   groupId: string;
+  disabled?: boolean;
   t: CopyText;
   onChange: (id: string) => void;
 }) {
@@ -21,6 +22,9 @@ export default function AIPluginProviderAccountGroupPicker({
   const menuRef = useRef<HTMLUListElement>(null);
   const selected = groups.find((group) => group.id === groupId);
   const pick = (id: string) => { onChange(id); setOpen(false); };
+  useEffect(() => {
+    if (disabled && open) setOpen(false);
+  }, [disabled, open]);
   useEffect(() => {
     const node = menuRef.current;
     if (!open || !node) return undefined;
@@ -39,9 +43,10 @@ export default function AIPluginProviderAccountGroupPicker({
       <button
         type="button"
         className="gn-account-key-select-btn"
+        disabled={disabled}
         aria-haspopup="listbox"
         aria-expanded={open}
-        onClick={() => setOpen((current) => !current)}
+        onClick={() => { if (!disabled) setOpen((current) => !current); }}
       >
         {selected
           ? <GroupChip name={selected.name} rate={selected.rateMultiplier} t={t} />

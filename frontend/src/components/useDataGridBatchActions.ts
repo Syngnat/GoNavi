@@ -8,7 +8,7 @@ import {
 import type { Item } from './DataGridCore';
 import { isTruncatedPreviewValue } from '../utils/dataGridTruncatedValue';
 import { createCellSelectionHandlers } from './dataGrid/batchActions/cellSelectionHandlers';
-import { createCellSelectionInteraction } from './dataGrid/batchActions/cellSelectionInteraction';
+import { createCellSelectionInteraction, DATA_GRID_CELL_SELECT_DRAGGING_CLASS } from './dataGrid/batchActions/cellSelectionInteraction';
 
 export type CellSelectionAutoScrollRect = Pick<
   DOMRect,
@@ -439,17 +439,24 @@ const handleBatchFillCells = useCallback(() => {
 
     const {
       onKeyDown, onMouseDown, onMouseMove, onMouseUp, onClickCapture, onScroll, onPaste,
+      cancelDragSelection,
     } = createCellSelectionHandlers({
       isInteractiveTarget, selectSingleCell, container, getCellInfo, applySelectionUpdate,
       beginCellSelection, ensureAutoScroll, getScrollViewport, getCellInfoFromPoint,
       scheduleSelectionUpdate, stopAutoScroll, ctx,
     });
 
+    const onVisibilityChange = () => {
+      if (document.hidden) cancelDragSelection();
+    };
+
     container.addEventListener('mousedown', onMouseDown);
     container.addEventListener('mousemove', onMouseMove);
     container.addEventListener('click', onClickCapture, true);
     container.addEventListener('scroll', onScroll, true);
     document.addEventListener('mouseup', onMouseUp);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('blur', cancelDragSelection);
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('paste', onPaste);
 
@@ -459,6 +466,8 @@ const handleBatchFillCells = useCallback(() => {
       container.removeEventListener('click', onClickCapture, true);
       container.removeEventListener('scroll', onScroll, true);
       document.removeEventListener('mouseup', onMouseUp);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('blur', cancelDragSelection);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('paste', onPaste);
       if (cellSelectionRafRef.current !== null) {
@@ -473,6 +482,7 @@ const handleBatchFillCells = useCallback(() => {
       pendingCellSelectionStartRef.current = null;
       cellSelectionPointerRef.current = null;
       isDraggingRef.current = false;
+      document.body?.classList?.remove(DATA_GRID_CELL_SELECT_DRAGGING_CLASS);
     };
   }, [addedRows, canModifyData, deletedRowKeys, isActive, isTableSurfaceActive, displayColumnNames, columnIndexMap, effectiveEditLocator, getColumnType, isCellValueEqualForDiff, isWritableResultColumn, markCellSelectionDeleteEligible, markCellSelectionUserSelection, modifiedRows, rowKeyStr, selectedCells, setAddedRows, setModifiedColumns, setModifiedRows, setSelectedCells, splitCellKey, translateDataGrid, updateCellSelection]);
 

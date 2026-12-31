@@ -54,6 +54,7 @@ import type { DataGridRowActionsApi } from './useDataGridRowActions';
 import type { DataGridRowEditorsApi } from './useDataGridRowEditors';
 import type { DataGridProps } from '../../DataGridCore';
 import { dispatchSidebarDatabaseRefresh, dispatchSidebarTableDataRefresh } from '../../../utils/sidebarDatabaseRefresh';
+import { invalidateColumnDatabaseValueCountsCache } from '../columnValueCounts/useColumnDatabaseValueCountsLoader';
 import { resolveSqlDialect } from '../../../utils/sqlDialect';
 import { ensureDataGridSaveSupported } from '../dataGridSaveGuard';
 import { useDataGridSaveLifecycle } from './useDataGridSaveLifecycle';
@@ -251,6 +252,7 @@ export const useDataGridCommit = ({
         const duration = Date.now() - startTime;
         const outcomeUnknown = res?.outcomeUnknown === true;
         if (res.success || outcomeUnknown) {
+            invalidateColumnDatabaseValueCountsCache(connectionId, dbName, tableName);
             const refreshTarget = { connectionId, dbName, schemaName };
             if (supportsSqlQueryExport) {
                 dispatchSidebarTableDataRefresh(refreshTarget, tableName,

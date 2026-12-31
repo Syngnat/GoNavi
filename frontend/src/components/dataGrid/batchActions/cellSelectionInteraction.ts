@@ -8,6 +8,8 @@ import type {
   CellSelectionAutoScrollViewport, CellSelectionAutoScrollController, DataGridBatchActionsContext,
 } from '../../useDataGridBatchActions';
 
+export const DATA_GRID_CELL_SELECT_DRAGGING_CLASS = 'gn-datagrid-cell-select-dragging';
+
 export interface CreateCellSelectionInteractionInput {
   container: HTMLDivElement;
   ctx: DataGridBatchActionsContext;
@@ -235,6 +237,7 @@ export const createCellSelectionInteraction = ({ container, ctx }: CreateCellSel
       setCellEditMode(true);
     }
     suppressCellSelectionClickRef.current = true;
+    document.body?.classList?.add(DATA_GRID_CELL_SELECT_DRAGGING_CLASS);
     document.getSelection?.()?.removeAllRanges();
     pendingCellSelectionStartRef.current = null;
     isDraggingRef.current = true;

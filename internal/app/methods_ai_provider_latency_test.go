@@ -185,3 +185,47 @@ func TestProbeAIProviderEndpointLatencyRejectsServer5xxAndNormalizesOrigin(t *te
 		t.Fatalf("expected HTTP 502 proxy/gateway failure to report unreachable, got %#v", res)
 	}
 }
+
+func TestProbeAIProviderEndpointLatencyHTTP2ServerViaProbeClient(t *testing.T) {
+	restoreGlobalProxyAfterTest(t)
+	if _, err := setGlobalProxyConfig(false, connection.ProxyConfig{}); err != nil {
+		t.Fatalf("disable global proxy for HTTP/2 latency test: %v", err)
+	}
+	setHTTPProxyEnvironmentForTest(t, "", "", "")
+
+	var h2Hits int
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.ProtoMajor == 2 {
+			h2Hits++
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	server.EnableHTTP2 = true
+	server.StartTLS()
+	defer server.Close()
+
+	probeClient := newAIProviderLatencyProbeClient()
+	defer probeClient.CloseIdleConnections()
+	transport, ok := probeClient.Transport.(*http.Transport)
+	if !ok || transport == nil {
+		t.Fatalf("expected *http.Transport from newAIProviderLatencyProbeClient")
+	}
+	serverTransport := server.Client().Transport.(*http.Transport)
+	transport.Proxy = nil
+	if transport.TLSClientConfig != nil {
+		transport.TLSClientConfig = transport.TLSClientConfig.Clone()
+		transport.TLSClientConfig.RootCAs = serverTransport.TLSClientConfig.RootCAs
+	} else {
+		transport.TLSClientConfig = serverTransport.TLSClientConfig.Clone()
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	result := probeAIProviderEndpointLatency(ctx, probeClient, server.URL+"/v1")
+	if !result.Reachable || result.LatencyMs < 1 || result.Samples != downloadSourceProbeSamples {
+		t.Fatalf("expected HTTP/2 server to be reachable across %d samples via probe client, got %#v", downloadSourceProbeSamples, result)
+	}
+	if h2Hits != downloadSourceProbeSamples {
+		t.Fatalf("expected %d HTTP/2 hits on server, got %d", downloadSourceProbeSamples, h2Hits)
+	}
+}

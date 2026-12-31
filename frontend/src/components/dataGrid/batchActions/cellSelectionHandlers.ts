@@ -9,6 +9,7 @@ import {
   traceDataGridPaste, type DataGridPasteSkipReason,
 } from '../../dataGridClipboardPasteFeedback';
 import { stripTruncatedPasteValues } from '../../../utils/dataGridTruncatedValue';
+import { DATA_GRID_CELL_SELECT_DRAGGING_CLASS } from './cellSelectionInteraction';
 import type {
   CellSelectionAutoScrollViewport, CellSelectionAutoScrollController, DataGridBatchActionsContext,
 } from '../../useDataGridBatchActions';
@@ -144,9 +145,36 @@ export const createCellSelectionHandlers = ({
     pendingCellSelectionStartRef.current = { ...cellInfo, x: e.clientX, y: e.clientY };
   };
 
+  const cancelDragSelection = () => {
+    pendingCellSelectionStartRef.current = null;
+    if (!isDraggingRef.current) {
+      document.body?.classList?.remove(DATA_GRID_CELL_SELECT_DRAGGING_CLASS);
+      return;
+    }
+    isDraggingRef.current = false;
+    suppressCellSelectionClickRef.current = false;
+    cellSelectionPointerRef.current = null;
+    document.body?.classList?.remove(DATA_GRID_CELL_SELECT_DRAGGING_CLASS);
+    document.getSelection?.()?.removeAllRanges();
+    stopAutoScroll();
+    if (cellSelectionRafRef.current !== null) {
+      cancelAnimationFrame(cellSelectionRafRef.current);
+      cellSelectionRafRef.current = null;
+    }
+    if (currentSelectionRef.current.size > 0) {
+      setSelectedCells(new Set(currentSelectionRef.current));
+      markCellSelectionDeleteEligible(canModifyData);
+      markCellSelectionUserSelection(true);
+    }
+  };
+
   const onMouseMove = (e: MouseEvent) => {
     const pendingStart = pendingCellSelectionStartRef.current;
     if (!isDraggingRef.current && pendingStart) {
+      if (typeof e.buttons === 'number' && (e.buttons & 1) === 0) {
+        pendingCellSelectionStartRef.current = null;
+        return;
+      }
       const dx = e.clientX - pendingStart.x;
       const dy = e.clientY - pendingStart.y;
       if (Math.hypot(dx, dy) < CELL_SELECTION_DRAG_THRESHOLD_PX) return;
@@ -160,7 +188,14 @@ export const createCellSelectionHandlers = ({
     }
 
     if (!isDraggingRef.current || !selectionStartRef.current) return;
+    if (typeof e.buttons === 'number' && (e.buttons & 1) === 0) {
+      cancelDragSelection();
+      return;
+    }
     e.preventDefault();
+    if ((document.getSelection?.()?.rangeCount ?? 0) > 0) {
+      document.getSelection?.()?.removeAllRanges();
+    }
     cellSelectionPointerRef.current = { x: e.clientX, y: e.clientY };
     ensureAutoScroll();
 
@@ -186,6 +221,8 @@ export const createCellSelectionHandlers = ({
       return;
     }
     isDraggingRef.current = false;
+    document.body?.classList?.remove(DATA_GRID_CELL_SELECT_DRAGGING_CLASS);
+    document.getSelection?.()?.removeAllRanges();
     cellSelectionPointerRef.current = null;
     stopAutoScroll();
 
@@ -247,7 +284,7 @@ export const createCellSelectionHandlers = ({
     const start = selectionStartRef.current;
     const activeElement = document.activeElement as HTMLElement | null;
     const eventTarget = e.target instanceof HTMLElement ? e.target : null;
-    const nativePasteGuard = 'input, textarea, select, [contenteditable="true"], .ant-modal, .ant-dropdown, .ant-select-dropdown, .ant-picker-dropdown, .ant-popover';
+    const nativePasteGuard = 'input:not([type="checkbox"]):not([type="radio"]), textarea, select, [contenteditable="true"], .ant-modal, .ant-dropdown, .ant-select-dropdown, .ant-picker-dropdown, .ant-popover';
     if (activeElement?.closest(nativePasteGuard) || eventTarget?.closest(nativePasteGuard)) {
       if (start) {
         traceDataGridPaste('skipped: focus is in a native editable target', {
@@ -399,5 +436,6 @@ export const createCellSelectionHandlers = ({
   };
   return {
     onKeyDown, onMouseDown, onMouseMove, onMouseUp, onClickCapture, onScroll, onPaste,
+    cancelDragSelection,
   };
 };

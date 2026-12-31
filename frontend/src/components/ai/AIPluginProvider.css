@@ -1854,7 +1854,7 @@ body[data-theme='dark'] .gn-plugin-ready-pill.is-warn {
   box-shadow: var(--gn-shadow-sm, 0 1px 2px rgba(15, 23, 42, 0.06));
 }
 
-/* API format sliding protocol switcher (OpenAI Chat Completions / OpenAI Responses) */
+/* API format sliding protocol switcher (OpenAI Chat / Responses / Anthropic / Gemini) */
 .gn-plugin-api-format-switch {
   position: relative;
   display: inline-flex;
@@ -1886,7 +1886,7 @@ body[data-theme='dark'] .gn-plugin-ready-pill.is-warn {
   align-items: center;
   justify-content: center;
   height: 26px;
-  padding: 0 14px;
+  padding: 0 11px;
   border: 0;
   border-radius: 6px;
   background: transparent;
@@ -2028,7 +2028,7 @@ body[data-liquid-glass='on'] .gn-section,
 body[data-liquid-glass='on'] .gn-plugin-rail-card {
   background: var(--gn-glass-bg-card);
   border-color: var(--gn-glass-border);
-  box-shadow: var(--gn-glass-specular), var(--gn-glass-shadow-card);
+  box-shadow: var(--gn-glass-specular), var(--gn-glass-shadow-control);
 }
 
 body[data-liquid-glass='on'] .gn-plugin-rail-note,

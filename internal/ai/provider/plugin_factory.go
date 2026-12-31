@@ -197,7 +197,7 @@ func bindPluginModel(c *ai.ProviderConfig, d plugin.AIProvider) error {
 		if model.ID != c.Model {
 			continue
 		}
-		if c.APIFormat == "openai-responses" && !hasEndpoint {
+		if isHostCompatOnlyPluginAPIFormat(c.APIFormat) && !hasEndpoint {
 			return ErrPluginProviderConfig
 		}
 		if c.ContextWindow == 0 {

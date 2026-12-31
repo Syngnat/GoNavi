@@ -83,6 +83,28 @@ describe('buildWhereSQL', () => {
       valueSelection: { values: ['show full processlist'] },
     }])).toBe("WHERE ((`info` IS NULL OR `info` NOT IN ('show full processlist')))");
   });
+
+  it('escapes backslashes and formats dialect-specific valueSelection literals safely', () => {
+    expect(buildWhereSQL('mysql', [{
+      column: 'path',
+      op: 'IN',
+      valueSelection: { values: ['C:\\temp\\'] },
+    }])).toBe("WHERE (`path` IN ('C:\\\\temp\\\\'))");
+
+    expect(buildWhereSQL('clickhouse', [{
+      column: 'code',
+      columnType: 'Int64',
+      op: 'IN',
+      valueSelection: { values: ['42', '100'] },
+    }])).toBe('WHERE (`code` IN (42, 100))');
+
+    expect(buildWhereSQL('oracle', [{
+      column: 'created_at',
+      columnType: 'DATE',
+      op: 'IN',
+      valueSelection: { values: ['2021-03-24'], includeEmpty: true },
+    }])).toBe(`WHERE (("created_at" IN (DATE '2021-03-24') OR "created_at" IS NULL))`);
+  });
 });
 
 describe('buildPaginatedSelectSQL', () => {

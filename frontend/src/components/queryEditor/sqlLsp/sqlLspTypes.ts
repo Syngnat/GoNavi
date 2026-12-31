@@ -163,3 +163,25 @@ export interface SqlLspRenameResponse {
   oldName?: string;
   edits?: SqlLspTextEdit[];
 }
+
+export interface SqlLspPosition {
+  line: number;
+  column: number;
+}
+
+export interface SqlLspSelectionRangeRequest {
+  sql: string;
+  positions: SqlLspPosition[];
+  dialect: string;
+  driver?: string;
+  oceanBaseProtocol?: string;
+}
+
+export interface SqlLspSelectionRangeNode {
+  range: SqlLspRange;
+}
+
+export interface SqlLspSelectionRangeResponse {
+  supported: boolean;
+  chains?: SqlLspSelectionRangeNode[][];
+}

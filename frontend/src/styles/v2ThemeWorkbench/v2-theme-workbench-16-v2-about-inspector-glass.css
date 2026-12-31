@@ -379,7 +379,8 @@ body[data-liquid-glass="on"] .gn-v2-about-card {
 }
 
 body[data-liquid-glass="on"] .gn-v2-about-pipe-node,
-body[data-liquid-glass="on"] .gn-v2-about-project-tile {
+body[data-liquid-glass="on"] .gn-v2-about-project-tile,
+body[data-liquid-glass="on"] .gn-v2-about-sponsor-tile {
   border-color: var(--gn-glass-border, var(--gn-br-1));
   background: color-mix(in srgb, var(--gn-bg-input, #ffffff) 48%, transparent);
   box-shadow: var(--gn-glass-specular, inset 0 1px 0 rgba(255, 255, 255, 0.48));
@@ -400,9 +401,14 @@ body[data-liquid-glass="on"][data-theme="dark"] .gn-v2-about-pipe-node.is-ok {
   background: color-mix(in srgb, rgba(16, 185, 129, 0.16) 55%, color-mix(in srgb, var(--gn-bg-panel-2) 52%, transparent));
 }
 
-body[data-liquid-glass="on"] .gn-v2-about-project-tile:hover:not(:disabled) {
+body[data-liquid-glass="on"] .gn-v2-about-project-tile:hover:not(:disabled),
+body[data-liquid-glass="on"] .gn-v2-about-sponsor-tile:hover {
   border-color: color-mix(in srgb, var(--gn-accent) 42%, var(--gn-glass-border, transparent));
   background: color-mix(in srgb, var(--gn-bg-input, #ffffff) 72%, transparent);
+}
+
+body[data-liquid-glass="on"] .gn-v2-about-sponsor-cta {
+  border-color: var(--gn-glass-border, var(--gn-br-1));
 }
 
 body[data-liquid-glass="on"] .gn-v2-about-setting-divider {
@@ -528,6 +534,7 @@ body[data-liquid-glass="on"][data-theme="dark"] .gn-v2-about-inspector-meta {
 
 body[data-liquid-glass="on"][data-theme="dark"] .gn-v2-about-pipe-node,
 body[data-liquid-glass="on"][data-theme="dark"] .gn-v2-about-project-tile,
+body[data-liquid-glass="on"][data-theme="dark"] .gn-v2-about-sponsor-tile,
 body[data-liquid-glass="on"][data-theme="dark"] .gn-v2-about-inspector-notes-card,
 body[data-liquid-glass="on"][data-theme="dark"] .gn-v2-about-inspector-empty {
   border-color: var(--gn-glass-border, rgba(255, 255, 255, 0.08));
@@ -593,6 +600,20 @@ body.gn-low-spec .gn-v2-about-pipe-node.is-mirror-node::after {
 
   body .gn-v2-about-shell .gonavi-about-link-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .gn-v2-about-sponsor-tile {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .gn-v2-about-sponsor-cta {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding-top: 7px;
+    border-top: 1px solid var(--gn-br-1);
   }
 
   .gn-v2-about-project-tile.is-wide {

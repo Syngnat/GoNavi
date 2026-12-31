@@ -17,7 +17,7 @@ func TestPluginConfigRejectsForeignAuthorityBeforeNormalization(t *testing.T) {
 		"namespace whitespace": func(c *ai.ProviderConfig) { c.Type = " plugin:test.models:chat" },
 		"namespace case":       func(c *ai.ProviderConfig) { c.Type = "Plugin:test.models:chat" },
 		"builtin id":           func(c *ai.ProviderConfig) { c.ID = " Gonavi-AI " },
-		"api format":           func(c *ai.ProviderConfig) { c.APIFormat = "anthropic" },
+		"api format":           func(c *ai.ProviderConfig) { c.APIFormat = "cursor-agent" },
 		"cli format":           func(c *ai.ProviderConfig) { c.APIFormat = "claude-cli" },
 		"context too large":    func(c *ai.ProviderConfig) { c.ContextWindow = 8_000_001 },
 		"cli path":             func(c *ai.ProviderConfig) { c.CLIPath = "x" },

@@ -722,4 +722,64 @@ describe('DataGridColumnTitle', () => {
     expect(translate).toHaveBeenCalledWith('data_grid.column.foreign_key_tooltip', { target: 'public.users.id' });
     expect(translate).toHaveBeenCalledWith('data_grid.column.foreign_key_jump_title', { tableName: 'public.users' });
   });
+
+  it('clears prior valueSelection when switching operator or editing manual input before Apply', () => {
+    const onApply = vi.fn(() => true);
+    const renderer = create(
+      <DataGridColumnTitle
+        columnName="status"
+        showColumnType={false}
+        showColumnComment={false}
+        metaFontSize={11}
+        columnMetaHintColor="#999"
+        columnMetaTooltipColor="#fff"
+        darkMode={false}
+        currentValueCounts={[{ key: 'value:active', display: 'active', kind: 'value', count: 3 }]}
+        columnFilter={{
+          active: true,
+          operatorOptions: [
+            { value: 'IN', label: 'In' },
+            { value: 'CONTAINS', label: 'Contains' },
+            { value: '=', label: '=' },
+          ],
+          defaultOperator: 'CONTAINS',
+          initialOperator: 'IN',
+          initialValueSelection: { values: ['active'] },
+          filterLabel: 'Filter',
+          applyLabel: 'Apply',
+          clearLabel: 'Clear',
+          valuePlaceholder: 'Value',
+          secondValuePlaceholder: 'End value',
+          listValuePlaceholder: 'List values',
+          noValuePlaceholder: 'No value needed',
+          isNoValueOp: () => false,
+          isBetweenOp: () => false,
+          isListOp: (op) => op === 'IN',
+          onApply,
+          onClear: () => true,
+        }}
+      />,
+    );
+
+    const operatorSelect = renderer.root.findByType('select');
+    act(() => {
+      operatorSelect.props.onChange({ target: { value: 'CONTAINS' } });
+    });
+    const valueInput = renderer.root.findAllByType('input').find((node) => node.props.placeholder === 'Value');
+    act(() => {
+      valueInput!.props.onChange({ target: { value: 'pending' } });
+    });
+
+    const applyButton = renderer.root.findAllByType('button').find((node) => node.children.includes('Apply'));
+    act(() => {
+      applyButton!.props.onClick({ preventDefault: vi.fn(), stopPropagation: vi.fn() });
+    });
+
+    expect(onApply).toHaveBeenCalledWith({
+      op: 'CONTAINS',
+      value: 'pending',
+      value2: '',
+      valueSelection: undefined,
+    });
+  });
 });

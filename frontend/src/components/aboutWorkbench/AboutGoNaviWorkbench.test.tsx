@@ -206,14 +206,37 @@ describe('AboutGoNaviWorkbench', () => {
     });
     expect(props.handleDownloadSourceChange).toHaveBeenCalledWith('bero');
 
-    const onboardingTile = renderer.root.findAllByType('button').find(
-      (btn) => String(btn.props.className || '').includes('is-wide'),
-    );
+    const onboardingTile = renderer.root.findByProps({ 'data-project-tile': 'onboarding' });
     expect(onboardingTile).toBeDefined();
     act(() => {
-      onboardingTile!.props.onClick();
+      onboardingTile.props.onClick();
     });
     expect(openOnboardingGuide).toHaveBeenCalledWith({ mode: 'full' });
+
+    const writeTextMock = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: writeTextMock },
+    });
+    const qqTile = renderer.root.findByProps({ 'data-project-tile': 'qq_group' });
+    expect(collectText(qqTile)).toContain('app.about.project.qq_group.title');
+    act(() => {
+      qqTile.props.onClick();
+    });
+    expect(writeTextMock).toHaveBeenCalledWith('app.about.project.qq_group.id');
+
+    const hualongCard = renderer.root.findByProps({ 'data-sponsor-card': 'hualong' });
+    act(() => {
+      hualongCard.props.onClick();
+    });
+    expect(BrowserOpenURL).toHaveBeenCalledWith('https://gonavi.hualong.online/');
+
+    const a6apiCard = renderer.root.findByProps({ 'data-sponsor-card': 'a6api' });
+    act(() => {
+      a6apiCard.props.onClick();
+    });
+    expect(BrowserOpenURL).toHaveBeenCalledWith('https://a6api.ai/?auth=register&aff=oGEr');
+    expect(renderer.root.findAllByProps({ 'data-testid': 'about-sponsors-invite-btn' })).toHaveLength(0);
 
     const checkBtn = renderer.root.findAllByType('button').find(
       (btn) => collectText(btn).includes('app.about.action.check_updates'),
@@ -239,6 +262,7 @@ describe('AboutGoNaviWorkbench', () => {
     );
     expect(css).toContain('body[data-liquid-glass="on"] .gn-v2-about-hero');
     expect(css).toContain('body[data-liquid-glass="on"] .gn-v2-about-card');
+    expect(css).toContain('body[data-liquid-glass="on"] .gn-v2-about-sponsor-tile');
     expect(css).toContain('body[data-liquid-glass="on"] .gn-v2-about-inspector');
     expect(css).toContain('body[data-liquid-glass="on"] .gn-v2-about-inspector .gn-v2-update-notes-sponsor');
     expect(css).toContain('rgba(244, 114, 182,');

@@ -9,6 +9,8 @@ import type {
   SqlLspPositionRequest,
   SqlLspRenameRequest,
   SqlLspRenameResponse,
+  SqlLspSelectionRangeRequest,
+  SqlLspSelectionRangeResponse,
 } from './sqlLspTypes';
 
 interface SqlLspQueryResult<T> {
@@ -23,6 +25,7 @@ interface SqlLspWailsApp {
   SQLDefinition?: (req: SqlLspPositionRequest) => Promise<SqlLspQueryResult<SqlLspDefinitionResponse>>;
   SQLHover?: (req: SqlLspPositionRequest) => Promise<SqlLspQueryResult<SqlLspHoverResponse>>;
   SQLRename?: (req: SqlLspRenameRequest) => Promise<SqlLspQueryResult<SqlLspRenameResponse>>;
+  SQLSelectionRange?: (req: SqlLspSelectionRangeRequest) => Promise<SqlLspQueryResult<SqlLspSelectionRangeResponse>>;
 }
 
 type GlobalWithGoApp = typeof globalThis & {
@@ -69,3 +72,8 @@ export const sqlLspHover = (req: SqlLspPositionRequest): Promise<SqlLspHoverResp
 
 export const sqlLspRename = (req: SqlLspRenameRequest): Promise<SqlLspRenameResponse | null> =>
   invokeSqlLspMethod<SqlLspRenameResponse>('SQLRename', req);
+
+export const sqlLspSelectionRange = (
+  req: SqlLspSelectionRangeRequest,
+): Promise<SqlLspSelectionRangeResponse | null> =>
+  invokeSqlLspMethod<SqlLspSelectionRangeResponse>('SQLSelectionRange', req);

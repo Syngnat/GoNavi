@@ -69,4 +69,21 @@ func TestAppSQLLSPAnalyzeLocalizesDiagnosticsAndRegistersWebRPC(t *testing.T) {
 	if !compRes.Success {
 		t.Fatalf("Web RPC SQLComplete failed: %s", compRes.Message)
 	}
+
+	selHandler, ok := handlers["SQLSelectionRange"].(func(context.Context, sqllsp.SelectionRangeRequest) connection.QueryResult)
+	if !ok {
+		t.Fatalf("unexpected SQLSelectionRange handler signature")
+	}
+	selRes := selHandler(context.Background(), sqllsp.SelectionRangeRequest{
+		SQL:       "SELECT * FROM (SELECT a.id FROM orders a)",
+		Positions: []sqllsp.Position{{Line: 1, Column: 24}},
+		Dialect:   "oracle",
+	})
+	if !selRes.Success {
+		t.Fatalf("Web RPC SQLSelectionRange failed: %s", selRes.Message)
+	}
+	selPayload, ok := selRes.Data.(sqllsp.SelectionRangeResponse)
+	if !ok || !selPayload.Supported || len(selPayload.Chains) != 1 || len(selPayload.Chains[0]) < 3 {
+		t.Fatalf("unexpected SQLSelectionRange payload: %+v", selRes.Data)
+	}
 }

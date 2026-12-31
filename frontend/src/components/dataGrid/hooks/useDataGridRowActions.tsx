@@ -130,6 +130,8 @@ export const useDataGridRowActions = ({
                 minWidth: rowNumberColumnWidth,
                 maxWidth: rowNumberColumnWidth,
                 flex: `0 0 ${rowNumberColumnWidth}px`,
+                userSelect: 'none',
+                WebkitUserSelect: 'none',
             },
         }),
         onCell: (record: Item, index?: number) => ({
@@ -141,6 +143,8 @@ export const useDataGridRowActions = ({
                 flex: `0 0 ${rowNumberColumnWidth}px`,
                 padding: 0,
                 textAlign: 'center' as const,
+                userSelect: 'none',
+                WebkitUserSelect: 'none',
               },
             onClick: (event: React.MouseEvent<HTMLElement>) => {
                 event.stopPropagation();
@@ -169,6 +173,8 @@ export const useDataGridRowActions = ({
                         alignItems: 'center',
                         justifyContent: 'center',
                         cursor: 'pointer',
+                        userSelect: 'none',
+                        WebkitUserSelect: 'none',
                     }}
                     onDoubleClick={(event) => {
                         event.preventDefault();

@@ -10,6 +10,7 @@ export interface PluginProviderHealth {
   latencyTier: PluginProviderLatencyTier;
   probedHost: string;
   viaProxy: boolean;
+  error: string;
   reprobe: () => void;
 }
 
@@ -75,6 +76,7 @@ export function usePluginProviderHealth(
   const [latencyMs, setLatencyMs] = useState<number | null>(null);
   const [probedHost, setProbedHost] = useState('');
   const [viaProxy, setViaProxy] = useState(false);
+  const [error, setError] = useState('');
   const [probeNonce, setProbeNonce] = useState(0);
   const seqRef = useRef(0);
   const probingRef = useRef(false);
@@ -100,6 +102,7 @@ export function usePluginProviderHealth(
       setLatencyMs(null);
       setProbedHost('');
       setViaProxy(false);
+      setError('');
       lastProbedRef.current = { pluginId: '', url: '' };
       return undefined;
     }
@@ -112,6 +115,7 @@ export function usePluginProviderHealth(
       setLatencyMs(null);
       setProbedHost('');
       setViaProxy(false);
+      setError('');
       return undefined;
     }
 
@@ -123,6 +127,7 @@ export function usePluginProviderHealth(
       setLatencyMs(null);
       setProbedHost('');
       setViaProxy(false);
+      setError('');
     }
     const delayMs = !forceProbe && isSamePluginUrlEdit ? URL_CHANGE_DEBOUNCE_MS : 0;
 
@@ -140,15 +145,17 @@ export function usePluginProviderHealth(
           setLatencyMs(ok && Number.isFinite(rawMs) && rawMs > 0 ? Math.trunc(rawMs) : null);
           setProbedHost(String(res?.probedHost || res?.host || ''));
           setViaProxy(Boolean(res?.viaProxy));
+          setError(ok ? '' : String(res?.error || '').trim());
           probingRef.current = false;
           setProbing(false);
         })
-        .catch(() => {
+        .catch((err: unknown) => {
           if (seq !== seqRef.current) return;
           setReachable(false);
           setLatencyMs(null);
           setProbedHost('');
           setViaProxy(false);
+          setError(err instanceof Error ? err.message : '');
           probingRef.current = false;
           setProbing(false);
         });
@@ -187,6 +194,7 @@ export function usePluginProviderHealth(
     latencyTier,
     probedHost,
     viaProxy,
+    error,
     reprobe,
   };
 }

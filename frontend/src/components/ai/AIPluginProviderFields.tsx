@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { Button, Form, Input } from 'antd';
 import type { PluginAIModel } from '../../plugins/aiProvider/types';
+import { normalizePluginAPIFormat, type PluginProviderAPIFormat } from '../../plugins/aiProvider/configValidation';
 import { GonaviSlidingActivePill } from '../../ui-kit/primitives/SlidingActivePill';
 import type { AccountKeyItem } from './aiPluginProviderAccountApi';
 import AIPluginProviderKeyPicker from './AIPluginProviderKeyPicker';
@@ -10,17 +11,26 @@ type CopyText = (key: string, params?: Record<string, string | number>) => strin
 
 interface PluginAPIFormatSwitchProps {
   value?: string;
-  onChange?: (next: 'openai' | 'openai-responses') => void;
+  onChange?: (next: PluginProviderAPIFormat) => void;
   t: CopyText;
 }
 
+const PLUGIN_API_FORMAT_OPTIONS: ReadonlyArray<{ value: PluginProviderAPIFormat; labelKey: string }> = [
+  { value: 'openai', labelKey: 'ai_settings.endpoint.openai.label' },
+  { value: 'openai-responses', labelKey: 'ai_settings.endpoint.openai-responses.label' },
+  { value: 'anthropic', labelKey: 'ai_settings.endpoint.anthropic.label' },
+  { value: 'gemini', labelKey: 'ai_settings.endpoint.gemini.label' },
+];
+
+export const pluginAPIFormatLabelKey = (format?: string): string =>
+  `ai_settings.endpoint.${normalizePluginAPIFormat(format)}.label`;
+
+const pluginAPIFormatHintKey = (format?: string): string =>
+  `ai_settings.endpoint.${normalizePluginAPIFormat(format)}.hint`;
+
 function PluginAPIFormatSwitch({ value, onChange, t }: PluginAPIFormatSwitchProps) {
   const trackRef = useRef<HTMLDivElement>(null);
-  const activeFormat: 'openai' | 'openai-responses' = value === 'openai-responses' ? 'openai-responses' : 'openai';
-  const options: ReadonlyArray<{ value: 'openai' | 'openai-responses'; label: string }> = [
-    { value: 'openai', label: t('ai_settings.endpoint.openai.label') },
-    { value: 'openai-responses', label: t('ai_settings.endpoint.openai-responses.label') },
-  ];
+  const activeFormat = normalizePluginAPIFormat(value);
 
   return (
     <div
@@ -36,7 +46,7 @@ function PluginAPIFormatSwitch({ value, onChange, t }: PluginAPIFormatSwitchProp
         deps={[activeFormat]}
         className="gn-plugin-api-format-pill"
       />
-      {options.map((option) => {
+      {PLUGIN_API_FORMAT_OPTIONS.map((option) => {
         const active = activeFormat === option.value;
         return (
           <button
@@ -50,7 +60,7 @@ function PluginAPIFormatSwitch({ value, onChange, t }: PluginAPIFormatSwitchProp
               if (!active) onChange?.(option.value);
             }}
           >
-            {option.label}
+            {t(option.labelKey)}
           </button>
         );
       })}
@@ -78,7 +88,7 @@ export default function AIPluginProviderFields({
   const showSavedKey = hasSavedKey && !replacingKey;
   const choices = (keyChoices ?? []).filter((item) => item.key);
   const contextWindow = model ? modelCatalogWindowFor(catalog, model.id) || model.contextWindow : 0;
-  const activeFormat = apiFormat === 'openai-responses' ? 'openai-responses' : 'openai';
+  const activeFormat = normalizePluginAPIFormat(apiFormat);
   return (
     <div className="gn-field-grid">
       <div className="gn-field is-wide">
@@ -91,7 +101,7 @@ export default function AIPluginProviderFields({
         <Form.Item
           name="apiFormat"
           label={t('ai_settings.form.api_format')}
-          extra={t(activeFormat === 'openai-responses' ? 'ai_settings.endpoint.openai-responses.hint' : 'ai_settings.endpoint.openai.hint')}
+          extra={t(pluginAPIFormatHintKey(activeFormat))}
         >
           <PluginAPIFormatSwitch t={t} />
         </Form.Item>

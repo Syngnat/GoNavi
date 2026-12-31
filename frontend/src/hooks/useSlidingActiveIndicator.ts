@@ -62,6 +62,7 @@ export function useSlidingActiveIndicator({
   const resizeObserverRef = useRef<ResizeObserver | null>(null);
   const observedContainerRef = useRef<HTMLElement | null>(null);
   const observedTargetsRef = useRef<Set<Element>>(new Set());
+  const pendingAfterResizeRef = useRef(false);
 
   const measure = useCallback((allowAnimate: boolean) => {
     const container = containerRef.current;
@@ -107,7 +108,25 @@ export function useSlidingActiveIndicator({
       visible: true,
       animate: shouldAnimate,
     };
-    setRect((prev) => (rectsEqual(prev, next) ? prev : next));
+    setRect((prev) => {
+      if (rectsEqual(prev, next)) {
+        return prev;
+      }
+      // ResizeObserver fires immediately whenever observe(newActiveEl) runs after a tab/mode
+      // switch. When geometry did not actually change, preserve prev.animate so the in-flight
+      // CSS glide transition is not cancelled on frame 1.
+      if (
+        !allowAnimate
+        && prev.visible === next.visible
+        && prev.x === next.x
+        && prev.y === next.y
+        && prev.width === next.width
+        && prev.height === next.height
+      ) {
+        return prev;
+      }
+      return next;
+    });
   }, [activeSelector, containerRef, insetX, insetY]);
 
   const measureRef = useRef(measure);
@@ -141,6 +160,7 @@ export function useSlidingActiveIndicator({
       }
       observedContainerRef.current = null;
       observedTargetsRef.current.clear();
+      pendingAfterResizeRef.current = false;
       return undefined;
     }
 
@@ -159,19 +179,19 @@ export function useSlidingActiveIndicator({
     const isContainerResizing = () => (
       isSidebarResizeActive() || Boolean(container.closest?.('[data-redis-resizing="true"]'))
     );
-    let pendingAfterResize = false;
 
     const handleResizeObserved = () => {
       if (isContainerResizing()) {
-        pendingAfterResize = true;
+        pendingAfterResizeRef.current = true;
         return;
       }
+      pendingAfterResizeRef.current = false;
       measureRef.current(false);
     };
 
     const handleResizeSettled = () => {
-      if (!pendingAfterResize) return;
-      pendingAfterResize = false;
+      if (!pendingAfterResizeRef.current) return;
+      pendingAfterResizeRef.current = false;
       measureRef.current(false);
     };
 
@@ -225,6 +245,7 @@ export function useSlidingActiveIndicator({
     resizeObserverRef.current = null;
     observedContainerRef.current = null;
     observedTargetsRef.current.clear();
+    pendingAfterResizeRef.current = false;
   }, []);
 
   const style: CSSProperties = {

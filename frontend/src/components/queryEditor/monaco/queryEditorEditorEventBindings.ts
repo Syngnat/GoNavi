@@ -26,6 +26,8 @@ import type { createQueryEditorImeAndDropHandlers } from './queryEditorImeAndDro
 import type { createQueryEditorAiInlineGhostActions } from './queryEditorAiInlineGhostActions';
 import type { createQueryEditorNavigationHover } from './queryEditorNavigationHover';
 import { bindQueryEditorLastLineMouseEvents } from './queryEditorLastLineMouseBindings';
+import { bindQueryEditorBracketMouseEvents } from './queryEditorBracketMouseBindings';
+import { bindQueryEditorBracketHighlight } from './queryEditorBracketHighlight';
 
 // 超大文档的引用库扫描延后到安静期，避免每次停顿都付一次全文成本。
 const QUERY_EDITOR_LARGE_DOC_METADATA_SETTLE_DELAY_MS = 1_550;
@@ -445,11 +447,27 @@ export const bindQueryEditorEditorEvents = ({
     editorDomNode?.addEventListener('dragleave', handleEditorDragLeave, true);
     editorDomNode?.addEventListener('drop', handleEditorDrop, true);
 
+    const getBracketDialect = () => normalizeMetadataDialect(connectionsRef.current.find(
+        (item) => item.id === currentConnectionIdRef.current,
+    ));
     const disposeLastLineMouseEvents = bindQueryEditorLastLineMouseEvents(editor, monaco, editorDomNode);
+    const disposeBracketMouseEvents = bindQueryEditorBracketMouseEvents(
+        editor,
+        monaco,
+        editorDomNode,
+        getBracketDialect,
+    );
+    const disposeBracketHighlight = bindQueryEditorBracketHighlight(
+        editor,
+        monaco,
+        getBracketDialect,
+    );
     editor.onDidDispose?.(() => {
         unsubscribeActivation();
         detachWindowListeners(false);
         disposeLastLineMouseEvents();
+        disposeBracketMouseEvents();
+        disposeBracketHighlight();
         disposeSelectionPublisher();
         if (repositionAiInlineGhostRafId !== null) {
             window.cancelAnimationFrame(repositionAiInlineGhostRafId);

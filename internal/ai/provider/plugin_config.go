@@ -20,7 +20,12 @@ var pluginModelID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.:/@+-]{0,127}$`)
 var pluginHeaderName = regexp.MustCompile("^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,128}$")
 
 func isAllowedPluginAPIFormat(format string) bool {
-	return format == "" || format == "openai" || format == "openai-responses"
+	switch format {
+	case "", "openai", "openai-responses", "anthropic", "gemini":
+		return true
+	default:
+		return false
+	}
 }
 
 // ValidatePluginConfig performs no IO, keyring lookup, normalization or activation.

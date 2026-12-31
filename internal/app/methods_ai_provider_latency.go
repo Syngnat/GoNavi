@@ -144,10 +144,13 @@ func newAIProviderLatencyProbeClient() *http.Client {
 			transport.Proxy = http.ProxyURL(proxyURL)
 		}
 	}
-	// Force fresh TCP/TLS handshakes per sample so keep-alive sockets or local
-	// proxy loopback connects never distort end-to-end RTT measurements.
+	// Force fresh connections per sample so keep-alive sockets or local proxy
+	// loopback connects never distort end-to-end RTT measurements. Keep the
+	// cloned ForceAttemptHTTP2 setting intact: http.DefaultTransport.Clone()
+	// retains ALPN NextProtos ["h2", "http/1.1"] on Go 1.26+, and clearing
+	// ForceAttemptHTTP2 disables the HTTP/2 handler while still negotiating h2,
+	// causing HTTP/2 endpoints to fail with malformed HTTP/1.x responses.
 	transport.DisableKeepAlives = true
-	transport.ForceAttemptHTTP2 = false
 	transport.TLSHandshakeTimeout = downloadSourceProbeAttemptTimeout
 	transport.ResponseHeaderTimeout = downloadSourceProbeAttemptTimeout
 	return &http.Client{
@@ -293,6 +296,7 @@ func probeAIProviderEndpointLatency(
 		attemptCtx, cancel := context.WithTimeout(ctx, downloadSourceProbeAttemptTimeout)
 		sample, err := probeAIProviderOriginSample(attemptCtx, client, target)
 		cancel()
+		client.CloseIdleConnections()
 		result.ViaProxy = result.ViaProxy || sample.viaProxy
 		if err != nil {
 			lastErr = err
