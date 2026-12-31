@@ -711,6 +711,7 @@ Issues and PRs welcome. Branch from **`dev`**, PR against **`dev`**.
 | Channel | Notes |
 |---|---|
 | **GitHub Issues** | Preferred for bugs, feature requests, and docs — easier to track and reproduce |
+| **QQ Feedback Group** | `1130258799` — issue feedback, usage discussion, and quick troubleshooting |
 | **WeChat** | `ygf1140302783` (note “GoNavi”) — maintainer can invite you to the community group for discussion |
 
 > For technical reports, include version, OS, and repro steps when possible. Windows blank/crash on intranet images: [WebView2 guide](https://github.com/Syngnat/GoNavi/issues/672).

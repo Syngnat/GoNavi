@@ -6,6 +6,7 @@ import {
   FileTextOutlined,
   GithubOutlined,
   MessageOutlined,
+  QqOutlined,
   RightOutlined,
   WechatOutlined,
 } from '@ant-design/icons';
@@ -23,6 +24,7 @@ interface ProjectTileSpec {
   description: string;
   url?: string;
   copyText?: string;
+  copiedMessage?: string;
   onClick?: () => void;
   wide?: boolean;
 }
@@ -34,50 +36,65 @@ export interface AboutProjectHubCardProps {
   releasesUrl?: string;
 }
 
+const buildProjectHubEntries = ({
+  t,
+  repoUrl,
+  issueUrl,
+  releasesUrl,
+}: AboutProjectHubCardProps): ProjectTileSpec[] => [
+  {
+    key: 'github',
+    icon: <GithubOutlined />,
+    title: t('app.about.project.github.title'),
+    description: t('app.about.project.github.description'),
+    url: repoUrl,
+  },
+  {
+    key: 'issues',
+    icon: <MessageOutlined />,
+    title: t('app.about.project.issues.title'),
+    description: t('app.about.project.issues.description'),
+    url: issueUrl,
+  },
+  {
+    key: 'releases',
+    icon: <FileTextOutlined />,
+    title: t('app.about.project.releases.title'),
+    description: t('app.about.project.releases.description'),
+    url: releasesUrl,
+  },
+  {
+    key: 'wechat',
+    icon: <WechatOutlined />,
+    title: t('app.about.project.wechat.title'),
+    description: t('app.about.project.wechat.description'),
+    copyText: t('app.about.project.wechat.id'),
+    copiedMessage: t('app.about.project.wechat.copied'),
+  },
+  {
+    key: 'qq_group',
+    icon: <QqOutlined />,
+    title: t('app.about.project.qq_group.title'),
+    description: t('app.about.project.qq_group.description'),
+    copyText: t('app.about.project.qq_group.id'),
+    copiedMessage: t('app.about.project.qq_group.copied'),
+  },
+  {
+    key: 'onboarding',
+    icon: <CompassOutlined />,
+    title: t('onboarding.guide.entry.title'),
+    description: t('onboarding.guide.entry.desc'),
+    onClick: () => openOnboardingGuide({ mode: 'full' }),
+  },
+];
+
 export const AboutProjectHubCard: React.FC<AboutProjectHubCardProps> = ({
   t,
   repoUrl,
   issueUrl,
   releasesUrl,
 }) => {
-  const entries: ProjectTileSpec[] = [
-    {
-      key: 'github',
-      icon: <GithubOutlined />,
-      title: t('app.about.project.github.title'),
-      description: t('app.about.project.github.description'),
-      url: repoUrl,
-    },
-    {
-      key: 'issues',
-      icon: <MessageOutlined />,
-      title: t('app.about.project.issues.title'),
-      description: t('app.about.project.issues.description'),
-      url: issueUrl,
-    },
-    {
-      key: 'releases',
-      icon: <FileTextOutlined />,
-      title: t('app.about.project.releases.title'),
-      description: t('app.about.project.releases.description'),
-      url: releasesUrl,
-    },
-    {
-      key: 'wechat',
-      icon: <WechatOutlined />,
-      title: t('app.about.project.wechat.title'),
-      description: t('app.about.project.wechat.description'),
-      copyText: t('app.about.project.wechat.id'),
-    },
-    {
-      key: 'onboarding',
-      icon: <CompassOutlined />,
-      title: t('onboarding.guide.entry.title'),
-      description: t('onboarding.guide.entry.desc'),
-      onClick: () => openOnboardingGuide({ mode: 'full' }),
-      wide: true,
-    },
-  ];
+  const entries = buildProjectHubEntries({ t, repoUrl, issueUrl, releasesUrl });
 
   const handleEntryActivate = (entry: ProjectTileSpec) => {
     if (entry.onClick) {
@@ -91,7 +108,7 @@ export const AboutProjectHubCard: React.FC<AboutProjectHubCardProps> = ({
         return;
       }
       void writeText.call(navigator.clipboard, entry.copyText).then(() => {
-        void message.success(t('app.about.project.wechat.copied'));
+        void message.success(entry.copiedMessage || t('app.about.project.wechat.copied'));
       }).catch(() => {
         void message.error(t('connection_modal.message.copy_failed'));
       });
@@ -126,6 +143,7 @@ export const AboutProjectHubCard: React.FC<AboutProjectHubCardProps> = ({
             <button
               key={entry.key}
               type="button"
+              data-project-tile={entry.key}
               className={`gonavi-about-project-entry gn-v2-about-project-tile${entry.wide ? ' is-wide' : ''}`}
               disabled={!interactive}
               onClick={() => handleEntryActivate(entry)}

@@ -3,6 +3,7 @@ import { Spin } from 'antd';
 import { AboutWorkbenchHero } from './AboutWorkbenchHero';
 import { AboutPolicyCards } from './AboutPolicyCards';
 import { AboutProjectHubCard } from './AboutProjectHubCard';
+import { AboutSponsorsCard } from './AboutSponsorsCard';
 import { AboutReleaseNotesInspector } from './AboutReleaseNotesInspector';
 import { resolveAboutWorkbenchViewModel } from './aboutWorkbenchState';
 import type { DownloadSourceId } from '../../utils/driverManagerTab';
@@ -164,6 +165,7 @@ export const AboutGoNaviWorkbench: React.FC<AboutGoNaviWorkbenchProps> = (props)
             issueUrl={aboutInfo?.issueUrl}
             releasesUrl={displayUpdateInfo?.releaseNotesUrl || aboutInfo?.releaseUrl}
           />
+          <AboutSponsorsCard t={t} />
         </div>
       </div>
 
