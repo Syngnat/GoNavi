@@ -11,6 +11,9 @@ export interface AccountStatus {
   frozenBalance?: number;
   totalRecharged?: number;
   concurrency?: number;
+  affBalance?: number;
+  totalQuota?: number;
+  requestCount?: number;
   status: string;
   expiresAt: string;
 }
@@ -86,6 +89,9 @@ export const parseAccountStatus = (raw: unknown): AccountStatus | null => {
     frozenBalance: asNumber(data.frozenBalance),
     totalRecharged: asNumber(data.totalRecharged),
     concurrency: asNumber(data.concurrency),
+    affBalance: asNumber(data.affBalance),
+    totalQuota: asNumber(data.totalQuota),
+    requestCount: asNumber(data.requestCount),
     status: asText(data.status),
     expiresAt: asText(data.expiresAt),
   };

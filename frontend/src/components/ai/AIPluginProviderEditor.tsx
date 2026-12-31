@@ -16,7 +16,7 @@ import { usePluginProviderAccount } from './usePluginProviderAccount';
 import { useAccountBenefits } from './useAccountBenefits';
 import AIPluginProviderBenefitsCard from './AIPluginProviderBenefitsCard';
 import AIPluginProviderAdvanced from './AIPluginProviderAdvanced';
-import AIPluginProviderFields from './AIPluginProviderFields';
+import AIPluginProviderFields, { pluginAPIFormatLabelKey } from './AIPluginProviderFields';
 import { AIPluginProviderSection } from './AIPluginProviderSection';
 import AISettingsProviderTestResult from './AISettingsProviderTestResult';
 import { PluginLogo } from '../pluginManager/PluginLogo';
@@ -113,8 +113,8 @@ function AIPluginProviderInspectorRail({
           </div>
           <div className="gn-plugin-rail-fact">
             <dt>{t('ai_settings.provider.editor.diagnostics_protocol')}</dt>
-            <dd title={t(apiFormat === 'openai-responses' ? 'ai_settings.endpoint.openai-responses.label' : 'ai_settings.endpoint.openai.label')}>
-              {t(apiFormat === 'openai-responses' ? 'ai_settings.endpoint.openai-responses.label' : 'ai_settings.endpoint.openai.label')}
+            <dd title={t(pluginAPIFormatLabelKey(apiFormat))}>
+              {t(pluginAPIFormatLabelKey(apiFormat))}
             </dd>
           </div>
         </dl>
@@ -200,7 +200,14 @@ export function AIPluginProviderEditor(props: AISettingsProvidersSectionProps) {
   const accountReady = account.status?.state === 'ready';
   const benefits = useAccountBenefits(source?.pluginId, accountReady);
 
-  const modelId = String(watchedModel ?? editingProvider?.model ?? '');
+  const rawCustomModels = normalizeProviderModels(watchedCustomModels ?? editingProvider?.customModels);
+  const customModelsKey = rawCustomModels.join('\u0000');
+  const customModels = useMemo(() => (customModelsKey ? customModelsKey.split('\u0000') : []), [customModelsKey]);
+
+  const rawModelId = String(watchedModel ?? editingProvider?.model ?? '');
+  const modelId = customModels.length > 0 && !customModels.includes(rawModelId)
+    ? customModels[0]
+    : rawModelId;
   const model = source?.models.find((item) => item.id === modelId);
   const formSnapshot = form.getFieldsValue(true) as Record<string, unknown>;
   const foreignCleaned = Boolean(watchedUnsupportedCleared ?? formSnapshot?.pluginUnsupportedCleared);
@@ -223,9 +230,6 @@ export function AIPluginProviderEditor(props: AISettingsProvidersSectionProps) {
     source?.supportsImages === true,
   );
 
-  const rawCustomModels = normalizeProviderModels(watchedCustomModels);
-  const customModelsKey = rawCustomModels.join('\u0000');
-  const customModels = useMemo(() => (customModelsKey ? customModelsKey.split('\u0000') : []), [customModelsKey]);
   const declaredIdsKey = (source?.models.map((item) => item.id) ?? []).join('\u0000');
   const modelsDevLookupIds = useMemo(() => {
     const declaredIds = declaredIdsKey ? declaredIdsKey.split('\u0000') : [];
@@ -404,8 +408,8 @@ export function AIPluginProviderEditor(props: AISettingsProvidersSectionProps) {
             data-latency-tier={health.latencyTier}
             role="status"
             title={health.probedHost
-              ? `${health.probedHost}${health.latencyMs !== null ? ` · ${health.latencyMs}ms` : ''}`
-              : baseUrlValue}
+              ? `${health.probedHost}${health.latencyMs !== null ? ` · ${health.latencyMs}ms` : (!health.online && health.error ? ` · ${health.error}` : '')}`
+              : (!health.online && health.error ? `${baseUrlValue}${baseUrlValue ? ' · ' : ''}${health.error}` : baseUrlValue)}
             onClick={health.reprobe}
           >
             <span className="gn-provider-live-dot" aria-hidden="true" />

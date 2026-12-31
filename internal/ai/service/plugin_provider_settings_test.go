@@ -604,7 +604,7 @@ func pluginProviderTestInvalidCases() []pluginProviderTestInvalidCase {
 		})
 	}
 	return append(tests,
-		pluginProviderTestInvalidCase{name: "foreign API format", mutate: func(c *ai.ProviderConfig) { c.APIFormat = "anthropic" }},
+		pluginProviderTestInvalidCase{name: "foreign API format", mutate: func(c *ai.ProviderConfig) { c.APIFormat = "cursor-agent" }},
 		pluginProviderTestInvalidCase{name: "foreign CLI format", mutate: func(c *ai.ProviderConfig) { c.APIFormat = "claude-cli" }},
 		pluginProviderTestInvalidCase{name: "foreign CLI path", mutate: func(c *ai.ProviderConfig) { c.CLIPath = "must-not-run" }},
 		pluginProviderTestInvalidCase{name: "foreign CLI environment", mutate: func(c *ai.ProviderConfig) { c.CLIEnv = map[string]string{"OPENAI_API_KEY": pluginProviderTestKey} }},

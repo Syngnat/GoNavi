@@ -101,9 +101,30 @@ describe('usePluginProviderModelCatalog custom models and catalog context overri
       root.render(<Harness activeProvider={provider} />);
     });
 
-    expect(providerModels['p-a6']).toEqual(['gpt-5.4', 'gpt-6.2-sol']);
-    expect(dynamicModels).toEqual(['gpt-5.4', 'gpt-6.2-sol']);
+    expect(providerModels['p-a6']).toEqual(['gpt-6.2-sol']);
+    expect(dynamicModels).toEqual(['gpt-6.2-sol']);
     expect(contextProfile).toEqual({ defaultWindow: 500000, options: [500000] });
+  });
+
+  it('falls back to declared manifest models when a plugin provider has no customModels selected', async () => {
+    const provider: AIProviderConfig = {
+      id: 'p-a6-default',
+      type: TYPE,
+      name: 'A6API',
+      apiKey: '',
+      baseUrl: 'https://a6api.cc/v1',
+      model: 'gpt-5.4',
+      customModels: [],
+      maxTokens: 0,
+      temperature: 0.7,
+    };
+
+    await act(async () => {
+      root.render(<Harness activeProvider={provider} />);
+    });
+
+    expect(providerModels['p-a6-default']).toEqual(['gpt-5.4']);
+    expect(dynamicModels).toEqual(['gpt-5.4']);
   });
 
   it('retains catalog-sized context overrides (1M) for declared plugin models and falls back when custom window is 0', async () => {

@@ -21,8 +21,26 @@ export function pluginProviderHeaders(rows: unknown, fallback?: Record<string, s
   }
   return result;
 }
+export type PluginProviderAPIFormat = 'openai' | 'openai-responses' | 'anthropic' | 'gemini';
+
 export const isAllowedPluginAPIFormat = (value: unknown): boolean =>
-  value === undefined || value === '' || value === 'openai' || value === 'openai-responses';
+  value === undefined
+  || value === ''
+  || value === 'openai'
+  || value === 'openai-responses'
+  || value === 'anthropic'
+  || value === 'gemini';
+
+export const normalizePluginAPIFormat = (value: unknown): PluginProviderAPIFormat => {
+  switch (value) {
+    case 'openai-responses':
+    case 'anthropic':
+    case 'gemini':
+      return value;
+    default:
+      return 'openai';
+  }
+};
 
 export function hasForeignPluginProviderSettings(values: Record<string, unknown>, declaredImages = false): boolean {
   return !isAllowedPluginAPIFormat(values.apiFormat)
