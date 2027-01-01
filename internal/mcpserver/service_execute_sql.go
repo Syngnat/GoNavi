@@ -95,6 +95,7 @@ func (s *Service) ExecuteSQL(ctx context.Context, req *mcp.CallToolRequest, args
 	resultSets = maskResultSets(maskingSettings, effectiveDialect, sqlText, resultSets)
 
 	normalizedResults, truncated := normalizeResultSets(resultSets, maxRowsPerResult)
+	normalizedResults = normalizeSQLResultSetsForJSON(normalizedResults)
 	message := strings.TrimSpace(queryResult.Message)
 	// 逐条执行路径达到行预算后停止读取并不再执行剩余语句；原生多语句批次
 	// 的语句已在服务端全部执行（ExecutedCount 等于语句总数），不产生该说明。
@@ -125,6 +126,15 @@ func (s *Service) ExecuteSQL(ctx context.Context, req *mcp.CallToolRequest, args
 		Results:           normalizedResults,
 	}
 	return textResult(formatExecuteSQLResultContent(output)), output, nil
+}
+
+func normalizeSQLResultSetsForJSON(resultSets []sqlResultSet) []sqlResultSet {
+	for index := range resultSets {
+		if rows, ok := connection.NormalizeJSONFloats(resultSets[index].Rows).([]map[string]interface{}); ok {
+			resultSets[index].Rows = rows
+		}
+	}
+	return resultSets
 }
 
 func (s *Service) executeAuthorizedSQL(ctx context.Context, view connection.SavedConnectionView, dbName string, sqlText string, allowMutating bool, maxRowsPerResult int) (connection.QueryResult, string) {

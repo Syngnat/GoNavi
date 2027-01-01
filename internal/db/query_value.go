@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"math"
 	"math/big"
 	"reflect"
 	"strconv"
@@ -88,11 +87,7 @@ func normalizeQueryValueWithDBTypeAndDialect(v interface{}, databaseTypeName, di
 			return strconv.FormatUint(uint64(typed), 10)
 		}
 		return v
-	case float32:
-		return normalizeNonFiniteFloatForJSON(v, float64(typed))
-	case float64:
-		return normalizeNonFiniteFloatForJSON(v, typed)
-	case bool, int8, int16, int32, uint8, uint16, uint32:
+	case bool, float32, float64, int8, int16, int32, uint8, uint16, uint32:
 		return v
 	case time.Time:
 		return normalizeTemporalValueForDisplay(typed, databaseTypeName, dialect)
@@ -479,18 +474,14 @@ func normalizeCompositeQueryValue(v interface{}) interface{} {
 		return nil
 	}
 
-	// 常见标量类型无需反射深拷贝，直接透传（非有限浮点转为 JSON 安全字符串）：与下方 reflect 分支的 default
+	// 常见标量类型无需反射深拷贝，直接透传：与下方 reflect 分支的 default
 	// （normalizeUnsafeIntegerForJS 对未匹配 Kind 返回 original）语义完全等价，
 	// 但省去每单元格一次 reflect.ValueOf，对以 string/float 为主的大结果集
 	// 可显著降低归一化 CPU。
 	// 注：int/uint 系列必须走下方 reflect 分支，以处理超出 JS 安全整数范围的值（转为字符串）。
-	switch typed := v.(type) {
-	case string, bool:
+	switch v.(type) {
+	case string, bool, float32, float64:
 		return v
-	case float32:
-		return normalizeNonFiniteFloatForJSON(v, float64(typed))
-	case float64:
-		return normalizeNonFiniteFloatForJSON(v, typed)
 	}
 
 	switch typed := v.(type) {
@@ -571,25 +562,7 @@ func normalizeCompositeQueryValue(v interface{}) interface{} {
 		}
 		return fmt.Sprintf("%v", v)
 	default:
-		if rv.Kind() == reflect.Float32 || rv.Kind() == reflect.Float64 {
-			return normalizeNonFiniteFloatForJSON(v, rv.Float())
-		}
 		return normalizeUnsafeIntegerForJS(rv, v)
-	}
-}
-
-// normalizeNonFiniteFloatForJSON 将 JSON 无法表示的 NaN/±Inf 转为字符串，
-// 与 numeric NaN 及超大整数的既有字符串约定一致；有限浮点保持原值与原类型。
-func normalizeNonFiniteFloatForJSON(original interface{}, value float64) interface{} {
-	switch {
-	case math.IsNaN(value):
-		return "NaN"
-	case math.IsInf(value, 1):
-		return "Infinity"
-	case math.IsInf(value, -1):
-		return "-Infinity"
-	default:
-		return original
 	}
 }
 
@@ -607,7 +580,7 @@ func normalizeJSONNumberForJS(n json.Number) interface{} {
 	}
 
 	if f, err := n.Float64(); err == nil {
-		return normalizeNonFiniteFloatForJSON(f, f)
+		return f
 	}
 	return text
 }

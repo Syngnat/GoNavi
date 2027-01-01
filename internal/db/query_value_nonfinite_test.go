@@ -15,36 +15,145 @@ import (
 
 type namedNonFiniteFloat float64
 
-func TestNormalizeQueryValueWithDBTypeAndDialect_NonFiniteFloats(t *testing.T) {
+func TestNormalizeQueryValueWithDBTypeAndDialect_KeepsRawNonFiniteFloats(t *testing.T) {
 	cases := []struct {
 		name  string
 		input interface{}
-		want  interface{}
+		check func(t *testing.T, got interface{})
 	}{
-		{name: "float64 NaN", input: math.NaN(), want: "NaN"},
-		{name: "float64 +Inf", input: math.Inf(1), want: "Infinity"},
-		{name: "float64 -Inf", input: math.Inf(-1), want: "-Infinity"},
-		{name: "float32 NaN", input: float32(math.NaN()), want: "NaN"},
-		{name: "float32 +Inf", input: float32(math.Inf(1)), want: "Infinity"},
-		{name: "float32 -Inf", input: float32(math.Inf(-1)), want: "-Infinity"},
-		{name: "named float64 NaN", input: namedNonFiniteFloat(math.NaN()), want: "NaN"},
-		{name: "named float64 +Inf", input: namedNonFiniteFloat(math.Inf(1)), want: "Infinity"},
-		{name: "json.Number NaN", input: json.Number("NaN"), want: "NaN"},
-		{name: "json.Number Infinity", input: json.Number("Infinity"), want: "Infinity"},
-		{name: "finite float64 control", input: 0.1, want: 0.1},
-		{name: "finite negative float64 control", input: -1e-10, want: -1e-10},
-		{name: "finite float32 control", input: float32(-0.25), want: float32(-0.25)},
+		{
+			name:  "float64 NaN",
+			input: math.NaN(),
+			check: func(t *testing.T, got interface{}) {
+				v, ok := got.(float64)
+				if !ok || !math.IsNaN(v) {
+					t.Fatalf("期望保留 float64 NaN，实际=%v(%T)", got, got)
+				}
+			},
+		},
+		{
+			name:  "float64 +Inf",
+			input: math.Inf(1),
+			check: func(t *testing.T, got interface{}) {
+				v, ok := got.(float64)
+				if !ok || !math.IsInf(v, 1) {
+					t.Fatalf("期望保留 float64 +Inf，实际=%v(%T)", got, got)
+				}
+			},
+		},
+		{
+			name:  "float64 -Inf",
+			input: math.Inf(-1),
+			check: func(t *testing.T, got interface{}) {
+				v, ok := got.(float64)
+				if !ok || !math.IsInf(v, -1) {
+					t.Fatalf("期望保留 float64 -Inf，实际=%v(%T)", got, got)
+				}
+			},
+		},
+		{
+			name:  "float32 NaN",
+			input: float32(math.NaN()),
+			check: func(t *testing.T, got interface{}) {
+				v, ok := got.(float32)
+				if !ok || !math.IsNaN(float64(v)) {
+					t.Fatalf("期望保留 float32 NaN，实际=%v(%T)", got, got)
+				}
+			},
+		},
+		{
+			name:  "float32 +Inf",
+			input: float32(math.Inf(1)),
+			check: func(t *testing.T, got interface{}) {
+				v, ok := got.(float32)
+				if !ok || !math.IsInf(float64(v), 1) {
+					t.Fatalf("期望保留 float32 +Inf，实际=%v(%T)", got, got)
+				}
+			},
+		},
+		{
+			name:  "float32 -Inf",
+			input: float32(math.Inf(-1)),
+			check: func(t *testing.T, got interface{}) {
+				v, ok := got.(float32)
+				if !ok || !math.IsInf(float64(v), -1) {
+					t.Fatalf("期望保留 float32 -Inf，实际=%v(%T)", got, got)
+				}
+			},
+		},
+		{
+			name:  "named float64 NaN",
+			input: namedNonFiniteFloat(math.NaN()),
+			check: func(t *testing.T, got interface{}) {
+				v, ok := got.(namedNonFiniteFloat)
+				if !ok || !math.IsNaN(float64(v)) {
+					t.Fatalf("期望保留具名 float64 NaN，实际=%v(%T)", got, got)
+				}
+			},
+		},
+		{
+			name:  "json.Number NaN",
+			input: json.Number("NaN"),
+			check: func(t *testing.T, got interface{}) {
+				v, ok := got.(float64)
+				if !ok || !math.IsNaN(v) {
+					t.Fatalf("期望 json.Number NaN 归一化为 float64 NaN，实际=%v(%T)", got, got)
+				}
+			},
+		},
+		{
+			name:  "json.Number -Infinity",
+			input: json.Number("-Infinity"),
+			check: func(t *testing.T, got interface{}) {
+				v, ok := got.(float64)
+				if !ok || !math.IsInf(v, -1) {
+					t.Fatalf("期望 json.Number -Infinity 归一化为 float64 -Inf，实际=%v(%T)", got, got)
+				}
+			},
+		},
+		{
+			name:  "json.Number 1e500 overflow keeps text",
+			input: json.Number("1e500"),
+			check: func(t *testing.T, got interface{}) {
+				v, ok := got.(string)
+				if !ok || v != "1e500" {
+					t.Fatalf("期望溢出数字保留原文文本 1e500，实际=%v(%T)", got, got)
+				}
+			},
+		},
+		{
+			name:  "finite float64 control",
+			input: 0.1,
+			check: func(t *testing.T, got interface{}) {
+				if got != 0.1 {
+					t.Fatalf("有限 float64 应保持原值，实际=%v(%T)", got, got)
+				}
+			},
+		},
+		{
+			name:  "finite negative float64 control",
+			input: -1e-10,
+			check: func(t *testing.T, got interface{}) {
+				if got != -1e-10 {
+					t.Fatalf("有限负数 float64 应保持原值，实际=%v(%T)", got, got)
+				}
+			},
+		},
+		{
+			name:  "finite float32 control",
+			input: float32(-0.25),
+			check: func(t *testing.T, got interface{}) {
+				if got != float32(-0.25) {
+					t.Fatalf("有限 float32 应保持原值，实际=%v(%T)", got, got)
+				}
+			},
+		},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			got := normalizeQueryValueWithDBTypeAndDialect(tc.input, "FLOAT8", "postgres")
-			if got != tc.want {
-				t.Fatalf("期望 %v(%T)，实际 %v(%T)", tc.want, tc.want, got, got)
-			}
-			if _, err := json.Marshal(got); err != nil {
-				t.Fatalf("归一化后 JSON 编码失败: %v", err)
-			}
+			tc.check(t, got)
 		})
 	}
 }
@@ -60,31 +169,40 @@ func TestNormalizeCompositeQueryValue_NestedNonFiniteFloats(t *testing.T) {
 	}
 
 	got := normalizeCompositeQueryValue(input).(map[string]interface{})
-	if got["ratio"] != "NaN" {
-		t.Fatalf("ratio 期望 NaN，实际=%v(%T)", got["ratio"], got["ratio"])
+	ratio, ok := got["ratio"].(float64)
+	if !ok || !math.IsNaN(ratio) {
+		t.Fatalf("ratio 期望保留原始 float64 NaN，实际=%v(%T)", got["ratio"], got["ratio"])
 	}
 	items, ok := got["items"].([]interface{})
 	if !ok || len(items) != 2 {
 		t.Fatalf("items 结构异常: %v(%T)", got["items"], got["items"])
 	}
-	if items[0] != "Infinity" {
-		t.Fatalf("items[0] 期望 Infinity，实际=%v(%T)", items[0], items[0])
+	positiveInf, ok := items[0].(float32)
+	if !ok || !math.IsInf(float64(positiveInf), 1) {
+		t.Fatalf("items[0] 期望保留 float32 +Inf，实际=%v(%T)", items[0], items[0])
 	}
 	nested, ok := items[1].(map[string]interface{})
 	if !ok {
 		t.Fatalf("nested 结构异常: %v(%T)", items[1], items[1])
 	}
-	if nested["lower"] != "-Infinity" {
-		t.Fatalf("nested.lower 期望 -Infinity，实际=%v(%T)", nested["lower"], nested["lower"])
+	lower, ok := nested["lower"].(float64)
+	if !ok || !math.IsInf(lower, -1) {
+		t.Fatalf("nested.lower 期望保留 float64 -Inf，实际=%v(%T)", nested["lower"], nested["lower"])
 	}
 	if nested["ok"] != -1e-10 {
 		t.Fatalf("nested.ok 有限浮点应保持原值，实际=%v(%T)", nested["ok"], nested["ok"])
 	}
-	if got["named"] != "Infinity" {
-		t.Fatalf("named 期望 Infinity，实际=%v(%T)", got["named"], got["named"])
+	named, ok := got["named"].(namedNonFiniteFloat)
+	if !ok || !math.IsInf(float64(named), 1) {
+		t.Fatalf("named 期望保留具名 float +Inf，实际=%v(%T)", got["named"], got["named"])
 	}
-	if _, err := json.Marshal(got); err != nil {
-		t.Fatalf("嵌套归一化后 JSON 编码失败: %v", err)
+
+	normalized := connection.NormalizeJSONFloats(got)
+	if _, err := json.Marshal(normalized); err != nil {
+		t.Fatalf("JSON 边界归一化后编码失败: %v", err)
+	}
+	if _, ok := got["ratio"].(float64); !ok {
+		t.Fatalf("JSON 编码边界不应改写原始共享结果: %v(%T)", got["ratio"], got["ratio"])
 	}
 }
 
@@ -132,8 +250,8 @@ func (r *nonFiniteRows) Next(dest []driver.Value) error {
 	return nil
 }
 
-// TestQueryResultJSONEncoding_NonFiniteFloats 走真实 database/sql 行扫描路径，
-// 验证 MCP execute_sql 与 gonavi query 共用的 QueryResult JSON 编码不会再因 NaN/Inf 整体失败。
+// TestQueryResultJSONEncoding_NonFiniteFloats 走真实 database/sql 行扫描路径：
+// 内部结果必须保留原始 float 类型，而 QueryResult JSON 编码在边界输出 JSON 安全字符串。
 func TestQueryResultJSONEncoding_NonFiniteFloats(t *testing.T) {
 	database := sql.OpenDB(nonFiniteRowsConnector{
 		columns:     []string{"id", "kind", "ratio", "real_ratio"},
@@ -157,20 +275,45 @@ func TestQueryResultJSONEncoding_NonFiniteFloats(t *testing.T) {
 	if err != nil {
 		t.Fatalf("scanMultiRowsForDialect failed: %v", err)
 	}
+	if len(resultSets) != 1 || len(resultSets[0].Rows) != 4 {
+		t.Fatalf("unexpected result shape: %+v", resultSets)
+	}
+	scanRows := resultSets[0].Rows
+	if value, ok := scanRows[1]["ratio"].(float64); !ok || !math.IsNaN(value) {
+		t.Fatalf("共享扫描层应保留 float64 NaN，实际=%v(%T)", scanRows[1]["ratio"], scanRows[1]["ratio"])
+	}
+	if value, ok := scanRows[1]["real_ratio"].(float32); !ok || !math.IsNaN(float64(value)) {
+		t.Fatalf("共享扫描层应保留 float32 NaN，实际=%v(%T)", scanRows[1]["real_ratio"], scanRows[1]["real_ratio"])
+	}
+	if value, ok := scanRows[2]["ratio"].(float64); !ok || !math.IsInf(value, 1) {
+		t.Fatalf("共享扫描层应保留 float64 +Inf，实际=%v(%T)", scanRows[2]["ratio"], scanRows[2]["ratio"])
+	}
+	if value, ok := scanRows[3]["real_ratio"].(float32); !ok || !math.IsInf(float64(value), -1) {
+		t.Fatalf("共享扫描层应保留 float32 -Inf，实际=%v(%T)", scanRows[3]["real_ratio"], scanRows[3]["real_ratio"])
+	}
+
 	result := connection.QueryResult{Success: true, Data: resultSets}
 	encoded, err := json.Marshal(result)
 	if err != nil {
 		t.Fatalf("QueryResult JSON 编码失败: %v", err)
 	}
-	if !strings.Contains(string(encoded), `"ratio":"NaN"`) ||
-		!strings.Contains(string(encoded), `"ratio":"Infinity"`) ||
-		!strings.Contains(string(encoded), `"ratio":"-Infinity"`) ||
-		!strings.Contains(string(encoded), `"real_ratio":"Infinity"`) ||
-		!strings.Contains(string(encoded), `"real_ratio":"-Infinity"`) {
-		t.Fatalf("编码结果缺少预期字符串值: %s", string(encoded))
+	text := string(encoded)
+	expectedFragments := []string{
+		`"ratio":"NaN"`,
+		`"real_ratio":"NaN"`,
+		`"ratio":"Infinity"`,
+		`"real_ratio":"Infinity"`,
+		`"ratio":"-Infinity"`,
+		`"real_ratio":"-Infinity"`,
+		`"ratio":0.1`,
+		`"real_ratio":-0.25`,
 	}
-	if !strings.Contains(string(encoded), `"ratio":0.1`) ||
-		!strings.Contains(string(encoded), `"real_ratio":-0.25`) {
-		t.Fatalf("有限浮点应保留数值语义: %s", string(encoded))
+	for _, fragment := range expectedFragments {
+		if !strings.Contains(text, fragment) {
+			t.Fatalf("编码结果缺少 %s: %s", fragment, text)
+		}
+	}
+	if value, ok := scanRows[1]["ratio"].(float64); !ok || !math.IsNaN(value) {
+		t.Fatalf("JSON 编码后原始扫描结果不应被改写，实际=%v(%T)", scanRows[1]["ratio"], scanRows[1]["ratio"])
 	}
 }

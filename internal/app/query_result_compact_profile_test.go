@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"encoding/json"
-	"math"
 	"math/rand"
 	"runtime"
 	"strings"
@@ -114,7 +113,7 @@ func TestCompactQueryEncodingFallbacks(t *testing.T) {
 		{name: "small", value: "短文本 <>&"},
 		{name: "incompressible", value: string(noise)},
 		{name: "unknown_shape", value: "legacy", missingColumns: true},
-		{name: "invalid_json", value: math.Inf(1), invalid: true},
+		{name: "invalid_json", value: make(chan int), invalid: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			set := connection.ResultSetData{

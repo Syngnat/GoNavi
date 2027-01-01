@@ -228,7 +228,7 @@ func filterDatabaseObjects(items []connection.DatabaseObject, objectTypes []stri
 }
 
 func remarshal(from interface{}, to interface{}) error {
-	payload, err := json.Marshal(from)
+	payload, err := json.Marshal(connection.NormalizeJSONFloats(from))
 	if err != nil {
 		return err
 	}
