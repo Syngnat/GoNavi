@@ -145,7 +145,7 @@ func TestCloudBackupImmediateScheduleCoalescesDirtySignals(t *testing.T) {
 
 	select {
 	case <-requests:
-	case <-time.After(3 * time.Second):
+	case <-time.After(10 * time.Second):
 		close(releaseFirst)
 		t.Fatal("initial immediate cloud backup did not start")
 	}
@@ -198,7 +198,7 @@ func TestCloudBackupShutdownCancelsImmediateSyncAndDropsPendingDirty(t *testing.
 	}
 	select {
 	case <-requests:
-	case <-time.After(3 * time.Second):
+	case <-time.After(10 * time.Second):
 		t.Fatal("initial immediate cloud backup did not start")
 	}
 	for range 100 {

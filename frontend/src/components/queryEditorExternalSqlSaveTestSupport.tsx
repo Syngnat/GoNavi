@@ -651,6 +651,7 @@ export const mockModule10 = () => {
     SyncOutlined: Icon,
     TableOutlined: Icon,
     ThunderboltOutlined: Icon,
+    ToolOutlined: Icon,
     UndoOutlined: Icon,
   };
 };

@@ -447,7 +447,7 @@ export const bindQueryEditorEditorEvents = ({
     editorDomNode?.addEventListener('dragleave', handleEditorDragLeave, true);
     editorDomNode?.addEventListener('drop', handleEditorDrop, true);
 
-    const getBracketDialect = () => normalizeMetadataDialect(connectionsRef.current.find(
+    const getBracketDialect = () => normalizeMetadataDialect(connectionsRef.current?.find(
         (item) => item.id === currentConnectionIdRef.current,
     ));
     const disposeLastLineMouseEvents = bindQueryEditorLastLineMouseEvents(editor, monaco, editorDomNode);
