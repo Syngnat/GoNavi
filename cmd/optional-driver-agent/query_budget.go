@@ -43,7 +43,7 @@ func normalizeAgentResponseData(value interface{}) interface{} {
 		map[string]int64,
 		map[string]db.TableStorageStats,
 		map[string][]connection.ForeignKeyDefinition,
-		string, bool, int, int64, uint64, float64, []byte:
+		string, bool, int, int64, uint64, []byte:
 		return typed
 	}
 
@@ -85,7 +85,9 @@ func normalizeAgentResponseData(value interface{}) interface{} {
 		}
 		return items
 	default:
-		return value
+		// 驱动代理响应帧是子进程 IPC 的 JSON 边界：非有限浮点（NaN/±Inf）在此
+		// 转为 JSON 安全字符串，避免整帧序列化失败；有限值保持原类型透传。
+		return connection.NormalizeJSONFloats(value)
 	}
 }
 

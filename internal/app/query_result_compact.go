@@ -30,6 +30,30 @@ type CompactQueryResult struct {
 	EncodedData  []byte `json:"encodedData,omitempty"`
 }
 
+// MarshalJSON 在 JSON 边界归一化内嵌 QueryResult 中的非有限浮点。
+// QueryResult 自身实现了 MarshalJSON；这里显式展平字段，避免方法提升后丢失
+// dataEncoding / encodedData 等压缩传输字段。
+func (c CompactQueryResult) MarshalJSON() ([]byte, error) {
+	type queryResultAlias connection.QueryResult
+	type compactQueryResultWire struct {
+		queryResultAlias
+		DataEncoding string `json:"dataEncoding,omitempty"`
+		EncodedData  []byte `json:"encodedData,omitempty"`
+	}
+	normalized := c.QueryResult
+	normalized.Data = connection.NormalizeJSONFloats(normalized.Data)
+	if normalized.Params != nil {
+		if params, ok := connection.NormalizeJSONFloats(normalized.Params).(map[string]any); ok {
+			normalized.Params = params
+		}
+	}
+	return json.Marshal(compactQueryResultWire{
+		queryResultAlias: queryResultAlias(normalized),
+		DataEncoding:     c.DataEncoding,
+		EncodedData:      c.EncodedData,
+	})
+}
+
 func compactQueryResult(result connection.QueryResult) connection.QueryResult {
 	resultSets, ok := result.Data.([]connection.ResultSetData)
 	if !ok {
@@ -65,6 +89,9 @@ func compactQueryResult(result connection.QueryResult) connection.QueryResult {
 // 返回载荷及 data 的 JSON 字节数，供请求诊断复用。编码失败时长度为 0。
 func encodeCompactQueryResult(result connection.QueryResult) (CompactQueryResult, int) {
 	profileJSON := shouldProfileQueryResult(result)
+	// 先做 JSON 边界归一化：结果集可能含 NaN/Infinity，下游 compact 结构与
+	// 压缩/裁剪逻辑都直接 json.Marshal，非有限浮点必须在此变成 JSON 安全字符串。
+	result.Data = connection.NormalizeJSONFloats(result.Data)
 	result = compactQueryResult(result)
 	result.EncodeMs = 0
 	startedAt := time.Now()

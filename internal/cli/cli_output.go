@@ -40,7 +40,7 @@ func renderQueryResult(stdout io.Writer, stderr io.Writer, result connection.Que
 				QueryID:    sanitized.QueryID,
 				Message:    sanitized.Message,
 				Messages:   sanitized.Messages,
-				Data:       sanitized.Data,
+				Data:       connection.NormalizeJSONFloats(sanitized.Data),
 				ResultSets: 0,
 				Rows:       0,
 			})
@@ -56,7 +56,11 @@ func renderQueryResult(stdout io.Writer, stderr io.Writer, result connection.Que
 				return code
 			}
 			for _, row := range set.Rows {
-				if code := emitOutput(stdout, stderr, jsonlRowEvent{Type: "row", ResultSet: index + 1, Data: row}); code != ExitSuccess {
+				rowData, ok := connection.NormalizeJSONFloats(row).(map[string]any)
+				if !ok {
+					rowData = row
+				}
+				if code := emitOutput(stdout, stderr, jsonlRowEvent{Type: "row", ResultSet: index + 1, Data: rowData}); code != ExitSuccess {
 					return code
 				}
 				rows++
