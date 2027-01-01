@@ -5,6 +5,7 @@ package main
 import (
 	"os"
 	"strings"
+	"sync"
 
 	"GoNavi-Wails/shared/i18n"
 
@@ -20,7 +21,98 @@ const (
 	nativeOpenAboutEvent         = "gonavi:native-open-about"
 	nativeMenuLanguageEvent      = "gonavi:native-menu-language"
 	nativeMenuThemeEvent         = "gonavi:native-menu-theme"
+	nativeMenuSyncEvent          = "gonavi:native-menu-sync"
 )
+
+type macMenuSyncPayload struct {
+	Language    string
+	HasLanguage bool
+	Theme       string
+	HasTheme    bool
+}
+
+func unwrapSingleElementSlice(data any) (any, bool) {
+	current := data
+	for depth := 0; depth < 2; depth++ {
+		values, ok := current.([]any)
+		if !ok {
+			return current, true
+		}
+		if len(values) != 1 {
+			return nil, false
+		}
+		current = values[0]
+	}
+	if _, stillSlice := current.([]any); stillSlice {
+		return nil, false
+	}
+	return current, true
+}
+
+func normalizeMacMenuSyncPayload(raw macMenuSyncPayload) (macMenuSyncPayload, bool) {
+	var normalized macMenuSyncPayload
+	if raw.HasLanguage && strings.TrimSpace(raw.Language) != "" {
+		normalized.Language = raw.Language
+		normalized.HasLanguage = true
+	}
+	if raw.HasTheme && strings.TrimSpace(raw.Theme) != "" {
+		normalized.Theme = raw.Theme
+		normalized.HasTheme = true
+	}
+	return normalized, normalized.HasLanguage || normalized.HasTheme
+}
+
+func parseMacMenuStringPayload(data any) (string, bool) {
+	unwrapped, ok := unwrapSingleElementSlice(data)
+	if !ok {
+		return "", false
+	}
+	value, ok := unwrapped.(string)
+	if !ok || strings.TrimSpace(value) == "" {
+		return "", false
+	}
+	return value, true
+}
+
+func parseMacMenuSyncPayload(data any) (macMenuSyncPayload, bool) {
+	unwrapped, ok := unwrapSingleElementSlice(data)
+	if !ok {
+		return macMenuSyncPayload{}, false
+	}
+	switch value := unwrapped.(type) {
+	case macMenuSyncPayload:
+		return normalizeMacMenuSyncPayload(value)
+	case *macMenuSyncPayload:
+		if value == nil {
+			return macMenuSyncPayload{}, false
+		}
+		return normalizeMacMenuSyncPayload(*value)
+	case map[string]any:
+		var payload macMenuSyncPayload
+		if rawLang, ok := value["language"].(string); ok {
+			payload.Language = rawLang
+			payload.HasLanguage = true
+		}
+		if rawTheme, ok := value["theme"].(string); ok {
+			payload.Theme = rawTheme
+			payload.HasTheme = true
+		}
+		return normalizeMacMenuSyncPayload(payload)
+	case map[string]string:
+		var payload macMenuSyncPayload
+		if rawLang, ok := value["language"]; ok {
+			payload.Language = rawLang
+			payload.HasLanguage = true
+		}
+		if rawTheme, ok := value["theme"]; ok {
+			payload.Theme = rawTheme
+			payload.HasTheme = true
+		}
+		return normalizeMacMenuSyncPayload(payload)
+	default:
+		return macMenuSyncPayload{}, false
+	}
+}
 
 // macMenuSection is a top-level menu row plus the submenu it opens. Wails v3's
 // Menu.SetLabel only renames the submenu; the row shown in the macOS menu bar
@@ -42,7 +134,15 @@ func (s macMenuSection) setLabel(label string) {
 // macPreferencesMenu is the v3 port of the v2 preferences menu: four top-level
 // menus that dispatch the same frontend events, relabelled when the frontend
 // reports a language or theme change.
+//
+// All state mutations, relabelling, and full Menu.Update rebuilds are
+// serialized under mu: Wails v3 dispatches each event listener on its own
+// goroutine, and calling MenuItem.SetLabel concurrently with Menu.Update
+// races on item.impl / NSMenuItem destruction on macOS.
 type macPreferencesMenu struct {
+	mu            sync.Mutex
+	appMenu       *application.Menu
+	onMenuUpdate  func()
 	root          macMenuSection
 	preferences   *application.MenuItem
 	themeRoot     macMenuSection
@@ -89,6 +189,10 @@ func (m *macPreferencesMenu) appendTo(menu *application.Menu) {
 	if m == nil || menu == nil {
 		return
 	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	m.appMenu = menu
 	m.root = addMenuSection(menu, "")
 	m.preferences = m.root.menu.Add("")
 	m.preferences.OnClick(m.click(nativeOpenPreferencesEvent))
@@ -105,24 +209,79 @@ func (m *macPreferencesMenu) appendTo(menu *application.Menu) {
 	m.checkUpdate.OnClick(m.click(nativeCheckUpdateEvent))
 	m.about = m.aboutRoot.menu.Add("")
 	m.about.OnClick(m.click(nativeOpenAboutEvent))
-	m.relabel()
+	m.relabelLocked()
 }
 
+// setTheme updates only the leaf theme-toggle MenuItem label under mu without
+// calling Menu.Update(), avoiding unnecessary NSMenu rebuilds on theme toggles.
 func (m *macPreferencesMenu) setTheme(mode string) bool {
 	if m == nil {
 		return false
 	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if !m.updateDarkModeLocked(mode) {
+		return false
+	}
+	m.relabelThemeLocked()
+	return true
+}
+
+// setLanguage relabels every section/item and rebuilds the native menu under
+// mu so macOS top-level NSMenu titles refresh atomically.
+func (m *macPreferencesMenu) setLanguage(value string) bool {
+	if m == nil {
+		return false
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if !m.updateLanguageLocked(value) {
+		return false
+	}
+	m.relabelLocked()
+	m.rebuildMenuLocked()
+	return true
+}
+
+// syncPreferences coalesces language and theme updates into a single locked
+// pass: language changes perform one relabel + Menu.Update(), while theme-only
+// changes update only the leaf theme toggle item.
+func (m *macPreferencesMenu) syncPreferences(payload macMenuSyncPayload) bool {
+	if m == nil {
+		return false
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	languageChanged := payload.HasLanguage && m.updateLanguageLocked(payload.Language)
+	themeChanged := payload.HasTheme && m.updateDarkModeLocked(payload.Theme)
+
+	switch {
+	case languageChanged:
+		m.relabelLocked()
+		m.rebuildMenuLocked()
+		return true
+	case themeChanged:
+		m.relabelThemeLocked()
+		return true
+	default:
+		return false
+	}
+}
+
+func (m *macPreferencesMenu) updateDarkModeLocked(mode string) bool {
 	dark := strings.EqualFold(strings.TrimSpace(mode), "dark")
 	if dark == m.darkMode {
 		return false
 	}
 	m.darkMode = dark
-	m.relabel()
 	return true
 }
 
-func (m *macPreferencesMenu) setLanguage(value string) bool {
-	if m == nil || m.localizer == nil {
+func (m *macPreferencesMenu) updateLanguageLocked(value string) bool {
+	if m.localizer == nil {
 		return false
 	}
 	language, ok := i18n.NormalizeLanguage(value)
@@ -130,34 +289,58 @@ func (m *macPreferencesMenu) setLanguage(value string) bool {
 		return false
 	}
 	m.localizer.SetLanguage(language)
-	m.relabel()
 	return true
 }
 
-func (m *macPreferencesMenu) relabel() {
-	if m == nil {
+func (m *macPreferencesMenu) translateLocked(key string) string {
+	if m.localizer == nil {
+		return key
+	}
+	return m.localizer.T(key, nil)
+}
+
+func (m *macPreferencesMenu) relabelThemeLocked() {
+	if m.theme == nil {
 		return
 	}
-	t := func(key string) string {
-		if m.localizer == nil {
-			return key
-		}
-		return m.localizer.T(key, nil)
-	}
-	m.root.setLabel(t("app.sidebar.settings"))
-	m.preferences.SetLabel(t("app.settings.group.preferences.title"))
-	m.themeRoot.setLabel(t("app.titlebar.theme"))
 	if m.darkMode {
-		m.theme.SetLabel(t("app.native_menu.theme.to_light"))
+		m.theme.SetLabel(m.translateLocked("app.native_menu.theme.to_light"))
 	} else {
-		m.theme.SetLabel(t("app.native_menu.theme.to_dark"))
+		m.theme.SetLabel(m.translateLocked("app.native_menu.theme.to_dark"))
 	}
-	m.themeSettings.SetLabel(t("app.native_menu.theme_settings"))
-	m.driversRoot.setLabel(t("app.tools.entry.drivers.title"))
-	m.drivers.SetLabel(t("app.tools.entry.drivers.title"))
-	m.aboutRoot.setLabel(t("app.settings.group.about.title"))
-	m.checkUpdate.SetLabel(t("app.about.action.check_updates"))
-	m.about.SetLabel(t("app.native_menu.about"))
+}
+
+func (m *macPreferencesMenu) relabelLocked() {
+	m.root.setLabel(m.translateLocked("app.sidebar.settings"))
+	if m.preferences != nil {
+		m.preferences.SetLabel(m.translateLocked("app.settings.group.preferences.title"))
+	}
+	m.themeRoot.setLabel(m.translateLocked("app.titlebar.theme"))
+	m.relabelThemeLocked()
+	if m.themeSettings != nil {
+		m.themeSettings.SetLabel(m.translateLocked("app.native_menu.theme_settings"))
+	}
+	m.driversRoot.setLabel(m.translateLocked("app.tools.entry.drivers.title"))
+	if m.drivers != nil {
+		m.drivers.SetLabel(m.translateLocked("app.tools.entry.drivers.title"))
+	}
+	m.aboutRoot.setLabel(m.translateLocked("app.settings.group.about.title"))
+	if m.checkUpdate != nil {
+		m.checkUpdate.SetLabel(m.translateLocked("app.about.action.check_updates"))
+	}
+	if m.about != nil {
+		m.about.SetLabel(m.translateLocked("app.native_menu.about"))
+	}
+}
+
+func (m *macPreferencesMenu) rebuildMenuLocked() {
+	if m.onMenuUpdate != nil {
+		m.onMenuUpdate()
+		return
+	}
+	if m.appMenu != nil {
+		m.appMenu.Update()
+	}
 }
 
 // resolveStartupMenuLanguage guesses the first-frame menu language from the

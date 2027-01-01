@@ -102,12 +102,22 @@ func containsEmbeddedWriteStatement(dbType string, text string) bool {
 // 首关键字判定由调用方（isReadOnlySQLQuery）先行完成；CTE 体内的写由
 // sqlKeywordAfterLeadingWith 负责，故此处遇到 `with` 直接跳过以免重复判定。
 func firstEmbeddedWriteKeyword(dbType string, text string) string {
+	if keyword := firstEmbeddedWriteKeywordMode(dbType, text, false); keyword != "" {
+		return keyword
+	}
+	if strings.ContainsRune(text, '\\') {
+		return firstEmbeddedWriteKeywordMode(dbType, text, true)
+	}
+	return ""
+}
+
+func firstEmbeddedWriteKeywordMode(dbType string, text string, backslashEscapes bool) string {
 	pos := 0
 	previousToken := ""
 	updateNeedsOfCheck := false
 
 	for pos < len(text) {
-		if next, ok := skipSQLQuotedOrComment(text, pos, dbType); ok {
+		if next, ok := skipSQLQuotedOrCommentMode(text, pos, dbType, backslashEscapes); ok {
 			pos = next
 			continue
 		}

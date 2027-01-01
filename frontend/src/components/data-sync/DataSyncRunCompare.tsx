@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { tableHasCompareDiff } from './compareRepairSql';
 import { DataSyncCompareAppendixTable } from './DataSyncCompareAppendixTable';
 import { DataSyncCompareDetailTable } from './DataSyncCompareDetailTable';
 import { DataSyncCompareMigrationScript } from './DataSyncCompareMigrationScript';
 import { DataSyncCompareFilters, type CompareGroupBy } from './DataSyncCompareFilters';
+import { DataSyncCompareProgrammableSection } from './DataSyncCompareProgrammableSection';
 import { DataSyncCompareSummary } from './DataSyncCompareSummary';
 import { RunEventTimeline } from './DataSyncRunEventTimeline';
 import {
@@ -40,6 +41,9 @@ export function DataSyncRunCompare(props: DataSyncRunHistoryProps) {
   const [riskFilter, setRiskFilter] = useState<CompareRiskBucket[]>([]);
   const [groupBy, setGroupBy] = useState<CompareGroupBy>('table');
   const [detailTab, setDetailTab] = useState<'main' | 'appendix' | 'migration'>('main');
+  useEffect(() => {
+    setDetailTab('main');
+  }, [selectedRunId]);
   // 导出结果就地反馈：成功给出落盘路径，取消保持静默。
   const [exportNotice, setExportNotice] = useState<ExportNotice>(null);
   const onExportPathClick = (path: string) => {
@@ -110,15 +114,33 @@ export function DataSyncRunCompare(props: DataSyncRunHistoryProps) {
   );
   // 迁移脚本由 Shell 侧按目标端方言渲染；拿不到时该页签不出现。
   const migrationSql = onRenderMigrationSql ? onRenderMigrationSql(visibleTables) : '';
+  const programmableObjects = compareResult?.programmableObjects || [];
+  const hasAnyProgrammableDiff = programmableObjects.some(
+    (item) => item.status === 'missing_in_target' || item.status === 'changed',
+  );
+  const hasTables = (compareResult?.tables || []).length > 0;
+  const availableDetailTabs: Array<'main' | 'appendix' | 'migration'> = hasTables
+    ? [
+        'main',
+        ...(hasAppendix ? (['appendix'] as const) : []),
+        ...(migrationSql ? (['migration'] as const) : []),
+      ]
+    : migrationSql
+      ? ['main', 'migration']
+      : ['main'];
+  const effectiveDetailTab: 'main' | 'appendix' | 'migration' =
+    availableDetailTabs.includes(detailTab) ? detailTab : 'main';
   return <>
     {(!isCompareWorkbench && compareResult) || compareDetailOpen ? (
       <section className="gn-data-sync-compare-panel" data-data-sync-compare="true">
         <h2>{t('compare.title')}</h2>
         {isCompareWorkbench &&
           compareResult &&
-          (onExportCompareHtml || compareResult.tables.some((row) =>
-            tableHasCompareDiff(row, compareResult.content || compareMode),
-          )) ? (
+          (onExportCompareHtml ||
+            hasAnyProgrammableDiff ||
+            compareResult.tables.some((row) =>
+              tableHasCompareDiff(row, compareResult.content || compareMode),
+            )) ? (
           <div className="gn-data-sync-compare-toolbar">
             {onGenerateRepairSql ? (
               <button
@@ -198,66 +220,102 @@ export function DataSyncRunCompare(props: DataSyncRunHistoryProps) {
         ) : null}
         {!selectedRunId || !compareResult ? (
           <p>{t('compare.empty')}</p>
-        ) : compareResult.tables.length === 0 ? (
+        ) : compareResult.tables.length === 0 && programmableObjects.length === 0 ? (
           <p>{compareResult.message || t('compare.empty')}</p>
         ) : (
           <>
-            <DataSyncCompareSummary summary={summary} result={compareResult} t={t} />
-            <DataSyncCompareFilters
-              summary={summary}
-              filter={filter}
-              query={query}
-              riskFilter={riskFilter}
-              visibleCount={detailCount}
-              groupBy={groupBy}
-              onFilterChange={setFilter}
-              onQueryChange={setQuery}
-              onRiskFilterChange={setRiskFilter}
-              onGroupByChange={setGroupBy}
-              onCopyAll={onCopyCompareSql ? () => onCopyCompareSql(visibleTables) : undefined}
-              t={t}
-            />
-            {hasAppendix || migrationSql ? (
-              <div className="gn-data-sync-compare-detail-tabs" role="tablist">
-                {(['main', 'appendix', 'migration'] as const).map((key) => (
-                  <button
-                    key={key}
-                    type="button"
-                    role="tab"
-                    className="gn-data-sync-compare-detail-tab"
-                    data-detail-tab={key}
-                    aria-selected={detailTab === key}
-                    onClick={() => setDetailTab(key)}
-                  >
-                    {t(key === 'main'
-                      ? 'compare.appendix.tab_main'
-                      : key === 'appendix'
-                        ? 'compare.appendix.tab_appendix'
-                        : 'compare.migration.tab')}
-                  </button>
-                ))}
-              </div>
+            {hasTables ? (
+              <>
+                <DataSyncCompareSummary summary={summary} result={compareResult} t={t} />
+                <DataSyncCompareFilters
+                  summary={summary}
+                  filter={filter}
+                  query={query}
+                  riskFilter={riskFilter}
+                  visibleCount={detailCount}
+                  groupBy={groupBy}
+                  onFilterChange={setFilter}
+                  onQueryChange={setQuery}
+                  onRiskFilterChange={setRiskFilter}
+                  onGroupByChange={setGroupBy}
+                  onCopyAll={onCopyCompareSql ? () => onCopyCompareSql(visibleTables) : undefined}
+                  t={t}
+                />
+                {availableDetailTabs.length > 1 ? (
+                  <div className="gn-data-sync-compare-detail-tabs" role="tablist">
+                    {availableDetailTabs.map((key) => (
+                      <button
+                        key={key}
+                        type="button"
+                        role="tab"
+                        className="gn-data-sync-compare-detail-tab"
+                        data-detail-tab={key}
+                        aria-selected={effectiveDetailTab === key}
+                        onClick={() => setDetailTab(key)}
+                      >
+                        {t(key === 'main'
+                          ? 'compare.appendix.tab_main'
+                          : key === 'appendix'
+                            ? 'compare.appendix.tab_appendix'
+                            : 'compare.migration.tab')}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+                {effectiveDetailTab === 'migration' ? (
+                  <DataSyncCompareMigrationScript
+                    sql={migrationSql}
+                    copyText={copyCompareText ?? (async () => false)}
+                    t={t}
+                  />
+                ) : effectiveDetailTab === 'appendix' && hasAppendix ? (
+                  <DataSyncCompareAppendixTable result={compareResult} t={t} />
+                ) : detailRows.length === 0 ? (
+                  <p className="gn-data-sync-compare-empty-filter" data-data-sync-compare-empty-filter="true">
+                    {t('compare.filters.empty')}
+                  </p>
+                ) : (
+                  <DataSyncCompareDetailTable
+                    rows={detailRows}
+                    groups={groupBy === 'kind' ? detailGroups : null}
+                    groupBy={groupBy}
+                    t={t}
+                  />
+                )}
+              </>
+            ) : availableDetailTabs.length > 1 ? (
+              <>
+                <div className="gn-data-sync-compare-detail-tabs" role="tablist">
+                  {availableDetailTabs.map((key) => (
+                    <button
+                      key={key}
+                      type="button"
+                      role="tab"
+                      className="gn-data-sync-compare-detail-tab"
+                      data-detail-tab={key}
+                      aria-selected={effectiveDetailTab === key}
+                      onClick={() => setDetailTab(key)}
+                    >
+                      {t(key === 'main' ? 'studio.programmable.compare_title' : 'compare.migration.tab')}
+                    </button>
+                  ))}
+                </div>
+                {effectiveDetailTab === 'migration' ? (
+                  <DataSyncCompareMigrationScript
+                    sql={migrationSql}
+                    copyText={copyCompareText ?? (async () => false)}
+                    t={t}
+                  />
+                ) : null}
+              </>
             ) : null}
-            {detailTab === 'migration' ? (
-              <DataSyncCompareMigrationScript
-                sql={migrationSql}
-                copyText={copyCompareText ?? (async () => false)}
+            {hasTables || effectiveDetailTab !== 'migration' ? (
+              <DataSyncCompareProgrammableSection
+                items={programmableObjects}
+                copyText={copyCompareText}
                 t={t}
               />
-            ) : detailTab === 'appendix' && hasAppendix ? (
-              <DataSyncCompareAppendixTable result={compareResult} t={t} />
-            ) : detailRows.length === 0 ? (
-              <p className="gn-data-sync-compare-empty-filter" data-data-sync-compare-empty-filter="true">
-                {t('compare.filters.empty')}
-              </p>
-            ) : (
-              <DataSyncCompareDetailTable
-                rows={detailRows}
-                groups={groupBy === 'kind' ? detailGroups : null}
-                groupBy={groupBy}
-                t={t}
-              />
-            )}
+            ) : null}
           </>
         )}
       </section>

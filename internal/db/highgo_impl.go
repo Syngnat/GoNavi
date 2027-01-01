@@ -55,6 +55,7 @@ func (h *HighGoDB) getDSN(config connection.ConnectionConfig) string {
 	applyPostgresSSLPathParams(q, config)
 	q.Set("connect_timeout", strconv.Itoa(getConnectTimeoutSeconds(config)))
 	mergeConnectionParamsFromConfigWithAllowlist(q, config, highGoConnectionParamNames, "postgres", "postgresql", "highgo")
+	enforcePostgresReadOnlyDSNParams(q, config)
 	u.RawQuery = q.Encode()
 
 	return u.String()

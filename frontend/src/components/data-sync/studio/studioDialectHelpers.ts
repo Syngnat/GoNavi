@@ -5,6 +5,7 @@ import {
 } from '../compareRepairSqlQuote';
 import type {
   DataSyncFieldMetadata,
+  DataSyncObjectMetadata,
   DataSyncTableMapping,
 } from '../model';
 
@@ -129,6 +130,8 @@ export interface StudioTableDdlPreviewInput {
   targetExists: boolean;
   sourceFields: DataSyncFieldMetadata[];
   targetFields: DataSyncFieldMetadata[];
+  sourceObjectMeta?: DataSyncObjectMetadata;
+  parentStableOverride?: string;
   autoAddColumns: boolean;
   createIndexes: boolean;
 }
@@ -149,6 +152,8 @@ export const buildStudioTableDdlPreview = ({
   targetExists,
   sourceFields,
   targetFields,
+  sourceObjectMeta,
+  parentStableOverride,
   autoAddColumns,
   createIndexes,
 }: StudioTableDdlPreviewInput): string => {
@@ -194,6 +199,7 @@ export const buildStudioTableDdlPreview = ({
               key: Boolean(srcMeta?.key) || mapping.keyColumns.some(
                 (k) => k.trim().toLowerCase() === fm.sourceField.trim().toLowerCase(),
               ),
+              tag: Boolean(srcMeta?.tag),
             };
           })
           .filter((col) => col.targetName.trim())
@@ -209,10 +215,43 @@ export const buildStudioTableDdlPreview = ({
               mapping.keyColumns.some(
                 (k) => k.trim().toLowerCase() === sf.name.trim().toLowerCase(),
               ),
+            tag: Boolean(sf.tag),
           };
         });
 
   if (!targetExists && mapping.targetMode === 'create_or_reuse') {
+    if (dialect === 'tdengine') {
+      const tdengineKind =
+        sourceObjectMeta?.tableKind ||
+        (activeColumns.some((col) => col.tag) ? 'stable' : 'normal');
+      if (tdengineKind === 'child') {
+        const parentName =
+          parentStableOverride?.trim() ||
+          sourceObjectMeta?.parentStable?.trim() ||
+          '<super_table>';
+        const qualifiedParent = qualifyTable(parentName, targetSchema || '', dialect);
+        lines.push(`-- TDengine child table (USING ${parentName}; exact TAGS values are read from source SHOW CREATE TABLE on execution).`);
+        lines.push(`CREATE TABLE IF NOT EXISTS ${qualified} USING ${qualifiedParent} TAGS (...);`);
+        return lines.join('\n');
+      }
+      const dataCols = activeColumns.filter((col) => !col.tag);
+      const tagCols = activeColumns.filter((col) => col.tag);
+      const formatTdCol = (col: (typeof activeColumns)[number]) =>
+        `  ${quoteIdentifier(col.targetName, dialect)} ${formatColumnType({ name: col.targetName, type: col.type, nullable: col.nullable, key: col.key, ordinal: 0 }, dialect)}`;
+      if (tdengineKind === 'stable' && tagCols.length > 0) {
+        lines.push('-- TDengine super table (schema only; data rows are synced through child tables).');
+        lines.push(`CREATE STABLE IF NOT EXISTS ${qualified} (`);
+        lines.push(dataCols.map(formatTdCol).join(',\n'));
+        lines.push(') TAGS (');
+        lines.push(tagCols.map(formatTdCol).join(',\n'));
+        lines.push(');');
+        return lines.join('\n');
+      }
+      lines.push(`CREATE TABLE IF NOT EXISTS ${qualified} (`);
+      lines.push(dataCols.map(formatTdCol).join(',\n'));
+      lines.push(');');
+      return lines.join('\n');
+    }
     const pkCols = activeColumns.filter((col) => col.key).map((col) => quoteIdentifier(col.targetName, dialect));
     const colLines = activeColumns.map((col) => {
       const colIdent = quoteIdentifier(col.targetName, dialect);

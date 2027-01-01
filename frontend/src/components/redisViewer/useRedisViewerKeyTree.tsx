@@ -1,5 +1,9 @@
 import React, { useEffect, useMemo, useCallback } from 'react';
 import {
+    createSidebarResizeAwareFrameScheduler,
+    isSidebarResizeActive,
+} from '../../utils/sidebarResizeLifecycle';
+import {
     REDIS_TREE_HIDE_TTL_THRESHOLD,
     REDIS_LARGE_KEYSPACE_THRESHOLD,
     REDIS_KEY_VIRTUAL_SCROLL_THRESHOLD,
@@ -21,7 +25,8 @@ import {
     isGroupFullyChecked,
 } from '../redisViewerTree';
 import type { DataNode } from 'antd/es/tree';
-import { Space, Tag, Tooltip, Button } from 'antd';
+import { Space, Tag, Button, Tooltip } from 'antd';
+import { RedisOverflowTooltip } from './RedisInspectorControls';
 import {
     DownOutlined,
     RightOutlined,
@@ -60,6 +65,7 @@ export interface UseRedisViewerKeyTreeInput {
     showTreeKeyTTL: RedisViewerStateApi['showTreeKeyTTL'];
     formatTTL: RedisViewerKeyActionsApi['formatTTL'];
     keyAccentColor: RedisViewerStateApi['keyAccentColor'];
+    hasMore: RedisViewerStateApi['hasMore'];
 }
 
 export const useRedisViewerKeyTree = ({
@@ -88,59 +94,108 @@ export const useRedisViewerKeyTree = ({
     showTreeKeyTTL,
     formatTTL,
     keyAccentColor,
+    hasMore,
 }: UseRedisViewerKeyTreeInput) => {
     useEffect(() => {
         const target = leftPanelRef.current;
         if (!target) return;
 
+        const isResizing = () => (
+            isSidebarResizeActive() || Boolean(target.closest?.('[data-redis-resizing="true"]'))
+        );
         const updateTTLVisibility = (width: number) => {
             const nextShowTTL = width > REDIS_TREE_HIDE_TTL_THRESHOLD;
             setShowTreeKeyTTL((prev) => (prev === nextShowTTL ? prev : nextShowTTL));
         };
+        let pendingWidth: number | null = null;
+        const syncFromTarget = () => {
+            if (isResizing()) return;
+            const width = pendingWidth ?? Math.round(target.getBoundingClientRect().width);
+            pendingWidth = null;
+            updateTTLVisibility(width);
+        };
+        const scheduler = createSidebarResizeAwareFrameScheduler(syncFromTarget);
 
-        updateTTLVisibility(Math.round(target.getBoundingClientRect().width));
+        syncFromTarget();
+
+        const handleSettled = () => {
+            pendingWidth = null;
+            scheduler.schedule();
+        };
 
         if (typeof ResizeObserver !== 'undefined') {
             const observer = new ResizeObserver((entries) => {
-                const width = Math.round(entries[0]?.contentRect.width || target.getBoundingClientRect().width);
-                updateTTLVisibility(width);
+                if (isResizing()) return;
+                pendingWidth = Math.round(entries[0]?.contentRect.width || target.getBoundingClientRect().width);
+                scheduler.schedule();
             });
             observer.observe(target);
-            return () => observer.disconnect();
+            window.addEventListener('gonavi:redis-resize-settled', handleSettled);
+            return () => {
+                scheduler.dispose();
+                observer.disconnect();
+                window.removeEventListener('gonavi:redis-resize-settled', handleSettled);
+            };
         }
 
-        const handleWindowResize = () => {
-            updateTTLVisibility(Math.round(target.getBoundingClientRect().width));
+        window.addEventListener('resize', handleSettled);
+        window.addEventListener('gonavi:redis-resize-settled', handleSettled);
+        return () => {
+            scheduler.dispose();
+            window.removeEventListener('resize', handleSettled);
+            window.removeEventListener('gonavi:redis-resize-settled', handleSettled);
         };
-        window.addEventListener('resize', handleWindowResize);
-        return () => window.removeEventListener('resize', handleWindowResize);
     }, []);
 
     useEffect(() => {
         const target = treeContainerRef.current;
         if (!target) return;
 
+        const isResizing = () => (
+            isSidebarResizeActive() || Boolean(target.closest?.('[data-redis-resizing="true"]'))
+        );
         const updateTreeHeight = (nextHeight: number) => {
             if (nextHeight <= 0) return;
             setTreeHeight((prev) => (prev === nextHeight ? prev : nextHeight));
         };
+        let pendingHeight: number | null = null;
+        const syncFromTarget = () => {
+            if (isResizing()) return;
+            const nextHeight = pendingHeight ?? Math.round(target.getBoundingClientRect().height);
+            pendingHeight = null;
+            updateTreeHeight(nextHeight);
+        };
+        const scheduler = createSidebarResizeAwareFrameScheduler(syncFromTarget);
 
-        updateTreeHeight(Math.round(target.getBoundingClientRect().height));
+        syncFromTarget();
+
+        const handleSettled = () => {
+            pendingHeight = null;
+            scheduler.schedule();
+        };
 
         if (typeof ResizeObserver !== 'undefined') {
             const observer = new ResizeObserver((entries) => {
-                const nextHeight = Math.round(entries[0]?.contentRect.height || target.getBoundingClientRect().height);
-                updateTreeHeight(nextHeight);
+                if (isResizing()) return;
+                pendingHeight = Math.round(entries[0]?.contentRect.height || target.getBoundingClientRect().height);
+                scheduler.schedule();
             });
             observer.observe(target);
-            return () => observer.disconnect();
+            window.addEventListener('gonavi:redis-resize-settled', handleSettled);
+            return () => {
+                scheduler.dispose();
+                observer.disconnect();
+                window.removeEventListener('gonavi:redis-resize-settled', handleSettled);
+            };
         }
 
-        const handleWindowResize = () => {
-            updateTreeHeight(Math.round(target.getBoundingClientRect().height));
+        window.addEventListener('resize', handleSettled);
+        window.addEventListener('gonavi:redis-resize-settled', handleSettled);
+        return () => {
+            scheduler.dispose();
+            window.removeEventListener('resize', handleSettled);
+            window.removeEventListener('gonavi:redis-resize-settled', handleSettled);
         };
-        window.addEventListener('resize', handleWindowResize);
-        return () => window.removeEventListener('resize', handleWindowResize);
     }, []);
 
     const isLargeKeyspace = keys.length >= REDIS_LARGE_KEYSPACE_THRESHOLD;
@@ -184,6 +239,16 @@ export const useRedisViewerKeyTree = ({
         return buildCheckedTreeNodeState(selectedKeys, keyTree);
     }, [keyTree, selectedKeys]);
 
+    const checkedTreeNodeKeySet = useMemo(
+        () => new Set(checkedTreeNodeKeys.checked),
+        [checkedTreeNodeKeys.checked],
+    );
+
+    const expandedGroupKeySet = useMemo(
+        () => new Set(expandedGroupKeys),
+        [expandedGroupKeys],
+    );
+
     useEffect(() => {
         const existingKeySet = new Set(keys.map(item => item.key));
         setSelectedKeys(prev => prev.filter(rawKey => existingKeySet.has(rawKey)));
@@ -217,7 +282,10 @@ export const useRedisViewerKeyTree = ({
         };
     }, [treeContextMenu]);
 
-    const handleTreeSelect = (nodeKeys: React.Key[]) => {
+    const loadKeyValueRef = React.useRef(loadKeyValue);
+    loadKeyValueRef.current = loadKeyValue;
+
+    const handleTreeSelect = useCallback((nodeKeys: React.Key[]) => {
         if (nodeKeys.length === 0) {
             return;
         }
@@ -225,18 +293,18 @@ export const useRedisViewerKeyTree = ({
         if (!rawKey) {
             return;
         }
-        loadKeyValue(rawKey, null);
-    };
+        void loadKeyValueRef.current(rawKey, null);
+    }, []);
 
-    const handleTreeCheck = (
+    const handleTreeCheck = useCallback((
         _checked: React.Key[] | { checked: React.Key[]; halfChecked: React.Key[] },
         info: { checked: boolean; node: DataNode }
     ) => {
         const node = info.node as RedisTreeDataNode;
         setSelectedKeys((prev) => applyTreeNodeCheck(prev, node, info.checked));
-    };
+    }, [setSelectedKeys]);
 
-    const handleTreeRightClick = ({ event, node }: { event: React.MouseEvent; node: DataNode }) => {
+    const handleTreeRightClick = useCallback(({ event, node }: { event: React.MouseEvent; node: DataNode }) => {
         event.preventDefault();
         event.stopPropagation();
         const treeNode = node as RedisTreeDataNode;
@@ -250,7 +318,7 @@ export const useRedisViewerKeyTree = ({
             y: event.clientY,
             rawKey: treeNode.rawKey,
         });
-    };
+    }, [setTreeContextMenu]);
 
     const handleSelectGroupDescendants = useCallback((treeNode: RedisTreeDataNode) => {
         setSelectedKeys((prev) => applyTreeNodeCheck(prev, treeNode, !isGroupFullyChecked(treeNode, prev)));
@@ -295,14 +363,15 @@ export const useRedisViewerKeyTree = ({
         const treeNode = nodeData as RedisTreeDataNode;
 
         if (treeNode.nodeType === 'group') {
-            const groupFullyChecked = isGroupFullyChecked(treeNode, selectedKeys);
             const groupNodeKey = String(treeNode.key ?? '');
-            const isExpanded = expandedGroupKeys.includes(groupNodeKey);
+            const groupFullyChecked = checkedTreeNodeKeySet.has(groupNodeKey);
+            const isExpanded = expandedGroupKeySet.has(groupNodeKey);
             const isTypeGroup = treeNode.groupKind === 'type';
             return (
                 <div
                     role="button"
                     tabIndex={0}
+                    className="gn-v2-redis-tree-group-row"
                     onMouseDown={stopTreeTitleEvent}
                     onClick={(event) => {
                         stopTreeTitleEvent(event);
@@ -326,7 +395,10 @@ export const useRedisViewerKeyTree = ({
                         cursor: 'pointer',
                     }}
                 >
-                    <Space size={6} style={{ minWidth: 0, overflow: 'hidden' }}>
+                    <div
+                        className="gn-v2-redis-tree-group-main"
+                        style={{ display: 'flex', alignItems: 'center', gap: 5, flex: '1 1 auto', minWidth: 0, overflow: 'hidden' }}
+                    >
                         <button
                             type="button"
                             className="redis-tree-expander-button"
@@ -337,8 +409,8 @@ export const useRedisViewerKeyTree = ({
                                 handleToggleGroupExpand(groupNodeKey);
                             }}
                             style={{
-                                width: 18,
-                                height: 18,
+                                width: 16,
+                                height: 16,
                                 padding: 0,
                                 border: 'none',
                                 background: 'transparent',
@@ -346,16 +418,17 @@ export const useRedisViewerKeyTree = ({
                                 display: 'inline-flex',
                                 alignItems: 'center',
                                 justifyContent: 'center',
-                                borderRadius: 6,
+                                borderRadius: 4,
                                 cursor: 'pointer',
                                 flexShrink: 0,
                             }}
                         >
-                            {isExpanded ? <DownOutlined style={{ fontSize: 11 }} /> : <RightOutlined style={{ fontSize: 11 }} />}
+                            {isExpanded ? <DownOutlined style={{ fontSize: 10 }} /> : <RightOutlined style={{ fontSize: 10 }} />}
                         </button>
                         {isTypeGroup ? (
                             <Tag
                                 color={getTypeColor(treeNode.groupName ?? 'unknown')}
+                                className="gn-v2-redis-tree-leaf-type"
                                 style={{ marginInlineEnd: 0, borderRadius: 999, fontWeight: 600, flexShrink: 0 }}
                             >
                                 <TagsOutlined style={{ marginRight: 4 }} />
@@ -363,51 +436,72 @@ export const useRedisViewerKeyTree = ({
                             </Tag>
                         ) : (
                             <>
-                                <FolderOpenOutlined style={{ color: workbenchTheme.textMuted }} />
-                                <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                    {treeNode.groupName}
-                                </span>
+                                <FolderOpenOutlined className="gn-v2-redis-tree-group-icon" style={{ color: workbenchTheme.textMuted, flexShrink: 0 }} />
+                                <RedisOverflowTooltip text={treeNode.groupPath || treeNode.groupName || ''} placement="right" monospace>
+                                    <span
+                                        className="gn-v2-redis-tree-group-name"
+                                        data-redis-overflow-text="true"
+                                        style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                                    >
+                                        {treeNode.groupName}
+                                    </span>
+                                </RedisOverflowTooltip>
                             </>
                         )}
-                        <span style={{ fontSize: 12, color: workbenchTheme.textMuted, flexShrink: 0 }}>({treeNode.groupLeafCount ?? 0})</span>
-                    </Space>
-                    <Space size={6} style={{ flexShrink: 0 }}>
+                        {(() => {
+                            const countBadge = (
+                                <span
+                                    className={`gn-v2-redis-tree-group-count${hasMore ? ' is-partial' : ''}`}
+                                    data-redis-partial-group-count={hasMore ? 'true' : undefined}
+                                    style={{ fontSize: 11, color: workbenchTheme.textMuted, flexShrink: 0 }}
+                                >
+                                    {treeNode.groupLeafCount ?? 0}
+                                </span>
+                            );
+                            return hasMore ? (
+                                <Tooltip title={tr('redis_viewer.tooltip.partial_group_count')} mouseEnterDelay={0.2}>
+                                    {countBadge}
+                                </Tooltip>
+                            ) : countBadge;
+                        })()}
+                    </div>
+                    <Space size={4} className={`gn-v2-redis-tree-group-actions${groupFullyChecked ? ' is-checked' : ''}`} style={{ flexShrink: 0 }}>
                         {treeNode.groupKind === 'namespace' && (
-                            <Tooltip title={tr('redis_viewer.action.filter_group')}>
-                                <Button
-                                    size="small"
-                                    className="redis-tree-group-filter-button"
-                                    aria-label={tr('redis_viewer.action.filter_group')}
-                                    icon={<SearchOutlined />}
-                                    style={{
-                                        width: 26,
-                                        height: 26,
-                                        padding: 0,
-                                        borderRadius: 999,
-                                        borderColor: workbenchTheme.actionSecondaryBorder,
-                                        background: workbenchTheme.actionSecondaryBg,
-                                        color: workbenchTheme.accent,
-                                        boxShadow: 'none',
-                                    }}
-                                    onMouseDown={stopTreeTitleEvent}
-                                    onClick={(event) => {
-                                        stopTreeTitleEvent(event);
-                                        handleFilterByGroup(treeNode);
-                                    }}
-                                />
-                            </Tooltip>
+                            <Button
+                                size="small"
+                                className="redis-tree-group-filter-button"
+                                title={tr('redis_viewer.action.filter_group')}
+                                aria-label={tr('redis_viewer.action.filter_group')}
+                                icon={<SearchOutlined />}
+                                style={{
+                                    width: 22,
+                                    height: 22,
+                                    padding: 0,
+                                    borderRadius: 5,
+                                    borderColor: workbenchTheme.actionSecondaryBorder,
+                                    background: workbenchTheme.actionSecondaryBg,
+                                    color: workbenchTheme.accent,
+                                    boxShadow: 'none',
+                                }}
+                                onMouseDown={stopTreeTitleEvent}
+                                onClick={(event) => {
+                                    stopTreeTitleEvent(event);
+                                    handleFilterByGroup(treeNode);
+                                }}
+                            />
                         )}
                         <Button
                             size="small"
+                            className="gn-v2-redis-tree-group-select-btn"
                             style={{
-                                paddingInline: 10,
-                                height: 26,
-                                borderRadius: 999,
+                                paddingInline: 8,
+                                height: 22,
+                                borderRadius: 5,
                                 flexShrink: 0,
                                 borderColor: workbenchTheme.accentBorder,
                                 background: workbenchTheme.accentSoft,
                                 color: workbenchTheme.accent,
-                                fontWeight: 600,
+                                fontWeight: 500,
                             }}
                             onMouseDown={stopTreeTitleEvent}
                             onClick={(event) => {
@@ -443,6 +537,7 @@ export const useRedisViewerKeyTree = ({
 
         return (
             <div
+                className="gn-v2-redis-tree-leaf-row"
                 style={{
                     display: 'flex',
                     alignItems: 'center',
@@ -453,6 +548,7 @@ export const useRedisViewerKeyTree = ({
                 }}
             >
                 <div
+                    className="gn-v2-redis-tree-leaf-main"
                     style={{
                         display: 'flex',
                         alignItems: 'center',
@@ -462,9 +558,11 @@ export const useRedisViewerKeyTree = ({
                         overflow: 'hidden',
                     }}
                 >
-                    <KeyOutlined style={{ color: keyAccentColor, flexShrink: 0 }} />
-                    <Tooltip title={rawKey}>
+                    <KeyOutlined className="gn-v2-redis-tree-leaf-icon" style={{ color: keyAccentColor, flexShrink: 0 }} />
+                    <RedisOverflowTooltip text={rawKey} placement="right" monospace>
                         <span
+                            className="gn-v2-redis-tree-leaf-label"
+                            data-redis-overflow-text="true"
                             style={{
                                 minWidth: 0,
                                 overflow: 'hidden',
@@ -475,11 +573,12 @@ export const useRedisViewerKeyTree = ({
                         >
                             {leafLabel}
                         </span>
-                    </Tooltip>
+                    </RedisOverflowTooltip>
                 </div>
                 {keyViewMode !== 'type' && (
                     <Tag
                         color={getTypeColor(keyType)}
+                        className="gn-v2-redis-tree-leaf-type"
                         style={{
                             marginInlineEnd: 0,
                             width: showTreeKeyTTL ? REDIS_TREE_KEY_TYPE_WIDTH : REDIS_TREE_KEY_TYPE_WIDTH_NARROW,
@@ -494,6 +593,7 @@ export const useRedisViewerKeyTree = ({
                 )}
                 {showTreeKeyTTL && (
                     <span
+                        className="gn-v2-redis-tree-leaf-ttl"
                         style={{
                             width: REDIS_TREE_KEY_TTL_WIDTH,
                             fontSize: 12,
@@ -510,9 +610,9 @@ export const useRedisViewerKeyTree = ({
                 )}
             </div>
         );
-    }, [expandedGroupKeys, formatTTL, getTypeColor, handleFilterByGroup, handleSelectGroupDescendants, handleToggleGroupExpand, isLargeKeyspace, keyAccentColor, keyViewMode, selectedKeys, showTreeKeyTTL, tr, workbenchTheme]);
+    }, [checkedTreeNodeKeySet, expandedGroupKeySet, formatTTL, getTypeColor, handleFilterByGroup, handleSelectGroupDescendants, handleToggleGroupExpand, hasMore, isLargeKeyspace, keyAccentColor, keyViewMode, showTreeKeyTTL, tr, workbenchTheme]);
 
-    const handleTreeExpand = (nextExpandedKeys: React.Key[]) => {
+    const handleTreeExpand = useCallback((nextExpandedKeys: React.Key[]) => {
         const validGroupKeys = nextExpandedKeys
             .map(key => String(key))
             .filter(nodeKey => groupKeySet.has(nodeKey));
@@ -521,7 +621,7 @@ export const useRedisViewerKeyTree = ({
             return;
         }
         updateExpandedGroupKeys(() => validGroupKeys);
-    };
+    }, [groupKeySet, isLargeKeyspace, updateExpandedGroupKeys]);
     return {
         isLargeKeyspace,
         shouldVirtualizeKeyTree,

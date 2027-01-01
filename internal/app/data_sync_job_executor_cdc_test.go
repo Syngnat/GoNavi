@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -149,6 +150,11 @@ func TestExecuteCDCJobPersistsBootstrapAndTargetCommitBeforeAcknowledge(t *testi
 	if len(reporter.checkpoints) != 3 || reporter.checkpoints[0].BatchSequence != 0 || reporter.checkpoints[1].BatchSequence != 1 || reporter.checkpoints[2].BatchSequence != 2 {
 		t.Fatalf("checkpoints = %#v", reporter.checkpoints)
 	}
+	for i, cp := range reporter.checkpoints {
+		if strings.TrimSpace(cp.Table) == "" {
+			t.Fatalf("checkpoint[%d] missing required Table field: %+v", i, cp)
+		}
+	}
 }
 
 func TestExecuteCDCJobDoesNotCheckpointOrAcknowledgeUnknownWrite(t *testing.T) {
@@ -263,5 +269,243 @@ func TestResolveDataSyncCDCPositionPrefersCompatibleCheckpoint(t *testing.T) {
 	}
 	if errors.Is(err, context.Canceled) {
 		t.Fatal("unexpected cancellation")
+	}
+}
+
+type blockingTestCDCStream struct {
+	mu           sync.Mutex
+	transactions []synccdc.Transaction
+	index        int
+	acked        []synccdc.Position
+}
+
+func (s *blockingTestCDCStream) Next(ctx context.Context) (synccdc.Transaction, error) {
+	s.mu.Lock()
+	if s.index < len(s.transactions) {
+		tx := s.transactions[s.index]
+		s.index++
+		s.mu.Unlock()
+		return tx, nil
+	}
+	s.mu.Unlock()
+	<-ctx.Done()
+	return synccdc.Transaction{}, ctx.Err()
+}
+
+func (s *blockingTestCDCStream) Acknowledge(_ context.Context, pos synccdc.Position) error {
+	s.mu.Lock()
+	s.acked = append(s.acked, pos)
+	s.mu.Unlock()
+	return nil
+}
+
+func (s *blockingTestCDCStream) Close() error { return nil }
+
+type managerTestCDCAdapter struct {
+	mu           sync.Mutex
+	barrierPos   synccdc.Position
+	barrierCalls int
+	openedPos    []synccdc.Position
+	streams      []*blockingTestCDCStream
+	openIndex    int
+}
+
+func (a *managerTestCDCAdapter) Name() string          { return "manager-test-cdc" }
+func (a *managerTestCDCAdapter) SourceTypes() []string { return []string{"manager-test-source"} }
+func (a *managerTestCDCAdapter) Probe(context.Context, connection.ConnectionConfig) (synccdc.Capability, error) {
+	return synccdc.Capability{Adapter: a.Name(), Supported: true, Ready: true}, nil
+}
+func (a *managerTestCDCAdapter) BeginSnapshot(context.Context, synccdc.Request) (synccdc.Barrier, error) {
+	a.mu.Lock()
+	a.barrierCalls++
+	a.mu.Unlock()
+	return synccdc.Barrier{Position: a.barrierPos}, nil
+}
+func (a *managerTestCDCAdapter) Open(_ context.Context, _ synccdc.Request, position synccdc.Position) (synccdc.Stream, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if err := synccdc.ValidatePosition(position, a.Name()); err != nil {
+		return nil, err
+	}
+	a.openedPos = append(a.openedPos, position)
+	idx := a.openIndex
+	a.openIndex++
+	return a.streams[idx], nil
+}
+
+func TestExecuteCDCJobThroughRealManagerAndStorePersistsAndResumesCheckpoints(t *testing.T) {
+	application := NewAppWithSecretStore(newFakeAppSecretStore())
+	application.configDir = t.TempDir()
+	t.Cleanup(application.shutdownDataSyncJobs)
+
+	pos0 := synccdc.Position{Adapter: "manager-test-cdc", Opaque: json.RawMessage(`{"offset":0}`)}
+	pos1 := synccdc.Position{Adapter: "manager-test-cdc", Opaque: json.RawMessage(`{"offset":1}`)}
+	pos2 := synccdc.Position{Adapter: "manager-test-cdc", Opaque: json.RawMessage(`{"offset":2}`)}
+	adapter := &managerTestCDCAdapter{
+		barrierPos: pos0,
+		streams: []*blockingTestCDCStream{
+			{transactions: []synccdc.Transaction{{
+				Events: []synccdc.Event{{
+					Object: synccdc.ObjectRef{Database: "src", Name: "orders"}, Operation: "insert",
+					Key: map[string]interface{}{"id": int64(1)}, After: map[string]interface{}{"id": int64(1), "name": "alpha"}, CommitTime: time.Now(),
+				}},
+				Position: pos1,
+			}}},
+			{transactions: []synccdc.Transaction{{
+				Events: []synccdc.Event{{
+					Object: synccdc.ObjectRef{Database: "src", Name: "orders"}, Operation: "update",
+					Key: map[string]interface{}{"id": int64(1)}, After: map[string]interface{}{"id": int64(1), "name": "beta"}, CommitTime: time.Now(),
+				}},
+				Position: pos2,
+			}}},
+		},
+	}
+	registry := synccdc.NewRegistry()
+	if err := registry.Register(adapter); err != nil {
+		t.Fatalf("register adapter: %v", err)
+	}
+	application.dataSyncCDCRegistry = registry
+
+	var appliedMu sync.Mutex
+	appliedNames := make([]string, 0, 2)
+	application.dataSyncChangeEventRunner = func(_ context.Context, request syncbackend.ChangeEventRequest) syncbackend.ChangeEventResult {
+		appliedMu.Lock()
+		for _, ev := range request.Events {
+			if v, ok := ev.After["name"].(string); ok {
+				appliedNames = append(appliedNames, v)
+			}
+		}
+		appliedMu.Unlock()
+		return syncbackend.ChangeEventResult{Success: true, EventsReceived: len(request.Events), EventsApplied: len(request.Events), RowsInserted: len(request.Events)}
+	}
+
+	if _, err := application.SaveConnection(connection.SavedConnectionInput{
+		ID: "cdc-mgr-src", Name: "src", Config: connection.ConnectionConfig{ID: "cdc-mgr-src", Type: "manager-test-source", Host: "127.0.0.1", Port: 3306, Database: "src"},
+	}); err != nil {
+		t.Fatalf("save source connection: %v", err)
+	}
+	if _, err := application.SaveConnection(connection.SavedConnectionInput{
+		ID: "cdc-mgr-dst", Name: "dst", Config: connection.ConnectionConfig{ID: "cdc-mgr-dst", Type: "mysql", Host: "127.0.0.1", Port: 3306, Database: "dst"},
+	}); err != nil {
+		t.Fatalf("save target connection: %v", err)
+	}
+	srcEndpoint, err := application.resolveDataSyncJobEndpoint("cdc-mgr-src", "src", "")
+	if err != nil {
+		t.Fatalf("resolve source: %v", err)
+	}
+	dstEndpoint, err := application.resolveDataSyncJobEndpoint("cdc-mgr-dst", "dst", "")
+	if err != nil {
+		t.Fatalf("resolve target: %v", err)
+	}
+
+	manager, err := application.ensureDataSyncJobManager()
+	if err != nil {
+		t.Fatalf("ensureDataSyncJobManager: %v", err)
+	}
+	definition := syncjob.JobDefinition{
+		ID:              "cdc-real-store-job",
+		Name:            "CDC real store",
+		Lifecycle:       syncjob.JobLifecycleReady,
+		Kind:            syncjob.JobKindReconcile,
+		IncrementalMode: syncjob.IncrementalCDC,
+		Source:          syncjob.EndpointRef{ConnectionID: "cdc-mgr-src", ConnectionName: "src", ConnectionType: "manager-test-source", Database: "src", Fingerprint: srcEndpoint.Fingerprint},
+		Target:          syncjob.EndpointRef{ConnectionID: "cdc-mgr-dst", ConnectionName: "dst", ConnectionType: "mysql", Database: "dst", Fingerprint: dstEndpoint.Fingerprint},
+		Mappings: []syncjob.TableMapping{{
+			SourceTable: "orders", TargetTable: "orders", KeyColumns: []string{"id"}, Enabled: true,
+			Columns: []syncjob.ColumnMapping{{Source: "id", Target: "id"}, {Source: "name", Target: "name"}},
+		}},
+		Options:  syncjob.ExecutionOptions{Content: "data", SyncMode: "insert_update", TargetTableStrategy: "existing_only", BatchSize: 100, ErrorPolicy: syncjob.ErrorPolicyStop, RetryBackoffMillis: 500},
+		Schedule: syncjob.ScheduleSpec{Kind: syncjob.ScheduleContinuous},
+		CDC:      &syncjob.CDCSpec{Adapter: adapter.Name(), StartPosition: "latest"},
+	}
+	saved, err := manager.PutJob(context.Background(), definition)
+	if err != nil {
+		t.Fatalf("PutJob: %v", err)
+	}
+
+	startRes := application.DataSyncRunStart(saved.ID, saved.Revision, "")
+	if !startRes.Success {
+		t.Fatalf("DataSyncRunStart failed: %s", startRes.Message)
+	}
+	run1 := startRes.Data.(syncjob.RunRecord)
+
+	// Wait for run1 to commit tx1 into the real SQLite checkpoint store (or fail).
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		runRes := application.DataSyncRunGet(run1.ID)
+		if runRes.Success {
+			current := runRes.Data.(syncjob.RunRecord)
+			if current.Status == syncjob.RunStatusFailed {
+				t.Fatalf("run1 failed unexpectedly: %s", current.Message)
+			}
+		}
+		cpRes := application.DataSyncCheckpointGet(saved.ID)
+		if cpRes.Success {
+			cp := cpRes.Data.(syncjob.Checkpoint)
+			if cp.BatchSequence >= 1 && cp.Phase == "transaction_committed" && cp.Table != "" {
+				break
+			}
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+
+	cpRes := application.DataSyncCheckpointGet(saved.ID)
+	if !cpRes.Success {
+		t.Fatalf("DataSyncCheckpointGet after run1 failed: %s", cpRes.Message)
+	}
+	cp1 := cpRes.Data.(syncjob.Checkpoint)
+	if cp1.BatchSequence != 1 || cp1.Phase != "transaction_committed" || strings.TrimSpace(cp1.Table) == "" {
+		t.Fatalf("unexpected checkpoint after run1: %+v", cp1)
+	}
+
+	if cancelRes := application.DataSyncRunCancel(run1.ID); !cancelRes.Success {
+		t.Fatalf("DataSyncRunCancel(run1): %s", cancelRes.Message)
+	}
+	deadline = time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		cur := application.DataSyncRunGet(run1.ID).Data.(syncjob.RunRecord)
+		if cur.Status == syncjob.RunStatusCanceled {
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+
+	// Resume from the durable SQLite checkpoint and confirm tx2 commits without a new barrier.
+	resumeRes := application.DataSyncRunResume(run1.ID)
+	if !resumeRes.Success {
+		t.Fatalf("DataSyncRunResume(run1): %s", resumeRes.Message)
+	}
+	run2 := resumeRes.Data.(syncjob.RunRecord)
+	deadline = time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		cur := application.DataSyncRunGet(run2.ID).Data.(syncjob.RunRecord)
+		if cur.Status == syncjob.RunStatusFailed {
+			t.Fatalf("run2 failed unexpectedly: %s", cur.Message)
+		}
+		cpRes = application.DataSyncCheckpointGet(saved.ID)
+		if cpRes.Success {
+			cp := cpRes.Data.(syncjob.Checkpoint)
+			if cp.BatchSequence >= 2 {
+				break
+			}
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	if cancelRes := application.DataSyncRunCancel(run2.ID); !cancelRes.Success {
+		t.Fatalf("DataSyncRunCancel(run2): %s", cancelRes.Message)
+	}
+
+	adapter.mu.Lock()
+	barrierCalls := adapter.barrierCalls
+	openedLen := len(adapter.openedPos)
+	adapter.mu.Unlock()
+	if barrierCalls != 1 || openedLen != 2 {
+		t.Fatalf("barrierCalls=%d opened=%d, want 1 barrier and 2 opens", barrierCalls, openedLen)
+	}
+	appliedMu.Lock()
+	gotApplied := strings.Join(appliedNames, ",")
+	appliedMu.Unlock()
+	if gotApplied != "alpha,beta" {
+		t.Fatalf("applied names = %q, want alpha,beta", gotApplied)
 	}
 }

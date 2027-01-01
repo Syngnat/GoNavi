@@ -1,4 +1,8 @@
 import { isTargetTableCreationAllowed } from './dataSyncTableCreation';
+import {
+  hasDataSyncProgrammableObjectsEnabled,
+  type DataSyncProgrammableObjectOptions,
+} from './data-sync/model';
 
 export type SourceDatasetMode = 'table' | 'query';
 
@@ -43,6 +47,7 @@ export type BuildDataSyncRequestParams = {
   createIndexes: boolean;
   indexNamePrefix?: string;
   mongoCollectionName: string;
+  programmableObjects?: DataSyncProgrammableObjectOptions;
   jobId?: string;
   tableOptions?: Record<string, any>;
 };
@@ -63,6 +68,7 @@ export type BuildDataSyncAnalysisFingerprintParams = {
   createIndexes: boolean;
   indexNamePrefix?: string;
   mongoCollectionName: string;
+  programmableObjects?: DataSyncProgrammableObjectOptions;
 };
 
 type DataSyncAnalysisTable = {
@@ -94,6 +100,7 @@ type ValidateDataSyncExecutionReadinessParams = {
   selectedTables: string[];
   analyzedTables: DataSyncAnalysisTable[];
   tableOptions: Record<string, DataSyncTableOperationOptions>;
+  programmableObjects?: DataSyncProgrammableObjectOptions;
 };
 
 export type DataSyncExecutionReadiness =
@@ -116,6 +123,7 @@ type ValidateDataSyncSelectionParams = {
   selectedTables: string[];
   sourceQuery: string;
   syncContent: SyncContent;
+  programmableObjects?: DataSyncProgrammableObjectOptions;
 };
 
 export type DataSyncSelectionErrorKey =
@@ -129,6 +137,7 @@ export const validateDataSyncSelection = ({
   selectedTables,
   sourceQuery,
   syncContent,
+  programmableObjects,
 }: ValidateDataSyncSelectionParams): DataSyncSelectionErrorKey | null => {
   if (sourceDatasetMode === 'query') {
     if (!String(sourceQuery || '').trim()) {
@@ -143,7 +152,10 @@ export const validateDataSyncSelection = ({
     return null;
   }
 
-  if (selectedTables.length === 0) {
+  if (
+    selectedTables.length === 0 &&
+    !(syncContent !== 'data' && hasDataSyncProgrammableObjectsEnabled(programmableObjects))
+  ) {
     return 'data_sync.validation.select_at_least_one_table';
   }
   return null;
@@ -165,10 +177,15 @@ export const buildDataSyncRequest = ({
   createIndexes,
   indexNamePrefix,
   mongoCollectionName,
+  programmableObjects,
   jobId,
   tableOptions,
 }: BuildDataSyncRequestParams) => {
   const isQueryMode = sourceDatasetMode === 'query';
+  const includeProgrammable =
+    !isQueryMode &&
+    syncContent !== 'data' &&
+    hasDataSyncProgrammableObjectsEnabled(programmableObjects);
 
   return {
     sourceConfig,
@@ -188,6 +205,7 @@ export const buildDataSyncRequest = ({
       ? {}
       : { indexNamePrefix: String(indexNamePrefix).trim() }),
     mongoCollectionName: String(mongoCollectionName || '').trim(),
+    ...(includeProgrammable ? { programmableObjects } : {}),
     ...(jobId ? { jobId } : {}),
     ...(tableOptions ? { tableOptions } : {}),
   };
@@ -249,6 +267,7 @@ export const buildDataSyncAnalysisFingerprint = ({
   targetTableStrategy,
   createIndexes,
   mongoCollectionName,
+  programmableObjects,
 }: BuildDataSyncAnalysisFingerprintParams): string => JSON.stringify([
   'v1',
   normalizedText(sourceConnectionId),
@@ -265,6 +284,16 @@ export const buildDataSyncAnalysisFingerprint = ({
   targetTableStrategy,
   createIndexes,
   normalizedText(mongoCollectionName),
+  hasDataSyncProgrammableObjectsEnabled(programmableObjects)
+    ? {
+        v: Boolean(programmableObjects?.includeViews),
+        f: Boolean(programmableObjects?.includeFunctions),
+        p: Boolean(programmableObjects?.includeProcedures),
+        t: Boolean(programmableObjects?.includeTriggers),
+        c: programmableObjects?.conflictPolicy || 'replace',
+        d: programmableObjects?.stripDefiner !== false,
+      }
+    : null,
 ]);
 
 export const validateDataSyncExecutionReadiness = ({
@@ -276,6 +305,7 @@ export const validateDataSyncExecutionReadiness = ({
   selectedTables,
   analyzedTables,
   tableOptions,
+  programmableObjects,
 }: ValidateDataSyncExecutionReadinessParams): DataSyncExecutionReadiness => {
   if (!requiresAnalysis) {
     return { ready: true };
@@ -290,7 +320,8 @@ export const validateDataSyncExecutionReadiness = ({
       .filter(([table]) => table !== ''),
   );
   const mode = normalizedSyncMode(syncMode);
-  let hasEffectiveWork = false;
+  let hasEffectiveWork =
+    syncContent !== 'data' && hasDataSyncProgrammableObjectsEnabled(programmableObjects);
   for (const table of selectedTables.map(normalizedText).filter(Boolean)) {
     const analysis = analyzedByTable.get(table);
     if (!analysis) {

@@ -54,7 +54,7 @@ func Open(path string) (*Store, error) {
 		return nil, fmt.Errorf("open sql audit database: %w", err)
 	}
 	database.SetMaxOpenConns(4)
-	database.SetMaxIdleConns(4)
+	database.SetMaxIdleConns(1)
 	store := &Store{db: database, path: absPath}
 	if err := store.initialize(); err != nil {
 		_ = database.Close()
@@ -84,6 +84,16 @@ func (s *Store) Close() error {
 	err := errors.Join(checkpointErr, s.db.Close())
 	s.db = nil
 	return err
+}
+
+// ShrinkMemory releases unused SQLite page-cache memory while keeping the store open.
+func (s *Store) ShrinkMemory() {
+	if s == nil || s.db == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	_, _ = s.db.ExecContext(ctx, `PRAGMA shrink_memory`)
 }
 
 func sqliteAuditDSN(path string) string {

@@ -92,6 +92,7 @@ const DataViewer: React.FC<DataViewerProps> = React.memo(({ tab, isActive = true
           enableSqlLogEvent
           initialViewMode={tab.initialViewMode}
           initialViewModeRequestId={tab.initialViewModeRequestId}
+          initialViewModeScope={tab.initialViewModeScope}
           onDataViewActivate={handleDataViewActivate}
           workbenchTabId={tab.id}
           toolbarExtraActions={mockDataAction}

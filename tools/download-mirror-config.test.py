@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import unittest
 from pathlib import Path
 
@@ -135,6 +136,31 @@ class DownloadMirrorConfigTest(unittest.TestCase):
         self.assertIn('echo "[${node}] uploading payload"', publication)
         self.assertIn("/usr/local/libexec/gonavi-edge-pull", publication)
         self.assertIn('echo "[${node}] verifying immutable Range"', publication)
+
+    def test_edge_disk_budgets_match_action_defaults_and_headroom(self) -> None:
+        action = (ROOT / ".github/actions/publish-vps-mirror/action.yml").read_text(encoding="utf-8")
+        publication = (ROOT / "tools/publish-edge-release.sh").read_text(encoding="utf-8")
+
+        aliyun_action = re.search(r"aliyun-max-bytes:\s*\{[^}]*default:\s*'(\d+)'", action)
+        bero_action = re.search(r"bero-max-bytes:\s*\{[^}]*default:\s*'(\d+)'", action)
+        aliyun_script = re.search(r'EDGE_ALIYUN_MAX_BYTES="\$\{EDGE_ALIYUN_MAX_BYTES:-(\d+)\}"', publication)
+        bero_script = re.search(r'EDGE_BERO_MAX_BYTES="\$\{EDGE_BERO_MAX_BYTES:-(\d+)\}"', publication)
+
+        self.assertIsNotNone(aliyun_action)
+        self.assertIsNotNone(bero_action)
+        self.assertIsNotNone(aliyun_script)
+        self.assertIsNotNone(bero_script)
+        assert aliyun_action and bero_action and aliyun_script and bero_script
+
+        aliyun_bytes = int(aliyun_action.group(1))
+        bero_bytes = int(bero_action.group(1))
+        self.assertEqual(aliyun_bytes, int(aliyun_script.group(1)))
+        self.assertEqual(bero_bytes, int(bero_script.group(1)))
+        # Retained releases across stable + dev already reached 16.13 GB on Bero in Dec 2026.
+        # Keep Aliyun within its 40 GB disk (30.9 GB usable minus staging + 2 GB reserve) and give Bero 32 GB+.
+        self.assertGreaterEqual(aliyun_bytes, 24_000_000_000)
+        self.assertLessEqual(aliyun_bytes, 25_000_000_000)
+        self.assertGreaterEqual(bero_bytes, 32_000_000_000)
 
     def test_dispatcher_deploy_has_no_kv_binding_or_cron(self) -> None:
         config = json.loads((ROOT / "deploy/download-dispatcher/wrangler.jsonc").read_text(encoding="utf-8"))

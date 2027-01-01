@@ -81,8 +81,17 @@ func streamQueryDataForExportWithContext(ctx context.Context, dbInst db.Database
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	// 只读/脚本受限连接（含 Web viewer）上优先走数据库级只读事务，
+	// 只读/脚本受限连接（含 Web viewer）上强制走数据库级只读事务，
 	// 作为静态 SQL 检查之外的纵深防御，阻止带写副作用的存储函数执行。
+	if shouldEnforceReadOnlyTransaction(config, config, false, "") {
+		return streamExportWithPipeline(ctx, consumer, func(streamCtx context.Context, pipelineConsumer db.QueryStreamConsumer) error {
+			data, columns, err := executeEnforcedReadOnlyQuery(streamCtx, resolveDDLDBType(config), dbInst, query)
+			if err != nil {
+				return err
+			}
+			return feedBufferedExportRows(streamCtx, pipelineConsumer, data, columns)
+		})
+	}
 	if isConnectionScriptExecutionRestricted(config) {
 		if readOnlyExecer, ok := dbInst.(db.ReadOnlyQueryContexter); ok {
 			return streamExportWithPipeline(ctx, consumer, func(streamCtx context.Context, pipelineConsumer db.QueryStreamConsumer) error {
@@ -129,6 +138,9 @@ func feedBufferedExportRows(ctx context.Context, consumer db.QueryStreamConsumer
 	columns = resolveExportColumns(columns, data)
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if textConsumer, ok := consumer.(xlsxTextColumnConsumer); ok {
+		textConsumer.SetTextColumns(resolveXLSXTextColumns(data, columns))
 	}
 	if err := consumer.SetColumns(columns); err != nil {
 		return err
@@ -517,6 +529,7 @@ func writeRowsToXlsx(filename string, data []map[string]interface{}, columns []s
 	if err != nil {
 		return err
 	}
+	writer.SetTextColumns(resolveXLSXTextColumns(data, columns))
 	if err := writer.SetColumns(columns); err != nil {
 		return err
 	}

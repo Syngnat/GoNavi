@@ -95,10 +95,20 @@ func TestWindowsInstallerBrandIconScriptAppliesShortcutIconSafely(t *testing.T) 
 		`-gonavi-apply-`,
 		`Move-Item -LiteralPath $replacementPath -Destination $shortcutPath -Force`,
 		`'*-gonavi-apply-*.lnk'`,
+		`$isDesktopShortcut = Test-BrandSameFilePath $shortcutPath $DesktopShortcut`,
+		`if ($isDesktopShortcut) {`,
 	} {
 		if !strings.Contains(script, token) {
 			t.Fatalf("installer brand icon script missing %q:\n%s", token, script)
 		}
+	}
+	desktopBranch := strings.Index(script, `if ($isDesktopShortcut) {`)
+	replacement := strings.Index(script, `Move-Item -LiteralPath $replacementPath -Destination $shortcutPath -Force`)
+	if desktopBranch < 0 || replacement < 0 || desktopBranch > replacement {
+		t.Fatalf("desktop in-place save must precede the Start menu whole-file replacement:\n%s", script)
+	}
+	if !strings.Contains(script[desktopBranch:replacement], `$shortcut.Save()`) {
+		t.Fatalf("desktop shortcut branch must save in place:\n%s", script)
 	}
 	pid2 := strings.Index(script, `new PROPERTYKEY(PKEY_AppUserModel, 2), "\"" + targetPath + "\"")`)
 	pid3 := strings.Index(script, `new PROPERTYKEY(PKEY_AppUserModel, 3), iconPath)`)
@@ -219,5 +229,23 @@ func TestWindowsInstallerBrandIconScriptRefreshesShellAssociations(t *testing.T)
 	// the UninstallCleanup branch) and before any install early-exit guard.
 	if installRefreshCall <= uninstallIdx || installRefreshCall >= installAppDataExit || installRefreshCall >= stateCheckExit {
 		t.Fatalf("Invoke-GoNaviShellAssocRefresh must run in install flow before early exits:\n%s", script)
+	}
+}
+
+func TestWindowsInstallerBrandIconScriptUsesNonBlockingShellNotifications(t *testing.T) {
+	script := readWindowsInstallerBrandIconScript(t)
+	if !strings.Contains(script, "SHCNF_FLUSHNOWAIT = 0x2000") {
+		t.Fatalf("installer brand icon script must define async SHCNF_FLUSHNOWAIT (0x2000) to avoid hanging Session 0 / SYSTEM msiexec custom actions:\n%s", script)
+	}
+	if strings.Contains(script, "SHCNF_FLUSH =") || strings.Contains(script, "| SHCNF_FLUSH)") || strings.Contains(script, "| SHCNF_FLUSH,") {
+		t.Fatalf("installer brand icon script must not use synchronous blocking SHCNF_FLUSH inside msiexec:\n%s", script)
+	}
+	for _, token := range []string{
+		"SHCNF_PATHW | SHCNF_FLUSHNOWAIT",
+		"SHCNF_IDLIST | SHCNF_FLUSHNOWAIT",
+	} {
+		if !strings.Contains(script, token) {
+			t.Fatalf("installer brand icon script missing async Shell notification %q", token)
+		}
 	}
 }

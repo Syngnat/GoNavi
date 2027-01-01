@@ -10,6 +10,7 @@ import {
     buildQueryEditorStatementSummaryCopyText,
     collectQueryEditorStatementSummaryEntries,
     countQueryEditorAffectedRowResults,
+    expandQueryEditorStatementSummaryEntriesWithSourceStatements,
     isQueryEditorRowCountMeaninglessStatement,
     isQueryEditorStatementSummary,
 } from './queryEditorRunStatementSummary';
@@ -246,5 +247,87 @@ describe('queryEditorRunStatementSummary', () => {
         );
         expect(entries).toHaveLength(2);
         expect(entries.map((entry) => entry.affectedRows)).toEqual([2, 3]);
+    });
+
+    it('aggregates multi-statement transaction batches even when non-data statements leave one DML affectedRows result', () => {
+        const statements = [
+            'START TRANSACTION',
+            'UPDATE vaccine_plan_record SET status = 1 WHERE user_id = 42',
+            'COMMIT',
+        ];
+        const entries = buildQueryEditorStatementSummaryEntriesFromExecutionResults({
+            results: [
+                { statementIndex: 1, status: 'success', affectedRows: 0 },
+                { statementIndex: 2, status: 'success', affectedRows: 1 },
+                { statementIndex: 3, status: 'success', affectedRows: 0 },
+            ],
+            statementAt: (statementIndex) => statements[statementIndex - 1] || '',
+            dbType: 'mysql',
+        });
+
+        expect(entries[0].affectedRows).toBeUndefined();
+        expect(entries[0].rowCountMeaningless).toBe(false);
+        expect(entries[1].affectedRows).toBe(1);
+        expect(entries[2].affectedRows).toBeUndefined();
+        expect(entries[2].rowCountMeaningless).toBe(false);
+
+        const resultSets = [affectedResult(2, 1, 'result-1')];
+        const next = aggregateQueryEditorStatementResults({
+            resultSets,
+            entries,
+            affectedEntries: buildEntries(resultSets, statements, 'mysql'),
+            affectedResultCount: countQueryEditorAffectedRowResults(resultSets),
+            exportSql: statements.join(';\n'),
+            executionDbName: 'demo',
+        });
+
+        expect(next).toHaveLength(1);
+        expect(isQueryEditorStatementSummary(next[0])).toBe(true);
+        expect(next[0].summaryStatementCount).toBe(3);
+        expect(next[0].summaryEntries).toEqual(entries);
+    });
+
+    it('expands source statements when structured statementResults are absent while keeping SELECT + single DML unaggregated', () => {
+        const txStatements = [
+            'START TRANSACTION',
+            'UPDATE vaccine_plan_record SET status = 1 WHERE user_id = 42',
+            'COMMIT',
+        ];
+        const txResultSets = [affectedResult(2, 1, 'result-1')];
+        const txAffectedEntries = buildEntries(txResultSets, txStatements, 'mysql');
+        const txExpanded = expandQueryEditorStatementSummaryEntriesWithSourceStatements({
+            sourceStatements: txStatements,
+            affectedEntries: txAffectedEntries,
+            dbType: 'mysql',
+        });
+        expect(txExpanded).toHaveLength(3);
+        expect(txExpanded[1].affectedRows).toBe(1);
+        const txAggregated = aggregateQueryEditorStatementResults({
+            resultSets: txResultSets,
+            entries: txExpanded,
+            affectedEntries: txAffectedEntries,
+            affectedResultCount: 1,
+            exportSql: txStatements.join(';\n'),
+            executionDbName: 'demo',
+        });
+        expect(isQueryEditorStatementSummary(txAggregated[0])).toBe(true);
+
+        const mixedStatements = ['SELECT 1', 'UPDATE t SET c = 1'];
+        const mixedResultSets = [gridResult(1, 'result-1'), affectedResult(2, 1, 'result-2')];
+        const mixedAffectedEntries = buildEntries(mixedResultSets, mixedStatements, 'mysql');
+        const mixedExpanded = expandQueryEditorStatementSummaryEntriesWithSourceStatements({
+            sourceStatements: mixedStatements,
+            affectedEntries: mixedAffectedEntries,
+            dbType: 'mysql',
+        });
+        const mixedAggregated = aggregateQueryEditorStatementResults({
+            resultSets: mixedResultSets,
+            entries: mixedExpanded,
+            affectedEntries: mixedAffectedEntries,
+            affectedResultCount: 1,
+            exportSql: mixedStatements.join(';\n'),
+            executionDbName: 'demo',
+        });
+        expect(mixedAggregated).toBe(mixedResultSets);
     });
 });

@@ -1,15 +1,14 @@
 import React from 'react';
 import { message } from 'antd';
 import { CopyOutlined } from '@ant-design/icons';
-import SyntaxHighlighter from 'react-syntax-highlighter/dist/esm/prism-light';
-import sql from 'react-syntax-highlighter/dist/esm/languages/prism/sql';
-import vscDarkPlus from 'react-syntax-highlighter/dist/esm/styles/prism/vsc-dark-plus';
-import vs from 'react-syntax-highlighter/dist/esm/styles/prism/vs';
 
 import { t } from '../../i18n';
 import { useStore } from '../../store';
 
-SyntaxHighlighter.registerLanguage('sql', sql);
+// Prism 高亮器体积较大，只有真正展示 DDL 时才按需加载；加载期间先用等价纯文本占位。
+const LazyObjectInfoDdlCode = React.lazy(() =>
+  import('./ObjectInfoDdlCode').then((module) => ({ default: module.ObjectInfoDdlCode })),
+);
 
 type ObjectInfoDdlBlockProps = {
   ddl: string;
@@ -63,34 +62,27 @@ export const ObjectInfoDdlBlock: React.FC<ObjectInfoDdlBlockProps> = ({ ddl, dat
         tabIndex={0}
         data-object-info-ddl={database ? 'database' : 'table'}
       >
-        <SyntaxHighlighter
-          language="sql"
-          style={(darkMode ? vscDarkPlus : vs) as Record<string, React.CSSProperties>}
-          PreTag="pre"
-          showLineNumbers
-          customStyle={{
-            margin: 0,
-            padding: 0,
-            background: 'transparent',
-            overflow: 'visible',
-            fontFamily: 'var(--gn-font-mono, monospace)',
-            fontSize: 'var(--gn-font-size-xs, 11px)',
-            lineHeight: 1.65,
-          }}
-          codeTagProps={{
-            style: {
-              fontFamily: 'inherit',
-              fontSize: 'inherit',
-            },
-          }}
-          lineNumberStyle={{
-            minWidth: '2.4em',
-            paddingRight: '0.9em',
-            opacity: 0.55,
-          }}
+        <React.Suspense
+          fallback={(
+            <pre
+              style={{
+                margin: 0,
+                padding: 0,
+                background: 'transparent',
+                overflow: 'visible',
+                fontFamily: 'var(--gn-font-mono, monospace)',
+                fontSize: 'var(--gn-font-size-xs, 11px)',
+                lineHeight: 1.65,
+                whiteSpace: 'pre-wrap',
+                wordBreak: 'break-word',
+              }}
+            >
+              {ddl}
+            </pre>
+          )}
         >
-          {ddl}
-        </SyntaxHighlighter>
+          <LazyObjectInfoDdlCode ddl={ddl} darkMode={darkMode} />
+        </React.Suspense>
       </div>
     </div>
   );

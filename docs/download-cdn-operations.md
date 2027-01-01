@@ -47,7 +47,7 @@ Cloudflare 的域名、Origin Rule 和证书必须在控制台或通过 Cloudfla
 5. CI 从公网验证各节点的 `/healthz` 和 Range，并核对阿里云与 Bero 的 driver tag 一致。任一节点失败，本次发布均返回失败，避免客户端落到旧代际。
 6. Worker 始终返回静态三源链，不需要额外发布步骤。
 
-上传使用 `rsync --partial`，默认最多尝试 3 次，每次间隔 15 秒，中断后从已传分片续传；仍失败才退出。旧 generation 文件由节点上的 retention helper 按磁盘预算清理（两节点默认上限均为 16 GB，至少保留 2 GB 空闲）。
+上传使用 `rsync --partial`，默认最多尝试 3 次，每次间隔 15 秒，中断后从已传分片续传；仍失败才退出。旧 generation 文件由节点上的 retention helper 按磁盘预算清理（默认上限 Aliyun 24 GB、Bero 32 GB，至少保留 2 GB 空闲）。
 
 ## Worker 和客户端行为
 

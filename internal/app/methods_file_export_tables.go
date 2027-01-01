@@ -84,7 +84,17 @@ func (a *App) exportTablesSQLToFile(
 				"total":   len(objects),
 			}))
 		}
-		if err := dumpTableSQLWithDatabaseContextAndColumns(
+		var onRowProgress func(exportedRows int64)
+		if options.onObjectProgress != nil {
+			currentObject := index + 1
+			totalObjects := len(objects)
+			currentName := objectName
+			options.onObjectProgress(currentName, currentObject, totalObjects, 0)
+			onRowProgress = func(exportedRows int64) {
+				options.onObjectProgress(currentName, currentObject, totalObjects, exportedRows)
+			}
+		}
+		if err := dumpTableSQLWithDatabaseContextColumnsAndProgress(
 			exportCtx,
 			w,
 			dbInst,
@@ -96,6 +106,7 @@ func (a *App) exportTablesSQLToFile(
 			viewLookup,
 			true,
 			exportColumnsForTable(options.TableColumns, objectName),
+			onRowProgress,
 		); err != nil {
 			if reporter != nil {
 				reporter.Error(int64(index), err.Error())

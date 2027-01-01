@@ -38,7 +38,8 @@ func (a *App) dataSyncObjectListContext(ctx context.Context, connectionID, datab
 		return connection.QueryResult{Success: false, Message: err.Error()}
 	}
 	return a.runWebMetadataWithContext(ctx, func(session *App) connection.QueryResult {
-		return session.DBGetTables(endpoint.Config, endpoint.Database)
+		result := session.DBGetTables(endpoint.Config, endpoint.Database)
+		return session.enrichTDengineDataSyncObjectList(ctx, endpoint, result)
 	})
 }
 
@@ -102,11 +103,9 @@ func (a *App) dataSyncCDCProbeContext(ctx context.Context, connectionID, databas
 	if err != nil {
 		return connection.QueryResult{Success: false, Message: err.Error()}
 	}
-	capability, err := a.probeDataSyncCDCContext(ctx, dataSyncCDCProbeConfig(endpoint), mode)
-	if err != nil {
-		return connection.QueryResult{Success: false, Message: err.Error()}
-	}
-	return connection.QueryResult{Success: true, Data: capability}
+	probeConfig := dataSyncCDCProbeConfig(endpoint)
+	capability, err := a.probeDataSyncCDCContext(ctx, probeConfig, mode)
+	return a.dataSyncCDCProbeResult(probeConfig, capability, err)
 }
 
 func (a *App) dataSyncJobPreflightContext(ctx context.Context, definition syncjob.JobDefinition) connection.QueryResult {

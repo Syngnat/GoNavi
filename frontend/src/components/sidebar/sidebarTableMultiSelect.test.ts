@@ -2,10 +2,13 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
+  collectVisibleObjectRangeKeys,
   collectVisibleTableRangeKeys,
   resolveMultiTableSelection,
+  resolveMultiViewSelection,
   resolvePlainClickSelectedKeys,
   resolvePlainClickSelectedNodes,
+  resolveSelectableObjectRowFromElement,
   resolveTableRowKeyFromElement,
 } from './sidebarTableMultiSelect';
 
@@ -135,5 +138,33 @@ describe('resolvePlainClickSelectedNodes', () => {
 
     expect(resolvePlainClickSelectedNodes(nodes, [])).toEqual([]);
     expect(resolvePlainClickSelectedNodes(nodes, null)).toEqual(nodes);
+  });
+});
+
+describe('view multi-select helpers', () => {
+  const view = (key: string, type: 'view' | 'materialized-view' = 'view') => ({
+    key,
+    type,
+    dataRef: { viewName: key },
+  });
+
+  it('collects visible view ranges without mixing tables into the range', () => {
+    const container = buildTree(['t1', 'v1', 'v2', 'mv1', 't2'], {
+      t1: 'table',
+      v1: 'view',
+      v2: 'view',
+      mv1: 'materialized-view',
+      t2: 'table',
+    });
+    expect(collectVisibleObjectRangeKeys(container, 'v1', 'mv1', 'view')).toEqual(['v1', 'v2', 'mv1']);
+    expect(resolveSelectableObjectRowFromElement(container.children[1])).toEqual({ key: 'v1', kind: 'view' });
+    expect(resolveSelectableObjectRowFromElement(container.children[0])).toEqual({ key: 't1', kind: 'table' });
+  });
+
+  it('resolves multi-view selection only when all selected nodes are views and include target', () => {
+    const nodes = [view('v1'), view('v2'), view('mv1', 'materialized-view')];
+    expect(resolveMultiViewSelection(view('v2'), nodes)).toEqual(nodes);
+    expect(resolveMultiViewSelection(view('v1'), [view('v1')])).toBeNull();
+    expect(resolveMultiViewSelection(view('v1'), [view('v1'), { key: 't1', type: 'table' }])).toBeNull();
   });
 });

@@ -1,6 +1,6 @@
 import { useStore } from '../../store';
 import { useOptionalI18n } from '../../i18n/provider';
-import { useCallback, useMemo, useState, useRef, useEffect } from 'react';
+import React, { useCallback, useMemo, useState, useRef, useEffect } from 'react';
 import { type I18nParams, t } from '../../i18n';
 import {
     resolveAppearanceValues,
@@ -23,8 +23,10 @@ import {
 import { isConnectionDataImportRestricted } from '../../utils/connectionReadOnly';
 import { RedisKeyInfo, RedisValue } from '../../types';
 import type { RedisSearchMode } from '../../utils/redisSearchPattern';
+import type { RedisInspectorLayoutMode } from './RedisMasterDetailSplit';
 import { Form } from 'antd';
 import type { RedisViewerProps } from '../RedisViewer';
+import { useCachedRedisSidebarDbKeyCount } from '../sidebar/redisSidebarOverviewCache';
 
 export interface UseRedisViewerStateInput {
     connectionId: RedisViewerProps['connectionId'];
@@ -32,7 +34,12 @@ export interface UseRedisViewerStateInput {
 }
 
 export const useRedisViewerState = ({ connectionId, redisDB }: UseRedisViewerStateInput) => {
-    const connections = useStore(state => state.connections);
+    const connection = useStore(
+        useCallback(
+            (state) => state.connections.find((c) => c.id === connectionId),
+            [connectionId],
+        ),
+    );
     const theme = useStore(state => state.theme);
     const appearance = useStore(state => state.appearance);
     const i18n = useOptionalI18n();
@@ -42,7 +49,6 @@ export const useRedisViewerState = ({ connectionId, redisDB }: UseRedisViewerSta
     const resolvedAppearance = resolveAppearanceValues(appearance);
     const blur = normalizeBlurForPlatform(resolvedAppearance.blur);
     const disableLocalBackdropFilter = isMacLikePlatform();
-    const connection = connections.find(c => c.id === connectionId);
     const workbenchTheme = useMemo(
         () => buildRedisWorkbenchTheme({ darkMode, blur, disableBackdropFilter: disableLocalBackdropFilter }),
         [blur, darkMode, disableLocalBackdropFilter],
@@ -61,6 +67,7 @@ export const useRedisViewerState = ({ connectionId, redisDB }: UseRedisViewerSta
     const redisSeedAddresses = useMemo(() => buildRedisSeedAddresses(connection), [connection]);
     const redisSentinelMaster = normalizeToolbarText(connection?.config?.redisSentinelMaster);
     const importRestricted = isConnectionDataImportRestricted(connection?.config);
+    const dbApproxKeyCount = useCachedRedisSidebarDbKeyCount(connection, redisDB);
 
     const [keys, setKeys] = useState<RedisKeyInfo[]>([]);
     const [loading, setLoading] = useState(false);
@@ -92,7 +99,7 @@ export const useRedisViewerState = ({ connectionId, redisDB }: UseRedisViewerSta
     const [importPreview, setImportPreview] = useState<RedisImportPreview | null>(null);
     const [importSelectedKeys, setImportSelectedKeys] = useState<string[]>([]);
     const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
-    const [editValue, setEditValue] = useState('');
+    const [editModalInitial, setEditModalInitial] = useState<{ value: string; isJson: boolean } | null>(null);
     const [treeContextMenu, setTreeContextMenu] = useState<{ x: number; y: number; rawKey: string } | null>(null);
     const [keyViewMode, setKeyViewMode] = useState<RedisKeyViewMode>('tree');
 
@@ -110,9 +117,18 @@ export const useRedisViewerState = ({ connectionId, redisDB }: UseRedisViewerSta
     } | null>(null);
     const jsonEditValueRef = useRef<string>('');
     const latestLoadRequestIdRef = useRef(0);
+    const latestValueRequestIdRef = useRef(0);
+    const mountedRef = useRef(true);
+    const targetDbKeyRef = useRef(`${connectionId}:${redisDB}`);
 
-    // Left pane width defaults to 50%.
-    const [leftPanelWidth, setLeftPanelWidth] = useState<number | string>('50%');
+    // Left pane defaults to compact 26% so Hash fields and JSON inspector have ample horizontal room.
+    const [leftPanelWidth, setLeftPanelWidth] = useState<number | string>('26%');
+    const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+    const [inspectorLayout, setInspectorLayout] = useState<RedisInspectorLayoutMode>('split-vertical');
+    const [hashPrefixFolded, setHashPrefixFolded] = useState(true);
+    const [hashFieldColumnWidth, setHashFieldColumnWidth] = useState(300);
+    const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
+    const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
     const leftPanelRef = useRef<HTMLDivElement>(null);
     const treeContainerRef = useRef<HTMLDivElement>(null);
     const [showTreeKeyTTL, setShowTreeKeyTTL] = useState(true);
@@ -121,9 +137,44 @@ export const useRedisViewerState = ({ connectionId, redisDB }: UseRedisViewerSta
     const [expandedTypeGroupKeys, setExpandedTypeGroupKeys] = useState<string[]>([]);
 
     useEffect(() => {
+        mountedRef.current = true;
+        return () => {
+            mountedRef.current = false;
+            latestLoadRequestIdRef.current += 1;
+            latestValueRequestIdRef.current += 1;
+        };
+    }, []);
+
+    useEffect(() => {
+        const nextTargetKey = `${connectionId}:${redisDB}`;
+        if (targetDbKeyRef.current === nextTargetKey) return;
+        targetDbKeyRef.current = nextTargetKey;
+        latestValueRequestIdRef.current += 1;
+        setSelectedKey(null);
+        setKeyValue(null);
+        setListSortOrder(null);
+        setValueLoading(false);
+        setEditModalOpen(false);
+        setEditModalInitial(null);
+        setJsonEditModalOpen(false);
+        setTreeContextMenu(null);
+        setSelectedKeys([]);
+        setKeys([]);
+        setCursor('0');
+        setHasMore(false);
+    }, [connectionId, redisDB]);
+
+    useEffect(() => {
         setHashFieldFilter('');
         setHashValueFilter('');
+        setSelectedEntryId(null);
+        setSelectedRowKeys([]);
+        setHashPrefixFolded(true);
     }, [connectionId, redisDB, selectedKey]);
+
+    useEffect(() => {
+        setSelectedRowKeys([]);
+    }, [hashFieldFilter, hashValueFilter, listSortOrder]);
     return {
         tr,
         darkMode,
@@ -139,6 +190,7 @@ export const useRedisViewerState = ({ connectionId, redisDB }: UseRedisViewerSta
         redisSeedAddresses,
         redisSentinelMaster,
         importRestricted,
+        dbApproxKeyCount,
         keys,
         setKeys,
         loading,
@@ -196,8 +248,8 @@ export const useRedisViewerState = ({ connectionId, redisDB }: UseRedisViewerSta
         setImportSelectedKeys,
         selectedKeys,
         setSelectedKeys,
-        editValue,
-        setEditValue,
+        editModalInitial,
+        setEditModalInitial,
         treeContextMenu,
         setTreeContextMenu,
         keyViewMode,
@@ -210,8 +262,22 @@ export const useRedisViewerState = ({ connectionId, redisDB }: UseRedisViewerSta
         setJsonEditConfig,
         jsonEditValueRef,
         latestLoadRequestIdRef,
+        latestValueRequestIdRef,
+        mountedRef,
         leftPanelWidth,
         setLeftPanelWidth,
+        sidebarCollapsed,
+        setSidebarCollapsed,
+        inspectorLayout,
+        setInspectorLayout,
+        hashPrefixFolded,
+        setHashPrefixFolded,
+        hashFieldColumnWidth,
+        setHashFieldColumnWidth,
+        selectedEntryId,
+        setSelectedEntryId,
+        selectedRowKeys,
+        setSelectedRowKeys,
         leftPanelRef,
         treeContainerRef,
         showTreeKeyTTL,

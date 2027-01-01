@@ -3,9 +3,9 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"strings"
 )
 
@@ -24,9 +24,14 @@ func HandleWindowsInstallerBrandIconArgs(args []string) (bool, int) {
 		return true, 1
 	}
 
-	cmd := exec.Command(options.PowerShellPath, buildWindowsInstallerBrandIconPowerShellArgs(options)...)
-	configureWindowsUpdateCommand(cmd)
-	output, runErr := cmd.CombinedOutput()
+	output, runErr := runWindowsInstallerBrandIconCommand(
+		context.Background(),
+		windowsInstallerBrandIconTimeout,
+		windowsInstallerBrandIconWaitDelay,
+		options.PowerShellPath,
+		buildWindowsInstallerBrandIconPowerShellArgs(options),
+		configureWindowsUpdateCommand,
+	)
 	if runErr != nil {
 		fmt.Fprintf(os.Stderr, "installer brand icon helper failed: %v: %s\n", runErr, strings.TrimSpace(string(output)))
 		return true, 1

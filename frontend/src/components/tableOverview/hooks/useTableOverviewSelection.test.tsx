@@ -11,12 +11,13 @@ const ROW_HEIGHT = 30;
 let container: HTMLDivElement;
 let root: Root;
 
-const Harness = ({ names, onSelection }: {
+const Harness = ({ names, orderedNames, onSelection }: {
   names: string[];
+  orderedNames?: string[];
   onSelection: (n: string[]) => void;
 }) => {
   const contentRef = React.useRef<HTMLDivElement | null>(null);
-  const { selectedNames, isSelected } = useTableOverviewSelection({ contentRef });
+  const { selectedNames, isSelected } = useTableOverviewSelection({ contentRef, orderedNames });
   onSelection(selectedNames);
   return (
     <div>
@@ -137,4 +138,20 @@ describe('useTableOverviewSelection', () => {
     expect(latestSelection()).toEqual([]);
   });
 
+  it('虚拟列表提供 orderedNames 时，锚点滚出可视 DOM 后仍可按数据序 Shift 区间选中', () => {
+    const fullNames = ['v1', 'v2', 'v3', 'v4', 'v5'];
+    let observed: string[] = [];
+    act(() => {
+      root.render(<Harness names={['v1', 'v2']} orderedNames={fullNames} onSelection={(s) => { observed = s; }} />);
+    });
+    clickRow(row('v1'));
+    expect(observed).toEqual(['v1']);
+
+    // 模拟虚拟滚动后 v1 脱离 DOM，仅渲染 v4 / v5。
+    act(() => {
+      root.render(<Harness names={['v4', 'v5']} orderedNames={fullNames} onSelection={(s) => { observed = s; }} />);
+    });
+    clickRow(row('v5'), { shiftKey: true });
+    expect(observed).toEqual(['v1', 'v2', 'v3', 'v4', 'v5']);
+  });
 });

@@ -35,6 +35,40 @@ describe('dataImportPreferences', () => {
     expect(loadDataImportPreferences(storage, 'database')).toEqual(DEFAULT_DATA_IMPORT_PREFERENCES);
   });
 
+  it('defaults createRollbackSnapshot to false and remembers explicit choices per scope', () => {
+    const storage = new MemoryStorage();
+    expect(DEFAULT_DATA_IMPORT_PREFERENCES.createRollbackSnapshot).toBe(false);
+    expect(loadDataImportPreferences(storage, 'database').createRollbackSnapshot).toBe(false);
+
+    saveDataImportPreferences(storage, 'database', {
+      ...DEFAULT_DATA_IMPORT_PREFERENCES,
+      createRollbackSnapshot: true,
+    });
+    expect(loadDataImportPreferences(storage, 'database').createRollbackSnapshot).toBe(true);
+    expect(loadDataImportPreferences(storage, 'table').createRollbackSnapshot).toBe(false);
+  });
+
+  it('migrates legacy persisted preferences without createRollbackSnapshot to false', () => {
+    const storage = new MemoryStorage();
+    storage.setItem('gonavi:data-import-preferences:v1:database', JSON.stringify({
+      continueOnError: true,
+      conflictPolicy: 'stop',
+      conflictKeyColumns: [],
+      encoding: 'auto',
+      delimiter: 'auto',
+      headerRow: 1,
+      nullToken: '',
+      emptyStringAsNull: false,
+      sheetName: '',
+    }));
+
+    expect(loadDataImportPreferences(storage, 'database')).toEqual({
+      ...DEFAULT_DATA_IMPORT_PREFERENCES,
+      continueOnError: true,
+      createRollbackSnapshot: false,
+    });
+  });
+
   it('falls back safely when persisted values are malformed', () => {
     const storage = new MemoryStorage();
     storage.setItem('gonavi:data-import-preferences:v1:table', JSON.stringify({

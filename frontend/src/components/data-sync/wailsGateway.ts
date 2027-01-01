@@ -1,4 +1,36 @@
-import * as WailsApp from '../../../wailsjs/go/app/App';
+import {
+  DataSyncCapabilityResolve,
+  DataSyncCDCAdapterList,
+  DataSyncCDCProbe,
+  DataSyncCheckpointGet,
+  DataSyncCheckpointReset,
+  DataSyncDatabaseList,
+  DataSyncErrorRowDiscard,
+  DataSyncErrorRowList,
+  DataSyncErrorRowRetry,
+  DataSyncFieldList,
+  DataSyncJobApprovalBegin,
+  DataSyncJobApprove,
+  DataSyncJobDelete,
+  DataSyncJobList,
+  DataSyncJobPreflight,
+  DataSyncJobSave,
+  DataSyncObjectList,
+  DataSyncRunCancel,
+  DataSyncRunClearTerminal,
+  DataSyncRunDelete,
+  DataSyncRunEventList,
+  DataSyncRunList,
+  DataSyncRunPage as DataSyncRunPageBinding,
+  DataSyncRunResume,
+  DataSyncRunRetry,
+  DataSyncRunStart,
+  ExportTextFile,
+  GetSavedConnections,
+  OpenExportedTextFile,
+  RollbackDataSyncRun,
+  SelectBackupDirectory,
+} from '../../../wailsjs/go/app/App';
 import { syncjob } from '../../../wailsjs/go/models';
 import { BACKEND_CANCELLED_MESSAGE } from '../../utils/connectionExport';
 import {
@@ -109,8 +141,39 @@ const runHistoryBackendRestartRequired = (operation: string): DataSyncGatewayPro
     'restart the desktop backend to activate run-history management',
   );
 
-const asApi = (): WailsDataSyncApi =>
-  WailsApp as unknown as WailsDataSyncApi;
+const asApi = (): WailsDataSyncApi => ({
+  GetSavedConnections,
+  SelectBackupDirectory,
+  ExportTextFile,
+  OpenExportedTextFile,
+  DataSyncDatabaseList,
+  DataSyncObjectList,
+  DataSyncFieldList,
+  DataSyncCapabilityResolve,
+  DataSyncCDCAdapterList,
+  DataSyncCDCProbe,
+  DataSyncCheckpointGet,
+  DataSyncCheckpointReset,
+  DataSyncErrorRowDiscard,
+  DataSyncErrorRowRetry,
+  DataSyncErrorRowList,
+  DataSyncJobApprovalBegin,
+  DataSyncJobApprove,
+  DataSyncJobDelete,
+  DataSyncJobList,
+  DataSyncJobPreflight,
+  DataSyncJobSave,
+  DataSyncRunCancel,
+  DataSyncRunEventList,
+  DataSyncRunList,
+  DataSyncRunPage: DataSyncRunPageBinding,
+  DataSyncRunDelete,
+  DataSyncRunClearTerminal,
+  DataSyncRunResume,
+  DataSyncRunRetry,
+  RollbackDataSyncRun,
+  DataSyncRunStart,
+});
 
 const asJobDefinition = (
   value: WailsDataSyncJobDefinition,

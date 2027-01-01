@@ -61,7 +61,7 @@ func percent(part, total int) int {
 }
 
 // renderStatsSection 渲染「变更概览」段；没有文件变更时返回空。
-func renderStatsSection(s diffStats, findings []Finding, sync localeSyncInfo, modelInfo string) string {
+func renderStatsSection(s diffStats, findings []Finding, sync localeSyncInfo) string {
 	if s.Files == 0 {
 		return ""
 	}
@@ -84,9 +84,6 @@ func renderStatsSection(s diffStats, findings []Finding, sync localeSyncInfo, mo
 			fmt.Fprintf(&b, "- i18n 同步：%d%%（%d/%d，缺 %s）\n",
 				percent(synced, len(localeFiles)), synced, len(localeFiles), strings.Join(sync.missing, "、"))
 		}
-	}
-	if modelInfo != "" {
-		fmt.Fprintf(&b, "- 模型评审：%s\n", modelInfo)
 	}
 	return b.String()
 }

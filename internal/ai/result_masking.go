@@ -6,12 +6,14 @@ import (
 )
 
 // ResultMaskingSettings controls masking for data returned by GoNavi's built-in
-// AI SQL tool. Field names are global and intentionally not tied to a database
-// or table, because result sets do not always retain source metadata.
+// AI and MCP SQL tools. Field names are global and intentionally not tied to a
+// database or table, because result sets do not always retain source metadata.
 type ResultMaskingSettings struct {
-	Enabled           bool     `json:"enabled"`
-	FullMaskFields    []string `json:"fullMaskFields"`
-	PartialMaskFields []string `json:"partialMaskFields"`
+	Enabled              bool     `json:"enabled"`
+	FullMaskFields       []string `json:"fullMaskFields"`
+	PartialMaskFields    []string `json:"partialMaskFields"`
+	ValuePIIDetection    bool     `json:"valuePiiDetection,omitempty"`
+	ConsistentPseudonyms bool     `json:"consistentPseudonyms,omitempty"`
 }
 
 // NormalizeResultMaskingSettings makes persisted rules deterministic. Full
@@ -20,9 +22,11 @@ func NormalizeResultMaskingSettings(settings ResultMaskingSettings) ResultMaskin
 	full, fullSet := normalizeMaskFieldNames(settings.FullMaskFields, nil)
 	partial, _ := normalizeMaskFieldNames(settings.PartialMaskFields, fullSet)
 	return ResultMaskingSettings{
-		Enabled:           settings.Enabled,
-		FullMaskFields:    full,
-		PartialMaskFields: partial,
+		Enabled:              settings.Enabled,
+		FullMaskFields:       full,
+		PartialMaskFields:    partial,
+		ValuePIIDetection:    settings.ValuePIIDetection,
+		ConsistentPseudonyms: settings.ConsistentPseudonyms,
 	}
 }
 

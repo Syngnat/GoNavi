@@ -199,6 +199,18 @@ func (d *OptionalDriverAgentDB) ApplyChanges(tableName string, changes connectio
 	return d.ApplyChangesContext(context.Background(), tableName, changes)
 }
 
+func sqliteUpdateNeedsExactColumns(updates []connection.UpdateRow) bool {
+	for _, update := range updates {
+		for name := range update.Values {
+			// Legacy agents stripped whitespace and quotes. JS trim also strips BOM.
+			if strings.Trim(strings.TrimSpace(name), "\"\ufeff") != name {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (d *OptionalDriverAgentDB) ApplyChangesContext(ctx context.Context, tableName string, changes connection.ChangeSet) error {
 	if ctx == nil {
 		ctx = context.Background()
@@ -225,6 +237,14 @@ func (d *OptionalDriverAgentDB) ApplyChangesContext(ctx context.Context, tableNa
 		if err != nil {
 			return err
 		}
+	}
+	// An agent built with a stale revision map may report the same revision.
+	// Only the running process can confirm that it preserves raw column names.
+	if normalizeRuntimeDriverType(d.driverType) == "sqlite" && !client.supportsRawSQLiteUpdateColumns() && sqliteUpdateNeedsExactColumns(changes.Updates) {
+		return localizedDatabaseRuntimeError("driver_manager.backend.status.agent_revision_update_detail", map[string]any{
+			"name":     driverDisplayName("sqlite"),
+			"expected": OptionalDriverAgentRevision("sqlite"),
+		})
 	}
 	err = client.callContext(ctx, optionalAgentRequest{
 		Method:    optionalAgentMethodApplyChanges,

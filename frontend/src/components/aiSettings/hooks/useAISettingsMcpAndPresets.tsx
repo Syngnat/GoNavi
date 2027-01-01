@@ -244,7 +244,11 @@ export const useAISettingsMcpAndPresets = (checkInput: UseAISettingsMcpAndPreset
                   addr: mcpHTTPServerDraft.addr || DEFAULT_MCP_HTTP_SERVER_STATUS.addr,
                   path: mcpHTTPServerDraft.path || DEFAULT_MCP_HTTP_SERVER_STATUS.path,
                   token: normalizeMCPHTTPAuthorizationToken(mcpHTTPServerDraft.authorizationHeader),
-                  schemaOnly: false,
+                  schemaOnly: mcpHTTPServerDraft.schemaOnly === true,
+                  accessMode: mcpHTTPServerDraft.accessMode || '',
+                  allowedConnectionIds: mcpHTTPServerDraft.allowedConnectionIds || [],
+                  exposeWorkspaceContext: mcpHTTPServerDraft.exposeWorkspaceContext === true,
+                  exposePluginTools: mcpHTTPServerDraft.exposePluginTools === true,
               })
               : await Service.AIStopMCPHTTPServer();
           if (nextStatus) {
@@ -394,11 +398,14 @@ export const useAISettingsMcpAndPresets = (checkInput: UseAISettingsMcpAndPreset
           models: undefined,
           disabledModels: [],
           customModels: [],
+          removedModels: [],
           inlineCompletionModel: '',
           effort: undefined,
           authMode,
           apiKey: '',
           headerRows: [],
+          extraBodyJson: '',
+          extraBody: undefined,
           cliEnvRows: [],
           cliPath: '',
           contextWindow: undefined,
@@ -448,9 +455,12 @@ export const useAISettingsMcpAndPresets = (checkInput: UseAISettingsMcpAndPreset
           model,
           disabledModels: [],
           customModels: [],
+          removedModels: [],
           inlineCompletionModel: '',
           effort: undefined,
-          ...(crossingLocalBoundary ? { apiKey: '', headerRows: [], cliPath: '', cliEnvRows: [] } : {}),
+          ...(crossingLocalBoundary
+            ? { apiKey: '', headerRows: [], extraBodyJson: '', extraBody: undefined, cliPath: '', cliEnvRows: [] }
+            : {}),
       });
       refreshProviderDirty();
   };
@@ -483,6 +493,9 @@ export const useAISettingsMcpAndPresets = (checkInput: UseAISettingsMcpAndPreset
               baseUrl: '',
               apiKey: '',
               headerRows: [],
+              extraBodyJson: '',
+              extraBody: undefined,
+              removedModels: [],
               model: '',
               effort: undefined,
           });
@@ -496,6 +509,7 @@ export const useAISettingsMcpAndPresets = (checkInput: UseAISettingsMcpAndPreset
               baseUrl: connection?.baseUrl || preset.defaultBaseUrl,
               cliPath: '',
               cliEnvRows: [],
+              removedModels: [],
               effort: undefined,
               model: form.getFieldValue('model') || preset.defaultModel,
           });

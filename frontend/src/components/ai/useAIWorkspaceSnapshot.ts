@@ -20,8 +20,20 @@ import {
   normalizeAIRunPolicySnapshot,
 } from './aiRunPolicy';
 import { recordPublishedWorkspaceSnapshot } from './aiWorkspaceSnapshotMeasure';
+import { hasActiveProjectedAIRun } from './runEvents/aiRunProjectionState';
+import {
+  isDocumentHidden,
+  isUserIdle,
+  markUserActivity,
+  subscribeDocumentVisibility,
+  subscribeUserActivity,
+} from '../../utils/documentVisibilityPause';
 
 const SNAPSHOT_SCHEMA_VERSION = 1;
+// Suspend periodic lease heartbeats after extended user inactivity when no AI
+// panel/window is open and no AI run is active. Any user interaction, panel
+// open, or chat submission immediately publishes a fresh snapshot.
+const AI_SNAPSHOT_IDLE_SUSPEND_MS = 120_000;
 
 const newInstanceID = (): string => {
   const cryptoObject = globalThis.crypto as Crypto | undefined;
@@ -90,6 +102,19 @@ export const buildDesktopWorkspaceSnapshot = (
   const activeContext = state.activeContext && typeof state.activeContext === 'object'
     ? { ...state.activeContext }
     : null;
+  if (activeContext?.connectionId && !activeContext.environmentType) {
+    const candidateConns = Array.isArray(state.connections)
+      ? state.connections
+      : useStore.getState()?.connections;
+    if (Array.isArray(candidateConns)) {
+      const matchedConn = candidateConns.find(
+        (item: { id?: string; environmentType?: string }) => item?.id === activeContext.connectionId,
+      );
+      if (matchedConn?.environmentType) {
+        activeContext.environmentType = matchedConn.environmentType;
+      }
+    }
+  }
   const activeTab = tabs.find((tab) => tab.id === activeTabID);
   const contextKey = activeContext?.connectionId
     ? `${activeContext.connectionId}:${activeContext.dbName || ''}`
@@ -167,6 +192,9 @@ export const useAIWorkspaceSnapshot = ({
     sqlEditorTransactionOptions: state.sqlEditorTransactionOptions,
     dataEditTransactionOptions: state.dataEditTransactionOptions,
     sqlLogs: state.sqlLogs,
+    connectionEnvSignature: Array.isArray(state.connections)
+      ? state.connections.map((c) => `${c?.id || ''}:${c?.environmentType || ''}`).join('|')
+      : '',
   }), shallow);
   const projectCollections = useMemo(createWorkspaceSnapshotProjection, []);
 
@@ -185,10 +213,27 @@ export const useAIWorkspaceSnapshot = ({
   // backend already treats that as an UPDATE of lease_expires_at; minting a
   // new revision here would append the complete workspace every five seconds.
   const latestSnapshotRef = useRef<WorkspaceSnapshotRequest | null>(null);
+  const publishInFlightRef = useRef<Promise<void> | null>(null);
   const publishImplRef = useRef<(contentChanged: boolean) => Promise<void>>(async () => undefined);
+
+  const shouldSuspendBackgroundRenewal = (): boolean => {
+    if (hasActiveProjectedAIRun()) {
+      return false;
+    }
+    if (isDocumentHidden()) {
+      return true;
+    }
+    return isUserIdle(AI_SNAPSHOT_IDLE_SUSPEND_MS);
+  };
 
   const publish = async (contentChanged: boolean): Promise<void> => {
     if (!enabledRef.current) return;
+    if (contentChanged) {
+      markUserActivity();
+    } else if (publishInFlightRef.current) {
+      // Never stack periodic lease renewals behind a slow bridge call.
+      return;
+    }
     const activeConnectionId = String(
       (snapshotInputsRef.current as { activeContext?: { connectionId?: string } } | null)
         ?.activeContext?.connectionId || '',
@@ -215,11 +260,21 @@ export const useAIWorkspaceSnapshot = ({
     }
     const snapshot = latestSnapshotRef.current;
     if (!snapshot) return;
+    const sendPromise = (async () => {
+      try {
+        await updateWorkspaceSnapshot(snapshot, service);
+      } catch (error) {
+        // Snapshot publication must never interrupt editor or chat input.
+        console.warn('Failed to publish AI workspace snapshot', error);
+      }
+    })();
+    publishInFlightRef.current = sendPromise;
     try {
-      await updateWorkspaceSnapshot(snapshot, service);
-    } catch (error) {
-      // Snapshot publication must never interrupt editor or chat input.
-      console.warn('Failed to publish AI workspace snapshot', error);
+      await sendPromise;
+    } finally {
+      if (publishInFlightRef.current === sendPromise) {
+        publishInFlightRef.current = null;
+      }
     }
     // 续租只延长租约。版本探测会打开数据库连接，失败又不进缓存，
     // 挂在默认 5 秒续租上就会每隔 5 秒打一次 DBGetServerVersion。
@@ -261,11 +316,15 @@ export const useAIWorkspaceSnapshot = ({
 
   useEffect(() => {
     if (!enabled) return;
+    markUserActivity();
     let disposed = false;
     let timer: ReturnType<typeof globalThis.setInterval> | undefined;
     let loadGeneration = 0;
     let policyRefreshInFlight = false;
     let policyRefreshQueued = false;
+    let activeRenewIntervalNs = DEFAULT_AI_RUN_RUNTIME_CONFIG.workspaceSnapshotRenewInterval;
+    let activeRefreshPolicyOnRenewal = false;
+    let renewalSuspended = false;
 
     const stopTimer = () => {
       if (timer === undefined) return;
@@ -277,12 +336,34 @@ export const useAIWorkspaceSnapshot = ({
       renewIntervalNanoseconds: number,
       refreshPolicyOnRenewal = false,
     ) => {
+      activeRenewIntervalNs = renewIntervalNanoseconds;
+      activeRefreshPolicyOnRenewal = refreshPolicyOnRenewal;
       stopTimer();
+      if (isDocumentHidden() && !hasActiveProjectedAIRun()) {
+        renewalSuspended = true;
+        return;
+      }
       const renewIntervalMilliseconds = Math.max(1, Math.round(renewIntervalNanoseconds / 1_000_000));
       timer = globalThis.setInterval(() => {
+        if (shouldSuspendBackgroundRenewal()) {
+          renewalSuspended = true;
+          return;
+        }
+        renewalSuspended = false;
         publishRef.current();
         if (refreshPolicyOnRenewal) void refreshRuntime();
       }, renewIntervalMilliseconds);
+    };
+
+    const resumeIfSuspended = () => {
+      if (disposed || !renewalSuspended || isDocumentHidden()) {
+        return;
+      }
+      renewalSuspended = false;
+      publishRef.current();
+      if (timer === undefined) {
+        startTimer(activeRenewIntervalNs, activeRefreshPolicyOnRenewal);
+      }
     };
 
     const refreshRuntime = async () => {
@@ -335,10 +416,35 @@ export const useAIWorkspaceSnapshot = ({
     // a browser-only configuration event must be optional.
     const browserWindow = typeof window === 'undefined' ? undefined : window;
     browserWindow?.addEventListener?.('gonavi:ai:config-changed', handleConfigChanged);
+    const unsubscribeVisibility = subscribeDocumentVisibility((hidden) => {
+      if (disposed) return;
+      if (hidden && !hasActiveProjectedAIRun()) {
+        renewalSuspended = true;
+        stopTimer();
+        return;
+      }
+      if (!hidden) {
+        resumeIfSuspended();
+      }
+    });
+    const unsubscribeActivity = subscribeUserActivity(() => {
+      resumeIfSuspended();
+    });
+    const unsubscribePanel = useStore.subscribe((state, previousState) => {
+      const opened = (Boolean(state?.aiPanelVisible) && !previousState?.aiPanelVisible)
+        || (Boolean(state?.detachedAIChatWindow) && !previousState?.detachedAIChatWindow);
+      if (opened) {
+        markUserActivity();
+        resumeIfSuspended();
+      }
+    });
     return () => {
       disposed = true;
       loadGeneration += 1;
       stopTimer();
+      unsubscribeVisibility();
+      unsubscribeActivity();
+      unsubscribePanel();
       browserWindow?.removeEventListener?.('gonavi:ai:config-changed', handleConfigChanged);
     };
   }, [enabled, sourceId]);

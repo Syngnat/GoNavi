@@ -31,29 +31,19 @@ import {
 } from '../../../utils/sql';
 import {
   MONGODB_ID_COLUMN,
-  getTableColumnNames,
-  localizeDataViewerReadOnlyLocator,
   warnDataViewerReadOnly,
   formatDataViewerTableName,
   buildMongoDataViewerEditLocator,
 } from '../dataViewerEditLocator';
-import {
-  type EditRowLocator,
-  buildAllColumnsLocator,
-  ORACLE_ROWID_LOCATOR_COLUMN,
-  DUCKDB_ROWID_LOCATOR_COLUMN,
-  resolveEditRowLocator,
-} from '../../../utils/rowLocator';
+import { loadDataViewerEditLocator } from '../dataViewerEditLocatorLoader';
 import { buildRpcConnectionConfig } from '../../../utils/connectionRpcConfig';
 import { requestTableMetadata } from '../../../utils/tableMetadataRequestCache';
-import { DBGetColumns, DBGetIndexes, DBQuery } from '../../../../wailsjs/go/app/App';
-import { ColumnDefinition, IndexDefinition } from '../../../types';
+import { DBGetColumns, DBQuery } from '../../../../wailsjs/go/app/App';
+import { ColumnDefinition } from '../../../types';
 import {
-  getColumnDefinitionKey,
   getColumnDefinitionName,
   getColumnDefinitionType,
 } from '../../../utils/columnDefinition';
-import { isOracleLikeDialect } from '../../../utils/sqlDialect';
 import {
   resolveDataViewerOrderFallbackColumns,
   buildDataViewerBaseSelectSQL,
@@ -130,7 +120,13 @@ export const useDataViewerFetchData = ({
   latestCountKeyRef, addSqlLog, sortInfo, supportsApproximateTotalPages, duckdbSafeSelectCacheRef,
   setColumnNames, setData, preferManualTotalCount, supportsApproximateTableCount, handleManualTotalCount, invalidateManualCount,
 }: UseDataViewerFetchDataInput) => {
-  const { cancelFetch, cancelQueries, executeQuery } = useDataViewerQueryCancellation({
+  const {
+    cancelFetch,
+    cancelQueries,
+    executeColumnsMetadata,
+    executeQuery,
+    requestCancellableMetadata,
+  } = useDataViewerQueryCancellation({
     fetchSeqRef, setLoading, invalidateManualCount, addSqlLog, viewerLoadContextKey,
   });
   const fetchData = useCallback(async (page = pagination.current, size = pagination.pageSize, options?: DataViewerFetchOptions) => {
@@ -217,90 +213,53 @@ export const useDataViewerFetchData = ({
         if (pkKeyRef.current !== locatorKey || !editLocatorForQuery) {
             pkKeyRef.current = locatorKey;
             const locatorSeq = ++pkSeqRef.current;
-            const loadEditLocator = async (): Promise<{
-                primaryKeys: string[];
-                locator: EditRowLocator;
-            } | null> => {
-                try {
-                    const rpcConfig = buildRpcConnectionConfig(config) as any;
-                    const [resCols, resIndexes] = await Promise.all([
-                        requestTableMetadata(
-                            { connectionId: tab.connectionId, dbName, tableName, kind: 'columns' },
-                            () => DBGetColumns(rpcConfig, dbName, tableName),
-                        ),
-                        requestTableMetadata(
-                            { connectionId: tab.connectionId, dbName, tableName, kind: 'indexes' },
-                            () => DBGetIndexes(rpcConfig, dbName, tableName),
-                        )
-                            .catch((error: any) => ({ success: false, message: String(error?.message || error || 'Failed to load indexes'), data: [] })),
-                    ]);
-                    if (fetchSeqRef.current !== seq) return null;
-                    if (pkSeqRef.current !== locatorSeq) return null;
-                    if (pkKeyRef.current !== locatorKey) return null;
-
-                    if (!resCols?.success || !Array.isArray(resCols.data)) {
-                        const nextLocator = buildAllColumnsLocator([], { translate: tr });
-                        setPkColumns([]);
-                        setEditLocator(nextLocator);
-                        if (nextLocator.reason) message.info(nextLocator.reason);
-                        return { primaryKeys: [], locator: nextLocator };
-                    }
-
-                    const columnDefs = resCols.data as ColumnDefinition[];
-                    const primaryKeys = columnDefs
-                        .filter((column: any) => getColumnDefinitionKey(column) === 'PRI')
-                        .map(getColumnDefinitionName)
-                        .filter(Boolean);
-                    const indexes = resIndexes?.success && Array.isArray(resIndexes.data)
-                        ? resIndexes.data as IndexDefinition[]
-                        : [];
-                    const resultColumns = getTableColumnNames(columnDefs);
-                    const locatorColumns = isOracleLikeDialect(dbType)
-                        ? [...resultColumns, ORACLE_ROWID_LOCATOR_COLUMN]
-                        : (String(dbType || '').trim().toLowerCase() === 'duckdb'
-                            ? [...resultColumns, DUCKDB_ROWID_LOCATOR_COLUMN]
-                            : resultColumns);
-                    const nextLocator = localizeDataViewerReadOnlyLocator(resolveEditRowLocator({
-                        dbType,
-                        resultColumns: locatorColumns,
-                        primaryKeys,
-                        indexes,
-                        allowOracleRowID: true,
-                        allowDuckDBRowID: String(dbType || '').trim().toLowerCase() === 'duckdb',
-                        translate: tr,
-                    }), tr);
-
-                    setPkColumns(primaryKeys);
-                    setEditLocator(nextLocator);
-                    if (nextLocator.readOnly) {
-                        warnDataViewerReadOnly('table', formatDataViewerTableName(dbName, tableName), nextLocator.reason, tr);
-                    } else if (nextLocator.strategy === 'all-columns' && nextLocator.reason) {
-                        message.info(nextLocator.reason);
-                    }
-                    return { primaryKeys, locator: nextLocator };
-                } catch {
-                    if (fetchSeqRef.current !== seq) return null;
-                    if (pkSeqRef.current !== locatorSeq) return null;
-                    if (pkKeyRef.current !== locatorKey) return null;
-                    const nextLocator = buildAllColumnsLocator([], { translate: tr });
-                    setPkColumns([]);
-                    setEditLocator(nextLocator);
-                    if (nextLocator.reason) message.info(nextLocator.reason);
-                    return { primaryKeys: [], locator: nextLocator };
-                }
-            };
+            const rpcConfig = buildRpcConnectionConfig(config);
+            const runLocatorLoad = () => loadDataViewerEditLocator({
+                seq,
+                locatorSeq,
+                locatorKey,
+                connectionId: tab.connectionId,
+                connectionParams: String(config.connectionParams || ''),
+                dbName,
+                tableName,
+                dbType,
+                rpcConfig,
+                tr,
+                fetchSeqRef,
+                pkSeqRef,
+                pkKeyRef,
+                setPkColumns,
+                setEditLocator,
+                executeColumnsMetadata,
+                requestCancellableMetadata,
+            });
 
             if (dbTypeLower === 'kingbase') {
                 // Kingbase catalog metadata can be noticeably slower than the page query.
                 // Keep the grid read-only briefly and enable editing when the locator arrives.
                 deferredEditLocatorLoad = async () => {
-                    await loadEditLocator();
+                    await runLocatorLoad();
                 };
             } else {
-                const locatorMetadata = await loadEditLocator();
-                if (!locatorMetadata) return;
-                pkColumnsForQuery = locatorMetadata.primaryKeys;
-                editLocatorForQuery = locatorMetadata.locator;
+                const locatorOutcome = await runLocatorLoad();
+                if (locatorOutcome.status === 'cancelled') return;
+                if (locatorOutcome.status === 'connection-error') {
+                    if (fetchSeqRef.current !== seq) return;
+                    addSqlLog({
+                        id: `log-${Date.now()}-columns-error`,
+                        timestamp: Date.now(),
+                        sql: formatDataViewerTableName(dbName, tableName),
+                        status: 'error',
+                        duration: locatorOutcome.durationMs,
+                        message: locatorOutcome.message,
+                        dbName,
+                    });
+                    message.error(formatDataViewerQueryError(dbTypeLower, locatorOutcome.message, tr));
+                    setLoading(false);
+                    return;
+                }
+                pkColumnsForQuery = locatorOutcome.primaryKeys;
+                editLocatorForQuery = locatorOutcome.locator;
             }
         }
     }
@@ -422,7 +381,13 @@ export const useDataViewerFetchData = ({
             if (!safeSelect) {
                 try {
                     const resCols = await requestTableMetadata(
-                        { connectionId: tab.connectionId, dbName, tableName, kind: 'columns' },
+                        {
+                            connectionId: tab.connectionId,
+                            dbName,
+                            tableName,
+                            kind: 'columns',
+                            connectionParams: String(config.connectionParams || ''),
+                        },
                         () => DBGetColumns(buildRpcConnectionConfig(config) as any, dbName, tableName),
                     );
                     if (resCols?.success && Array.isArray(resCols.data)) {
@@ -749,7 +714,7 @@ export const useDataViewerFetchData = ({
         });
     }
     if (fetchSeqRef.current === seq) setLoading(false);
-  }, [connections, ensureRabbitMQPreviewConfirmed, tab, sortInfo, filterConditions, quickWhereCondition, pkColumns, editLocator, forceReadOnly, pagination.total, pagination.totalKnown, pagination.totalApprox, pagination.approximateTotal, preferManualTotalCount, supportsApproximateTableCount, supportsApproximateTotalPages, handleManualTotalCount, invalidateManualCount, cancelQueries, executeQuery, tr]);
+  }, [connections, ensureRabbitMQPreviewConfirmed, tab, sortInfo, filterConditions, quickWhereCondition, pkColumns, editLocator, forceReadOnly, pagination.total, pagination.totalKnown, pagination.totalApprox, pagination.approximateTotal, preferManualTotalCount, supportsApproximateTableCount, supportsApproximateTotalPages, handleManualTotalCount, invalidateManualCount, cancelQueries, executeColumnsMetadata, executeQuery, requestCancellableMetadata, tr]);
   return { fetchData, cancelFetch };
 };
 

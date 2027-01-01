@@ -56,11 +56,11 @@ func (p *pluginProvider) Chat(ctx context.Context, req ai.ChatRequest) (*ai.Chat
 	err := p.ChatStream(ctx, req, func(chunk ai.StreamChunk) {
 		content.WriteString(chunk.Content)
 		reasoning.WriteString(chunk.ReasoningContent)
-		if chunk.Done {
-			response.ToolCalls = chunk.ToolCalls
-			if chunk.Usage != nil {
-				response.TokensUsed = *chunk.Usage
-			}
+		if len(chunk.ToolCalls) > 0 {
+			response.ToolCalls = append([]ai.ToolCall(nil), chunk.ToolCalls...)
+		}
+		if chunk.Done && chunk.Usage != nil {
+			response.TokensUsed = *chunk.Usage
 		}
 	})
 	response.Content = content.String()

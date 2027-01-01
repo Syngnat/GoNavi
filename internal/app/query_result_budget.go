@@ -10,13 +10,18 @@ import (
 const (
 	queryEditorSafeMaxRows       = 50_000
 	queryEditorSafeMaxTotalBytes = 24 << 20
-	// 单字段预览上限。行数不再限制后，这是唯一的内存护栏：一格 8MB 已远超
-	// 正常文本列，再大基本就是 CLOB/BLOB，截断预览比整块穿过 Wails 桥更安全。
+	// 显式「不限」时的交互式 IPC 安全兜底上限：既放开旧版 5 万行 / 24 MiB 限制，
+	// 又避免百万级结果集在单次 Wails/WebView2 JSON 响应中触发空体截断或 V8 512 MiB
+	// 字符串上限。达到该上限时在扫描层安全停读并标记 Truncated，引导走流式导出。
+	queryEditorIPCMaxRows       = 200_000
+	queryEditorIPCMaxTotalBytes = 64 << 20
+	// 单字段预览上限。一格 8MB 已远超正常文本列，再大基本就是 CLOB/BLOB，
+	// 截断预览比整块穿过 Wails 桥更安全。
 	queryEditorSafeMaxFieldBytes = 8 << 20
 
-	// queryResultBudgetUnlimited 是「显式不限」的线上哨兵值。四个字段都带
+	// queryResultBudgetUnlimited 是「显式放开交互式默认限制」的线上哨兵值。四个字段都带
 	// omitempty，0 会被省略并退化成「字段缺省」，无法与「调用方没传」区分；
-	// 负数才是唯一能跨 IPC 表达的「这一维不要上限」。
+	// 负数用来表达走交互式 IPC 安全兜底上限而非 5 万行 / 24 MiB 保守默认值。
 	queryResultBudgetUnlimited = -1
 )
 
@@ -33,18 +38,18 @@ type QueryResultBudgetOptions struct {
 
 // normalizeQueryResultBudgetOptions 把线上选项收敛成扫描层预算。
 //
-// 归一化后 0 表示「该维度不限制」——这是 internal/db 的既有语义，
-// NewRowBudgetWithOptions 会在所有维度都 <= 0 时返回 nil（不建预算）。
+// 缺省（0）走保守默认（5 万行 / 24 MiB）；负数哨兵走交互式 IPC 安全上限
+// （20 万行 / 64 MiB），既放宽预览规模又避免百万级结果集打穿 WebView2/V8 IPC；
+// 正数在安全上限内按原值生效、超出则夹紧。
 //
 // MaxFieldBytes 永不放开：单字段预览上限只保护一格内存，代价极低，而一旦
 // 它是 0 就可能在 Oracle 文本大对象上退化成 4KiB 兜底预览（见
-// internal/db/scan_rows.go 的 oracleInteractiveTextPreviewBytes），并且会让
-// 「无限行数」把预算对象整个变成 nil，丢掉 Truncated/字段预览标记。
+// internal/db/scan_rows.go 的 oracleInteractiveTextPreviewBytes）。
 func normalizeQueryResultBudgetOptions(options QueryResultBudgetOptions) db.RowBudgetOptions {
-	maxRowsPerResult := normalizeBudgetDimension(options.MaxRowsPerResult, queryEditorSafeMaxRows, queryEditorSafeMaxRows)
-	maxTotalRows := normalizeBudgetDimension(options.MaxTotalRows, queryEditorSafeMaxRows, maxRowsPerResult)
-	maxTotalBytes := normalizeBudgetDimension(options.MaxTotalBytes, queryEditorSafeMaxTotalBytes, queryEditorSafeMaxTotalBytes)
-	maxFieldBytes := normalizeBudgetDimension(options.MaxFieldBytes, queryEditorSafeMaxFieldBytes, queryEditorSafeMaxFieldBytes)
+	maxRowsPerResult := normalizeBudgetDimension(options.MaxRowsPerResult, queryEditorSafeMaxRows, queryEditorSafeMaxRows, queryEditorIPCMaxRows)
+	maxTotalRows := normalizeBudgetDimension(options.MaxTotalRows, queryEditorSafeMaxRows, maxRowsPerResult, queryEditorIPCMaxRows)
+	maxTotalBytes := normalizeBudgetDimension(options.MaxTotalBytes, queryEditorSafeMaxTotalBytes, queryEditorSafeMaxTotalBytes, queryEditorIPCMaxTotalBytes)
+	maxFieldBytes := normalizeBudgetDimension(options.MaxFieldBytes, queryEditorSafeMaxFieldBytes, queryEditorSafeMaxFieldBytes, queryEditorSafeMaxFieldBytes)
 	return db.RowBudgetOptions{
 		MaxRowsPerResult: maxRowsPerResult,
 		MaxTotalRows:     maxTotalRows,
@@ -57,10 +62,10 @@ func normalizeQueryResultBudgetOptions(options QueryResultBudgetOptions) db.RowB
 //
 // fallback 是「缺省或需要夹紧时」采用的默认值，通常与 safeMax 相同；只对
 // MaxTotalRows 例外——它继承已归一化的 MaxRowsPerResult，避免出现「每结果集
-// 5 万行、总计却只有 5 万行」之外的不一致组合。
-func normalizeBudgetDimension[T int | int64](requested, safeMax, fallback T) T {
+// 5 万行、总计却不一致」的中间组合。unlimitedCap 为负数哨兵对应的 IPC 安全上限。
+func normalizeBudgetDimension[T int | int64](requested, safeMax, fallback, unlimitedCap T) T {
 	if requested < 0 {
-		return 0
+		return unlimitedCap
 	}
 	if requested == 0 || requested > safeMax {
 		return fallback

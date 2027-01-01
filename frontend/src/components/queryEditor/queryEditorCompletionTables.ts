@@ -128,7 +128,11 @@ export const fetchCompletionTableCommentMap = async (
 
     let succeeded = false;
     try {
-        const resTableComments = await DBQuery(buildRpcConnectionConfig(config) as any, dbName, tableCommentSQL);
+        const resTableComments = await DBQuery(
+            buildRpcConnectionConfig(config, { metadataScope: config.metadataScope || {} }) as any,
+            dbName,
+            tableCommentSQL,
+        );
         if (resTableComments.success && Array.isArray(resTableComments.data)) {
             succeeded = true;
             resTableComments.data.forEach((row: any) => {

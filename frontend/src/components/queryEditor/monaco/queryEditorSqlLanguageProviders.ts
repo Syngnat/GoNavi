@@ -14,7 +14,8 @@ import {
 } from '../queryEditorLazyTablesCache';
 import {
     normalizeEditorPosition, normalizeMetadataDialect, resolveQueryEditorHoverTarget,
-    isQueryEditorTableSourceAtPosition, buildQueryEditorHoverMarkdown,
+    isQueryEditorTableSourceAtPosition, isQueryEditorTableSourceCompletionContext,
+    buildQueryEditorHoverMarkdown,
     QUERY_EDITOR_SQL_QUALIFIER_COMPLETION_REGEX, splitQueryIdentifierPathSegments,
     buildQueryEditorIdentifierIdentityKey, findCompletionTablesByDatabase, normalizeCommentText,
     type CompletionColumnMeta, buildQueryEditorAliasMap,
@@ -37,6 +38,10 @@ import { createSqlCompletionRankingContext } from '../sqlCompletion/sqlCompletio
 import { shouldIncludeQueryEditorSchemaObject } from '../queryEditorSchemaContext';
 import { buildQueryEditorMetadataIdentityKeys } from '../queryEditorCompletionColumns';
 import { buildSqlCompletionGlobalSuggestions } from '../sqlCompletion/sqlCompletionGlobalSuggestions';
+import {
+    resolveSqlLspQualifierCompletion,
+    resolveSqlLspScopeSuggestions,
+} from '../sqlLsp/sqlLspCompletionBridge';
 import { useStore } from '../../../store';
 import type { OnMount } from '../../MonacoEditor';
 import type { TabData } from '../../../types';
@@ -282,6 +287,42 @@ export const registerQueryEditorSqlLanguageProviders = ({
                 const rawPrefix = String(qualifierMatch[2] || '');
                 const prefix = rawPrefix.toLowerCase();
                 const qualifierIdentityKey = buildQueryEditorIdentifierIdentityKey(qualifierSegments, activeDialect);
+                const prefixBeforeQualifier = currentStatementPrefix.slice(
+                    0,
+                    Math.max(0, currentStatementPrefix.length - qualifierMatch[0].length),
+                );
+                const qualifierInTableSource = isTableSourceCompletion
+                    || isQueryEditorTableSourceCompletionContext(prefixBeforeQualifier, activeDialect);
+
+                const lspQualifierResult = await resolveSqlLspQualifierCompletion({
+                    model,
+                    position,
+                    activeDialect,
+                    currentDb: getActiveCompletionDbName(),
+                    qualifier,
+                    rawPrefix,
+                    isTableSourceCompletion: qualifierInTableSource,
+                    monaco,
+                    range,
+                    token,
+                    quoteCompletionPart,
+                    applyCompletionFragmentCase,
+                    getCompletionColumnsForAlias,
+                });
+                if (lspQualifierResult !== undefined) return lspQualifierResult;
+
+                const resolveTableQualifier = () => resolveTableQualifierSqlCompletion({
+                    completionReferenceText, getActiveCompletionDbName, activeDialect,
+                    qualifierIdentityKey, getCompletionColumnsForAlias, token, prefix, monaco,
+                    quoteCompletionPart, applyCompletionFragmentCase, rawPrefix, range,
+                });
+
+                // 非表源位置（SELECT / WHERE / ON / GROUP BY 等）优先解析当前语句的别名/表列，
+                // 避免同名的库或 schema（如 Oracle 登录用户 schema）抢占表别名补全。
+                if (!qualifierInTableSource) {
+                    const tableFirstResult = await resolveTableQualifier();
+                    if (tableFirstResult !== undefined) return tableFirstResult;
+                }
 
                 const resolveDatabaseQualifierSqlCompletionResult = await resolveDatabaseQualifierSqlCompletion({
                     activeDialect, qualifierIdentityKey, qualifier, getLazyTablesByDB, token,
@@ -301,18 +342,19 @@ export const registerQueryEditorSqlLanguageProviders = ({
                 });
                 if (resolveSchemaQualifierSqlCompletionResult !== undefined) return resolveSchemaQualifierSqlCompletionResult;
 
-                const resolveTableQualifierSqlCompletionResult = await resolveTableQualifierSqlCompletion({
-                    completionReferenceText, getActiveCompletionDbName, activeDialect,
-                    qualifierIdentityKey, getCompletionColumnsForAlias, token, prefix, monaco,
-                    quoteCompletionPart, applyCompletionFragmentCase, rawPrefix, range,
-                });
-                if (resolveTableQualifierSqlCompletionResult !== undefined) return resolveTableQualifierSqlCompletionResult;
+                if (qualifierInTableSource) {
+                    const tableFallbackResult = await resolveTableQualifier();
+                    if (tableFallbackResult !== undefined) return tableFallbackResult;
+                }
+
+                // 未命中的限定前缀（如跨语句的 b.）直接返回空列表，禁止回落到全局表/同义词/关键字。
+                return createEmptySqlCompletionResult();
             }
 
             const {
                 foundTables, tableReferenceOrder, currentDatabase, hasCompletionDatabaseScope,
                 isCurrentCompletionDatabase, rawWordPrefix, wordPrefix, getPrefixMatchRank,
-                expectsTableName, expectsRoutineName, sortGroups,
+                expectsTableName, expectsRoutineName, expectsColumnName, sortGroups,
             } = createSqlCompletionRankingContext({
                 completionReferenceText, activeDialect, getActiveCompletionDbName,
                 activeConnectionHasScopedMetadata, word, isTableSourceCompletion, linePrefix,
@@ -392,6 +434,8 @@ export const registerQueryEditorSqlLanguageProviders = ({
                     referencedColumns.push(...resolvedColumns);
                 }
             }
+            const currentLineText = String(model?.getLineContent?.(position.lineNumber) || '');
+            const hasTrailingSpaceAfterWord = currentLineText[Math.max(0, Number(range?.endColumn || 1) - 1)] === ' ';
             const { suggestions } = buildSqlCompletionGlobalSuggestions({
                 expectsTableName, foundTables, tableReferenceOrder, activeDialect, referencedColumns, wordPrefix,
                 isCurrentCompletionDatabase, sortGroups, monaco, quoteCompletionPart,
@@ -401,9 +445,33 @@ export const registerQueryEditorSqlLanguageProviders = ({
                 getPrefixMatchRank, buildViewSuggestionMeta, getViewTypeLabel,
                 getViewSuggestionScope, oracleLoginOwner, buildSynonymSuggestion,
                 buildRoutineSuggestionMeta, expectsRoutineName, getRoutineTypeLabel,
-                dialectKeywords, dialectFunctions,
+                dialectKeywords, dialectFunctions, hasTrailingSpaceAfterWord,
             });
-            return createSqlCompletionResult(suggestions, expectsTableName || expectsRoutineName);
+            const lspScopeSuggestions = await resolveSqlLspScopeSuggestions({
+                model,
+                position,
+                activeDialect,
+                rawWordPrefix,
+                monaco,
+                range,
+                token,
+                quoteCompletionPart,
+                applyCompletionFragmentCase,
+            });
+            if (isSqlCompletionRequestCancelled(token)) {
+                return createEmptySqlCompletionResult();
+            }
+            const retriggerOnContinue = expectsTableName || expectsRoutineName || expectsColumnName;
+            if (lspScopeSuggestions.length > 0) {
+                const existingLabels = new Set(
+                    suggestions.map((item: any) => String(typeof item?.label === 'string' ? item.label : item?.label?.label || '').toLowerCase()),
+                );
+                const extra = lspScopeSuggestions.filter((item) => !existingLabels.has(String(item.label || '').toLowerCase()));
+                if (extra.length > 0) {
+                    return createSqlCompletionResult([...extra, ...suggestions], retriggerOnContinue);
+                }
+            }
+            return createSqlCompletionResult(suggestions, retriggerOnContinue);
         }
     });
     registerQueryEditorCompletionProvider({

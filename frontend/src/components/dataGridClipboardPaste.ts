@@ -136,16 +136,33 @@ export const parseDataGridClipboardHtml = (html: string): DataGridClipboardValue
   if (!String(html || '').trim()) return [];
   const rows: DataGridClipboardValue[][] = [];
   const inAppClipboard = isInAppClipboardHtml(html);
+  const occupiedUntil = new Map<number, number>();
   const rowPattern = /<tr\b[^>]*>([\s\S]*?)<\/tr>/gi;
   let rowMatch: RegExpExecArray | null;
 
   while ((rowMatch = rowPattern.exec(html)) !== null) {
     const rowHtml = rowMatch[1] || '';
     const cells: DataGridClipboardValue[] = [];
+    // 合并区只写左上角。稀疏位置会被粘贴计划的 forEach 跳过，真实空单元格仍写入空字符串。
+    const skipCoveredColumns = () => {
+      while ((occupiedUntil.get(cells.length) ?? 0) > rows.length) cells.length += 1;
+    };
+    skipCoveredColumns();
     const cellPattern = /<t[hd]\b([^>]*)>([\s\S]*?)<\/t[hd]>/gi;
     let cellMatch: RegExpExecArray | null;
     while ((cellMatch = cellPattern.exec(rowHtml)) !== null) {
-      cells.push(toHtmlClipboardValue(cellMatch[1] || '', cellMatch[2] || '', inAppClipboard));
+      const attrs = cellMatch[1] || '';
+      const colSpan = Math.min(1000, Number(/\scolspan\s*=\s*["']?(\d+)/i.exec(attrs)?.[1]) || 1);
+      const rowSpan = Number(/\srowspan\s*=\s*["']?(\d+)/i.exec(attrs)?.[1] ?? 1);
+      if (rowSpan !== 1) {
+        const end = rowSpan === 0 ? Infinity : rows.length + rowSpan;
+        for (let col = cells.length; col < cells.length + colSpan; col += 1) {
+          occupiedUntil.set(col, end);
+        }
+      }
+      cells.push(toHtmlClipboardValue(attrs, cellMatch[2] || '', inAppClipboard));
+      cells.length += colSpan - 1;
+      skipCoveredColumns();
     }
     if (cells.length > 0) rows.push(cells);
   }
@@ -232,7 +249,7 @@ export const buildDataGridClipboardPasteRows = ({
   modifiedRows: Record<string, any>;
   deletedRowKeys: Set<string>;
   isWritableColumn: (columnName: string) => boolean;
-  isValueEqual: (left: any, right: any) => boolean;
+  isValueEqual: (left: any, right: any, columnName?: string) => boolean;
 }): { rows: DataGridClipboardPasteRow[]; updatedCellCount: number } => {
   if (!matrix.length || startRowIndex < 0 || startColumnIndex < 0) {
     return { rows: [], updatedCellCount: 0 };
@@ -273,7 +290,7 @@ export const buildDataGridClipboardPasteRows = ({
     targetValues.forEach(({ columnIndex, value }) => {
       const columnName = columnNames[columnIndex];
       if (!columnName || !isWritableColumn(columnName)) return;
-      if (isValueEqual(currentRow?.[columnName], value)) return;
+      if (isValueEqual(currentRow?.[columnName], value, columnName)) return;
       values[columnName] = value;
       updatedCellCount += 1;
     });
@@ -285,7 +302,7 @@ export const buildDataGridClipboardPasteRows = ({
     if (!addedRowKeys.has(rowKey)) {
       const candidateValues = { ...existing, ...values };
       Object.keys(candidateValues).forEach((columnName) => {
-        if (!isValueEqual(baseRow?.[columnName], candidateValues[columnName])) {
+        if (!isValueEqual(baseRow?.[columnName], candidateValues[columnName], columnName)) {
           modifiedValues[columnName] = candidateValues[columnName];
           modifiedColumnNames.push(columnName);
         }
@@ -302,4 +319,56 @@ export const buildDataGridClipboardPasteRows = ({
   });
 
   return { rows: pasteRows, updatedCellCount };
+};
+
+export const buildDataGridClipboardAppendedRows = ({
+  matrix,
+  columnNames,
+  startRowIndex,
+  startColumnIndex,
+  existingRowCount,
+  rowKeyField,
+  isWritableColumn,
+  createRowKey,
+}: {
+  matrix: DataGridClipboardValue[][];
+  columnNames: string[];
+  startRowIndex: number;
+  startColumnIndex: number;
+  existingRowCount: number;
+  rowKeyField: string;
+  isWritableColumn: (columnName: string) => boolean;
+  createRowKey: (offset: number) => string;
+}): { rows: Array<Record<string, unknown>>; appendedCellCount: number } => {
+  if (!matrix.length || startRowIndex < 0 || startColumnIndex < 0) {
+    return { rows: [], appendedCellCount: 0 };
+  }
+  const appendedRows: Array<Record<string, unknown>> = [];
+  let appendedCellCount = 0;
+
+  matrix.forEach((sourceValues, sourceRowIndex) => {
+    const targetRowIndex = startRowIndex + sourceRowIndex;
+    if (targetRowIndex < existingRowCount) return;
+
+    const rowValues: Record<string, unknown> = {
+      [rowKeyField]: createRowKey(appendedRows.length),
+    };
+    columnNames.forEach((columnName) => {
+      if (isWritableColumn(columnName)) rowValues[columnName] = '';
+    });
+
+    let writtenCells = 0;
+    sourceValues.forEach((value, sourceColumnIndex) => {
+      const columnName = columnNames[startColumnIndex + sourceColumnIndex];
+      if (!columnName || !isWritableColumn(columnName)) return;
+      rowValues[columnName] = value;
+      writtenCells += 1;
+    });
+
+    if (writtenCells === 0) return;
+    appendedRows.push(rowValues);
+    appendedCellCount += writtenCells;
+  });
+
+  return { rows: appendedRows, appendedCellCount };
 };

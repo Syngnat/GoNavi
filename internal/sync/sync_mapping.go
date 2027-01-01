@@ -412,6 +412,7 @@ func buildMappedExistingTargetPlan(config SyncConfig, tableName string, sourceDB
 		return plan, sourceCols, nil, syncWrapDetailError("data_sync.backend.error.target_table_columns_failed", err)
 	}
 	plan.TargetTableExists = targetExists
+	applyTDengineExplicitMappingGuards(config, &plan, sourceDB, targetDB, sourceCols, targetCols)
 	if !targetExists {
 		plan.PlannedAction = "映射目标表不存在，需先创建目标表"
 		plan.Warnings = append(plan.Warnings, "对象和字段映射当前仅支持写入已有目标表")

@@ -52,6 +52,10 @@ export const createSqlCompletionRankingContext = ({
     const expectsTableName = isTableSourceCompletion
         || /\b(?:TABLE|DESCRIBE|DESC|EXPLAIN)\s+[`"]?[\w.]*$/i.test(linePrefix);
     const expectsRoutineName = /\bCALL\s+[`"]?[\w.]*$/i.test(linePrefix);
+    const expectsColumnName = !expectsTableName
+        && !expectsRoutineName
+        && foundTables.size > 0
+        && /(?:^|[\s(])(?:(?:WHERE|AND|OR|ON|HAVING|SET)\s+|(?:ORDER|GROUP)\s+BY\s+)[`"\[]?[\w$]*$/i.test(currentStatementPrefix);
     const matchesKeywordPrefix = wordPrefix.length > 0
         && dialectKeywords.some((keyword) => keyword.toLowerCase().startsWith(wordPrefix));
     const statementPrefixBeforeWord = currentStatementPrefix.slice(
@@ -64,6 +68,7 @@ export const createSqlCompletionRankingContext = ({
         && !statementPrefixBeforeWord.trim();
     const shouldBoostKeywords = !expectsTableName
         && !expectsRoutineName
+        && !expectsColumnName
         && matchesKeywordPrefix;
     const sortGroups = isNewStatementKeywordContext
         ? { keyword: '00', func: '10', routineCurrent: '11', routineOther: '12', tableCurrent: '20', tableOther: '21', columnCurrent: '30', columnOther: '31', db: '40' }
@@ -78,7 +83,7 @@ export const createSqlCompletionRankingContext = ({
             : { keyword: '30', func: '25', routineCurrent: '26', routineOther: '27', columnCurrent: '00', columnOther: '01', tableCurrent: '10', tableOther: '11', db: '20' };
     return {
         foundTables, tableReferenceOrder, currentDatabase, hasCompletionDatabaseScope, isCurrentCompletionDatabase,
-        rawWordPrefix, wordPrefix, getPrefixMatchRank, expectsTableName, expectsRoutineName,
+        rawWordPrefix, wordPrefix, getPrefixMatchRank, expectsTableName, expectsRoutineName, expectsColumnName,
         sortGroups,
     };
 };

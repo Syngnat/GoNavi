@@ -130,8 +130,7 @@ export const useDataGridInlineEditor = ({
     }, [canEditContextMenuCell, cellContextMenu.dataIndex, cellContextMenu.record, cellContextMenu.title, closeVirtualInlineEditor, openCellEditor, resolveContextMenuFieldName]);
 
     const handleUndoContextMenuCellChange = useCallback(() => {
-      const record = cellContextMenu.record;
-      const dataIndex = String(cellContextMenu.dataIndex || '').trim();
+      const { record, dataIndex } = cellContextMenu;
       const rowKey = record?.[GONAVI_ROW_KEY];
       if (!record || !dataIndex || rowKey === undefined || rowKey === null) return;
 
@@ -263,7 +262,7 @@ export const useDataGridInlineEditor = ({
         } else {
             const initialValue = isMongoDBConnection
                 ? mongoAwareEditableText(raw, dataIndex)
-                : (typeof raw === 'string' ? normalizeDateTimeString(raw) : raw);
+                : (typeof raw === 'string' ? normalizeDateTimeString(raw, columnType) : raw);
             setCellFieldValue(form, fieldName, initialValue);
         }
         const rowKeyText = rowKeyStr(rowKey);
@@ -322,6 +321,9 @@ export const useDataGridInlineEditor = ({
         });
     }, [displayData, modifiedRows, deletedRowKeys]);
     mergedDisplayDataRef.current = mergedDisplayData;
+    const getPreviewColumnType = useCallback((columnName: string) => (
+        (columnMetaMap[columnName] || columnMetaMapByLowerName[columnName.toLowerCase()])?.type
+    ), [columnMetaMap, columnMetaMapByLowerName]);
     const {
         dataPanelOpen,
         dataPanelOpenRef,
@@ -341,6 +343,7 @@ export const useDataGridInlineEditor = ({
         toEditableText: mongoAwareEditableText,
         looksLikeJsonText,
         normalizeDateTimeString,
+        getColumnType: getPreviewColumnType,
     });
     useReportDataGridPendingChanges(hasChanges || cellEditMode || virtualEditingCell !== null || dataPanelDirtyRef.current, sessionState?.onPendingChangesChange);
     const focusedCellWritable = useMemo(() => (

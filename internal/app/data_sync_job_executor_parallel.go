@@ -31,6 +31,11 @@ func resolveDataSyncTableConcurrency(
 	if definition.Kind == syncjob.JobKindCompare || definition.Kind == syncjob.JobKindBackup {
 		return 1
 	}
+	// TDengine super tables must be dropped/created before child tables that reference them.
+	if isTDengineSyncConfig(target.Config) &&
+		(definition.Options.DropTargetBeforeSync || (isTDengineSyncConfig(source.Config) && dataSyncJobStructureSyncEnabled(definition))) {
+		return 1
+	}
 	if !endpointSupportsParallelTableSync(source.Config.Type) || !endpointSupportsParallelTableSync(target.Config.Type) {
 		return 1
 	}
@@ -47,6 +52,11 @@ func resolveDataSyncTableConcurrencyForCPU(
 		return 1
 	}
 	if definition.Kind == syncjob.JobKindCompare || definition.Kind == syncjob.JobKindBackup {
+		return 1
+	}
+	// TDengine super tables must be dropped/created before child tables that reference them.
+	if isTDengineSyncConfig(target.Config) &&
+		(definition.Options.DropTargetBeforeSync || (isTDengineSyncConfig(source.Config) && dataSyncJobStructureSyncEnabled(definition))) {
 		return 1
 	}
 	if !endpointSupportsParallelTableSync(source.Config.Type) || !endpointSupportsParallelTableSync(target.Config.Type) {

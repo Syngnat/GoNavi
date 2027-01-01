@@ -13,6 +13,7 @@ import type { MenuProps } from 'antd';
 import { buildSidebarCopyObjectNameMenuItem } from './sidebarCopyObjectNameMenu';
 import { supportsOracleObjectCompilation } from './oracleObjectCompilation';
 import { openEventManagement, supportsEventManagement } from './sidebarEventManagement';
+import { openSidebarViewDataTab } from './sidebarOpenObjectNode';
 import { buildPluginConnectionActionMenuItems } from './pluginConnectionActionMenu';
 
 export interface BuildMessageObjectMenuItemsInput {
@@ -290,13 +291,17 @@ export interface BuildMaterializedViewMenuItemsInput {
 }
 
 export const buildMaterializedViewMenuItems = ({ node, context }: BuildMaterializedViewMenuItemsInput): MenuProps['items'] => {
-  const { onDoubleClick, openViewDefinition, handleCopyTableName, addTab } = context;
+  const { onDoubleClick, openViewDefinition, handleCopyTableName, handleCopyViewDefinition, addTab } = context;
   return [
       {
           key: 'open-materialized-view',
           label: t('sidebar.menu.browse_materialized_view_data'),
           icon: <EyeOutlined />,
-          onClick: () => onDoubleClick(null, node)
+          onClick: () => (
+              typeof onDoubleClick === 'function'
+                  ? onDoubleClick(null, node, { forceAction: 'open-data' })
+                  : openSidebarViewDataTab(node, addTab)
+          )
       },
       {
           key: 'materialized-view-definition',
@@ -310,6 +315,12 @@ export const buildMaterializedViewMenuItems = ({ node, context }: BuildMateriali
           icon: <CopyOutlined />,
           onClick: () => handleCopyTableName(node)
       },
+      ...(typeof handleCopyViewDefinition === 'function' ? [{
+          key: 'copy-materialized-view-definition',
+          label: t('sidebar.menu.copy_view_definition'),
+          icon: <CopyOutlined />,
+          onClick: () => void handleCopyViewDefinition(node),
+      }] : []),
       {
           key: 'new-query',
           label: t('sidebar.menu.new_query'),
@@ -345,7 +356,7 @@ export interface BuildViewMenuItemsInput {
 
 export const buildViewMenuItems = ({ node, context }: BuildViewMenuItemsInput): MenuProps['items'] => {
   const {
-    onDoubleClick, openViewDefinition, handleCopyTableName, openEditView, addTab,
+    onDoubleClick, openViewDefinition, handleCopyTableName, handleCopyViewDefinition, openEditView, addTab,
     setRenameViewTarget, renameViewForm, extractObjectName, setIsRenameViewModalOpen,
     handleDropView, handleCopyTable,
   } = context;
@@ -354,7 +365,11 @@ export const buildViewMenuItems = ({ node, context }: BuildViewMenuItemsInput): 
           key: 'open-view',
           label: t('sidebar.menu.browse_view_data'),
           icon: <EyeOutlined />,
-          onClick: () => onDoubleClick(null, node)
+          onClick: () => (
+              typeof onDoubleClick === 'function'
+                  ? onDoubleClick(null, node, { forceAction: 'open-data' })
+                  : openSidebarViewDataTab(node, addTab)
+          )
       },
       {
           key: 'view-definition',
@@ -374,6 +389,12 @@ export const buildViewMenuItems = ({ node, context }: BuildViewMenuItemsInput): 
           icon: <CopyOutlined />,
           onClick: () => handleCopyTableName(node)
       },
+      ...(typeof handleCopyViewDefinition === 'function' ? [{
+          key: 'copy-view-definition',
+          label: t('sidebar.menu.copy_view_definition'),
+          icon: <CopyOutlined />,
+          onClick: () => void handleCopyViewDefinition(node),
+      }] : []),
       { type: 'divider' },
       {
           key: 'edit-view',

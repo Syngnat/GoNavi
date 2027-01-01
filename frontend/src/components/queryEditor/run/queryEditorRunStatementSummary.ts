@@ -1,5 +1,6 @@
 import { t as translate } from '../../../i18n';
 import {
+    isSqlEditorNonDataStatement,
     isSqlEditorSchemaChangingStatement,
     resolveSqlEditorOperationKeyword,
 } from '../../../utils/sqlEditorTransaction';
@@ -148,6 +149,7 @@ export const collectQueryEditorStatementSummaryEntries = ({
         const statementIndex = Number(result.sourceStatementIndex || resultIndex + 1);
         const statement = statementAt(statementIndex);
         const rowCountMeaningless = isQueryEditorRowCountMeaninglessStatement(statement, dbType);
+        const hideAffectedRows = rowCountMeaningless || isSqlEditorNonDataStatement(statement, dbType);
         const affected = Number(result.rows[0]?.affectedRows ?? 0);
         const key = String(statementIndex);
         const existingIndex = entryIndexByKey.get(key);
@@ -163,7 +165,7 @@ export const collectQueryEditorStatementSummaryEntries = ({
             statementIndex,
             statement,
             status: 'success',
-            ...(rowCountMeaningless || !Number.isFinite(affected) ? {} : { affectedRows: affected }),
+            ...(hideAffectedRows || !Number.isFinite(affected) ? {} : { affectedRows: affected }),
             rowCountMeaningless,
         });
     });
@@ -192,13 +194,14 @@ export const buildQueryEditorStatementSummaryEntriesFromExecutionResults = ({
         if (statementIndex < 1) return;
         const statement = statementAt(statementIndex);
         const rowCountMeaningless = isQueryEditorRowCountMeaninglessStatement(statement, dbType);
+        const hideAffectedRows = rowCountMeaningless || isSqlEditorNonDataStatement(statement, dbType);
         const status = resolveQueryEditorStatementSummaryStatus(result.status, result.error);
         const affectedRows = Number(result.affectedRows);
         entries.push({
             statementIndex,
             statement,
             status,
-            ...(rowCountMeaningless || !Number.isFinite(affectedRows) ? {} : { affectedRows }),
+            ...(hideAffectedRows || !Number.isFinite(affectedRows) ? {} : { affectedRows }),
             rowCountMeaningless,
             ...(result.error?.trim() ? { error: result.error.trim() } : {}),
             ...(Number.isFinite(Number(result.rowsReturned)) ? { rowsReturned: Number(result.rowsReturned) } : {}),
@@ -206,6 +209,39 @@ export const buildQueryEditorStatementSummaryEntriesFromExecutionResults = ({
         });
     });
     return entries;
+};
+
+// 后端未返回结构化 statementResults 时，结合原始多语句列表补全非数据语句（如 START TRANSACTION / COMMIT / SET），
+// 让执行摘要仍能逐条呈现整批 SQL 的执行内容与对应影响行数。
+export const expandQueryEditorStatementSummaryEntriesWithSourceStatements = ({
+    sourceStatements,
+    affectedEntries,
+    dbType,
+}: {
+    sourceStatements: string[];
+    affectedEntries: QueryEditorStatementSummaryEntry[];
+    dbType: string;
+}): QueryEditorStatementSummaryEntry[] => {
+    if (sourceStatements.length <= 1 || affectedEntries.length === 0) {
+        return affectedEntries;
+    }
+    const entryByIndex = new Map<number, QueryEditorStatementSummaryEntry>();
+    affectedEntries.forEach((entry) => {
+        entryByIndex.set(entry.statementIndex, entry);
+    });
+    return sourceStatements.map((statement, index) => {
+        const statementIndex = index + 1;
+        const existing = entryByIndex.get(statementIndex);
+        if (existing) {
+            return existing;
+        }
+        return {
+            statementIndex,
+            statement,
+            status: 'success',
+            rowCountMeaningless: isQueryEditorRowCountMeaninglessStatement(statement, dbType),
+        };
+    });
 };
 
 export type BuildQueryEditorStatementSummaryFailureEntriesInput = {
@@ -379,7 +415,7 @@ export type AggregateQueryEditorStatementResultsInput = {
 export const aggregateQueryEditorStatementResults = ({
     resultSets, entries, affectedEntries, affectedResultCount, exportSql, executionDbName,
 }: AggregateQueryEditorStatementResultsInput): QueryEditorResultSet[] => {
-    if (affectedResultCount <= 1 || entries.length === 0) {
+    if (affectedResultCount === 0 || entries.length === 0) {
         return resultSets;
     }
     // SQL Server 存储过程会同时返回真实结果集与该语句的 affectedRows 状态行，
@@ -393,6 +429,13 @@ export const aggregateQueryEditorStatementResults = ({
         }
     });
     if ((affectedEntries ?? entries).some((entry) => concreteStatementIndexes.has(entry.statementIndex))) {
+        return resultSets;
+    }
+    // 多语句批次包含非数据语句（如 START TRANSACTION / SET / COMMIT）+ 单条 DML 时，
+    // 非数据语句的空影响行会被隐藏导致 affectedResultCount === 1，但非查询语句仍有两条以上；
+    // 此时同样汇总为「执行摘要」，避免只剩孤立的「结果 1」且丢失整批 SQL 上下文。
+    const nonConcreteEntryCount = entries.filter((entry) => !concreteStatementIndexes.has(entry.statementIndex)).length;
+    if (affectedResultCount <= 1 && nonConcreteEntryCount <= 1) {
         return resultSets;
     }
     let summaryInserted = false;

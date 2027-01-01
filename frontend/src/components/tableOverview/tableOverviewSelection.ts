@@ -41,9 +41,12 @@ export const collectOverviewRangeNames = (
   container: HTMLElement | null,
   from: string,
   to: string,
+  orderedNames?: readonly string[],
 ): string[] => {
-  if (!container || !from || !to) return [];
-  const names = collectOverviewRowNames(container);
+  if (!from || !to) return [];
+  const names = orderedNames && orderedNames.length > 0
+    ? orderedNames
+    : collectOverviewRowNames(container);
   const fromIndex = names.indexOf(from);
   const toIndex = names.indexOf(to);
   if (fromIndex < 0 || toIndex < 0) return [];
@@ -63,10 +66,11 @@ export const resolveOverviewClickSelection = (
   name: string,
   modifiers: { shift: boolean; toggle: boolean },
   anchor: string | null,
+  orderedNames?: readonly string[],
 ): string[] => {
   if (!name) return [...current];
   if (modifiers.shift && anchor && anchor !== name) {
-    const range = collectOverviewRangeNames(container, anchor, name);
+    const range = collectOverviewRangeNames(container, anchor, name, orderedNames);
     return range.length > 0 ? range : [name];
   }
   if (modifiers.toggle) {

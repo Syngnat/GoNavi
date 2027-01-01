@@ -51,7 +51,7 @@
 
 <p align="center">
   <sub>赞助商 ·
-  <a href="#-赞助商"><b>華龍算力</b></a></sub>
+  <a href="#-赞助商"><b>華龍算力</b></a> · <a href="#-赞助商"><b>A6API</b></a></sub>
 </p>
 
 ---
@@ -102,52 +102,42 @@
 
 ### 产品截图
 
-每张均为 **完整 GoNavi 应用窗口**（1440×900），取自最新 dev 构建，再通过 README 宽度控件等比例缩小展示。
+每张均为 **完整 GoNavi 应用窗口**（2000×1022），截取自最新 dev 构建，再通过 README 宽度控件等比例缩小展示。
 
 <table>
   <tr>
     <td align="center" width="50%">
-      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/01-home-workbench.png" alt="GoNavi 全窗口 — 连接、已存查询与快捷操作的工作台" width="100%" />
-      <br /><sub><b>工作台</b> — 连接、已存查询、快捷操作</sub>
+      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/02-query-editor.jpg" alt="GoNavi 全窗口 — 多标签 SQL 编辑器、语法高亮、已存查询与对象树" width="100%" />
+      <br /><sub><b>SQL 编辑器</b> — 多标签查询、语法高亮、已存查询</sub>
     </td>
     <td align="center" width="50%">
-      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/02-query-editor.png" alt="GoNavi 全窗口 — SQL 编辑器、结果表格与对象树" width="100%" />
-      <br /><sub><b>SQL 编辑器</b> — 语法高亮、结果表格、对象树</sub>
+      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/06-new-connection.jpg" alt="GoNavi 全窗口 — 覆盖 60+ 数据源的分类连接选择器" width="100%" />
+      <br /><sub><b>新建连接</b> — 覆盖 60+ 数据源，支持搜索与分类筛选</sub>
     </td>
   </tr>
   <tr>
     <td align="center">
-      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/04-ai-assistant.png" alt="GoNavi 全窗口 — 带表结构上下文并生成 SQL 的 AI 助手" width="100%" />
-      <br /><sub><b>AI 助手</b> — 感知表结构的对话，生成 SQL 可插入 / 执行 / 预览</sub>
+      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/04-ai-assistant.jpg" alt="GoNavi 全窗口 — 数据表浏览与自动关联表结构的 AI 助手" width="100%" />
+      <br /><sub><b>数据表与 AI 助手</b> — 感知表结构，支持生成 SQL、解释、优化与 Schema 分析</sub>
     </td>
     <td align="center">
-      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/05-ai-settings.png" alt="GoNavi 全窗口 — AI 设置中的内置工具与推荐流程" width="100%" />
-      <br /><sub><b>AI 设置</b> — 内置工具与推荐排查流程</sub>
-    </td>
-  </tr>
-  <tr>
-    <td align="center">
-      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/06-new-connection.png" alt="GoNavi 全窗口 — 新建连接的数据源选择器" width="100%" />
-      <br /><sub><b>新建连接</b> — 可搜索、分类的数据源选择器</sub>
-    </td>
-    <td align="center">
-      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/08-sql-execution-history.png" alt="GoNavi 全窗口 — 带筛选与详情面板的 SQL 执行历史" width="100%" />
-      <br /><sub><b>SQL 执行历史</b> — 筛选、查看详情、一键填回编辑器</sub>
+      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/12-redis-monitor.jpg" alt="GoNavi 全窗口 — Redis 实例实时监控面板" width="100%" />
+      <br /><sub><b>Redis 实例监控</b> — QPS、CPU、内存开销、命中率、持久化与主从实时采样</sub>
     </td>
   </tr>
   <tr>
     <td align="center">
-      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/09-sql-audit.png" alt="GoNavi 全窗口 — SQL 审计中心" width="100%" />
-      <br /><sub><b>SQL 审计中心</b> — 跨连接的脱敏 SQL 审计证据</sub>
+      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/05-ai-settings.jpg" alt="GoNavi 全窗口 — 多模型供应商接入与 SQL AI 自动补全配置" width="100%" />
+      <br /><sub><b>AI 设置</b> — 多模型供应商、SQL AI 自动补全、上下文与安全控制</sub>
     </td>
     <td align="center">
-      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/07-settings-themes.png" alt="GoNavi 全窗口 — 含内置主题的设置中心" width="100%" />
-      <br /><sub><b>设置中心</b> — 内置主题、字体、工作区等</sub>
+      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/13-settings-about.jpg" alt="GoNavi 全窗口 — 设置中心、多通道更新与国内镜像源延迟检测" width="100%" />
+      <br /><sub><b>设置中心与更新</b> — 多通道更新、镜像源测速、全局代理与数据安全</sub>
     </td>
   </tr>
 </table>
 
-<p align="center"><sub>演示数据来自本地实验库 · 连接地址、密钥与供应商配置均未展示</sub></p>
+<p align="center"><sub>截取自最新 dev 构建 · 表格内敏感数据已打码 · 密钥与供应商配置均为占位示例</sub></p>
 
 ---
 
@@ -157,23 +147,32 @@
 
 <table>
   <tr>
-    <td align="center" valign="top">
+    <td align="center" valign="top" width="50%">
       <a href="https://gonavi.hualong.online/">
         <img src="assets/sponsors/hualong-mark.png" height="120" alt="華龍算力" />
       </a><br/>
       <b><a href="https://gonavi.hualong.online/">華龍算力</a></b><br/>
       <sub>AI API Gateway · 多模型统一接入 · 国内直连高速端点</sub>
     </td>
+    <td align="center" valign="top" width="50%">
+      <a href="https://a6api.ai/?auth=register&aff=oGEr">
+        <img src="assets/sponsors/a6api-mark.png" height="120" alt="A6API" />
+      </a><br/>
+      <b><a href="https://a6api.ai/?auth=register&aff=oGEr">A6API</a></b><br/>
+      <sub>AI Token 交易平台 · Token界拼多多 · 每天免费 1000 万 Token</sub>
+    </td>
   </tr>
 </table>
 
-特别感谢 **[華龍算力](https://gonavi.hualong.online/)** 赞助 GoNavi 开源开发。
+特别感谢 **[華龍算力](https://gonavi.hualong.online/)** 与 **[A6API](https://a6api.ai/?auth=register&aff=oGEr)** 赞助 GoNavi 开源开发。
 
 | 赞助商 | 提供什么 | 为什么适合 GoNavi |
 |---|---|---|
 | **[華龍算力](https://gonavi.hualong.online/)** | 華龍算力是一家面向重度 AI 开发者、专注官方直连的高品质模型 API 中转服务商。主要营业 Codex 系列模型，100% 官方源直供，不掺假不注水，欢迎检验。计费透明，Token 级账单可逐笔核验。同时支持企业级高并发，并为企业客户提供专业的管理平台；企业客户可签订正式合同并开具发票，更多详情请进入官网获取联系方式。GPT 系列最低至 0.08 倍率，更有 0.15 倍率的 Pro 稳定分组；邀请好友双向赠送，邀请奖励无上限。 | 稳定的模型通道是 GoNavi 的 AI 助手、MCP 与日常开发工作流的基础设施。 |
+| **[A6API](https://a6api.ai/?auth=register&aff=oGEr)** | 【AI Token 交易平台 · Token界拼多多】🛒 万家竞价，一站比价：GPT 倍率低至 0.01，智能路由自动挑又快又省的渠道，一个 Key 用全网模型。🛡 保真渠道，假一赔十：严查掺水、假冒和 Token 虚标，价格低，品质不打折。🎁 每天免费 1000 万 Token，每天自动刷新，天天能用；每邀请 1 位好友注册，再送 1000 万，永不过期！ | 一个 OpenAI 兼容 Key 即可在 GoNavi AI 助手中智能比价调用全网主流模型，兼顾低成本与保真体验。 |
 
 - 華龍算力：[https://gonavi.hualong.online/](https://gonavi.hualong.online/) — 控制台、文档与国内高速端点。
+- A6API：[https://a6api.ai/?auth=register&aff=oGEr](https://a6api.ai/?auth=register&aff=oGEr) — AI Token 交易平台，万家竞价比价，每天免费 1000 万 Token。
 
 > 華龍算力另向本仓库赞助了 **共享 500 亿（50B）token** 额度，供 GoNavi **共建者** 以 **API Key** 方式协作开发使用（非整库人均 50B）。申请与规则见共建入口：[Issue #671](https://github.com/Syngnat/GoNavi/issues/671)。
 
@@ -186,6 +185,7 @@
 | 你的场景 | 下载哪个 | 怎么开始 |
 | --- | --- | --- |
 | Windows / macOS / 带桌面的 Linux 电脑 | 对应系统的桌面安装包 | 安装后双击打开，像普通软件一样用窗口 |
+| **Windows 7 SP1 (x64)** | `GoNavi-<版本>-Windows-Amd64-Win7-Offline.zip`（内置 WebView2 109） | 解压后直接双击 `GoNavi.exe`；已有 WebView2 109 可用 `-Win7-Portable.zip`，详见 [Windows 7 支持指南](./docs/windows7-support.md) |
 | **无头 Linux 服务器（比如银河麒麟 ARM64，没桌面、没 Docker、也不想自己编译）** | `GoNavi-<版本>-Linux-Arm64.tar.gz`（x64 选 `-Linux-Amd64.tar.gz`） | 解压后运行包里的纯 Go 无头版 `gonavi-web-server-linux-arm64`，用浏览器访问；**不要运行 `gonavi-build-linux-*`** |
 | 服务器有 Docker | `ghcr.io/syngnat/gonavi-web-server` 镜像，或 Linux 包里的 `docker/` 目录 | 解压后进入 `docker/`，执行 `docker compose up -d` |
 | 只要命令行查数据 / 导出 / 写脚本 | `gonavi-cli_<版本>_<系统>_<架构>` 压缩包 | 解压后在终端运行 `gonavi` |
@@ -406,7 +406,7 @@ sudo pacman -S --needed base-devel gtk3 webkit2gtk-4.1
 
 前往 **[Releases](https://github.com/Syngnat/GoNavi/releases/latest)** 按场景下载（不确定选哪个，先看上方「我该下载哪个？」）：
 
-- **Windows / macOS / 带桌面的 Linux**：下载桌面安装包，安装后双击打开。
+- **Windows / macOS / 带桌面的 Linux**：下载桌面安装包，安装后双击打开；Arch Linux 系发行版（Arch / Manjaro / EndeavourOS 等）可直接下载 `GoNavi-<版本>-Linux-Amd64-Arch.pkg.tar.zst` 后执行 `sudo pacman -U GoNavi-<版本>-Linux-Amd64-Arch.pkg.tar.zst` 安装（AUR `PKGBUILD` 生成说明见 [packaging/arch/README.md](packaging/arch/README.md)）。
 - **无头 Linux 服务器（如银河麒麟 ARM64）**：下载 `GoNavi-<版本>-Linux-Arm64.tar.gz`（x64 用 `-Linux-Amd64.tar.gz`），解压后运行包内纯 Go 无头版 `gonavi-web-server-linux-arm64`，详细步骤见下方「无头 Linux 服务器（Web Server）」。
 - **有 Docker 的服务器**：用 `docker/` 模板或 `ghcr.io/syngnat/gonavi-web-server` 镜像。
 
@@ -598,6 +598,8 @@ Get-ItemProperty -Path "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\
 
 ### 3. 内网 / 离线：独立安装包（推荐企业分发）
 
+> **Windows 7 SP1 (x64) 用户**：微软官网当前下载页已不再支持 Win7。请优先直接下载发布页的 **`GoNavi-<版本>-Windows-Amd64-Win7-Offline.zip`**（已内置 WebView2 109.0.1518.78，解压即用）；若使用 Win7 轻量包，请按 [Windows 7 支持指南](./docs/windows7-support.md) 安装微软更新目录提供的 **WebView2 109.0.1518.78 (x64)** 离线包。
+
 Bootstrapper 在完全断网环境会失败。请改用 **Evergreen Standalone Installer**：
 
 1. 在一台能上网的电脑打开同一下载页，下载对应架构的独立安装包，例如：
@@ -701,6 +703,7 @@ fc-cache -fv
 | 渠道 | 说明 |
 |---|---|
 | **GitHub Issues** | Bug、功能建议、文档问题优先在此提交，便于跟踪与复现 |
+| **QQ 问题反馈群** | `1130258799` — 问题反馈、使用交流与快速排障 |
 | **微信** | `ygf1140302783`（备注「GoNavi」）— 可拉交流群，适合使用讨论与快速沟通 |
 
 > 技术问题尽量附版本号、系统与复现步骤；内网 Windows 启动白屏/闪退见 [WebView2 说明](https://github.com/Syngnat/GoNavi/issues/672)。
@@ -721,6 +724,7 @@ fc-cache -fv
 ## 友情链接
 
 - [華龍算力](https://gonavi.hualong.online/) — AI API Gateway（GoNavi 赞助商）
+- [A6API](https://a6api.ai/?auth=register&aff=oGEr) — AI Token 交易平台（GoNavi 赞助商）
 - [linux.do](https://linux.do/)
 - [AI全书](https://aibook.ren/)
 

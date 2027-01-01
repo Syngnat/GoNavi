@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
@@ -24,12 +25,14 @@ import (
 
 	frontendbundle "GoNavi-Wails/frontend"
 	"GoNavi-Wails/internal/agenttools"
+	"GoNavi-Wails/internal/ai/runharness"
 	aiservice "GoNavi-Wails/internal/ai/service"
 	appcore "GoNavi-Wails/internal/app"
 	"GoNavi-Wails/internal/appdata"
 	"GoNavi-Wails/internal/deeplink"
 	"GoNavi-Wails/internal/desktop"
 	"GoNavi-Wails/internal/fileassoc"
+	"GoNavi-Wails/internal/logger"
 	"GoNavi-Wails/internal/mcpserver"
 	"GoNavi-Wails/internal/nativewindow"
 	"GoNavi-Wails/internal/plugin"
@@ -40,9 +43,15 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
-// devBuild is set by the Taskfile DEV build (-X main.devBuild=1); dev
-// instances must not claim the production single-instance id or gonavi:// handler.
+// devBuild is set by the local Taskfile DEV build (-X main.devBuild=1); local
+// development instances stay out of the production single-instance id and
+// gonavi:// handler so they can run beside an installed build.
 var devBuild = "0"
+
+// devChannelBuild is set by dev-channel release builds
+// (-X main.devChannelBuild=1). They use a dedicated single-instance id while
+// still enforcing one desktop instance within the dev channel.
+var devChannelBuild = "0"
 
 // lifecycleService receives the v3 application context before any window is
 // shown, mirroring the v2 OnStartup hook the desktop backend expects.
@@ -171,7 +180,9 @@ func main() {
 	// Match a tight idle & export memory profile: lower GC target when GOGC is unset
 	// so startup peaks and large exports return heap pages promptly instead of floating.
 	appcore.ConfigureDefaultGCPercent(30)
-	isDevRuntime := devBuild == "1" || strings.TrimSpace(os.Getenv("FRONTEND_DEVSERVER_URL")) != ""
+	isLocalDevRuntime := devBuild == "1" || strings.TrimSpace(os.Getenv("FRONTEND_DEVSERVER_URL")) != ""
+	isDevChannel := devChannelBuild == "1"
+	isDevRuntime := isLocalDevRuntime || isDevChannel
 	// The maintenance gate must run before headless dispatch: scheduled jobs and
 	// MCP clients can start during an MSI replacement and would lock the exe.
 	if executablePath, err := os.Executable(); err == nil {
@@ -192,6 +203,14 @@ func main() {
 		return
 	}
 	webviewBrowserPath := ""
+	var startupWindowPresented atomic.Bool
+	defer func() {
+		if r := recover(); r != nil {
+			reportStartupFailure("panic", fmt.Sprint(r), webviewBrowserPath, debug.Stack())
+			logger.Close()
+			os.Exit(2)
+		}
+	}()
 	if runtime.GOOS == "windows" {
 		if executablePath, err := os.Executable(); err == nil {
 			webviewBrowserPath = appdata.ResolveWindowsWebviewBrowserPath(executablePath)
@@ -237,19 +256,27 @@ func main() {
 	// Serve the built-in MCP HTTP endpoint in-process: enabling it no longer
 	// costs a second GoNavi process. The child-process mode stays as a fallback
 	// when the in-process server cannot start.
+	var aiService *aiservice.Service
 	aiservice.SetMCPHTTPProcessStarter(func(ctx context.Context, options aiservice.MCPHTTPStartOptions) (aiservice.MCPHTTPProcess, error) {
 		mcpBackend, err := mcpserver.NewAppBackendFromApp(backend)
 		if err != nil {
 			return nil, err
 		}
 		return mcpserver.StartStreamableHTTPServer(ctx, mcpBackend, mcpserver.HTTPServerOptions{
-			Addr:       options.Addr,
-			Path:       options.Path,
-			Token:      options.Token,
-			SchemaOnly: options.SchemaOnly,
+			Addr:                   options.Addr,
+			Path:                   options.Path,
+			Token:                  options.Token,
+			SchemaOnly:             options.SchemaOnly,
+			AccessMode:             options.AccessMode,
+			AllowedConnectionIDs:   options.AllowedConnectionIDs,
+			ExposeWorkspaceContext: options.ExposeWorkspaceContext,
+			ExposePluginTools:      options.ExposePluginTools,
+			WorkspaceSnapshotProvider: func(reqCtx context.Context) (*runharness.WorkspaceSnapshot, error) {
+				return aiservice.LatestWorkspaceSnapshot(reqCtx, aiService)
+			},
 		})
 	})
-	aiService := aiservice.NewServiceWithConfigChangeHandler(appcore.NewCloudBackupChangeHandler(backend))
+	aiService = aiservice.NewServiceWithConfigChangeHandler(appcore.NewCloudBackupChangeHandler(backend))
 	// 供应商导入能力必须写活动 Service：宿主把供应商缓存在内存、保存时整表回写，
 	// 绕过 Service 直接改 ai_config.json 的结果会被下一次保存覆盖掉。
 	backend.SetAIProviderStore(appcore.NewAIServiceProviderStore(aiService))
@@ -270,6 +297,25 @@ func main() {
 
 	var wailsApp *application.App
 	var mainWindow *application.WebviewWindow
+	showInitialWindow := func(reason string) {
+		if mainWindow != nil && startupWindowPresented.CompareAndSwap(false, true) {
+			if reason == "fallback_timeout" {
+				logger.Warnf("前端首屏握手超时，仍显示主窗口：场景=桌面应用启动 | 操作=显示主窗口 | 结果=降级成功 | 失败阶段=frontend_ready | 初步判断=前端未在5秒内上报就绪事件 | 建议=检查前端启动日志或WebView加载状态")
+			} else {
+				logger.Infof("主窗口首次显示完成：场景=桌面应用启动 | 操作=显示主窗口 | 结果=成功 | 触发来源=%s", reason)
+			}
+			presentMainWindow(mainWindow)
+		}
+	}
+	presentExistingWindow := func(reason string) {
+		if mainWindow == nil {
+			return
+		}
+		if startupWindowPresented.CompareAndSwap(false, true) {
+			logger.Infof("主窗口首次显示完成：场景=桌面应用启动 | 操作=显示主窗口 | 结果=成功 | 触发来源=%s", reason)
+		}
+		presentMainWindow(mainWindow)
+	}
 	queueOrDispatchDeepLink(nil, firstDeepLinkArg(os.Args[1:]))
 	queueStartupOpenFiles(os.Args[1:], runtime.GOOS)
 	closeGuard := appcore.NewBeforeCloseHandler(backend)
@@ -298,18 +344,35 @@ func main() {
 			DisabledFeatures:      appdata.DefaultWindowsWebView2DisabledFeatures(),
 			AdditionalBrowserArgs: appdata.DefaultWindowsWebView2BrowserArgs(),
 		},
+		Linux: application.LinuxOptions{
+			// Pin GTK g_set_prgname() so Wayland app_id and X11 WM_CLASS stay
+			// aligned with gonavi.desktop (StartupWMClass=gonavi) regardless of
+			// the executable basename (/usr/bin/gonavi vs gonavi-build-linux-*).
+			ProgramName: "gonavi",
+		},
 		ShouldQuit: func() bool {
 			// Cmd+Q and the menu quit path must honour the same pending-edit
 			// confirmation as the window close button. ForceQuitApplication sets
 			// the handler's allow flag, so the retried quit passes through.
 			return shouldAllowApplicationQuit(&quitting, closeGuard)
 		},
+		PanicHandler: func(details *application.PanicDetails) {
+			handleWailsRuntimePanic(details, startupWindowPresented.Load(), webviewBrowserPath, reportStartupFailure, func() {
+				logger.Close()
+				os.Exit(1)
+			})
+		},
+		ErrorHandler: func(err error) {
+			handleWailsRuntimeError(err, startupWindowPresented.Load(), webviewBrowserPath, reportStartupFailure)
+		},
+		PostShutdown: desktop.DestroyRemainingWindowsForExit,
 	}
-	if !isDevRuntime {
+	singleInstance := resolveSingleInstancePolicy(isLocalDevRuntime, isDevChannel)
+	if singleInstance.Enabled {
 		appOptions.SingleInstance = &application.SingleInstanceOptions{
-			UniqueID: "com.gonavi.desktop",
+			UniqueID: singleInstance.UniqueID,
 			OnSecondInstanceLaunch: func(data application.SecondInstanceData) {
-				presentMainWindow(mainWindow)
+				presentExistingWindow("second_instance")
 				queueOrDispatchDeepLink(wailsApp, firstDeepLinkArg(data.Args))
 				queueOrOpenFiles(wailsApp, sqlFileArgs(data.Args))
 			},
@@ -341,9 +404,13 @@ func main() {
 			OnClick(func(*application.Context) {
 				wailsApp.Event.Emit("gonavi:native-select-current-line")
 			})
-		localizer, localizerErr := i18n.NewLocalizer(resolveStartupMenuLanguage())
+		startupMenuLanguage := resolveStartupMenuLanguage()
+		localizer, localizerErr := i18n.NewLocalizer(startupMenuLanguage)
 		if localizerErr != nil {
+			logger.Warnf("加载 macOS 原生菜单语言目录失败：场景=桌面应用启动 | 操作=初始化原生菜单 | 结果=降级继续 | 失败阶段=加载i18n目录 | 初步判断=内置语言目录读取失败 | 建议=检查安装包完整性 | 语言=%s | 错误=%v", startupMenuLanguage, localizerErr)
 			log.Printf("load menu language catalog failed: %v", localizerErr)
+		} else {
+			logger.Debugf("macOS 原生菜单初始化完成：场景=桌面应用启动 | 操作=初始化原生菜单 | 结果=成功 | 初始语言=%s", startupMenuLanguage)
 		}
 		preferences := newMacPreferencesMenu(localizer, func(event string) {
 			wailsApp.Event.Emit(event)
@@ -351,13 +418,33 @@ func main() {
 		preferences.appendTo(menu)
 		wailsApp.Menu.SetApplicationMenu(menu)
 		wailsApp.Event.On(nativeMenuLanguageEvent, func(event *application.CustomEvent) {
-			if value, ok := event.Data.(string); ok && preferences.setLanguage(value) {
-				menu.Update()
+			if event == nil {
+				return
+			}
+			if value, ok := parseMacMenuStringPayload(event.Data); ok {
+				preferences.setLanguage(value)
+			} else if event.Data != nil {
+				logger.Warnf("忽略无效 macOS 原生菜单语言事件：场景=桌面菜单同步 | 操作=解析语言载荷 | 结果=忽略 | 失败阶段=载荷解析 | 初步判断=前端事件载荷格式不符合预期 | 建议=检查前端事件契约 | 事件=%s | 类型=%T", nativeMenuLanguageEvent, event.Data)
 			}
 		})
 		wailsApp.Event.On(nativeMenuThemeEvent, func(event *application.CustomEvent) {
-			if value, ok := event.Data.(string); ok && preferences.setTheme(value) {
-				menu.Update()
+			if event == nil {
+				return
+			}
+			if value, ok := parseMacMenuStringPayload(event.Data); ok {
+				preferences.setTheme(value)
+			} else if event.Data != nil {
+				logger.Warnf("忽略无效 macOS 原生菜单主题事件：场景=桌面菜单同步 | 操作=解析主题载荷 | 结果=忽略 | 失败阶段=载荷解析 | 初步判断=前端事件载荷格式不符合预期 | 建议=检查前端事件契约 | 事件=%s | 类型=%T", nativeMenuThemeEvent, event.Data)
+			}
+		})
+		wailsApp.Event.On(nativeMenuSyncEvent, func(event *application.CustomEvent) {
+			if event == nil {
+				return
+			}
+			if payload, ok := parseMacMenuSyncPayload(event.Data); ok {
+				preferences.syncPreferences(payload)
+			} else if event.Data != nil {
+				logger.Warnf("忽略无效 macOS 原生菜单合并同步事件：场景=桌面菜单同步 | 操作=解析合并同步载荷 | 结果=忽略 | 失败阶段=载荷解析 | 初步判断=前端事件载荷格式不符合预期 | 建议=检查前端事件契约 | 事件=%s | 类型=%T", nativeMenuSyncEvent, event.Data)
 			}
 		})
 	}
@@ -371,8 +458,10 @@ func main() {
 		// A reload drops the editor's in-memory transaction IDs while the backend
 		// transaction still holds row locks; roll the orphaned ones back.
 		appcore.HandleFrontendDomReady(backend)
+		appcore.SetFrontendIdleForMemoryTrim(backend, false)
+		desktop.TuneWebViewDevToolsMemory()
 		backend.ScheduleStartupMemoryTrim()
-		presentMainWindow(mainWindow)
+		presentExistingWindow("frontend_ready")
 		if runtime.GOOS == "windows" {
 			brandIconOnce.Do(func() {
 				if err := appcore.InitializePersistedNativeBrandIcon(backend, context.Background()); err != nil {
@@ -381,17 +470,28 @@ func main() {
 			})
 		}
 	})
+	wailsApp.Event.On(appcore.FrontendIdleStateEvent, func(event *application.CustomEvent) {
+		if event == nil {
+			return
+		}
+		if event.Sender != "" && mainWindow != nil && event.Sender != mainWindow.Name() {
+			return
+		}
+		if idle, ok := appcore.ParseFrontendIdleEventData(event.Data); ok {
+			appcore.SetFrontendIdleForMemoryTrim(backend, idle)
+		}
+	})
 	wailsApp.Event.OnApplicationEvent(events.Common.ApplicationLaunchedWithUrl, func(event *application.ApplicationEvent) {
 		// macOS delivers cold-start URLs here, not through os.Args; queue until
 		// the React listeners exist.
 		if queueOrDispatchDeepLink(wailsApp, event.Context().URL()) {
-			presentMainWindow(mainWindow)
+			presentExistingWindow("deep_link")
 		}
 	})
 	wailsApp.Event.OnApplicationEvent(events.Common.ApplicationOpenedWithFile, func(event *application.ApplicationEvent) {
 		eventContext := event.Context()
 		if queueOrOpenNativeFiles(wailsApp, openedFilePaths(eventContext.Filename(), eventContext.OpenedFiles()), runtime.GOOS == "windows") {
-			presentMainWindow(mainWindow)
+			presentExistingWindow("open_file")
 		}
 	})
 
@@ -412,6 +512,11 @@ func main() {
 		// Wails v3 native file-drop coordinate scaling calls Win10+ GetDpiForWindow
 		// without a Proc.Find guard; disable native drop on Windows 7 to avoid a panic.
 		EnableFileDrop: !appdata.IsWindows7OrOlder(),
+		Windows: application.WindowsWindow{
+			// Windows 7 Basic/Classic/RDP disables DWM composition (Aero), causing
+			// DwmExtendFrameIntoClientArea in WM_ACTIVATE to fail fatally unless disabled.
+			DisableFramelessWindowDecorations: appdata.IsWindows7OrOlder(),
+		},
 	}
 	if os.Getenv("GONAVI_V3_DEBUG") == "1" {
 		windowOptions.OpenInspectorOnStartup = true
@@ -431,22 +536,32 @@ func main() {
 	})
 	// Hidden or minimised windows hand idle Go heap back to the OS after a
 	// delay; the trim skips while queries, imports or exports are running.
+	desktop.SetWindowFocusChangedHandler(backend.SetWindowFocusedForMemoryTrim)
 	for _, eventType := range []events.WindowEventType{events.Common.WindowHide, events.Common.WindowMinimise} {
 		mainWindow.OnWindowEvent(eventType, func(*application.WindowEvent) {
+			desktop.ReportWindowFocused(desktop.MainWindowFocusID, false)
 			backend.SetWindowHiddenForMemoryTrim(true)
 		})
 	}
-	for _, eventType := range []events.WindowEventType{events.Common.WindowRestore, events.Common.WindowUnMinimise} {
+	for _, eventType := range []events.WindowEventType{events.Common.WindowRestore, events.Common.WindowUnMinimise, events.Common.WindowShow} {
 		mainWindow.OnWindowEvent(eventType, func(*application.WindowEvent) {
 			backend.SetWindowHiddenForMemoryTrim(false)
 		})
 	}
+	mainWindow.OnWindowEvent(desktop.WindowLostFocusEvent(), func(*application.WindowEvent) {
+		desktop.ReportWindowFocused(desktop.MainWindowFocusID, false)
+	})
+	mainWindow.OnWindowEvent(events.Common.WindowFocus, func(*application.WindowEvent) {
+		desktop.ReportWindowFocused(desktop.MainWindowFocusID, true)
+	})
 	// Every navigation (including Ctrl+R) re-creates the frontend while backend
 	// transactions survive; roll back the orphaned ones before the new UI runs.
 	mainWindow.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) {
 		// Every navigation recreates the frontend. Queue file/deep-link events
 		// again until the new document registers its listeners.
 		markFrontendNotReady()
+		appcore.SetFrontendIdleForMemoryTrim(backend, false)
+		desktop.TuneWebViewDevToolsMemory()
 		appcore.HandleFrontendDomReady(backend)
 	})
 	// v3 reports native drops as a window event; the frontend keeps its v2
@@ -475,12 +590,16 @@ func main() {
 	if hideUntilFrontendReady {
 		// The frontend shows the window after its first paint; this fallback
 		// keeps a broken bundle visible instead of leaving an invisible app.
-		time.AfterFunc(5*time.Second, func() { mainWindow.Show() })
+		time.AfterFunc(5*time.Second, func() {
+			showInitialWindow("fallback_timeout")
+		})
 	} else {
-		mainWindow.Show()
+		showInitialWindow("immediate")
 	}
 
 	if err := wailsApp.Run(); err != nil {
+		reportStartupFailure("run", safeErrorMessage(err), webviewBrowserPath, debug.Stack())
+		logger.Close()
 		log.Fatal(err)
 	}
 }

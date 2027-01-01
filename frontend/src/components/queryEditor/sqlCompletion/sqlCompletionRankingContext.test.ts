@@ -62,4 +62,40 @@ describe('createSqlCompletionRankingContext', () => {
         expect(callCtx.sortGroups.routineCurrent < callCtx.sortGroups.tableCurrent).toBe(true);
         expect(callCtx.sortGroups.tableCurrent < callCtx.sortGroups.db).toBe(true);
     });
+
+    it('ranks referenced table columns ahead of keywords in WHERE/AND/ORDER BY even when prefix matches a keyword', () => {
+        const whereEmptyCtx = buildContext({
+            completionReferenceText: 'SELECT * FROM wechat_customer_company_info WHERE ',
+            word: { word: '', startColumn: 50, endColumn: 50 },
+            isTableSourceCompletion: false,
+            linePrefix: 'SELECT * FROM wechat_customer_company_info WHERE ',
+            currentStatementPrefix: 'SELECT * FROM wechat_customer_company_info WHERE ',
+            dialectKeywords: ['CREATE', 'CROSS', 'SELECT', 'FROM', 'WHERE', 'AND'],
+        });
+        expect(whereEmptyCtx.expectsColumnName).toBe(true);
+        expect(whereEmptyCtx.sortGroups.columnCurrent < whereEmptyCtx.sortGroups.keyword).toBe(true);
+
+        const wherePrefixCtx = buildContext({
+            completionReferenceText: 'SELECT * FROM wechat_customer_company_info WHERE cr',
+            word: { word: 'cr', startColumn: 50, endColumn: 52 },
+            isTableSourceCompletion: false,
+            linePrefix: 'SELECT * FROM wechat_customer_company_info WHERE cr',
+            currentStatementPrefix: 'SELECT * FROM wechat_customer_company_info WHERE cr',
+            dialectKeywords: ['CREATE', 'CROSS', 'SELECT', 'FROM', 'WHERE', 'AND'],
+        });
+        expect(wherePrefixCtx.expectsColumnName).toBe(true);
+        expect(wherePrefixCtx.sortGroups.columnCurrent < wherePrefixCtx.sortGroups.keyword).toBe(true);
+
+        // After a full predicate (`WHERE id = 1 an`), keywords like AND still stay prioritized.
+        const afterPredicateCtx = buildContext({
+            completionReferenceText: 'SELECT * FROM wechat_customer_company_info WHERE id = 1 an',
+            word: { word: 'an', startColumn: 57, endColumn: 59 },
+            isTableSourceCompletion: false,
+            linePrefix: 'SELECT * FROM wechat_customer_company_info WHERE id = 1 an',
+            currentStatementPrefix: 'SELECT * FROM wechat_customer_company_info WHERE id = 1 an',
+            dialectKeywords: ['SELECT', 'FROM', 'WHERE', 'AND'],
+        });
+        expect(afterPredicateCtx.expectsColumnName).toBe(false);
+        expect(afterPredicateCtx.sortGroups.keyword < afterPredicateCtx.sortGroups.columnCurrent).toBe(true);
+    });
 });

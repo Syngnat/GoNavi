@@ -34,8 +34,9 @@ const TableExportWorkbenchBody: React.FC<TableExportWorkbenchBodyProps> = ({ tab
     isBatchTablesWorkbench, isBatchDatabasesWorkbench, isDirectDatabaseWorkbench,
     isDirectSchemaWorkbench, isDirectSQLWorkbench, selectedConnectionId, setSelectedConnectionId,
     selectedDbName, setSelectedDbName, availableDatabases, setAvailableDatabases, availableObjects,
-    setAvailableObjects, availableColumns, selectedColumns, setSelectedColumns,
-    batchTableColumnStates, setBatchTableSelectedColumns, selectedObjectNames,
+    setAvailableObjects, availableColumns, singleColumnDefinitions, selectedColumns, setSelectedColumns,
+    useColumnComments, setUseColumnComments, includeColumnNameWithComment, setIncludeColumnNameWithComment,
+    includeColumnTypeInHeader, setIncludeColumnTypeInHeader, batchTableColumnStates, setBatchTableSelectedColumns, selectedObjectNames,
     setSelectedObjectNames, selectedDatabaseNames, setSelectedDatabaseNames, batchTableMode,
     setBatchTableMode, batchDatabaseMode, setBatchDatabaseMode, batchIntent, setBatchIntent,
     includeDropIfExists, setIncludeDropIfExists, includeDatabaseContext, setIncludeDatabaseContext,
@@ -77,7 +78,8 @@ const TableExportWorkbenchBody: React.FC<TableExportWorkbenchBodyProps> = ({ tab
     connectionCapabilities, connectionConfig, connection, selectedDatabaseNames,
     setSelectedDatabaseNames, hasBatchDatabaseMetadataError, isConfigurationLocked,
     confirmDestructiveAction, effectiveConnectionId, setDestructiveOperation, setAvailableDatabases,
-    addSqlLog, tab, columnLoadError, loadingColumns, availableColumns, selectedColumns, runExportWithProgress, format,
+    addSqlLog, tab, columnLoadError, loadingColumns, availableColumns, singleColumnDefinitions,
+    selectedColumns, useColumnComments, includeColumnNameWithComment, includeColumnTypeInHeader, runExportWithProgress, format,
     singleScopeRowCount, xlsxMaxRowsPerSheet, singleTotalRowsKnown, scope, activeScopeQuery,
     includeDropIfExists, selectedDbName, selectedObjectNames, loadingDatabases, loadingObjects,
     hasBatchTableMetadataError, batchTableMode, batchTableModeMeta, batchDatabaseMode,
@@ -230,6 +232,12 @@ const TableExportWorkbenchBody: React.FC<TableExportWorkbenchBodyProps> = ({ tab
                 loadingColumns={loadingColumns} setSelectedColumns={setSelectedColumns}
                 xlsxMaxRowsPerSheet={xlsxMaxRowsPerSheet}
                 setXlsxMaxRowsPerSheet={setXlsxMaxRowsPerSheet}
+                useColumnComments={useColumnComments}
+                setUseColumnComments={setUseColumnComments}
+                includeColumnNameWithComment={includeColumnNameWithComment}
+                setIncludeColumnNameWithComment={setIncludeColumnNameWithComment}
+                includeColumnTypeInHeader={includeColumnTypeInHeader}
+                setIncludeColumnTypeInHeader={setIncludeColumnTypeInHeader}
                 supportsSqlFormat={connectionCapabilities.supportsSqlQueryExport}
               />
             ) : isDirectSQLWorkbench ? (
@@ -268,6 +276,12 @@ const TableExportWorkbenchBody: React.FC<TableExportWorkbenchBodyProps> = ({ tab
                 setBatchTableSelectedColumns={setBatchTableSelectedColumns}
                 xlsxMaxRowsPerSheet={xlsxMaxRowsPerSheet}
                 setXlsxMaxRowsPerSheet={setXlsxMaxRowsPerSheet}
+                useColumnComments={useColumnComments}
+                setUseColumnComments={setUseColumnComments}
+                includeColumnNameWithComment={includeColumnNameWithComment}
+                setIncludeColumnNameWithComment={setIncludeColumnNameWithComment}
+                includeColumnTypeInHeader={includeColumnTypeInHeader}
+                setIncludeColumnTypeInHeader={setIncludeColumnTypeInHeader}
                 includeDropIfExists={includeDropIfExists}
                 setIncludeDropIfExists={setIncludeDropIfExists}
               />

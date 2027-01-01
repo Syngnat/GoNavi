@@ -106,6 +106,7 @@ func (h *AgentRunHarness) ControlRun(ctx context.Context, request RunControlRequ
 					return RunSnapshot{}, latestErr
 				}
 				if latest.State.Terminal() {
+					h.signalRun(request.RunID)
 					return latest, nil
 				}
 				run = latest
@@ -114,6 +115,17 @@ func (h *AgentRunHarness) ControlRun(ctx context.Context, request RunControlRequ
 			// worker can wait for the lease and consume the durable command when it
 			// becomes the owner; the fencing token prevents concurrent execution.
 			h.startWorker(run)
+			h.signalCancel(request.RunID)
+		} else if !h.signalCancel(request.RunID) &&
+			(strings.TrimSpace(run.ownerToken) == "" || (!run.OwnerExpiresAt.IsZero() && !run.OwnerExpiresAt.After(time.Now().UTC()))) &&
+			(run.State == RunStateAwaitingApproval || run.State == RunStateAwaitingWorkspace) {
+			// An ownerless (or expired-lease) waiting run has no live worker to
+			// consume the cancel command.
+			if _, cancelErr := h.applyUnownedQueuedCancel(h.durableContext(), run.ID, commandID); cancelErr != nil &&
+				!errors.Is(cancelErr, ErrControlCommandClaimLost) && !errors.Is(cancelErr, ErrLeaseLost) &&
+				!errors.Is(cancelErr, ErrRevisionConflict) {
+				return RunSnapshot{}, cancelErr
+			}
 		}
 	case ControlSteer:
 		payload, _ := json.Marshal(map[string]any{"content": request.Content, "expectedRevision": request.ExpectedRevision})
@@ -195,6 +207,23 @@ func (h *AgentRunHarness) signalRun(runID string) bool {
 		return true
 	}
 	return false
+}
+
+// signalCancel mirrors signalSteer: validate and commit the durable canceling
+// checkpoint before a running model or tool step advances the revision and
+// makes a current cancel command look falsely stale. Side-effecting tools
+// still settle before termination because consumeControlCommands withholds
+// step/context cancellation while execution.sideEffect is true.
+func (h *AgentRunHarness) signalCancel(runID string) bool {
+	h.mu.Lock()
+	execution := h.runs[runID]
+	h.mu.Unlock()
+	if execution == nil {
+		return false
+	}
+	h.consumeControlCommands(h.durableContext(), execution)
+	execution.wakeWorker()
+	return true
 }
 
 func runCanStartWorker(run RunSnapshot) bool {

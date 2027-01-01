@@ -52,7 +52,7 @@
 
 <p align="center">
   <sub>Sponsored by
-  <a href="#-sponsors"><b>HuaLongAI</b></a></sub>
+  <a href="#-sponsors"><b>HuaLongAI</b></a> · <a href="#-sponsors"><b>A6API</b></a></sub>
 </p>
 
 ---
@@ -103,52 +103,42 @@ Most database GUIs are Electron shells with megabytes of tax. GoNavi takes a dif
 
 ### Product screenshots
 
-Each image is a **full GoNavi application window** (1440×900) captured from the latest dev build, scaled proportionally for README display.
+Each image is a **full GoNavi application window** (2000×1022) captured from the latest dev build, scaled proportionally for README display.
 
 <table>
   <tr>
     <td align="center" width="50%">
-      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/01-home-workbench.png" alt="GoNavi full window — workbench with connections, saved queries, and quick actions" width="100%" />
-      <br /><sub><b>Workbench</b> — connections, saved queries, quick actions</sub>
+      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/02-query-editor.jpg" alt="GoNavi full window — multi-tab SQL editor with syntax highlighting, saved queries, and object tree" width="100%" />
+      <br /><sub><b>SQL editor</b> — multi-tab queries, syntax highlighting, saved queries</sub>
     </td>
     <td align="center" width="50%">
-      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/02-query-editor.png" alt="GoNavi full window — SQL editor with result grid and object tree" width="100%" />
-      <br /><sub><b>SQL editor</b> — highlighting, result grid, object tree</sub>
+      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/06-new-connection.jpg" alt="GoNavi full window — categorized data-source picker with 60+ data sources" width="100%" />
+      <br /><sub><b>New connection</b> — searchable picker across 60+ data sources</sub>
     </td>
   </tr>
   <tr>
     <td align="center">
-      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/04-ai-assistant.png" alt="GoNavi full window — AI assistant with schema context and generated SQL" width="100%" />
-      <br /><sub><b>AI assistant</b> — schema-aware chat, insert / run / preview generated SQL</sub>
+      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/04-ai-assistant.jpg" alt="GoNavi full window — data grid alongside GoNavi AI assistant with table schema context" width="100%" />
+      <br /><sub><b>Data grid &amp; AI assistant</b> — schema-aware SQL generation, explanation, and optimization</sub>
     </td>
     <td align="center">
-      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/05-ai-settings.png" alt="GoNavi full window — AI settings, built-in tools and recommended flows" width="100%" />
-      <br /><sub><b>AI settings</b> — built-in tools and recommended inspection flows</sub>
-    </td>
-  </tr>
-  <tr>
-    <td align="center">
-      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/06-new-connection.png" alt="GoNavi full window — new connection data-source selector" width="100%" />
-      <br /><sub><b>New connection</b> — searchable, categorized data-source picker</sub>
-    </td>
-    <td align="center">
-      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/08-sql-execution-history.png" alt="GoNavi full window — SQL execution history with filters and detail panel" width="100%" />
-      <br /><sub><b>SQL execution history</b> — filter, inspect, refill into the editor</sub>
+      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/12-redis-monitor.jpg" alt="GoNavi full window — real-time Redis instance monitoring dashboard" width="100%" />
+      <br /><sub><b>Redis monitor</b> — real-time QPS, CPU, memory, cache hit rate, and replication</sub>
     </td>
   </tr>
   <tr>
     <td align="center">
-      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/09-sql-audit.png" alt="GoNavi full window — SQL audit center" width="100%" />
-      <br /><sub><b>SQL audit center</b> — desensitized SQL evidence across connections</sub>
+      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/05-ai-settings.jpg" alt="GoNavi full window — AI provider configuration and SQL AI autocomplete settings" width="100%" />
+      <br /><sub><b>AI settings</b> — multi-provider setup, SQL AI autocomplete, context &amp; guardrails</sub>
     </td>
     <td align="center">
-      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/07-settings-themes.png" alt="GoNavi full window — settings center with built-in themes" width="100%" />
-      <br /><sub><b>Settings</b> — built-in themes, fonts, workspace, and more</sub>
+      <img src="https://raw.githubusercontent.com/Syngnat/GoNavi/dev/assets/screenshots/13-settings-about.jpg" alt="GoNavi full window — settings center with update channels and mirror selection" width="100%" />
+      <br /><sub><b>Settings &amp; updates</b> — update channels, mirror latency check, proxy, and safety</sub>
     </td>
   </tr>
 </table>
 
-<p align="center"><sub>Sample data from a local lab database · connection addresses, keys, and provider configuration are not shown</sub></p>
+<p align="center"><sub>Captured from the latest dev build · sensitive table cells redacted · API keys are placeholders</sub></p>
 
 ---
 
@@ -158,23 +148,32 @@ Each image is a **full GoNavi application window** (1440×900) captured from the
 
 <table>
   <tr>
-    <td align="center" valign="top">
+    <td align="center" valign="top" width="50%">
       <a href="https://gonavi.hualong.online/">
         <img src="assets/sponsors/hualong-mark.png" height="120" alt="HuaLongAI" />
       </a><br/>
       <b><a href="https://gonavi.hualong.online/">HuaLongAI</a></b><br/>
       <sub>AI API Gateway · multi-model routing · domestic high-speed endpoint</sub>
     </td>
+    <td align="center" valign="top" width="50%">
+      <a href="https://a6api.ai/?auth=register&aff=oGEr">
+        <img src="assets/sponsors/a6api-mark.png" height="120" alt="A6API" />
+      </a><br/>
+      <b><a href="https://a6api.ai/?auth=register&aff=oGEr">A6API</a></b><br/>
+      <sub>AI Token Marketplace · smart routing · 10M free tokens daily</sub>
+    </td>
   </tr>
 </table>
 
-Special thanks to **[HuaLongAI](https://gonavi.hualong.online/)** for sponsoring GoNavi open-source development.
+Special thanks to **[HuaLongAI](https://gonavi.hualong.online/)** and **[A6API](https://a6api.ai/?auth=register&aff=oGEr)** for sponsoring GoNavi open-source development.
 
 | Sponsor | What they offer | Why it fits GoNavi |
 |---|---|---|
 | **[HuaLongAI](https://gonavi.hualong.online/)** | HuaLongAI is a premium model API relay provider for power AI developers, focused on official direct connectivity. It primarily offers Codex-series models supplied directly from official sources, with no substitutions or dilution, and invites verification. Billing is transparent, with token-level itemized records available for review. It supports enterprise-grade high concurrency and provides enterprise customers with a professional management platform, formal contracts, and invoices; visit the website for contact details. GPT-series models start at a 0.08 rate, with a stable Pro group at 0.15, two-way referral gifts, and uncapped referral rewards. | Stable model access is core infrastructure for GoNavi's schema-aware assistants, MCP, and day-to-day development. |
+| **[A6API](https://a6api.ai/?auth=register&aff=oGEr)** | AI Token Trading Platform featuring multi-vendor competitive pricing and one-stop comparison. GPT rates start as low as 0.01x, with smart routing that automatically selects fast, cost-effective channels so one API key accesses models across the network. Authenticity-guaranteed channels with a 10x refund policy against dilution, counterfeit models, or inflated token billing. Includes 10M free tokens refreshed daily, plus 10M non-expiring bonus tokens for every friend who signs up. | One OpenAI-compatible API key unlocks cost-effective multi-model access for GoNavi's AI SQL assistant and daily querying. |
 
 - HuaLongAI: [https://gonavi.hualong.online/](https://gonavi.hualong.online/) — console, docs, and the domestic high-speed endpoint.
+- A6API: [https://a6api.ai/?auth=register&aff=oGEr](https://a6api.ai/?auth=register&aff=oGEr) — AI Token Trading Platform with smart routing and 10M free tokens daily.
 
 > HuaLongAI also sponsored a **shared 50B token pool** for GoNavi **co-maintainers**, used via **API Key** (not 50B per person). Rules and how to apply: [Issue #671](https://github.com/Syngnat/GoNavi/issues/671).
 
@@ -187,6 +186,7 @@ Pick by where you want to use GoNavi — ignore the long file list until you kno
 | Your situation | What to download | How to start |
 | --- | --- | --- |
 | Windows / macOS / Linux with a desktop | The desktop package for your OS | Install and open it like a normal app |
+| **Windows 7 SP1 (x64)** | `GoNavi-<version>-Windows-Amd64-Win7-Offline.zip` (bundles WebView2 109) | Extract and run `GoNavi.exe` directly; if WebView2 109 is already installed, use `-Win7-Portable.zip` — see the [Windows 7 guide](./docs/windows7-support.md) |
 | **Headless Linux server (e.g. Kylin ARM64) with no desktop, no Docker, and no local build** | `GoNavi-<version>-Linux-Arm64.tar.gz` (use `-Linux-Amd64.tar.gz` on x64) | Extract and run the pure-Go `gonavi-web-server-linux-arm64`; open it in your browser. **Do not run `gonavi-build-linux-*`** |
 | Server with Docker | `ghcr.io/syngnat/gonavi-web-server`, or the `docker/` folder in the Linux archive | Inside `docker/`, run `docker compose up -d` |
 | Command-line only (SQL / export / scripts) | `gonavi-cli_<version>_<os>_<arch>` archive | Extract and run `gonavi` in a terminal |
@@ -413,7 +413,7 @@ The build detects whether WebKitGTK 4.1 or 4.0 is installed. The frontend build 
 
 Grab the latest stable build from **[Releases](https://github.com/Syngnat/GoNavi/releases/latest)** and pick by scenario (see “Which download should I pick?” above):
 
-- **Windows / macOS / Linux desktop**: download the desktop installer and open it.
+- **Windows / macOS / Linux desktop**: download the desktop installer and open it; on Arch Linux derivatives (Arch / Manjaro / EndeavourOS, etc.), download `GoNavi-<version>-Linux-Amd64-Arch.pkg.tar.zst` and install with `sudo pacman -U GoNavi-<version>-Linux-Amd64-Arch.pkg.tar.zst` (see [packaging/arch/README.md](packaging/arch/README.md) for AUR `PKGBUILD` generation).
 - **Headless Linux server (e.g. Kylin ARM64)**: download `GoNavi-<version>-Linux-Arm64.tar.gz` (use `-Linux-Amd64.tar.gz` on x64), extract it, and run the pure-Go `gonavi-web-server-linux-arm64`; see “Headless Linux server (Web Server)” below.
 - **Server with Docker**: use the `docker/` template or the `ghcr.io/syngnat/gonavi-web-server` image.
 
@@ -607,6 +607,8 @@ If the path is missing and registry has no `pv`, install the Runtime.
 
 ### 3. Offline / intranet: Standalone installer (recommended for IT)
 
+> **Windows 7 SP1 (x64) users**: Microsoft's main WebView2 page no longer supports Windows 7. Download **`GoNavi-<version>-Windows-Amd64-Win7-Offline.zip`** from Releases (bundles WebView2 109.0.1518.78, extract and run), or follow the [Windows 7 support guide](./docs/windows7-support.md) for the official Microsoft Update Catalog WebView2 109.0.1518.78 (x64) offline installer.
+
 The Bootstrapper fails on fully air-gapped machines. Use the **Evergreen Standalone Installer** instead:
 
 1. On a machine with internet, download the matching architecture package, e.g.:
@@ -709,6 +711,7 @@ Issues and PRs welcome. Branch from **`dev`**, PR against **`dev`**.
 | Channel | Notes |
 |---|---|
 | **GitHub Issues** | Preferred for bugs, feature requests, and docs — easier to track and reproduce |
+| **QQ Feedback Group** | `1130258799` — issue feedback, usage discussion, and quick troubleshooting |
 | **WeChat** | `ygf1140302783` (note “GoNavi”) — maintainer can invite you to the community group for discussion |
 
 > For technical reports, include version, OS, and repro steps when possible. Windows blank/crash on intranet images: [WebView2 guide](https://github.com/Syngnat/GoNavi/issues/672).
@@ -729,6 +732,7 @@ Issues and PRs welcome. Branch from **`dev`**, PR against **`dev`**.
 ## Links
 
 - [HuaLongAI](https://gonavi.hualong.online/) — AI API Gateway (GoNavi sponsor)
+- [A6API](https://a6api.ai/?auth=register&aff=oGEr) — AI Token Trading Platform (GoNavi sponsor)
 - [linux.do](https://linux.do/)
 - [AIBook](https://aibook.ren/)
 

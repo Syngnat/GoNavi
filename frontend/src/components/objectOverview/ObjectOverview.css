@@ -76,6 +76,8 @@ body[data-ui-version='v2'] .gn-object-overview-content {
   min-height: 0;
   overflow: auto;
   padding: 8px 12px 16px;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 body[data-ui-version='v2'] .gn-object-overview-list {
@@ -103,7 +105,8 @@ body[data-ui-version='v2'] .gn-object-overview-row:focus-visible {
 }
 
 body[data-ui-version='v2'] .gn-object-overview-row.is-selected {
-  background: var(--gn-bg-selected, rgba(21, 128, 61, 0.1));
+  background: var(--gn-bg-selected, var(--gn-accent-soft, rgba(21, 128, 61, 0.14)));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gn-accent, #15803d) 36%, transparent);
 }
 
 body[data-ui-version='v2'] .gn-object-overview-row-icon {

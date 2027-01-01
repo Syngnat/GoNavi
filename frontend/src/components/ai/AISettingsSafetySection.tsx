@@ -8,6 +8,9 @@ import type { AIResultMaskingSettings, AISafetyLevel } from '../../types';
 import type { OverlayWorkbenchTheme } from '../../utils/overlayWorkbenchTheme';
 import AISettingsAutoApprovalPanel from './AISettingsAutoApprovalPanel';
 import AISettingsChoiceGroup from './AISettingsChoiceGroup';
+import AISettingsPrivacyFencePanel from './AISettingsPrivacyFencePanel';
+import AISettingsHealthPatrolPanel from './AISettingsHealthPatrolPanel';
+import { resetPIIPseudonymVault } from './aiPhase5Client';
 
 const SAFETY_OPTIONS: {
   labelKey: string;
@@ -99,13 +102,45 @@ const AISettingsSafetySection: React.FC<AISettingsSafetySectionProps> = ({
         {!resultMaskingLoadError && resultMaskingSaveError && (
           <Alert type="error" showIcon message={resultMaskingSaveError} style={{ marginBottom: 12 }} />
         )}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
           <Switch
             checked={resultMaskingSettings.enabled}
             disabled={resultMaskingLoading || resultMaskingSaving || Boolean(resultMaskingLoadError) || !onResultMaskingChange}
             onChange={(enabled) => onResultMaskingChange?.({ ...resultMaskingSettings, enabled })}
           />
           <span style={{ fontSize: 'var(--gn-font-size-sm, 12px)', color: overlayTheme.titleText }}>{copy('ai_settings.result_masking.enabled')}</span>
+        </div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 16, marginBottom: 14 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Switch
+              size="small"
+              checked={resultMaskingSettings.valuePiiDetection === true}
+              disabled={resultMaskingLoading || resultMaskingSaving || Boolean(resultMaskingLoadError) || !onResultMaskingChange}
+              onChange={(valuePiiDetection) => onResultMaskingChange?.({ ...resultMaskingSettings, valuePiiDetection })}
+            />
+            <span style={{ fontSize: 'var(--gn-font-size-sm, 12px)', color: overlayTheme.titleText }}>
+              {copy('ai_settings.result_masking.value_pii')}
+            </span>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Switch
+              size="small"
+              checked={resultMaskingSettings.consistentPseudonyms === true}
+              disabled={resultMaskingLoading || resultMaskingSaving || Boolean(resultMaskingLoadError) || !onResultMaskingChange}
+              onChange={(consistentPseudonyms) => onResultMaskingChange?.({ ...resultMaskingSettings, consistentPseudonyms })}
+            />
+            <span style={{ fontSize: 'var(--gn-font-size-sm, 12px)', color: overlayTheme.titleText }}>
+              {copy('ai_settings.result_masking.consistent_pseudonyms')}
+            </span>
+          </div>
+          <Button
+            type="link"
+            size="small"
+            style={{ padding: 0 }}
+            onClick={() => { void resetPIIPseudonymVault(); }}
+          >
+            {copy('ai_settings.result_masking.reset_vault')}
+          </Button>
         </div>
         <label style={{ display: 'block', fontSize: 'var(--gn-font-size-sm, 12px)', color: overlayTheme.titleText, marginBottom: 6 }}>
           {copy('ai_settings.result_masking.full_fields')}
@@ -131,6 +166,8 @@ const AISettingsSafetySection: React.FC<AISettingsSafetySectionProps> = ({
           {copy('ai_settings.result_masking.save')}
         </Button>
       </div>
+      <AISettingsPrivacyFencePanel overlayTheme={overlayTheme} cardBorder={cardBorder} />
+      <AISettingsHealthPatrolPanel overlayTheme={overlayTheme} cardBorder={cardBorder} />
     </div>
   );
 };

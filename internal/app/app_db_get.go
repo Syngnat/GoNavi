@@ -431,6 +431,7 @@ func (a *App) cachedBuiltinDatabaseForLookup(effectiveConfig connection.Connecti
 			if isFileDB {
 				logger.Infof("复用文件库连接缓存（免 Ping）：类型=%s 缓存Key=%s", strings.TrimSpace(effectiveConfig.Type), shortKey)
 			}
+			a.touchCachedDatabaseLastUsed(key, entry.inst, time.Now())
 			if returnErr := a.databaseConnectionReturnError(key, entry.inst); returnErr != nil {
 				return nil, true, returnErr
 			}
@@ -438,10 +439,12 @@ func (a *App) cachedBuiltinDatabaseForLookup(effectiveConfig connection.Connecti
 		}
 
 		if err := entry.inst.Ping(); err == nil {
-			// Update lastPing (best effort)
+			// Update lastPing and lastUsedAt (best effort)
+			now := time.Now()
 			a.mu.Lock()
 			if cur, exists := a.dbCache[key]; exists && cur.inst == entry.inst {
-				cur.lastPing = time.Now()
+				cur.lastPing = now
+				cur.lastUsedAt = now
 				a.dbCache[key] = cur
 			}
 			a.mu.Unlock()

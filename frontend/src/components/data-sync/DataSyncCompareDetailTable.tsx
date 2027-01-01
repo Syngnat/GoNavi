@@ -58,9 +58,25 @@ export function DataSyncCompareDetailTable({ rows, groups, groupBy, t }: Props) 
     const count = String(tableCounts.get(row.table) ?? 1);
     const kind = t(row.kind);
     const riskLabel = row.risk ? t(riskLabelKey(row.risk)) : '—';
+    const tableKindLabel = row.tableKind
+      ? row.tableKind === 'child' && row.parentStable
+        ? t('studio.objects.kind_child_of', { parent: row.parentStable })
+        : t(`studio.objects.kind_${row.tableKind}`)
+      : '';
     return (
       <tr key={row.id} className={rowClass(row)} data-kind-group={row.groupKey}>
-        <Cell value={row.table} className="mono" />
+        <td className="mono" title={tableKindLabel ? `${row.table} (${tableKindLabel})` : row.table}>
+          <span>{row.table}</span>
+          {tableKindLabel ? (
+            <span
+              className="gn-data-sync-compare-detail__kind"
+              data-tdengine-table-kind={row.tableKind}
+              style={{ marginLeft: 6 }}
+            >
+              {tableKindLabel}
+            </span>
+          ) : null}
+        </td>
         <Cell value={count} className="num" />
         <td title={kind}>
           <span className="gn-data-sync-compare-detail__kind" data-kind={row.groupKey}>

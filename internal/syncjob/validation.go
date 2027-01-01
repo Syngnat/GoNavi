@@ -117,6 +117,7 @@ func NormalizeDefinition(input JobDefinition) JobDefinition {
 	if definition.Options.RetryBackoffMillis == 0 {
 		definition.Options.RetryBackoffMillis = 500
 	}
+	definition.Options.ProgrammableObjects = NormalizeProgrammableObjectOptions(definition.Options.ProgrammableObjects)
 	for index := range definition.Mappings {
 		mapping := &definition.Mappings[index]
 		mapping.SourceSchema = strings.TrimSpace(mapping.SourceSchema)
@@ -178,8 +179,12 @@ func ValidateDefinition(input JobDefinition) error {
 		return errors.New("sourceQuery is only supported by query sink jobs")
 	}
 	// 对比是整库行为：用户只选两端，映射由执行期按源库全部表展开。
-	if len(definition.Mappings) == 0 && !isWholeDatabaseCompare(definition) {
+	// 开启视图/函数/存储过程/触发器同步时，也允许不选表单独同步可编程对象。
+	if len(definition.Mappings) == 0 && !isWholeDatabaseCompare(definition) && !definition.HasProgrammableObjectSync() {
 		return errors.New("at least one table mapping is required")
+	}
+	if err := ValidateProgrammableObjectOptions(definition); err != nil {
+		return err
 	}
 	if definition.Kind == JobKindQuerySink && len(definition.Mappings) != 1 {
 		return errors.New("query sink jobs require exactly one target mapping")
@@ -199,8 +204,13 @@ func ValidateDefinition(input JobDefinition) error {
 		default:
 			return fmt.Errorf("unsupported CDC start position %q", definition.CDC.StartPosition)
 		}
-		if definition.Options.TargetTableStrategy != "existing_only" {
-			return errors.New("CDC jobs require existing target tables")
+		switch definition.Options.TargetTableStrategy {
+		case "existing_only", "auto_create_if_missing", "smart":
+		default:
+			return fmt.Errorf("unsupported CDC targetTableStrategy %q", definition.Options.TargetTableStrategy)
+		}
+		if definition.Options.DropTargetBeforeSync {
+			return errors.New("CDC jobs do not support dropTargetBeforeSync")
 		}
 	}
 	if definition.Options.BatchSize < 1 || definition.Options.BatchSize > maxBatchSize {

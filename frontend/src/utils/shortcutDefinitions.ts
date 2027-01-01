@@ -10,6 +10,7 @@ export type ShortcutAction =
   | 'formatSql'
   | 'triggerSqlAiCompletion'
   | 'acceptSqlAiCompletion'
+  | 'inlineAiRewrite'
   | 'toggleQueryResultsPanel'
   | 'toggleEditorFullscreen'
   | 'sendAIChatMessage'
@@ -126,6 +127,7 @@ export const SHORTCUT_ACTION_ORDER: ShortcutAction[] = [
   'formatSql',
   'triggerSqlAiCompletion',
   'acceptSqlAiCompletion',
+  'inlineAiRewrite',
   'toggleQueryResultsPanel',
   'toggleEditorFullscreen',
   'sendAIChatMessage',
@@ -228,6 +230,12 @@ const SHORTCUT_ACTION_META_DEFINITIONS: Record<ShortcutAction, ShortcutActionMet
     scope: 'queryEditor',
     allowInEditable: true,
     allowWithoutModifier: true,
+  },
+  inlineAiRewrite: {
+    labelKey: 'app.shortcuts.action.inlineAiRewrite.label',
+    descriptionKey: 'app.shortcuts.action.inlineAiRewrite.description',
+    scope: 'queryEditor',
+    allowInEditable: true,
   },
   toggleQueryResultsPanel: {
     labelKey: 'app.shortcuts.action.toggleQueryResultsPanel.label',
@@ -430,6 +438,10 @@ export const DEFAULT_SHORTCUT_OPTIONS: ShortcutOptions = {
   acceptSqlAiCompletion: {
     mac: { combo: 'Tab', enabled: true },
     windows: { combo: 'Tab', enabled: true },
+  },
+  inlineAiRewrite: {
+    mac: { combo: 'Meta+K', enabled: true },
+    windows: { combo: 'Ctrl+K', enabled: true },
   },
   toggleQueryResultsPanel: {
     mac: { combo: 'Meta+Shift+M', enabled: true },

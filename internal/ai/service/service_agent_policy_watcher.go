@@ -22,10 +22,13 @@ const defaultAgentRunPolicyWatchInterval = runharness.DefaultRunPolicyWatchInter
 var agentRunPolicyWatchInterval = defaultAgentRunPolicyWatchInterval
 
 type agentRunPolicyWatcher struct {
-	path         string
-	lastRevision int64
-	lastError    string
-	interval     time.Duration
+	path            string
+	lastRevision    int64
+	lastError       string
+	interval        time.Duration
+	lastFileInfo    os.FileInfo
+	lastFileMissing bool
+	lastInterval    time.Duration
 }
 
 // startAgentRunPolicyWatcher starts at most one watcher for a Service. The
@@ -122,8 +125,31 @@ func (s *Service) reloadAgentRunPolicy(watcher *agentRunPolicyWatcher) time.Dura
 	}
 
 	s.agentPolicyMu.Lock()
+	fileInfo, statErr := os.Stat(watcher.path)
+	if errors.Is(statErr, os.ErrNotExist) {
+		watcher.lastError = ""
+		watcher.lastFileInfo = nil
+		watcher.lastFileMissing = true
+		nextInterval := watcher.lastInterval
+		s.agentPolicyMu.Unlock()
+		return nextInterval
+	}
+	if statErr == nil &&
+		watcher.lastFileInfo != nil &&
+		!watcher.lastFileMissing &&
+		watcher.lastError == "" &&
+		os.SameFile(watcher.lastFileInfo, fileInfo) &&
+		watcher.lastFileInfo.Size() == fileInfo.Size() &&
+		watcher.lastFileInfo.ModTime().Equal(fileInfo.ModTime()) {
+		nextInterval := watcher.lastInterval
+		s.agentPolicyMu.Unlock()
+		return nextInterval
+	}
+
 	snapshot, err := loadServiceRunPolicy(watcher.path)
 	if err != nil {
+		watcher.lastFileInfo = nil
+		watcher.lastFileMissing = errors.Is(err, os.ErrNotExist)
 		if !errors.Is(err, os.ErrNotExist) {
 			s.reportAgentPolicyWatcherError(watcher, err)
 		} else {
@@ -138,7 +164,12 @@ func (s *Service) reloadAgentRunPolicy(watcher *agentRunPolicyWatcher) time.Dura
 	// file take effect without waiting for a second write.
 	snapshot.Runtime = snapshot.Runtime.Normalize()
 	nextInterval := snapshot.Runtime.PolicyWatchInterval
+	watcher.lastInterval = nextInterval
 	if snapshot.Revision <= watcher.lastRevision {
+		if statErr == nil {
+			watcher.lastFileInfo = fileInfo
+			watcher.lastFileMissing = false
+		}
 		s.agentPolicyMu.Unlock()
 		return nextInterval
 	}
@@ -150,6 +181,7 @@ func (s *Service) reloadAgentRunPolicy(watcher *agentRunPolicyWatcher) time.Dura
 	if shutdown || harness == nil {
 		// Do not consume the revision while there is no live owner. A later
 		// initialization can then apply the newest durable snapshot normally.
+		watcher.lastFileInfo = nil
 		s.agentPolicyMu.Unlock()
 		return nextInterval
 	}
@@ -162,10 +194,15 @@ func (s *Service) reloadAgentRunPolicy(watcher *agentRunPolicyWatcher) time.Dura
 	if snapshot.Runtime == previousRuntime && snapshot.Policy == previousPolicy {
 		watcher.lastRevision = snapshot.Revision
 		watcher.lastError = ""
+		if statErr == nil {
+			watcher.lastFileInfo = fileInfo
+			watcher.lastFileMissing = false
+		}
 		s.agentPolicyMu.Unlock()
 		return nextInterval
 	}
 	if err := harness.SetRuntimeConfig(snapshot.Runtime); err != nil {
+		watcher.lastFileInfo = nil
 		s.reportAgentPolicyWatcherError(watcher, err)
 		s.agentPolicyMu.Unlock()
 		return nextInterval
@@ -175,6 +212,7 @@ func (s *Service) reloadAgentRunPolicy(watcher *agentRunPolicyWatcher) time.Dura
 		// file belongs to another writer, so leave it untouched and retry later.
 		_ = harness.SetRuntimeConfig(previousRuntime)
 		_ = harness.SetDefaultPolicy(previousPolicy)
+		watcher.lastFileInfo = nil
 		s.reportAgentPolicyWatcherError(watcher, err)
 		s.agentPolicyMu.Unlock()
 		return nextInterval
@@ -182,6 +220,10 @@ func (s *Service) reloadAgentRunPolicy(watcher *agentRunPolicyWatcher) time.Dura
 
 	watcher.lastRevision = snapshot.Revision
 	watcher.lastError = ""
+	if statErr == nil {
+		watcher.lastFileInfo = fileInfo
+		watcher.lastFileMissing = false
+	}
 	changed := s.configChanged
 	s.agentPolicyMu.Unlock()
 	if changed != nil {

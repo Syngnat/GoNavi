@@ -50,7 +50,7 @@ func validateDefinitionMappings(definition JobDefinition) error {
 		}
 	}
 	// 对比是整库行为：空映射在执行期按源库全部表展开；显式映射仍须至少启用一条。
-	if enabledMappings == 0 && !isWholeDatabaseCompare(definition) {
+	if enabledMappings == 0 && !isWholeDatabaseCompare(definition) && !definition.HasProgrammableObjectSync() {
 		return errors.New("at least one table mapping must be enabled")
 	}
 	return nil

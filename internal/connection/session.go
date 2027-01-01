@@ -46,8 +46,10 @@ type DatabaseSession struct {
 	SerialNumber     string `json:"serialNumber,omitempty"`
 	Statement        string `json:"statement,omitempty"`
 	State            string `json:"state,omitempty"`
+	DetailState      string `json:"detailState,omitempty"`
 	DurationMs       int64  `json:"durationMs,omitempty"`
 	User             string `json:"user,omitempty"`
+	ClientHost       string `json:"clientHost,omitempty"`
 }
 
 // SessionListPayload is returned for both supported and unsupported engines so

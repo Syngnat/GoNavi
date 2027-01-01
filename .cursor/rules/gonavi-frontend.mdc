@@ -6,7 +6,15 @@ alwaysApply: false
 
 # GoNavi React / TypeScript
 
-详见 `AGENTS.md` §4。不要改 `frontend/wailsjs/`。
+完整规范必读仓库根目录 [`FRONTEND_STYLE.md`](../../FRONTEND_STYLE.md) 与 `AGENTS.md`。不要手改 `frontend/wailsjs/`。
+
+## 动效、Liquid Glass 与图表（强制，交付前逐项核对）
+
+- 所有新面板/标签页/分段开关/按钮/卡片必须保持默认清爽实体面，并在 `body[data-liquid-glass="on"]` 下复用 [`liquidGlassControls.css`](../../frontend/src/styles/motion/liquidGlassControls.css) 的 Liquid Glass 令牌（`--gn-glass-*`）；`appearance.liquidGlass` 默认关闭（`false`），严禁嵌套 `backdrop-filter`，低配模式自动禁用 `backdrop-filter`。
+- 所有自定义 Tabs / 分段开关 / 过滤胶囊必须使用实体滑块 `<GonaviSlidingActivePill />` 并登记 `slidingSurfaceRegistry.ts`；重图表标签页保持 Keep-Alive 但在隐藏时冻结数据更新；隐藏页签预览与失焦监控自动暂停。
+- 所有 Recharts / 监控图表统一走 `resolveChartMotionConfig()`（静态图表默认 `mode: 'static'`，实时轮询图表必须传 `{ mode: 'live' }` 并设 `dot={false}`，禁止无限循环 SVG 脉冲与常驻 `will-change`）；实时 KPI 数字变化使用 `<RollingNumber />` 上下滚动动效。
+- 禁止 `transition: all`、禁止 `.ant-modal-mask`/`.ant-drawer-mask` 静态 `animation`、禁止直接动画化 `rc-trigger` 浮层根节点、禁止用全局 `transform: none !important` 误杀按钮悬停反馈。
+- 所有截断文本（`ellipsis`）配溢出感知悬浮全文（关闭原生 `showTitle`）；删除等危险按钮与刷新/复制用分隔线隔离并配二次确认。
 
 ## 拆组件
 

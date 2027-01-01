@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { RollingNumber } from '../common/RollingNumber';
 import { accountGroupLabel, accountGroupTone, formatAccountTime, maskAccountKey, type AccountGroupItem, type AccountKeyItem } from './aiPluginProviderAccountApi';
 import type { AccountKeysView } from './useAccountKeys';
 import AIPluginProviderAccountKeyCreate from './AIPluginProviderAccountKeyCreate';
@@ -79,9 +80,11 @@ const ChevronIcon = ({ dir }: { dir: 'left' | 'right' }) => (
 
 interface KeyRowProps {
   item: AccountKeyItem;
+  index: number;
   revealed: boolean;
   copied: boolean;
   failed: boolean;
+  mutating?: boolean;
   t: CopyText;
   onCopy: () => void;
   onUse?: () => void;
@@ -90,12 +93,12 @@ interface KeyRowProps {
   confirmDelete?: boolean;
 }
 
-function KeyRow({ item, revealed, copied, failed, t, onCopy, onUse, onEdit, onDelete, confirmDelete }: KeyRowProps) {
+function KeyRow({ item, index, revealed, copied, failed, mutating, t, onCopy, onUse, onEdit, onDelete, confirmDelete }: KeyRowProps) {
   const group = groupLabel(item, t);
   const copyLabel = t(copied ? 'plugin.ai_provider.account.keys_copied' : 'plugin.ai_provider.account.keys_copy');
   const useLabel = t('plugin.ai_provider.account.keys_use');
   return (
-    <li className="gn-account-key">
+    <li className="gn-account-key" style={{ '--gn-stagger-index': Math.min(index, 8) } as CSSProperties}>
       <div className="gn-account-key-body">
         <div className="gn-account-key-top">
           <span className="gn-account-key-name" title={item.name || item.id}>{item.name || item.id}</span>
@@ -121,10 +124,10 @@ function KeyRow({ item, revealed, copied, failed, t, onCopy, onUse, onEdit, onDe
           <button type="button" className="gn-account-key-use" onClick={onUse}>{useLabel}</button>
         )}
         {onEdit && (
-          <button type="button" className="gn-account-key-use" onClick={onEdit}>{t('plugin.ai_provider.account.keys_edit')}</button>
+          <button type="button" className="gn-account-key-use" disabled={Boolean(mutating)} onClick={onEdit}>{t('plugin.ai_provider.account.keys_edit')}</button>
         )}
         {onDelete && (
-          <button type="button" className={confirmDelete ? 'gn-account-key-delete is-on' : 'gn-account-key-delete'} onClick={onDelete}>
+          <button type="button" className={confirmDelete ? 'gn-account-key-delete is-on' : 'gn-account-key-delete'} disabled={Boolean(mutating)} onClick={onDelete}>
             {t(confirmDelete ? 'plugin.ai_provider.account.keys_delete_confirm' : 'plugin.ai_provider.account.keys_delete')}
           </button>
         )}
@@ -137,10 +140,11 @@ function KeyRow({ item, revealed, copied, failed, t, onCopy, onUse, onEdit, onDe
 }
 
 function KeyListItem({
-  item, groups, revealed, copied, failed, editing, confirmDelete, mutating, t,
+  item, index, groups, revealed, copied, failed, editing, confirmDelete, mutating, t,
   onUse, onEdit, onDelete, onCopy, onSave, onCancel,
 }: {
   item: AccountKeyItem;
+  index: number;
   groups: AccountGroupItem[];
   revealed: boolean;
   copied: boolean;
@@ -175,9 +179,11 @@ function KeyListItem({
     <KeyRow
       key={id}
       item={item}
+      index={index}
       revealed={revealed}
       copied={copied}
       failed={failed}
+      mutating={mutating}
       t={t}
       onUse={onUse}
       onEdit={onEdit}
@@ -197,8 +203,27 @@ export default function AIPluginProviderAccountKeys({
   const [copyState, setCopyState] = useState<{ id: string; ok: boolean } | null>(null);
   const [editingId, setEditingId] = useState('');
   const [pendingDelete, setPendingDelete] = useState('');
+  const [deleteError, setDeleteError] = useState('');
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   const items = useMemo(() => keys.items ?? [], [keys.items]);
+  const keyIdsSignature = useMemo(() => items.map((item) => item.id || item.key).join('\u0000'), [items]);
+  useEffect(() => {
+    setPendingDelete((current) => (current && items.some((item) => item.id === current) ? current : ''));
+    setEditingId((current) => (current && items.some((item) => item.id === current) ? current : ''));
+    setCopyState(null);
+    setDeleteError('');
+  }, [keyIdsSignature]);
   const paged = useMemo(() => pageAccountKeys(items, query, page), [items, query, page]);
+  useEffect(() => {
+    if (page > paged.pages) setPage(paged.pages);
+  }, [page, paged.pages]);
+  const actionBusy = Boolean(creating || mutating);
   const revealLabel = t(revealed ? 'plugin.ai_provider.account.keys_hide' : 'plugin.ai_provider.account.keys_show');
   const onSearch = (value: string) => { setQuery(value); setPage(1); };
 
@@ -216,7 +241,11 @@ export default function AIPluginProviderAccountKeys({
     <div className="gn-account-keys">
       <div className="gn-account-keys-head">
         <span className="gn-account-keys-title">{t('plugin.ai_provider.account.keys_title')}</span>
-        {items.length > 0 && <span className="gn-account-keys-count">({items.length})</span>}
+        {items.length > 0 && (
+          <span className="gn-account-keys-count">
+            (<RollingNumber value={items.length} />)
+          </span>
+        )}
         {items.length > 0 && (
           <button
             type="button"
@@ -230,12 +259,13 @@ export default function AIPluginProviderAccountKeys({
         )}
         <AIPluginProviderAccountKeyCreate
           groups={groups}
-          creating={creating}
+          creating={actionBusy}
           t={t}
           onOpen={onOpenCreate}
           onCreate={onCreate}
         />
       </div>
+      {deleteError && <p className="gn-account-error" role="alert">{deleteError}</p>}
       {items.length === 0 && !waiting ? (
         <p className="gn-account-keys-empty">{t('plugin.ai_provider.account.keys_empty')}</p>
       ) : items.length === 0 ? (
@@ -261,39 +291,51 @@ export default function AIPluginProviderAccountKeys({
             {paged.total === 0 ? (
               <p className="gn-account-keys-empty">{t('plugin.ai_provider.account.keys_none')}</p>
             ) : (
-              <ul className="gn-account-key-list">
-                {paged.slice.map((item) => (
+              <ul className="gn-account-key-list" key={`page-${paged.page}`}>
+                {paged.slice.map((item, index) => (
                   <KeyListItem
                     key={item.id || item.key}
                     item={item}
+                    index={index}
                     groups={groups}
                     revealed={revealed}
                     copied={Boolean(copyState && copyState.id === item.id && copyState.ok)}
                     failed={Boolean(copyState && copyState.id === item.id && !copyState.ok)}
                     editing={Boolean(onUpdate && editingId === item.id)}
                     confirmDelete={pendingDelete === item.id}
-                    mutating={mutating}
+                    mutating={actionBusy}
                     t={t}
                     onUse={onUseKey && item.key ? () => onUseKey(item.key) : undefined}
-                    onEdit={onUpdate ? () => { setPendingDelete(''); setEditingId(item.id); } : undefined}
+                    onEdit={onUpdate ? () => { setDeleteError(''); setPendingDelete(''); setEditingId(item.id); } : undefined}
                     onDelete={onDelete ? () => {
+                      if (actionBusy) return;
                       if (pendingDelete !== item.id) {
+                        setDeleteError('');
                         setEditingId('');
                         setPendingDelete(item.id);
                         return;
                       }
-                      void onDelete(item.id).then((result) => { if (result.ok) setPendingDelete(''); });
+                      setDeleteError('');
+                      void onDelete(item.id).then((result) => {
+                        if (!mountedRef.current) return;
+                        if (result.ok) {
+                          setPendingDelete('');
+                        } else {
+                          setPendingDelete('');
+                          setDeleteError(result.message || t('plugin.ai_provider.account.action_failed'));
+                        }
+                      });
                     } : undefined}
                     onCopy={() => {
                       void (async () => {
                         const ok = await writeClipboard(item.key);
-                        setCopyState({ id: item.id, ok });
+                        if (mountedRef.current) setCopyState({ id: item.id, ok });
                       })();
                     }}
                     onSave={async (name, groupId) => {
                       if (!onUpdate) return { ok: false, message: '' };
                       const result = await onUpdate(item.id, name, groupId);
-                      if (result.ok) setEditingId('');
+                      if (mountedRef.current && result.ok) setEditingId('');
                       return result;
                     }}
                     onCancel={() => setEditingId('')}

@@ -54,6 +54,7 @@ import type { DataGridRowActionsApi } from './useDataGridRowActions';
 import type { DataGridRowEditorsApi } from './useDataGridRowEditors';
 import type { DataGridProps } from '../../DataGridCore';
 import { dispatchSidebarDatabaseRefresh, dispatchSidebarTableDataRefresh } from '../../../utils/sidebarDatabaseRefresh';
+import { invalidateColumnDatabaseValueCountsCache } from '../columnValueCounts/useColumnDatabaseValueCountsLoader';
 import { resolveSqlDialect } from '../../../utils/sqlDialect';
 import { ensureDataGridSaveSupported } from '../dataGridSaveGuard';
 import { useDataGridSaveLifecycle } from './useDataGridSaveLifecycle';
@@ -78,6 +79,7 @@ export interface UseDataGridCommitInput {
     rowKeyStr: DataGridColumnTitlesApi['rowKeyStr'];
     normalizeCommitCellValue: DataGridTableMetricsApi['normalizeCommitCellValue'];
     shouldCommitColumn: DataGridCoreStateApi['shouldCommitColumn'];
+    isSQLiteTable: DataGridCoreStateApi['isSQLiteTable'];
     rowLocatorMessages: DataGridCoreStateApi['rowLocatorMessages'];
     translateDataGrid: DataGridCoreStateApi['translateDataGrid'];
     dbType: DataGridCoreStateApi['dbType'];
@@ -165,7 +167,7 @@ export const useDataGridCommit = ({
     connectionId, tableName, dbName, schemaName, onReload, clearAutoCommitTimer, connections, addedRows,
     setAddedRows, modifiedRows, setModifiedRows, deletedRowKeys, setDeletedRowKeys, baseData,
     effectiveEditLocator, visibleColumnNames, rowKeyStr, normalizeCommitCellValue,
-    shouldCommitColumn, rowLocatorMessages, translateDataGrid, dbType, autoCommitFailedTokenRef,
+    shouldCommitColumn, isSQLiteTable, rowLocatorMessages, translateDataGrid, dbType, autoCommitFailedTokenRef,
     addSqlLog, setModifiedColumns, autoCommitChangeTokenRef, isActive, isTableSurfaceActive,
     canModifyData, hasChanges, activeShortcutPlatform, rootRef, workbenchTabId, dataPanelDirtyRef,
     setDataPanelValue, dataPanelOriginalRef, handleDataPanelSave, dataEditCommitMode,
@@ -198,10 +200,12 @@ export const useDataGridCommit = ({
             deletedRowKeys,
             data: baseData,
             editLocator: effectiveEditLocator,
+            isSQLiteTable,
             visibleColumnNames,
             rowKeyToString: rowKeyStr,
             normalizeCommitCellValue,
             shouldCommitColumn,
+            getColumnType: (columnName) => (columnMetaMap[columnName] || columnMetaMapByLowerName[columnName.toLowerCase()])?.type,
             rowLocatorMessages,
         });
         if (!changeSetResult.ok) {
@@ -248,6 +252,7 @@ export const useDataGridCommit = ({
         const duration = Date.now() - startTime;
         const outcomeUnknown = res?.outcomeUnknown === true;
         if (res.success || outcomeUnknown) {
+            invalidateColumnDatabaseValueCountsCache(connectionId, dbName, tableName);
             const refreshTarget = { connectionId, dbName, schemaName };
             if (supportsSqlQueryExport) {
                 dispatchSidebarTableDataRefresh(refreshTarget, tableName,
@@ -340,6 +345,9 @@ export const useDataGridCommit = ({
         rowKeyStr,
         normalizeCommitCellValue,
         shouldCommitColumn,
+        isSQLiteTable,
+        columnMetaMap,
+        columnMetaMapByLowerName,
         dbName,
         dbType,
         supportsSqlQueryExport,

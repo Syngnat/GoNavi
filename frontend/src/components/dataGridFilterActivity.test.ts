@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { conditionProducesPredicate, hasActiveGridFilters } from './dataGridFilterActivity';
 import { buildWhereSQL, type FilterCondition } from '../utils/sql';
+import { filterRowsByGridConditions } from '../utils/dataGridClientFilter';
 import { buildMongoFilter } from '../utils/mongodb';
 
 const condition = (overrides: Partial<FilterCondition> = {}): FilterCondition => ({
@@ -14,6 +15,22 @@ const condition = (overrides: Partial<FilterCondition> = {}): FilterCondition =>
 });
 
 describe('conditionProducesPredicate', () => {
+  it.each([
+    ['code', '"code"', 2],
+    [' code ', '" code "', 1],
+    ['   ', '"   "', 1],
+    [' "code" ', '" ""code"" "', 1],
+  ] as const)('uses the exact column %j for SQL and local filters', (column, quoted, id) => {
+    const rows = [
+      { id: 1, code: 'A123', ' code ': 'B456', '   ': 'B456', ' "code" ': 'B456' },
+      { id: 2, code: 'B456', ' code ': 'A123', '   ': 'A123', ' "code" ': 'A123' },
+    ];
+    const filters = [condition({ column, op: 'CONTAINS', value: '456' })];
+    expect.soft(hasActiveGridFilters(filters, '', 'sqlite')).toBe(true);
+    expect.soft(buildWhereSQL('sqlite', filters)).toBe(`WHERE (${quoted} LIKE '%456%')`);
+    expect(filterRowsByGridConditions(rows, filters).map(row => row.id)).toEqual([id]);
+  });
+
   it('rejects blank conditions', () => {
     expect(conditionProducesPredicate(undefined)).toBe(false);
     expect(conditionProducesPredicate(null)).toBe(false);

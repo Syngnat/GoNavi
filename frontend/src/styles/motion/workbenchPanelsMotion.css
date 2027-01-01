@@ -1,0 +1,201 @@
+/* GoNavi Workbench Panels, Docks, Settings Tree & Empty Workspace Motion
+ * 1. Directional slide-in for AI dock, bottom log panel, and right/bottom plugin docks.
+ * 2. Smooth settings sub-branch expansion, tree item hover nudge, and pane glide transitions.
+ * 3. Staggered welcome/empty-workspace cards with hover elevation and arrow nudge.
+ * 4. All interactive spatial values flow from motionTokens.css (identity in reduced/low-spec).
+ */
+
+@keyframes gn-panel-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes gn-dock-slide-right-in {
+  from {
+    opacity: 0;
+    transform: translate3d(var(--gn-motion-distance-dock, 26px), 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes gn-dock-slide-up-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, var(--gn-motion-distance-dock, 26px), 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes gn-settings-branch-reveal {
+  from {
+    opacity: 0;
+    transform: translate3d(0, calc(var(--gn-motion-distance-sm, 8px) * -0.65), 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes gn-tab-item-slide-in {
+  from {
+    opacity: 0;
+    transform: translate3d(calc(var(--gn-motion-distance-sm, 8px) * -1), 0, 0)
+      scale(var(--gn-motion-scale-enter, 0.945));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes gn-card-glide-up-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, var(--gn-motion-distance-md, 14px), 0)
+      scale(var(--gn-motion-scale-enter, 0.945));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* 1. AI Assistant Right Dock, Backdrop & Bottom Log Panel */
+body[data-ui-version="v2"] .gn-v2-ai-panel-dock {
+  animation: gn-dock-slide-right-in var(--gn-dur-panel, 320ms) var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
+}
+
+body[data-ui-version="v2"] .gn-v2-ai-panel-backdrop {
+  animation: gn-panel-fade-in var(--gn-dur-base, 260ms) var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
+}
+
+.gn-log-panel-shell {
+  animation: gn-dock-slide-up-in var(--gn-dur-panel, 320ms) var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
+}
+
+/* 2. Plugin View Docks (Right & Bottom) */
+.gn-plugin-view-dock.is-right {
+  animation: gn-dock-slide-right-in var(--gn-dur-panel, 320ms) var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
+}
+
+.gn-plugin-view-dock.is-bottom {
+  animation: gn-dock-slide-up-in var(--gn-dur-panel, 320ms) var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
+}
+
+.gn-plugin-view-dock-tab,
+.gn-plugin-view-dock-close {
+  transition-property: background-color, color, opacity, transform;
+  transition-duration: var(--gn-dur-fast, 180ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.gn-plugin-view-dock-tab:active:not(:disabled),
+.gn-plugin-view-dock-close:active:not(:disabled) {
+  transform: scale(var(--gn-motion-press-scale, 0.96));
+}
+
+/* 3. Settings Center Tree Branch Reveal & Node Tactile Motion */
+.gonavi-settings-center-tree-branch {
+  animation: gn-settings-branch-reveal var(--gn-dur-base, 260ms) var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
+}
+
+.gonavi-settings-center-tree-node .gonavi-settings-center-tree-label {
+  transition-property: transform, color;
+  transition-duration: var(--gn-dur-fast, 180ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.gonavi-settings-center-tree-node:hover:not(.is-active) .gonavi-settings-center-tree-label {
+  transform: translate3d(var(--gn-motion-hover-nudge, 2.5px), 0, 0);
+}
+
+.gonavi-settings-center-tree-node:active .gonavi-settings-center-tree-label {
+  transform: scale(var(--gn-motion-card-press-scale, 0.985));
+}
+
+/* 4. Workbench Tab Bar Entrance, Hover Lift & Close Button Micro-Motion */
+body[data-ui-version="v2"] .gn-v2-main-tabs > .ant-tabs-nav .ant-tabs-tab {
+  animation: gn-tab-item-slide-in var(--gn-dur-base, 260ms) var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
+}
+
+body[data-ui-version="v2"] .gn-v2-tab-close {
+  transition-property: opacity, background-color, color, transform;
+  transition-duration: var(--gn-dur-fast, 180ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+body[data-ui-version="v2"] .gn-v2-tab-close:hover:not(:disabled) {
+  transform: scale(var(--gn-motion-icon-hover-scale, 1.1));
+}
+
+body[data-ui-version="v2"] .gn-v2-tab-close:active:not(:disabled) {
+  transform: scale(var(--gn-motion-rail-press-scale, 0.93));
+}
+
+/* 5. Empty Workspace Hero & Staggered Cards */
+body[data-ui-version="v2"] .gn-v2-empty-hero {
+  animation: gn-card-glide-up-in var(--gn-dur-panel, 320ms) var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
+}
+
+body[data-ui-version="v2"] .gn-v2-empty-recent-card,
+body[data-ui-version="v2"] .gn-v2-empty-resource-card {
+  animation: gn-card-glide-up-in var(--gn-dur-panel, 320ms) var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
+  transition-property: transform, border-color, box-shadow, background-color;
+  transition-duration: var(--gn-dur-fast, 180ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+body[data-ui-version="v2"] .gn-v2-empty-recent-card:nth-child(1),
+body[data-ui-version="v2"] .gn-v2-empty-resource-card:nth-child(1) {
+  animation-delay: calc(var(--gn-stagger-step, 32ms) * 1);
+}
+
+body[data-ui-version="v2"] .gn-v2-empty-recent-card:nth-child(2),
+body[data-ui-version="v2"] .gn-v2-empty-resource-card:nth-child(2) {
+  animation-delay: calc(var(--gn-stagger-step, 32ms) * 2);
+}
+
+body[data-ui-version="v2"] .gn-v2-empty-recent-card:nth-child(3) {
+  animation-delay: calc(var(--gn-stagger-step, 32ms) * 3);
+}
+
+body[data-ui-version="v2"] .gn-v2-empty-recent-card:hover,
+body[data-ui-version="v2"] .gn-v2-empty-resource-card:hover {
+  transform: translate3d(0, var(--gn-motion-hover-lift, -1.5px), 0);
+  border-color: var(--gn-br-2);
+  box-shadow: var(--gn-shadow-md);
+}
+
+body[data-ui-version="v2"] .gn-v2-empty-recent-item {
+  transition-property: background-color, color;
+  transition-duration: var(--gn-dur-fast, 180ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+body[data-ui-version="v2"] .gn-v2-empty-recent-item > span,
+body[data-ui-version="v2"] .gn-v2-empty-recent-arrow,
+body[data-ui-version="v2"] .gn-v2-empty-recent-item > .anticon:first-child {
+  transition-property: transform, color, background-color;
+  transition-duration: var(--gn-dur-fast, 180ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+body[data-ui-version="v2"] .gn-v2-empty-recent-item:hover:not(:disabled) > span {
+  transform: translate3d(var(--gn-motion-hover-nudge, 2.5px), 0, 0);
+}
+
+body[data-ui-version="v2"] .gn-v2-empty-recent-item:hover:not(:disabled) .gn-v2-empty-recent-arrow {
+  transform: translate3d(var(--gn-motion-hover-nudge, 2.5px), 0, 0);
+  color: var(--gn-accent);
+}
+
+body[data-ui-version="v2"] .gn-v2-empty-recent-item:hover:not(:disabled) > .anticon:first-child {
+  transform: scale(var(--gn-motion-icon-hover-scale, 1.1));
+}

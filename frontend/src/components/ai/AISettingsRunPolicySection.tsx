@@ -15,6 +15,7 @@ import {
   type AIRunRuntimeConfig,
 } from './aiRunPolicy';
 import type { AgentLedgerState } from './aiRunHarnessClient';
+import AISettingsModelRoutingPanel from './AISettingsModelRoutingPanel';
 
 interface AISettingsRunPolicySectionProps {
   policy: AIRunPolicy;
@@ -357,6 +358,7 @@ const AISettingsRunPolicySection: React.FC<AISettingsRunPolicySectionProps> = ({
         <span style={styles.footerSpacer} />
         {loading && <Spin size="small" />}
       </div>
+      <AISettingsModelRoutingPanel overlayTheme={overlayTheme} />
     </div>
   );
 };

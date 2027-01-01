@@ -19,6 +19,7 @@ import { buildMongoFilter, buildMongoFindCommand, buildMongoSort } from '../../.
 import { resolveDataViewerOrderFallbackColumns } from '../dataViewerQuerySql';
 import { resolveDataViewerAutoFetchAction } from '../../../utils/dataViewerAutoFetch';
 import { allowDataGridQueryChange } from '../../../utils/dataGridQueryGuard';
+import { invalidateColumnDatabaseValueCountsCache } from '../../dataGrid/columnValueCounts/useColumnDatabaseValueCountsLoader';
 import type { DataViewerStateApi } from './useDataViewerState';
 import type { DataViewerFetchDataApi } from './useDataViewerFetchData';
 import type { DataViewerProps } from '../../DataViewer';
@@ -74,6 +75,7 @@ export const useDataViewerActions = ({
   }, [fetchData, pagination.current, pagination.pageSize]);
   const handleReload = useCallback(() => {
     if (!allowDataGridQueryChange(tab.id, tr)) return;
+    invalidateColumnDatabaseValueCountsCache(tab.connectionId, tab.dbName, tab.tableName);
     countSeqRef.current++;
     manualCountSeqRef.current++;
     duckdbApproxSeqRef.current++;
@@ -92,7 +94,7 @@ export const useDataViewerActions = ({
       totalCountCancelled: false,
     }));
     return fetchData(pagination.current, pagination.pageSize, { refreshTotal: true });
-  }, [fetchData, pagination.current, pagination.pageSize, tab.id, tr]);
+  }, [fetchData, pagination.current, pagination.pageSize, tab.connectionId, tab.dbName, tab.id, tab.tableName, tr]);
   const handleSort = useCallback((field: string, order: string) => {
     if (!allowDataGridQueryChange(tab.id, tr)) return false;
     // 支持多字段排序：field 为 JSON 数组字符串时解析为多字段

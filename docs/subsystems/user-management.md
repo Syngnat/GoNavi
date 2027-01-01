@@ -12,7 +12,7 @@
 - 绑定层：`internal/app/methods_user_management.go`、`methods_user_management_apply.go`
 - 权限校验、分组与键：`internal/dbuser/grants.go`
 - 各方言计划：`internal/dbuser/<family>/plan*.go`
-- 工作台编排：`frontend/src/components/userManagement/useUserManagementConsole.ts`
+- 工作台编排：`frontend/src/components/userManagement/useUserManagementConsole.ts`、`UserManagementHeader.tsx`（复用 `frontend/src/components/common/WorkbenchConnectionTreeSelect.tsx` 统一分组树形连接选择器）
 - 草稿与 diff：`frontend/src/components/userManagement/usePrincipalDraft.ts`、`userManagementDraft.ts`
 - 对象权限页：`frontend/src/components/userManagement/editor/ObjectPrivilegesTab.tsx`、`ObjectPrivilegesTab.css`、`ObjectTargetToolbar.tsx`、`objectPrivilegeUnifiedTree.ts`、`ManualObjectTarget.tsx`
 - 批量授权入口/弹窗：`BatchObjectGrantEntry.tsx`、`BatchObjectGrantModal.tsx`

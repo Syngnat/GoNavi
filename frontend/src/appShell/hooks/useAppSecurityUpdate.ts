@@ -165,8 +165,9 @@ export const useAppSecurityUpdate = ({
   const explorerContextTooltip = titlebarContext.connection
       ? explorerContextTooltipText
       : t('sidebar.active_connection.no_host_selected');
+  const hasTitlebarConnection = Boolean(titlebarContext.connection);
   const v2ExplorerContext = useMemo(() => ({
-      active: Boolean(titlebarContext.connection),
+      active: hasTitlebarConnection,
       connectionName: explorerContextConnectionName,
       databaseName: titlebarContext.databaseName,
       objectName: titlebarContext.tableName,
@@ -174,7 +175,7 @@ export const useAppSecurityUpdate = ({
   }), [
       explorerContextConnectionName,
       explorerContextTooltip,
-      titlebarContext.connection,
+      hasTitlebarConnection,
       titlebarContext.databaseName,
       titlebarContext.tableName,
   ]);

@@ -26,7 +26,7 @@ const tableNode = {
   },
 };
 
-const captureEvents = () => {
+const captureEvents = (tableDoubleClickAction: 'open-data' | 'open-design' = 'open-data') => {
   let api: ReturnType<typeof useSidebarTreeEvents> | null = null;
   const addTab = vi.fn();
   const noop = vi.fn();
@@ -63,7 +63,7 @@ const captureEvents = () => {
       setAutoExpandParent: noop,
       clearTreeNodeChildrenByKeys: noop,
       recordTableAccess: noop,
-      tableDoubleClickAction: 'open-data',
+      tableDoubleClickAction,
       resolveSavedQueryDisplayName: (name: string | null | undefined) => name || '',
       openExternalSQLFile: noop,
       openJVMOverviewTab: noop,
@@ -82,6 +82,8 @@ const captureEvents = () => {
 };
 
 describe('sidebar table DDL toggle', () => {
+  (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
   beforeEach(() => {
     vi.useFakeTimers();
     window.localStorage.clear();
@@ -112,6 +114,8 @@ describe('sidebar table DDL toggle', () => {
       id: 'table-main-users',
       tableName: 'users',
       initialViewMode: 'ddl',
+      initialViewModeScope: 'local',
+      initialViewModeRequestId: expect.any(String),
     }));
   });
 
@@ -151,17 +155,71 @@ describe('sidebar table DDL toggle', () => {
     expect(addTab).not.toHaveBeenCalled();
   });
 
-  it('opens DDL on a table double click when the toggle is on', () => {
+  it('honors tableDoubleClickAction=open-design on double click even when the DDL toggle is on', () => {
     writeTableDdlOpenOnClick(true);
-    const { api, addTab } = captureEvents();
+    const { api, addTab } = captureEvents('open-design');
+
+    act(() => {
+      api.onSelect([tableNode.key], {
+        node: tableNode,
+        selectedNodes: [tableNode],
+        selected: true,
+      });
+      api.onDoubleClick(null, tableNode);
+    });
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+
+    expect(addTab).toHaveBeenCalledTimes(1);
+    expect(addTab).toHaveBeenCalledWith(expect.objectContaining({
+      id: 'table-main-users',
+      initialViewMode: 'fields',
+      initialViewModeScope: undefined,
+      initialViewModeRequestId: expect.any(String),
+    }));
+  });
+
+  it('honors tableDoubleClickAction=open-data with local scope on double click even when the DDL toggle is on', () => {
+    writeTableDdlOpenOnClick(true);
+    const { api, addTab } = captureEvents('open-data');
+
+    act(() => {
+      api.onSelect([tableNode.key], {
+        node: tableNode,
+        selectedNodes: [tableNode],
+        selected: true,
+      });
+      api.onDoubleClick(null, tableNode);
+    });
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+
+    expect(addTab).toHaveBeenCalledTimes(1);
+    expect(addTab).toHaveBeenCalledWith(expect.objectContaining({
+      id: 'table-main-users',
+      initialViewMode: 'table',
+      initialViewModeScope: 'local',
+      initialViewModeRequestId: expect.any(String),
+    }));
+  });
+
+  it('assigns distinct request ids even when multiple explicit table opens happen within the same millisecond', () => {
+    vi.setSystemTime(new Date('2026-12-25T07:30:00.000Z'));
+    writeTableDdlOpenOnClick(true);
+    const { api, addTab } = captureEvents('open-data');
 
     act(() => {
       api.onDoubleClick(null, tableNode);
+      api.onDoubleClick(null, tableNode);
     });
 
-    expect(addTab).toHaveBeenCalledWith(expect.objectContaining({
-      id: 'table-main-users',
-      initialViewMode: 'ddl',
-    }));
+    expect(addTab).toHaveBeenCalledTimes(2);
+    const firstId = addTab.mock.calls[0]?.[0]?.initialViewModeRequestId;
+    const secondId = addTab.mock.calls[1]?.[0]?.initialViewModeRequestId;
+    expect(firstId).toEqual(expect.any(String));
+    expect(secondId).toEqual(expect.any(String));
+    expect(secondId).not.toBe(firstId);
   });
 });

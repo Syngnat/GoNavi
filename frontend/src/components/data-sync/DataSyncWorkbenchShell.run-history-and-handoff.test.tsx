@@ -422,6 +422,11 @@ describe('DataSyncWorkbenchShell run history and handoff', () => {
     });
     let approved = false;
     const startTask = vi.fn(baseGateway.startTask.bind(baseGateway));
+    const beginApproval = vi.fn(async (_submitted: typeof task, snapshot: { definitionHash: string }) => ({
+      definitionHash: snapshot.definitionHash,
+      notBefore: '2000-01-01T00:00:00.000Z',
+      expiresAt: '2099-01-01T00:00:00.000Z',
+    }));
     const approveTask = vi.fn(async () => {
       approved = true;
       return {
@@ -435,7 +440,7 @@ describe('DataSyncWorkbenchShell run history and handoff', () => {
         ? { ...snap, approvalRequired: false, approvalSatisfied: true }
         : snap;
     });
-    const gateway = { ...baseGateway, startTask, approveTask, preflightTask };
+    const gateway = { ...baseGateway, startTask, beginApproval, approveTask, preflightTask };
     const renderer = TestRenderer.create(
       <DataSyncWorkbenchShell initialTasks={[task]} gateway={gateway} locale="en-US" />,
     );
@@ -463,6 +468,161 @@ describe('DataSyncWorkbenchShell run history and handoff', () => {
     expect(approveTask).toHaveBeenCalledTimes(1);
     expect(startTask).toHaveBeenCalledTimes(1);
     expect(renderer.root.findByProps({ 'data-studio-execution-view': 'true' })).toBeTruthy();
+  });
+
+  it('reuses the exact preflight candidate when approving a draft direct sync', async () => {
+    vi.useFakeTimers();
+    const baseNow = Date.parse('2030-01-01T00:00:00.000Z');
+    vi.setSystemTime(baseNow);
+    try {
+      const task = buildTask();
+      const baseGateway = createStaticDataSyncWorkbenchGateway({
+        tasks: [task],
+        approvalRequiredByTask: { [task.id]: true },
+        definitionHashByTask: { [task.id]: 'production-definition' },
+      });
+      let approved = false;
+      let firstCandidateSignature = '';
+      const startTask = vi.fn(baseGateway.startTask.bind(baseGateway));
+      const preflightTask = vi.fn(async (submitted: typeof task) => {
+        if (!firstCandidateSignature) firstCandidateSignature = JSON.stringify(submitted);
+        const snapshot = await baseGateway.preflightTask(submitted);
+        return {
+          ...snapshot,
+          approvalRequired: !approved,
+          approvalSatisfied: approved,
+        };
+      });
+      const beginApproval = vi.fn(async (_submitted: typeof task, snapshot: { definitionHash: string }) => ({
+        definitionHash: snapshot.definitionHash,
+        notBefore: new Date(baseNow).toISOString(),
+        expiresAt: new Date(baseNow + 120_000).toISOString(),
+      }));
+      const approveTask = vi.fn(async (submitted: typeof task) => {
+        if (JSON.stringify(submitted) !== firstCandidateSignature) {
+          throw new Error('data sync preflight: task definition changed; run preflight again');
+        }
+        approved = true;
+        return {
+          definitionHash: 'production-definition',
+          expiresAt: new Date(baseNow + 600_000).toISOString(),
+        };
+      });
+      const gateway = { ...baseGateway, startTask, preflightTask, beginApproval, approveTask };
+      const renderer = TestRenderer.create(
+        <DataSyncWorkbenchShell initialTasks={[task]} gateway={gateway} locale="en-US" />,
+      );
+      await flush(8);
+
+      await act(async () => {
+        renderer.root.findByProps({ 'data-studio-primary-run': 'true' }).props.onClick();
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(renderer.root.findByProps({ 'data-studio-guard': 'approval' })).toBeTruthy();
+
+      vi.setSystemTime(baseNow + 1_000);
+      await act(async () => {
+        renderer.root
+          .findAllByType('button')
+          .find((button) => button.children.includes('Approve & sync now'))!
+          .props.onClick();
+        for (let i = 0; i < 12; i += 1) await Promise.resolve();
+      });
+
+      expect(approveTask).toHaveBeenCalledTimes(1);
+      expect(startTask).toHaveBeenCalledTimes(1);
+      expect(renderer.root.findByProps({ 'data-studio-execution-view': 'true' })).toBeTruthy();
+      act(() => renderer.unmount());
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not leave an approval guard open when the challenge cannot be created', async () => {
+    const task = buildTask();
+    const baseGateway = createStaticDataSyncWorkbenchGateway({
+      tasks: [task],
+      approvalRequiredByTask: { [task.id]: true },
+    });
+    const gateway = {
+      ...baseGateway,
+      beginApproval: vi.fn(async () => {
+        throw new Error('approval service unavailable');
+      }),
+    };
+    const renderer = TestRenderer.create(
+      <DataSyncWorkbenchShell initialTasks={[task]} gateway={gateway} locale="en-US" />,
+    );
+    await flush();
+
+    await act(async () => {
+      renderer.root.findByProps({ 'data-studio-primary-run': 'true' }).props.onClick();
+      for (let i = 0; i < 6; i += 1) await Promise.resolve();
+    });
+
+    expect(renderer.root.findAllByProps({ 'data-studio-guard': 'approval' })).toHaveLength(0);
+    expect(renderer.root.findByProps({ role: 'alert' })).toBeTruthy();
+    act(() => renderer.unmount());
+  });
+
+  it('clears the approval guard when the approved start fails', async () => {
+    const task = buildTask();
+    const baseGateway = createStaticDataSyncWorkbenchGateway({
+      tasks: [task],
+      approvalRequiredByTask: { [task.id]: true },
+      definitionHashByTask: { [task.id]: 'production-definition' },
+    });
+    let approved = false;
+    const preflightTask = vi.fn(async (submitted: typeof task) => {
+      const snapshot = await baseGateway.preflightTask(submitted);
+      return approved
+        ? { ...snapshot, approvalRequired: false, approvalSatisfied: true }
+        : snapshot;
+    });
+    const gateway = {
+      ...baseGateway,
+      preflightTask,
+      beginApproval: vi.fn(async (_submitted: typeof task, snapshot: { definitionHash: string }) => ({
+        definitionHash: snapshot.definitionHash,
+        notBefore: '2000-01-01T00:00:00.000Z',
+        expiresAt: '2099-01-01T00:00:00.000Z',
+      })),
+      approveTask: vi.fn(async () => {
+        approved = true;
+        return {
+          definitionHash: 'production-definition',
+          expiresAt: '2099-01-01T00:00:00.000Z',
+        };
+      }),
+      startTask: vi.fn(async () => {
+        throw new Error('run start failed');
+      }),
+    };
+    const renderer = TestRenderer.create(
+      <DataSyncWorkbenchShell initialTasks={[task]} gateway={gateway} locale="en-US" />,
+    );
+    await flush();
+
+    await act(async () => {
+      renderer.root.findByProps({ 'data-studio-primary-run': 'true' }).props.onClick();
+      for (let i = 0; i < 6; i += 1) await Promise.resolve();
+    });
+    expect(renderer.root.findByProps({ 'data-studio-guard': 'approval' })).toBeTruthy();
+
+    await act(async () => {
+      renderer.root
+        .findAllByType('button')
+        .find((button) => button.children.includes('Approve & sync now'))!
+        .props.onClick();
+      for (let i = 0; i < 12; i += 1) await Promise.resolve();
+    });
+
+    expect(gateway.startTask).toHaveBeenCalledTimes(1);
+    expect(renderer.root.findAllByProps({ 'data-studio-guard': 'approval' })).toHaveLength(0);
+    expect(renderer.root.findByProps({ role: 'alert' })).toBeTruthy();
+    act(() => renderer.unmount());
   });
 
   it('enables checkpoint reset only for a paused task and requires confirmation', async () => {

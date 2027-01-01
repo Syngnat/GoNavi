@@ -241,12 +241,17 @@ func (a *App) DataSyncJobDelete(jobID string) connection.QueryResult {
 	if err != nil {
 		return connection.QueryResult{Success: false, Message: err.Error()}
 	}
+	trimmedID := strings.TrimSpace(jobID)
+	existingJob, existingErr := manager.GetJob(context.Background(), trimmedID)
 	// 删除即永久移除任务及其运行记录/检查点/错误行（区别于"归档"生命周期）。
-	if err := manager.PurgeJob(context.Background(), strings.TrimSpace(jobID)); err != nil {
+	if err := manager.PurgeJob(context.Background(), trimmedID); err != nil {
 		return connection.QueryResult{Success: false, Message: err.Error()}
 	}
-	if err := a.unregisterDataSyncJobSchedule(strings.TrimSpace(jobID)); err != nil {
+	if err := a.unregisterDataSyncJobSchedule(trimmedID); err != nil {
 		return connection.QueryResult{Success: false, Message: err.Error()}
+	}
+	if existingErr == nil {
+		a.cleanupDataSyncCDCResources(context.Background(), existingJob, true)
 	}
 	return connection.QueryResult{Success: true, Message: "data sync job deleted"}
 }
@@ -534,5 +539,6 @@ func (a *App) DataSyncCheckpointReset(jobID string, expectedJobRevision int64) c
 	if err := manager.ResetCheckpoint(context.Background(), jobID); err != nil {
 		return connection.QueryResult{Success: false, Message: err.Error()}
 	}
+	a.cleanupDataSyncCDCResources(context.Background(), job, false)
 	return connection.QueryResult{Success: true, Message: "data sync checkpoint reset", Data: publicDataSyncJobDefinition(saved)}
 }

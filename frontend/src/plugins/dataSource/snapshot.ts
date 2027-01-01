@@ -15,7 +15,11 @@ function publish(value: Omit<PluginDataSourceSnapshot, 'revision'>): void {
 }
 export function replacePluginDataSources(data: unknown): void {
   const decoded = decodePluginDataSources(data);
-  const items = JSON.stringify(decoded) === JSON.stringify(snapshot.items) ? snapshot.items : Object.freeze(decoded.map((item) => Object.freeze(item)));
+  const unchangedItems = JSON.stringify(decoded) === JSON.stringify(snapshot.items);
+  if (unchangedItems && snapshot.loaded && !snapshot.loading && snapshot.error === '') {
+    return;
+  }
+  const items = unchangedItems ? snapshot.items : Object.freeze(decoded.map((item) => Object.freeze(item)));
   publish({ items, loading: false, loaded: true, error: '' });
 }
 export function setPluginDataSourcesLoading(): void { publish({ ...snapshot, loading: true }); }

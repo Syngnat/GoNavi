@@ -1,6 +1,10 @@
 import React, { useState } from 'react';
 import { DataSyncRunHistoryTable } from './DataSyncRunHistoryTable';
 
+import {
+  formatDataSyncCdcAdapterLabel,
+  formatDataSyncCdcReason,
+} from './dataSyncCdcDiagnostics';
 import { DataSyncRunDetailsModal } from './DataSyncRunDetailsModal';
 import type { DataSyncRunHistoryProps } from './dataSyncRunHistoryTypes';
 import type {
@@ -172,6 +176,13 @@ export const DataSyncCdcView: React.FC<{
             {sources.map((source) => {
               const key = source.taskId || source.connectionId;
               const active = selectedSource && (selectedSource.taskId || selectedSource.connectionId) === key;
+              const adapterLabel = formatDataSyncCdcAdapterLabel(
+                source.adapter,
+                source.status,
+                source.type,
+                t,
+              );
+              const reasonText = formatDataSyncCdcReason(source.reason, source.type, t);
               return (
                 <li
                   key={key}
@@ -181,10 +192,10 @@ export const DataSyncCdcView: React.FC<{
                 >
                   <span className="gn-data-sync-summary-list__signal" data-state={source.status} />
                   <strong>{source.connectionName}</strong>
-                  <code>{source.adapter || source.type}</code>
+                  <code>{adapterLabel}</code>
                   <span>{formatCdcLag(source.lagMs, t)}</span>
                   <code>{source.checkpoint || '—'}</code>
-                  <span>{source.reason || t(`cdc.status.${source.status}`)}</span>
+                  <span>{reasonText || t(`cdc.status.${source.status}`)}</span>
                 </li>
               );
             })}
@@ -204,7 +215,14 @@ export const DataSyncCdcView: React.FC<{
                 </div>
                 <div>
                   <dt>{t('studio.cdc.adapter')}</dt>
-                  <dd className="gn-ds-mono">{selectedSource.adapter || selectedSource.type}</dd>
+                  <dd className="gn-ds-mono">
+                    {formatDataSyncCdcAdapterLabel(
+                      selectedSource.adapter,
+                      selectedSource.status,
+                      selectedSource.type,
+                      t,
+                    )}
+                  </dd>
                 </div>
                 <div>
                   <dt>{t('studio.cdc.lag')}</dt>
@@ -216,7 +234,9 @@ export const DataSyncCdcView: React.FC<{
                 </div>
               </dl>
               {selectedSource.reason ? (
-                <p className="gn-ds-side-inspector__note">{selectedSource.reason}</p>
+                <p className="gn-ds-side-inspector__note">
+                  {formatDataSyncCdcReason(selectedSource.reason, selectedSource.type, t)}
+                </p>
               ) : null}
             </aside>
           ) : null}

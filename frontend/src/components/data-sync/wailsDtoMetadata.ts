@@ -89,6 +89,8 @@ export const decodeDatabaseMetadata = (value: unknown): DataSyncDatabaseMetadata
     };
   });
 
+const TDENGINE_TABLE_KINDS = ['stable', 'normal', 'child'] as const;
+
 export const decodeObjectMetadata = (
   value: unknown,
   connectionType: string,
@@ -103,6 +105,16 @@ export const decodeObjectMetadata = (
       ? 'collection'
       : 'table';
     const kind = rawKind === 'view' || rawKind === 'collection' ? rawKind : inferredKind;
+    const rawTableKind = optionalString(
+      row.tableKind,
+      `DataSyncObjectList.data[${index}].tableKind`,
+    )
+      .trim()
+      .toLowerCase();
+    const tableKind = TDENGINE_TABLE_KINDS.find((candidate) => candidate === rawTableKind);
+    const parentStable =
+      optionalString(row.parentStable, `DataSyncObjectList.data[${index}].parentStable`).trim() ||
+      undefined;
     const rowCount = optionalMetadataNumber(
       row.Rows,
       `DataSyncObjectList.data[${index}].Rows`,
@@ -118,6 +130,8 @@ export const decodeObjectMetadata = (
     return {
       name: string(name, `DataSyncObjectList.data[${index}].Table`, false),
       kind,
+      ...(tableKind ? { tableKind } : {}),
+      ...(parentStable ? { parentStable } : {}),
       ...(rowCount === undefined ? {} : { rowCount }),
       ...(dataBytes === undefined ? {} : { dataBytes }),
       ...(indexBytes === undefined ? {} : { indexBytes }),
@@ -134,6 +148,9 @@ export const decodeFieldMetadata = (value: unknown): DataSyncFieldMetadata[] =>
     const key = optionalString(field.key, `DataSyncFieldList.data[${index}].key`)
       .trim()
       .toUpperCase();
+    const extra = optionalString(field.extra, `DataSyncFieldList.data[${index}].extra`)
+      .trim()
+      .toUpperCase();
     return {
       name: string(field.name, `DataSyncFieldList.data[${index}].name`, false),
       type: string(field.type, `DataSyncFieldList.data[${index}].type`, false),
@@ -141,5 +158,6 @@ export const decodeFieldMetadata = (value: unknown): DataSyncFieldMetadata[] =>
       ordinal: index + 1,
       // 只认物理主键：后端写已有目标表时要求匹配列等于源表主键，唯一索引列混进来会被预检拒绝。
       key: key === 'PRI' || key === 'PK' || key === 'PRIMARY',
+      ...(key === 'TAG' || extra === 'TAG' ? { tag: true } : {}),
     };
   });

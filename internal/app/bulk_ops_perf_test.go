@@ -223,7 +223,9 @@ func TestBufferedExportWritersAndXLSXIntegerFastPath(t *testing.T) {
 	}{
 		{"0", true},
 		{"42", true},
-		{"-123456789012345", true},
+		{"-12345678901", true},
+		{"-123456789012", false},
+		{"-123456789012345", false},
 		{"1234567890123456", false},
 		{"-0", false},
 		{"0001", false},

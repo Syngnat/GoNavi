@@ -109,6 +109,10 @@ const writeBackfillCache = (cacheKey: string, columns: ColumnDefinition[] | null
   }
 };
 
+export const clearQueryEditorColumnMetaBackfillCache = (): void => {
+  backfillColumnCache.clear();
+};
+
 let backfillInvalidationListenerAttached = false;
 let backfillCacheGeneration = 0;
 

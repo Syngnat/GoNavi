@@ -154,7 +154,7 @@ describe('AIPluginProviderAccount', () => {
     await advance(2000);
     expect(commands().filter((command) => command === 'account.poll')).toHaveLength(3);
     expect(container.textContent).toContain('user@example.com');
-    expect(container.textContent).toContain('63.69');
+    expect(container.querySelector('[data-rolling-value="63.69"]')).not.toBeNull();
     expect(container.textContent).toContain('Available balance');
     expect(container.textContent).not.toContain('Waiting for browser sign-in');
   });
@@ -181,6 +181,48 @@ describe('AIPluginProviderAccount', () => {
     expect(host.PluginInvoke.mock.calls.length).toBe(callsAfterTimeout);
   });
 
+  it('lets the user cancel waiting and immediately re-enables sign in', async () => {
+    vi.useFakeTimers();
+    routeHost({
+      'account.status': signedOut,
+      'account.login': wrap({ started: true }),
+      'account.poll': wrap({ state: 'pending' }),
+    });
+
+    await renderAccount();
+    await click('Sign in with browser');
+    expect(container.textContent).toContain('Waiting for browser sign-in');
+
+    await click('Cancel');
+    expect(container.textContent).toContain('Sign in with browser');
+    expect(container.textContent).not.toContain('Waiting for browser sign-in');
+
+    const callsAfterCancel = host.PluginInvoke.mock.calls.length;
+    await advance(10000);
+    expect(host.PluginInvoke.mock.calls.length).toBe(callsAfterCancel);
+  });
+
+  it('stops polling automatically when the plugin reports the login browser was closed', async () => {
+    vi.useFakeTimers();
+    routeHost({
+      'account.status': signedOut,
+      'account.login': wrap({ started: true }),
+      'account.poll': wrap({ state: 'closed' }),
+    });
+
+    await renderAccount();
+    await click('Sign in with browser');
+    expect(container.textContent).toContain('Waiting for browser sign-in');
+
+    await advance(2000);
+    expect(container.textContent).toContain('Sign in with browser');
+    expect(container.textContent).not.toContain('Waiting for browser sign-in');
+
+    const callsAfterClose = host.PluginInvoke.mock.calls.length;
+    await advance(10000);
+    expect(host.PluginInvoke.mock.calls.length).toBe(callsAfterClose);
+  });
+
   it('masks keys, reveals on demand and copies the raw value', async () => {
     routeHost({ 'account.status': readyStatus, 'account.keys': keyItems });
 
@@ -192,7 +234,7 @@ describe('AIPluginProviderAccount', () => {
     expect(container.textContent).toContain('Unlimited');
     expect(container.textContent).toContain('Never');
     expect(container.textContent).toContain('Signed in as');
-    expect(container.textContent).toContain('(2)');
+    expect(container.querySelector('.gn-account-keys-count [data-rolling-value="2"]')).not.toBeNull();
 
     await click('Show');
     expect(container.textContent).toContain('sk-1234567890abcd');
@@ -269,6 +311,55 @@ describe('AIPluginProviderAccount', () => {
     await click('Create');
     expect(JSON.parse(payload)).toEqual({ name: 'GoNavi', groupId: 34 });
     expect(commands()).toContain('account.createKey');
+  });
+
+  it('ignores IME composition Enter and deduplicates concurrent key creation until reload finishes', async () => {
+    let createCalls = 0;
+    let resolveReload!: (value: unknown) => void;
+    let keysCalls = 0;
+    routeHost({
+      'account.status': readyStatus,
+      'account.keys': () => {
+        keysCalls += 1;
+        if (keysCalls === 1) return keyItems;
+        return new Promise((resolve) => { resolveReload = resolve; });
+      },
+      'account.groups': wrap({ state: 'ready', items: [{ id: 1, name: 'default', rateMultiplier: 1 }] }),
+      'account.createKey': () => {
+        createCalls += 1;
+        return wrap({
+          id: 9, name: 'gonavi', key: 'sk-newkeyvalue', status: 'active',
+          groupName: 'default', quota: 0, quotaUsed: 0, lastUsedAt: '',
+        });
+      },
+    });
+    await renderAccount();
+    await click('New key');
+    const input = container.querySelector('.gn-account-key-input') as HTMLInputElement;
+    await act(async () => {
+      const descriptor = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value');
+      descriptor?.set?.call(input, 'gonavi');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      // Pressing Enter during Chinese IME composition must not prematurely create a key.
+      const composingEnter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, isComposing: true });
+      input.dispatchEvent(composingEnter);
+    });
+    expect(createCalls).toBe(0);
+
+    // Clicking Create twice while the post-create reload is still pending must only invoke createKey once.
+    const submitBtn = container.querySelector('.gn-account-key-submit') as HTMLButtonElement;
+    await act(async () => {
+      submitBtn.click();
+      submitBtn.click();
+    });
+    expect(createCalls).toBe(1);
+    expect(submitBtn.disabled).toBe(true);
+
+    await act(async () => {
+      resolveReload(keyItems);
+      await Promise.resolve();
+    });
+    expect(createCalls).toBe(1);
   });
 
   it('updates a listed key name and group', async () => {
@@ -388,5 +479,26 @@ describe('AIPluginProviderAccount', () => {
     const callsAfterUnmount = host.PluginInvoke.mock.calls.length;
     await advance(10000);
     expect(host.PluginInvoke.mock.calls.length).toBe(callsAfterUnmount);
+  });
+
+  it('labels A6API NewAPI metrics as referral/total quota/total requests instead of concurrency', async () => {
+    routeHost({
+      'account.status': wrap({
+        state: 'ready',
+        email: 'dev@example.com',
+        userId: '7',
+        balance: 0,
+        frozenBalance: 0,
+        totalRecharged: 0,
+        concurrency: 7,
+      }),
+      'account.keys': keyItems,
+    });
+
+    await renderWith('com.gonavi.a6api-ai');
+    expect(container.textContent).toContain('Pending referral');
+    expect(container.textContent).toContain('Total quota');
+    expect(container.textContent).toContain('Total requests');
+    expect(container.textContent).not.toContain('Concurrency');
   });
 });

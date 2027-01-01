@@ -118,3 +118,67 @@ func TestFormatAIUpstreamCLIOutputLogTruncatesAndRedacts(t *testing.T) {
 		t.Fatalf("expected exactly one truncation marker, got %d in tail %q", count, got[len(got)-80:])
 	}
 }
+
+func TestFormatAIUpstreamRequestLogBodyRedactsCustomExtraBodyKeyAndAuthFields(t *testing.T) {
+	body := map[string]any{
+		"model":            "gpt-test",
+		"enable_thinking":  false,
+		"author":           "db-team",
+		"monkey_mode":      "fast",
+		"monkeyMode":       "turbo",
+		"keyboardLayout":   "qwerty",
+		"api_key_override": "plain-override-secret-val",
+		"x_api_key":        "plain-x-api-key-val",
+		"custom_key":       "plain-custom-key-val",
+		"auth_header":      "plain-auth-header-val",
+		"accessKey":        "plain-camel-access-key",
+		"signingKey":       "plain-camel-signing-key",
+		"proxyAuth":        "plain-camel-proxy-auth",
+		"basicAuth":        "plain-camel-basic-auth",
+		"nested_extra": map[string]any{
+			"gateway_auth_token": "plain-gateway-auth-val",
+			"safe_flag":          true,
+		},
+	}
+
+	got := formatAIUpstreamRequestLogBody(body)
+
+	for _, leaked := range []string{
+		"plain-override-secret-val",
+		"plain-x-api-key-val",
+		"plain-custom-key-val",
+		"plain-auth-header-val",
+		"plain-camel-access-key",
+		"plain-camel-signing-key",
+		"plain-camel-proxy-auth",
+		"plain-camel-basic-auth",
+		"plain-gateway-auth-val",
+	} {
+		if strings.Contains(got, leaked) {
+			t.Fatalf("custom ExtraBody sensitive value %q leaked into log: %s", leaked, got)
+		}
+	}
+
+	for _, preserved := range []string{
+		`"enable_thinking":false`,
+		`"author":"db-team"`,
+		`"monkey_mode":"fast"`,
+		`"monkeyMode":"turbo"`,
+		`"keyboardLayout":"qwerty"`,
+		`"safe_flag":true`,
+	} {
+		if !strings.Contains(got, preserved) {
+			t.Fatalf("expected benign ExtraBody field %s to stay visible, got %s", preserved, got)
+		}
+	}
+
+	sanitizedErr := RedactAIUpstreamLogText(`Post "https://generativelanguage.googleapis.com/v1beta/models/gemini:generateContent?key=AIzaSySecret12345&alt=sse": dial tcp failed`)
+	if strings.Contains(sanitizedErr, "AIzaSySecret12345") || !strings.Contains(sanitizedErr, "key=[REDACTED]") {
+		t.Fatalf("expected query key in error text to be redacted, got %s", sanitizedErr)
+	}
+
+	sanitizedUserInfo := sanitizeAIUpstreamURL("https://admin:supersecret@proxy.example.com/v1/chat?key=gm-secret")
+	if strings.Contains(sanitizedUserInfo, "admin") || strings.Contains(sanitizedUserInfo, "supersecret") || strings.Contains(sanitizedUserInfo, "gm-secret") {
+		t.Fatalf("expected URL userinfo and query key to be redacted, got %s", sanitizedUserInfo)
+	}
+}

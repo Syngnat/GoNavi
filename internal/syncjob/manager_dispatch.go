@@ -10,18 +10,41 @@ import (
 	"github.com/google/uuid"
 )
 
+const (
+	dispatchFastPollInterval = 100 * time.Millisecond
+	dispatchIdlePollInterval = time.Second
+	dispatchIdleBackoffTicks = 5
+)
+
 func (m *Manager) dispatchLoop() {
 	defer m.wg.Done()
-	ticker := time.NewTicker(100 * time.Millisecond)
-	defer ticker.Stop()
+	timer := time.NewTimer(dispatchFastPollInterval)
+	defer timer.Stop()
+	idleTicks := 0
 	for {
 		select {
 		case <-m.ctx.Done():
 			return
 		case <-m.wake:
-		case <-ticker.C:
+			idleTicks = 0
+		case <-timer.C:
 		}
-		m.dispatchQueued()
+		if m.dispatchQueued() {
+			idleTicks = 0
+		} else if idleTicks < dispatchIdleBackoffTicks {
+			idleTicks++
+		}
+		delay := dispatchFastPollInterval
+		if idleTicks >= dispatchIdleBackoffTicks {
+			delay = dispatchIdlePollInterval
+		}
+		if !timer.Stop() {
+			select {
+			case <-timer.C:
+			default:
+			}
+		}
+		timer.Reset(delay)
 	}
 }
 
@@ -108,30 +131,33 @@ func scheduledRunID(jobID string, scheduledAt int64) string {
 	return "sync-run-scheduled-" + uuid.NewSHA1(uuid.NameSpaceOID, []byte(value)).String()
 }
 
-func (m *Manager) dispatchQueued() {
+func (m *Manager) dispatchQueued() bool {
 	if !m.hasDispatchCapacity() {
-		return
+		return false
 	}
 	runs, err := m.store.ListQueuedRuns(m.ctx, 200)
-	if err != nil {
-		return
+	if err != nil || len(runs) == 0 {
+		return false
 	}
+	dispatched := false
 	for _, queued := range runs {
 		if m.ctx.Err() != nil {
-			return
+			return dispatched
 		}
 		if !m.hasDispatchCapacity() {
-			return
+			return dispatched
 		}
 		run, claimed, err := m.store.ClaimRun(m.ctx, queued.ID, m.nowMillis())
 		if err != nil || !claimed {
 			continue
 		}
+		dispatched = true
 		if !m.launch(run) {
 			m.finish(run, RunStatusInterrupted, ExecutionOutcome{Resumable: true}, "manager stopped before execution")
-			return
+			return dispatched
 		}
 	}
+	return dispatched
 }
 
 func (m *Manager) hasDispatchCapacity() bool {

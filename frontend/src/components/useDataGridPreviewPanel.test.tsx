@@ -3,6 +3,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { useDataGridPreviewPanel, type UseDataGridPreviewPanelResult } from './useDataGridPreviewPanel';
+import { normalizeDateTimeString } from './dataGrid/core/dataGridCellValues';
 
 describe('useDataGridPreviewPanel', () => {
   let renderer: ReactTestRenderer | null = null;
@@ -138,5 +139,36 @@ describe('useDataGridPreviewPanel', () => {
     expect(controller.dataPanelValue).toBe('Bob edited');
     expect(controller.dataPanelOriginalRef.current).toBe('Bob');
     expect(controller.dataPanelDirtyRef.current).toBe(true);
+  });
+
+  it('passes columnType from getColumnType when focusing date-like text vs timestamp cells', () => {
+    const raw = '2026-01-01T12:00:00+08:00';
+    const data = [{ id: 1, note: raw, created_at: raw }];
+    let controller!: UseDataGridPreviewPanelResult;
+    const Harness = () => {
+      controller = useDataGridPreviewPanel({
+        previewAvailable: true,
+        sourceData: data,
+        toEditableText: (value) => String(value ?? ''),
+        looksLikeJsonText: () => false,
+        normalizeDateTimeString,
+        getColumnType: (columnName) => (columnName === 'note' ? 'TEXT' : 'TIMESTAMP'),
+      });
+      return null;
+    };
+
+    act(() => { renderer = create(<Harness />); });
+    act(() => {
+      controller.toggleDataPanel();
+      controller.updateFocusedCell(data[0], 'created_at');
+    });
+    expect(controller.dataPanelValue).toBe('2026-01-01 12:00:00');
+    expect(controller.dataPanelOriginalRef.current).toBe('2026-01-01 12:00:00');
+
+    act(() => {
+      controller.updateFocusedCell(data[0], 'note');
+    });
+    expect(controller.dataPanelValue).toBe(raw);
+    expect(controller.dataPanelOriginalRef.current).toBe(raw);
   });
 });

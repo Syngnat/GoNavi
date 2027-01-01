@@ -1,0 +1,497 @@
+/* Magpie-Inspired Brand-Grouped Model Bubble Picker
+ * Solid V2 surfaces by default; Liquid Glass strictly gated under body[data-liquid-glass="on"].
+ * Zero nested blur inside bubbles, view switch, or action controls.
+ */
+
+.gonavi-ai-model-bubble-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.gonavi-ai-model-bubble-top {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Top View Segmented Switch (All / Enabled / Latest per family) */
+.gonavi-ai-model-view-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--gn-br-1);
+  border-radius: 9px;
+  background: var(--gn-bg-subtle);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.gonavi-ai-model-view-pill {
+  border-radius: 6px;
+  background: var(--gn-bg-panel-2);
+  border: 1px solid var(--gn-br-1);
+  box-shadow: var(--gn-shadow-sm);
+}
+
+.gonavi-ai-model-view-btn {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  min-height: 24px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--gn-fg-3);
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition-property: color, background-color;
+  transition-duration: var(--gn-dur-fast, 140ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.gonavi-ai-model-view-btn:hover {
+  color: var(--gn-fg-1);
+}
+
+.gonavi-ai-model-view-btn.is-active {
+  color: var(--gn-fg-1);
+  font-weight: 650;
+}
+
+.gonavi-ai-model-view-switch:not([data-has-sliding-indicator="true"]) .gonavi-ai-model-view-btn.is-active {
+  background: var(--gn-bg-panel-2);
+  box-shadow: var(--gn-shadow-sm);
+}
+
+/* Filter + Select All / Deselect All Row */
+.gonavi-ai-model-bubble-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.gonavi-ai-model-bubble-search {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.gonavi-ai-model-bubble-batch-btn,
+.gonavi-ai-model-bubble-done-btn,
+.gonavi-ai-model-bubble-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--gn-br-1);
+  border-radius: 7px;
+  background: var(--gn-bg-panel-2);
+  color: var(--gn-fg-2);
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition-property: border-color, background-color, color, transform;
+  transition-duration: var(--gn-dur-fast, 140ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.gonavi-ai-model-bubble-action-btn .anticon + span {
+  margin-inline-start: 0 !important;
+}
+
+.gonavi-ai-model-bubble-batch-btn:hover:not(:disabled),
+.gonavi-ai-model-bubble-action-btn:hover:not(:disabled) {
+  border-color: var(--gn-accent);
+  color: var(--gn-accent);
+}
+
+.gonavi-ai-model-bubble-done-btn {
+  border-color: color-mix(in srgb, var(--gn-accent) 44%, var(--gn-br-2));
+  background: color-mix(in srgb, var(--gn-accent) 10%, transparent);
+  color: var(--gn-accent);
+  font-weight: 600;
+}
+
+.gonavi-ai-model-bubble-batch-btn:active:not(:disabled),
+.gonavi-ai-model-bubble-action-btn:active:not(:disabled),
+.gonavi-ai-model-bubble-done-btn:active {
+  transform: scale(var(--gn-motion-press-scale, 0.98));
+}
+
+.gonavi-ai-model-bubble-batch-btn:disabled,
+.gonavi-ai-model-bubble-action-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+/* Brand Groups & Model Bubbles */
+.gonavi-ai-model-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.gonavi-ai-model-brand-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.gonavi-ai-model-brand-title {
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--gn-fg-3);
+  letter-spacing: 0.01em;
+  line-height: 1.2;
+}
+
+.gonavi-ai-model-bubbles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.gonavi-ai-model-bubble {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  max-width: 100%;
+  padding: 4px 11px;
+  border: 1px solid var(--gn-br-1);
+  border-radius: 999px;
+  background: var(--gn-bg-subtle);
+  color: var(--gn-fg-1);
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  transition-property: border-color, background-color, color, box-shadow, transform;
+  transition-duration: var(--gn-dur-fast, 140ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.gonavi-ai-model-bubble:hover:not(.is-managing) {
+  border-color: color-mix(in srgb, var(--gn-accent) 46%, var(--gn-br-2));
+  background: var(--gn-bg-hover);
+  transform: translateY(var(--gn-motion-hover-lift, -1px));
+}
+
+.gonavi-ai-model-bubble:active:not(.is-managing) {
+  transform: scale(var(--gn-motion-press-scale, 0.98));
+}
+
+.gonavi-ai-model-bubble.is-active {
+  border-color: color-mix(in srgb, var(--gn-accent) 62%, transparent);
+  background: color-mix(in srgb, var(--gn-accent) 12%, transparent);
+  color: var(--gn-accent);
+  font-weight: 650;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--gn-accent) 18%, transparent);
+}
+
+.gonavi-ai-model-bubble.is-fallback {
+  border-style: dashed;
+}
+
+.gonavi-ai-model-bubble.is-managing {
+  padding: 3px 6px 3px 9px;
+  cursor: default;
+}
+
+.gonavi-ai-model-bubble.is-disabled {
+  opacity: 0.56;
+  border-style: dashed;
+}
+
+.gonavi-ai-model-bubble-manage-toggle {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.gonavi-ai-model-bubble-remove {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--gn-fg-3);
+  font-size: 10px;
+  cursor: pointer;
+  transition-property: background-color, color;
+  transition-duration: var(--gn-dur-fast, 140ms);
+}
+
+.gonavi-ai-model-bubble-remove:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--gn-danger, #ef4444) 14%, transparent);
+  color: var(--gn-danger, #cf4343);
+}
+
+.gonavi-ai-model-bubble-remove:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.gonavi-ai-model-bubble-check {
+  display: inline-grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--gn-accent);
+  color: var(--gn-ant-on-primary, #ffffff);
+  font-size: 9px;
+  flex: 0 0 auto;
+}
+
+.gonavi-ai-model-bubble.is-disabled .gonavi-ai-model-bubble-check {
+  background: var(--gn-br-2);
+}
+
+.gonavi-ai-model-bubble-name {
+  white-space: nowrap;
+}
+
+.gonavi-ai-model-bubble-tags {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.gonavi-ai-model-bubble-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.gonavi-ai-model-bubble-tag.is-context {
+  border: 1px solid color-mix(in srgb, var(--gn-accent) 26%, transparent);
+  background: color-mix(in srgb, var(--gn-accent) 9%, transparent);
+  color: var(--gn-accent);
+  font-family: var(--gn-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.gonavi-ai-model-bubble-tag.is-reasoning {
+  border: 1px solid color-mix(in srgb, #7c3aed 30%, transparent);
+  background: color-mix(in srgb, #7c3aed 10%, transparent);
+  color: color-mix(in srgb, #7c3aed 88%, var(--gn-fg-1));
+}
+
+.gonavi-ai-model-bubble-tag.is-multimodal {
+  border: 1px solid color-mix(in srgb, #0d9488 30%, transparent);
+  background: color-mix(in srgb, #0d9488 10%, transparent);
+  color: color-mix(in srgb, #0d9488 88%, var(--gn-fg-1));
+}
+
+.gonavi-ai-model-bubble-tag.is-upstream,
+.gonavi-ai-model-bubble-tag.is-test-ok {
+  border: 1px solid color-mix(in srgb, var(--gn-success, #10b981) 36%, transparent);
+  background: color-mix(in srgb, var(--gn-success, #10b981) 12%, transparent);
+  color: color-mix(in srgb, var(--gn-success, #10b981) 88%, var(--gn-fg-1));
+  font-family: var(--gn-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.gonavi-ai-model-bubble-tag.is-testing {
+  border: 1px solid color-mix(in srgb, var(--gn-accent) 32%, transparent);
+  background: color-mix(in srgb, var(--gn-accent) 10%, transparent);
+  color: var(--gn-accent);
+}
+
+.gonavi-ai-model-bubble-tag.is-test-err {
+  border: 1px solid color-mix(in srgb, var(--gn-danger, #ef4444) 38%, transparent);
+  background: color-mix(in srgb, var(--gn-danger, #ef4444) 12%, transparent);
+  color: var(--gn-danger, #cf4343);
+}
+
+/* Centered Expand/Collapse Row */
+.gonavi-ai-model-expand-row {
+  display: flex;
+  justify-content: center;
+  padding-top: 2px;
+}
+
+.gonavi-ai-model-expand-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--gn-fg-3);
+  font-size: 12px;
+  font-weight: 550;
+  cursor: pointer;
+  transition-property: color, background-color;
+  transition-duration: var(--gn-dur-fast, 140ms);
+}
+
+.gonavi-ai-model-expand-btn:hover {
+  color: var(--gn-accent);
+  background: var(--gn-bg-hover);
+}
+
+.gonavi-ai-model-expand-caret {
+  font-size: 10px;
+  transition-property: transform;
+  transition-duration: var(--gn-dur-fast, 140ms);
+}
+
+.gonavi-ai-model-expand-btn.is-expanded .gonavi-ai-model-expand-caret {
+  transform: rotate(180deg);
+}
+
+/* Bottom Magpie Action Bar: Add Model ID + Add + Refetch + Test */
+.gonavi-ai-model-bottom-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--gn-br-1);
+}
+
+.gonavi-ai-model-add-input {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.gonavi-ai-model-footnote {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  font-size: 11px;
+  color: var(--gn-fg-4);
+}
+
+.gonavi-ai-model-bubble-empty {
+  font-size: 12px;
+  color: var(--gn-fg-3);
+  padding: 4px 2px;
+}
+
+/* Dark theme contrast polish */
+body[data-theme="dark"] .gonavi-ai-model-bubble-tag.is-reasoning {
+  color: #c4b5fd;
+  border-color: color-mix(in srgb, #a78bfa 34%, transparent);
+  background: color-mix(in srgb, #8b5cf6 16%, transparent);
+}
+
+body[data-theme="dark"] .gonavi-ai-model-bubble-tag.is-multimodal {
+  color: #5eead4;
+  border-color: color-mix(in srgb, #2dd4bf 34%, transparent);
+  background: color-mix(in srgb, #14b8a6 16%, transparent);
+}
+
+/* Liquid Glass Material Adaptation (Strictly Gated under body[data-liquid-glass="on"], Zero Nested Blur) */
+body[data-liquid-glass="on"] .gonavi-ai-model-view-switch {
+  background: var(--gn-glass-bg-track);
+  border-color: var(--gn-glass-border);
+  box-shadow: var(--gn-glass-track-shadow);
+}
+
+body[data-liquid-glass="on"] .gonavi-ai-model-view-pill,
+body[data-liquid-glass="on"] .gonavi-ai-model-view-switch:not([data-has-sliding-indicator="true"]) .gonavi-ai-model-view-btn.is-active {
+  background: var(--gn-glass-bg-pill);
+  border-color: var(--gn-glass-border);
+  box-shadow: var(--gn-glass-specular), var(--gn-glass-shadow-pill);
+}
+
+body[data-liquid-glass="on"] .gonavi-ai-model-bubble:not(.is-active),
+body[data-liquid-glass="on"] .gonavi-ai-model-bubble-batch-btn,
+body[data-liquid-glass="on"] .gonavi-ai-model-bubble-action-btn {
+  background: var(--gn-glass-bg-control);
+  border-color: var(--gn-glass-border);
+  box-shadow: var(--gn-glass-specular), var(--gn-glass-shadow-control);
+}
+
+body[data-liquid-glass="on"] .gonavi-ai-model-bubble.is-active {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--gn-accent) 18%, var(--gn-bg-panel-2)) 0%,
+    color-mix(in srgb, var(--gn-accent) 11%, var(--gn-bg-panel-2)) 100%
+  );
+  border-color: color-mix(in srgb, var(--gn-accent) 56%, var(--gn-glass-border));
+  box-shadow: var(--gn-glass-specular), 0 2px 10px color-mix(in srgb, var(--gn-accent) 18%, transparent);
+}
+
+body[data-motion-level="reduced"] .gonavi-ai-model-bubble,
+body[data-motion-level="reduced"] .gonavi-ai-model-view-btn,
+body[data-motion-level="reduced"] .gonavi-ai-model-bubble-batch-btn,
+body[data-motion-level="reduced"] .gonavi-ai-model-bubble-action-btn,
+body[data-motion-level="reduced"] .gonavi-ai-model-bubble-done-btn,
+body[data-motion-level="reduced"] .gonavi-ai-model-expand-btn,
+body[data-motion-level="reduced"] .gonavi-ai-model-expand-caret,
+body[data-motion-level="reduced"] .gonavi-ai-model-bubble-remove,
+body.gn-low-spec .gonavi-ai-model-bubble,
+body.gn-low-spec .gonavi-ai-model-view-btn,
+body.gn-low-spec .gonavi-ai-model-bubble-batch-btn,
+body.gn-low-spec .gonavi-ai-model-bubble-action-btn,
+body.gn-low-spec .gonavi-ai-model-bubble-done-btn,
+body.gn-low-spec .gonavi-ai-model-expand-btn,
+body.gn-low-spec .gonavi-ai-model-expand-caret,
+body.gn-low-spec .gonavi-ai-model-bubble-remove {
+  transition: none;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gonavi-ai-model-bubble,
+  .gonavi-ai-model-view-btn,
+  .gonavi-ai-model-bubble-batch-btn,
+  .gonavi-ai-model-bubble-action-btn,
+  .gonavi-ai-model-bubble-done-btn,
+  .gonavi-ai-model-expand-btn,
+  .gonavi-ai-model-expand-caret,
+  .gonavi-ai-model-bubble-remove {
+    transition: none;
+    transform: none;
+  }
+}

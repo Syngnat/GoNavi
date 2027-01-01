@@ -25,6 +25,19 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+from changelog_contract import (  # noqa: E402
+    ChangelogError,
+    extract_changelog_section,
+    extract_unreleased_delta,
+    format_errors,
+    parse_changelog_sections,
+    validate_changelog_document,
+)
+
 
 GITHUB_LOGIN_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$")
 GITHUB_NOREPLY_RE = re.compile(
@@ -38,10 +51,16 @@ CONTRIBUTED_BY_RE = re.compile(
 HUALONG_SPONSOR_URL = "https://gonavi.hualong.online/"
 HUALONG_SPONSOR_NOTICE = (
     f"> 💖 **赞助商 · [華龍AI算力]({HUALONG_SPONSOR_URL})**："
-    "**双十二充值福利活动**（2026 年 12 月 9 日（星期三）至 12 月 12 日（星期六））——"
-    "充 **100 元送 12.12 元**余额，充 **1000 元送 121.2 元**余额。\n"
-    "> 📌 活动规则：每位客户最多参与两单；网站充值不参与本次活动，本次活动无返利。\n"
-    "> 📩 参与方式：活动期间联系群内管理员，并通过转账方式充值办理。"
+    "**2027 元旦充值送好礼**（截止 2027 年 1 月 1 日（周五）22:00）——"
+    "充 **200 元送 20.27 元**（实到 220.27 元），充 **2000 元送 202.7 元**（实到 2202.7 元）。\n"
+    "> 📌 活动规则：每人限参与一单（两档任选其一）；须私聊管理员转账充值方可享受福利，网站自行充值不参与本次活动。\n"
+    "> 📢 提示：错过本次元旦福利，下次充值活动需等到农历正月初八。"
+)
+A6API_SPONSOR_URL = "https://a6api.ai/?auth=register&aff=oGEr"
+A6API_SPONSOR_NOTICE = (
+    f"> 🎁 **赞助商 · [A6API]({A6API_SPONSOR_URL})**："
+    "**每天免费 1000 万 Token**——每天自动刷新，天天能用。"
+    "每邀请 1 位好友注册，再送 1000 万，永不过期！"
 )
 
 
@@ -367,9 +386,105 @@ def category_for_subject(subject: str) -> str:
 
 
 def render_sponsor_notice() -> str:
-    """Compact sponsor line prepended to CI-generated changelogs."""
+    """Compact sponsor block prepended to CI-generated changelogs."""
 
-    return HUALONG_SPONSOR_NOTICE
+    return f"{HUALONG_SPONSOR_NOTICE}\n\n{A6API_SPONSOR_NOTICE}"
+
+
+def collect_external_contributors(
+    *,
+    commits: Sequence[Commit],
+    attributions: Mapping[str, str],
+    repository: str,
+) -> list[str]:
+    seen: dict[str, str] = {}
+    for commit in commits:
+        login = attributions.get(commit.sha, "").strip()
+        if not is_external_contributor(login, repository):
+            continue
+        seen.setdefault(login.casefold(), login)
+    return sorted(seen.values(), key=str.casefold)
+
+
+def render_compare_footer(
+    *,
+    tag: str,
+    previous_tag: str,
+    repository_url: str,
+    bilingual: bool = False,
+) -> str:
+    if not previous_tag:
+        return ""
+    base_url = repository_url.rstrip("/")
+    previous_url = urllib.parse.quote(previous_tag, safe="")
+    tag_url = urllib.parse.quote(tag, safe="")
+    label = "完整变更 / Full Changelog" if bilingual else "完整变更"
+    return (
+        "---\n"
+        f"**{label}**: [{previous_tag}...{tag}]"
+        f"({base_url}/compare/{previous_url}...{tag_url})"
+    )
+
+
+def render_app_changelog_notes(changelog_body: str) -> str:
+    """Render clean in-app update notes: sponsor notice + localized changelog."""
+    body = changelog_body.strip()
+    if not body:
+        return render_sponsor_notice() + "\n"
+    return "\n\n".join([render_sponsor_notice(), body]) + "\n"
+
+
+def render_github_changelog_notes(
+    *,
+    changelog_body: str,
+    commits: Sequence[Commit],
+    attributions: Mapping[str, str],
+    repository: str,
+    tag: str,
+    previous_tag: str,
+    repository_url: str,
+) -> str:
+    """Render GitHub Release notes from CHANGELOG.md with contributor mentions."""
+    blocks = [render_sponsor_notice(), changelog_body.strip()]
+    contributors = collect_external_contributors(
+        commits=commits,
+        attributions=attributions,
+        repository=repository,
+    )
+    if contributors:
+        mentions = ", ".join(f"**@{login}**" for login in contributors)
+        blocks.append(
+            "### 🙏 贡献者 / Contributors\n\n"
+            f"感谢以下外部贡献者参与本版本开发 / Thanks to our external contributors in this release: {mentions}"
+        )
+    compare = render_compare_footer(
+        tag=tag,
+        previous_tag=previous_tag,
+        repository_url=repository_url,
+        bilingual=True,
+    )
+    if compare:
+        blocks.append(compare)
+    return "\n\n".join(block for block in blocks if block) + "\n"
+
+
+def render_empty_dev_baseline_notes(
+    *,
+    commit_sha: str,
+    include_github_extras: bool,
+) -> str:
+    """Fallback notes when dev publish has neither Unreleased draft nor baseline SHA."""
+    body = (
+        "### 中文\n\n"
+        "- **更新**：包含最新开发分支的常规功能改进与问题修复。\n\n"
+        "### English\n\n"
+        "- **Updated**: Includes the latest improvements and bug fixes from the development branch."
+    )
+    blocks = [render_sponsor_notice(), body]
+    sha = commit_sha.strip()
+    if include_github_extras and sha:
+        blocks.append(f"---\n**当前提交 / Commit**: `{sha}`")
+    return "\n\n".join(blocks) + "\n"
 
 
 def render_release_notes(
@@ -380,6 +495,7 @@ def render_release_notes(
     tag: str,
     previous_tag: str,
     repository_url: str,
+    include_github_extras: bool = True,
 ) -> str:
     sections = [
         ("feature", "## ✨ 新功能"),
@@ -395,12 +511,13 @@ def render_release_notes(
         subject = commit.subject.strip()
         if not subject:
             continue
-        login = attributions.get(commit.sha, "").strip()
         attribution = ""
-        if is_external_contributor(login, repository) and not CONTRIBUTED_BY_RE.search(subject):
-            # A real GitHub @mention makes the release page render its native,
-            # deduplicated Contributors avatar row; do not duplicate it in HTML.
-            attribution = f" (contributed by **@{login}**)"
+        if include_github_extras:
+            login = attributions.get(commit.sha, "").strip()
+            if is_external_contributor(login, repository) and not CONTRIBUTED_BY_RE.search(subject):
+                # A real GitHub @mention makes the release page render its native,
+                # deduplicated Contributors avatar row; do not duplicate it in HTML.
+                attribution = f" (contributed by **@{login}**)"
         categorized[category_for_subject(subject)].append(f"- {subject}{attribution}")
 
     blocks: list[str] = []
@@ -411,29 +528,34 @@ def render_release_notes(
     if not blocks:
         blocks.append("暂无提交记录。")
 
-    if previous_tag:
-        base_url = repository_url.rstrip("/")
-        previous_url = urllib.parse.quote(previous_tag, safe="")
-        tag_url = urllib.parse.quote(tag, safe="")
-        blocks.append(
-            "---\n"
-            f"**完整变更**: [{previous_tag}...{tag}]"
-            f"({base_url}/compare/{previous_url}...{tag_url})"
+    if include_github_extras:
+        compare = render_compare_footer(
+            tag=tag,
+            previous_tag=previous_tag,
+            repository_url=repository_url,
+            bilingual=False,
         )
+        if compare:
+            blocks.append(compare)
 
     return "\n\n".join([render_sponsor_notice(), *blocks]) + "\n"
 
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Generate categorized release notes with GitHub contributor mentions"
+        description="Generate user-facing release notes from CHANGELOG.md or commit history"
     )
-    parser.add_argument("--repo", required=True, help="GitHub repository in owner/name form")
-    parser.add_argument("--tag", required=True, help="Release tag")
+    parser.add_argument("--repo", default="", help="GitHub repository in owner/name form")
+    parser.add_argument("--tag", default="", help="Release tag or commit ref")
     parser.add_argument(
         "--previous-tag",
         default="",
         help="Previous git ref/tag/commit (default: preceding v* tag by creation date)",
+    )
+    parser.add_argument(
+        "--no-auto-previous-tag",
+        action="store_true",
+        help="Do not auto-resolve a previous v* tag when --previous-tag is empty",
     )
     parser.add_argument(
         "--max-commits",
@@ -441,51 +563,226 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         default=0,
         help="Optional max commit count in the range (0 = unlimited; useful for dense dev builds)",
     )
-    parser.add_argument("--repository-url", required=True, help="Repository web URL")
+    parser.add_argument("--repository-url", default="", help="Repository web URL")
     parser.add_argument(
         "--attributions-file",
         type=Path,
         help="Offline JSON mapping of commit SHA to GitHub login (tests/local use)",
     )
-    parser.add_argument("--output", type=Path, required=True, help="Output Markdown file")
+    parser.add_argument(
+        "--changelog-file",
+        type=Path,
+        help="Path to CHANGELOG.md (used in required or prefer-unreleased mode)",
+    )
+    parser.add_argument(
+        "--changelog-mode",
+        choices=("commits", "required", "prefer-unreleased"),
+        default="",
+        help=(
+            "Release notes source mode: 'required' strictly extracts ## X.Y.Z from CHANGELOG.md, "
+            "'prefer-unreleased' prefers ## Unreleased and falls back to commits, "
+            "'commits' generates from git log"
+        ),
+    )
+    parser.add_argument(
+        "--validate-changelog",
+        type=Path,
+        help="Validate CHANGELOG.md contract (and optional --tag version section) and exit",
+    )
+    parser.add_argument("--output", type=Path, help="Output Markdown file (GitHub Release)")
+    parser.add_argument(
+        "--app-output",
+        type=Path,
+        help="Optional clean in-app Markdown file (latest.json / latest-dev.json)",
+    )
     args = parser.parse_args(argv)
-    if not re.fullmatch(r"[^/\s]+/[^/\s]+", args.repo):
-        parser.error("--repo must use owner/name format")
     if args.max_commits < 0:
         parser.error("--max-commits must be >= 0")
+
+    if args.validate_changelog is not None:
+        return args
+
+    if not args.repo or not re.fullmatch(r"[^/\s]+/[^/\s]+", args.repo):
+        parser.error("--repo must use owner/name format")
+    if not args.tag.strip():
+        parser.error("--tag is required")
+    if not args.repository_url.strip():
+        parser.error("--repository-url is required")
+    if args.output is None:
+        parser.error("--output is required")
+
+    if not args.changelog_mode:
+        args.changelog_mode = "required" if args.changelog_file is not None else "commits"
+    if args.changelog_mode == "required" and args.changelog_file is None:
+        parser.error("--changelog-file is required when --changelog-mode=required")
     return args
+
+
+def run_validate_changelog(path: Path, tag: str = "") -> int:
+    if not path.is_file():
+        print(f"error: changelog file not found: {path}", file=sys.stderr)
+        return 1
+    content = path.read_text(encoding="utf-8")
+    errors = validate_changelog_document(content)
+    if errors:
+        print(
+            f"error: {path} violates user-facing release notes contract:\n{format_errors(errors)}",
+            file=sys.stderr,
+        )
+        return 1
+    if tag.strip():
+        try:
+            section_name, _ = extract_changelog_section(content, version=tag)
+        except ChangelogError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+        print(f"validated {path} (section ## {section_name} ready for {tag})")
+        return 0
+    print(f"validated {path}")
+    return 0
+
+
+def read_git_file_at_ref(ref: str, file_path: Path) -> str | None:
+    """Return the contents of file_path at a given git ref, or None if unavailable."""
+    ref = ref.strip()
+    if not ref:
+        return None
+    rel_path = file_path.as_posix()
+    try:
+        repo_root = Path(run_git("rev-parse", "--show-toplevel").strip()).resolve()
+        resolved = file_path.resolve()
+        rel_path = resolved.relative_to(repo_root).as_posix()
+    except (subprocess.CalledProcessError, OSError, ValueError):
+        pass
+    try:
+        return run_git("show", f"{ref}:{rel_path}")
+    except subprocess.CalledProcessError:
+        return None
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
-    previous_tag = args.previous_tag.strip() or resolve_previous_tag(args.tag)
-    warn_if_release_history_diverged(previous_tag, args.tag)
+    if args.validate_changelog is not None:
+        return run_validate_changelog(args.validate_changelog, tag=args.tag)
+
+    previous_tag = args.previous_tag.strip()
+    if not previous_tag and not args.no_auto_previous_tag:
+        previous_tag = resolve_previous_tag(args.tag)
+
+    changelog_section: str | None = None
+    changelog_body = ""
+    if args.changelog_mode == "required":
+        assert args.changelog_file is not None
+        if not args.changelog_file.is_file():
+            print(f"error: changelog file not found: {args.changelog_file}", file=sys.stderr)
+            return 1
+        try:
+            changelog_section, changelog_body = extract_changelog_section(
+                args.changelog_file.read_text(encoding="utf-8"),
+                version=args.tag,
+            )
+        except ChangelogError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+    elif args.changelog_mode == "prefer-unreleased" and args.changelog_file is not None:
+        if args.changelog_file.is_file():
+            try:
+                changelog_section, changelog_body = extract_changelog_section(
+                    args.changelog_file.read_text(encoding="utf-8"),
+                    allow_unreleased=True,
+                )
+            except ChangelogError as exc:
+                print(f"error: {exc}", file=sys.stderr)
+                return 1
+            if changelog_body and previous_tag:
+                prev_content = read_git_file_at_ref(previous_tag, args.changelog_file)
+                if prev_content is not None:
+                    prev_sections, _ = parse_changelog_sections(prev_content)
+                    prev_unreleased = next(
+                        (sec.body for sec in prev_sections if sec.is_unreleased),
+                        "",
+                    )
+                    delta_body = extract_unreleased_delta(changelog_body, prev_unreleased)
+                    if delta_body:
+                        if delta_body != changelog_body:
+                            changelog_section = "Unreleased(delta)"
+                        changelog_body = delta_body
+                    else:
+                        changelog_section = None
+                        changelog_body = ""
+
+    commits: list[Commit] = []
+    attributions: dict[str, str] = {}
     revision_range = f"{previous_tag}..{args.tag}" if previous_tag else args.tag
-    commits = read_commits(args.tag, previous_tag, max_commits=args.max_commits)
-    attributions = collect_attributions(
-        commits=commits,
-        repository=args.repo,
-        fixture_path=args.attributions_file,
-    )
-    body = render_release_notes(
+    should_read_commits = bool(previous_tag) or not args.no_auto_previous_tag
+    if should_read_commits:
+        warn_if_release_history_diverged(previous_tag, args.tag)
+        commits = read_commits(args.tag, previous_tag, max_commits=args.max_commits)
+        if commits:
+            attributions = collect_attributions(
+                commits=commits,
+                repository=args.repo,
+                fixture_path=args.attributions_file,
+            )
+
+    if changelog_body:
+        github_body = render_github_changelog_notes(
+            changelog_body=changelog_body,
+            commits=commits,
+            attributions=attributions,
+            repository=args.repo,
+            tag=args.tag,
+            previous_tag=previous_tag,
+            repository_url=args.repository_url,
+        )
+        app_body = render_app_changelog_notes(changelog_body)
+        source_label = f"CHANGELOG.md##{changelog_section}"
+    elif args.no_auto_previous_tag and (not previous_tag or not commits):
+        github_body = render_empty_dev_baseline_notes(
+            commit_sha=args.tag,
+            include_github_extras=True,
+        )
+        app_body = render_empty_dev_baseline_notes(
+            commit_sha=args.tag,
+            include_github_extras=False,
+        )
+        source_label = "fallback-empty-baseline"
+    else:
+        github_body = render_release_notes(
+            commits=commits,
+            attributions=attributions,
+            repository=args.repo,
+            tag=args.tag,
+            previous_tag=previous_tag,
+            repository_url=args.repository_url,
+            include_github_extras=True,
+        )
+        app_body = render_release_notes(
+            commits=commits,
+            attributions=attributions,
+            repository=args.repo,
+            tag=args.tag,
+            previous_tag=previous_tag,
+            repository_url=args.repository_url,
+            include_github_extras=False,
+        )
+        source_label = "git-commits"
+
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(github_body, encoding="utf-8")
+    if args.app_output is not None:
+        args.app_output.parent.mkdir(parents=True, exist_ok=True)
+        args.app_output.write_text(app_body, encoding="utf-8")
+
+    contributors = collect_external_contributors(
         commits=commits,
         attributions=attributions,
         repository=args.repo,
-        tag=args.tag,
-        previous_tag=previous_tag,
-        repository_url=args.repository_url,
     )
-
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(body, encoding="utf-8")
-    contributors = {
-        login
-        for login in attributions.values()
-        if is_external_contributor(login, args.repo)
-    }
+    app_hint = f", app={args.app_output}" if args.app_output is not None else ""
     print(
-        f"wrote {args.output} ({len(commits)} commits, {len(contributors)} external contributors, "
-        f"range={revision_range})"
+        f"wrote {args.output}{app_hint} (source={source_label}, {len(commits)} commits, "
+        f"{len(contributors)} external contributors, range={revision_range})"
     )
     return 0
 

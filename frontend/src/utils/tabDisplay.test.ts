@@ -630,4 +630,31 @@ describe('tabDisplay', () => {
     expect(restoredSingle.primaryElements).toEqual(['object', 'host']);
     expect(restoredSingle.secondaryElements).toEqual([]);
   });
+
+  it('preserves action prefix when compacting schema-qualified batch table export tabs without tableName', () => {
+    const connection: SavedConnection = {
+      id: 'kingbase-1',
+      name: '192.168.18.131 (Mysql兼容版)',
+      config: {
+        type: 'kingbase',
+        host: '192.168.18.131',
+        port: 54321,
+        user: 'system',
+        database: 'ldf_server_dbs',
+      },
+    };
+    const exportTab: TabData = {
+      id: 'table-export-batch-tables-kingbase-1-ldf_server_dbs',
+      title: '导出 ldf_server.md_parameter_mapping',
+      type: 'table-export',
+      exportWorkbenchMode: 'batch-tables',
+      connectionId: 'kingbase-1',
+      dbName: 'ldf_server_dbs',
+      tableExportInitialObjectNames: ['ldf_server.md_parameter_mapping'],
+    };
+
+    const model = buildTabDisplayModel(exportTab, connection, DOUBLE_DISPLAY_SETTINGS);
+    expect(model.primaryText).toBe('导出 md_parameter_mapping');
+    expect(buildTabDisplayTitle(exportTab, connection)).toBe('[192.168.18.131 (Mysql兼容版)] 导出 md_parameter_mapping');
+  });
 });

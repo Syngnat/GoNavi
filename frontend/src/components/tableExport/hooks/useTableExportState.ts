@@ -37,21 +37,21 @@ import { t } from '../../../i18n';
 import { isDatabaseVisible, filterVisibleDatabaseNames } from '../../../utils/databaseVisibility';
 import { loadViews } from '../../sidebar/sidebarMetadataLoaders';
 import { resolveConnectionHostSummary } from '../../../utils/tabDisplay';
-import { normalizeColumnDefinitions } from '../../../utils/columnDefinition';
+import {
+  normalizeUniqueTableExportColumnDefinitions,
+  useTableExportHeaderOptions,
+} from '../tableExportColumnMetadata';
+import {
+  useTableExportBatchColumns,
+  type TableExportBatchColumnState,
+} from './useTableExportBatchColumns';
 import type { TableExportWorkbenchBodyProps } from '../../TableExportWorkbench';
+
+export type { TableExportBatchColumnState };
 
 export interface UseTableExportStateInput {
   tab: TableExportWorkbenchBodyProps['tab'];
 }
-
-export type TableExportBatchColumnState = {
-  availableColumns: string[];
-  columnDefinitions: ColumnDefinition[];
-  selectedColumns: string[];
-  loading: boolean;
-  error: string;
-  loaded?: boolean;
-};
 
 export const useTableExportState = ({ tab }: UseTableExportStateInput) => {
   const connections = useStore((state) => state.connections);
@@ -74,8 +74,16 @@ export const useTableExportState = ({ tab }: UseTableExportStateInput) => {
   const [availableDatabases, setAvailableDatabases] = useState<SelectOption[]>([]);
   const [availableObjects, setAvailableObjects] = useState<SelectOption[]>([]);
   const [availableColumns, setAvailableColumns] = useState<string[]>([]);
+  const [singleColumnDefinitions, setSingleColumnDefinitions] = useState<ColumnDefinition[]>([]);
   const [selectedColumns, setSelectedColumns] = useState<string[]>([]);
-  const [batchTableColumnStates, setBatchTableColumnStates] = useState<Record<string, TableExportBatchColumnState>>({});
+  const {
+    useColumnComments,
+    setUseColumnComments,
+    includeColumnNameWithComment,
+    setIncludeColumnNameWithComment,
+    includeColumnTypeInHeader,
+    setIncludeColumnTypeInHeader,
+  } = useTableExportHeaderOptions();
   const [selectedObjectNames, setSelectedObjectNames] = useState<string[]>(() => tab.tableExportInitialObjectNames || []);
   const [selectedDatabaseNames, setSelectedDatabaseNames] = useState<string[]>(() => tab.tableExportInitialDatabaseNames || []);
   const [batchTableMode, setBatchTableMode] = useState<BatchTableExportMode>(() => tab.tableExportContentMode || 'dataOnly');
@@ -89,10 +97,10 @@ export const useTableExportState = ({ tab }: UseTableExportStateInput) => {
   ));
   const [loadingDatabases, setLoadingDatabases] = useState(false);
   const [loadingObjects, setLoadingObjects] = useState(false);
-  const [loadingColumns, setLoadingColumns] = useState(false);
+  const [loadingSingleColumns, setLoadingSingleColumns] = useState(false);
   const [databaseLoadError, setDatabaseLoadError] = useState('');
   const [objectLoadError, setObjectLoadError] = useState('');
-  const [columnLoadError, setColumnLoadError] = useState('');
+  const [singleColumnLoadError, setSingleColumnLoadError] = useState('');
   const [databaseReloadRevision, setDatabaseReloadRevision] = useState(0);
   const [objectReloadRevision, setObjectReloadRevision] = useState(0);
   const [columnReloadRevision, setColumnReloadRevision] = useState(0);
@@ -279,9 +287,10 @@ export const useTableExportState = ({ tab }: UseTableExportStateInput) => {
     if (!columnTargetObjectName || !connectionConfig || !columnTargetDbName) {
       successfulColumnRequestKeyRef.current = '';
       setAvailableColumns([]);
+      setSingleColumnDefinitions([]);
       setSelectedColumns([]);
-      setColumnLoadError('');
-      setLoadingColumns(false);
+      setSingleColumnLoadError('');
+      setLoadingSingleColumns(false);
       return undefined;
     }
 
@@ -290,33 +299,40 @@ export const useTableExportState = ({ tab }: UseTableExportStateInput) => {
     if (successfulColumnRequestKeyRef.current && successfulColumnRequestKeyRef.current !== requestKey) {
       successfulColumnRequestKeyRef.current = '';
       setAvailableColumns([]);
+      setSingleColumnDefinitions([]);
       setSelectedColumns([]);
     }
-    setLoadingColumns(true);
-    setColumnLoadError('');
+    setLoadingSingleColumns(true);
+    setSingleColumnLoadError('');
     DBGetColumns(buildRpcConnectionConfig(connectionConfig) as any, columnTargetDbName, columnTargetObjectName)
       .then((res) => {
         if (!alive) return;
         if (!res.success) {
           setAvailableColumns([]);
-          setColumnLoadError(res.message || t('data_export.message.load_columns_failed'));
+          setSingleColumnDefinitions([]);
+          setSingleColumnLoadError(res.message || t('data_export.message.load_columns_failed'));
           return;
         }
-        const nextColumns = resolveTableExportColumnNames(res.data);
+        const nextDefinitions = normalizeUniqueTableExportColumnDefinitions(res.data);
+        const nextColumns = nextDefinitions.length > 0
+          ? nextDefinitions.map((item) => item.name)
+          : resolveTableExportColumnNames(res.data);
         if (nextColumns.length === 0) {
           setAvailableColumns([]);
+          setSingleColumnDefinitions([]);
           setSelectedColumns([]);
           if (!connectionCapabilities.contract.schema.supported) {
             successfulColumnRequestKeyRef.current = requestKey;
-            setColumnLoadError('');
+            setSingleColumnLoadError('');
             return;
           }
-          setColumnLoadError(t('data_export.message.load_columns_failed'));
+          setSingleColumnLoadError(t('data_export.message.load_columns_failed'));
           return;
         }
         const availableNameSet = new Set(nextColumns);
         const preserveExistingSelection = successfulColumnRequestKeyRef.current === requestKey;
         setAvailableColumns(nextColumns);
+        setSingleColumnDefinitions(nextDefinitions);
         setSelectedColumns((prev) => (
           preserveExistingSelection
             ? prev.filter((name) => availableNameSet.has(name))
@@ -327,10 +343,11 @@ export const useTableExportState = ({ tab }: UseTableExportStateInput) => {
       .catch((error: any) => {
         if (!alive) return;
         setAvailableColumns([]);
-        setColumnLoadError(error?.message || t('data_export.message.load_columns_failed'));
+        setSingleColumnDefinitions([]);
+        setSingleColumnLoadError(error?.message || t('data_export.message.load_columns_failed'));
       })
       .finally(() => {
-        if (alive) setLoadingColumns(false);
+        if (alive) setLoadingSingleColumns(false);
       });
 
     return () => {
@@ -352,224 +369,23 @@ export const useTableExportState = ({ tab }: UseTableExportStateInput) => {
       || (format === 'sql' && batchTableMode !== 'schema')
     );
 
-  const batchTableColumnStatesRef = useRef(batchTableColumnStates);
-  batchTableColumnStatesRef.current = batchTableColumnStates;
-  const batchColumnCacheScopeRef = useRef('');
-
-  useEffect(() => {
-    if (!isBatchTablesWorkbench || !needsBatchTableColumns || !connectionConfig || !selectedDbName) {
-      if (isBatchTablesWorkbench) {
-        setLoadingColumns(false);
-        setColumnLoadError('');
-      }
-      return undefined;
-    }
-    const targets = selectedObjectNames
-      .map((name) => String(name || '').trim())
-      .filter(Boolean);
-    if (targets.length === 0) {
-      setLoadingColumns(false);
-      setColumnLoadError('');
-      return undefined;
-    }
-
-    const cacheScope = `${connectionConfig.id || ''}|${selectedDbName}|${columnReloadRevision}`;
-    const scopeChanged = batchColumnCacheScopeRef.current !== cacheScope;
-    batchColumnCacheScopeRef.current = cacheScope;
-
-    const currentStates = scopeChanged ? {} : batchTableColumnStatesRef.current;
-    const missingTargets = targets.filter((tableName) => {
-      const existing = currentStates[tableName];
-      return !existing || existing.loading || !!existing.error || (!existing.loaded && existing.availableColumns.length === 0);
-    });
-    if (missingTargets.length === 0) {
-      setLoadingColumns(false);
-      return undefined;
-    }
-
-    let alive = true;
-    setLoadingColumns(true);
-    setColumnLoadError('');
-    setBatchTableColumnStates((prev) => {
-      const next = scopeChanged ? {} : { ...prev };
-      missingTargets.forEach((tableName) => {
-        const current = next[tableName];
-        next[tableName] = {
-          availableColumns: current?.availableColumns || [],
-          columnDefinitions: current?.columnDefinitions || [],
-          selectedColumns: current?.selectedColumns || [],
-          loading: true,
-          error: '',
-        };
-      });
-      return next;
-    });
-
-    const rpcConfig = buildRpcConnectionConfig(connectionConfig) as any;
-    const fetchMissingColumns = async (): Promise<Array<{ tableName: string; res: any; error: any }>> => {
-      const resultsByTable = new Map<string, { tableName: string; res: any; error: any }>();
-      let remainingTargets = missingTargets;
-
-      // Batch fetch all database columns in 1 RPC when loading multiple tables.
-      const getAllColumns = typeof window !== 'undefined'
-        ? (window as any)?.go?.app?.App?.DBGetAllColumns
-        : undefined;
-      if (missingTargets.length >= 2 && typeof getAllColumns === 'function') {
-        try {
-          const allRes = await getAllColumns(rpcConfig, selectedDbName);
-          if (allRes?.success && Array.isArray(allRes.data)) {
-            const grouped = new Map<string, any[]>();
-            for (const row of allRes.data) {
-              const rawTable = String(row?.tableName || row?.table_name || '').trim();
-              if (!rawTable) continue;
-              const lower = rawTable.toLowerCase();
-              const bucket = grouped.get(lower);
-              if (bucket) bucket.push(row);
-              else grouped.set(lower, [row]);
-            }
-            const unresolved: string[] = [];
-            for (const tableName of missingTargets) {
-              const bareName = tableName.includes('.') ? tableName.slice(tableName.lastIndexOf('.') + 1) : tableName;
-              const matched = grouped.get(tableName.toLowerCase()) || grouped.get(bareName.toLowerCase());
-              if (matched && matched.length > 0) {
-                resultsByTable.set(tableName, { tableName, res: { success: true, data: matched }, error: null });
-              } else {
-                unresolved.push(tableName);
-              }
-            }
-            remainingTargets = unresolved;
-          }
-        } catch {
-          // Fall back to bounded per-table DBGetColumns below.
-        }
-      }
-
-      if (remainingTargets.length > 0) {
-        const concurrency = Math.min(6, remainingTargets.length);
-        let cursor = 0;
-        const worker = async () => {
-          while (cursor < remainingTargets.length) {
-            const idx = cursor++;
-            const tableName = remainingTargets[idx];
-            try {
-              const res = await DBGetColumns(rpcConfig, selectedDbName, tableName);
-              resultsByTable.set(tableName, { tableName, res, error: null });
-            } catch (error) {
-              resultsByTable.set(tableName, { tableName, res: null, error });
-            }
-          }
-        };
-        await Promise.all(Array.from({ length: concurrency }, () => worker()));
-      }
-
-      return missingTargets.map((tableName) => resultsByTable.get(tableName) || { tableName, res: null, error: null });
-    };
-
-    fetchMissingColumns().then((results) => {
-      if (!alive) return;
-      const errors: string[] = [];
-      setBatchTableColumnStates((prev) => {
-        const next = { ...prev };
-        results.forEach(({ tableName, res, error }) => {
-          if (error || !res?.success) {
-            const message = error?.message || res?.message || t('data_export.message.load_columns_failed');
-            errors.push(`${tableName}: ${message}`);
-            next[tableName] = {
-              availableColumns: [],
-              columnDefinitions: [],
-              selectedColumns: [],
-              loading: false,
-              error: message,
-            };
-            return;
-          }
-          const seenColumns = new Set<string>();
-          const columnDefinitions = normalizeColumnDefinitions(res.data).filter((definition) => {
-            const name = String(definition.name || '').trim();
-            if (!name || seenColumns.has(name)) return false;
-            seenColumns.add(name);
-            return true;
-          });
-          const availableColumns = columnDefinitions.map((definition) => definition.name);
-          if (availableColumns.length === 0) {
-            if (!connectionCapabilities.contract.schema.supported) {
-              next[tableName] = {
-                availableColumns: [],
-                columnDefinitions: [],
-                selectedColumns: [],
-                loading: false,
-                error: '',
-                loaded: true,
-              };
-              return;
-            }
-            const message = t('data_export.message.load_columns_failed');
-            errors.push(`${tableName}: ${message}`);
-            next[tableName] = {
-              availableColumns: [],
-              columnDefinitions: [],
-              selectedColumns: [],
-              loading: false,
-              error: message,
-              loaded: false,
-            };
-            return;
-          }
-          const current = next[tableName];
-          const sameAvailableColumns = !!current
-            && current.availableColumns.length === availableColumns.length
-            && current.availableColumns.every((column, index) => column === availableColumns[index]);
-          const availableSet = new Set(availableColumns);
-          next[tableName] = {
-            availableColumns,
-            columnDefinitions,
-            selectedColumns: sameAvailableColumns
-              ? current.selectedColumns.filter((column) => availableSet.has(column))
-              : availableColumns,
-            loading: false,
-            error: '',
-            loaded: true,
-          };
-        });
-        return next;
-      });
-      setColumnLoadError(errors.join('; '));
-    }).finally(() => {
-      if (alive) setLoadingColumns(false);
-    });
-
-    return () => {
-      alive = false;
-    };
-  }, [
-    batchIntent,
-    batchTableMode,
-    columnReloadRevision,
-    connectionCapabilities.contract.schema.supported,
-    connectionConfig,
-    format,
+  const {
+    batchTableColumnStates,
+    setBatchTableSelectedColumns,
+    loadingBatchColumns,
+    batchColumnLoadError,
+  } = useTableExportBatchColumns({
     isBatchTablesWorkbench,
     needsBatchTableColumns,
+    connectionConfig,
     selectedDbName,
     selectedObjectNames,
-    selectedObjectNames.length,
-  ]);
+    columnReloadRevision,
+    schemaSupported: connectionCapabilities.contract.schema.supported,
+  });
 
-  const setBatchTableSelectedColumns = useCallback((tableName: string, columns: string[]) => {
-    const key = String(tableName || '').trim();
-    if (!key) return;
-    setBatchTableColumnStates((prev) => {
-      const current = prev[key];
-      if (!current) return prev;
-      return {
-        ...prev,
-        [key]: {
-          ...current,
-          selectedColumns: columns,
-        },
-      };
-    });
-  }, []);
+  const loadingColumns = isBatchTablesWorkbench ? loadingBatchColumns : loadingSingleColumns;
+  const columnLoadError = isBatchTablesWorkbench ? batchColumnLoadError : singleColumnLoadError;
 
   useEffect(() => {
     if (!progressState.startedAt || progressState.finishedAt > 0) return undefined;
@@ -749,8 +565,9 @@ export const useTableExportState = ({ tab }: UseTableExportStateInput) => {
     isBatchTablesWorkbench, isBatchDatabasesWorkbench, isDirectDatabaseWorkbench,
     isDirectSchemaWorkbench, isDirectSQLWorkbench, selectedConnectionId, setSelectedConnectionId,
     selectedDbName, setSelectedDbName, availableDatabases, setAvailableDatabases, availableObjects,
-    setAvailableObjects, availableColumns, selectedColumns, setSelectedColumns,
-    batchTableColumnStates, setBatchTableSelectedColumns, selectedObjectNames,
+    setAvailableObjects, availableColumns, singleColumnDefinitions, selectedColumns, setSelectedColumns,
+    useColumnComments, setUseColumnComments, includeColumnNameWithComment, setIncludeColumnNameWithComment,
+    includeColumnTypeInHeader, setIncludeColumnTypeInHeader, batchTableColumnStates, setBatchTableSelectedColumns, selectedObjectNames,
     setSelectedObjectNames, selectedDatabaseNames, setSelectedDatabaseNames, batchTableMode,
     setBatchTableMode, batchDatabaseMode, setBatchDatabaseMode, batchIntent, setBatchIntent,
     includeDropIfExists, setIncludeDropIfExists, includeDatabaseContext, setIncludeDatabaseContext,

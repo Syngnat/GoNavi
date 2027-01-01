@@ -29,7 +29,7 @@ export const useSessionWorkbenchDeepLink = ({
     SessionWorkbenchState,
     | 'selectedConnectionId' | 'setSelectedConnectionId' | 'payload' | 'loading'
     | 'setFilter' | 'setRunningOnly' | 'refresh'
-  >;
+  > & Partial<Pick<SessionWorkbenchState, 'setHideEmptyStatement' | 'setQuickSlice' | 'clearColumnFilters'>>;
   setView: (view: SessionWorkbenchView) => void;
 }): void => {
   const appliedKeyRef = useRef<string | undefined>(undefined);
@@ -49,6 +49,9 @@ export const useSessionWorkbenchDeepLink = ({
     const settled = state.selectedConnectionId === connectionId && !state.loading && state.payload;
     if (settled) {
       state.setRunningOnly(false);
+      state.setHideEmptyStatement?.(false);
+      state.setQuickSlice?.('all');
+      state.clearColumnFilters?.();
       state.setFilter(filter);
       void state.refresh();
       return;
@@ -57,7 +60,15 @@ export const useSessionWorkbenchDeepLink = ({
   }, [requestKey, setView]);
 
   const {
-    selectedConnectionId, setSelectedConnectionId, payload, loading, setFilter, setRunningOnly,
+    selectedConnectionId,
+    setSelectedConnectionId,
+    payload,
+    loading,
+    setFilter,
+    setRunningOnly,
+    setHideEmptyStatement,
+    setQuickSlice,
+    clearColumnFilters,
   } = workbench;
   useEffect(() => {
     if (!pending || loading) return;
@@ -70,6 +81,20 @@ export const useSessionWorkbenchDeepLink = ({
     if (!payload || payload === pending.staleSessions) return;
     setPending(null);
     setRunningOnly(false);
+    setHideEmptyStatement?.(false);
+    setQuickSlice?.('all');
+    clearColumnFilters?.();
     setFilter(pending.filter);
-  }, [loading, payload, pending, selectedConnectionId, setFilter, setRunningOnly, setSelectedConnectionId]);
+  }, [
+    clearColumnFilters,
+    loading,
+    payload,
+    pending,
+    selectedConnectionId,
+    setFilter,
+    setHideEmptyStatement,
+    setQuickSlice,
+    setRunningOnly,
+    setSelectedConnectionId,
+  ]);
 };

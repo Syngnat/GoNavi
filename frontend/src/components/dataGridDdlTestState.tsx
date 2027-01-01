@@ -198,6 +198,7 @@ export const mockModule8 = () => {
   const Icon = () => <span />;
 
   return {
+    AppstoreOutlined: Icon,
     ReloadOutlined: Icon,
     ImportOutlined: Icon,
     ExportOutlined: Icon,

@@ -37,6 +37,7 @@ import type {
 } from '../QueryEditorAiAssist';
 import type { ResultDiffSummary, ResultDiffColumnMeta } from '../../../utils/resultDiff/types';
 import { useQueryEditorSqlErrorLocator } from '../useQueryEditorSqlErrorLocator';
+import { useQueryEditorLiveResultIdleReclaim } from '../useQueryEditorLiveResultIdleReclaim';
 import type { QueryEditorProps } from '../../QueryEditor';
 
 export interface UseQueryEditorCoreStateInput {
@@ -246,6 +247,23 @@ export const useQueryEditorCoreState = ({ isActive, tab }: UseQueryEditorCoreSta
       rightLabel: string;
       columnMeta?: Record<string, ResultDiffColumnMeta>;
     } | null>(null);
+    useQueryEditorLiveResultIdleReclaim({
+        tabId: tab.id,
+        isActive,
+        loading,
+        currentQueryIdRef,
+        resultSetsRef,
+        setResultSets,
+        activeResultKeyRef,
+        setActiveResultKey,
+        nativeRestoredResultRefs,
+        restoredResultSessionRef,
+        restoredResultHistoryRef,
+        hasResultDiffSession: resultDiffSession !== null,
+        resultTotalCountRequestsRef,
+        setResultDataPreviewRequest,
+        setElasticsearchViewModes,
+    });
     const [viewDataVerifyOpen, setViewDataVerifyOpen] = useState(false);
 
     // Resizing state

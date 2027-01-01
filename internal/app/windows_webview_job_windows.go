@@ -15,12 +15,6 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// windowsWebViewJobPollInterval controls how quickly a freshly spawned
-// WebView2 browser process joins the cleanup job. New windows (detached
-// workbenches, plugin windows) can appear at any time, so the watcher keeps
-// running for the lifetime of the host process.
-const windowsWebViewJobPollInterval = time.Second
-
 // windowsWebViewJob keeps the job handle open for the whole process lifetime.
 // Closing it — or letting the process exit, which closes all handles — makes
 // the kernel terminate the WebView2 processes assigned to it.
@@ -59,27 +53,44 @@ func startWindowsWebViewJob() error {
 func watchWindowsWebViewJob() {
 	selfPID := uint32(os.Getpid())
 	assigned := make(map[uint32]struct{})
-	ticker := time.NewTicker(windowsWebViewJobPollInterval)
-	defer ticker.Stop()
+	stableScans := 0
+	timer := time.NewTimer(windowsWebViewJobFastPollInterval)
+	defer timer.Stop()
 	for {
 		// Scan once immediately so a quick crash cannot outrun the first tick.
-		if !assignWindowsWebViewTargets(windowsWebViewJob, selfPID, assigned) {
+		ok, changed := assignWindowsWebViewTargets(windowsWebViewJob, selfPID, assigned)
+		if !ok {
 			return
 		}
-		<-ticker.C
+		if changed {
+			stableScans = 0
+		} else {
+			stableScans++
+		}
+		delay := nextWindowsWebViewJobPollInterval(len(assigned), stableScans)
+		if !timer.Stop() {
+			select {
+			case <-timer.C:
+			default:
+			}
+		}
+		timer.Reset(delay)
+		<-timer.C
 	}
 }
 
 // assignWindowsWebViewTargets assigns newly seen browser processes and prunes
-// exited ones. It returns false when the job mechanism is unusable and the
-// caller should stop watching.
-func assignWindowsWebViewTargets(job windows.Handle, selfPID uint32, assigned map[uint32]struct{}) bool {
+// exited ones. It returns (false, _) when the job mechanism is unusable and
+// the caller should stop watching; the second return value reports whether the
+// assigned set changed on this scan.
+func assignWindowsWebViewTargets(job windows.Handle, selfPID uint32, assigned map[uint32]struct{}) (bool, bool) {
 	nodes, err := listWindowsProcessTree()
 	if err != nil {
-		return true
+		return true, false
 	}
 	targets := selectWindowsWebViewJobTargets(nodes, selfPID)
 	current := make(map[uint32]struct{}, len(targets))
+	changed := false
 	for _, pid := range targets {
 		current[pid] = struct{}{}
 		if _, ok := assigned[pid]; ok {
@@ -88,6 +99,7 @@ func assignWindowsWebViewTargets(job windows.Handle, selfPID uint32, assigned ma
 		err := assignWindowsProcessToJob(job, pid)
 		if err == nil {
 			assigned[pid] = struct{}{}
+			changed = true
 			continue
 		}
 		if errors.Is(err, windows.ERROR_ACCESS_DENIED) {
@@ -96,15 +108,16 @@ func assignWindowsWebViewTargets(job windows.Handle, selfPID uint32, assigned ma
 			// still cleaned up.
 			logger.Warnf("WebView2 Job Object 分配失败，回退到进程回收器：%v", err)
 			startWindowsRuntimeReaperFallback()
-			return false
+			return false, false
 		}
 	}
 	for pid := range assigned {
 		if _, ok := current[pid]; !ok {
 			delete(assigned, pid)
+			changed = true
 		}
 	}
-	return true
+	return true, changed
 }
 
 // selectWindowsWebViewJobTargets returns the WebView2 browser processes that

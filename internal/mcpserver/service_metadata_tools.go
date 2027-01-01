@@ -10,11 +10,18 @@ import (
 )
 
 func (s *Service) GetConnections(ctx context.Context, req *mcp.CallToolRequest, args emptyArgs) (*mcp.CallToolResult, getConnectionsResult, error) {
-	_ = ctx
 	_ = req
 	_ = args
 
-	items, err := s.backend.GetSavedConnections()
+	var (
+		items []connection.SavedConnectionView
+		err   error
+	)
+	if ca, ok := s.backend.(contextAwareConnectionBackend); ok {
+		items, err = ca.GetSavedConnectionsContext(ctx)
+	} else {
+		items, err = s.backend.GetSavedConnections()
+	}
 	if err != nil {
 		return toolError("获取已保存连接失败: %v", err), getConnectionsResult{}, nil
 	}
@@ -28,6 +35,7 @@ func (s *Service) GetConnections(ctx context.Context, req *mcp.CallToolRequest, 
 			ID:              item.ID,
 			Name:            item.Name,
 			Type:            strings.TrimSpace(cfg.Type),
+			EnvironmentType: strings.TrimSpace(item.EnvironmentType),
 			Host:            strings.TrimSpace(cfg.Host),
 			Port:            cfg.Port,
 			Database:        strings.TrimSpace(cfg.Database),

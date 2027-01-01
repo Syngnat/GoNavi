@@ -14,6 +14,7 @@ import (
 
 type fakeStartupRetryDB struct {
 	connect func(config connection.ConnectionConfig) error
+	close   func() error
 }
 
 func (f *fakeStartupRetryDB) Connect(config connection.ConnectionConfig) error {
@@ -23,8 +24,13 @@ func (f *fakeStartupRetryDB) Connect(config connection.ConnectionConfig) error {
 	return nil
 }
 
-func (f *fakeStartupRetryDB) Close() error { return nil }
-func (f *fakeStartupRetryDB) Ping() error  { return nil }
+func (f *fakeStartupRetryDB) Close() error {
+	if f.close != nil {
+		return f.close()
+	}
+	return nil
+}
+func (f *fakeStartupRetryDB) Ping() error { return nil }
 func (f *fakeStartupRetryDB) Query(query string) ([]map[string]interface{}, []string, error) {
 	return nil, nil, nil
 }
@@ -511,6 +517,154 @@ func TestDBReleaseConnectionClearsFailedConnectCooldown(t *testing.T) {
 	}
 	if connectCalls != 2 {
 		t.Fatalf("explicit retry should start one fresh connection attempt, calls=%d", connectCalls)
+	}
+}
+
+func TestDBGetDatabasesForceRefreshClearsConnectFailureCooldownWithoutClosingHealthyCache(t *testing.T) {
+	originalNewDatabaseFunc := newDatabaseFunc
+	originalResolveDialConfigWithProxyFunc := resolveDialConfigWithProxyFunc
+	t.Cleanup(func() {
+		newDatabaseFunc = originalNewDatabaseFunc
+		resolveDialConfigWithProxyFunc = originalResolveDialConfigWithProxyFunc
+	})
+
+	connectCalls := 0
+	closeCalls := 0
+	var lastConnectConfig connection.ConnectionConfig
+	newDatabaseFunc = func(string) (db.Database, error) {
+		return &fakeStartupRetryDB{
+			connect: func(cfg connection.ConnectionConfig) error {
+				connectCalls++
+				lastConnectConfig = cfg
+				if connectCalls == 1 {
+					return errors.New("dial tcp 10.1.131.86:3306: connect: connection refused")
+				}
+				return nil
+			},
+			close: func() error {
+				closeCalls++
+				return nil
+			},
+		}, nil
+	}
+	resolveDialConfigWithProxyFunc = func(config connection.ConnectionConfig) (connection.ConnectionConfig, error) {
+		return config, nil
+	}
+
+	application := &App{
+		startedAt:       time.Now().Add(-startupConnectRetryWindow - time.Second),
+		dbCache:         make(map[string]cachedDatabase),
+		connectFailures: make(map[string]cachedConnectFailure),
+		runningQueries:  make(map[string]queryContext),
+	}
+	config := connection.ConnectionConfig{Type: "mysql", Host: "10.1.131.86", Port: 3306, User: "root", Database: "app"}
+	otherHostConfig := connection.ConnectionConfig{Type: "mysql", Host: "10.1.131.87", Port: 3306, User: "root", Database: "other"}
+	otherHostKey := getCacheKey(otherHostConfig)
+	application.connectFailures[otherHostKey] = cachedConnectFailure{
+		occurredAt:      time.Now(),
+		err:             errors.New("dial tcp 10.1.131.87:3306: i/o timeout"),
+		releaseMatchKey: getConnectionReleaseMatchKey(otherHostConfig),
+	}
+	sameHostMetadataConfig := config
+	sameHostMetadataConfig.Database = "other_db"
+	sameHostMetadataKey := getCacheKey(sameHostMetadataConfig) + metadataLaneCacheKeySuffix
+	application.connectFailures[sameHostMetadataKey] = cachedConnectFailure{
+		occurredAt:      time.Now(),
+		err:             errors.New("dial tcp 10.1.131.86:3306: i/o timeout"),
+		releaseMatchKey: getConnectionReleaseMatchKey(sameHostMetadataConfig),
+	}
+
+	if result := application.DBConnect(config); result.Success {
+		t.Fatal("initial DBConnect should fail")
+	}
+	if result := application.DBGetDatabases(config); result.Success {
+		t.Fatal("plain DBGetDatabases should still hit connect cooldown")
+	}
+	if connectCalls != 1 {
+		t.Fatalf("plain DBGetDatabases must not bypass cooldown, calls=%d", connectCalls)
+	}
+
+	// Simulate sidebar Host refresh/reconnect while the host is in cooldown.
+	refreshConfig := config
+	refreshConfig.MetadataScope = &connection.MetadataDiscoveryScope{ForceRefresh: true}
+	if result := application.DBGetDatabases(refreshConfig); !result.Success {
+		t.Fatalf("DBGetDatabases with ForceRefresh should clear cooldown and connect, got: %s", result.Message)
+	}
+	if connectCalls != 2 {
+		t.Fatalf("expected ForceRefresh to start one fresh connection attempt, calls=%d", connectCalls)
+	}
+	if lastConnectConfig.MetadataScope != nil {
+		t.Fatal("MetadataScope must be stripped before driver Connect")
+	}
+	if _, exists := application.connectFailures[sameHostMetadataKey]; exists {
+		t.Fatal("ForceRefresh should also clear same-host metadata-lane cooldown entries")
+	}
+	if _, exists := application.connectFailures[otherHostKey]; !exists {
+		t.Fatal("ForceRefresh must not clear cooldown belonging to a different host")
+	}
+
+	// Refreshing again while healthy must reuse the cached connection instead of closing it.
+	closeCallsBeforeHealthyRefresh := closeCalls
+	if result := application.DBGetDatabases(refreshConfig); !result.Success {
+		t.Fatalf("healthy ForceRefresh should succeed, got: %s", result.Message)
+	}
+	if connectCalls != 2 {
+		t.Fatalf("healthy ForceRefresh should reuse cached connection, calls=%d", connectCalls)
+	}
+	if closeCalls != closeCallsBeforeHealthyRefresh {
+		t.Fatalf("healthy ForceRefresh must not close cached connections, closed=%d", closeCalls-closeCallsBeforeHealthyRefresh)
+	}
+}
+
+func TestDBGetTablesForceRefreshClearsConnectFailureCooldown(t *testing.T) {
+	originalNewDatabaseFunc := newDatabaseFunc
+	originalResolveDialConfigWithProxyFunc := resolveDialConfigWithProxyFunc
+	t.Cleanup(func() {
+		newDatabaseFunc = originalNewDatabaseFunc
+		resolveDialConfigWithProxyFunc = originalResolveDialConfigWithProxyFunc
+	})
+
+	connectCalls := 0
+	newDatabaseFunc = func(string) (db.Database, error) {
+		return &fakeStartupRetryDB{
+			connect: func(connection.ConnectionConfig) error {
+				connectCalls++
+				if connectCalls == 1 {
+					return errors.New("dial tcp 10.1.131.88:3306: i/o timeout")
+				}
+				return nil
+			},
+		}, nil
+	}
+	resolveDialConfigWithProxyFunc = func(config connection.ConnectionConfig) (connection.ConnectionConfig, error) {
+		return config, nil
+	}
+
+	application := &App{
+		startedAt:       time.Now().Add(-startupConnectRetryWindow - time.Second),
+		dbCache:         make(map[string]cachedDatabase),
+		connectFailures: make(map[string]cachedConnectFailure),
+		runningQueries:  make(map[string]queryContext),
+	}
+	config := connection.ConnectionConfig{Type: "mysql", Host: "10.1.131.88", Port: 3306, User: "root"}
+
+	if result := application.DBGetTables(config, "app"); result.Success {
+		t.Fatal("initial DBGetTables should fail")
+	}
+	if result := application.DBGetTables(config, "app"); result.Success {
+		t.Fatal("plain DBGetTables should hit metadata-lane connect cooldown")
+	}
+	if connectCalls != 1 {
+		t.Fatalf("plain DBGetTables must respect cooldown, calls=%d", connectCalls)
+	}
+
+	refreshConfig := config
+	refreshConfig.MetadataScope = &connection.MetadataDiscoveryScope{ForceRefresh: true}
+	if result := application.DBGetTables(refreshConfig, "app"); !result.Success {
+		t.Fatalf("DBGetTables with ForceRefresh should clear cooldown and succeed, got: %s", result.Message)
+	}
+	if connectCalls != 2 {
+		t.Fatalf("expected ForceRefresh DBGetTables to trigger one fresh connect, calls=%d", connectCalls)
 	}
 }
 

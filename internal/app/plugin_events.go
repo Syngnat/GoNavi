@@ -248,6 +248,8 @@ func (b *pluginEventBroker) poll(ctx context.Context, a *App, status plugin.Stat
 	}()
 
 	deadline := time.Now().Add(wait)
+	pollTimer := time.NewTimer(pluginEventsPollInterval)
+	defer pollTimer.Stop()
 	for {
 		if ctx.Err() != nil {
 			return nil, "internal"
@@ -301,10 +303,17 @@ func (b *pluginEventBroker) poll(ctx context.Context, a *App, status plugin.Stat
 		if time.Now().After(deadline) {
 			return []pluginEvent{}, ""
 		}
+		if !pollTimer.Stop() {
+			select {
+			case <-pollTimer.C:
+			default:
+			}
+		}
+		pollTimer.Reset(pluginEventsPollInterval)
 		select {
 		case <-ctx.Done():
 			return nil, "internal"
-		case <-time.After(pluginEventsPollInterval):
+		case <-pollTimer.C:
 		}
 	}
 }

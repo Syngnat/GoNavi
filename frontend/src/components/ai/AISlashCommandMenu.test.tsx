@@ -44,7 +44,7 @@ describe('AISlashCommandMenu', () => {
     expect(markup).toContain('data-ai-chat-slash-empty="true"');
     expect(markup).toContain('No matching slash commands');
     expect(markup).toContain('Try these common entries first to jump into SQL generation, AI health checks, or MCP diagnostics.');
-    expect(markup).toContain('There are 24 slash commands available. Search by command name, description, or keyword.');
+    expect(markup).toContain('There are 28 slash commands available. Search by command name, description, or keyword.');
     expect(markup).toContain('/sql');
     expect(markup).toContain('/health');
     expect(markup).toContain('/mcpadd');

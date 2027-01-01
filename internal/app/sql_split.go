@@ -51,6 +51,7 @@ func splitSQLStatementsForDialectMode(dbType, sql string, backslashEscapes bool)
 
 	var cur strings.Builder
 	inSingle := false
+	inSingleBackslash := false
 	inDouble := false
 	inBacktick := false
 	inBracket := false
@@ -128,13 +129,13 @@ func splitSQLStatementsForDialectMode(dbType, sql string, backslashEscapes bool)
 			continue
 		}
 
-		// 转义字符（反斜杠转义，MySQL 风格）
+		// 转义字符（反斜杠转义，MySQL 风格或 PostgreSQL E'...' 转义字符串）
 		if escaped {
 			escaped = false
 			cur.WriteByte(ch)
 			continue
 		}
-		if backslashEscapes && (inSingle || inDouble) && ch == '\\' {
+		if ((inSingle && inSingleBackslash) || (backslashEscapes && inDouble)) && ch == '\\' {
 			escaped = true
 			cur.WriteByte(ch)
 			continue
@@ -161,6 +162,11 @@ func splitSQLStatementsForDialectMode(dbType, sql string, backslashEscapes bool)
 				cur.WriteByte(next)
 				i++
 				continue
+			}
+			if !inSingle {
+				inSingleBackslash = backslashEscapes || isPostgresEscapeStringStart(dbType, text, i-1)
+			} else {
+				inSingleBackslash = false
 			}
 			inSingle = !inSingle
 			cur.WriteByte(ch)
@@ -751,48 +757,4 @@ func shouldEnterPLSQLCreateRoutineBlock(text string, currentStatementPrefix stri
 		return false
 	}
 	return isCreateRoutineHeaderPrefix(currentStatementPrefix)
-}
-
-// parseSQLDollarTag 解析 PostgreSQL/Kingbase 的 dollar-quoting 标签。
-func parseSQLDollarTag(s string) string {
-	if len(s) < 2 || s[0] != '$' {
-		return ""
-	}
-	for i := 1; i < len(s); i++ {
-		c := s[i]
-		if c == '$' {
-			return s[:i+1]
-		}
-		if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_') {
-			return ""
-		}
-	}
-	return ""
-}
-
-func parseSQLDollarTagAt(text string, start int) string {
-	if start < 0 || start >= len(text) || text[start] != '$' {
-		return ""
-	}
-	if start > 0 && isSQLIdentifierPart(text[start-1]) {
-		return ""
-	}
-	if start+1 >= len(text) {
-		return ""
-	}
-	if text[start+1] == '$' {
-		return "$$"
-	}
-	if !isSQLIdentifierStart(text[start+1]) {
-		return ""
-	}
-	for end := start + 2; end < len(text); end++ {
-		if text[end] == '$' {
-			return text[start : end+1]
-		}
-		if !isSQLIdentifierPart(text[end]) || text[end] == '$' || text[end] == '#' {
-			return ""
-		}
-	}
-	return ""
 }

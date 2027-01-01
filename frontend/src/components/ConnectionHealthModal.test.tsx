@@ -1,4 +1,7 @@
 import React from 'react';
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { act, create as createRenderer, type ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -68,8 +71,8 @@ vi.mock('@ant-design/icons', () => ({
 }));
 
 vi.mock('./common/ResizableDraggableModal', () => ({
-  default: ({ children, footer, onCancel, open, embedded, closable }: any) => open ? (
-    <section>
+  default: ({ children, footer, onCancel, open, embedded, closable, rootClassName }: any) => open ? (
+    <section data-root-class-name={rootClassName || ''}>
       {embedded || closable === false ? null : (
         <button data-close-modal onClick={onCancel}>close modal</button>
       )}
@@ -398,5 +401,21 @@ describe('ConnectionHealthModal', () => {
     expect(rendered).not.toContain('close modal');
     expect(rendered).not.toContain('关闭');
     expect(renderer.root.findAllByProps({ 'data-close-modal': true })).toHaveLength(0);
+    expect(renderer.root.findByType('section').props['data-root-class-name']).toBe('gn-conn-tool-embed');
+  });
+
+  it('enables vertical body scrolling for standalone health check modal including resized state', async () => {
+    let renderer!: ReactTestRenderer;
+    await act(async () => {
+      renderer = create(<ConnectionHealthModal open onClose={mocks.close} />);
+      await flush();
+    });
+
+    expect(renderer.root.findByType('section').props['data-root-class-name']).toBe('gn-conn-tool-modal');
+
+    const cssPath = resolve(dirname(fileURLToPath(import.meta.url)), 'ConnectionToolSettings.css');
+    const css = readFileSync(cssPath, 'utf8');
+    expect(css).toMatch(/\.gn-conn-tool-modal\s+\.gn-resizable-draggable-modal\[data-has-resized-height='true'\]\s+\.ant-modal-body\s*\{[^}]*min-height:\s*0;[^}]*overflow-y:\s*auto;[^}]*overscroll-behavior:\s*contain;/s);
+    expect(css).toMatch(/\.gn-conn-tool-page\s*\{[^}]*flex:\s*0\s+0\s+auto;/s);
   });
 });

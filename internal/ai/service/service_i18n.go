@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"GoNavi-Wails/internal/ai/provider"
 	"GoNavi-Wails/shared/i18n"
 )
 
@@ -171,14 +172,16 @@ func localizeModelListRequestCreateError(localizer *i18n.Localizer, err error) e
 	if err == nil {
 		return nil
 	}
+	err = provider.SanitizeAIUpstreamTransportError(err)
 	key := "ai_service.backend.error.models_request_create_failed"
 	text := serviceTextFromLocalizer(localizer, key, map[string]any{
-		"detail": trimLocalizedModelListRequestCreateDetail(err),
+		"detail": provider.RedactAIUpstreamLogText(trimLocalizedModelListRequestCreateDetail(err)),
 	})
 	return serviceErrorFromText(key, text, err)
 }
 
 func localizeModelListRequestError(localizer *i18n.Localizer, err error) error {
+	err = provider.SanitizeAIUpstreamTransportError(err)
 	return serviceErrorFromLocalizer(localizer, "ai_service.backend.error.models_request_failed", nil, err)
 }
 

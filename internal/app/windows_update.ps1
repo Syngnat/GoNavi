@@ -54,6 +54,48 @@ function Release-UpdateMaintenanceLock {
     }
 }
 
+function Wait-ForUpdateHostExit {
+    param(
+        [int]$ProcessId,
+        [int]$TimeoutSeconds
+    )
+
+    $waitedSeconds = 0
+    while ($true) {
+        $process = $null
+        try {
+            $process = [System.Diagnostics.Process]::GetProcessById($ProcessId)
+        } catch {
+            return $true
+        }
+        try {
+            $process.Refresh()
+            if ($process.HasExited) {
+                # Windows sets the exit code before every thread exits. A
+                # lingering WebView2 thread keeps the PID visible to Get-Process
+                # even though the app is gone, so force the leftover process
+                # down instead of waiting 90 seconds for a zombie to disappear.
+                try {
+                    $process.Kill()
+                    [void]$process.WaitForExit(5000)
+                } catch {
+                    Write-UpdateLog ("exited host process cleanup failed: " + $_.Exception.Message)
+                }
+                return $true
+            }
+        } catch {
+            return $true
+        } finally {
+            $process.Dispose()
+        }
+        if ($waitedSeconds -ge $TimeoutSeconds) {
+            return $false
+        }
+        Start-Sleep -Seconds 1
+        $waitedSeconds++
+    }
+}
+
 function Test-SamePath {
     param(
         [string]$Left,
@@ -220,15 +262,10 @@ try {
     $HandoffEvent.Dispose()
     $HandoffEvent = $null
     Write-UpdateLog 'updater started'
-    $waitedSeconds = 0
-    while (Get-Process -Id $HostProcessId -ErrorAction SilentlyContinue) {
-        if ($waitedSeconds -ge 90) {
-            throw 'host process still running after 90 seconds'
-        }
-        Start-Sleep -Seconds 1
-        $waitedSeconds++
+    $HostExited = Wait-ForUpdateHostExit -ProcessId $HostProcessId -TimeoutSeconds 90
+    if (-not $HostExited) {
+        throw 'host process still running after 90 seconds'
     }
-    $HostExited = $true
     Write-UpdateLog 'host process exited'
 
     Start-Sleep -Seconds 3

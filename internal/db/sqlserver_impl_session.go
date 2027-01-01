@@ -98,7 +98,7 @@ func (e *sqlServerSessionExecer) QueryContextWithMessages(ctx context.Context, q
 	if len(results) == 0 {
 		return []map[string]interface{}{}, []string{}, messages, nil
 	}
-	first := results[0]
+	first := selectSQLServerPrimaryResultSet(results)
 	if first.Rows == nil {
 		first.Rows = []map[string]interface{}{}
 	}

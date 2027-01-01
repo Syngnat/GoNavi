@@ -31,6 +31,25 @@ const createFilterHookProps = (
 });
 
 describe('useDataGridFilters', () => {
+  it('accepts a whitespace-only column name but rejects the empty identifier', () => {
+    const props = createFilterHookProps({ displayColumnNames: [' '], allTableColumnNames: [' '] });
+    let filters!: UseDataGridFiltersResult;
+    const Harness = () => {
+      filters = useDataGridFilters(props);
+      return null;
+    };
+    let tree!: ReactTestRenderer;
+    act(() => { tree = create(<Harness />); });
+    try {
+      act(() => { expect(filters.applyColumnFilter({ column: '', op: 'IS_NULL' })).toBe(false); });
+      act(() => { expect(filters.applyColumnFilter({ column: ' ', op: 'IS_NULL' })).toBe(true); });
+      act(() => { expect(filters.clearColumnFilter('')).toBe(false); });
+      expect(filters.filterConditions).toMatchObject([{ column: ' ', op: 'IS_NULL' }]);
+      act(() => { expect(filters.clearColumnFilter(' ')).toBe(true); });
+      expect(filters.filterConditions).toEqual([]);
+    } finally { act(() => tree.unmount()); }
+  });
+
   it('renders initial filters once and still synchronizes replacement filters', () => {
     const props = createFilterHookProps();
     const snapshots: UseDataGridFiltersResult[] = [];
@@ -280,6 +299,40 @@ describe('useDataGridFilters enable/disable all (issue #1302)', () => {
       });
     }).not.toThrow();
     expect(latest?.filterConditions.every((cond) => cond.enabled === false)).toBe(true);
+
+    renderer?.unmount();
+  });
+
+  it('clears valueSelection when updateFilter edits column, op, or value while preserving it on enabled toggle', () => {
+    const initial = [{
+      id: 1,
+      enabled: true,
+      logic: 'AND' as const,
+      column: 'code',
+      op: 'IN',
+      value: '',
+      value2: '',
+      valueSelection: { values: ['A', 'B'] },
+    }];
+    let latest: UseDataGridFiltersResult | undefined;
+    let renderer: ReactTestRenderer | undefined;
+    const Harness = () => {
+      latest = useDataGridFilters(createFilterHookProps({ appliedFilterConditions: initial }));
+      return null;
+    };
+    act(() => {
+      renderer = create(<Harness />);
+    });
+
+    act(() => {
+      latest?.updateFilter(1, 'enabled', false);
+    });
+    expect(latest?.filterConditions[0].valueSelection).toEqual({ values: ['A', 'B'] });
+
+    act(() => {
+      latest?.updateFilter(1, 'op', 'CONTAINS');
+    });
+    expect(latest?.filterConditions[0].valueSelection).toBeUndefined();
 
     renderer?.unmount();
   });

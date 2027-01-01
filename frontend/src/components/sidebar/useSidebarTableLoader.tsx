@@ -222,9 +222,21 @@ export const useSidebarTableLoader = ({
   	          // 只有表统计表达式按版本区分的数据源（TimescaleDB）才先取版本，其余类型不多等一个微任务。
   	          const statsVersion = needsServerVersionForTableStats(conn?.config?.type) ? await ensureTableStatsServerVersion(conn) : '';
   	          const tableStatusSql = buildSidebarTableStatusSQL(conn as SavedConnection, conn.dbName, statsVersion);
+  	          let tableStatsSettled = !tableStatusSql;
+  	          let resolvedTableStats: { success?: boolean; data?: any[] } = { success: false, data: [] };
   	          const tableStatsPromise = tableStatusSql
-  	              ? DBQuery(buildRpcConnectionConfig(config) as any, conn.dbName, tableStatusSql).catch(() => ({ success: false, data: [] as any[] }))
-  	              : Promise.resolve({ success: false, data: [] as any[] });
+  	              ? DBQuery(buildRpcConnectionConfig(config, { metadataScope: {} }) as any, conn.dbName, tableStatusSql)
+  	                  .then((stats) => {
+  	                      tableStatsSettled = true;
+  	                      resolvedTableStats = stats || { success: false, data: [] };
+  	                      return resolvedTableStats;
+  	                  })
+  	                  .catch(() => {
+  	                      tableStatsSettled = true;
+  	                      resolvedTableStats = { success: false, data: [] };
+  	                      return resolvedTableStats;
+  	                  })
+  	              : Promise.resolve(resolvedTableStats);
   	          const schemasPromise = loadSchemas(conn, conn.dbName);
   	          const tablesRpcConfig = buildRpcConnectionConfig(
   	              config,
@@ -352,14 +364,19 @@ export const useSidebarTableLoader = ({
                   });
   
   	            // Tables and schemas first: they are all the tree needs to render the table
-  	            // groups. The remaining object kinds are requested only after that, because the
-  	            // optional driver-agent transport is strictly serial and would otherwise let a
-  	            // slow view/routine query jump ahead of the schema list.
-  	            const [tableStatsResult, schemasResult] = await Promise.all([
-  	                tableStatsPromise,
-  	                schemasPromise,
-  	            ]);
-              if (!isCurrentLoad()) return;
+  	            // groups. Slow table-status queries on large databases must not block opening
+  	            // the database node; give them a short grace window and backfill later.
+  	            const schemasResult = await schemasPromise;
+  	            if (!isCurrentLoad()) return;
+  	            if (!tableStatsSettled) {
+  	                await Promise.race([
+  	                    tableStatsPromise,
+  	                    new Promise<void>((resolve) => {
+  	                        setTimeout(resolve, SIDEBAR_DATABASE_TREE_FIRST_COMMIT_GRACE_MS);
+  	                    }),
+  	                ]);
+  	                if (!isCurrentLoad()) return;
+  	            }
   	            let objectLoadsSettled = false;
   	            const objectLoadsPromise = Promise.all([
   	                loadViews(conn, conn.dbName),
@@ -381,7 +398,11 @@ export const useSidebarTableLoader = ({
   	                    return { ok: false as const, error };
   	                },
   	            );
-                  if (tableStatsResult?.success && Array.isArray(tableStatsResult.data)) {
+                  let statsMerged = false;
+                  const mergeTableStatsRows = (tableStatsResult: { success?: boolean; data?: any[] }) => {
+                      if (statsMerged) return false;
+                      if (!tableStatsResult?.success || !Array.isArray(tableStatsResult.data)) return false;
+                      statsMerged = true;
                       tableStatsResult.data.forEach((row: Record<string, any>) => {
                           const rawTableName = String(
                               getCaseInsensitiveValue(row, ['table_name', 'TABLE_NAME', 'Name', 'name'])
@@ -440,8 +461,12 @@ export const useSidebarTableLoader = ({
                               ...(updatedAt ? { updatedAt } : {}),
                           }, rawSchemaName);
                       });
+                      return tableStatsResult.data.length > 0;
+                  };
+                  if (tableStatsSettled) {
+                      mergeTableStatsRows(resolvedTableStats);
                   }
-                  const tableEntries = tableRows.map((row: any) => {
+                  const buildTableEntries = (): SidebarLoadedTableEntry[] => tableRows.map((row: any) => {
                       const tableName = getSidebarTableName(row as Record<string, any>);
                       const parsed = splitQualifiedName(tableName);
                       const rowSchemaName = getCaseInsensitiveValue(row, ['schema_name', 'SCHEMA_NAME', 'owner', 'OWNER']);
@@ -478,11 +503,6 @@ export const useSidebarTableLoader = ({
                       };
                   }) as SidebarLoadedTableEntry[];
 
-  	            const { buildRenderedDatabaseChildren } = createSidebarDatabaseChildrenBuilder({
-  	              schemasResult, tableEntries, conn, key, loadTables, node, tableSortPreference,
-  	              tableAccessCount, pinnedSidebarTables, dbName, queriesNode,
-  	            });
-  
   	            const emptyObjectLoadResults: SidebarDatabaseObjectLoadResults = {
   	                viewsResult: { views: [], supported: true },
   	                materializedViewsResult: { views: [], supported: true },
@@ -494,8 +514,26 @@ export const useSidebarTableLoader = ({
   	                databaseLinksResult: { databaseLinks: [], supported: true },
                   jobsResult: { jobs: [], supported: true },
   	            };
+  	            let latestObjectLoadResults: SidebarDatabaseObjectLoadResults = emptyObjectLoadResults;
+  	            let latestIncludeOptionalGroups = false;
   	            let renderedDatabaseChildren: TreeNode[] = [];
   	            let latestDatabaseConnection: SavedConnection = conn as SavedConnection;
+  	            const publishDatabaseChildren = (
+  	                objectResults: SidebarDatabaseObjectLoadResults,
+  	                includeOptionalGroups: boolean,
+  	            ) => {
+  	                latestObjectLoadResults = objectResults;
+  	                latestIncludeOptionalGroups = includeOptionalGroups;
+  	                const { buildRenderedDatabaseChildren } = createSidebarDatabaseChildrenBuilder({
+  	                    schemasResult, tableEntries: buildTableEntries(), conn, key, loadTables, node,
+  	                    tableSortPreference, tableAccessCount, pinnedSidebarTables, dbName, queriesNode,
+  	                });
+  	                const rendered = buildRenderedDatabaseChildren(objectResults, includeOptionalGroups);
+  	                renderedDatabaseChildren = rendered.renderedDatabaseChildren;
+  	                latestDatabaseConnection = rendered.latestDatabaseConnection;
+  	                replaceTreeNodeChildren(key, renderedDatabaseChildren, latestDatabaseConnection);
+  	                onDatabaseTreeLoaded?.(String(key));
+  	            };
   	            // Give the object kinds a short grace period: fast local databases finish within
   	            // it and get a single commit, while slow or serialized remote links show the
   	            // table groups right away and fill in the rest with a second commit.
@@ -511,22 +549,14 @@ export const useSidebarTableLoader = ({
               const publishObjectResults = (objectLoads: Awaited<typeof objectLoadsPromise>) => {
                   if (!objectLoads.ok) return;
                   const [viewsResult, materializedViewsResult, triggersResult, routinesResult, sequencesResult, packagesResult, eventsResult, databaseLinksResult, jobsResult] = objectLoads.results;
-                  const secondPass = buildRenderedDatabaseChildren({
+                  publishDatabaseChildren({
                       viewsResult, materializedViewsResult, triggersResult, routinesResult,
                       sequencesResult, packagesResult, eventsResult, databaseLinksResult, jobsResult,
                   }, true);
-                  renderedDatabaseChildren = secondPass.renderedDatabaseChildren;
-                  latestDatabaseConnection = secondPass.latestDatabaseConnection;
-                  replaceTreeNodeChildren(key, renderedDatabaseChildren, latestDatabaseConnection);
-                  onDatabaseTreeLoaded?.(String(key));
               };
   	            if (!objectLoadsSettled) {
-  	                const firstPass = buildRenderedDatabaseChildren(emptyObjectLoadResults, false);
-  	                renderedDatabaseChildren = firstPass.renderedDatabaseChildren;
-  	                latestDatabaseConnection = firstPass.latestDatabaseConnection;
                   if (!isCurrentLoad()) return;
-                  replaceTreeNodeChildren(key, renderedDatabaseChildren, latestDatabaseConnection);
-                  onDatabaseTreeLoaded?.(String(key));
+                  publishDatabaseChildren(emptyObjectLoadResults, false);
                   shouldMarkDatabaseSuccess = true;
                   // Optional object metadata fills in later and must not block database expansion.
                   void objectLoadsPromise.then((objectLoads) => {
@@ -539,6 +569,14 @@ export const useSidebarTableLoader = ({
                   publishObjectResults(objectLoads);
                   shouldMarkDatabaseSuccess = true;
               }
+  	            if (!tableStatsSettled) {
+  	                void tableStatsPromise.then((lateStats) => {
+  	                    if (!isCurrentLoad()) return;
+  	                    if (mergeTableStatsRows(lateStats)) {
+  	                        publishDatabaseChildren(latestObjectLoadResults, latestIncludeOptionalGroups);
+  	                    }
+  	                });
+  	            }
   
   	            if (getMetadataDialect(conn as SavedConnection) === 'sqlite') {
   	                const tableNames = tableRows

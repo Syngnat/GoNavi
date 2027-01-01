@@ -24,6 +24,10 @@ const createRunnerState = (
   bytesRead: 0,
   totalBytes: 0,
   stageCode: '',
+  snapshotTable: '',
+  snapshotTableIndex: 0,
+  snapshotTableTotal: 0,
+  snapshotRows: 0,
   bytesPerSecond: 0,
   etaSeconds: 0,
   currentSQL: '',
@@ -33,7 +37,7 @@ const createRunnerState = (
 
 const mocks = vi.hoisted(() => ({
   preflightDatabaseSQLImport: vi.fn(),
-  importDatabaseSQLWithOptions: vi.fn(),
+  importDatabaseSQLWithConfig: vi.fn(),
   cancelSQLFileExecution: vi.fn(),
   run: vi.fn(),
   cancel: vi.fn(),
@@ -53,7 +57,7 @@ vi.mock('./common/ResizableDraggableModal', () => ({
 
 vi.mock('../../wailsjs/go/app/App', () => ({
   PreflightDatabaseSQLImport: mocks.preflightDatabaseSQLImport,
-  ImportDatabaseSQLWithOptions: mocks.importDatabaseSQLWithOptions,
+  ImportDatabaseSQLWithConfig: mocks.importDatabaseSQLWithConfig,
   CancelSQLFileExecution: mocks.cancelSQLFileExecution,
 }));
 
@@ -100,9 +104,11 @@ vi.mock('@ant-design/icons', () => ({
 
 const renderPanel = async ({
   continueOnError = false,
+  createRollbackSnapshot = false,
   onRunningChange = vi.fn<(running: boolean) => void>(),
 }: {
   continueOnError?: boolean;
+  createRollbackSnapshot?: boolean;
   onRunningChange?: ReturnType<typeof vi.fn<(running: boolean) => void>>;
 } = {}) => {
   let renderer!: ReactTestRenderer;
@@ -115,6 +121,7 @@ const renderPanel = async ({
         fileSizeMB="12.5"
         darkMode={false}
         continueOnError={continueOnError}
+        createRollbackSnapshot={createRollbackSnapshot}
         onRunningChange={onRunningChange}
       />,
     );
@@ -135,7 +142,7 @@ describe('DatabaseImportExecutionPanel', () => {
       data: { requiresGTIDDecision: false },
       message: '',
     });
-    mocks.importDatabaseSQLWithOptions.mockReset();
+    mocks.importDatabaseSQLWithConfig.mockReset();
     mocks.cancelSQLFileExecution.mockReset();
     mocks.reset.mockReset();
     mocks.modalConfirm.mockReset();
@@ -162,13 +169,13 @@ describe('DatabaseImportExecutionPanel', () => {
 
   it('waits for an explicit start action and reports the full RPC lifetime as running', async () => {
     let resolveImport!: (value: { success: boolean; message: string }) => void;
-    mocks.importDatabaseSQLWithOptions.mockReturnValue(new Promise((resolve) => {
+    mocks.importDatabaseSQLWithConfig.mockReturnValue(new Promise((resolve) => {
       resolveImport = resolve;
     }));
     const onRunningChange = vi.fn();
     const renderer = await renderPanel({ onRunningChange });
 
-    expect(mocks.importDatabaseSQLWithOptions).not.toHaveBeenCalled();
+    expect(mocks.importDatabaseSQLWithConfig).not.toHaveBeenCalled();
     const startButton = renderer.root.findByProps({
       'data-database-import-start-action': 'true',
     });
@@ -183,13 +190,16 @@ describe('DatabaseImportExecutionPanel', () => {
       'app',
       '/tmp/database.sql',
     );
-    expect(mocks.importDatabaseSQLWithOptions).toHaveBeenCalledWith(
+    expect(mocks.importDatabaseSQLWithConfig).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'mysql' }),
       'app',
       '/tmp/database.sql',
       'database-import-job-1',
-      false,
-      'reject',
+      {
+        continueOnError: false,
+        mysqlGTIDMode: 'reject',
+        createRollbackSnapshot: false,
+      },
     );
     expect(onRunningChange).toHaveBeenLastCalledWith(true);
     expect(renderer.root.findAllByProps({
@@ -203,13 +213,13 @@ describe('DatabaseImportExecutionPanel', () => {
     expect(onRunningChange).toHaveBeenLastCalledWith(false);
   });
 
-  it('passes an explicit continue-on-error choice to the database import RPC', async () => {
-    mocks.importDatabaseSQLWithOptions.mockResolvedValue({
+  it('passes an explicit continue-on-error and rollback snapshot choice to the database import RPC', async () => {
+    mocks.importDatabaseSQLWithConfig.mockResolvedValue({
       success: false,
       data: { completed: true, failed: 1 },
       message: 'completed with errors',
     });
-    const renderer = await renderPanel({ continueOnError: true });
+    const renderer = await renderPanel({ continueOnError: true, createRollbackSnapshot: true });
     await act(async () => {
       renderer.root.findByProps({
         'data-database-import-start-action': 'true',
@@ -218,13 +228,16 @@ describe('DatabaseImportExecutionPanel', () => {
       await Promise.resolve();
     });
 
-    expect(mocks.importDatabaseSQLWithOptions).toHaveBeenCalledWith(
+    expect(mocks.importDatabaseSQLWithConfig).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'mysql' }),
       'app',
       '/tmp/database.sql',
       'database-import-job-1',
-      true,
-      'reject',
+      {
+        continueOnError: true,
+        mysqlGTIDMode: 'reject',
+        createRollbackSnapshot: true,
+      },
     );
   });
 
@@ -239,7 +252,7 @@ describe('DatabaseImportExecutionPanel', () => {
       },
       message: '',
     });
-    mocks.importDatabaseSQLWithOptions.mockResolvedValue({ success: true, message: 'done' });
+    mocks.importDatabaseSQLWithConfig.mockResolvedValue({ success: true, message: 'done' });
     const renderer = await renderPanel();
 
     await act(async () => {
@@ -264,19 +277,22 @@ describe('DatabaseImportExecutionPanel', () => {
       await Promise.resolve();
     });
 
-    expect(mocks.importDatabaseSQLWithOptions).toHaveBeenCalledWith(
+    expect(mocks.importDatabaseSQLWithConfig).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'mysql' }),
       'app',
       '/tmp/database.sql',
       'database-import-job-1',
-      false,
-      'reset',
+      {
+        continueOnError: false,
+        mysqlGTIDMode: 'reset',
+        createRollbackSnapshot: false,
+      },
     );
   });
 
   it('cancels the active SQL import with the runner job id', async () => {
     let resolveImport!: (value: { success: boolean; message: string }) => void;
-    mocks.importDatabaseSQLWithOptions.mockReturnValue(new Promise((resolve) => {
+    mocks.importDatabaseSQLWithConfig.mockReturnValue(new Promise((resolve) => {
       resolveImport = resolve;
     }));
     mocks.cancelSQLFileExecution.mockResolvedValue({ success: true });
@@ -407,6 +423,28 @@ describe('DatabaseImportExecutionPanel', () => {
     expect(renderer.root.findAllByProps({
       'data-database-import-transfer-metrics': 'true',
     })).toHaveLength(0);
+  });
+
+  it('renders active table name and progress bar when snapshotting multiple tables', async () => {
+    mocks.state = createRunnerState({
+      jobId: 'database-import-job-1',
+      status: 'running',
+      stage: 'Saving rollback snapshot: vaccine_plan_record (2/4, 504 rows exported)',
+      stageCode: 'snapshot',
+      snapshotTable: 'vaccine_plan_record',
+      snapshotTableIndex: 2,
+      snapshotTableTotal: 4,
+      snapshotRows: 504,
+      percent: 0,
+    });
+    const renderer = await renderPanel();
+
+    expect(renderer.root.findByProps({
+      'data-database-import-snapshot-bar': 'true',
+    }).props.percent).toBe(25);
+    expect(renderer.root.findByProps({
+      'data-database-import-snapshot-detail': 'true',
+    }).props.children).toContain('vaccine_plan_record');
   });
 
   it('requires a second confirmation before rerunning the whole SQL file', async () => {

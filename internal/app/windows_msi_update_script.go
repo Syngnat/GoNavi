@@ -10,8 +10,16 @@ import (
 //go:embed windows_msi_update.ps1
 var windowsMSIUpdatePowerShellScript string
 
+//go:embed windows_desktop_shortcut_state.ps1
+var windowsDesktopShortcutStatePowerShellScript string
+
 //go:embed windows_shortcut_repair.ps1
-var windowsShortcutRepairPowerShellScript string
+var windowsShortcutRepairCorePowerShellScript string
+
+var windowsShortcutRepairPowerShellScript = joinWindowsPowerShellFragments(
+	windowsDesktopShortcutStatePowerShellScript,
+	windowsShortcutRepairCorePowerShellScript,
+)
 
 type windowsMSIUpdateLaunchContext struct {
 	SourcePath           string
@@ -27,9 +35,22 @@ type windowsMSIUpdateLaunchContext struct {
 }
 
 func buildWindowsMSIUpdatePowerShellScript() string {
-	script := windowsShortcutRepairPowerShellScript + "\n\n" + windowsMSIUpdatePowerShellScript
-	normalized := strings.ReplaceAll(script, "\r\n", "\n")
-	return strings.ReplaceAll(normalized, "\n", "\r\n")
+	script := joinWindowsPowerShellFragments(
+		windowsDesktopShortcutStatePowerShellScript,
+		windowsShortcutRepairCorePowerShellScript,
+		windowsMSIUpdatePowerShellScript,
+	)
+	return strings.ReplaceAll(script, "\n", "\r\n")
+}
+
+func joinWindowsPowerShellFragments(parts ...string) string {
+	normalized := make([]string, 0, len(parts))
+	for _, part := range parts {
+		part = strings.ReplaceAll(part, "\r\n", "\n")
+		part = strings.TrimRight(part, "\n")
+		normalized = append(normalized, part)
+	}
+	return strings.Join(normalized, "\n\n")
 }
 
 func buildWindowsMSILaunchCommand(scriptPath string, context windowsMSIUpdateLaunchContext) *exec.Cmd {

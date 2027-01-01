@@ -11,6 +11,9 @@ export interface AccountStatus {
   frozenBalance?: number;
   totalRecharged?: number;
   concurrency?: number;
+  affBalance?: number;
+  totalQuota?: number;
+  requestCount?: number;
   status: string;
   expiresAt: string;
 }
@@ -35,7 +38,7 @@ export interface AccountGroupItem {
 }
 
 export interface AccountPoll {
-  state: 'pending' | 'ready';
+  state: 'pending' | 'ready' | 'closed';
 }
 
 // Unsupported means the plugin does not expose this account command at all.
@@ -86,6 +89,9 @@ export const parseAccountStatus = (raw: unknown): AccountStatus | null => {
     frozenBalance: asNumber(data.frozenBalance),
     totalRecharged: asNumber(data.totalRecharged),
     concurrency: asNumber(data.concurrency),
+    affBalance: asNumber(data.affBalance),
+    totalQuota: asNumber(data.totalQuota),
+    requestCount: asNumber(data.requestCount),
     status: asText(data.status),
     expiresAt: asText(data.expiresAt),
   };
@@ -94,7 +100,13 @@ export const parseAccountStatus = (raw: unknown): AccountStatus | null => {
 export const parseAccountPoll = (raw: unknown): AccountPoll | null => {
   const data = asRecord(raw);
   if (!data) return null;
-  const state = data.state === 'ready' ? 'ready' : data.state === 'pending' ? 'pending' : null;
+  const state = data.state === 'ready'
+    ? 'ready'
+    : data.state === 'closed'
+      ? 'closed'
+      : data.state === 'pending'
+        ? 'pending'
+        : null;
   return state ? { state } : null;
 };
 
@@ -153,7 +165,7 @@ export interface ScannedModelItem {
   id: string;
   name: string;
   contextWindow: number;
-  /** 网关按密钥分组返回：同一模型可能只被部分密钥收录。 */
+  // Gateway returns models grouped per key; a model may only be accessible to a subset of keys.
   keyIds: string[];
 }
 

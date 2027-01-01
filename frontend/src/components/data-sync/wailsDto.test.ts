@@ -512,6 +512,23 @@ describe('data sync Wails DTO boundary', () => {
     expect(decoded.delivery.dropTargetBeforeSync).toBe(true);
   });
 
+  it('defaults createRollbackSnapshot to false and round-trips explicit opt-in', () => {
+    const base = configuredTask();
+    const defaultWire = encodeDataSyncJobDefinition(base);
+    expect(defaultWire.options).not.toHaveProperty('createRollbackSnapshot');
+    expect(decodeDataSyncJobDefinition(defaultWire).delivery.createRollbackSnapshot).toBe(false);
+
+    const enabled = reviseDataSyncTask(base, {
+      delivery: {
+        ...base.delivery,
+        createRollbackSnapshot: true,
+      },
+    });
+    const enabledWire = encodeDataSyncJobDefinition(enabled);
+    expect(enabledWire.options).toMatchObject({ createRollbackSnapshot: true });
+    expect(decodeDataSyncJobDefinition(enabledWire).delivery.createRollbackSnapshot).toBe(true);
+  });
+
   it('accepts only a structured blocked payload when preflight success is false', () => {
     const task = configuredTask();
     const definition = encodeDataSyncJobDefinition(task);

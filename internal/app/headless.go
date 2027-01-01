@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 
+	"GoNavi-Wails/internal/ai"
 	"GoNavi-Wails/internal/appdata"
 	"GoNavi-Wails/internal/connection"
 	"GoNavi-Wails/internal/sqlaudit"
@@ -231,10 +232,14 @@ func (runtime *HeadlessRuntime) Query(ctx context.Context, config connection.Con
 	if err != nil {
 		return headlessConnectionFailure(err)
 	}
-	if err := runtime.authorizeHeadlessSQL(config, sql, options.AllowMutating, false); err != nil {
+	safetyLevel := runtime.GetSQLSafetyLevel()
+	if err := runtime.authorizeHeadlessSQLAtSafetyLevel(config, sql, options.AllowMutating, false, safetyLevel); err != nil {
 		return headlessPolicyFailure(err)
 	}
-	return runtime.executor.DBQueryMulti(traceCtx, config, dbName, sql, queryID)
+	enforceReadOnlyTx := isConnectionScriptExecutionRestricted(config) ||
+		safetyLevel == ai.PermissionReadOnly ||
+		!options.AllowMutating
+	return runtime.executor.dbQueryMulti(traceCtx, config, dbName, sql, queryID, enforceReadOnlyTx)
 }
 
 // ExportQueryToPath performs a SELECT/WITH export without any desktop dialog.
@@ -294,6 +299,9 @@ func (runtime *HeadlessRuntime) ExecuteSQLFile(ctx context.Context, config conne
 		}
 	}
 	safetyLevel := runtime.GetSQLSafetyLevel()
+	if safetyLevel == ai.PermissionReadOnly {
+		return headlessPolicyFailure(fmt.Errorf("SQL-file execution is blocked by AI safety level %q", safetyLevel))
+	}
 	statementGuard := func(_ int, statement string) error {
 		if err := runtime.authorizeHeadlessSQLAtSafetyLevel(config, statement, true, false, safetyLevel); err != nil {
 			return err

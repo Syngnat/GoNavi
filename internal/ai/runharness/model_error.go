@@ -117,6 +117,13 @@ func IsRetryableModelError(err error) bool {
 	if errors.Is(err, ErrMalformedToolCall) {
 		return false
 	}
+	type noAutoReplayModelError interface {
+		NoAutoReplay() bool
+	}
+	var noReplay noAutoReplayModelError
+	if errors.As(err, &noReplay) && noReplay.NoAutoReplay() {
+		return false
+	}
 
 	class := classifyError(err)
 	switch class {

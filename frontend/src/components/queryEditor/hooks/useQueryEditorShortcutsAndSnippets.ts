@@ -20,6 +20,11 @@ import type { QueryEditorRunScope } from '../queryEditorRunHelpers';
 import { useQueryEditorErrorDiagnose } from '../useQueryEditorErrorDiagnose';
 import { resolveSqlDialect } from '../../../utils/sqlDialect';
 import { useQueryEditorFullscreen } from '../useQueryEditorFullscreen';
+import {
+    runQueryEditorJoinWithCommaAction,
+    type MonacoJoinCommaEditorLike,
+} from '../monaco/queryEditorJoinComma';
+import { GONAVI_EDITOR_IN_BRACKET_SCOPE_CONTEXT_KEY } from '../monaco/queryEditorBracketHighlight';
 import type { QueryEditorConnectionContextApi } from './useQueryEditorConnectionContext';
 import type { QueryEditorCoreStateApi } from './useQueryEditorCoreState';
 import type { QueryEditorProps } from '../../QueryEditor';
@@ -236,7 +241,7 @@ export const useQueryEditorShortcutsAndSnippets = ({
 
     const registerTransformCaseContextMenuActions = useCallback((editor: any) => {
         disposeTransformCaseContextMenuActions();
-        transformCaseActionDisposablesRef.current = [
+        const caseActions = [
             {
                 id: 'gonavi.queryEditor.transformToUppercase',
                 label: translate('query_editor.completion.action.uppercase'),
@@ -257,7 +262,27 @@ export const useQueryEditorShortcutsAndSnippets = ({
             contextMenuOrder: action.contextMenuOrder,
             run: (ed: any) => ed.getAction?.(action.actionId)?.run?.(),
         }));
-    }, [disposeTransformCaseContextMenuActions]);
+        const activeDialect = String(resolveSqlDialect(
+            String(currentConnectionConfig?.type || ''),
+            String(currentConnectionConfig?.driver || ''),
+            { oceanBaseProtocol: currentConnectionConfig?.oceanBaseProtocol },
+        ) || '');
+        const joinCommaAction = editor.addAction({
+            id: 'gonavi.queryEditor.joinWithComma',
+            label: translate('query_editor.completion.action.join_with_comma'),
+            precondition: `!editorReadonly && (editorHasSelection || ${GONAVI_EDITOR_IN_BRACKET_SCOPE_CONTEXT_KEY})`,
+            contextMenuGroupId: '1_modification',
+            contextMenuOrder: 3,
+            run: (ed: MonacoJoinCommaEditorLike) => runQueryEditorJoinWithCommaAction(ed, activeDialect),
+        });
+        transformCaseActionDisposablesRef.current = [...caseActions, joinCommaAction];
+    }, [
+        currentConnectionConfig?.driver,
+        currentConnectionConfig?.oceanBaseProtocol,
+        currentConnectionConfig?.type,
+        disposeTransformCaseContextMenuActions,
+        languagePreference,
+    ]);
 
     // SQL 诊断 / 慢 SQL 历史的快捷键监听（必须在 binding 声明之后）
     const handleDiagnoseExecutionErrorWithAI = useQueryEditorErrorDiagnose({

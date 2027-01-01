@@ -3,10 +3,27 @@ export type JSONValue = null | boolean | number | string | JSONValue[] | { [key:
 export type RequestID = string | number;
 export interface Entry { executable: string; args?: string[]; runtime?: 'native' | 'node' | 'python' }
 export interface Command { id: string; title: string; description?: string; inputSchema?: JSONValue; effect?: 'read' | 'write' | 'unknown' }
+export type UITone = 'default' | 'info' | 'success' | 'warning' | 'danger';
+export type UICodeLanguage = 'sql' | 'json' | 'javascript' | 'text' | 'yaml';
+export type UINodeType =
+  | 'text' | 'alert' | 'column' | 'row' | 'button' | 'table'
+  | 'section' | 'card' | 'split' | 'tabs' | 'collapsible'
+  | 'stat' | 'key-value' | 'code' | 'diff' | 'log' | 'badge' | 'progress' | 'empty'
+  | 'form';
+export interface UIKeyValueItem { label: string; value: string; mono?: boolean }
+export type UIFormFieldKind = 'text' | 'number' | 'select' | 'switch';
+export interface UIFormOption { label: string; value: string }
+export interface UIFormField {
+  name: string; label: string; kind: UIFormFieldKind; placeholder?: string;
+  defaultValue?: string | number | boolean; options?: UIFormOption[];
+}
 export interface UINode {
-  type: 'text' | 'alert' | 'column' | 'row' | 'button' | 'table';
+  type: UINodeType;
   text?: string; title?: string; children?: UINode[]; command?: string; arguments?: JSONValue;
   columns?: { key: string; title: string }[]; rows?: Record<string, JSONValue>[];
+  badge?: string; tone?: UITone; confirm?: string; defaultOpen?: boolean; value?: string;
+  items?: UIKeyValueItem[]; language?: UICodeLanguage; before?: string; after?: string;
+  lines?: string[]; percent?: number; fields?: UIFormField[];
 }
 /** Supported SQL families for the read-only data-source protocol. */
 export type DataSourceDialect = 'mysql' | 'postgres' | 'sqlite';
@@ -28,7 +45,7 @@ export interface SkillContent {
 export interface AIModel { id: string; name: string; contextWindow: number; maxOutputTokens: number }
 /** Requires ai.providers and an exact backend command; images are not supported in v1. */
 export interface AIProvider {
-  id: string; name: string; command: string; icon?: string; models: AIModel[];
+  id: string; name: string; command: string; icon?: string; defaultBaseUrl?: string; models: AIModel[];
   supportsTools: boolean; supportsImages: boolean;
 }
 /** Requires data.export and a backend command; metadata grants no filesystem access. */
@@ -40,10 +57,35 @@ export interface Page { id: string; title: string; body?: UINode; html?: PageHTM
 /** `page` opens a declared page in a tab; `window` opens the manifest window and needs no page. */
 export interface Navigation { id: string; title: string; target?: 'page' | 'window'; page?: string; location: 'tools'; order?: number }
 export interface LaunchTarget { type: 'window' | 'page'; page?: string }
+export type SettingsSlot =
+  | 'appearance.background'
+  | 'ai.providers.extra'
+  | 'editor.formatting'
+  | 'security.audit'
+  | 'diagnostics.tools';
 /** Requires ui.pages; the host keeps the slot position and renders the page inline. */
-export interface SettingsSection { id: string; slot: 'appearance.background'; page: string; title?: string; description?: string; order?: number }
+export interface SettingsSection { id: string; slot: SettingsSlot; page: string; title?: string; description?: string; order?: number }
 /** Declared connection/database/collection menu entry; the host owns the launch context. */
 export interface ConnectionAction { id: string; title: string; description?: string; connectionTypes: string[]; scopes?: ('connection' | 'database' | 'collection')[]; target: LaunchTarget }
+/** Requires ui.editor-actions permission and a public declared backend command. */
+export interface QueryEditorAction {
+  id: string; title: string; description?: string; command: string;
+  dialects?: string[]; requireSelection?: boolean; mode?: 'replace-selection' | 'inspect-result';
+}
+/** Requires ui.datagrid-renderers permission and a public declared backend command. */
+export interface DataGridCellRenderer {
+  id: string; title: string; description?: string; command: string; formatHints?: string[];
+}
+/** Requires ui.statusbar permission and a public declared backend command. */
+export interface StatusBarWidget {
+  id: string; title: string; command: string; refreshSeconds?: number; target?: LaunchTarget; order?: number;
+}
+export interface SidebarGroup {
+  id: string; title: string; icon?: string; listCommand: string; emptyText?: string;
+  open?: { type: 'window' | 'page' | 'panel'; page?: string; view?: string }; order?: number;
+}
+export interface View { id: string; title: string; page: string; location: 'right' | 'bottom'; icon?: string; order?: number }
+export interface Keybinding { id: string; title: string; keys: string; target: LaunchTarget }
 export interface Manifest {
   schemaVersion: 1; apiVersion: 1; id: string; name: string; version: string;
   description?: string; author?: string; license?: string;
@@ -54,7 +96,24 @@ export interface Manifest {
   permissionNotes?: Record<string, string>;
   requires?: { id: string; minVersion?: string; optional?: boolean }[];
   backend?: { default?: Entry; platforms?: Record<string, Entry> };
-  contributes?: { commands?: Command[]; panels?: { id: string; title: string; body?: UINode; html?: PageHTML }[]; dataSources?: DataSource[]; skills?: Skill[]; aiProviders?: AIProvider[]; exporters?: Exporter[]; pages?: Page[]; navigation?: Navigation[]; connectionActions?: ConnectionAction[]; settingsSections?: SettingsSection[] };
+  contributes?: {
+    commands?: Command[];
+    panels?: { id: string; title: string; body?: UINode; html?: PageHTML }[];
+    dataSources?: DataSource[];
+    skills?: Skill[];
+    aiProviders?: AIProvider[];
+    exporters?: Exporter[];
+    pages?: Page[];
+    navigation?: Navigation[];
+    connectionActions?: ConnectionAction[];
+    sidebar?: SidebarGroup[];
+    views?: View[];
+    keybindings?: Keybinding[];
+    settingsSections?: SettingsSection[];
+    queryEditorActions?: QueryEditorAction[];
+    dataGridCellRenderers?: DataGridCellRenderer[];
+    statusBarWidgets?: StatusBarWidget[];
+  };
   window?: { entry: string; title?: string; width?: number; height?: number };
 }
 export interface InitializeParams {

@@ -1,0 +1,137 @@
+/* V2 Redis Key Explorer partial-scan notice, contextual bulk selection bar & load-more controls.
+ * Split from v2-theme-workbench-07-v2-redis-sidebar.css to keep stylesheet modules compact.
+ */
+
+/* Compact unordered-SCAN partial-load notice strip */
+.gn-v2-redis-partial-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 2px 8px 6px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--gn-accent, #15803d) 24%, var(--gn-br-1, rgba(15, 23, 42, 0.1)));
+  background: color-mix(in srgb, var(--gn-accent, #15803d) 7%, var(--gn-bg-panel-2, #f8fafc));
+  color: var(--gn-fg-2, #334155);
+  font-size: 11px;
+  line-height: 1.45;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+body[data-ui-version="v2"][data-theme="dark"] .gn-v2-redis-partial-notice {
+  border-color: color-mix(in srgb, var(--gn-accent) 32%, var(--gn-br-2));
+  background: color-mix(in srgb, var(--gn-accent) 12%, var(--gn-bg-panel-2));
+  color: var(--gn-fg-2);
+}
+
+.gn-v2-redis-partial-notice-icon {
+  flex: 0 0 auto;
+  margin-top: 1.5px;
+  color: var(--gn-accent, #15803d);
+}
+
+.gn-v2-redis-partial-notice-text {
+  min-width: 0;
+  flex: 1 1 auto;
+  word-break: break-word;
+}
+
+/* Contextual bulk selection bar & load-more button */
+.gn-v2-redis-selection-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 6px 8px 0;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--gn-accent, #15803d) 30%, var(--gn-br-1, rgba(15, 23, 42, 0.1)));
+  background: var(--gn-accent-soft, rgba(21, 128, 61, 0.1));
+}
+
+.gn-v2-redis-selection-count {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--gn-accent, #15803d);
+  white-space: nowrap;
+}
+
+.gn-v2-redis-selection-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.gn-v2-redis-load-more {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px 2px;
+}
+
+.gn-v2-redis-load-more > span,
+.gn-v2-redis-load-more-slot {
+  flex: 1 1 0;
+  min-width: 0;
+  width: 100%;
+  display: inline-flex;
+}
+
+body[data-ui-version="v2"] .gn-v2-redis-load-more .ant-btn {
+  flex: 1 1 0;
+  width: 100%;
+  min-width: 0;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 4px;
+  height: 26px !important;
+  padding: 0 10px !important;
+  border-radius: 6px !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  box-shadow: none !important;
+}
+
+body[data-ui-version="v2"] .gn-v2-redis-load-more .ant-btn > span:not(.ant-btn-icon) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+body[data-ui-version="v2"] .gn-v2-redis-load-more .ant-btn .ant-btn-icon,
+body[data-ui-version="v2"] .gn-v2-redis-load-more .ant-btn .anticon + span {
+  margin-inline-start: 0 !important;
+  margin-inline-end: 0 !important;
+}
+
+body[data-ui-version="v2"] .gn-v2-redis-load-more .gn-v2-redis-load-more-btn.ant-btn {
+  border: 1px solid var(--gn-br-2) !important;
+  background: transparent !important;
+  color: var(--gn-fg-2) !important;
+}
+
+body[data-ui-version="v2"] .gn-v2-redis-load-more .gn-v2-redis-load-more-btn.ant-btn:not(:disabled):hover {
+  border-color: var(--gn-br-3) !important;
+  background: var(--gn-bg-hover) !important;
+  color: var(--gn-fg-1) !important;
+}
+
+body[data-ui-version="v2"] .gn-v2-redis-load-more .gn-v2-redis-load-all-btn.ant-btn {
+  font-weight: 600 !important;
+  border: 1px solid color-mix(in srgb, var(--gn-accent) 38%, transparent) !important;
+  background: var(--gn-accent-soft) !important;
+  color: var(--gn-accent-2, var(--gn-accent)) !important;
+}
+
+body[data-ui-version="v2"][data-theme="dark"] .gn-v2-redis-load-more .gn-v2-redis-load-all-btn.ant-btn {
+  color: var(--gn-accent) !important;
+}
+
+body[data-ui-version="v2"] .gn-v2-redis-load-more .gn-v2-redis-load-all-btn.ant-btn:not(:disabled):hover {
+  background: var(--gn-accent-strong, var(--gn-accent)) !important;
+  border-color: var(--gn-accent-strong, var(--gn-accent)) !important;
+  color: var(--gn-ant-on-primary, #ffffff) !important;
+}

@@ -49,4 +49,30 @@ describe('generated plugin adapter', () => {
     await pluginAPI.setEnabled('test.hello', false);
     expect(host.PluginSetEnabled).toHaveBeenCalledWith('test.hello', false);
   });
+  it('coalesces concurrent list and runtime-info reads during startup', async () => {
+    host.PluginList.mockResolvedValue({ success: true, data: [status] });
+    host.PluginRuntimeInfo.mockResolvedValue({ success: true, data: { safeMode: false, managementAllowed: true, webRuntime: false } });
+    const [a, b] = await Promise.all([pluginAPI.list(), pluginAPI.list()]);
+    const [infoA, infoB] = await Promise.all([pluginAPI.runtimeInfo(), pluginAPI.runtimeInfo()]);
+    expect(a).toEqual([status]);
+    expect(b).toBe(a);
+    expect(infoA).toBe(infoB);
+    expect(host.PluginList).toHaveBeenCalledTimes(1);
+    expect(host.PluginRuntimeInfo).toHaveBeenCalledTimes(1);
+    await pluginAPI.list();
+    expect(host.PluginList).toHaveBeenCalledTimes(2);
+  });
+  it('does not let a hung startup read block a later task', async () => {
+    let resolveHung: (value: unknown) => void = () => undefined;
+    host.PluginList.mockReturnValueOnce(new Promise((resolve) => { resolveHung = resolve; }));
+    host.PluginRuntimeInfo.mockResolvedValueOnce({ success: true, data: { safeMode: false, managementAllowed: true, webRuntime: false } });
+    const hung = pluginAPI.list();
+    expect(pluginAPI.list()).toBe(hung);
+    await Promise.resolve();
+    host.PluginList.mockResolvedValue({ success: true, data: [status] });
+    await expect(pluginAPI.list()).resolves.toEqual([status]);
+    expect(host.PluginList).toHaveBeenCalledTimes(2);
+    resolveHung({ success: true, data: [] });
+    await expect(hung).resolves.toEqual([]);
+  });
 });

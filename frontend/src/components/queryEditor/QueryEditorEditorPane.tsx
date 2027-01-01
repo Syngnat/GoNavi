@@ -1,9 +1,20 @@
+import React, { useCallback, useRef } from 'react';
 import { message } from 'antd';
 import QueryEditorToolbar from '../QueryEditorToolbar';
 import { QueryEditorToolbarFullscreenAction } from './QueryEditorToolbarFullscreenAction';
 import { isViewEditSql, resolveViewNameForVerify } from '../../utils/resultDiff/viewDataVerify';
+import { DEFAULT_SQL_FORMAT_STYLE } from '../../utils/sqlFormatter/types';
 import { t as translate } from '../../i18n';
 import Editor from '../MonacoEditor';
+import { QueryEditorInlineAiWidget } from './inlineAi/QueryEditorInlineAiWidget';
+import {
+  useQueryEditorInlineAiDiff,
+  type MonacoInlineAiEditorHandle,
+} from './inlineAi/useQueryEditorInlineAiDiff';
+import {
+  useQueryEditorStreamingExportAction,
+  type MonacoEditorExportHandle,
+} from './useQueryEditorStreamingExportAction';
 import type { QueryEditorCoreStateApi } from './hooks/useQueryEditorCoreState';
 import type { QueryEditorShortcutsAndSnippetsApi } from './hooks/useQueryEditorShortcutsAndSnippets';
 import type { QueryEditorConnectionContextApi } from './hooks/useQueryEditorConnectionContext';
@@ -63,6 +74,7 @@ export interface QueryEditorEditorPaneProps {
   wordWrapEnabled: QueryEditorCoreStateApi['wordWrapEnabled'];
   saveMoreMenuItems: QueryEditorToolbarMenusApi['saveMoreMenuItems'];
   analysisMenuItems: QueryEditorToolbarMenusApi['analysisMenuItems'];
+  formatOptionsMenu: QueryEditorFormattingApi['formatOptionsMenu'];
   formatSettingsMenu: QueryEditorFormattingApi['formatSettingsMenu'];
   sqlFormatOptions: QueryEditorConnectionContextApi['sqlFormatOptions'];
   elasticsearchTemplateMenuItems: QueryEditorToolbarMenusApi['elasticsearchTemplateMenuItems'];
@@ -100,6 +112,10 @@ export interface QueryEditorEditorPaneProps {
   handleMouseDown: QueryEditorEditorSplitApi['handleMouseDown'];
 }
 
+const LazyQueryEditorStreamingExportRunner = React.lazy(
+  () => import('./QueryEditorStreamingExportRunner'),
+);
+
 export const QueryEditorEditorPane = ({
   editorPaneRef, editorFullscreen, isElasticsearchMode, activeShortcutPlatform, currentConnectionId,
   currentDb, queryCapableConnections, connectionTags, sidebarRootOrder, rootSortMode,
@@ -110,7 +126,7 @@ export const QueryEditorEditorPane = ({
   sqlEditorAutoCommitDelayMs, sqlEditorTransactionToolbar, runQueryShortcutBinding,
   saveQueryShortcutBinding, formatSqlShortcutBinding, triggerSqlAiCompletionShortcutBinding,
   toggleQueryResultsPanelShortcutBinding, isResultPanelVisible, wordWrapEnabled, saveMoreMenuItems,
-  analysisMenuItems, formatSettingsMenu, sqlFormatOptions, elasticsearchTemplateMenuItems,
+  analysisMenuItems, formatOptionsMenu, formatSettingsMenu, sqlFormatOptions, elasticsearchTemplateMenuItems,
   switchQueryContext, handleDatabaseChange, setQueryOptions, setSqlEditorTransactionOptions,
   captureEditorCursorPosition, handleRun, handleElasticsearchRun, handleCancel, handleQuickSave,
   handleOpenEditorFind, handleFormat, triggerAiInlineCompletionRef, toggleResultPanelVisibility,
@@ -118,7 +134,55 @@ export const QueryEditorEditorPane = ({
   editorShellRef, queryEditorMonacoLanguage, darkMode, syncQueryDraft, paramsState,
   handleEditorBeforeMount, handleEditorDidMount, queryEditorMonacoOptions, executionElapsedLabel,
   executionSpeedIcon, executionElapsedText, showExecutionElapsed, executionStatusText, handleMouseDown,
-}: QueryEditorEditorPaneProps) => (
+}: QueryEditorEditorPaneProps) => {
+  const localEditorRef = useRef<(MonacoEditorExportHandle & MonacoInlineAiEditorHandle) | null>(null);
+  const inlineAiWidgetRef = useRef<HTMLDivElement | null>(null);
+  const {
+    exportRunnerMounted,
+    streamingExportRequest,
+    setStreamingExportRequest,
+    mergedSaveMoreMenuItems,
+  } = useQueryEditorStreamingExportAction({
+    localEditorRef,
+    isElasticsearchMode,
+    loading,
+    saveMoreMenuItems,
+    canSelectQuerySchema,
+    currentConnectionId,
+    currentDb,
+    currentSchema,
+    paramsState,
+    query,
+    queryCapableConnections,
+  });
+  const inlineAi = useQueryEditorInlineAiDiff({
+    tabId: tab.id,
+    isElasticsearchMode,
+    activeShortcutPlatform,
+    currentConnectionId,
+    currentDb,
+    queryCapableConnections,
+    fallbackQuery: query,
+    editorRef: localEditorRef,
+    widgetRootRef: inlineAiWidgetRef,
+    syncQueryDraft: (nextSql) => {
+      syncQueryDraft(nextSql);
+      paramsState.requestAnalysis(nextSql);
+    },
+    onRunAfterApply: () => {
+      if (isElasticsearchMode) void handleElasticsearchRun(false);
+      else void handleRun('default');
+    },
+  });
+
+  const handleMount = useCallback((
+    ...args: Parameters<QueryEditorMonacoMountApi['handleEditorDidMount']>
+  ) => {
+    localEditorRef.current = (args[0] ?? null) as (MonacoEditorExportHandle & MonacoInlineAiEditorHandle) | null;
+    handleEditorDidMount(...args);
+  }, [handleEditorDidMount]);
+
+  return (
   <div
     ref={editorPaneRef}
     className="gn-v2-query-editor-pane"
@@ -170,10 +234,14 @@ export const QueryEditorEditorPane = ({
     wordWrapEnabled={wordWrapEnabled}
     loading={loading}
     runDisabled={canSelectQuerySchema && schemaLoading}
-    saveMoreMenuItems={saveMoreMenuItems}
+    saveMoreMenuItems={mergedSaveMoreMenuItems}
     analysisMenuItems={analysisMenuItems}
+    formatOptionsMenu={formatOptionsMenu}
     formatSettingsMenu={formatSettingsMenu}
-    formatSettingsSelectedKeys={[sqlFormatOptions.keywordCase]}
+    formatSettingsSelectedKeys={[
+      `style:${sqlFormatOptions.style ?? DEFAULT_SQL_FORMAT_STYLE}`,
+      sqlFormatOptions.keywordCase,
+    ]}
     templateMenuItems={elasticsearchTemplateMenuItems}
     onConnectionChange={(val) => {
         void switchQueryContext(val, '');
@@ -230,6 +298,23 @@ export const QueryEditorEditorPane = ({
     data-file-drop-target="true"
     style={editorFullscreen.stageStyle}
   >
+    <QueryEditorInlineAiWidget
+      widgetRootRef={inlineAiWidgetRef}
+      open={inlineAi.open}
+      darkMode={darkMode}
+      source={inlineAi.source}
+      targetMode={inlineAi.targetMode}
+      shortcutLabel={inlineAi.shortcutLabel}
+      instruction={inlineAi.instruction}
+      generating={inlineAi.generating}
+      statusError={inlineAi.statusError}
+      diffSummary={inlineAi.diffSummary}
+      onInstructionChange={inlineAi.setInstruction}
+      onSubmit={() => { void inlineAi.submitInstruction(); }}
+      onAccept={() => inlineAi.acceptPatch({ rerun: false })}
+      onAcceptAndRerun={() => inlineAi.acceptPatch({ rerun: true })}
+      onReject={inlineAi.rejectPatch}
+    />
     <div
       ref={editorShellRef}
       className="gn-v2-query-monaco-shell gn-query-monaco-shell"
@@ -247,7 +332,7 @@ export const QueryEditorEditorPane = ({
             paramsState.requestAnalysis(nextValue);
         }}
         beforeMount={handleEditorBeforeMount}
-        onMount={handleEditorDidMount}
+        onMount={handleMount}
         options={isElasticsearchMode ? {
             ...queryEditorMonacoOptions,
             quickSuggestions: false,
@@ -295,5 +380,14 @@ export const QueryEditorEditorPane = ({
       title={translate('query_editor.action.resize_editor')}
     />
   )}
+  {exportRunnerMounted ? (
+    <React.Suspense fallback={null}>
+      <LazyQueryEditorStreamingExportRunner
+        request={streamingExportRequest}
+        onDone={() => setStreamingExportRequest(null)}
+      />
+    </React.Suspense>
+  ) : null}
   </div>
-);
+  );
+};

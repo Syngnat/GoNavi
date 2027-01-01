@@ -8,33 +8,36 @@ import { I18nProvider } from './i18n/provider'
 import { applyDayjsLocale } from './i18n/runtime'
 import { useStore } from './store'
 import RootErrorBoundary from './components/RootErrorBoundary'
-import { hideBootSplash } from './utils/bootSplash'
+import { hideBootSplash, isWindowsUserAgent } from './utils/bootSplash'
 import {
     signalMainWindowFrontendReady, waitForMainWindowContentPaint,
     waitForStartupWindowGeometrySettled,
 } from './utils/mainWindowStartup'
+import { isEarlyMainWindowRevealed } from './utils/earlyMainWindowReveal'
+import { setMainWindowSplashBackground } from './utils/mainWindowRuntime'
 import { configureAntdStaticOverlayLayer } from './utils/overlayZIndex'
 import { devHarnessMode } from './dev/devHarnessMode';
-import {
-    installBrowserMockRuntime,
-    shouldInstallBrowserMockScriptWorkbench,
-} from './dev/browserMock/installBrowserMockRuntime';
 import { startPluginInstallDeeplinkListener } from './components/pluginManager/pluginInstallDeeplink';
 import { installIpcMeter } from './utils/ipcMeter';
 import { installTabSwitchProbe } from './utils/tabSwitchProbe';
 
 configureAntdStaticOverlayLayer();
 
-if (
+const needsBrowserMockRuntime = (
     typeof window !== 'undefined'
     && !(window as any).__GONAVI_WAILS3__
     && (
         typeof (window as any).go?.app?.App?.GetSavedConnections !== 'function'
         || typeof (window as any).go?.aiservice?.Service?.AIGetProviders !== 'function'
     )
-) {
+);
+if (needsBrowserMockRuntime) {
     const hasAppBinding = typeof (window as any).go?.app?.App?.GetSavedConnections === 'function';
     const hasAIBinding = typeof (window as any).go?.aiservice?.Service?.AIGetProviders === 'function';
+    const {
+        installBrowserMockRuntime,
+        shouldInstallBrowserMockScriptWorkbench,
+    } = await import('./dev/browserMock/installBrowserMockRuntime');
     installBrowserMockRuntime({
         includeScriptWorkbench: shouldInstallBrowserMockScriptWorkbench(hasAppBinding, hasAIBinding),
     });
@@ -104,15 +107,42 @@ const Root = ({ rootComponent }: { rootComponent: React.ReactNode }) => {
         // 市场网站 gonavi://plugin/install 的接收端；订阅先行，早于首屏握手发出。
         const stopPluginInstallDeeplink = startPluginInstallDeeplinkListener();
         let cancelled = false;
-        // 先撤启动遮罩（Web 模式没有原生窗口可等），再等启动窗口几何落到最终
-        // 状态后才发首屏握手：主窗口此时仍隐藏，用户看不到“小窗 → 全屏”的过渡。
-        void waitForMainWindowContentPaint().then(() => {
+        // Windows 桌面窗口保持隐藏时 rAF 和 setTimeout 都会被 Chromium 节流到秒级。
+        // 因此先让启动遮罩在原生窗口内显示，再等真正可见后的两帧撤掉遮罩；
+        // 非 Windows 维持原顺序，避免改变 WebKit 与 Web 模式的既有首帧行为。
+        const runStartupHandshake = async () => {
+            if (isWindowsUserAgent()) {
+                await waitForStartupWindowGeometrySettled(1500);
+                if (cancelled) return;
+                if (isEarlyMainWindowRevealed()) {
+                    await waitForMainWindowContentPaint();
+                    if (cancelled) return;
+                    hideBootSplash();
+                    await signalMainWindowFrontendReady();
+                    return;
+                }
+                await setMainWindowSplashBackground();
+                if (cancelled) return;
+                await signalMainWindowFrontendReady();
+                if (cancelled) return;
+                await waitForMainWindowContentPaint();
+                if (cancelled) return;
+                hideBootSplash();
+                return;
+            }
+            await waitForMainWindowContentPaint();
             if (cancelled) return;
             hideBootSplash();
-            return waitForStartupWindowGeometrySettled();
-        }).then(() => {
+            await waitForStartupWindowGeometrySettled();
             if (cancelled) return;
-            signalMainWindowFrontendReady();
+            await signalMainWindowFrontendReady();
+        };
+        void runStartupHandshake().catch((error) => {
+            console.warn('[GoNavi] Startup window handshake failed:', error);
+            if (!cancelled) {
+                hideBootSplash();
+                void signalMainWindowFrontendReady();
+            }
         });
         return () => {
             cancelled = true;

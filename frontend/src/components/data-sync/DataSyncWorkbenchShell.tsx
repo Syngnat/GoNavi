@@ -108,7 +108,7 @@ export const DataSyncWorkbenchShell: React.FC<DataSyncWorkbenchShellProps> = ({
     locale, initialTasks, workbenchFamily, gateway, focusTaskId, focusRequestId, focusStage,
   });
 
-  const { patchSelectedTask, createTask, saveTask } = useDataSyncWorkbenchTaskPersistence({
+  const { patchSelectedTask, createTask, saveTask, reprobeCapability, createHistorySyncFromCdc } = useDataSyncWorkbenchTaskPersistence({
     workbenchFamily, cdcAbortRef, gatewayRef, handoffTaskRef, initialTasksRef, deletedTaskIdsRef,
     setTasks, dirtyTaskIdsRef, setSelectedTaskId, requestRunPage, scheduleControlRef, applyRunPage,
     setCdcSources, setOperationError, bootstrapRevision, selectedTask, setCapability,
@@ -380,6 +380,8 @@ export const DataSyncWorkbenchShell: React.FC<DataSyncWorkbenchShellProps> = ({
               t={t}
               onPatch={patchSelectedTask}
               onCopySql={copyCompareText}
+              onReprobeCapability={reprobeCapability}
+              onCreateHistorySync={createHistorySyncFromCdc}
             />
           )}
         </main>

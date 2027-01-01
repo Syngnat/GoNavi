@@ -132,137 +132,6 @@ function Test-GoNaviShortcutWritable {
     }
 }
 
-function Get-GoNaviDesktopDirectories {
-    return @(
-        [Environment]::GetFolderPath([Environment+SpecialFolder]::DesktopDirectory),
-        [Environment]::GetFolderPath([Environment+SpecialFolder]::CommonDesktopDirectory)
-    )
-}
-
-function Save-GoNaviDesktopShortcutState {
-    param(
-        [string]$TargetPath,
-        [string]$BackupDirectory,
-        [string[]]$DesktopDirectories
-    )
-
-    if ($null -eq $DesktopDirectories -or $DesktopDirectories.Count -eq 0) {
-        $DesktopDirectories = @(Get-GoNaviDesktopDirectories)
-    }
-
-    $state = [pscustomobject]@{
-        Succeeded = $true
-        InstallValue = '0'
-        Entries = @()
-    }
-    try {
-        if ([string]::IsNullOrWhiteSpace($BackupDirectory)) {
-            throw 'desktop shortcut backup directory is missing'
-        }
-        if (-not (Test-Path -LiteralPath $BackupDirectory -PathType Container)) {
-            [void](New-Item -ItemType Directory -Path $BackupDirectory -Force -ErrorAction Stop)
-        }
-        $shell = New-Object -ComObject WScript.Shell
-        $entryIndex = 0
-        foreach ($desktopDirectory in $DesktopDirectories) {
-            if ([string]::IsNullOrWhiteSpace($desktopDirectory)) {
-                continue
-            }
-            $shortcutPath = Join-Path $desktopDirectory 'GoNavi.lnk'
-            if (-not (Test-Path -LiteralPath $shortcutPath -PathType Leaf)) {
-                continue
-            }
-            try {
-                $shortcut = $shell.CreateShortcut($shortcutPath)
-                $matchesTarget = Test-SameFilePath $shortcut.TargetPath $TargetPath
-                $backupPath = Join-Path $BackupDirectory (('desktop-shortcut-{0}.lnk' -f $entryIndex))
-                Copy-Item -LiteralPath $shortcutPath -Destination $backupPath -Force -ErrorAction Stop
-                $state.Entries += [pscustomobject]@{
-                    Path = $shortcutPath
-                    BackupPath = $backupPath
-                    MatchesTarget = $matchesTarget
-                }
-                if ($matchesTarget) {
-                    $state.InstallValue = '1'
-                }
-                $entryIndex++
-            } catch {
-                $state.Succeeded = $false
-                $state.InstallValue = '1'
-                Write-ShortcutRepairLog ("desktop shortcut backup failed for " + $shortcutPath + ": " + $_.Exception.Message)
-            }
-        }
-    } catch {
-        $state.Succeeded = $false
-        $state.InstallValue = '1'
-        Write-ShortcutRepairLog ("desktop shortcut state backup failed: " + $_.Exception.Message)
-    }
-    return $state
-}
-
-function Remove-GoNaviDesktopShortcutsForTarget {
-    param(
-        [string]$TargetPath,
-        [string[]]$DesktopDirectories
-    )
-
-    if ($null -eq $DesktopDirectories -or $DesktopDirectories.Count -eq 0) {
-        $DesktopDirectories = @(Get-GoNaviDesktopDirectories)
-    }
-    $succeeded = $true
-    try {
-        $shell = New-Object -ComObject WScript.Shell
-        foreach ($desktopDirectory in $DesktopDirectories) {
-            if ([string]::IsNullOrWhiteSpace($desktopDirectory)) {
-                continue
-            }
-            $shortcutPath = Join-Path $desktopDirectory 'GoNavi.lnk'
-            if (-not (Test-Path -LiteralPath $shortcutPath -PathType Leaf)) {
-                continue
-            }
-            try {
-                $shortcut = $shell.CreateShortcut($shortcutPath)
-                if (Test-SameFilePath $shortcut.TargetPath $TargetPath) {
-                    Remove-Item -LiteralPath $shortcutPath -Force -ErrorAction Stop
-                    Write-ShortcutRepairLog ("removed unexpected desktop shortcut: " + $shortcutPath)
-                }
-            } catch {
-                $succeeded = $false
-                Write-ShortcutRepairLog ("desktop shortcut removal failed for " + $shortcutPath + ": " + $_.Exception.Message)
-            }
-        }
-    } catch {
-        $succeeded = $false
-        Write-ShortcutRepairLog ("desktop shortcut removal failed: " + $_.Exception.Message)
-    }
-    return $succeeded
-}
-
-function Restore-GoNaviDesktopShortcutState {
-    param(
-        [object]$State,
-        [switch]$OnlyForeign
-    )
-
-    if ($null -eq $State) {
-        return $true
-    }
-    $succeeded = $true
-    foreach ($entry in @($State.Entries)) {
-        if ($OnlyForeign.IsPresent -and $entry.MatchesTarget) {
-            continue
-        }
-        try {
-            Copy-Item -LiteralPath $entry.BackupPath -Destination $entry.Path -Force -ErrorAction Stop
-            Write-ShortcutRepairLog ("restored desktop shortcut: " + $entry.Path)
-        } catch {
-            $succeeded = $false
-            Write-ShortcutRepairLog ("desktop shortcut restore failed for " + $entry.Path + ": " + $_.Exception.Message)
-        }
-    }
-    return $succeeded
-}
-
 function Ensure-GoNaviShortcutShellNotificationType {
     if ('GoNaviShortcutShellNotification' -as [type]) {
         return
@@ -639,6 +508,8 @@ function Ensure-GoNaviAumidShortcut {
     }
     $userShortcutPath = Join-Path $programs 'GoNavi.lnk'
     $machineShortcutPath = Join-Path $commonPrograms 'GoNavi.lnk'
+    $onlyMatchingTarget = $env:GONAVI_BRAND_MATCH_TARGET_ONLY -eq '1'
+    $shell = New-Object -ComObject WScript.Shell
 
     foreach ($candidate in @($userShortcutPath, $machineShortcutPath)) {
         if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) { continue }
@@ -650,8 +521,28 @@ function Ensure-GoNaviAumidShortcut {
         if ($existingAumid -match '^Syngnat\.GoNavi') {
             if ($candidate -ieq $userShortcutPath) {
                 # A writable per-user shortcut already declares the AUMID;
-                # brand switches follow through its IconLocation rewrite.
-                return $false
+                # brand switches follow through its IconLocation rewrite. When
+                # an MSI install moved folders, retarget it in place so the
+                # Start Menu does not keep launching the removed executable.
+                $existingShortcut = $shell.CreateShortcut($candidate)
+                if (Test-SameFilePath $existingShortcut.TargetPath $TargetPath) {
+                    return $false
+                }
+                if ($onlyMatchingTarget) {
+                    return $false
+                }
+                $existingShortcut.TargetPath = $TargetPath
+                $existingShortcut.WorkingDirectory = [IO.Path]::GetDirectoryName($TargetPath)
+                $existingShortcut.IconLocation = $IconPath + ',0'
+                $existingShortcut.Save()
+                if (-not (Set-GoNaviShortcutRelaunchProperties -ShortcutPath $candidate -TargetPath $TargetPath -IconPath $IconPath -ApplicationUserModelID $ApplicationUserModelID)) {
+                    Write-ShortcutRepairLog ("retargeted AUMID shortcut relaunch properties failed: " + $candidate)
+                }
+                Write-ShortcutRepairLog ("retargeted AUMID shortcut: " + $candidate)
+                $script:GoNaviStartMenuChanged = $true
+                Send-ShellItemUpdatedNotification $candidate
+                Send-ShellDirectoryUpdatedNotification ([IO.Path]::GetDirectoryName($candidate))
+                return $true
             }
             # A per-machine shortcut is read-only for a standard user, and
             # Explorer anchors the taskbar button to its IconLocation, so the
@@ -670,7 +561,6 @@ function Ensure-GoNaviAumidShortcut {
         return $false
     }
 
-    $shell = New-Object -ComObject WScript.Shell
     $shortcut = $shell.CreateShortcut($shortcutPath)
     $shortcut.TargetPath = $TargetPath
     $shortcut.WorkingDirectory = [IO.Path]::GetDirectoryName($TargetPath)
@@ -684,63 +574,6 @@ function Ensure-GoNaviAumidShortcut {
     Send-ShellItemUpdatedNotification $shortcutPath
     Send-ShellDirectoryUpdatedNotification ([IO.Path]::GetDirectoryName($ShortcutPath))
     return $true
-}
-
-function Remove-GoNaviDuplicateUserDesktopShortcuts {
-    param(
-        [string]$TargetPath,
-        [string]$CommonDesktopDirectory,
-        [string]$UserDesktopDirectory,
-        [object]$Shell
-    )
-
-    $failureMessages = [Collections.Generic.List[string]]::new()
-    $machineDesktop = Get-NormalizedFilePath $CommonDesktopDirectory
-    $userDesktop = Get-NormalizedFilePath $UserDesktopDirectory
-    if ([string]::IsNullOrWhiteSpace($machineDesktop) -or
-        [string]::IsNullOrWhiteSpace($userDesktop) -or
-        [string]::Equals($machineDesktop, $userDesktop, [StringComparison]::OrdinalIgnoreCase) -or
-        -not (Test-Path -LiteralPath $machineDesktop -PathType Container) -or
-        -not (Test-Path -LiteralPath $userDesktop -PathType Container)) {
-        return $failureMessages
-    }
-        $hasMachineMatch = $false
-        try {
-            $machineEntries = @(Get-ChildItem -LiteralPath $machineDesktop -Filter 'GoNavi*.lnk' -File -ErrorAction Stop)
-        } catch {
-            $failureMessages.Add("desktop duplicate cleanup enumeration failed for " + $machineDesktop + ": " + $_.Exception.Message)
-            return $failureMessages
-        }
-        foreach ($machineEntry in $machineEntries) {
-        try {
-            $machineLink = $Shell.CreateShortcut($machineEntry.FullName)
-            if (-not (Test-SameFilePath $machineLink.TargetPath $TargetPath)) { continue }
-                $hasMachineMatch = $true
-        } catch {
-            $failureMessages.Add("desktop duplicate cleanup failed for " + $machineEntry.FullName + ": " + $_.Exception.Message)
-        }
-    }
-        if ($hasMachineMatch) {
-            try {
-                $userEntries = @(Get-ChildItem -LiteralPath $userDesktop -Filter 'GoNavi*.lnk' -File -ErrorAction Stop)
-            } catch {
-                $failureMessages.Add("desktop duplicate cleanup enumeration failed for " + $userDesktop + ": " + $_.Exception.Message)
-                return $failureMessages
-            }
-            foreach ($userEntry in $userEntries) {
-            try {
-                $userLink = $Shell.CreateShortcut($userEntry.FullName)
-                if (-not (Test-SameFilePath $userLink.TargetPath $TargetPath)) { continue }
-                Remove-Item -LiteralPath $userEntry.FullName -Force
-                Send-ShellItemUpdatedNotification $userEntry.FullName
-                Send-ShellDirectoryUpdatedNotification $userDesktop
-                Write-ShortcutRepairLog ("removed duplicate user desktop shortcut: " + $userEntry.FullName)
-            } catch {
-                $failureMessages.Add("desktop duplicate cleanup failed for " + $userEntry.FullName + ": " + $_.Exception.Message)
-            }
-            }
-        }
-    return $failureMessages
 }
 
 function Set-GoNaviMachineShortcutMigration {
@@ -820,9 +653,6 @@ function Set-GoNaviMachineShortcutMigration {
             }
         }
     }
-    foreach ($failure in @(Remove-GoNaviDuplicateUserDesktopShortcuts -TargetPath $TargetPath -CommonDesktopDirectory $CommonDesktopDirectory -UserDesktopDirectory $UserDesktopDirectory -Shell $shell)) {
-        [void]$failureMessages.Add($failure)
-    }
     $script:GoNaviBrandFailureCount = $failureMessages.Count
     if ($failureMessages.Count -gt 0) {
         Write-ShortcutRepairLog ([string]::Join('; ', $failureMessages))
@@ -837,7 +667,8 @@ function Set-GoNaviShortcutBrandIcon {
         [string]$ApplicationUserModelID = 'Syngnat.GoNavi',
         [string[]]$ShortcutDirectories,
         [string]$TaskbarDirectory,
-        [string[]]$MachineShortcutDirectories
+        [string[]]$MachineShortcutDirectories,
+        [string[]]$DesktopDirectories
     )
 
     # Keep every GoNavi pin in the installer identity. A per-icon AUMID makes
@@ -915,6 +746,16 @@ function Set-GoNaviShortcutBrandIcon {
                 $normalizedMachineDirectories += $normMachine
             }
         }
+        if ($null -eq $DesktopDirectories -or $DesktopDirectories.Count -eq 0) {
+            $DesktopDirectories = @(Get-GoNaviDesktopDirectories)
+        }
+        $normalizedDesktopDirectories = @()
+        foreach ($desktopDir in $DesktopDirectories) {
+            $normDesktop = Get-NormalizedFilePath $desktopDir
+            if (-not [string]::IsNullOrWhiteSpace($normDesktop)) {
+                $normalizedDesktopDirectories += $normDesktop
+            }
+        }
 
         # Startup migration mode: converge machine-layer shortcuts to the
         # user layer even when no brand icon was ever selected (closes the
@@ -938,14 +779,10 @@ function Set-GoNaviShortcutBrandIcon {
             # Migration makes the all-apps list see a machine entry disappear
             # and a user entry appear; the host restart rebuilds both into one
             # correct entry.
-            if ($migrated -gt 0 -and $env:GONAVI_BRAND_RESTART_STARTMENU -ne '0') {
+            if (($migrated -gt 0 -or $script:GoNaviStartMenuChanged) -and $env:GONAVI_BRAND_RESTART_STARTMENU -ne '0') {
                 Restart-GoNaviStartMenuHost
             }
             return $migrated
-        }
-
-        foreach ($failure in @(Remove-GoNaviDuplicateUserDesktopShortcuts -TargetPath $normalizedTargetPath -CommonDesktopDirectory $commonDesktopDirectory -UserDesktopDirectory ([Environment]::GetFolderPath([Environment+SpecialFolder]::DesktopDirectory)) -Shell $shell)) {
-            [void]$failureMessages.Add($failure)
         }
 
         foreach ($directory in $ShortcutDirectories) {
@@ -1110,6 +947,13 @@ function Set-GoNaviShortcutBrandIcon {
                             break
                         }
                     }
+                    $isDesktopShortcut = $false
+                    foreach ($desktopDirectory in $normalizedDesktopDirectories) {
+                        if (Test-GoNaviPathUnderDirectory -FilePath $shortcutFile.FullName -DirectoryPath $desktopDirectory) {
+                            $isDesktopShortcut = $true
+                            break
+                        }
+                    }
                     $wantedIconLocation = $normalizedIconPath + ',0'
                     $needsSave = $false
                     if (-not [string]::Equals([string]$shortcut.IconLocation, $wantedIconLocation, [StringComparison]::OrdinalIgnoreCase)) {
@@ -1124,39 +968,43 @@ function Set-GoNaviShortcutBrandIcon {
                         # user-scope shortcuts carry the user's brand icon;
                         # unexpected read-only user shortcuts still fail.
                         if (Test-GoNaviShortcutWritable $shortcutFile.FullName) {
-                            # The Start menu snapshots each shortcut's icon when it
-                            # enumerates the folder and never re-reads an in-place
-                            # IconLocation rewrite - not on UPDATEITEM, UPDATEDIR or
-                            # ASSOCCHANGED (observed on Windows 11 26200: the all-apps
-                            # entry kept the previous brand icon through every
-                            # notification, while the same shortcut recreated by the
-                            # MSI installer refreshed immediately). Replacing the file
-                            # is what the installer does, so do the same: build the
-                            # replacement next to the target and move it over.
-                            $replaced = $false
-                            $replacementPath = ''
-                            try {
-                                $replacementPath = Join-Path $normalizedDirectory ($shortcutFile.BaseName + '-gonavi-update-' + [Guid]::NewGuid().ToString('N').Substring(0, 8) + '.lnk')
-                                $replacement = $shell.CreateShortcut($replacementPath)
-                                $replacement.TargetPath = $shortcut.TargetPath
-                                $replacement.Arguments = $shortcut.Arguments
-                                $replacement.WorkingDirectory = $shortcut.WorkingDirectory
-                                $replacement.WindowStyle = $shortcut.WindowStyle
-                                $replacement.Description = $shortcut.Description
-                                $replacement.IconLocation = $wantedIconLocation
-                                $replacement.Save()
-                                Move-Item -LiteralPath $replacementPath -Destination $shortcutFile.FullName -Force
-                                $replaced = $true
-                            } catch {
-                                if ($replacementPath -and (Test-Path -LiteralPath $replacementPath -PathType Leaf)) {
-                                    [void](Remove-Item -LiteralPath $replacementPath -Force -ErrorAction SilentlyContinue)
-                                }
-                                Write-ShortcutRepairLog ("shortcut replacement failed, falling back to in-place save: " + $shortcutFile.FullName + ": " + $_.Exception.Message)
-                            }
-                            if (-not $replaced) {
-                                # Preserve the existing shortcut with an in-place
-                                # save when sibling creation is rejected.
+                            if ($isDesktopShortcut) {
                                 $shortcut.Save()
+                            } else {
+                                # The Start menu snapshots each shortcut's icon when it
+                                # enumerates the folder and never re-reads an in-place
+                                # IconLocation rewrite - not on UPDATEITEM, UPDATEDIR or
+                                # ASSOCCHANGED (observed on Windows 11 26200: the all-apps
+                                # entry kept the previous brand icon through every
+                                # notification, while the same shortcut recreated by the
+                                # MSI installer refreshed immediately). Replacing the file
+                                # is what the installer does, so do the same: build the
+                                # replacement next to the target and move it over.
+                                $replaced = $false
+                                $replacementPath = ''
+                                try {
+                                    $replacementPath = Join-Path $normalizedDirectory ($shortcutFile.BaseName + '-gonavi-update-' + [Guid]::NewGuid().ToString('N').Substring(0, 8) + '.lnk')
+                                    $replacement = $shell.CreateShortcut($replacementPath)
+                                    $replacement.TargetPath = $shortcut.TargetPath
+                                    $replacement.Arguments = $shortcut.Arguments
+                                    $replacement.WorkingDirectory = $shortcut.WorkingDirectory
+                                    $replacement.WindowStyle = $shortcut.WindowStyle
+                                    $replacement.Description = $shortcut.Description
+                                    $replacement.IconLocation = $wantedIconLocation
+                                    $replacement.Save()
+                                    Move-Item -LiteralPath $replacementPath -Destination $shortcutFile.FullName -Force
+                                    $replaced = $true
+                                } catch {
+                                    if ($replacementPath -and (Test-Path -LiteralPath $replacementPath -PathType Leaf)) {
+                                        [void](Remove-Item -LiteralPath $replacementPath -Force -ErrorAction SilentlyContinue)
+                                    }
+                                    Write-ShortcutRepairLog ("shortcut replacement failed, falling back to in-place save: " + $shortcutFile.FullName + ": " + $_.Exception.Message)
+                                }
+                                if (-not $replaced) {
+                                    # Preserve the existing shortcut with an in-place
+                                    # save when sibling creation is rejected.
+                                    $shortcut.Save()
+                                }
                             }
                             $updatedCount++
                         } elseif ($isMachineShortcut) {
@@ -1213,9 +1061,10 @@ function Set-GoNaviShortcutBrandIcon {
         Send-ShellItemUpdatedNotification $normalizedIconPath
         # SHCNE_ASSOCCHANGED is intentionally NOT sent: the global icon cache
         # flush makes Explorer redraw every icon on the desktop (a visible
-        # flash on each brand switch), and since every shortcut is replaced as
-        # a whole file the per-item and per-folder notifications above are
-        # enough for the shell to re-read them (observed on Windows 11 26200).
+        # flash on each brand switch). Start Menu shortcuts use whole-file
+        # replacement; desktop shortcuts save in place and the per-item update
+        # notification above is enough for Explorer to re-read them (observed
+        # on Windows 11 26200).
         # Send-ShellAssociationChangedNotification stays available for a
         # surface that provably needs the global flush.
     } catch {

@@ -238,20 +238,42 @@ func downloadSourceProbeHop(
 	}
 	sample.viaProxy = downloadSourceProbeUsesProxy(client, req)
 
+	var traceMu sync.Mutex
+	connectStarts := make(map[string]time.Time, 2)
 	var tcpRTT, tlsRTT time.Duration
-	var connectStart, tlsStart time.Time
+	var tlsStart time.Time
 	trace := &httptrace.ClientTrace{
-		ConnectStart: func(_, _ string) { connectStart = time.Now() },
-		ConnectDone: func(_, _ string, err error) {
-			if err == nil && !connectStart.IsZero() {
-				tcpRTT = time.Since(connectStart)
-			}
+		ConnectStart: func(network, addr string) {
+			traceMu.Lock()
+			connectStarts[network+"|"+addr] = time.Now()
+			traceMu.Unlock()
 		},
-		TLSHandshakeStart: func() { tlsStart = time.Now() },
-		TLSHandshakeDone: func(_ tls.ConnectionState, err error) {
-			if err == nil && !tlsStart.IsZero() {
-				tlsRTT = time.Since(tlsStart)
+		ConnectDone: func(network, addr string, err error) {
+			if err != nil {
+				return
 			}
+			now := time.Now()
+			traceMu.Lock()
+			if started, ok := connectStarts[network+"|"+addr]; ok && !started.IsZero() {
+				tcpRTT = now.Sub(started)
+			}
+			traceMu.Unlock()
+		},
+		TLSHandshakeStart: func() {
+			traceMu.Lock()
+			tlsStart = time.Now()
+			traceMu.Unlock()
+		},
+		TLSHandshakeDone: func(_ tls.ConnectionState, err error) {
+			if err != nil {
+				return
+			}
+			now := time.Now()
+			traceMu.Lock()
+			if !tlsStart.IsZero() {
+				tlsRTT = now.Sub(tlsStart)
+			}
+			traceMu.Unlock()
 		},
 	}
 	req = req.WithContext(httptrace.WithClientTrace(req.Context(), trace))
@@ -265,14 +287,19 @@ func downloadSourceProbeHop(
 	_ = resp.Body.Close()
 	sample.status = resp.StatusCode
 
+	traceMu.Lock()
+	gotTLS := tlsRTT
+	gotTCP := tcpRTT
+	traceMu.Unlock()
+
 	// Prefer the TLS round trip (HTTPS, proxy-aware), then the raw TCP connect (plain HTTP).
 	// Fall back to the full request only when neither event fired.
 	measured := elapsed
 	switch {
-	case tlsRTT > 0:
-		measured = tlsRTT
-	case tcpRTT > 0:
-		measured = tcpRTT
+	case gotTLS > 0:
+		measured = gotTLS
+	case gotTCP > 0:
+		measured = gotTCP
 	}
 	sample.handshake = measured
 
@@ -453,6 +480,7 @@ func (a *App) ProbeDownloadSourceLatencies(force bool) DownloadSourceLatencyRepo
 	if probeFn == nil {
 		probeFn = probeDownloadSourceLatency
 		client = newDownloadSourceProbeClient()
+		defer client.CloseIdleConnections()
 	}
 
 	targets := downloadSourceProbeTargets()

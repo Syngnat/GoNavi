@@ -1,6 +1,8 @@
 package app
 
 import (
+	"strings"
+
 	"GoNavi-Wails/internal/ai"
 	"GoNavi-Wails/internal/db"
 	"GoNavi-Wails/internal/esconsole"
@@ -8,6 +10,13 @@ import (
 )
 
 func isReadOnlySQLQuery(dbType string, query string) bool {
+	if isPluginDataSourceType(dbType) {
+		dialect, ok := pluginDataSourceDialect(dbType)
+		if !ok {
+			return false
+		}
+		dbType = dialect
+	}
 	switch normalizeSQLClassifierDBType(dbType) {
 	case "hive":
 		if hiveQueryMayRunExternalCode(query) {
@@ -44,7 +53,39 @@ func isReadOnlySQLQuery(dbType string, query string) bool {
 			return !db.InfluxFluxQueryWrites(query)
 		}
 	}
-	if hasExecutableSQLComment(dbType, query) || hasDatabaseJobMutationSQL(dbType, query) {
+
+	if !areAllSplitSQLStatementsReadOnly(dbType, query, false) {
+		return false
+	}
+	if strings.ContainsRune(query, '\\') && !areAllSplitSQLStatementsReadOnly(dbType, query, true) {
+		return false
+	}
+	return isReadOnlySingleSQLStatement(dbType, query)
+}
+
+// areAllSplitSQLStatementsReadOnly guards against semicolon-chained statements
+// (such as `SELECT 1; ROLLBACK; SELECT purge_orders()`) and backslash-escape
+// differentials between PostgreSQL standard_conforming_strings and MySQL
+// backslash escapes when an unsplit SQL string reaches isReadOnlySQLQuery.
+func areAllSplitSQLStatementsReadOnly(dbType string, query string, backslashEscapes bool) bool {
+	statements := splitSQLStatementsForDialectMode(dbType, query, backslashEscapes)
+	if len(statements) <= 1 {
+		return true
+	}
+	for _, stmt := range statements {
+		trimmed := strings.TrimSpace(stmt)
+		if trimmed == "" {
+			continue
+		}
+		if isSQLTransactionControlStatement(trimmed) || !isReadOnlySingleSQLStatement(dbType, trimmed) {
+			return false
+		}
+	}
+	return true
+}
+
+func isReadOnlySingleSQLStatement(dbType string, query string) bool {
+	if hasExecutableSQLComment(dbType, query) || hasDatabaseJobMutationSQL(dbType, query) || sqlHasSideEffectFunctionCall(query, dbType) {
 		return false
 	}
 

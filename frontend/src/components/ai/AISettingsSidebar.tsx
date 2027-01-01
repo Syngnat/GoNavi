@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import {
   ApiOutlined,
   AppstoreOutlined,
@@ -12,6 +12,7 @@ import {
 } from '@ant-design/icons';
 import AiSparkOutlined from '../icons/AiSparkOutlined';
 
+import { GonaviSlidingActivePill } from '../../ui-kit/primitives/SlidingActivePill';
 import { t as catalogTranslate } from '../../i18n/catalog';
 import { useOptionalI18n } from '../../i18n/provider';
 import type { OverlayWorkbenchTheme } from '../../utils/overlayWorkbenchTheme';
@@ -63,12 +64,27 @@ const AISettingsSidebar: React.FC<AISettingsSidebarProps> = ({
 }) => {
   const i18n = useOptionalI18n();
   const copy = (key: string) => (i18n?.t ?? ((catalogKey) => catalogTranslate('en-US', catalogKey)))(key);
+  const tablistRef = useRef<HTMLDivElement>(null);
 
   return (
     <nav className="gonavi-ai-settings-sidebar" aria-label={copy('ai_settings.nav.title')}
       style={{ flex: '0 0 148px', minHeight: 0, height: '100%', overflowY: 'auto', overflowX: 'hidden', padding: '0 12px 16px 0', borderRight: `1px solid ${overlayTheme.divider}` }}>
       <div style={{ marginBottom: 10, paddingLeft: 8, fontSize: 12, fontWeight: 700, color: overlayTheme.titleText }}>{copy('ai_settings.nav.title')}</div>
-      <div role="tablist" aria-label={copy('ai_settings.nav.title')} aria-orientation="vertical" style={{ display: 'grid', gap: 2 }}>
+      <div
+        ref={tablistRef}
+        className="gonavi-ai-settings-sidebar-list"
+        role="tablist"
+        aria-label={copy('ai_settings.nav.title')}
+        aria-orientation="vertical"
+        style={{ display: 'grid', gap: 2 }}
+      >
+        <GonaviSlidingActivePill
+          containerRef={tablistRef}
+          activeSelector=".gonavi-ai-settings-nav-item.is-active"
+          deps={[activeSection, darkMode]}
+          className="gn-ai-sidebar-active-pill"
+          style={{ background: overlayTheme.selectedBg }}
+        />
         {AI_SETTINGS_NAV_ITEMS.map((item, index) => {
           const active = activeSection === item.key;
           return <button

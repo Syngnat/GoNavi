@@ -2,6 +2,7 @@ import { Select, Checkbox, Alert, InputNumber } from 'antd';
 import { t } from '../../i18n';
 import type { TableExportScope } from '../../types';
 import { createTableExportFormatOptions } from './tableExportWorkbenchOptions';
+import { TableExportHeaderOptionsFields } from './TableExportHeaderOptionsFields';
 import {
   type DataExportFormat,
   DataExportColumnSelect,
@@ -30,6 +31,12 @@ export interface TableExportSingleScopeFieldsProps {
   setSelectedColumns: TableExportStateApi['setSelectedColumns'];
   xlsxMaxRowsPerSheet: TableExportStateApi['xlsxMaxRowsPerSheet'];
   setXlsxMaxRowsPerSheet: TableExportStateApi['setXlsxMaxRowsPerSheet'];
+  useColumnComments: TableExportStateApi['useColumnComments'];
+  setUseColumnComments: TableExportStateApi['setUseColumnComments'];
+  includeColumnNameWithComment: TableExportStateApi['includeColumnNameWithComment'];
+  setIncludeColumnNameWithComment: TableExportStateApi['setIncludeColumnNameWithComment'];
+  includeColumnTypeInHeader: TableExportStateApi['includeColumnTypeInHeader'];
+  setIncludeColumnTypeInHeader: TableExportStateApi['setIncludeColumnTypeInHeader'];
   supportsSqlFormat?: boolean;
 }
 
@@ -37,7 +44,9 @@ export const TableExportSingleScopeFields = ({
   secondaryTextColor, scope, isConfigurationLocked, scopeOptions, setScope, activeScopeOption,
   format, setFormat, activeScopeQuery, includeDropIfExists, setIncludeDropIfExists,
   availableColumns, selectedColumns, loadingColumns, setSelectedColumns, xlsxMaxRowsPerSheet,
-  setXlsxMaxRowsPerSheet, supportsSqlFormat = true,
+  setXlsxMaxRowsPerSheet, useColumnComments, setUseColumnComments, includeColumnNameWithComment,
+  setIncludeColumnNameWithComment, includeColumnTypeInHeader, setIncludeColumnTypeInHeader,
+  supportsSqlFormat = true,
 }: TableExportSingleScopeFieldsProps) => (
   <>
     <div>
@@ -106,6 +115,17 @@ export const TableExportSingleScopeFields = ({
         </div>
       </div>
     ) : null}
+
+    <TableExportHeaderOptionsFields
+      format={format}
+      disabled={isConfigurationLocked}
+      useColumnComments={useColumnComments}
+      setUseColumnComments={setUseColumnComments}
+      includeColumnNameWithComment={includeColumnNameWithComment}
+      setIncludeColumnNameWithComment={setIncludeColumnNameWithComment}
+      includeColumnTypeInHeader={includeColumnTypeInHeader}
+      setIncludeColumnTypeInHeader={setIncludeColumnTypeInHeader}
+    />
 
     {format === 'xlsx' ? (
       <div>

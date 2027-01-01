@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { invokeAccountCommand, parseScanAccountModels, type ScannedModelItem } from './aiPluginProviderAccountApi';
 import {
   formatContextTier,
@@ -19,29 +19,65 @@ interface AIPluginProviderModelScanProps {
   pluginId?: string;
   t: CopyText;
   selected: string[];
-  /** 插件清单里声明的模型：名称与窗口优先展示插件自己写的那份。 */
+  // Models declared in the plugin manifest take precedence for display metadata.
   declared?: readonly DeclaredModel[];
-  /** models.dev 公共目录索引：声明缺失时补名称与窗口。 */
+  // Public models.dev catalog fallback when manifest metadata is absent.
   catalog: Map<string, ModelCatalogEntry>;
   onChange: (models: string[]) => void;
   /** Saves the provider right here so the model list never needs the footer. */
   onSave?: () => void;
   saving?: boolean;
-  /** 回传扫描结果给编辑器：测试前要按当前密钥过滤可用模型。 */
+  // Reports scanned models back to the editor for per-key model validation before test.
   onScanned?: (items: ScannedModelItem[]) => void;
 }
+
+const dedupeModelIds = (ids: readonly string[]): string[] => {
+  const seen = new Set<string>();
+  const unique: string[] = [];
+  for (const raw of ids) {
+    if (typeof raw !== 'string') continue;
+    const id = raw.trim();
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    unique.push(id);
+  }
+  return unique;
+};
 
 // One row per model, toggled by click: the union of every key's model list,
 // because each key group reaches a different set on the gateway. Each row shows
 // the catalog name and context tier so a gateway alias stays readable.
-export default function AIPluginProviderModelScan({
+function AIPluginProviderModelScanInner({
   pluginId, t, selected, declared = [], catalog, onChange, onSave, saving, onScanned,
 }: AIPluginProviderModelScanProps) {
   const [scanning, setScanning] = useState(false);
-  const [scanned, setScanned] = useState<ScannedModelItem[]>(() => selected.map((id) => ({ id, name: '', contextWindow: 0, keyIds: [] })));
+  const [scanned, setScanned] = useState<ScannedModelItem[]>(() =>
+    dedupeModelIds(selected).map((id) => ({ id, name: '', contextWindow: 0, keyIds: [] })),
+  );
   const [query, setQuery] = useState('');
   const [draft, setDraft] = useState('');
   const [message, setMessage] = useState('');
+  const mountedRef = useRef(true);
+  const scannedRef = useRef(scanned);
+  scannedRef.current = scanned;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  // Keep externally added selections (e.g. picking a free model from Benefits) visible in the scan list.
+  useEffect(() => {
+    const uniqueSelected = dedupeModelIds(selected);
+    setScanned((current) => {
+      const existing = new Set(current.map((item) => item.id));
+      const missing = uniqueSelected.filter((id) => !existing.has(id));
+      if (missing.length === 0) return current;
+      return [...missing.map((id) => ({ id, name: '', contextWindow: 0, keyIds: [] })), ...current];
+    });
+  }, [selected]);
   const chosen = useMemo(() => new Set(selected), [selected]);
   const scannedById = useMemo(() => new Map(scanned.map((item) => [item.id, item])), [scanned]);
   const visible = useMemo(() => {
@@ -63,16 +99,17 @@ export default function AIPluginProviderModelScan({
     setScanning(true);
     setMessage('');
     const outcome = await invokeAccountCommand(pluginId, 'account.listModels', parseScanAccountModels);
+    if (!mountedRef.current) return;
     setScanning(false);
     if (outcome.kind !== 'ok') {
       setMessage(outcome.kind === 'error' && outcome.message ? outcome.message : t('plugin.ai_provider.models_scan_failed'));
       return;
     }
-    // 扫描结果与已有列表取并集：手工加的 ID 不该被下一次扫描挤掉，
-    // 已有的网关元数据也不会被只回 id 的那把 Key 清空。
+    // Merge freshly scanned models with the latest live list so models added or
+    // chosen from Benefits while the scan was in flight are never dropped.
     const merged: ScannedModelItem[] = [];
     const seen = new Set<string>();
-    for (const item of [...outcome.data, ...scanned]) {
+    for (const item of [...outcome.data, ...scannedRef.current]) {
       const existing = seen.has(item.id) ? merged.find((entry) => entry.id === item.id) : undefined;
       if (existing) {
         if (!existing.name) existing.name = item.name;
@@ -131,52 +168,52 @@ export default function AIPluginProviderModelScan({
           )}
         </span>
       </div>
-      <div className="gn-model-scan-head">
-        {scanned.length > 0 && (
-          <label className="gn-model-scan-search">
-            <input
-              type="search"
-              value={query}
-              placeholder={t('plugin.ai_provider.models_filter')}
-              onChange={(event) => setQuery(event.target.value)}
-            />
-          </label>
-        )}
-        <span className="gn-model-scan-actions">
+      {scanned.length > 1 && (
+        <label className="gn-model-scan-search">
           <input
-            className="gn-model-scan-input"
-            value={draft}
-            maxLength={256}
-            placeholder={t('plugin.ai_provider.models_add_placeholder')}
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key !== 'Enter') return;
-              event.preventDefault();
-              addDraft();
-            }}
+            type="search"
+            value={query}
+            placeholder={t('plugin.ai_provider.models_filter')}
+            onChange={(event) => setQuery(event.target.value)}
           />
-          <button type="button" className="gn-model-scan-link" disabled={!draft.trim()} onClick={addDraft}>
-            {t('plugin.ai_provider.models_add')}
-          </button>
-        </span>
-      </div>
+        </label>
+      )}
       {visible.length > 0 && (
         <div className="gn-model-chips">
-          {visible.map((item) => (
+          {visible.map((item, index) => (
             <button
               type="button"
               key={item.id}
               className={chosen.has(item.id) ? 'gn-model-chip is-on' : 'gn-model-chip'}
+              style={{ '--gn-stagger-index': Math.min(index, 12) } as CSSProperties}
               aria-pressed={chosen.has(item.id)}
               title={item.id}
               onClick={() => toggle(item.id)}
             >
               {chosen.has(item.id) && <span className="gn-model-chip-check" aria-hidden="true">✓</span>}
-              {labelFor(item.id)}
+              <span>{labelFor(item.id)}</span>
             </button>
           ))}
         </div>
       )}
+      <div className="gn-model-scan-add-row">
+        <input
+          className="gn-model-scan-input"
+          value={draft}
+          maxLength={256}
+          placeholder={t('plugin.ai_provider.models_add_placeholder')}
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter') return;
+            if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+            event.preventDefault();
+            addDraft();
+          }}
+        />
+        <button type="button" className="gn-model-scan-add-btn" disabled={!draft.trim()} onClick={addDraft}>
+          {t('plugin.ai_provider.models_add')}
+        </button>
+      </div>
       <p className="gn-model-scan-source">
         {t(catalog.size > 0 ? 'plugin.ai_provider.models_source' : 'plugin.ai_provider.models_catalog_unavailable')}
       </p>
@@ -184,3 +221,6 @@ export default function AIPluginProviderModelScan({
     </div>
   );
 }
+
+const AIPluginProviderModelScan = memo(AIPluginProviderModelScanInner);
+export default AIPluginProviderModelScan;

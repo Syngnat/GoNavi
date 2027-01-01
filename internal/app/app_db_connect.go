@@ -98,6 +98,7 @@ func (a *App) connectAndCacheDatabase(effectiveConfig connection.ConnectionConfi
 	}
 	if existing, exists = a.dbCache[key]; exists && existing.inst != nil {
 		existing = keepAlivePolicy.apply(existing, now)
+		existing.lastUsedAt = now
 		a.dbCache[key] = existing
 		if clearErr := a.clearConnectFailuresForFlightLocked(flight, initialKey, key); clearErr != nil {
 			a.mu.Unlock()
@@ -115,6 +116,7 @@ func (a *App) connectAndCacheDatabase(effectiveConfig connection.ConnectionConfi
 	a.dbCache[key] = cachedDatabase{
 		inst:              dbInst,
 		lastPing:          now,
+		lastUsedAt:        now,
 		lastKeepAliveAt:   now,
 		config:            normalizeCacheKeyConfig(effectiveConfig),
 		keepAliveEnabled:  keepAlivePolicy.enabled,
@@ -250,16 +252,43 @@ func (a *App) clearConnectFailureCooldownsForConfig(config connection.Connection
 		return 0
 	}
 	matchKey := getConnectionReleaseMatchKey(config)
+	baseCacheKey := getCacheKey(config)
+	metadataCacheKey := baseCacheKey + metadataLaneCacheKeySuffix
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	cleared := 0
 	for key, failure := range a.connectFailures {
-		if failure.releaseMatchKey == matchKey {
+		if failure.releaseMatchKey == matchKey || key == baseCacheKey || key == metadataCacheKey {
 			delete(a.connectFailures, key)
 			cleared++
 		}
 	}
 	return cleared
+}
+
+func (a *App) clearConnectFailureCooldownsForEffectiveConfig(effectiveConfig connection.ConnectionConfig) int {
+	if a == nil {
+		return 0
+	}
+	cleared := a.clearConnectFailureCooldownsForConfig(effectiveConfig)
+	if a.metadataSession != nil && a.metadataSession.owner != nil && a.metadataSession.owner != a {
+		cleared += a.metadataSession.owner.clearConnectFailureCooldownsForConfig(effectiveConfig)
+	}
+	if cleared > 0 {
+		logger.Infof("显式刷新已清理数据库连接失败冷却：%s 数量=%d", formatConnSummary(effectiveConfig), cleared)
+	}
+	return cleared
+}
+
+func (a *App) clearConnectFailureCooldownsForRunConfig(config connection.ConnectionConfig) int {
+	if a == nil {
+		return 0
+	}
+	effectiveConfig, err := a.resolveEffectiveConnectionConfig(config)
+	if err != nil {
+		effectiveConfig = config
+	}
+	return a.clearConnectFailureCooldownsForEffectiveConfig(effectiveConfig)
 }
 
 func (a *App) clearConnectFailuresForFlightLocked(flight *databaseConnectFlight, keys ...string) error {

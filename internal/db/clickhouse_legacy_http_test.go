@@ -127,6 +127,9 @@ func TestClickHouseLegacyHTTPStreamDeliversRowsBeforeEOF(t *testing.T) {
 	if !reflect.DeepEqual(consumer.columns, []string{"n"}) {
 		t.Fatalf("columns = %#v", consumer.columns)
 	}
+	if !reflect.DeepEqual(consumer.types, []string{"UInt64"}) {
+		t.Fatalf("types = %#v", consumer.types)
+	}
 	if !reflect.DeepEqual(consumer.values, [][]interface{}{{int64(1)}, {int64(2)}}) {
 		t.Fatalf("values = %#v", consumer.values)
 	}
@@ -255,6 +258,7 @@ func newClickHouseLegacyHTTPTestClientWithOptions(t *testing.T, server *httptest
 type legacyHTTPTestStreamConsumer struct {
 	mu       sync.Mutex
 	columns  []string
+	types    []string
 	values   [][]interface{}
 	firstRow chan struct{}
 	once     sync.Once
@@ -264,6 +268,13 @@ func (c *legacyHTTPTestStreamConsumer) SetColumns(columns []string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.columns = append([]string(nil), columns...)
+	return nil
+}
+
+func (c *legacyHTTPTestStreamConsumer) SetColumnTypes(types []string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.types = append([]string(nil), types...)
 	return nil
 }
 

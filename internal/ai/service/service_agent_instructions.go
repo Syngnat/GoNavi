@@ -76,8 +76,32 @@ func (s *Service) agentInstructions(_ context.Context, request runharness.Instru
 	if len(own) > 0 {
 		parts = append(parts, "## The user's own instructions\n"+strings.Join(own, "\n\n"))
 	}
+	if semanticBlock := s.semanticPromptForWorkspace(request.Workspace, request.Provider, strings.EqualFold(strings.TrimSpace(request.Provider), builtinAIProviderID)); semanticBlock != "" {
+		parts = append(parts, semanticBlock)
+	}
+	if pinned := s.pinnedItemsForSession(request.SessionID); len(pinned) > 0 {
+		lines := make([]string, 0, len(pinned))
+		for _, item := range pinned {
+			lines = append(lines, "- "+item)
+		}
+		parts = append(parts, "## Pinned context & hard constraints\n"+strings.Join(lines, "\n"))
+	}
+	if digest := s.compactedDigestForSession(request.SessionID); digest != "" {
+		parts = append(parts, "## Working memory from compacted turns\n"+digest)
+	}
+	if workspaceContextKind(request.Workspace) == "database" &&
+		!strings.EqualFold(strings.TrimSpace(request.Provider), builtinAIProviderID) &&
+		request.TaskKind.Normalize() != runharness.AgentTaskKindQueryEditorGeneration {
+		parts = append(parts, phase6AgentWorkflowGuidance)
+	}
 	return strings.Join(parts, "\n\n")
 }
+
+const phase6AgentWorkflowGuidance = `## GoNavi safety & cross-workbench orchestration protocol
+- Before running any single-table UPDATE or DELETE, call preview_mutation first to inspect estimated affected rows, Before/After diffs, lock hazards, and Undo SQL.
+- Before proposing ALTER TABLE, CREATE INDEX, DROP, or TRUNCATE, call analyze_sql_risk to verify online DDL safety.
+- For cross-database reconciliation, local CSV/XLSX matching, or multi-batch data processing (>200 rows), prefer run_script or export_query_to_file instead of paginating raw rows into chat.
+- When handing off a ready-to-review SQL draft, ER diagram selection, session lock view, DataSync comparison, or Script Workbench draft, you may call open_workbench_action so the user gets a one-click workbench launch card.`
 
 // workspaceContextKind says what the person is working on: a JVM (its diagnostic console, or
 // the rest), a database connection, or nothing in particular.

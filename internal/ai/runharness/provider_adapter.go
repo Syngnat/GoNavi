@@ -343,7 +343,11 @@ func cloneAIToolCalls(calls []ai.ToolCall) []ai.ToolCall {
 func toAIMessages(messages []Message) ([]ai.Message, error) {
 	result := make([]ai.Message, 0, len(messages))
 	for _, message := range messages {
-		converted := ai.Message{Role: message.Role, Content: message.Content, Images: append([]string(nil), message.Images...), ToolCallID: message.ToolCallID, ReasoningContent: message.Reasoning}
+		content := message.Content
+		if message.Role == "system" {
+			content = stabilizeWorkspaceSystemPromptForCache(content)
+		}
+		converted := ai.Message{Role: message.Role, Content: content, Images: append([]string(nil), message.Images...), ToolCallID: message.ToolCallID, ReasoningContent: message.Reasoning}
 		if len(message.ToolCalls) > 0 {
 			calls, err := decodePersistedToolCalls(message.ToolCalls)
 			if err != nil {

@@ -5,6 +5,7 @@ export type DataImportDelimiter = 'auto' | 'comma' | 'tab' | 'semicolon' | 'pipe
 
 export interface DataImportPreferences {
   continueOnError: boolean;
+  createRollbackSnapshot: boolean;
   conflictPolicy: DataImportConflictPolicy;
   conflictKeyColumns: string[];
   encoding: DataImportEncoding;
@@ -17,6 +18,7 @@ export interface DataImportPreferences {
 
 export const DEFAULT_DATA_IMPORT_PREFERENCES: DataImportPreferences = Object.freeze({
   continueOnError: false,
+  createRollbackSnapshot: false,
   conflictPolicy: 'stop',
   conflictKeyColumns: [],
   encoding: 'auto',
@@ -32,10 +34,14 @@ const conflictPolicies = new Set<DataImportConflictPolicy>(['stop', 'skip_duplic
 const encodings = new Set<DataImportEncoding>(['auto', 'utf-8', 'utf-16le', 'utf-16be', 'gb18030']);
 const delimiters = new Set<DataImportDelimiter>(['auto', 'comma', 'tab', 'semicolon', 'pipe']);
 
-const isDataImportPreferences = (value: unknown): value is DataImportPreferences => {
+const isDataImportPreferences = (value: unknown): value is Partial<DataImportPreferences> => {
   if (!value || typeof value !== 'object') return false;
   const candidate = value as Partial<DataImportPreferences>;
   return typeof candidate.continueOnError === 'boolean'
+    && (
+      candidate.createRollbackSnapshot === undefined
+      || typeof candidate.createRollbackSnapshot === 'boolean'
+    )
     && conflictPolicies.has(candidate.conflictPolicy as DataImportConflictPolicy)
     && Array.isArray(candidate.conflictKeyColumns)
     && candidate.conflictKeyColumns.length <= 64
@@ -71,7 +77,11 @@ export const loadDataImportPreferences = (
     if (!raw) return { ...DEFAULT_DATA_IMPORT_PREFERENCES };
     const parsed: unknown = JSON.parse(raw);
     return isDataImportPreferences(parsed)
-      ? { ...parsed }
+      ? {
+        ...DEFAULT_DATA_IMPORT_PREFERENCES,
+        ...parsed,
+        createRollbackSnapshot: parsed.createRollbackSnapshot === true,
+      }
       : { ...DEFAULT_DATA_IMPORT_PREFERENCES };
   } catch {
     return { ...DEFAULT_DATA_IMPORT_PREFERENCES };

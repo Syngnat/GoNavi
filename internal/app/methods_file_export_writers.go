@@ -154,10 +154,11 @@ func (c *countingExportConsumer) ConsumeRowValues(values []interface{}) error {
 }
 
 type csvExportFileWriter struct {
-	writer         *dataexport.CSV
-	columns        []string
-	record         []string
-	columnComments map[string]string
+	writer        *dataexport.CSV
+	columns       []string
+	record        []string
+	headerOptions exportHeaderOptions
+	headerPending bool
 }
 
 func newCSVExportFileWriter(f io.Writer, columnComments map[string]string, encodings ...string) (*csvExportFileWriter, error) {
@@ -169,24 +170,60 @@ func newCSVExportFileWriter(f io.Writer, columnComments map[string]string, encod
 	if err != nil {
 		return nil, err
 	}
-	return &csvExportFileWriter{writer: writer, columnComments: columnComments}, nil
+	return &csvExportFileWriter{
+		writer:        writer,
+		headerOptions: exportHeaderOptions{columnComments: columnComments},
+	}, nil
 }
 
 func (w *csvExportFileWriter) SetColumns(columns []string) error {
 	w.columns = append([]string(nil), columns...)
 	w.record = make([]string, len(columns))
-	return w.writer.Write(resolveExportColumnHeaders(columns, w.columnComments))
+	if w.headerOptions.shouldDeferHeaderForStreamTypes(columns) {
+		w.headerPending = true
+		return nil
+	}
+	return w.writeHeaderRow()
+}
+
+func (w *csvExportFileWriter) SetColumnTypes(types []string) error {
+	if !w.headerPending {
+		return nil
+	}
+	w.headerOptions.mergeStreamColumnTypes(w.columns, types)
+	return w.writeHeaderRow()
+}
+
+func (w *csvExportFileWriter) writeHeaderRow() error {
+	w.headerPending = false
+	return w.writer.Write(resolveExportColumnHeadersWithOptions(w.columns, w.headerOptions))
 }
 
 func (w *csvExportFileWriter) ConsumeRow(row map[string]interface{}) error {
+	if w.headerPending {
+		if err := w.writeHeaderRow(); err != nil {
+			return err
+		}
+	}
 	return w.writer.Write(fillExportRecordFromRow(w.record, row, w.columns, false))
 }
 
 func (w *csvExportFileWriter) ConsumeRowValues(values []interface{}) error {
+	if w.headerPending {
+		if err := w.writeHeaderRow(); err != nil {
+			return err
+		}
+	}
 	return w.writer.Write(fillExportRecordFromValues(w.record, values, false))
 }
 
 func (w *csvExportFileWriter) Close() error {
+	if w.headerPending {
+		if err := w.writeHeaderRow(); err != nil {
+			_ = w.writer.Close()
+			return err
+		}
+	}
 	return w.writer.Close()
 }
 
@@ -258,18 +295,19 @@ func (w *jsonExportFileWriter) Close() error {
 }
 
 type markdownExportFileWriter struct {
-	file           io.Writer
-	writer         *bufio.Writer
-	columns        []string
-	record         []string
-	columnComments map[string]string
+	file          io.Writer
+	writer        *bufio.Writer
+	columns       []string
+	record        []string
+	headerOptions exportHeaderOptions
+	headerPending bool
 }
 
 func newMarkdownExportFileWriter(f io.Writer, columnComments map[string]string) *markdownExportFileWriter {
 	return &markdownExportFileWriter{
-		file:           f,
-		writer:         bufio.NewWriterSize(f, 256*1024),
-		columnComments: columnComments,
+		file:          f,
+		writer:        bufio.NewWriterSize(f, 256*1024),
+		headerOptions: exportHeaderOptions{columnComments: columnComments},
 	}
 }
 
@@ -281,17 +319,34 @@ func (w *markdownExportFileWriter) bufWriter() *bufio.Writer {
 }
 
 func (w *markdownExportFileWriter) SetColumns(columns []string) error {
-	bw := w.bufWriter()
 	w.columns = append([]string(nil), columns...)
 	w.record = make([]string, len(columns))
-	headers := resolveExportColumnHeaders(columns, w.columnComments)
+	if w.headerOptions.shouldDeferHeaderForStreamTypes(columns) {
+		w.headerPending = true
+		return nil
+	}
+	return w.writeHeaderRow()
+}
+
+func (w *markdownExportFileWriter) SetColumnTypes(types []string) error {
+	if !w.headerPending {
+		return nil
+	}
+	w.headerOptions.mergeStreamColumnTypes(w.columns, types)
+	return w.writeHeaderRow()
+}
+
+func (w *markdownExportFileWriter) writeHeaderRow() error {
+	w.headerPending = false
+	bw := w.bufWriter()
+	headers := resolveExportColumnHeadersWithOptions(w.columns, w.headerOptions)
 	for index, header := range headers {
 		headers[index] = formatExportRecordValue(header, true)
 	}
 	if _, err := fmt.Fprintf(bw, "| %s |\n", strings.Join(headers, " | ")); err != nil {
 		return err
 	}
-	seps := make([]string, len(columns))
+	seps := make([]string, len(w.columns))
 	for i := range seps {
 		seps[i] = "---"
 	}
@@ -300,16 +355,31 @@ func (w *markdownExportFileWriter) SetColumns(columns []string) error {
 }
 
 func (w *markdownExportFileWriter) ConsumeRow(row map[string]interface{}) error {
+	if w.headerPending {
+		if err := w.writeHeaderRow(); err != nil {
+			return err
+		}
+	}
 	_, err := fmt.Fprintf(w.bufWriter(), "| %s |\n", strings.Join(fillExportRecordFromRow(w.record, row, w.columns, true), " | "))
 	return err
 }
 
 func (w *markdownExportFileWriter) ConsumeRowValues(values []interface{}) error {
+	if w.headerPending {
+		if err := w.writeHeaderRow(); err != nil {
+			return err
+		}
+	}
 	_, err := fmt.Fprintf(w.bufWriter(), "| %s |\n", strings.Join(fillExportRecordFromValues(w.record, values, true), " | "))
 	return err
 }
 
 func (w *markdownExportFileWriter) Close() error {
+	if w.headerPending {
+		if err := w.writeHeaderRow(); err != nil {
+			return err
+		}
+	}
 	if w.writer != nil {
 		return w.writer.Flush()
 	}
@@ -317,18 +387,40 @@ func (w *markdownExportFileWriter) Close() error {
 }
 
 type htmlExportFileWriter struct {
-	writer         *bufio.Writer
-	columns        []string
-	rowCount       int64
-	columnComments map[string]string
+	writer        *bufio.Writer
+	columns       []string
+	rowCount      int64
+	headerOptions exportHeaderOptions
+	headerPending bool
 }
 
 func newHTMLExportFileWriter(f io.Writer, columnComments map[string]string) *htmlExportFileWriter {
-	return &htmlExportFileWriter{writer: bufio.NewWriterSize(f, 1024*256), columnComments: columnComments}
+	return &htmlExportFileWriter{
+		writer:        bufio.NewWriterSize(f, 1024*256),
+		headerOptions: exportHeaderOptions{columnComments: columnComments},
+	}
 }
 
 func (w *htmlExportFileWriter) SetColumns(columns []string) error {
 	w.columns = append([]string(nil), columns...)
+	if w.headerOptions.shouldDeferHeaderForStreamTypes(columns) {
+		w.headerPending = true
+		return nil
+	}
+	return w.writeHeaderSection()
+}
+
+func (w *htmlExportFileWriter) SetColumnTypes(types []string) error {
+	if !w.headerPending {
+		return nil
+	}
+	w.headerOptions.mergeStreamColumnTypes(w.columns, types)
+	return w.writeHeaderSection()
+}
+
+func (w *htmlExportFileWriter) writeHeaderSection() error {
+	w.headerPending = false
+	columns := w.columns
 	if _, err := w.writer.WriteString(`<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -455,7 +547,7 @@ func (w *htmlExportFileWriter) SetColumns(columns []string) error {
 		return err
 	}
 
-	for _, col := range resolveExportColumnHeaders(columns, w.columnComments) {
+	for _, col := range resolveExportColumnHeadersWithOptions(columns, w.headerOptions) {
 		if _, err := fmt.Fprintf(w.writer, "<th>%s</th>", html.EscapeString(col)); err != nil {
 			return err
 		}
@@ -466,6 +558,11 @@ func (w *htmlExportFileWriter) SetColumns(columns []string) error {
 }
 
 func (w *htmlExportFileWriter) ConsumeRow(row map[string]interface{}) error {
+	if w.headerPending {
+		if err := w.writeHeaderSection(); err != nil {
+			return err
+		}
+	}
 	if _, err := w.writer.WriteString("<tr>"); err != nil {
 		return err
 	}
@@ -482,6 +579,11 @@ func (w *htmlExportFileWriter) ConsumeRow(row map[string]interface{}) error {
 }
 
 func (w *htmlExportFileWriter) ConsumeRowValues(values []interface{}) error {
+	if w.headerPending {
+		if err := w.writeHeaderSection(); err != nil {
+			return err
+		}
+	}
 	if _, err := w.writer.WriteString("<tr>"); err != nil {
 		return err
 	}
@@ -502,6 +604,11 @@ func (w *htmlExportFileWriter) ConsumeRowValues(values []interface{}) error {
 }
 
 func (w *htmlExportFileWriter) Close() error {
+	if w.headerPending {
+		if err := w.writeHeaderSection(); err != nil {
+			return err
+		}
+	}
 	if w.rowCount == 0 {
 		colspan := len(w.columns)
 		if colspan <= 0 {

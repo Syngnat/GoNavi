@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CaretRightOutlined } from '@ant-design/icons';
 
+import { GonaviSlidingActivePill } from '../../ui-kit/primitives/SlidingActivePill';
 import type { OverlayWorkbenchTheme } from '../../utils/overlayWorkbenchTheme';
 import SettingsCenterTreeSearch from './SettingsCenterTreeSearch';
 import { SETTINGS_CENTER_SEARCH_ENTRIES } from './settingsCenterSearchIndex';
@@ -345,6 +346,10 @@ const SettingsCenterTreeNav: React.FC<SettingsCenterTreeNavProps> = ({
     () => flattenVisibleSettingsCenterTree(displayGroups, effectiveCollapsedKeys),
     [displayGroups, effectiveCollapsedKeys],
   );
+  const visibleNodesSignature = useMemo(
+    () => visibleNodes.map((node) => node.id).join('|'),
+    [visibleNodes],
+  );
 
   const toggleCollapsed = (nodeId: string) => {
     if (searching) {
@@ -600,6 +605,13 @@ const SettingsCenterTreeNav: React.FC<SettingsCenterTreeNavProps> = ({
         });
       } : undefined}
     >
+      <GonaviSlidingActivePill
+        containerRef={treeRef}
+        activeSelector=".gonavi-settings-center-tree-node.is-active"
+        deps={[selectedNodeId, visibleNodesSignature, darkMode]}
+        className="gn-settings-tree-active-pill"
+        style={{ background: overlayTheme.selectedBg }}
+      />
       {displayGroups.map((group) => {
         const groupId = settingsCenterTreeNodeId({ type: 'group', groupKey: group.key });
         const groupExpandable = group.items.length > 0;

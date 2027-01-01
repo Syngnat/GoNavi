@@ -10,7 +10,7 @@ import {
     DATA_GRID_VIRTUAL_EDIT_RENDER_VERSION,
     CELL_KEY_SEP,
 } from './dataGridCellKeys';
-import { isPlainObject, normalizeDateTimeString, shouldOpenModalEditor } from './dataGridCellValues';
+import { isPlainObject, isStringLikeColumnType, normalizeDateTimeString, shouldOpenModalEditor } from './dataGridCellValues';
 import type { Item, VirtualEditingCellState } from './dataGridTypes';
 
 // --- Helper: Format Value ---
@@ -106,7 +106,7 @@ export const formatCellDisplayText = (val: any, columnType?: string, connectionC
             if (oceanBaseDateOnly !== null) {
                 return oceanBaseDateOnly.length > TABLE_CELL_PREVIEW_MAX_CHARS ? `${oceanBaseDateOnly.slice(0, TABLE_CELL_PREVIEW_MAX_CHARS)}…` : oceanBaseDateOnly;
             }
-            const normalized = normalizeDateTimeString(val);
+            const normalized = normalizeDateTimeString(val, columnType);
             return normalized.length > TABLE_CELL_PREVIEW_MAX_CHARS ? `${normalized.slice(0, TABLE_CELL_PREVIEW_MAX_CHARS)}…` : normalized;
         }
         return String(val);
@@ -127,7 +127,7 @@ export const formatClipboardCellText = (val: any, columnType?: string, connectio
         if (typeof val === 'string') {
             const oceanBaseDateOnly = normalizeOceanBaseOracleDateDisplayText(val, columnType, connectionConfig);
             if (oceanBaseDateOnly !== null) return oceanBaseDateOnly;
-            return normalizeDateTimeString(val);
+            return normalizeDateTimeString(val, columnType);
         }
         if (typeof val === 'object') {
             try {
@@ -235,23 +235,36 @@ export const toEditableText = (val: any): string => {
     }
 };
 
-export const toFormText = (val: any): string => {
+export const toFormText = (val: any, columnType?: string): string => {
     if (val === null || val === undefined) return '';
-    if (typeof val === 'string') return normalizeDateTimeString(val);
+    if (typeof val === 'string') return normalizeDateTimeString(val, columnType);
     return toEditableText(val);
 };
 
+const explicitOffset = /(Z|[+-]\d{2}:?\d{2})(?:\s+[A-Za-z_\/+\-]+)?$/;
+
+const equalCellStrings = (left: string, right: string, columnType?: string): boolean => {
+    // 已知字符列保留原始文本语义，增删或修改时区偏移、分隔符都必须视为实际变更。
+    if (isStringLikeColumnType(columnType)) return left === right;
+    if (normalizeDateTimeString(left) !== normalizeDateTimeString(right)) return false;
+    // 日期选择器会回传不含时区的显示值，仍按原逻辑比较。两边都带偏移时不能丢掉差异。
+    const leftOffset = explicitOffset.exec(left)?.[1];
+    const rightOffset = explicitOffset.exec(right)?.[1];
+    return !leftOffset || !rightOffset || leftOffset === rightOffset;
+};
+
 // 用于变更比较：NULL 与 undefined 视为同类空值；与空字符串严格区分。
-export const isCellValueEqualForDiff = (left: any, right: any): boolean => {
+export const isCellValueEqualForDiff = (left: any, right: any, columnType?: string): boolean => {
     if (left === right) return true;
     const leftNullish = left === null || left === undefined;
     const rightNullish = right === null || right === undefined;
     if (leftNullish || rightNullish) return leftNullish && rightNullish;
-    return toFormText(left) === toFormText(right);
+    if (typeof left === 'string' && typeof right === 'string') return equalCellStrings(left, right, columnType);
+    return toFormText(left, columnType) === toFormText(right, columnType);
 };
 
 // 渲染阶段轻量比较：避免对象值在 shouldCellUpdate 中反复深度序列化导致卡顿。
-export const isCellValueEqualForRender = (left: any, right: any): boolean => {
+export const isCellValueEqualForRender = (left: any, right: any, columnType?: string): boolean => {
     if (left === right) return true;
     const leftNullish = left === null || left === undefined;
     const rightNullish = right === null || right === undefined;
@@ -265,7 +278,7 @@ export const isCellValueEqualForRender = (left: any, right: any): boolean => {
     }
 
     if (leftType === 'string' || rightType === 'string') {
-        return normalizeDateTimeString(String(left)) === normalizeDateTimeString(String(right));
+        return equalCellStrings(String(left), String(right), columnType);
     }
     return left === right;
 };

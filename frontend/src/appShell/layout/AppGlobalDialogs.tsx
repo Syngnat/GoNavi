@@ -280,6 +280,7 @@ export const AppGlobalDialogs = ({
             onClose={closeReleaseNotesModal}
             onOpen={handleReleaseNotesModalOpen}
             darkMode={darkMode}
+            currentVersion={lastUpdateInfo?.currentVersion || aboutInfo?.version}
             version={lastUpdateInfo?.latestVersion || updateDownloadProgress.version}
             channel={lastUpdateInfo?.channel}
             releaseName={lastUpdateInfo?.releaseName}

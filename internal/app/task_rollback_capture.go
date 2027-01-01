@@ -29,6 +29,30 @@ var (
 	}
 )
 
+type taskRollbackSnapshotProgress struct {
+	Table        string
+	CurrentTable int
+	TotalTables  int
+	ExportedRows int64
+}
+
+type taskRollbackProgressCtxKey struct{}
+
+func withTaskRollbackProgressCallback(ctx context.Context, fn func(taskRollbackSnapshotProgress)) context.Context {
+	if fn == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, taskRollbackProgressCtxKey{}, fn)
+}
+
+func taskRollbackProgressCallbackFromContext(ctx context.Context) func(taskRollbackSnapshotProgress) {
+	if ctx == nil {
+		return nil
+	}
+	fn, _ := ctx.Value(taskRollbackProgressCtxKey{}).(func(taskRollbackSnapshotProgress))
+	return fn
+}
+
 type taskRollbackCapture struct {
 	Kind          taskrollback.Kind
 	TaskID        string
@@ -40,6 +64,7 @@ type taskRollbackCapture struct {
 	AllowCreate   bool
 	Skip          bool
 	DB            db.Database
+	OnProgress    func(taskRollbackSnapshotProgress)
 }
 
 func (a *App) taskRollbackStore() (*taskrollback.Store, error) {
@@ -126,7 +151,8 @@ func (a *App) captureTaskRollback(ctx context.Context, req taskRollbackCapture) 
 			_ = store.Abort(point.ID)
 		}
 	}()
-	if err := writeTaskRollbackSnapshotFile(a, ctx, req.Config, req.Database, exportNames, snapshotPath); err != nil {
+	snapshotCtx := withTaskRollbackProgressCallback(ctx, req.OnProgress)
+	if err := writeTaskRollbackSnapshotFile(a, snapshotCtx, req.Config, req.Database, exportNames, snapshotPath); err != nil {
 		return a.taskRollbackSnapshotError(err)
 	}
 	info, err := os.Stat(snapshotPath)
@@ -160,6 +186,9 @@ func (a *App) captureSQLFileRollbackPoint(ctx context.Context, job *managedImpor
 		Tables:        plan.Tables,
 		WholeDatabase: plan.WholeDatabase,
 		AllowCreate:   true,
+		OnProgress: func(progress taskRollbackSnapshotProgress) {
+			a.emitSQLFileRollbackSnapshotProgress(job, progress)
+		},
 	})
 }
 
@@ -167,7 +196,11 @@ func (a *App) captureTableImportRollbackPoint(ctx context.Context, job *managedI
 	if strings.TrimSpace(jobID) == "" {
 		return nil
 	}
-	a.noteRollbackSnapshotStage(job)
+	a.noteTableImportRollbackSnapshotStage(job, taskRollbackSnapshotProgress{
+		Table:        table,
+		CurrentTable: 1,
+		TotalTables:  1,
+	}, true)
 	return a.captureTaskRollback(ctx, taskRollbackCapture{
 		Kind:        taskrollback.KindTableImport,
 		TaskID:      jobID,
@@ -175,10 +208,17 @@ func (a *App) captureTableImportRollbackPoint(ctx context.Context, job *managedI
 		Database:    database,
 		Tables:      []string{table},
 		AllowCreate: true,
+		OnProgress: func(progress taskRollbackSnapshotProgress) {
+			a.noteTableImportRollbackSnapshotStage(job, progress, false)
+		},
 	})
 }
 
 func (a *App) captureDataSyncRollback(ctx context.Context, request syncjob.ExecutionRequest, target resolvedDataSyncJobEndpoint, mappings []syncjob.TableMapping) error {
+	return a.captureDataSyncRollbackWithReporter(ctx, request, target, mappings, nil)
+}
+
+func (a *App) captureDataSyncRollbackWithReporter(ctx context.Context, request syncjob.ExecutionRequest, target resolvedDataSyncJobEndpoint, mappings []syncjob.TableMapping, reporter syncjob.RunReporter) error {
 	if !dataSyncKindNeedsRollback(request.Definition.Kind) || !dataSyncRunShouldSnapshot(request) {
 		return nil
 	}
@@ -190,6 +230,23 @@ func (a *App) captureDataSyncRollback(ctx context.Context, request syncjob.Execu
 	if strings.TrimSpace(target.Database) == "" {
 		return nil
 	}
+	var onProgress func(taskRollbackSnapshotProgress)
+	if reporter != nil {
+		_ = reporter.ReportProgress(syncjob.RunProgress{
+			Total:   len(names),
+			Stage:   "snapshot",
+			Message: a.appText("task_rollback.stage.snapshotting", nil),
+		})
+		onProgress = func(progress taskRollbackSnapshotProgress) {
+			_ = reporter.ReportProgress(syncjob.RunProgress{
+				Current: progress.CurrentTable,
+				Total:   progress.TotalTables,
+				Table:   progress.Table,
+				Stage:   "snapshot",
+				Message: a.formatRollbackSnapshotStage(progress),
+			})
+		}
+	}
 	return a.captureTaskRollback(ctx, taskRollbackCapture{
 		Kind:        taskrollback.KindDataSync,
 		TaskID:      request.Run.ID,
@@ -198,6 +255,27 @@ func (a *App) captureDataSyncRollback(ctx context.Context, request syncjob.Execu
 		Schema:      target.Schema,
 		Tables:      names,
 		AllowCreate: true,
+		OnProgress:  onProgress,
+	})
+}
+
+func (a *App) formatRollbackSnapshotStage(progress taskRollbackSnapshotProgress) string {
+	table := strings.TrimSpace(progress.Table)
+	if table == "" || progress.TotalTables <= 0 {
+		return a.appText("task_rollback.stage.snapshotting", nil)
+	}
+	if progress.ExportedRows > 0 {
+		return a.appText("task_rollback.stage.snapshotting_table_rows", map[string]any{
+			"table":   table,
+			"current": progress.CurrentTable,
+			"total":   progress.TotalTables,
+			"rows":    progress.ExportedRows,
+		})
+	}
+	return a.appText("task_rollback.stage.snapshotting_table", map[string]any{
+		"table":   table,
+		"current": progress.CurrentTable,
+		"total":   progress.TotalTables,
 	})
 }
 
@@ -210,27 +288,67 @@ func (a *App) noteRollbackSnapshotStage(job *managedImportJob) {
 		Stage:        stage,
 		ForcePersist: true,
 	})
-	if a.ctx == nil {
+	a.emitSQLFileRollbackSnapshotEvent(job, stage, taskRollbackSnapshotProgress{})
+}
+
+func (a *App) emitSQLFileRollbackSnapshotProgress(job *managedImportJob, progress taskRollbackSnapshotProgress) {
+	if job == nil || a == nil {
+		return
+	}
+	stage := a.formatRollbackSnapshotStage(progress)
+	_ = job.update(managedImportJobProgress{
+		Stage: stage,
+	})
+	a.emitSQLFileRollbackSnapshotEvent(job, stage, progress)
+}
+
+func (a *App) emitSQLFileRollbackSnapshotEvent(job *managedImportJob, stage string, progress taskRollbackSnapshotProgress) {
+	if job == nil || a == nil || a.ctx == nil {
 		return
 	}
 	bytesRead := job.job.BytesRead
 	totalBytes := job.job.SourceBytesTotal
 	uievents.Emit(a.ctx, "sqlfile:progress", map[string]interface{}{
-		"jobId":             job.job.ID,
-		"status":            "running",
-		"stage":             stage,
-		"stageCode":         "snapshot",
-		"executed":          job.job.Succeeded,
-		"failed":            job.job.Failed,
-		"total":             job.job.Current,
-		"percent":           resolveSQLFileExecutionProgressPercent("running", bytesRead, totalBytes),
-		"bytesRead":         bytesRead,
-		"totalBytes":        totalBytes,
-		"byteProgressKind":  "rawSource",
-		"decodedBytes":      nil,
-		"decodedTotalBytes": nil,
-		"currentSQL":        "",
-		"error":             "",
+		"jobId":              job.job.ID,
+		"status":             "running",
+		"stage":              stage,
+		"stageCode":          "snapshot",
+		"snapshotTable":      strings.TrimSpace(progress.Table),
+		"snapshotTableIndex": progress.CurrentTable,
+		"snapshotTableTotal": progress.TotalTables,
+		"snapshotRows":       progress.ExportedRows,
+		"executed":           job.job.Succeeded,
+		"failed":             job.job.Failed,
+		"total":              job.job.Current,
+		"percent":            resolveSQLFileExecutionProgressPercent("running", bytesRead, totalBytes),
+		"bytesRead":          bytesRead,
+		"totalBytes":         totalBytes,
+		"byteProgressKind":   "rawSource",
+		"decodedBytes":       nil,
+		"decodedTotalBytes":  nil,
+		"currentSQL":         "",
+		"error":              "",
+	})
+}
+
+func (a *App) noteTableImportRollbackSnapshotStage(job *managedImportJob, progress taskRollbackSnapshotProgress, forcePersist bool) {
+	if job == nil || a == nil {
+		return
+	}
+	stage := a.formatRollbackSnapshotStage(progress)
+	_ = job.update(managedImportJobProgress{
+		Stage:        stage,
+		ForcePersist: forcePersist,
+	})
+	if a.ctx == nil {
+		return
+	}
+	uievents.Emit(a.ctx, "import:progress", importProgressState{
+		JobID:         job.job.ID,
+		Stage:         "snapshot",
+		StageDetail:   stage,
+		SnapshotTable: strings.TrimSpace(progress.Table),
+		SnapshotRows:  progress.ExportedRows,
 	})
 }
 
@@ -249,9 +367,22 @@ func (a *App) writeTaskRollbackSnapshotFile(ctx context.Context, config connecti
 	if len(names) == 0 {
 		return os.WriteFile(dest, []byte(taskRollbackEmptySnapshot), 0o600)
 	}
+	onProgress := taskRollbackProgressCallbackFromContext(ctx)
+	var onObjectProgress func(objectName string, current, total int, exportedRows int64)
+	if onProgress != nil {
+		onObjectProgress = func(objectName string, current, total int, exportedRows int64) {
+			onProgress(taskRollbackSnapshotProgress{
+				Table:        objectName,
+				CurrentTable: current,
+				TotalTables:  total,
+				ExportedRows: exportedRows,
+			})
+		}
+	}
 	result := a.exportTablesSQLToFile(ctx, config, database, names, true, true, dest, nil, ExportFileOptions{
 		Format:              "sql",
 		IncludeDropIfExists: true,
+		onObjectProgress:    onObjectProgress,
 	}, nil)
 	if !result.Success {
 		if strings.TrimSpace(result.Message) == "" {

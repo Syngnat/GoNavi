@@ -7,6 +7,8 @@ import {
 } from '../../dataGridClipboardPayload';
 import type { CopySqlError } from '../../dataGridCopyInsert';
 import type { DataGridV2ActionsContext } from '../../useDataGridV2Actions';
+import { formatClipboardCellText } from '../core/dataGridCellDisplay';
+import { buildDataGridCommaJoinedText } from '../copy/copyCommaJoined';
 
 export interface UseDataGridV2ColumnActionsInput {
   resolveContextMenuFieldName: DataGridV2ActionsContext['resolveContextMenuFieldName'];
@@ -51,6 +53,8 @@ export interface UseDataGridV2ColumnActionsInput {
   rootRef: DataGridV2ActionsContext['rootRef'];
   selectedRowKeysRef: DataGridV2ActionsContext['selectedRowKeysRef'];
   displayDataRef: DataGridV2ActionsContext['displayDataRef'];
+  dbType?: DataGridV2ActionsContext['dbType'];
+  currentConnConfig?: DataGridV2ActionsContext['currentConnConfig'];
 }
 
 export const useDataGridV2ColumnActions = ({
@@ -62,8 +66,59 @@ export const useDataGridV2ColumnActions = ({
   GONAVI_ROW_KEY, rowKeyStr, buildClipboardCsv, buildClipboardJson, buildClipboardMarkdown, ddlText,
   navigator, currentSelectionRef, selectedCells, splitCellKey, buildSelectedCellClipboardPayload,
   isActive, isTableSurfaceActive, cellEditMode, closeCellEditMode, resetCellSelection, rootRef,
-  selectedRowKeysRef, displayDataRef,
+  selectedRowKeysRef, displayDataRef, dbType, currentConnConfig,
 }: UseDataGridV2ColumnActionsInput) => {
+  const handleCopyCommaJoined = useCallback((
+        record: Record<string, unknown> | null | undefined,
+        dataIndex: string | undefined,
+        options?: { forceColumnAllRows?: boolean },
+    ) => {
+        const activeCellSelection = currentSelectionRef.current.size > 0
+            ? currentSelectionRef.current
+            : selectedCells;
+        const activeRowSelection = selectedRowKeysRef.current.length > 0
+            ? selectedRowKeysRef.current
+            : selectedRowKeys;
+        const getColumnType = (columnName: string) => (
+            (columnMetaMap[columnName] || columnMetaMapByLowerName[columnName.toLowerCase()])?.type
+        );
+        const text = buildDataGridCommaJoinedText({
+            rows: mergedDisplayData as ReadonlyArray<Record<string, unknown>>,
+            columnOrder: displayOutputColumnNames,
+            rowKeyField: GONAVI_ROW_KEY,
+            selectedCellKeys: activeCellSelection,
+            selectedRowKeys: activeRowSelection,
+            contextRecord: record,
+            contextColumn: dataIndex,
+            forceColumnAllRows: options?.forceColumnAllRows,
+            getColumnType,
+            formatCellValue: (value, colName) => formatClipboardCellText(value, getColumnType(colName), currentConnConfig),
+            dbType: String(dbType || ''),
+            rowKeyStr,
+            splitCellKey,
+        });
+        if (!text) {
+            void message.info(translateDataGrid('data_grid.message.no_comma_joinable_values'));
+            return;
+        }
+        copyToClipboard(text);
+    }, [
+        GONAVI_ROW_KEY,
+        columnMetaMap,
+        columnMetaMapByLowerName,
+        copyToClipboard,
+        currentConnConfig,
+        currentSelectionRef,
+        dbType,
+        displayOutputColumnNames,
+        mergedDisplayData,
+        rowKeyStr,
+        selectedCells,
+        selectedRowKeys,
+        selectedRowKeysRef,
+        splitCellKey,
+        translateDataGrid,
+    ]);
   const handleV2ColumnHeaderContextMenuAction = useCallback((action: V2ColumnHeaderContextMenuActionKey) => {
         const columnName = resolveContextMenuFieldName(cellContextMenu.dataIndex, cellContextMenu.title);
         if (!columnName) {
@@ -89,6 +144,9 @@ export const useDataGridV2ColumnActions = ({
             }
             case 'copy-column-data':
                 handleCopyColumnData(columnName);
+                break;
+            case 'copy-comma-joined':
+                handleCopyCommaJoined(null, columnName, { forceColumnAllRows: true });
                 break;
             case 'sort-asc':
                 applyColumnSort(columnName, 'ascend');
@@ -155,6 +213,7 @@ export const useDataGridV2ColumnActions = ({
         dbName,
         displayColumnNames.length,
         handleCopyColumnData,
+        handleCopyCommaJoined,
         pinnedLeftColumnNames,
         setQueryOptions,
         setTablePinnedLeftColumns,
@@ -279,9 +338,12 @@ export const useDataGridV2ColumnActions = ({
     }, [buildSelectedCellsClipboardPayload, copyToClipboard]);
 
     // 行选中复制（Navicat 式空白选择列/行号选中）：列间 TAB、行间换行（TSV，含表头）。
-    const buildSelectedRowsClipboardPayload = useCallback((): DataGridClipboardPayload | null => {
+    const buildSelectedRowsClipboardPayload = useCallback((overrideRowKeys?: readonly React.Key[]): DataGridClipboardPayload | null => {
+        const sourceKeys = overrideRowKeys && overrideRowKeys.length > 0
+            ? overrideRowKeys
+            : (selectedRowKeysRef.current.length > 0 ? selectedRowKeysRef.current : selectedRowKeys);
         const keys = new Set<string>();
-        for (const key of selectedRowKeysRef.current) keys.add(String(key));
+        for (const key of sourceKeys) keys.add(String(key));
         if (keys.size === 0) return null;
         const selectedCells: Array<{ rowKey: string; colName: string }> = [];
         for (const row of mergedDisplayData as Array<Record<string, any>>) {
@@ -306,6 +368,7 @@ export const useDataGridV2ColumnActions = ({
         displayColumnNames,
         mergedDisplayData,
         rowKeyStr,
+        selectedRowKeys,
         selectedRowKeysRef,
     ]);
   
@@ -316,7 +379,7 @@ export const useDataGridV2ColumnActions = ({
             if (event.defaultPrevented) return;
             const activeElement = document.activeElement as HTMLElement | null;
             const eventTarget = event.target instanceof HTMLElement ? event.target : null;
-            const nativeShortcutGuard = 'input, textarea, select, [contenteditable="true"], .ant-modal, .ant-dropdown, .ant-select-dropdown, .ant-picker-dropdown, .ant-popover, [data-gonavi-close-shortcut-guard]';
+            const nativeShortcutGuard = 'input:not([type="checkbox"]):not([type="radio"]), textarea, select, [contenteditable="true"], .ant-modal, .ant-dropdown, .ant-select-dropdown, .ant-picker-dropdown, .ant-popover, [data-gonavi-close-shortcut-guard]';
             if (activeElement?.closest(nativeShortcutGuard) || eventTarget?.closest(nativeShortcutGuard)) {
                 return;
             }
@@ -348,7 +411,7 @@ export const useDataGridV2ColumnActions = ({
             if (event.defaultPrevented) return;
             const activeElement = document.activeElement as HTMLElement | null;
             const eventTarget = event.target instanceof HTMLElement ? event.target : null;
-            const nativeShortcutGuard = 'input, textarea, select, [contenteditable="true"], .ant-modal, .ant-dropdown, .ant-select-dropdown, .ant-picker-dropdown, .ant-popover, [data-gonavi-close-shortcut-guard]';
+            const nativeShortcutGuard = 'input:not([type="checkbox"]):not([type="radio"]), textarea, select, [contenteditable="true"], .ant-modal, .ant-dropdown, .ant-select-dropdown, .ant-picker-dropdown, .ant-popover, [data-gonavi-close-shortcut-guard]';
             if (activeElement?.closest(nativeShortcutGuard) || eventTarget?.closest(nativeShortcutGuard)) return;
             // 单元格选区优先（拖选/点选单元格）；仅行选中时整行复制（列间 TAB、行间换行）。
             let payload: DataGridClipboardPayload | null = null;
@@ -371,7 +434,7 @@ export const useDataGridV2ColumnActions = ({
             if (cellSelection.size > 0) {
                 payload = buildSelectedCellsClipboardPayload();
             } else if (rowSelection.length > 0) {
-                payload = buildSelectedRowsClipboardPayload();
+                payload = buildSelectedRowsClipboardPayload(rowSelection);
             }
             if (!payload) return;
             if (writeClipboardPayloadToEvent(event, payload)) {
@@ -449,7 +512,7 @@ export const useDataGridV2ColumnActions = ({
   return {
     handleV2ColumnHeaderContextMenuAction, getClipboardColumnNames, handleCopyQueryResultCsv,
     handleCopyQueryResultJson, handleCopyQueryResultMarkdown, handleCopyDdl,
-    handleCopySelectedCellsToClipboard, getTargets, getContextMenuTargetRows, translateCopySqlError,
+    handleCopySelectedCellsToClipboard, handleCopyCommaJoined, getTargets, getContextMenuTargetRows, translateCopySqlError,
   };
 };
 

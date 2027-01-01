@@ -243,6 +243,21 @@ func (b *AppBackend) GetResultMaskingSettings() (ai.ResultMaskingSettings, error
 	return ai.NormalizeResultMaskingSettings(inspection.Snapshot.ResultMasking), nil
 }
 
+func (b *AppBackend) GetAIFenceSettings() (ai.AIFenceSettings, error) {
+	configDir := ""
+	if b != nil {
+		configDir = strings.TrimSpace(b.configDir)
+	}
+	if configDir == "" {
+		configDir = appdata.MustResolveActiveRoot()
+	}
+	inspection, err := aiservice.NewProviderConfigStore(configDir, nil).Inspect()
+	if err != nil {
+		return ai.AIFenceSettings{}, err
+	}
+	return ai.NormalizeAIFenceSettings(inspection.Snapshot.FenceSettings), nil
+}
+
 func (b *AppBackend) AuthorizeSQLConnection(config connection.ConnectionConfig, sql string) error {
 	if b == nil || b.app == nil {
 		return fmt.Errorf("MCP backend is unavailable")
@@ -335,6 +350,10 @@ func (b *AppBackend) scriptRequestWithPolicy(request appcore.ScriptWorkbenchRunR
 	policy := appcore.ScriptWorkbenchExecutionPolicy{
 		AllowWrites: level == ai.PermissionReadWrite || level == ai.PermissionFull,
 		AllowDDL:    level == ai.PermissionFull,
+	}
+	if request.ExecutionPolicy != nil {
+		policy.AllowWrites = policy.AllowWrites && request.ExecutionPolicy.AllowWrites
+		policy.AllowDDL = policy.AllowDDL && request.ExecutionPolicy.AllowDDL
 	}
 	request.ExecutionPolicy = &policy
 	return request

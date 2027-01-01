@@ -112,6 +112,13 @@ const isEmptyCell = (value: unknown): boolean => {
 const compareScalar = (cellText: string, expected: string): number => {
   const leftNum = Number(cellText);
   const rightNum = Number(expected);
+  // 不同的长整数可能舍入为同一个 Number。只在发生这种歧义时做精确比较。
+  if (leftNum === rightNum && !Number.isSafeInteger(leftNum)
+    && /^[+-]?\d+$/.test(cellText.trim()) && /^[+-]?\d+$/.test(expected.trim())) {
+    const left = BigInt(cellText);
+    const right = BigInt(expected);
+    return left === right ? 0 : left > right ? 1 : -1;
+  }
   if (cellText !== '' && expected !== '' && Number.isFinite(leftNum) && Number.isFinite(rightNum)) {
     if (leftNum === rightNum) return 0;
     return leftNum > rightNum ? 1 : -1;
@@ -123,7 +130,7 @@ const matchSingleCondition = (row: Record<string, any>, condition: FilterConditi
   if (condition?.enabled === false) return true;
 
   const op = String(condition?.op || '').trim();
-  const column = String(condition?.column || '').trim();
+  const column = String(condition?.column || '');
   const value = String(condition?.value ?? '');
   const value2 = String(condition?.value2 ?? '');
 
@@ -136,9 +143,10 @@ const matchSingleCondition = (row: Record<string, any>, condition: FilterConditi
 
   const valueSelection = condition?.valueSelection;
   if (valueSelection) {
-    return (valueSelection.values || []).some((item) => cellText === String(item))
+    const matched = (valueSelection.values || []).some((item) => cellText === String(item))
       || (!!valueSelection.includeNull && isNullishCell(cell))
       || (!!valueSelection.includeEmpty && !isNullishCell(cell) && isEmptyCell(cell));
+    return op === 'NOT_IN' ? !matched : matched;
   }
 
   switch (op) {

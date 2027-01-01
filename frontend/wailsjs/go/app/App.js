@@ -102,6 +102,10 @@ export function CancelSavedConnectionsHealthRun(arg1) {
   return window['go']['app']['App']['CancelSavedConnectionsHealthRun'](arg1);
 }
 
+export function CancelSavedConnectionsHealthRunContext(arg1, arg2) {
+  return window['go']['app']['App']['CancelSavedConnectionsHealthRunContext'](arg1, arg2);
+}
+
 export function CancelScriptWorkbenchRun(arg1) {
   return window['go']['app']['App']['CancelScriptWorkbenchRun'](arg1);
 }
@@ -146,6 +150,10 @@ export function CloudBackupListRestorePoints() {
   return window['go']['app']['App']['CloudBackupListRestorePoints']();
 }
 
+export function CloudBackupPreviewItem(arg1, arg2, arg3) {
+  return window['go']['app']['App']['CloudBackupPreviewItem'](arg1, arg2, arg3);
+}
+
 export function CloudBackupPreviewRestore() {
   return window['go']['app']['App']['CloudBackupPreviewRestore']();
 }
@@ -154,8 +162,16 @@ export function CloudBackupRestore(arg1) {
   return window['go']['app']['App']['CloudBackupRestore'](arg1);
 }
 
+export function CloudBackupRevealSecret(arg1) {
+  return window['go']['app']['App']['CloudBackupRevealSecret'](arg1);
+}
+
 export function CloudBackupSyncNow() {
   return window['go']['app']['App']['CloudBackupSyncNow']();
+}
+
+export function CloudBackupTestConnection(arg1) {
+  return window['go']['app']['App']['CloudBackupTestConnection'](arg1);
 }
 
 export function ConfigureDriverRuntimeDirectory(arg1) {
@@ -670,6 +686,10 @@ export function DropTable(arg1, arg2, arg3) {
   return window['go']['app']['App']['DropTable'](arg1, arg2, arg3);
 }
 
+export function DropTables(arg1, arg2, arg3) {
+  return window['go']['app']['App']['DropTables'](arg1, arg2, arg3);
+}
+
 export function DropView(arg1, arg2, arg3) {
   return window['go']['app']['App']['DropView'](arg1, arg2, arg3);
 }
@@ -846,6 +866,10 @@ export function GetDMLSnapshot(arg1) {
   return window['go']['app']['App']['GetDMLSnapshot'](arg1);
 }
 
+export function GetDMLSnapshotContext(arg1, arg2) {
+  return window['go']['app']['App']['GetDMLSnapshotContext'](arg1, arg2);
+}
+
 export function GetDataRootDirectoryInfo() {
   return window['go']['app']['App']['GetDataRootDirectoryInfo']();
 }
@@ -886,6 +910,10 @@ export function GetImportJob(arg1) {
   return window['go']['app']['App']['GetImportJob'](arg1);
 }
 
+export function GetImportJobContext(arg1, arg2) {
+  return window['go']['app']['App']['GetImportJobContext'](arg1, arg2);
+}
+
 export function GetMainWindowDisplayLayout() {
   return window['go']['app']['App']['GetMainWindowDisplayLayout']();
 }
@@ -922,8 +950,16 @@ export function GetSavedConnectionsHealthRun(arg1) {
   return window['go']['app']['App']['GetSavedConnectionsHealthRun'](arg1);
 }
 
+export function GetSavedConnectionsHealthRunContext(arg1, arg2) {
+  return window['go']['app']['App']['GetSavedConnectionsHealthRunContext'](arg1, arg2);
+}
+
 export function GetSavedQueries() {
   return window['go']['app']['App']['GetSavedQueries']();
+}
+
+export function GetSavedQueriesContext(arg1) {
+  return window['go']['app']['App']['GetSavedQueriesContext'](arg1);
 }
 
 export function GetSavedQueryGroups() {
@@ -954,6 +990,10 @@ export function GetUnboundSavedQueries() {
   return window['go']['app']['App']['GetUnboundSavedQueries']();
 }
 
+export function GetUnboundSavedQueriesContext(arg1) {
+  return window['go']['app']['App']['GetUnboundSavedQueriesContext'](arg1);
+}
+
 export function GetUpdateChannel() {
   return window['go']['app']['App']['GetUpdateChannel']();
 }
@@ -964,6 +1004,10 @@ export function GetUpdateDownloadTask() {
 
 export function ImportConfigFile() {
   return window['go']['app']['App']['ImportConfigFile']();
+}
+
+export function ImportConfigFileWithSource(arg1) {
+  return window['go']['app']['App']['ImportConfigFileWithSource'](arg1);
 }
 
 export function ImportConnectionsExcelFileBase64(arg1) {
@@ -988,6 +1032,10 @@ export function ImportDataWithProgressOptions(arg1, arg2, arg3, arg4, arg5) {
 
 export function ImportDatabaseSQL(arg1, arg2, arg3, arg4, arg5) {
   return window['go']['app']['App']['ImportDatabaseSQL'](arg1, arg2, arg3, arg4, arg5);
+}
+
+export function ImportDatabaseSQLWithConfig(arg1, arg2, arg3, arg4, arg5) {
+  return window['go']['app']['App']['ImportDatabaseSQLWithConfig'](arg1, arg2, arg3, arg4, arg5);
 }
 
 export function ImportDatabaseSQLWithOptions(arg1, arg2, arg3, arg4, arg5, arg6) {
@@ -1022,8 +1070,16 @@ export function InspectSavedConnectionHealth(arg1) {
   return window['go']['app']['App']['InspectSavedConnectionHealth'](arg1);
 }
 
+export function InspectSavedConnectionHealthContext(arg1, arg2) {
+  return window['go']['app']['App']['InspectSavedConnectionHealthContext'](arg1, arg2);
+}
+
 export function InspectSavedConnectionsHealth(arg1) {
   return window['go']['app']['App']['InspectSavedConnectionsHealth'](arg1);
+}
+
+export function InspectSavedConnectionsHealthContext(arg1, arg2) {
+  return window['go']['app']['App']['InspectSavedConnectionsHealthContext'](arg1, arg2);
 }
 
 export function InspectSource(arg1, arg2, arg3) {
@@ -1102,6 +1158,10 @@ export function ListDMLSnapshots() {
   return window['go']['app']['App']['ListDMLSnapshots']();
 }
 
+export function ListDMLSnapshotsContext(arg1) {
+  return window['go']['app']['App']['ListDMLSnapshotsContext'](arg1);
+}
+
 export function ListDatabaseCharsets(arg1) {
   return window['go']['app']['App']['ListDatabaseCharsets'](arg1);
 }
@@ -1120,6 +1180,10 @@ export function ListDuckDBAttachedDatasources(arg1, arg2) {
 
 export function ListImportJobs() {
   return window['go']['app']['App']['ListImportJobs']();
+}
+
+export function ListImportJobsContext(arg1) {
+  return window['go']['app']['App']['ListImportJobsContext'](arg1);
 }
 
 export function ListInstalledFontFamilies() {
@@ -1834,6 +1898,26 @@ export function RunScriptWorkbench(arg1) {
   return window['go']['app']['App']['RunScriptWorkbench'](arg1);
 }
 
+export function SQLAnalyze(arg1) {
+  return window['go']['app']['App']['SQLAnalyze'](arg1);
+}
+
+export function SQLComplete(arg1) {
+  return window['go']['app']['App']['SQLComplete'](arg1);
+}
+
+export function SQLDefinition(arg1) {
+  return window['go']['app']['App']['SQLDefinition'](arg1);
+}
+
+export function SQLHover(arg1) {
+  return window['go']['app']['App']['SQLHover'](arg1);
+}
+
+export function SQLRename(arg1) {
+  return window['go']['app']['App']['SQLRename'](arg1);
+}
+
 export function SaveCloudBackupConfig(arg1) {
   return window['go']['app']['App']['SaveCloudBackupConfig'](arg1);
 }
@@ -1872,6 +1956,10 @@ export function SaveScriptLibraryFolder(arg1) {
 
 export function SaveScriptLibraryScript(arg1) {
   return window['go']['app']['App']['SaveScriptLibraryScript'](arg1);
+}
+
+export function ScheduleStartupMemoryTrim() {
+  return window['go']['app']['App']['ScheduleStartupMemoryTrim']();
 }
 
 export function SelectBackupDirectory(arg1) {
@@ -2038,6 +2126,10 @@ export function SetUpdateChannel(arg1) {
   return window['go']['app']['App']['SetUpdateChannel'](arg1);
 }
 
+export function SetWindowFocusedForMemoryTrim(arg1) {
+  return window['go']['app']['App']['SetWindowFocusedForMemoryTrim'](arg1);
+}
+
 export function SetWindowHiddenForMemoryTrim(arg1) {
   return window['go']['app']['App']['SetWindowHiddenForMemoryTrim'](arg1);
 }
@@ -2058,12 +2150,20 @@ export function StartSavedConnectionsHealthRun(arg1) {
   return window['go']['app']['App']['StartSavedConnectionsHealthRun'](arg1);
 }
 
+export function StartSavedConnectionsHealthRunContext(arg1, arg2) {
+  return window['go']['app']['App']['StartSavedConnectionsHealthRunContext'](arg1, arg2);
+}
+
 export function StartSecurityUpdate(arg1) {
   return window['go']['app']['App']['StartSecurityUpdate'](arg1);
 }
 
 export function StartUpdateDownload() {
   return window['go']['app']['App']['StartUpdateDownload']();
+}
+
+export function StopIdleMemoryTrim() {
+  return window['go']['app']['App']['StopIdleMemoryTrim']();
 }
 
 export function SwitchConnectionProfile(arg1, arg2, arg3) {

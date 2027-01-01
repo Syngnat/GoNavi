@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -40,22 +41,82 @@ func (m *Manager) prepareOwnerState(ctx context.Context) error {
 	return err
 }
 
+func (m *Manager) canSkipSteadyReconcile() bool {
+	if m.reconcileDirty.Load() {
+		return false
+	}
+	info, statErr := os.Stat(filepath.Join(m.root, "state.json"))
+	if errors.Is(statErr, os.ErrNotExist) {
+		m.stateCacheMu.Lock()
+		sameMissing := m.lastReconciledMissing && m.lastReconciledInfo == nil
+		m.stateCacheMu.Unlock()
+		if !sameMissing {
+			return false
+		}
+		m.mu.Lock()
+		emptyInstances := len(m.instances) == 0
+		m.mu.Unlock()
+		return emptyInstances
+	}
+	if statErr != nil {
+		return false
+	}
+	m.stateCacheMu.Lock()
+	matched := m.lastReconciledInfo != nil &&
+		!m.lastReconciledMissing &&
+		os.SameFile(m.lastReconciledInfo, info) &&
+		m.lastReconciledInfo.Size() == info.Size() &&
+		m.lastReconciledInfo.ModTime().Equal(info.ModTime())
+	m.stateCacheMu.Unlock()
+	return matched
+}
+
+func (m *Manager) markReconcileSteadySnapshot(info os.FileInfo, missing bool) {
+	if m.reconcileDirty.Load() {
+		return
+	}
+	m.stateCacheMu.Lock()
+	if missing {
+		m.lastReconciledInfo = nil
+		m.lastReconciledMissing = true
+	} else if info != nil {
+		m.lastReconciledInfo = info
+		m.lastReconciledMissing = false
+	} else {
+		m.lastReconciledInfo = nil
+		m.lastReconciledMissing = false
+	}
+	m.stateCacheMu.Unlock()
+}
+
 func (m *Manager) reconcile(ctx context.Context) {
-	state, err := m.loadState()
+	if m.canSkipSteadyReconcile() {
+		return
+	}
+	m.reconcileDirty.Store(false)
+	state, stateInfo, stateMissing, err := m.loadStateSnapshot()
 	if err != nil {
+		m.reconcileDirty.Store(true)
 		m.revokeAll()
 		return
 	}
+	mutatedInstances := false
 	m.mu.Lock()
 	for id, inst := range m.instances {
 		current, ok := state.Records[id]
 		if !ok || !current.DesiredEnabled || current.Generation != inst.record.Generation || current.Quarantined || m.opts.Disabled || dependencyReason(current, state.Records) != "" {
 			inst.ready = false
 			inst.cancel()
+			mutatedInstances = true
 		}
 	}
 	m.mu.Unlock()
 	if m.opts.Disabled {
+		if !mutatedInstances {
+			m.markReconcileSteadySnapshot(stateInfo, stateMissing)
+		} else {
+			m.reconcileDirty.Store(true)
+		}
 		return
 	}
 	for id, r := range state.Records {
@@ -70,7 +131,9 @@ func (m *Manager) reconcile(ctx context.Context) {
 		}
 		if reason != "" {
 			if r.State != StateBlocked || r.LastError != reason {
+				mutatedInstances = true
 				if err := m.updateRecord(ctx, id, r.Generation, func(value *record) { value.State = StateBlocked; value.LastError = reason; value.Generation++ }); err != nil && !errors.Is(err, ErrDisabled) {
+					m.reconcileDirty.Store(true)
 					m.failClosed()
 					return
 				}
@@ -85,9 +148,15 @@ func (m *Manager) reconcile(ctx context.Context) {
 		lifetime, cancel := context.WithCancel(ctx)
 		inst := &instance{record: r, ctx: lifetime, cancel: cancel, done: make(chan struct{})}
 		m.instances[id] = inst
+		mutatedInstances = true
 		m.mu.Unlock()
 		go m.runInstance(inst)
 	}
+	if mutatedInstances {
+		m.reconcileDirty.Store(true)
+		return
+	}
+	m.markReconcileSteadySnapshot(stateInfo, stateMissing)
 }
 func (m *Manager) revokeAll() {
 	m.mu.Lock()

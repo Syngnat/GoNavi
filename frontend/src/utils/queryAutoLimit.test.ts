@@ -3,6 +3,35 @@ import { describe, expect, it } from 'vitest';
 import { applyQueryAutoLimit } from './queryAutoLimit';
 
 describe('applyQueryAutoLimit', () => {
+  it.each(['sqlite', 'sqlite3'])('keeps keywords inside bracketed %s identifiers', (dbType) => {
+    const sql = 'SELECT * FROM t WHERE [offset] > 0 AND [limit] IS NOT NULL';
+    expect(applyQueryAutoLimit(sql, dbType, 1).sql).toBe(`${sql} LIMIT 1`);
+    expect(applyQueryAutoLimit('SELECT * FROM t WHERE [offset] > 0', dbType, 1).sql)
+      .toBe('SELECT * FROM t WHERE [offset] > 0 LIMIT 1');
+  });
+
+  it('keeps comment markers inside SQLite identifiers and inserts the cap before trailing comments', () => {
+    expect(applyQueryAutoLimit('SELECT [x--y] FROM t; -- tail', 'sqlite', 2).sql)
+      .toBe('SELECT [x--y] FROM t LIMIT 2; -- tail');
+  });
+
+  it('does not treat a backslash as an escape before a closing SQLite quote', () => {
+    const sql = "SELECT 'C:\\' AS path LIMIT 1";
+    expect(applyQueryAutoLimit(sql, 'sqlite', 5)).toMatchObject({ sql, applied: false });
+    expect(applyQueryAutoLimit("SELECT 'C:\\' AS path; -- tail", 'sqlite', 5).sql)
+      .toBe("SELECT 'C:\\' AS path LIMIT 5; -- tail");
+  });
+
+  it('recognizes the main query after quoted SQLite CTE contents', () => {
+    const sql = "WITH [offset] AS (SELECT 'C:\\' AS path) SELECT * FROM [offset]";
+    expect(applyQueryAutoLimit(sql, 'sqlite', 1).sql).toBe(`${sql} LIMIT 1`);
+  });
+
+  it('retains backslash-escaped quotes for MySQL', () => {
+    const sql = "SELECT 'it\\'s LIMIT 7' AS note";
+    expect(applyQueryAutoLimit(sql, 'mysql', 1).sql).toBe(`${sql} LIMIT 1`);
+  });
+
   const limitDialects = [
     'mysql',
     'goldendb',

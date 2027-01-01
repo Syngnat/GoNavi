@@ -9,6 +9,7 @@ export const DEFAULT_DATA_EXPORT_CSV_ENCODING: DataExportCSVEncoding = 'utf-8-bo
 
 export type DataExportFormat = 'csv' | 'xlsx' | 'json' | 'md' | 'html' | 'sql' | 'parquet' | (string & {});
 export type DataExportScope = 'selected' | 'page' | 'all' | 'filteredAll';
+export type DataExportColumnHeaderMode = 'name' | 'comment' | 'comment_name';
 
 export type DataExportFileOptions = {
   format: DataExportFormat;
@@ -18,6 +19,9 @@ export type DataExportFileOptions = {
   columns?: string[];
   useColumnComments?: boolean;
   columnComments?: Record<string, string>;
+  columnTypes?: Record<string, string>;
+  columnHeaderMode?: DataExportColumnHeaderMode;
+  includeColumnTypeInHeader?: boolean;
   xlsxMaxRowsPerSheet?: number;
   insertSQLDialect?: string;
   insertSQLTargetTable?: string;
@@ -125,6 +129,8 @@ export const normalizeDataExportDialogValues = (
     csvEncoding: initialValues?.csvEncoding || DEFAULT_DATA_EXPORT_CSV_ENCODING,
     ...(columns === undefined ? {} : { columns }),
     ...(initialValues?.useColumnComments === true ? { useColumnComments: true } : {}),
+    ...(initialValues?.columnHeaderMode ? { columnHeaderMode: initialValues.columnHeaderMode } : {}),
+    ...(initialValues?.includeColumnTypeInHeader === true ? { includeColumnTypeInHeader: true } : {}),
   };
 };
 
@@ -177,9 +183,19 @@ export const resolveDataExportFileOptions = <T extends DataExportFileOptions>(va
     format: values.format, columns: values.columns, pluginExporter: values.pluginExporter,
     ...('scope' in values ? { scope: values.scope } : {}),
   } as T;
-  const { csvEncoding, ...options } = values;
+  const {
+    csvEncoding,
+    useColumnComments,
+    columnHeaderMode,
+    includeColumnTypeInHeader,
+    ...options
+  } = values;
+  const supportsTabularHeaders = ['xlsx', 'csv', 'md', 'html'].includes(values.format);
   return {
     ...options,
     ...(values.format === 'csv' ? { csvEncoding: csvEncoding || DEFAULT_DATA_EXPORT_CSV_ENCODING } : {}),
+    ...(supportsTabularHeaders && useColumnComments !== undefined ? { useColumnComments } : {}),
+    ...(supportsTabularHeaders && columnHeaderMode !== undefined ? { columnHeaderMode } : {}),
+    ...(supportsTabularHeaders && includeColumnTypeInHeader !== undefined ? { includeColumnTypeInHeader } : {}),
   } as T;
 };

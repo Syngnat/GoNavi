@@ -1,10 +1,11 @@
-name: Build Windows 7 portable package
-description: Build the Windows 7 SP1 lightweight portable ZIP with a pinned go-win7 toolchain
+name: Build Windows 7 packages
+description: Build Windows 7 SP1 lightweight portable and full offline ZIP packages with pinned go-win7 and WebView2 109
 
 # The Win7 package needs a Go toolchain with the Windows 7 runtime patches
-# backported (upstream Go >= 1.21 no longer starts on Win7).  Pin both the
-# archive URL and its SHA-256 so a moved or tampered release cannot silently
-# change what CI executes.
+# backported (upstream Go >= 1.21 no longer starts on Win7), plus the final
+# Microsoft Edge WebView2 109.0.1518.78 x64 runtime for the all-in-one offline
+# bundle.  Pin every URL and its SHA-256 so a moved or tampered download cannot
+# silently change what CI ships.
 inputs:
   version:
     required: true
@@ -27,6 +28,18 @@ inputs:
     required: false
     default: 41fe4b3a2cb85512b78b074b66f40cac5712bc1fa3b37c0cb4c9d371b9416db2
     description: SHA-256 of the toolchain archive
+  build-offline:
+    required: false
+    default: 'true'
+    description: Also package the all-in-one Win7 offline ZIP with bundled WebView2 109
+  webview2-url:
+    required: false
+    default: https://catalog.s.download.windowsupdate.com/c/msdownload/update/software/updt/2023/02/microsoftedgestandaloneinstallerx64_402402f6bb4b801ffdd039705423f20dbb347cd6.exe
+    description: Pinned official Microsoft Update Catalog WebView2 109.0.1518.78 x64 installer
+  webview2-sha256:
+    required: false
+    default: 2b95f46a9cc69d4be099c9c825ca681dbb7051668ffae7bbb9f9eda0476afafb
+    description: SHA-256 of the pinned WebView2 109.0.1518.78 x64 installer
 
 runs:
   using: composite
@@ -177,25 +190,153 @@ runs:
         bash scripts/ci-build-wails3-win7.sh "${{ inputs.version }}" "${{ inputs.build-name }}"
         test -s "build/bin/${{ inputs.build-name }}.exe"
 
-    - name: Package Windows 7 portable ZIP
+    - name: Cache Win7 WebView2 109 Fixed Version runtime
+      if: ${{ inputs.build-offline == 'true' }}
+      uses: actions/cache@v5
+      with:
+        path: ${{ runner.temp }}/webview2-109-fixed
+        key: win7-webview2-109-${{ inputs.webview2-sha256 }}
+
+    - name: Prepare WebView2 109 Fixed Version runtime
+      if: ${{ inputs.build-offline == 'true' }}
       shell: pwsh
+      env:
+        WIN7_WEBVIEW2_URL: ${{ inputs.webview2-url }}
+        WIN7_WEBVIEW2_SHA256: ${{ inputs.webview2-sha256 }}
       run: |
         $ErrorActionPreference = 'Stop'
-        pwsh -File tools/package-windows-win7.ps1 `
-          -SourceExe "build/bin/${{ inputs.build-name }}.exe" `
-          -Version "${{ inputs.version }}" `
-          -OutputDir "win7-dist"
-        $zip = Get-ChildItem -LiteralPath 'win7-dist' -Filter 'GoNavi-*-Windows-Amd64-Win7-Portable.zip' -File |
+        $fixedDir = Join-Path $env:RUNNER_TEMP 'webview2-109-fixed'
+        $expectedExe = Join-Path $fixedDir 'msedgewebview2.exe'
+        $expectedDll = Join-Path $fixedDir 'EBWebView\x64\EmbeddedBrowserWebView.dll'
+
+        if (-not ((Test-Path -LiteralPath $expectedExe -PathType Leaf) -and (Test-Path -LiteralPath $expectedDll -PathType Leaf))) {
+          $sevenZipCmd = Get-Command 7z -ErrorAction SilentlyContinue
+          $sevenZip = if ($sevenZipCmd) {
+            $sevenZipCmd.Source
+          } elseif (Test-Path -LiteralPath 'C:\Program Files\7-Zip\7z.exe') {
+            'C:\Program Files\7-Zip\7z.exe'
+          } else {
+            throw '7z executable not found on Windows runner'
+          }
+
+          $workRoot = Join-Path $env:RUNNER_TEMP ('webview2-109-work-' + [Guid]::NewGuid().ToString('N'))
+          $installerPath = Join-Path $workRoot 'webview2-109-x64.exe'
+          $stage1 = Join-Path $workRoot 'stage1'
+          $stage2 = Join-Path $workRoot 'stage2'
+          $stage3 = Join-Path $workRoot 'stage3'
+          New-Item -ItemType Directory -Path $workRoot -Force | Out-Null
+
+          try {
+            $downloaded = $false
+            for ($attempt = 1; $attempt -le 3; $attempt++) {
+              try {
+                Invoke-WebRequest -Uri $env:WIN7_WEBVIEW2_URL -OutFile $installerPath -UseBasicParsing
+                $downloaded = $true
+                break
+              } catch {
+                if ($attempt -eq 3) { throw }
+                Write-Warning "Win7 WebView2 109 download failed (attempt $attempt/3): $($_.Exception.Message)"
+                Start-Sleep -Seconds (3 * $attempt)
+              }
+            }
+            if (-not $downloaded) { throw 'Win7 WebView2 109 runtime download failed' }
+
+            $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $installerPath).Hash.ToLowerInvariant()
+            if ($actual -ne $env:WIN7_WEBVIEW2_SHA256.ToLowerInvariant()) {
+              throw "Win7 WebView2 109 runtime SHA-256 mismatch: $actual"
+            }
+
+            $sig = Get-AuthenticodeSignature -LiteralPath $installerPath
+            if ($sig.Status -ne 'Valid' -or -not $sig.SignerCertificate -or $sig.SignerCertificate.Subject -notlike '*Microsoft*') {
+              throw "Win7 WebView2 109 runtime Authenticode verification failed: status=$($sig.Status)"
+            }
+
+            & $sevenZip x -y "-o$stage1" $installerPath | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "7z layer-1 extraction failed ($LASTEXITCODE)" }
+            $innerExe = Get-ChildItem -LiteralPath $stage1 -Filter 'MicrosoftEdge_X64_109.0.1518.78.exe*' -File | Select-Object -First 1
+            if ($null -eq $innerExe) {
+              throw "MicrosoftEdge_X64_109.0.1518.78.exe payload not found in $stage1"
+            }
+
+            & $sevenZip x -y "-o$stage2" $innerExe.FullName | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "7z layer-2 extraction failed ($LASTEXITCODE)" }
+            $msedge7z = Get-ChildItem -LiteralPath $stage2 -Filter 'MSEDGE.7z' -Recurse -File | Select-Object -First 1
+            if ($null -eq $msedge7z) {
+              throw "MSEDGE.7z not found in $stage2"
+            }
+
+            & $sevenZip x -y "-o$stage3" $msedge7z.FullName | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "7z layer-3 extraction failed ($LASTEXITCODE)" }
+            $webviewExe = Get-ChildItem -LiteralPath $stage3 -Filter 'msedgewebview2.exe' -Recurse -File | Select-Object -First 1
+            if ($null -eq $webviewExe) {
+              throw "msedgewebview2.exe not found in $stage3"
+            }
+            $runtimeSrc = $webviewExe.DirectoryName
+            if (-not (Test-Path -LiteralPath (Join-Path $runtimeSrc 'EBWebView\x64\EmbeddedBrowserWebView.dll') -PathType Leaf)) {
+              throw "EBWebView\x64\EmbeddedBrowserWebView.dll not found in $runtimeSrc"
+            }
+
+            if (Test-Path -LiteralPath $fixedDir) {
+              Remove-Item -LiteralPath $fixedDir -Recurse -Force
+            }
+            New-Item -ItemType Directory -Path $fixedDir -Force | Out-Null
+            Copy-Item -Path (Join-Path $runtimeSrc '*') -Destination $fixedDir -Recurse -Force
+          } finally {
+            if (Test-Path -LiteralPath $workRoot) {
+              Remove-Item -LiteralPath $workRoot -Recurse -Force -ErrorAction SilentlyContinue
+            }
+          }
+        }
+
+        if (-not ((Test-Path -LiteralPath $expectedExe -PathType Leaf) -and (Test-Path -LiteralPath $expectedDll -PathType Leaf))) {
+          throw "Prepared WebView2 109 Fixed Version directory is incomplete: $fixedDir"
+        }
+        "GONAVI_WIN7_WEBVIEW2_FIXED_DIR=$fixedDir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+        Write-Host "WebView2 109 Fixed Version ready at $fixedDir"
+
+    - name: Package Windows 7 ZIPs
+      shell: pwsh
+      env:
+        WIN7_BUILD_OFFLINE: ${{ inputs.build-offline }}
+      run: |
+        $ErrorActionPreference = 'Stop'
+        if ($env:WIN7_BUILD_OFFLINE -eq 'true') {
+          if ([string]::IsNullOrWhiteSpace($env:GONAVI_WIN7_WEBVIEW2_FIXED_DIR)) {
+            throw 'GONAVI_WIN7_WEBVIEW2_FIXED_DIR is empty while build-offline=true'
+          }
+          pwsh -File tools/package-windows-win7.ps1 `
+            -SourceExe "build/bin/${{ inputs.build-name }}.exe" `
+            -Version "${{ inputs.version }}" `
+            -OutputDir "win7-dist" `
+            -WebView2FixedDir "$env:GONAVI_WIN7_WEBVIEW2_FIXED_DIR"
+        } else {
+          pwsh -File tools/package-windows-win7.ps1 `
+            -SourceExe "build/bin/${{ inputs.build-name }}.exe" `
+            -Version "${{ inputs.version }}" `
+            -OutputDir "win7-dist"
+        }
+        if ($LASTEXITCODE -ne 0) {
+          throw "package-windows-win7.ps1 failed with exit code $LASTEXITCODE"
+        }
+        $portableZip = Get-ChildItem -LiteralPath 'win7-dist' -Filter 'GoNavi-*-Windows-Amd64-Win7-Portable.zip' -File |
           Select-Object -First 1
-        if ($null -eq $zip) {
+        if ($null -eq $portableZip -or $portableZip.Length -le 0) {
           throw 'Win7 portable ZIP was not produced'
         }
-        Write-Host "Created $($zip.FullName) ($($zip.Length) bytes)"
+        Write-Host "Created $($portableZip.FullName) ($($portableZip.Length) bytes)"
+        if ($env:WIN7_BUILD_OFFLINE -eq 'true') {
+          $offlineZip = Get-ChildItem -LiteralPath 'win7-dist' -Filter 'GoNavi-*-Windows-Amd64-Win7-Offline.zip' -File |
+            Select-Object -First 1
+          if ($null -eq $offlineZip -or $offlineZip.Length -le $portableZip.Length) {
+            throw 'Win7 offline ZIP was not produced or is unexpectedly small'
+          }
+          Write-Host "Created $($offlineZip.FullName) ($($offlineZip.Length) bytes)"
+        }
 
-    - name: Upload Windows 7 portable package
+    - name: Upload Windows 7 packages
       uses: actions/upload-artifact@v6
       with:
         name: ${{ inputs.artifact-name }}
-        path: win7-dist/GoNavi-*-Windows-Amd64-Win7-Portable.zip
+        path: win7-dist/GoNavi-*-Windows-Amd64-Win7-*.zip
         if-no-files-found: error
         retention-days: 7

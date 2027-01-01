@@ -26,30 +26,44 @@ func (a *App) ImportDatabaseSQL(config connection.ConnectionConfig, dbName strin
 }
 
 func (a *App) ImportDatabaseSQLWithOptions(config connection.ConnectionConfig, dbName string, filePath string, jobID string, continueOnError bool, mysqlGTIDMode string) connection.QueryResult {
-	mode, err := normalizeMySQLGTIDImportMode(mysqlGTIDMode)
-	if err != nil {
-		return connection.QueryResult{Success: false, Message: a.appText("file.backend.error.mysql_gtid_mode_invalid", nil)}
-	}
-	return a.importDatabaseSQLWithGTIDMode(config, dbName, filePath, jobID, continueOnError, mode)
+	return a.ImportDatabaseSQLWithConfig(config, dbName, filePath, jobID, DatabaseSQLImportOptions{
+		ContinueOnError:        continueOnError,
+		MySQLGTIDMode:          mysqlGTIDMode,
+		CreateRollbackSnapshot: true,
+	})
+}
+
+// ImportDatabaseSQLWithConfig executes a SQL file against a pinned database with
+// explicit execution and pre-task rollback snapshot options.
+func (a *App) ImportDatabaseSQLWithConfig(config connection.ConnectionConfig, dbName string, filePath string, jobID string, options DatabaseSQLImportOptions) connection.QueryResult {
+	return a.importDatabaseSQLWithConfigContext(context.Background(), config, dbName, filePath, jobID, options)
 }
 
 func (a *App) importDatabaseSQLWithGTIDMode(config connection.ConnectionConfig, dbName string, filePath string, jobID string, continueOnError bool, mode mysqlGTIDImportMode) (result connection.QueryResult) {
-	return a.importDatabaseSQLWithGTIDModeContext(context.Background(), config, dbName, filePath, jobID, continueOnError, mode)
+	return a.importDatabaseSQLWithGTIDModeContext(context.Background(), config, dbName, filePath, jobID, continueOnError, mode, false)
 }
 
 func (a *App) importDatabaseSQLContext(ctx context.Context, config connection.ConnectionConfig, dbName string, filePath string, jobID string, continueOnError bool, mysqlGTIDMode string) connection.QueryResult {
+	return a.importDatabaseSQLWithConfigContext(ctx, config, dbName, filePath, jobID, DatabaseSQLImportOptions{
+		ContinueOnError:        continueOnError,
+		MySQLGTIDMode:          mysqlGTIDMode,
+		CreateRollbackSnapshot: true,
+	})
+}
+
+func (a *App) importDatabaseSQLWithConfigContext(ctx context.Context, config connection.ConnectionConfig, dbName string, filePath string, jobID string, options DatabaseSQLImportOptions) connection.QueryResult {
 	mode := mysqlGTIDImportModeReject
-	if strings.TrimSpace(mysqlGTIDMode) != "" {
+	if strings.TrimSpace(options.MySQLGTIDMode) != "" {
 		var err error
-		mode, err = normalizeMySQLGTIDImportMode(mysqlGTIDMode)
+		mode, err = normalizeMySQLGTIDImportMode(options.MySQLGTIDMode)
 		if err != nil {
 			return connection.QueryResult{Success: false, Message: a.appText("file.backend.error.mysql_gtid_mode_invalid", nil)}
 		}
 	}
-	return a.importDatabaseSQLWithGTIDModeContext(ctx, config, dbName, filePath, jobID, continueOnError, mode)
+	return a.importDatabaseSQLWithGTIDModeContext(ctx, config, dbName, filePath, jobID, options.ContinueOnError, mode, !options.CreateRollbackSnapshot)
 }
 
-func (a *App) importDatabaseSQLWithGTIDModeContext(ctx context.Context, config connection.ConnectionConfig, dbName string, filePath string, jobID string, continueOnError bool, mode mysqlGTIDImportMode) (result connection.QueryResult) {
+func (a *App) importDatabaseSQLWithGTIDModeContext(ctx context.Context, config connection.ConnectionConfig, dbName string, filePath string, jobID string, continueOnError bool, mode mysqlGTIDImportMode, skipRollbackSnapshot bool) (result connection.QueryResult) {
 	if err := a.validateDatabaseSQLImportAccess(config); err != nil {
 		return connection.QueryResult{Success: false, Message: err.Error()}
 	}
@@ -78,7 +92,8 @@ func (a *App) importDatabaseSQLWithGTIDModeContext(ctx context.Context, config c
 			TransactionMode: sqlFileTransactionModeOff,
 			MySQLGTIDMode:   mode,
 			// 导入已经指定目标库时，文件里的 USE 不能把数据写进另一个库。
-			PinDatabase: strings.TrimSpace(dbName),
+			PinDatabase:          strings.TrimSpace(dbName),
+			SkipRollbackSnapshot: skipRollbackSnapshot,
 		},
 	)
 }
@@ -232,12 +247,18 @@ func (a *App) executeSQLFileWithStatementLimitPolicyContextWithPolicy(parent con
 	if err != nil {
 		return connection.QueryResult{Success: false, Message: err.Error()}
 	}
-	rollbackPlan, rollbackPlanErr := planSQLImportRollbackFile(filePath, resolveDDLDBType(config), maxStatementBytes)
-	if rollbackPlanErr != nil {
-		logger.Warnf("SQL 导入回滚面分析失败，回退整库快照：%s", rollbackPlanErr.Error())
-		rollbackPlan = sqlImportRollbackPlan{WholeDatabase: true}
+	var rollbackPlan sqlImportRollbackPlan
+	var rollbackPlanErr error
+	needsRollbackPlan := !policy.SkipRollbackSnapshot || sourceIdentity.Size <= sqlFileBatchMaxBytes
+	if needsRollbackPlan {
+		rollbackPlan, rollbackPlanErr = planSQLImportRollbackFile(filePath, resolveDDLDBType(config), maxStatementBytes)
+		if rollbackPlanErr != nil {
+			logger.Warnf("SQL 导入回滚面分析失败，回退整库快照：%s", rollbackPlanErr.Error())
+			rollbackPlan = sqlImportRollbackPlan{WholeDatabase: true}
+		}
 	}
-	fastCreateBatch := rollbackPlanErr == nil &&
+	fastCreateBatch := needsRollbackPlan &&
+		rollbackPlanErr == nil &&
 		rollbackPlan.AdditiveOnly &&
 		!continueOnError &&
 		policy.TransactionMode == sqlFileTransactionModeOff &&

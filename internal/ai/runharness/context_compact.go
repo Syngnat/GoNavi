@@ -1,8 +1,6 @@
 package runharness
 
 import (
-	"encoding/json"
-	"fmt"
 	"unicode/utf8"
 )
 
@@ -11,12 +9,16 @@ import (
 // turn is left whole so a follow-up can still call tools.
 const contextCompactPercent = 90
 
-func compactContextTranscript(messages []Message, estimate TokenEstimator, maxTokens int) ([]Message, bool) {
-	if maxTokens <= 0 || len(messages) < 2 {
+func compactContextTranscript(messages []Message, estimate TokenEstimator, maxTokens int, manualBeforeSeq int64) ([]Message, bool) {
+	if len(messages) < 2 {
 		return messages, false
 	}
-	_, tokens := contextMessagesSize(messages, estimate)
-	if tokens <= maxTokens*contextCompactPercent/100 {
+	autoCompact := false
+	if maxTokens > 0 {
+		_, tokens := contextMessagesSize(messages, estimate)
+		autoCompact = tokens > maxTokens*contextCompactPercent/100
+	}
+	if !autoCompact && manualBeforeSeq <= 0 {
 		return messages, false
 	}
 	protectFrom := len(messages) - 1
@@ -26,9 +28,15 @@ func compactContextTranscript(messages []Message, estimate TokenEstimator, maxTo
 			break
 		}
 	}
+	if !autoCompact && manualBeforeSeq > 0 && messages[protectFrom].Sequence > 0 && messages[protectFrom].Sequence <= manualBeforeSeq {
+		protectFrom = len(messages)
+	}
 	compacted := cloneContextMessages(messages)
 	changed := false
 	for index := 0; index < protectFrom; index++ {
+		if !autoCompact && manualBeforeSeq > 0 && compacted[index].Sequence > manualBeforeSeq {
+			continue
+		}
 		next, ok := compactContextMessage(compacted[index])
 		if !ok {
 			continue
@@ -56,7 +64,7 @@ func compactContextMessage(message Message) (Message, bool) {
 		}
 	case "assistant":
 		if utf8.RuneCountInString(message.Content) > 320 {
-			message.Content = clipContextRunes(message.Content, 320)
+			message.Content = compactAssistantProjection(message.Content)
 			changed = true
 		}
 	case "user":
@@ -69,13 +77,19 @@ func compactContextMessage(message Message) (Message, bool) {
 }
 
 func compactToolProjection(content string) string {
-	var payload map[string]any
-	if json.Unmarshal([]byte(content), &payload) == nil {
-		if text, ok := payload["error"].(string); ok && text != "" {
-			return fmt.Sprintf(`{"error":%q}`, clipContextRunes(text, 160))
+	return extractStructuredToolProjection(content)
+}
+
+func compactAssistantProjection(content string) string {
+	if match := reSQLFenceBlock.FindStringSubmatch(content); len(match) == 2 {
+		lead := clipContextRunes(content, 180)
+		sqlSnippet := collapseWhitespace(match[1], 120)
+		combined := lead + "\n[SQL: " + sqlSnippet + "]"
+		if utf8.RuneCountInString(combined) < utf8.RuneCountInString(content) {
+			return combined
 		}
 	}
-	return fmt.Sprintf("[earlier tool result omitted, %d bytes]", len(content))
+	return clipContextRunes(content, 320)
 }
 
 func clipContextRunes(text string, limit int) string {

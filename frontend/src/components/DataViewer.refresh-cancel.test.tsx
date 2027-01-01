@@ -31,6 +31,7 @@ const backendApp = vi.hoisted(() => ({
   DBQueryWithCancel: vi.fn(),
   CancelQuery: vi.fn(),
   DBGetColumns: vi.fn(),
+  DBGetColumnsWithCancel: vi.fn(),
   DBGetIndexes: vi.fn(),
 }));
 
@@ -114,6 +115,9 @@ describe('Table refresh cancellation', () => {
     backendApp.DBQueryApplicationWithCancel.mockImplementation((config, dbName, sql) => backendApp.DBQuery(config, dbName, sql));
     backendApp.CancelQuery.mockResolvedValue({ success: true });
     backendApp.DBGetColumns.mockResolvedValue({ success: true, data: [{ name: 'ID', key: 'PRI' }] });
+    backendApp.DBGetColumnsWithCancel.mockImplementation((config, dbName, tableName) => (
+      backendApp.DBGetColumns(config, dbName, tableName)
+    ));
     backendApp.DBGetIndexes.mockResolvedValue({ success: true, data: [] });
     backendApp.DBQuery.mockImplementation(async (_config, _db, sql: string) => ({ success: true,
       data: sql.includes('information_schema.tables') ? [{ approx_total: 500 }] : createRows(101), fields: ['ID'] }));
@@ -201,6 +205,99 @@ describe('Table refresh cancellation', () => {
     });
     expect(props().loading).toBe(false);
     expect(props().data[0].ID).toBe(42);
+    renderer.unmount();
+  });
+
+  it('aborts without running main query when DBGetColumns fails with a connection timeout and recovers on reload', async () => {
+    backendApp.DBGetColumns.mockResolvedValueOnce({
+      success: false,
+      message: '数据库连接超时：mysql db.example:3306/app：dial tcp 198.51.100.10:3306: i/o timeout',
+    });
+    // Keep DBGetIndexes unresolved to ensure a column connection timeout does not stall on indexes.
+    backendApp.DBGetIndexes.mockImplementationOnce(() => new Promise(() => undefined));
+
+    const renderer = await renderViewer();
+
+    expect(props().loading).toBe(false);
+    expect(backendApp.DBQueryApplicationWithCancel).not.toHaveBeenCalled();
+    expect(messageApi.info).not.toHaveBeenCalled();
+    expect(messageApi.error).toHaveBeenCalledTimes(1);
+    expect(props().editLocator).toBeUndefined();
+    expect(storeState.addSqlLog).toHaveBeenCalledWith(expect.objectContaining({
+      status: 'error',
+      message: expect.stringContaining('i/o timeout'),
+    }));
+
+    // Once the database is reachable again, reloading fetches primary keys instead of staying stuck.
+    backendApp.DBGetColumns.mockResolvedValueOnce({
+      success: true,
+      data: [{ name: 'ID', key: 'PRI' }],
+    });
+    backendApp.DBGetIndexes.mockResolvedValueOnce({ success: true, data: [] });
+
+    await act(async () => {
+      await props().onReload();
+    });
+    await flushPromises();
+
+    expect(props().loading).toBe(false);
+    expect(props().pkColumns).toEqual(['ID']);
+    expect(props().editLocator).toMatchObject({ strategy: 'primary-key', columns: ['ID'], readOnly: false });
+    expect(backendApp.DBQueryApplicationWithCancel).toHaveBeenCalledTimes(1);
+    renderer.unmount();
+  });
+
+  it('still falls back to all-columns locator when DBGetColumns fails with a non-connection metadata error', async () => {
+    backendApp.DBGetColumns.mockResolvedValueOnce({
+      success: false,
+      message: 'SELECT command denied to user for table information_schema.columns',
+    });
+
+    const renderer = await renderViewer();
+
+    expect(props().loading).toBe(false);
+    expect(backendApp.DBQueryApplicationWithCancel).toHaveBeenCalledTimes(1);
+    expect(props().editLocator).toMatchObject({ strategy: 'all-columns', readOnly: false });
+    expect(messageApi.info).toHaveBeenCalledTimes(1);
+    renderer.unmount();
+  });
+
+  it('cancels pending DBGetColumnsWithCancel via CancelQuery and reloads cleanly without reusing the cancelled promise', async () => {
+    let resolveFirstColumns!: (value: unknown) => void;
+    backendApp.DBGetColumnsWithCancel
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveFirstColumns = resolve; }))
+      .mockResolvedValueOnce({ success: true, data: [{ name: 'ID', key: 'PRI' }] });
+    backendApp.DBGetIndexes
+      .mockImplementationOnce(() => new Promise(() => undefined))
+      .mockResolvedValueOnce({ success: true, data: [] });
+
+    const renderer = await renderViewer();
+    expect(props().loading).toBe(true);
+    expect(backendApp.DBGetColumnsWithCancel).toHaveBeenCalledTimes(1);
+    const firstQueryId = backendApp.DBGetColumnsWithCancel.mock.calls[0][3];
+    expect(typeof firstQueryId).toBe('string');
+    expect(firstQueryId.length).toBeGreaterThan(0);
+
+    act(() => props().onCancelReload());
+    expect(backendApp.CancelQuery).toHaveBeenCalledWith(firstQueryId);
+    expect(props().loading).toBe(false);
+
+    // Clicking reload while the cancelled request is still unsettled must launch a fresh metadata call.
+    await act(async () => {
+      await props().onReload();
+    });
+    await flushPromises();
+
+    expect(backendApp.DBGetColumnsWithCancel).toHaveBeenCalledTimes(2);
+    expect(props().loading).toBe(false);
+    expect(props().pkColumns).toEqual(['ID']);
+    expect(backendApp.DBQueryApplicationWithCancel).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveFirstColumns({ success: false, message: 'context canceled' });
+      await Promise.resolve();
+    });
+    expect(props().pkColumns).toEqual(['ID']);
     renderer.unmount();
   });
 

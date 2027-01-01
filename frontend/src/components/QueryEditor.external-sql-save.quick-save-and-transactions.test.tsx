@@ -7,6 +7,7 @@ import { QUERY_TAB_RENAME_REQUEST_EVENT } from '../utils/queryTabTitle';
 import { getQueryTabDraft, getSQLFileTabDraft } from '../utils/sqlFileTabDrafts';
 import QueryEditor from './QueryEditor';
 import QueryEditorToolbar from './QueryEditorToolbar';
+import { WorkbenchConnectionTreeSelect } from './common/WorkbenchConnectionTreeSelect';
 import {
     create,
     storeState,
@@ -752,13 +753,11 @@ describe('QueryEditor external SQL save', () => {
       executionDurationMs: expect.any(Number),
     });
 
-    const latestConnectionSelect = [...antdSelectState.props].reverse().find((props) => (
-      props.placeholder === catalogs['zh-CN']['query_editor.placeholder.connection']
-    ));
+    const latestConnectionTreeSelect = renderer!.root.findByType(WorkbenchConnectionTreeSelect);
     const latestDatabaseSelect = [...antdSelectState.props].reverse().find((props) => (
       props.placeholder === catalogs['zh-CN']['query_editor.placeholder.database']
     ));
-    expect(latestConnectionSelect?.disabled).toBe(true);
+    expect(latestConnectionTreeSelect.props.disabled).toBe(true);
     expect(latestDatabaseSelect?.disabled).toBe(true);
 
     await act(async () => {

@@ -1,19 +1,16 @@
 import React from 'react';
-import { Button, Checkbox, Input, Popover, Select, Table, Tooltip } from 'antd';
-import type { TableColumnsType } from 'antd';
-import { LinkOutlined, PushpinOutlined, SearchOutlined } from '@ant-design/icons';
+import { Button, Input, Popover, Select, Tooltip } from 'antd';
+import { LinkOutlined, PushpinOutlined } from '@ant-design/icons';
 import { GnFilterIcon } from './icons/gnIcons';
 import { t as defaultTranslate, type I18nParams } from '../i18n';
-import {
-  sortGridColumnValueCounts,
-  type DataGridColumnValueCount,
-  type DataGridColumnValueCountSortOrder,
-} from '../utils/dataGridClientFilter';
+import type { DataGridColumnValueCount } from '../utils/dataGridClientFilter';
 import type { FilterValueSelection } from '../utils/sql';
 import {
   DATA_GRID_COLUMN_TYPE_ROLE_TOOLTIP_KEY,
   resolveDataGridColumnTypeRole,
 } from './dataGridColumnTypeMarker';
+import DataGridColumnValueCountsSection from './dataGrid/columnValueCounts/DataGridColumnValueCountsSection';
+import type { DatabaseColumnValueCountsProvider } from './dataGrid/columnValueCounts/columnValueCountsTypes';
 
 export type DataGridColumnTitleTranslate = (key: string, params?: I18nParams) => string;
 
@@ -67,9 +64,11 @@ export interface DataGridColumnTitleProps {
   // 左侧钉住列：表头显示固定图标。
   pinnedLeft?: boolean;
   translate?: DataGridColumnTitleTranslate;
+  titleTooltip?: string;
   onOpenForeignKey?: () => void;
   currentValueCounts?: DataGridColumnValueCount[];
   loadCurrentValueCounts?: () => DataGridColumnValueCount[] | undefined;
+  databaseValueCounts?: DatabaseColumnValueCountsProvider | null;
   columnFilter?: DataGridColumnFilterConfig | null;
 }
 
@@ -96,9 +95,11 @@ const DataGridColumnTitle: React.FC<DataGridColumnTitleProps> = ({
   highlighted = false,
   pinnedLeft = false,
   translate = defaultTranslate,
+  titleTooltip,
   onOpenForeignKey,
   currentValueCounts,
   loadCurrentValueCounts,
+  databaseValueCounts,
   columnFilter,
 }) => {
   const normalizedName = String(columnName || '');
@@ -131,8 +132,6 @@ const DataGridColumnTitle: React.FC<DataGridColumnTitleProps> = ({
   const [draftFilterOperator, setDraftFilterOperator] = React.useState(initialFilterOperator);
   const [draftFilterValue, setDraftFilterValue] = React.useState(columnFilter?.initialValue || '');
   const [draftFilterValue2, setDraftFilterValue2] = React.useState(columnFilter?.initialValue2 || '');
-  const [valueCountSearch, setValueCountSearch] = React.useState('');
-  const [valueCountSortOrder, setValueCountSortOrder] = React.useState<DataGridColumnValueCountSortOrder>('descend');
   const [draftValueSelection, setDraftValueSelection] = React.useState<FilterValueSelection>(
     normalizeValueSelection(columnFilter?.initialValueSelection),
   );
@@ -142,7 +141,6 @@ const DataGridColumnTitle: React.FC<DataGridColumnTitleProps> = ({
     setDraftFilterOperator(columnFilter.initialOperator || columnFilter.defaultOperator || '=');
     setDraftFilterValue(columnFilter.initialValue || '');
     setDraftFilterValue2(columnFilter.initialValue2 || '');
-    setValueCountSearch('');
     setDraftValueSelection(normalizeValueSelection(columnFilter.initialValueSelection));
   }, [
     columnFilter?.defaultOperator,
@@ -154,6 +152,7 @@ const DataGridColumnTitle: React.FC<DataGridColumnTitleProps> = ({
   ]);
 
   const hoverLines: string[] = [];
+  if (titleTooltip) hoverLines.push(titleTooltip);
   if (columnType) hoverLines.push(translate('data_grid.column.type_tooltip', { type: columnType }));
   if (columnTypeRole !== 'none' && columnTypeRole !== 'fk') {
     hoverLines.push(translate(DATA_GRID_COLUMN_TYPE_ROLE_TOOLTIP_KEY[columnTypeRole]));
@@ -319,120 +318,27 @@ const DataGridColumnTitle: React.FC<DataGridColumnTitleProps> = ({
     ? activeColor
     : (darkMode ? 'rgba(255,255,255,0.52)' : 'rgba(15, 23, 42, 0.46)');
   const filterButtonTitle = `${columnFilter.filterLabel} ${normalizedName}`;
-  const getValueCountDisplay = (item: DataGridColumnValueCount) => {
-    if (item.kind === 'nullish') return translate('data_grid.filter.value_counts.nullish');
-    if (item.kind === 'empty') return translate('data_grid.filter.value_counts.empty');
-    return item.display;
-  };
   const valueCounts = currentValueCounts
     ?? (filterPopoverOpen ? loadCurrentValueCounts?.() : undefined);
-  const normalizedValueCountSearch = valueCountSearch.trim().toLocaleLowerCase();
-  const filteredValueCounts = (valueCounts || []).filter((item) => (
-    !normalizedValueCountSearch
-    || getValueCountDisplay(item).toLocaleLowerCase().includes(normalizedValueCountSearch)
-  ));
-  const sortedFilteredValueCounts = sortGridColumnValueCounts(filteredValueCounts, valueCountSortOrder);
-  const isValueCountSelected = (item: DataGridColumnValueCount) => {
-    if (item.kind === 'nullish') return !!draftValueSelection.includeNull;
-    if (item.kind === 'empty') return !!draftValueSelection.includeEmpty;
-    return draftValueSelection.values.includes(item.display);
-  };
-  const toggleValueCount = (item: DataGridColumnValueCount) => {
-    setDraftValueSelection((current) => {
-      if (item.kind === 'nullish') return { ...current, includeNull: !current.includeNull };
-      if (item.kind === 'empty') return { ...current, includeEmpty: !current.includeEmpty };
-      const values = current.values.includes(item.display)
-        ? current.values.filter((value) => value !== item.display)
-        : [...current.values, item.display];
-      return { ...current, values };
-    });
-  };
   const selectedValueCount = draftValueSelection.values.length
     + (draftValueSelection.includeNull ? 1 : 0)
     + (draftValueSelection.includeEmpty ? 1 : 0);
-  const areAllVisibleValueCountsSelected = filteredValueCounts.length > 0
-    && filteredValueCounts.every((item) => isValueCountSelected(item));
-  const hasVisibleValueCountSelection = filteredValueCounts.some((item) => isValueCountSelected(item));
-  const toggleVisibleValueCounts = () => {
-    setDraftValueSelection((current) => {
-      const nextValues = new Set(current.values);
-      let includeNull = !!current.includeNull;
-      let includeEmpty = !!current.includeEmpty;
-      filteredValueCounts.forEach((item) => {
-        if (item.kind === 'nullish') includeNull = !areAllVisibleValueCountsSelected;
-        else if (item.kind === 'empty') includeEmpty = !areAllVisibleValueCountsSelected;
-        else if (areAllVisibleValueCountsSelected) nextValues.delete(item.display);
-        else nextValues.add(item.display);
-      });
-      return {
-        values: Array.from(nextValues),
-        ...(includeNull ? { includeNull: true } : {}),
-        ...(includeEmpty ? { includeEmpty: true } : {}),
-      };
-    });
-  };
+  const supportsExcludeValueSelection = columnFilter.operatorOptions.some((option) => option.value === 'NOT_IN');
+  const isExcludeValueSelection = supportsExcludeValueSelection && draftFilterOperator === 'NOT_IN';
+  const showValueCountsSection = Boolean(valueCounts || databaseValueCounts);
   const submitColumnFilter = (event?: React.SyntheticEvent<HTMLElement>) => {
     event?.preventDefault();
     event?.stopPropagation();
     const appliesValueSelection = selectedValueCount > 0;
+    const valueSelectionOp = isExcludeValueSelection ? 'NOT_IN' : 'IN';
     const applied = columnFilter.onApply({
-      op: appliesValueSelection ? 'IN' : draftFilterOperator,
+      op: appliesValueSelection ? valueSelectionOp : draftFilterOperator,
       value: appliesValueSelection ? '' : draftFilterValue,
       value2: appliesValueSelection ? '' : draftFilterValue2,
       valueSelection: appliesValueSelection ? draftValueSelection : undefined,
     });
     if (applied !== false) setFilterPopoverOpen(false);
   };
-  const valueCountTableColumns: TableColumnsType<DataGridColumnValueCount> = [
-    {
-      key: 'select',
-      width: 32,
-      align: 'center',
-      title: (
-        <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '100%' }}>
-          <Checkbox
-            data-grid-column-value-select-all="true"
-            aria-label={translate('data_grid.filter.value_counts.select_all')}
-            title={translate('data_grid.filter.value_counts.select_all')}
-            checked={areAllVisibleValueCountsSelected}
-            indeterminate={hasVisibleValueCountSelection && !areAllVisibleValueCountsSelected}
-            disabled={filteredValueCounts.length === 0}
-            onChange={toggleVisibleValueCounts}
-          />
-        </span>
-      ),
-      render: (_value, item) => (
-        <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '100%' }}>
-          <Checkbox
-            data-grid-column-value-count-kind={item.kind}
-            title={getValueCountDisplay(item)}
-            checked={isValueCountSelected(item)}
-            onChange={() => toggleValueCount(item)}
-          />
-        </span>
-      ),
-    },
-    {
-      key: 'value',
-      dataIndex: 'display',
-      title: translate('data_grid.filter.value_counts.value'),
-      ellipsis: true,
-      render: (_value, item) => (
-        <span title={getValueCountDisplay(item)}>
-          {getValueCountDisplay(item)}
-        </span>
-      ),
-    },
-    {
-      key: 'count',
-      dataIndex: 'count',
-      width: 64,
-      align: 'right',
-      title: translate('data_grid.filter.value_counts.count'),
-      sorter: true,
-      sortOrder: valueCountSortOrder,
-    },
-  ];
   const filterPopoverContent = (
     <div
       data-grid-column-filter-popover="true"
@@ -440,7 +346,7 @@ const DataGridColumnTitle: React.FC<DataGridColumnTitleProps> = ({
       onMouseDown={stopColumnHeaderInteraction}
       onPointerDown={stopColumnHeaderInteraction}
       style={{
-        width: 260,
+        width: databaseValueCounts ? 298 : 260,
         display: 'flex',
         flexDirection: 'column',
         gap: 8,
@@ -468,6 +374,9 @@ const DataGridColumnTitle: React.FC<DataGridColumnTitleProps> = ({
         onChange={(value) => {
           const nextOperator = String(value || columnFilter.defaultOperator || '=');
           setDraftFilterOperator(nextOperator);
+          if (nextOperator !== 'IN' && nextOperator !== 'NOT_IN') {
+            setDraftValueSelection({ values: [] });
+          }
           if (columnFilter.isNoValueOp(nextOperator)) {
             setDraftFilterValue('');
             setDraftFilterValue2('');
@@ -490,7 +399,10 @@ const DataGridColumnTitle: React.FC<DataGridColumnTitleProps> = ({
           autoCapitalize="none"
           autoCorrect="off"
           spellCheck={false}
-          onChange={(event) => setDraftFilterValue(event.target.value)}
+          onChange={(event) => {
+            setDraftValueSelection({ values: [] });
+            setDraftFilterValue(event.target.value);
+          }}
         />
       ) : betweenOperator ? (
         <div style={{ display: 'flex', gap: 8 }}>
@@ -502,7 +414,10 @@ const DataGridColumnTitle: React.FC<DataGridColumnTitleProps> = ({
             autoCorrect="off"
             spellCheck={false}
             onPressEnter={submitColumnFilter}
-            onChange={(event) => setDraftFilterValue(event.target.value)}
+            onChange={(event) => {
+              setDraftValueSelection({ values: [] });
+              setDraftFilterValue(event.target.value);
+            }}
           />
           <Input
             size="small"
@@ -512,7 +427,10 @@ const DataGridColumnTitle: React.FC<DataGridColumnTitleProps> = ({
             autoCorrect="off"
             spellCheck={false}
             onPressEnter={submitColumnFilter}
-            onChange={(event) => setDraftFilterValue2(event.target.value)}
+            onChange={(event) => {
+              setDraftValueSelection({ values: [] });
+              setDraftFilterValue2(event.target.value);
+            }}
           />
         </div>
       ) : (
@@ -524,66 +442,59 @@ const DataGridColumnTitle: React.FC<DataGridColumnTitleProps> = ({
           autoCorrect="off"
           spellCheck={false}
           onPressEnter={submitColumnFilter}
-          onChange={(event) => setDraftFilterValue(event.target.value)}
+          onChange={(event) => {
+            setDraftValueSelection({ values: [] });
+            setDraftFilterValue(event.target.value);
+          }}
         />
       )}
-      {valueCounts && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minHeight: 0 }}>
-          <div style={{ fontSize: 12, fontWeight: 600, color: darkMode ? 'rgba(255,255,255,0.72)' : 'rgba(15,23,42,0.68)' }}>
-            {translate('data_grid.filter.value_counts.title')}
-          </div>
-          <Input
-            size="small"
-            allowClear
-            prefix={<SearchOutlined />}
-            value={valueCountSearch}
-            placeholder={translate('data_grid.filter.value_counts.search_placeholder')}
-            onChange={(event) => setValueCountSearch(event.target.value)}
-          />
-          <div
-            className="data-grid-column-value-counts-table"
-            data-grid-column-value-counts="true"
-            style={{ minHeight: 0 }}
-          >
-            <Table<DataGridColumnValueCount>
-              bordered
-              columns={valueCountTableColumns}
-              dataSource={sortedFilteredValueCounts}
-              locale={{ emptyText: translate('data_grid.filter.value_counts.no_matches') }}
-              pagination={false}
-              rowHoverable={false}
-              rowKey="key"
-              scroll={{ x: 240, y: 180 }}
-              showSorterTooltip={{ target: 'sorter-icon' }}
-              size="small"
-              sortDirections={['descend', 'ascend', 'descend']}
-              tableLayout="fixed"
-              virtual
-              onChange={(_pagination, _filters, sorter) => {
-                const nextSortOrder = Array.isArray(sorter) ? sorter[0]?.order : sorter.order;
-                setValueCountSortOrder(nextSortOrder === 'ascend' ? 'ascend' : 'descend');
-              }}
-            />
-          </div>
-        </div>
-      )}
-      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-        <Button
-          size="small"
-          onClick={() => {
-            const cleared = columnFilter.onClear();
-            if (cleared !== false) setFilterPopoverOpen(false);
+      {showValueCountsSection && (
+        <DataGridColumnValueCountsSection
+          popoverOpen={filterPopoverOpen}
+          darkMode={darkMode}
+          translate={translate}
+          currentValueCounts={valueCounts}
+          databaseValueCounts={databaseValueCounts}
+          draftValueSelection={draftValueSelection}
+          onChangeDraftValueSelection={setDraftValueSelection}
+          supportsExcludeValueSelection={supportsExcludeValueSelection}
+          isExcludeValueSelection={isExcludeValueSelection}
+          onSelectIncludeMode={() => {
+            if (draftFilterOperator === 'NOT_IN') {
+              setDraftFilterOperator('IN');
+            }
           }}
-        >
-          {columnFilter.clearLabel}
-        </Button>
-        <Button
-          type="primary"
-          size="small"
-          onClick={submitColumnFilter}
-        >
-          {columnFilter.applyLabel}
-        </Button>
+          onSelectExcludeMode={() => {
+            setDraftFilterOperator('NOT_IN');
+            setDraftFilterValue('');
+            setDraftFilterValue2('');
+          }}
+        />
+      )}
+      <div className="gn-col-filter-footer">
+        {selectedValueCount > 0 && (
+          <span className={`gn-col-filter-footer-meta${darkMode ? ' is-dark' : ''}`}>
+            {translate('data_grid.filter.value_counts.selected_count', { count: selectedValueCount })}
+          </span>
+        )}
+        <div className="gn-col-filter-footer-actions">
+          <Button
+            size="small"
+            onClick={() => {
+              const cleared = columnFilter.onClear();
+              if (cleared !== false) setFilterPopoverOpen(false);
+            }}
+          >
+            {columnFilter.clearLabel}
+          </Button>
+          <Button
+            type="primary"
+            size="small"
+            onClick={submitColumnFilter}
+          >
+            {columnFilter.applyLabel}
+          </Button>
+        </div>
       </div>
     </div>
   );

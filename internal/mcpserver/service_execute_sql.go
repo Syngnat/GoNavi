@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strings"
 
+	"GoNavi-Wails/internal/ai"
 	"GoNavi-Wails/internal/connection"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -14,7 +15,7 @@ import (
 func (s *Service) ExecuteSQL(ctx context.Context, req *mcp.CallToolRequest, args executeSQLArgs) (*mcp.CallToolResult, executeSQLResult, error) {
 	ctx, requestID := withSQLAuditContext(ctx, req)
 
-	view, errResult := s.resolveConnection(args.ConnectionID)
+	view, errResult := s.resolveConnectionContext(ctx, args.ConnectionID)
 	if errResult != nil {
 		return errResult, executeSQLResult{}, nil
 	}
@@ -40,9 +41,15 @@ func (s *Service) ExecuteSQL(ctx context.Context, req *mcp.CallToolRequest, args
 	if err := s.backend.AuthorizeSQLConnection(view.Config, sqlText); err != nil {
 		return toolError("连接写保护拒绝 SQL 执行: %s", strings.TrimSpace(err.Error())), executeSQLResult{}, nil
 	}
-	maskingSettings, err := s.backend.GetResultMaskingSettings()
+	maskingSettings, fence, err := s.effectiveResultMaskingForConnection(view)
 	if err != nil {
 		return toolError("加载 SQL 结果脱敏配置失败: %s", strings.TrimSpace(err.Error())), executeSQLResult{}, nil
+	}
+	if fence.Mode == ai.FenceModeSchemaOnly {
+		return toolError("连接 %q 已启用 AI 隐私围栏「仅结构模式」，禁止执行表数据查询", view.Name), executeSQLResult{}, nil
+	}
+	if fence.ForceReadOnly && !inspection.ReadOnly {
+		return toolError("连接 %q 已受生产环境/隐私围栏只读保护，禁止执行写操作或 DDL", view.Name), executeSQLResult{}, nil
 	}
 
 	// 行预算在执行前下传到 db 层：达到上限后停止读取行并释放连接，
@@ -154,11 +161,23 @@ func toolError(format string, args ...interface{}) *mcp.CallToolResult {
 }
 
 func (s *Service) resolveConnection(connectionID string) (connection.SavedConnectionView, *mcp.CallToolResult) {
+	return s.resolveConnectionContext(context.Background(), connectionID)
+}
+
+func (s *Service) resolveConnectionContext(ctx context.Context, connectionID string) (connection.SavedConnectionView, *mcp.CallToolResult) {
 	id := strings.TrimSpace(connectionID)
 	if id == "" {
 		return connection.SavedConnectionView{}, toolError("connectionId 不能为空")
 	}
-	view, err := s.backend.GetEditableSavedConnection(id)
+	var (
+		view connection.SavedConnectionView
+		err  error
+	)
+	if ca, ok := s.backend.(contextAwareConnectionBackend); ok {
+		view, err = ca.GetEditableSavedConnectionContext(ctx, id)
+	} else {
+		view, err = s.backend.GetEditableSavedConnection(id)
+	}
 	if err != nil {
 		return connection.SavedConnectionView{}, toolError("加载连接 %s 失败: %v", id, err)
 	}

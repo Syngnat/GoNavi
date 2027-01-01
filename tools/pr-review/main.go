@@ -14,7 +14,7 @@ func main() {
 	repoFlag := flag.String("repo", os.Getenv("GITHUB_REPOSITORY"), "owner/name")
 	prFlag := flag.String("pr", "", "pull request number")
 	shaFlag := flag.String("sha", "", "head commit SHA")
-	gateOnlyFlag := flag.Bool("gate-only", false, "只刷新评论里的 CI 门禁状态，不再调模型")
+	gateOnlyFlag := flag.Bool("gate-only", false, "只刷新评论里的 CI 门禁状态，不重发整条规约评审")
 	flag.Parse()
 
 	if err := run(context.Background(), *repoFlag, *prFlag, *shaFlag, *gateOnlyFlag, os.Getenv); err != nil {
@@ -54,47 +54,23 @@ func run(ctx context.Context, repoName, prText, sha string, gateOnly bool, env f
 			return err
 		}
 	}
-	files, err := client.listFiles(ctx, pr)
-	if err != nil {
-		return err
-	}
-	findings := reviewFiles(files)
-	modelSummary := ""
-	modelNotice := ""
-	modelInfo := "未配置语义模型"
-	if !gateOnly {
-		summary, modelFindings, modelLabel, modelErr := reviewWithFreeModels(ctx, nil, env, files)
-		if modelErr != nil {
-			// 失败写进评论自曝，避免语义评审静默失效。
-			modelNotice = "模型评审本次不可用：" + clipText(modelErr.Error(), 300)
-			modelInfo = ""
-			fmt.Fprintf(os.Stderr, "模型评审跳过：%v\n", modelErr)
-		} else if modelLabel != "" {
-			modelSummary = summary
-			modelInfo = modelLabel
-			findings = append(findings, modelFindings...)
-		}
-	} else {
-		// gate-only 不重跑模型，概览里不提模型。
-		modelInfo = ""
-	}
 	checks, err := client.listCheckRuns(ctx, sha)
 	if err != nil {
 		return err
 	}
 	gate := gateReport(checks)
 	if gateOnly {
-		if err := refreshGateOnly(ctx, client, pr, gate); err != nil {
-			return err
-		}
-		return nil
+		return refreshGateOnly(ctx, client, pr, gate)
 	}
+	files, err := client.listFiles(ctx, pr)
+	if err != nil {
+		return err
+	}
+	findings := reviewFiles(files)
 	body := renderComment(reviewReport{
-		stats:        renderStatsSection(computeDiffStats(files), findings, localeSync(files), modelInfo),
-		findings:     findings,
-		modelSummary: modelSummary,
-		modelNotice:  modelNotice,
-		gate:         gate,
+		stats:    renderStatsSection(computeDiffStats(files), findings, localeSync(files)),
+		findings: findings,
+		gate:     gate,
 	})
 	if err := client.upsertComment(ctx, pr, body); err != nil {
 		return err
@@ -123,7 +99,7 @@ func refreshGateOnly(ctx context.Context, client *githubClient, pr int, gate str
 	}
 	findings := reviewFiles(files)
 	return client.upsertComment(ctx, pr, renderComment(reviewReport{
-		stats:    renderStatsSection(computeDiffStats(files), findings, localeSync(files), ""),
+		stats:    renderStatsSection(computeDiffStats(files), findings, localeSync(files)),
 		findings: findings,
 		gate:     gate,
 	}))

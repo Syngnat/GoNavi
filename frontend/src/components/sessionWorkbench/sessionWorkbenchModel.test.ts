@@ -4,7 +4,9 @@ import {
   buildSessionActionRequest,
   filterSessions,
   formatSessionDuration,
+  getSessionAnomalyKind,
   hasExecutingSessionPayload,
+  isAbnormalSession,
   isExecutingSession,
   isSessionExecuting,
   isRedisConnection,
@@ -389,6 +391,19 @@ describe('sessionWorkbenchModel', () => {
     }
   });
 
+  it('classifies slow SQL, uncommitted transactions, and lock waits as abnormal sessions with configurable threshold', () => {
+    const slow = { key: '1', state: 'Query', statement: 'SELECT SLEEP(8)', durationMs: 8_000, user: 'app' };
+    const uncommitted = { key: '2', state: 'idle in transaction', statement: 'BEGIN', durationMs: 1_000, user: 'app' };
+    const lockWait = { key: '3', state: 'Query', detailState: 'Waiting for table metadata lock', statement: 'ALTER TABLE t ADD c INT', durationMs: 300, user: 'dba' };
+    const daemon = { key: '4', state: 'Daemon', durationMs: 500_000, user: 'event_scheduler' };
+
+    expect(getSessionAnomalyKind(slow, 5_000)).toBe('slow_sql');
+    expect(isAbnormalSession(slow, 10_000)).toBe(false);
+    expect(getSessionAnomalyKind(uncommitted, 10_000)).toBe('uncommitted_tx');
+    expect(getSessionAnomalyKind(lockWait, 10_000)).toBe('lock_wait');
+    expect(isAbnormalSession(daemon, 1_000)).toBe(false);
+  });
+
   it('filters Redis out of the shared session connection selector', () => {
     const mysql = { id: 'mysql', name: 'MySQL', config: { type: 'mysql' } } as any;
     const redis = { id: 'redis', name: 'Redis', config: { type: 'redis' } } as any;
@@ -421,8 +436,12 @@ describe('sessionWorkbenchModel', () => {
       queryId: 'query-43',
       statement: 'SELECT 1',
       user: 'reader',
+      clientHost: '172.29.214.15:51743',
+      detailState: 'Sending data',
     };
     expect(filterSessions([session, other], 'ORDERS')).toEqual([session]);
+    expect(filterSessions([session, other], '172.29.214.15')).toEqual([other]);
+    expect(filterSessions([session, other], 'sending data')).toEqual([other]);
     expect(filterSessions([{ ...session, serialNumber: '99' }], '99')).toHaveLength(1);
     // SQL 语句常带换行/多空格/Tab："UPDATE\n  orders\nSET ..." 用规范化的
     // "update orders" 搜，原始 includes 匹配不到，必须按空白折叠后的文本匹配。
@@ -432,5 +451,64 @@ describe('sessionWorkbenchModel', () => {
     expect(truncateSessionStatement('abcdefgh', 5)).toBe('abcd…');
     expect(formatSessionDuration(1500, translate)).toContain('session_workbench.duration.seconds');
     expect(formatSessionDuration(undefined, translate)).toContain('session_workbench.value.empty');
+  });
+
+  it('disambiguates duplicate keys in normalizeSessionPayload so table reconciliation never leaks stale rows', () => {
+    const payload = normalizeSessionPayload({
+      engine: 'mysql',
+      capability: {
+        supported: true,
+        canCancelQuery: true,
+        canTerminateSession: true,
+        cancelTarget: 'sessionId',
+        terminateTarget: 'sessionId',
+      },
+      sessions: [
+        { key: 'mysql::613786648::', sessionId: '613786648', state: 'Sleep' },
+        { key: 'mysql::613786648::', sessionId: '613786648', state: 'Sleep' },
+        { key: 'mysql::613786648::', sessionId: '613786648', state: 'Sleep' },
+        { key: 'mysql::613786648::#2', sessionId: '613786648', state: 'Query', statement: 'SELECT 1' },
+      ],
+    });
+
+    const keys = payload.sessions.map((item) => item.key);
+    expect(new Set(keys).size).toBe(payload.sessions.length);
+    expect(keys[0]).toBe('mysql::613786648::');
+  });
+
+  it('deduplicates multi-node rows sharing the same termination target in terminableSessions', () => {
+    const mysqlCapability: SessionCapability = {
+      supported: true,
+      canCancelQuery: true,
+      canTerminateSession: true,
+      cancelTarget: 'sessionId',
+      terminateTarget: 'sessionId',
+    };
+    const candidates: DatabaseSession[] = [
+      { key: 'mysql::613786648::', sessionId: '613786648', state: 'Sleep', user: 'app' },
+      { key: 'mysql::613786648::#2', sessionId: '613786648', state: 'Sleep', user: 'app' },
+      { key: 'mysql::613798199::', sessionId: '613798199', state: 'Query', statement: 'UPDATE t SET a=1', user: 'app' },
+    ];
+    expect(terminableSessions(mysqlCapability, candidates).map((item) => item.sessionId)).toEqual([
+      '613786648',
+      '613798199',
+    ]);
+
+    const oracleCapability: SessionCapability = {
+      supported: true,
+      canCancelQuery: false,
+      canTerminateSession: true,
+      terminateTarget: 'sessionId',
+      terminateRequiresInstanceAndSerial: true,
+    };
+    const oracleCandidates: DatabaseSession[] = [
+      { key: 'oracle:1:42:7:', sessionId: '42', instanceId: '1', serialNumber: '7', state: 'ACTIVE', user: 'app' },
+      { key: 'oracle:2:42:7:', sessionId: '42', instanceId: '2', serialNumber: '7', state: 'ACTIVE', user: 'app' },
+      { key: 'oracle:1:42:7:#2', sessionId: '42', instanceId: '1', serialNumber: '7', state: 'ACTIVE', user: 'app' },
+    ];
+    expect(terminableSessions(oracleCapability, oracleCandidates).map((item) => `${item.instanceId}:${item.sessionId}`)).toEqual([
+      '1:42',
+      '2:42',
+    ]);
   });
 });

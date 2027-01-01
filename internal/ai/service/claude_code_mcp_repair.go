@@ -59,6 +59,11 @@ func (s *Service) repairInstalledLocalMCPClientConfigs() error {
 	if err := repairGrokBuildMCPClientConfig(command, args, s.serviceText); err != nil {
 		repairErrors = append(repairErrors, fmt.Errorf("Grok Build: %w", err))
 	}
+	for _, spec := range extendedLocalJSONMCPClientSpecs {
+		if err := repairExternalJSONMCPClientConfig(spec, command, args, s.serviceText); err != nil {
+			repairErrors = append(repairErrors, fmt.Errorf("%s: %w", spec.DisplayName, err))
+		}
+	}
 	return errors.Join(repairErrors...)
 }
 
@@ -71,17 +76,22 @@ func repairClaudeCodeMCPClientConfig(expectedCommand string, expectedArgs []stri
 		return err
 	}
 	serverConfig, found, err := readClaudeCodeMCPServerConfig(configPath, gonaviMCPServerID, text)
-	if err != nil || !found || sameMCPCommand(serverConfig.Command, serverConfig.Args, expectedCommand, expectedArgs) {
+	if err != nil || !found || strings.TrimSpace(serverConfig.URL) != "" {
 		return err
 	}
-	if !strings.EqualFold(strings.TrimSpace(serverConfig.Type), "stdio") ||
-		!shouldRepairInstalledLocalMCPCommand(serverConfig.Command, serverConfig.Args, expectedCommand, expectedArgs) {
+	baseArgs, scope := splitScopedMCPStdioArgs(serverConfig.Args)
+	if sameMCPCommand(serverConfig.Command, baseArgs, expectedCommand, expectedArgs) {
 		return nil
 	}
+	if !strings.EqualFold(strings.TrimSpace(serverConfig.Type), "stdio") ||
+		!shouldRepairInstalledLocalMCPCommand(serverConfig.Command, baseArgs, expectedCommand, expectedArgs) {
+		return nil
+	}
+	repairedArgs := buildScopedMCPStdioArgs(expectedArgs, scope.AccessMode, scope.AllowedConnectionIDs)
 	return upsertClaudeCodeMCPServerConfig(configPath, gonaviMCPServerID, claudeCodeMCPServerConfig{
 		Type:    "stdio",
 		Command: expectedCommand,
-		Args:    append([]string(nil), expectedArgs...),
+		Args:    repairedArgs,
 		Env:     map[string]string{},
 	}, text)
 }
@@ -95,15 +105,20 @@ func repairCodexMCPClientConfig(expectedCommand string, expectedArgs []string, t
 		return err
 	}
 	serverConfig, found, err := readCodexMCPServerConfig(configPath, gonaviMCPServerID, text)
-	if err != nil || !found || sameMCPCommand(serverConfig.Command, serverConfig.Args, expectedCommand, expectedArgs) {
+	if err != nil || !found {
 		return err
 	}
-	if !shouldRepairInstalledLocalMCPCommand(serverConfig.Command, serverConfig.Args, expectedCommand, expectedArgs) {
+	baseArgs, scope := splitScopedMCPStdioArgs(serverConfig.Args)
+	if sameMCPCommand(serverConfig.Command, baseArgs, expectedCommand, expectedArgs) {
 		return nil
 	}
+	if !shouldRepairInstalledLocalMCPCommand(serverConfig.Command, baseArgs, expectedCommand, expectedArgs) {
+		return nil
+	}
+	repairedArgs := buildScopedMCPStdioArgs(expectedArgs, scope.AccessMode, scope.AllowedConnectionIDs)
 	return upsertCodexMCPServerConfig(configPath, gonaviMCPServerID, codexMCPServerConfig{
 		Command:           expectedCommand,
-		Args:              append([]string(nil), expectedArgs...),
+		Args:              repairedArgs,
 		StartupTimeoutSec: defaultCodexMCPStartupTimeoutSecond,
 	}, text)
 }

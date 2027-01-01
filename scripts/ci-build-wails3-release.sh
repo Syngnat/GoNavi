@@ -26,6 +26,12 @@ case "$VERSION" in
 esac
 if [ "$GOOS" = "linux" ]; then
   TAGSET="wails3,gtk3${PROD_TAGS}"
+  if [ -z "${GONAVI_BUILD_VARIANT:-}" ]; then
+    # Wails v3 gtk3 binaries always link WebKitGTK 4.1; bake the variant in so
+    # installs named /usr/bin/gonavi (Arch package / AppImage) still identify as
+    # WebKit41 instead of falling back to WebKitGTK 4.0 by executable filename.
+    GONAVI_BUILD_VARIANT="webkit41"
+  fi
 else
   TAGSET="wails3${PROD_TAGS}"
 fi
@@ -36,9 +42,11 @@ if [ -n "${GONAVI_BUILD_VARIANT:-}" ]; then
   LDFLAGS="$LDFLAGS -X GoNavi-Wails/internal/app.AppBuildVariant=${GONAVI_BUILD_VARIANT}"
 fi
 case "$VERSION" in
+  # Local DEV builds stay isolated from both stable and dev-channel instances.
+  dev-local) LDFLAGS="$LDFLAGS -X main.devBuild=1" ;;
   # Dev-channel builds must not take over the stable app's single-instance id
-  # or the gonavi:// handler.
-  dev-*) LDFLAGS="$LDFLAGS -X main.devBuild=1" ;;
+  # or the gonavi:// handler, but they still need a single instance of their own.
+  dev-*) LDFLAGS="$LDFLAGS -X main.devChannelBuild=1" ;;
 esac
 
 # Mirror wails: darwin/linux link WebKit/GTK through cgo; Windows uses a pure-Go
@@ -71,10 +79,10 @@ fi
 case "$GOOS" in
   windows)
     INFO_TMP="$(mktemp)"
-    node - "$VERSION" "$INFO_TMP" <<'JS'
+    MANIFEST_TMP="$(mktemp)"
+    node - "$VERSION" "$INFO_TMP" "$MANIFEST_TMP" <<'JS'
 const fs = require('node:fs');
-const [version, output] = process.argv.slice(2);
-let info = fs.readFileSync('build/windows/info.json', 'utf8');
+const [version, infoOut, manifestOut] = process.argv.slice(2);
 const values = {
   '{{.Info.ProductVersion}}': version,
   '{{.Info.ProductName}}': 'GoNavi',
@@ -82,17 +90,28 @@ const values = {
   '{{.Info.Copyright}}': 'Copyright 2026 Syngnat',
   '{{.Info.Comments}}': 'GoNavi is licensed under the Apache License, Version 2.0.',
 };
+let info = fs.readFileSync('build/windows/info.json', 'utf8');
 for (const [token, value] of Object.entries(values)) {
   info = info.split(token).join(value);
 }
-fs.writeFileSync(output, info);
+fs.writeFileSync(infoOut, info);
+
+// WinSxS assemblyIdentity requires a clean identifier (no template braces) and
+// a 4-part numeric version (A.B.C.D). Non-semver dev versions fall back to 0.0.0.
+const numericMatch = String(version || '').match(/^v?(\d+\.\d+\.\d+)/);
+const manifestVersion3 = numericMatch ? numericMatch[1] : '0.0.0';
+let manifest = fs.readFileSync('build/windows/wails.exe.manifest', 'utf8');
+manifest = manifest
+  .split('{{.Name}}').join('GoNavi')
+  .split('{{.Info.ProductVersion}}').join(manifestVersion3);
+fs.writeFileSync(manifestOut, manifest);
 JS
     SYSO="cmd/wails3app/wails_windows_${GOARCH}.syso"
     "${WAILS3_CMD[@]}" generate syso -arch "$GOARCH" -icon build/windows/icon.ico \
-      -manifest build/windows/wails.exe.manifest -info "$INFO_TMP" -out "$SYSO"
+      -manifest "$MANIFEST_TMP" -info "$INFO_TMP" -out "$SYSO"
     GOOS="$GOOS" GOARCH="$GOARCH" "$GO_BIN" build -tags "$TAGSET" -trimpath -buildvcs=false \
       -ldflags "$LDFLAGS -H windowsgui" -o "build/bin/${BUILD_NAME}.exe" ./cmd/wails3app
-    rm -f "$SYSO" "$INFO_TMP"
+    rm -f "$SYSO" "$INFO_TMP" "$MANIFEST_TMP"
     ;;
   darwin)
     APP="build/bin/GoNavi.app"

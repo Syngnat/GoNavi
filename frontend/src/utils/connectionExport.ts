@@ -7,6 +7,7 @@ export type ConnectionImportKind =
   | 'app-managed-package'
   | 'encrypted-package'
   | 'legacy-json'
+  | 'generic-json'
   | 'mysql-workbench-xml'
   | 'navicat-ncx'
   | 'dbeaver-json'
@@ -156,6 +157,62 @@ const isDBeaverDataSourcesObject = (value: unknown): boolean => {
   ));
 };
 
+const isEncryptedGenericJSONEnvelope = (value: unknown): boolean => {
+  if (!isJsonObject(value) || 'kind' in value) {
+    return false;
+  }
+  if (value.version !== 1) {
+    return false;
+  }
+  if (
+    typeof value.format === 'string'
+    && value.format.trim() !== ''
+    && !value.format.trim().toLowerCase().endsWith('-encrypted')
+  ) {
+    return false;
+  }
+  return (
+    typeof value.salt === 'string' && value.salt.trim() !== ''
+    && typeof value.iv === 'string' && value.iv.trim() !== ''
+    && typeof value.data === 'string' && value.data.trim() !== ''
+  );
+};
+
+const isGenericConnectionEntry = (value: unknown): boolean => {
+  if (!isJsonObject(value)) {
+    return false;
+  }
+  const hasDirectField = [
+    value.db_type,
+    value.dbType,
+    value.type,
+    value.driver,
+    value.connection_string,
+    value.uri,
+    value.url,
+  ].some((field) => typeof field === 'string' && field.trim() !== '');
+  if (hasDirectField) {
+    return true;
+  }
+  return isJsonObject(value.config) && (
+    (typeof value.config.type === 'string' && value.config.type.trim() !== '')
+    || (typeof value.config.db_type === 'string' && value.config.db_type.trim() !== '')
+  );
+};
+
+const isGenericConnectionsJSON = (value: unknown): boolean => {
+  if (Array.isArray(value)) {
+    return value.length > 0 && value.some((item) => isGenericConnectionEntry(item));
+  }
+  if (!isJsonObject(value) || 'kind' in value || !Array.isArray(value.connections)) {
+    return false;
+  }
+  if (value.connections.length === 0) {
+    return typeof value.format === 'string' && value.format.trim() !== '';
+  }
+  return value.connections.some((item) => isGenericConnectionEntry(item));
+};
+
 export const detectConnectionImportKind = (raw: unknown): ConnectionImportKind => {
   if (typeof raw === 'string' && isDataGripXML(raw)) {
     return 'datagrip-xml';
@@ -181,12 +238,20 @@ export const detectConnectionImportKind = (raw: unknown): ConnectionImportKind =
     return 'invalid';
   }
 
+  if (isEncryptedGenericJSONEnvelope(parsed)) {
+    return 'encrypted-package';
+  }
+
   if (isDBeaverDataSourcesObject(parsed)) {
     return 'dbeaver-json';
   }
 
   if (Array.isArray(parsed) && parsed.every((item) => isLegacyConnectionItem(item))) {
     return 'legacy-json';
+  }
+
+  if (isGenericConnectionsJSON(parsed)) {
+    return 'generic-json';
   }
 
   if (isConnectionPackageEnvelope(parsed)) {
@@ -223,18 +288,26 @@ export const parseConnectionsExcelImportEnvelope = (raw: string): unknown | null
 
 export const normalizeConnectionPackagePassword = (value: string): string => value.trim();
 
+const matchesPasswordRequiredMessage = (message: string): boolean => {
+  const trimmed = message.trim();
+  return (
+    trimmed === CONNECTION_PACKAGE_PASSWORD_REQUIRED_MESSAGE
+    || trimmed === t('file.backend.error.connection_package_password_required').trim()
+  );
+};
+
 export const isConnectionPackagePasswordRequiredError = (value: unknown): boolean => {
   if (typeof value === 'string') {
-    return value.trim() === CONNECTION_PACKAGE_PASSWORD_REQUIRED_MESSAGE;
+    return matchesPasswordRequiredMessage(value);
   }
 
   if (value instanceof Error) {
-    return value.message.trim() === CONNECTION_PACKAGE_PASSWORD_REQUIRED_MESSAGE;
+    return matchesPasswordRequiredMessage(value.message);
   }
 
   return isJsonObject(value)
     && typeof value.message === 'string'
-    && value.message.trim() === CONNECTION_PACKAGE_PASSWORD_REQUIRED_MESSAGE;
+    && matchesPasswordRequiredMessage(value.message);
 };
 
 export const isBackendCancelledResult = (result: unknown): boolean => (

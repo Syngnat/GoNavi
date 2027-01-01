@@ -9,11 +9,13 @@ interface DeclaredIcon {
 }
 
 // AI 供应商插件把图标写在 contributes.aiProviders 里，与顶层 icon 同样有效。
+// 同时声明顶层 icon 与 contributes.aiProviders 时也需保留 providerId，避免丢失官方 monorepo 的 -ai-provider 目录。
 function declaredIcon(manifest: PluginManifest | undefined): DeclaredIcon {
-  const path = manifest?.icon?.trim();
-  if (path) return { path };
-  const provider = manifest?.contributes?.aiProviders?.find((item) => item.icon?.trim());
-  return provider ? { path: provider.icon!.trim(), providerId: provider.id } : { path: '' };
+  const provider = manifest?.contributes?.aiProviders?.find((item) => item.icon?.trim())
+    ?? manifest?.contributes?.aiProviders?.[0];
+  const path = manifest?.icon?.trim() || provider?.icon?.trim() || '';
+  if (!path) return { path: '' };
+  return provider?.id ? { path, providerId: provider.id } : { path };
 }
 
 // 未安装插件没有本机图标包，只能从市场来源的 GitHub 仓库补一次远程 Logo。

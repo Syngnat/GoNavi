@@ -16,11 +16,12 @@ interface Props {
   source: MarketSource;
   allowed: boolean;
   installedVersion?: string;
+  installedPermissions?: readonly string[];
   onClose: () => void;
   onInstalled: () => void;
 }
 
-export function MarketPluginInstallModal({ plugin, source, allowed, installedVersion, onClose, onInstalled }: Props) {
+export function MarketPluginInstallModal({ plugin, source, allowed, installedVersion, installedPermissions, onClose, onInstalled }: Props) {
   const { t } = useI18n();
   const [request, setRequest] = useState<MarketInspectionRequest | null>(null);
   const [downgradeOpen, setDowngradeOpen] = useState(false);
@@ -29,7 +30,7 @@ export function MarketPluginInstallModal({ plugin, source, allowed, installedVer
   const downgrade = isMarketDowngrade(plugin.version, installedVersion);
   const repository = marketInstallRepository(plugin, source.baseUrl);
   if (request) return <MarketPluginInstallConsent request={request} plugin={plugin} source={source} allowed={allowed}
-    installedVersion={installedVersion} onClose={onClose} onInstalled={onInstalled} />;
+    installedVersion={installedVersion} installedPermissions={installedPermissions} onClose={onClose} onInstalled={onInstalled} />;
   const footer = <div className="market-detail-actions">
     <Button onClick={onClose}>{t('common.cancel')}</Button>
     <Button type="primary" icon={<SafetyCertificateOutlined aria-hidden />} disabled={!allowed || !pending || sameVersionInstalled}

@@ -28,6 +28,9 @@ func (p *pluginDispatchProbe) Query(string) ([]map[string]any, []string, error) 
 func (p *pluginDispatchProbe) QueryContext(_ context.Context, query string) ([]map[string]any, []string, error) {
 	return p.Query(query)
 }
+func (p *pluginDispatchProbe) QueryReadOnlyContext(ctx context.Context, query string) ([]map[string]any, []string, error) {
+	return p.QueryContext(ctx, query)
+}
 func (p *pluginDispatchProbe) Exec(string) (int64, error) {
 	p.execs++
 	return 0, errors.New("readonly query reached Exec")

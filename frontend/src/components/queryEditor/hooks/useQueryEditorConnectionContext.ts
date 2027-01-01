@@ -249,6 +249,7 @@ export const useQueryEditorConnectionContext = ({
         resultSetsRef,
         activeResultKeyRef,
         isResultPanelVisibleRef,
+        setIsResultPanelVisible,
         editorRef,
         isActive,
     });

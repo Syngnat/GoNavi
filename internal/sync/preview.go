@@ -125,15 +125,18 @@ func (s *SyncEngine) preview(config SyncConfig, tableName string, limit int) (Ta
 	if err != nil {
 		return TableDiffPreview{}, err
 	}
-	schemaStatements := make([]string, 0, len(plan.PreDataSQL)+len(plan.PostDataSQL))
+	schemaStatements := make([]string, 0, len(plan.PreDataSQL)+len(plan.PostDataSQL)+1)
 	schemaStatements = append(schemaStatements, plan.PreDataSQL...)
-	schemaStatements = append(schemaStatements, plan.PostDataSQL...)
+	if createSQL := strings.TrimSpace(plan.CreateTableSQL); createSQL != "" {
+		schemaStatements = append(schemaStatements, createSQL)
+	}
+	schemaStatements = dedupeStrings(append(schemaStatements, plan.PostDataSQL...))
 
 	contentRaw := strings.ToLower(strings.TrimSpace(config.Content))
-	if contentRaw == "schema" {
+	if contentRaw == "schema" || plan.SkipDataSync {
 		return TableDiffPreview{
 			Table:             tableName,
-			SchemaSummary:     firstNonEmpty(plan.PlannedAction, "仅同步结构"),
+			SchemaSummary:     firstNonEmpty(plan.PlannedAction, plan.SkipDataReason, "仅同步结构"),
 			SchemaWarnings:    append([]string(nil), plan.Warnings...),
 			SchemaStatements:  append([]string(nil), schemaStatements...),
 			UnmigratedIndexes: append([]UnmigratedIndex(nil), plan.UnmigratedIndexes...),

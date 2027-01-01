@@ -182,7 +182,7 @@ export const normalizeQueryResultMessages = (messages: unknown): string[] => (
 );
 
 export const MYSQL_SYSTEM_METADATA_SCHEMAS = new Set(['information_schema', 'performance_schema', 'mysql', 'sys']);
-export const POSTGRES_SYSTEM_METADATA_SCHEMAS = new Set(['information_schema', 'pg_catalog']);
+export const POSTGRES_SYSTEM_METADATA_SCHEMAS = new Set(['information_schema', 'pg_catalog', 'sys_catalog']);
 export const SQLITE_SYSTEM_METADATA_TABLES = new Set(['sqlite_master', 'sqlite_schema', 'sqlite_temp_master', 'sqlite_temp_schema']);
 
 export const isSystemMetadataQueryResult = (tableRef: QueryResultTableRef, dbType: string): boolean => {
@@ -194,7 +194,10 @@ export const isSystemMetadataQueryResult = (tableRef: QueryResultTableRef, dbTyp
         return MYSQL_SYSTEM_METADATA_SCHEMAS.has(metadataDbName);
     }
     if (['postgres', 'kingbase', 'highgo', 'vastbase', 'opengauss', 'gaussdb'].includes(normalizedDbType)) {
-        return POSTGRES_SYSTEM_METADATA_SCHEMAS.has(metadataDbName);
+        const parts = splitQualifiedNameSegments(tableRef.metadataTableName);
+        const schema = String(parts.length >= 2 ? parts[0] : '').toLowerCase();
+        return POSTGRES_SYSTEM_METADATA_SCHEMAS.has(metadataDbName)
+            || (schema !== '' && POSTGRES_SYSTEM_METADATA_SCHEMAS.has(schema));
     }
     if (normalizedDbType === 'sqlite' || normalizedDbType === 'duckdb') {
         return SQLITE_SYSTEM_METADATA_TABLES.has(metadataTableName) || metadataDbName === 'information_schema';

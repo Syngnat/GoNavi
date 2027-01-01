@@ -4,6 +4,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  applyRuntimeWindowPlacementAsync,
   applyRuntimeWindowPlacement,
   loadMainWindowDisplayLayout,
   normalizeMainWindowDisplayLayout,
@@ -145,6 +146,24 @@ describe('resolveWailsWindowPosition', () => {
     expect(order).toEqual(['position:180,60', 'size:1000,700']);
     order.length = 0;
     applyRuntimeWindowPlacement(placement, false, setSize, setPosition);
+    expect(order).toEqual(['size:1000,700', 'position:180,60']);
+  });
+
+  it('awaits native placement calls in order for the startup reveal', async () => {
+    const order: string[] = [];
+    const setSize = async (width: number, height: number) => {
+      await Promise.resolve();
+      order.push('size:' + width + ',' + height);
+    };
+    const setPosition = async (x: number, y: number) => {
+      await Promise.resolve();
+      order.push('position:' + x + ',' + y);
+    };
+    const placement = { bounds: { x: 2100, y: 60, width: 1000, height: 700 }, position: { x: 180, y: 60 } };
+    await applyRuntimeWindowPlacementAsync(placement, true, setSize, setPosition);
+    expect(order).toEqual(['position:180,60', 'size:1000,700']);
+    order.length = 0;
+    await applyRuntimeWindowPlacementAsync(placement, false, setSize, setPosition);
     expect(order).toEqual(['size:1000,700', 'position:180,60']);
   });
 

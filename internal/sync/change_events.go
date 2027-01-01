@@ -520,12 +520,24 @@ func buildChangeEventTableRuntime(config SyncConfig, targetDB db.Database, sourc
 	}
 	runtime.projection = projection
 
-	targetSchema, targetTable := normalizeSyncTargetSchemaAndTable(config, sourceTable)
-	if strings.TrimSpace(mapping.Target.Schema) != "" {
-		targetSchema = strings.TrimSpace(mapping.Target.Schema)
-	}
-	if strings.TrimSpace(mapping.Target.Name) != "" {
-		targetTable = strings.TrimSpace(mapping.Target.Name)
+	var targetSchema, targetTable string
+	if strings.TrimSpace(mapping.Target.Name) != "" || strings.TrimSpace(mapping.Target.Schema) != "" {
+		effectiveSchema := strings.TrimSpace(mapping.Target.Schema)
+		if effectiveSchema == "" {
+			effectiveSchema = strings.TrimSpace(config.TargetSchema)
+		}
+		targetName := strings.TrimSpace(mapping.Target.Name)
+		if targetName == "" {
+			targetName = sourceTable
+		}
+		targetSchema, targetTable = normalizeSchemaAndTableWithDefaultSchema(
+			config.TargetConfig.Type,
+			selectedSyncTargetDatabase(config),
+			effectiveSchema,
+			targetName,
+		)
+	} else {
+		targetSchema, targetTable = normalizeSyncTargetSchemaAndTable(config, sourceTable)
 	}
 	columns, exists, err := inspectTableColumns(targetDB, targetSchema, targetTable)
 	if err != nil {
@@ -536,7 +548,7 @@ func buildChangeEventTableRuntime(config SyncConfig, targetDB db.Database, sourc
 	}
 	runtime.targetColumns = columns
 	runtime.targetTable = targetTable
-	runtime.targetQueryTable = qualifiedNameForQuery(targetType, targetSchema, targetTable, syncObjectRefIdentifier(SyncObjectRef{Schema: targetSchema, Name: targetTable}))
+	runtime.targetQueryTable = qualifiedTargetNameForQuery(targetType, targetSchema, targetTable)
 	if shouldUseQualifiedSyncApplyTable(config.TargetConfig) {
 		runtime.targetTable = runtime.targetQueryTable
 	}

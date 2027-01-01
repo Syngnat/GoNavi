@@ -139,4 +139,29 @@ describe('statement summary error details', () => {
         expect(dialog.querySelector('[data-query-result-error-message]')?.textContent).toBe(failedError);
         expect(message.success).not.toHaveBeenCalled();
     });
+
+    it('lets succeeded rows with long or multiline SQL inspect and copy complete SQL without showing an error section', async () => {
+        const longSuccessSql = [
+            'UPDATE vaccine_plan_record r',
+            'INNER JOIN employee e ON r.user_id = e.id',
+            `WHERE e.note = '${'B'.repeat(120)}'`,
+        ].join('\n');
+        await renderTable([
+            { statementIndex: 1, statement: 'START TRANSACTION', status: 'success', rowCountMeaningless: false },
+            { statementIndex: 2, statement: longSuccessSql, status: 'success', affectedRows: 1, rowCountMeaningless: false },
+            { statementIndex: 3, statement: 'COMMIT', status: 'success', rowCountMeaningless: false },
+        ]);
+
+        const viewSqlButtons = Array.from(container.querySelectorAll('[data-query-result-summary-view-sql="true"]'));
+        expect(viewSqlButtons).toHaveLength(1);
+
+        await act(async () => { (viewSqlButtons[0] as HTMLButtonElement).click(); });
+        const dialog = document.querySelector<HTMLElement>('[role="dialog"]');
+        expect(dialog).not.toBeNull();
+        expect(dialog!.querySelector('[data-query-result-error-sql]')?.textContent).toBe(longSuccessSql);
+        expect(dialog!.querySelector('[data-query-result-error-message]')).toBeNull();
+
+        await clickButton(dialog!, '复制 SQL');
+        expect(writeClipboard).toHaveBeenLastCalledWith(longSuccessSql);
+    });
 });

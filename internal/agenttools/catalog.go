@@ -22,6 +22,7 @@ func NewDesktopToolCatalog(application *appcore.App, aiService *aiservice.Servic
 	ordinary := mcpserver.NewCompositeToolCatalog(
 		mcpserver.NewAgentToolCatalogWithDynamicSource(backend, mcpserver.NewServiceMCPSource(aiService)),
 		mcpserver.NewWorkspaceSnapshotToolCatalog(),
+		mcpserver.NewWorkbenchActionToolCatalog(),
 		mcpserver.NewAppPluginToolCatalog(func(ctx context.Context) (*plugin.Manager, error) {
 			return appcore.PluginManagerForIntegration(ctx, application)
 		}),

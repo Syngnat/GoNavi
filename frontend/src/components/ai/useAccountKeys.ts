@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
   invokeAccountCommand,
   parseAccountGroups,
@@ -22,8 +22,12 @@ export function useAccountKeys(isMounted: () => boolean) {
   const [groups, setGroups] = useState<AccountGroupItem[]>([]);
   const [creating, setCreating] = useState(false);
   const [mutating, setMutating] = useState(false);
+  const creatingRef = useRef(false);
+  const mutatingRef = useRef(false);
 
   const resetKeys = useCallback(() => {
+    creatingRef.current = false;
+    mutatingRef.current = false;
     setKeys(EMPTY_KEYS);
     setGroups([]);
     setCreating(false);
@@ -46,17 +50,23 @@ export function useAccountKeys(isMounted: () => boolean) {
   }, [isMounted]);
 
   const createKey = useCallback(async (pluginId: string, name: string, groupId?: number) => {
+    if (creatingRef.current || mutatingRef.current) return { ok: false, message: '' };
+    creatingRef.current = true;
     setCreating(true);
-    const payload: Record<string, unknown> = { name };
-    if (groupId && groupId > 0) payload.groupId = groupId;
-    const outcome = await invokeAccountCommand(pluginId, 'account.createKey', parseCreatedAccountKey, payload);
-    if (!isMounted()) return { ok: false, message: '' };
-    setCreating(false);
-    if (outcome.kind !== 'ok') {
-      return { ok: false, message: outcome.kind === 'error' ? outcome.message : '' };
+    try {
+      const payload: Record<string, unknown> = { name };
+      if (groupId && groupId > 0) payload.groupId = groupId;
+      const outcome = await invokeAccountCommand(pluginId, 'account.createKey', parseCreatedAccountKey, payload);
+      if (!isMounted()) return { ok: false, message: '' };
+      if (outcome.kind !== 'ok') {
+        return { ok: false, message: outcome.kind === 'error' ? outcome.message : '' };
+      }
+      await loadKeys(pluginId, true);
+      return { ok: true, message: '' };
+    } finally {
+      creatingRef.current = false;
+      if (isMounted()) setCreating(false);
     }
-    await loadKeys(pluginId, true);
-    return { ok: true, message: '' };
   }, [isMounted, loadKeys]);
 
   // The updated row is patched in place from the submitted values; only the
@@ -83,31 +93,43 @@ export function useAccountKeys(isMounted: () => boolean) {
   const updateKey = useCallback(async (pluginId: string, id: string, name: string, groupId?: number) => {
     const numericId = Number(id);
     if (!Number.isFinite(numericId) || numericId <= 0) return { ok: false, message: '' };
+    if (creatingRef.current || mutatingRef.current) return { ok: false, message: '' };
+    mutatingRef.current = true;
     setMutating(true);
-    const payload: Record<string, unknown> = { id: numericId, name };
-    if (groupId !== undefined) payload.groupId = groupId;
-    const outcome = await invokeAccountCommand(pluginId, 'account.updateKey', parseCreatedAccountKey, payload);
-    if (!isMounted()) return { ok: false, message: '' };
-    setMutating(false);
-    if (outcome.kind !== 'ok') {
-      return { ok: false, message: outcome.kind === 'error' ? outcome.message : '' };
+    try {
+      const payload: Record<string, unknown> = { id: numericId, name };
+      if (groupId !== undefined) payload.groupId = groupId;
+      const outcome = await invokeAccountCommand(pluginId, 'account.updateKey', parseCreatedAccountKey, payload);
+      if (!isMounted()) return { ok: false, message: '' };
+      if (outcome.kind !== 'ok') {
+        return { ok: false, message: outcome.kind === 'error' ? outcome.message : '' };
+      }
+      applyUpdatedKey(id, name, groupId);
+      return { ok: true, message: '' };
+    } finally {
+      mutatingRef.current = false;
+      if (isMounted()) setMutating(false);
     }
-    applyUpdatedKey(id, name, groupId);
-    return { ok: true, message: '' };
   }, [isMounted, applyUpdatedKey]);
 
   const deleteKey = useCallback(async (pluginId: string, id: string) => {
     const numericId = Number(id);
     if (!Number.isFinite(numericId) || numericId <= 0) return { ok: false, message: '' };
+    if (creatingRef.current || mutatingRef.current) return { ok: false, message: '' };
+    mutatingRef.current = true;
     setMutating(true);
-    const outcome = await invokeAccountCommand(pluginId, 'account.deleteKey', parseAccountKeyID, { id: numericId });
-    if (!isMounted()) return { ok: false, message: '' };
-    setMutating(false);
-    if (outcome.kind !== 'ok') {
-      return { ok: false, message: outcome.kind === 'error' ? outcome.message : '' };
+    try {
+      const outcome = await invokeAccountCommand(pluginId, 'account.deleteKey', parseAccountKeyID, { id: numericId });
+      if (!isMounted()) return { ok: false, message: '' };
+      if (outcome.kind !== 'ok') {
+        return { ok: false, message: outcome.kind === 'error' ? outcome.message : '' };
+      }
+      setKeys((current) => ({ ...current, state: 'ready', items: current.items.filter((item) => item.id !== id) }));
+      return { ok: true, message: '' };
+    } finally {
+      mutatingRef.current = false;
+      if (isMounted()) setMutating(false);
     }
-    setKeys((current) => ({ ...current, state: 'ready', items: current.items.filter((item) => item.id !== id) }));
-    return { ok: true, message: '' };
   }, [isMounted]);
 
   return { keys, groups, creating, mutating, loadKeys, loadGroups, createKey, updateKey, deleteKey, resetKeys };

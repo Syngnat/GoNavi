@@ -10,6 +10,8 @@ import {
 type UseTableOverviewSelectionArgs = {
   /** 表概览内容区（三种视图共同的祖先），选中手势只在这里生效。 */
   contentRef: React.MutableRefObject<HTMLDivElement | null>;
+  // 可选完整排序名称列表：虚拟滚动超出可视窗口时按数据序计算 Shift/拖选区间。
+  orderedNames?: readonly string[];
 };
 
 // 按下后位移超过该阈值才视为拖选，避免把单击误判成拖动。
@@ -32,9 +34,11 @@ const rowNameFromPoint = (x: number, y: number): string => (
  * 行的选中状态通过 class 渲染，事件全部在捕获阶段自行判定，
  * 不影响既有的双击打开表与右键菜单。
  */
-export const useTableOverviewSelection = ({ contentRef }: UseTableOverviewSelectionArgs) => {
+export const useTableOverviewSelection = ({ contentRef, orderedNames }: UseTableOverviewSelectionArgs) => {
   const [selectedNames, setSelectedNames] = useState<string[]>([]);
   const selectedNamesRef = useRef<string[]>([]);
+  const orderedNamesRef = useRef<readonly string[] | undefined>(orderedNames);
+  orderedNamesRef.current = orderedNames;
   const anchorRef = useRef<string | null>(null);
   const pressRef = useRef<{ name: string; x: number; y: number } | null>(null);
   const draggingRef = useRef(false);
@@ -90,7 +94,12 @@ export const useTableOverviewSelection = ({ contentRef }: UseTableOverviewSelect
       frameRef.current = requestAnimationFrame(() => {
         frameRef.current = null;
         if (!draggingRef.current || !pressRef.current) return;
-        const range = collectOverviewRangeNames(resolveContainer(), pressRef.current.name, currentName);
+        const range = collectOverviewRangeNames(
+          resolveContainer(),
+          pressRef.current.name,
+          currentName,
+          orderedNamesRef.current,
+        );
         if (range.length > 0) commitSelection(range);
       });
     };
@@ -123,6 +132,7 @@ export const useTableOverviewSelection = ({ contentRef }: UseTableOverviewSelect
         name,
         { shift: event.shiftKey, toggle: event.metaKey || event.ctrlKey },
         anchorRef.current,
+        orderedNamesRef.current,
       );
       commitSelection(next);
       anchorRef.current = name;

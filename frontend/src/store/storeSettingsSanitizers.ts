@@ -100,6 +100,7 @@ import {
   sanitizeTableOverviewCompactColumns,
 } from "../utils/tableOverviewCompactColumns";
 import { sanitizeQueryResultTabRetention } from "../utils/queryResultTabRetention";
+import { DEFAULT_APPEARANCE_MOTION_LEVEL, sanitizeAppearanceMotionFields } from "../types/appearanceMotion";
 
 type SqlLogSanitizeOptions = {
   limit: number;
@@ -274,12 +275,15 @@ export const sanitizeLanguagePreference = (value: unknown): LanguagePreference =
 
 export const sanitizeSqlFormatOptions = (
   value: unknown,
-): { keywordCase: "upper" | "lower" } => {
+): { keywordCase: "upper" | "lower"; style: "datagrip" | "standard" } => {
   const raw =
     value && typeof value === "object"
       ? (value as Record<string, unknown>)
       : {};
-  return { keywordCase: raw.keywordCase === "lower" ? "lower" : "upper" };
+  return {
+    keywordCase: raw.keywordCase === "lower" ? "lower" : "upper",
+    style: raw.style === "standard" ? "standard" : "datagrip",
+  };
 };
 
 export const sanitizeQueryOptions = (value: unknown): QueryOptions => {
@@ -519,7 +523,7 @@ export const sanitizeAppearance = (
   version: number,
 ): AppearanceSettings => {
   if (!appearance || typeof appearance !== "object") {
-    return { ...DEFAULT_APPEARANCE };
+    return { ...DEFAULT_APPEARANCE, motionLevel: DEFAULT_APPEARANCE_MOTION_LEVEL };
   }
   const dataGridDisplaySettings = sanitizeDataGridDisplaySettings(appearance);
   const sqlEditorTypographySettings = version < SQL_EDITOR_FONT_SIZE_SPLIT_VERSION
@@ -538,7 +542,8 @@ export const sanitizeAppearance = (
         ? appearance.blur
         : DEFAULT_APPEARANCE.blur,
     lowSpecMode: sanitizeLowSpecMode(appearance.lowSpecMode),
-    reduceMotion: sanitizeReduceMotion(appearance.reduceMotion),
+    ...sanitizeAppearanceMotionFields(appearance, sanitizeReduceMotion),
+    liquidGlass: appearance.liquidGlass === true,
     uiLayoutMode: sanitizeUiLayoutMode(appearance.uiLayoutMode),
     tableDoubleClickAction: sanitizeTableDoubleClickAction(
       appearance.tableDoubleClickAction,
@@ -572,6 +577,8 @@ export const sanitizeAppearance = (
     favoriteSettings: sanitizeFavoriteSettings(appearance.favoriteSettings),
     sidebarSingleDatabaseExpansion:
       appearance.sidebarSingleDatabaseExpansion === true,
+    sidebarAutoOpenObjectOverview:
+      appearance.sidebarAutoOpenObjectOverview === true,
     sidebarHiddenObjectGroups: sanitizeSidebarHiddenObjectGroups(
       appearance.sidebarHiddenObjectGroups,
     ),
@@ -598,7 +605,7 @@ export const sanitizeAppearance = (
     ...resolveTitlebarActionsPlacementForVersion(appearance),
   };
   if (version < 2 && isLegacyDefaultAppearance(appearance)) {
-    return { ...DEFAULT_APPEARANCE };
+    return { ...DEFAULT_APPEARANCE, motionLevel: DEFAULT_APPEARANCE_MOTION_LEVEL };
   }
   return nextAppearance;
 };

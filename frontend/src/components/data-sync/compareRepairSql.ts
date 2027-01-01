@@ -1,6 +1,7 @@
 import type {
   DataSyncCompareMode,
   DataSyncCompareResult,
+  DataSyncProgrammableObjectDiffSummary,
   DataSyncTableDiffSummary,
 } from './model';
 import {
@@ -23,12 +24,78 @@ export {
 
 const normalizeDialect = normalizeCompareDialect;
 
-/**
- * 判断一张表在给定对比模式下是否存在差异。
- *
- * 结构差异只在结构模式（或后端标了 hasSchema）下计入，否则仅数据对比会把
- * 未展开的结构差异也算成「有差异」。
- */
+const formatProgrammableRepairBlock = (
+  obj: DataSyncProgrammableObjectDiffSummary,
+  dialect: string,
+): string | null => {
+  const rawStmts = (obj.statements || []).map((stmt) => String(stmt || '').trim()).filter(Boolean);
+  if (rawStmts.length === 0) return null;
+  const rawDialect = String(dialect || '').trim().toLowerCase();
+  const normalized = normalizeDialect(dialect);
+  const header = `-- [${obj.kind}] ${obj.targetObject || obj.name}`;
+
+  if (normalized === 'sqlserver') {
+    const body = rawStmts
+      .map((stmt) => (stmt.endsWith(';') ? stmt : `${stmt};`))
+      .join('\nGO\n');
+    return `${header}\n${body}\nGO`;
+  }
+
+  const isOracleFamily =
+    normalized === 'oracle' ||
+    normalized === 'dameng' ||
+    rawDialect === 'yashandb' ||
+    rawDialect === 'oceanbase_oracle';
+  const isProcedural =
+    obj.kind === 'function' || obj.kind === 'procedure' || obj.kind === 'trigger';
+
+  if (isOracleFamily && isProcedural) {
+    const lines = [header];
+    rawStmts.forEach((stmt) => {
+      const upper = stmt.toUpperCase();
+      const withSemi = stmt.endsWith(';') ? stmt : `${stmt};`;
+      if (upper.startsWith('DROP ')) {
+        lines.push(withSemi);
+      } else {
+        lines.push(`${withSemi}\n/`);
+      }
+    });
+    return lines.join('\n');
+  }
+
+  const isMySQLFamily =
+    normalized === 'mysql' ||
+    rawDialect === 'mariadb' ||
+    rawDialect === 'oceanbase' ||
+    rawDialect === 'goldendb' ||
+    rawDialect === 'gbase8a';
+  if (isMySQLFamily && isProcedural) {
+    const lines = [header];
+    rawStmts.forEach((stmt) => {
+      const upper = stmt.toUpperCase();
+      if (upper.startsWith('DROP ')) {
+        lines.push(stmt.endsWith(';') ? stmt : `${stmt};`);
+        return;
+      }
+      const trimmed = stmt.replace(/;+$/, '');
+      if (trimmed.includes(';') || /\bBEGIN\b/i.test(trimmed)) {
+        lines.push(`DELIMITER $$\n${trimmed}$$\nDELIMITER ;`);
+      } else {
+        lines.push(`${trimmed};`);
+      }
+    });
+    return lines.join('\n');
+  }
+
+  const objStatements: string[] = [header];
+  rawStmts.forEach((stmt) => {
+    objStatements.push(stmt.endsWith(';') ? stmt : `${stmt};`);
+  });
+  return objStatements.join('\n');
+};
+
+// Checks whether a table has differences under the active compare mode.
+// Schema diffs count only in schema/both mode (or when backend sets hasSchema).
 export const tableHasCompareDiff = (
   summary: DataSyncTableDiffSummary,
   mode?: DataSyncCompareMode,
@@ -46,18 +113,36 @@ export const tableHasCompareDiff = (
   return (showSchema && hasSchemaDiff) || (showData && hasDataDiff);
 };
 
-/**
- * 目标整表不存在时的建表语句。
- *
- * 后端在对比阶段把源列全部标成 missing_in_target，并把列类型放在 source 里，
- * 所以这里直接用「列名 + 源列定义」拼 CREATE TABLE；对它输出 ADD COLUMN 没有意义。
- */
+// Emits CREATE TABLE statements when the target table is missing entirely.
+// Uses native DDL when provided, falling back to source missing_in_target column defs.
 const createTableBlock = (
   summary: DataSyncTableDiffSummary,
   tableSql: string,
   dialect: string,
+  emittedNativeStatements?: Set<string>,
 ): string => {
   const head = `-- ${summary.table}`;
+  const rawNativeStatements = [
+    ...(summary.preDataSql || []),
+    ...(summary.createTableSql ? [summary.createTableSql] : []),
+  ]
+    .map((statement) => String(statement || '').trim())
+    .filter(Boolean);
+  if (rawNativeStatements.length > 0) {
+    const deduped: string[] = [];
+    for (const statement of rawNativeStatements) {
+      const normalizedKey = statement.replace(/;+$/, '').trim().toLowerCase();
+      if (emittedNativeStatements && emittedNativeStatements.has(normalizedKey)) {
+        continue;
+      }
+      emittedNativeStatements?.add(normalizedKey);
+      deduped.push(statement.endsWith(';') ? statement : `${statement};`);
+    }
+    if (deduped.length === 0) {
+      return '';
+    }
+    return [head, ...deduped].join('\n');
+  }
   const columns = (summary.columnDiffs || [])
     .filter((diff) => diff.kind === 'missing_in_target')
     .map((diff) => {
@@ -81,6 +166,7 @@ export const buildCompareRepairSQL = (
     '-- 由结构比对结果生成，请在目标库核对后再执行。',
     '-- 删除目标多出的列默认注释掉，避免误删数据。',
   ];
+  const emittedNativeStatements = new Set<string>();
   for (const summary of result.tables) {
     const diffs = summary.columnDiffs || [];
     const tableSql = qualifyCompareTable(
@@ -90,7 +176,8 @@ export const buildCompareRepairSQL = (
     );
     // 对比任务里 targetTableExists=false 表示目标整表缺失：只能建表，不能补列。
     if (summary.targetTableExists === false) {
-      blocks.push(createTableBlock(summary, tableSql, dialect));
+      const block = createTableBlock(summary, tableSql, dialect, emittedNativeStatements);
+      if (block) blocks.push(block);
       continue;
     }
     const missing = (summary.missingColumns || []).filter(
@@ -183,8 +270,8 @@ export const buildCompareRepairSQL = (
       const target = diff.target || '';
       const source = diff.source || '';
       if (diff.kind === 'default') {
-        const clause = target ? `DEFAULT ${sqlDefaultLiteral(target)}` : 'DROP DEFAULT';
-        statements.push(`ALTER TABLE ${tableSql} ALTER COLUMN ${col} SET ${clause}; -- 目标现状 ${target || '无默认值'} → 源端 ${source || '无默认值'}`);
+        const clause = source ? `SET DEFAULT ${sqlDefaultLiteral(source)}` : 'DROP DEFAULT';
+        statements.push(`ALTER TABLE ${tableSql} ALTER COLUMN ${col} ${clause}; -- 目标现状 ${target || '无默认值'} → 源端 ${source || '无默认值'}`);
         return;
       }
       statements.push(
@@ -192,6 +279,11 @@ export const buildCompareRepairSQL = (
       );
     });
     blocks.push(statements.join('\n'));
+  }
+  for (const obj of result.programmableObjects || []) {
+    if (obj.status !== 'missing_in_target' && obj.status !== 'changed') continue;
+    const block = formatProgrammableRepairBlock(obj, dialect);
+    if (block) blocks.push(block);
   }
   return blocks.length > 2
     ? blocks.join('\n\n')
@@ -214,6 +306,17 @@ export const buildCompareAiPrompt = (
     columnDiffs: summary.columnDiffs,
     message: summary.message,
   }));
+  const programmableObjects = (result.programmableObjects || []).map((item) => ({
+    kind: item.kind,
+    name: item.name,
+    targetObject: item.targetObject,
+    tableName: item.tableName,
+    status: item.status,
+    statements: item.statements,
+    warnings: item.warnings,
+    message: item.message,
+  }));
+  const payload = programmableObjects.length > 0 ? { tables, programmableObjects } : tables;
   return [
     '请根据下面的数据库比对差异，生成可在目标库执行的修复 SQL，并简要说明每条语句的风险。',
     '只输出 SQL 和简短说明，不要改源库。删除类语句请单独标出风险。',
@@ -221,6 +324,6 @@ export const buildCompareAiPrompt = (
     `目标：${options.targetName}`,
     `目标库类型：${options.dialect || 'unknown'}`,
     '差异 JSON：',
-    JSON.stringify(tables, null, 2),
+    JSON.stringify(payload, null, 2),
   ].join('\n');
 };

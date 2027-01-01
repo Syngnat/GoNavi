@@ -6,6 +6,8 @@ import {
     buildQueryEditorTableSourceAlias,
     buildQualifiedCompletionName,
     buildCompletionFunctionsMetadataQuerySpecs,
+    buildCompletionTableCommentSQL,
+    buildCompletionTriggersMetadataQuerySpecs,
     buildCompletionViewsMetadataQuerySpecs,
     buildQueryEditorResultSetMergeKey,
     collectQueryEditorReferencedDatabaseNames,
@@ -137,6 +139,26 @@ describe('QueryEditor system metadata guard', () => {
             metadataDbName: 'appdb',
             metadataTableName: 'dbo.orders',
         }, 'sqlserver')).toBe(false);
+        expect(isSystemMetadataQueryResult({
+            tableName: 'sys_catalog.sys_user',
+            metadataDbName: 'ldf_server_dbs',
+            metadataTableName: 'sys_catalog.sys_user',
+        }, 'kingbase')).toBe(true);
+        expect(isSystemMetadataQueryResult({
+            tableName: 'ldf_server.sys_user',
+            metadataDbName: 'ldf_server_dbs',
+            metadataTableName: 'ldf_server.sys_user',
+        }, 'kingbase')).toBe(false);
+    });
+
+    it('excludes Kingbase sys_catalog system schemas from completion metadata queries', () => {
+        expect(buildCompletionTableCommentSQL('kingbase', 'ldf_server_dbs')).toContain("'sys_catalog'");
+        expect(buildCompletionViewsMetadataQuerySpecs('kingbase', 'ldf_server_dbs')[0]?.sql).toContain("'sys_catalog'");
+        expect(buildCompletionTriggersMetadataQuerySpecs('kingbase', 'ldf_server_dbs')[0]?.sql).toContain("'sys_catalog'");
+        for (const spec of buildCompletionFunctionsMetadataQuerySpecs('kingbase', 'ldf_server_dbs')) {
+            expect(spec.sql).toContain("'sys_catalog'");
+        }
+        expect(buildCompletionTableCommentSQL('postgres', 'app')).not.toContain("'sys_catalog'");
     });
 });
 

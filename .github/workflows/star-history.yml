@@ -22,7 +22,9 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: write
   contents: write
+  pull-requests: write
 
 concurrency:
   group: star-history
@@ -31,13 +33,14 @@ concurrency:
 env:
   STAR_GROWTH_THRESHOLD: "50"
   STAR_BASELINE_FILE: assets/star-history/last-star-count.txt
+  STAR_HISTORY_BRANCH: automation/star-history
 
 jobs:
   star-history:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Decide whether to refresh
         id: gate
@@ -57,17 +60,31 @@ jobs:
           else
             last=""
           fi
-          if [[ ! "$last" =~ ^[0-9]+$ ]]; then
-            # No baseline in repo yet: record current count and skip chart refresh
+
+          open_pr_number="$(gh pr list --repo "${{ github.repository }}" --state open --head "$STAR_HISTORY_BRANCH" --json number --jq '.[0].number // ""')"
+          effective_last="$last"
+          if [[ -n "$open_pr_number" ]]; then
+            if git fetch --depth=1 origin "$STAR_HISTORY_BRANCH" >/dev/null 2>&1; then
+              pr_last="$(git show "origin/$STAR_HISTORY_BRANCH:$STAR_BASELINE_FILE" 2>/dev/null | tr -d '[:space:]' || true)"
+              if [[ "$pr_last" =~ ^[0-9]+$ ]]; then
+                if [[ ! "$effective_last" =~ ^[0-9]+$ ]] || (( pr_last > effective_last )); then
+                  effective_last="$pr_last"
+                fi
+              fi
+            fi
+          fi
+
+          if [[ ! "$effective_last" =~ ^[0-9]+$ ]]; then
+            # No baseline in repo or open automation PR yet: record current count and skip chart refresh
             # until the next +N growth (avoids a burst commit on throttle rollout).
             mkdir -p "$(dirname "$STAR_BASELINE_FILE")"
             printf '%s\n' "$current" > "$STAR_BASELINE_FILE"
-            last="$current"
+            effective_last="$current"
             seed_baseline=true
             echo "Seeded baseline at $current (no prior file)"
           fi
 
-          delta=$((current - last))
+          delta=$((current - effective_last))
           force=false
           if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
             force=true
@@ -79,9 +96,9 @@ jobs:
             reason="manual workflow_dispatch"
           elif (( delta >= STAR_GROWTH_THRESHOLD )); then
             should_refresh=true
-            reason="star growth ${delta} >= ${STAR_GROWTH_THRESHOLD} (last=${last}, current=${current})"
+            reason="star growth ${delta} >= ${STAR_GROWTH_THRESHOLD} (last=${effective_last}, current=${current}, open_pr=${open_pr_number:-none})"
           else
-            reason="star growth ${delta} < ${STAR_GROWTH_THRESHOLD} (last=${last}, current=${current})"
+            reason="star growth ${delta} < ${STAR_GROWTH_THRESHOLD} (last=${effective_last}, current=${current}, open_pr=${open_pr_number:-none})"
           fi
 
           # Seeding still needs a tiny commit so the baseline survives checkouts.
@@ -92,7 +109,7 @@ jobs:
 
           {
             echo "current=$current"
-            echo "last=$last"
+            echo "last=$effective_last"
             echo "delta=$delta"
             echo "should_refresh=$should_refresh"
             echo "seed_baseline=$seed_baseline"
@@ -102,7 +119,7 @@ jobs:
 
       - name: Render star history chart
         if: steps.gate.outputs.should_refresh == 'true'
-        uses: narayann7/star-history-action@v1
+        uses: narayann7/star-history-action@12543ab7352b91fb7c5eb0c4fbb39772baa0c168 # v1.0.6
         with:
           repos: ${{ github.repository }}
           token: ${{ github.token }}
@@ -162,23 +179,44 @@ jobs:
           printf '%s\n' "${{ steps.gate.outputs.current }}" > "$STAR_BASELINE_FILE"
           echo "Updated baseline -> ${{ steps.gate.outputs.current }}"
 
-      - name: Commit if changed
+      - name: Commit and open update PR
         if: steps.gate.outputs.should_commit == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           if [[ "${{ steps.gate.outputs.should_refresh }}" == "true" ]]; then
             git add assets/star-history README.md README.zh-CN.md
-            msg="chore(docs): refresh star history chart [skip ci]"
+            msg="📝 docs(readme): 自动刷新 Star History 图表"
           else
             git add "$STAR_BASELINE_FILE"
-            msg="chore(docs): seed star history baseline [skip ci]"
+            msg="📝 docs(readme): 初始化 Star History 基线计数"
           fi
           if git diff --staged --quiet; then
             echo "No star-history changes"
             exit 0
           fi
           git commit -m "$msg"
-          git push
+          git push --force origin "HEAD:$STAR_HISTORY_BRANCH"
+
+          pr_number="$(gh pr list --repo "${{ github.repository }}" --state open --head "$STAR_HISTORY_BRANCH" --json number --jq '.[0].number // ""')"
+          if [[ -z "$pr_number" ]]; then
+            gh pr create \
+              --repo "${{ github.repository }}" \
+              --base "${{ github.ref_name }}" \
+              --head "$STAR_HISTORY_BRANCH" \
+              --title "📝 docs(readme): 自动刷新 Star History 图表" \
+              --body "由 Star History workflow 自动生成（当前 Star 数：${{ steps.gate.outputs.current }}）。CI Gate 通过后合并此 PR。"
+            pr_number="$(gh pr list --repo "${{ github.repository }}" --state open --head "$STAR_HISTORY_BRANCH" --json number --jq '.[0].number // ""')"
+          else
+            echo "Updated existing Star History PR #$pr_number"
+          fi
+
+          # GITHUB_TOKEN 推送不会自动触发 pull_request 工作流，显式派发以生成分支保护所需的 CI Gate。
+          gh workflow run "Backend Tests" --repo "${{ github.repository }}" --ref "$STAR_HISTORY_BRANCH"
+          if [[ -n "$pr_number" ]]; then
+            gh workflow run "PR Review" --repo "${{ github.repository }}" --ref "$STAR_HISTORY_BRANCH" -f pr="$pr_number"
+          fi
 

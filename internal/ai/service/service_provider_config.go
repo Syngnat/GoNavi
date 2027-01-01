@@ -81,6 +81,7 @@ func clearLocalCLIProviderSecrets(config ai.ProviderConfig) ai.ProviderConfig {
 	config.HasSecret = false
 	config.BaseURL = ""
 	config.Headers = nil
+	config.ExtraBody = nil
 	return config
 }
 

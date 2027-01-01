@@ -37,45 +37,47 @@ export default function UserManagementConnectionPicker({ currentTabId }: UserMan
   };
 
   return (
-    <div className="gn-user-mgmt gn-user-mgmt-picker">
-      <div className="gn-user-mgmt-picker-head">
-        <span className="gn-user-mgmt-title-icon"><GnUsersIcon /></span>
-        <div>
-          <h2>{t('user_management.picker.title')}</h2>
-          <p>{t('user_management.picker.description')}</p>
+    <div className="gn-user-mgmt-workbench">
+      <div className="gn-user-mgmt gn-user-mgmt-picker">
+        <div className="gn-user-mgmt-picker-head">
+          <span className="gn-user-mgmt-title-icon"><GnUsersIcon /></span>
+          <div>
+            <h2>{t('user_management.picker.title')}</h2>
+            <p>{t('user_management.picker.description')}</p>
+          </div>
         </div>
+        <Input
+          allowClear
+          prefix={<GnSearchIcon />}
+          placeholder={t('user_management.picker.search')}
+          value={keyword}
+          onChange={(event) => setKeyword(event.target.value)}
+          className="gn-user-mgmt-picker-search"
+        />
+        {items.length === 0 ? (
+          <UserManagementEmpty icon={<GnDatabaseIcon />} text={t('user_management.picker.empty')} />
+        ) : (
+          <div className="gn-user-mgmt-picker-grid" role="list">
+            {items.map(({ connection, supported }) => (
+              <button
+                key={connection.id}
+                type="button"
+                role="listitem"
+                className="gn-user-mgmt-picker-item"
+                disabled={!supported}
+                onClick={() => open(connection.id)}
+              >
+                <span className="gn-user-mgmt-picker-icon">
+                  {getDbIcon(resolveConnectionIconType(connection), resolveConnectionAccentColor(connection), 20)}
+                </span>
+                <span className="gn-user-mgmt-picker-name">{connection.name}</span>
+                <span className="gn-user-mgmt-picker-meta">{connection.config?.host || connection.config?.type}</span>
+                {!supported && <Tag>{t('user_management.picker.unsupported')}</Tag>}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
-      <Input
-        allowClear
-        prefix={<GnSearchIcon />}
-        placeholder={t('user_management.picker.search')}
-        value={keyword}
-        onChange={(event) => setKeyword(event.target.value)}
-        className="gn-user-mgmt-picker-search"
-      />
-      {items.length === 0 ? (
-        <UserManagementEmpty icon={<GnDatabaseIcon />} text={t('user_management.picker.empty')} />
-      ) : (
-        <div className="gn-user-mgmt-picker-grid" role="list">
-          {items.map(({ connection, supported }) => (
-            <button
-              key={connection.id}
-              type="button"
-              role="listitem"
-              className="gn-user-mgmt-picker-item"
-              disabled={!supported}
-              onClick={() => open(connection.id)}
-            >
-              <span className="gn-user-mgmt-picker-icon">
-                {getDbIcon(resolveConnectionIconType(connection), resolveConnectionAccentColor(connection), 20)}
-              </span>
-              <span className="gn-user-mgmt-picker-name">{connection.name}</span>
-              <span className="gn-user-mgmt-picker-meta">{connection.config?.host || connection.config?.type}</span>
-              {!supported && <Tag>{t('user_management.picker.unsupported')}</Tag>}
-            </button>
-          ))}
-        </div>
-      )}
     </div>
   );
 }

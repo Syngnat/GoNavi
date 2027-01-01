@@ -185,6 +185,15 @@ func validateManifestLegacy(m Manifest) error {
 	if err := validateSettingsSections(m, permissions); err != nil {
 		return err
 	}
+	if err := validateQueryEditorActions(m, permissions, publicCommands); err != nil {
+		return err
+	}
+	if err := validateDataGridCellRenderers(m, permissions, publicCommands); err != nil {
+		return err
+	}
+	if err := validateStatusBarWidgets(m, permissions, publicCommands); err != nil {
+		return err
+	}
 	if m.Window != nil {
 		// A window runs package HTML/JS in a native WebView with the window bridge; like a
 		// custom HTML page it needs the explicit sandboxed-HTML permission.
@@ -336,6 +345,9 @@ func validateConnectionActions(m Manifest, permissions map[string]bool) error {
 				return fmt.Errorf("duplicate connection action scope")
 			}
 			scopes[scope] = true
+		}
+		if action.Target.View != "" {
+			return fmt.Errorf("unsupported connection action target")
 		}
 		switch action.Target.Type {
 		case "window":

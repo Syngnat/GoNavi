@@ -10,7 +10,7 @@ import {
   type DataSyncTableMapping,
   type DataSyncTaskDefinition,
 } from '../model';
-import { taskKindCanCreateTarget } from '../modelTaskKinds';
+import { taskCanCreateTargetForSource } from '../modelTaskKinds';
 import { normalizeName } from '../mappingTable/dataSyncMappingStatus';
 import type { DataSyncWorkbenchTranslate } from '../text';
 import { useDataSyncFields, type DataSyncMetadataResult } from '../useDataSyncMetadata';
@@ -34,6 +34,7 @@ export interface DataSyncStudioTableInspectorProps {
   task: DataSyncTaskDefinition;
   mapping: DataSyncTableMapping | null;
   gateway: DataSyncWorkbenchGateway;
+  sourceObjects?: DataSyncMetadataResult<DataSyncObjectMetadata>;
   targetObjects: DataSyncMetadataResult<DataSyncObjectMetadata>;
   t: DataSyncWorkbenchTranslate;
   onChangeMapping: (mapping: DataSyncTableMapping) => void;
@@ -49,6 +50,7 @@ export const DataSyncStudioTableInspector: React.FC<DataSyncStudioTableInspector
   task,
   mapping,
   gateway,
+  sourceObjects,
   targetObjects,
   t,
   onChangeMapping,
@@ -72,6 +74,22 @@ export const DataSyncStudioTableInspector: React.FC<DataSyncStudioTableInspector
   const targetNamespace = effectiveEndpointNamespace(task.target);
   const sourceNamespace = effectiveEndpointNamespace(task.source);
 
+  const sourceObjectMeta = useMemo(() => {
+    if (!mapping || !sourceObjects) return undefined;
+    return sourceObjects.items.find(
+      (item) => normalizeName(item.name) === normalizeName(mapping.sourceObject),
+    );
+  }, [mapping, sourceObjects]);
+
+  const parentStableOverride = useMemo(() => {
+    const parent = sourceObjectMeta?.parentStable?.trim();
+    if (!parent) return undefined;
+    const parentMapping = task.mappings.find(
+      (item) => item.enabled && normalizeName(item.sourceObject) === normalizeName(parent),
+    );
+    return parentMapping ? (parentMapping.targetObject || parentMapping.sourceObject).trim() : undefined;
+  }, [sourceObjectMeta?.parentStable, task.mappings]);
+
   const ddlPreview = useMemo(() => {
     if (!mapping) return '';
     return buildStudioTableDdlPreview({
@@ -82,12 +100,16 @@ export const DataSyncStudioTableInspector: React.FC<DataSyncStudioTableInspector
       targetExists,
       sourceFields: sourceFields.items,
       targetFields: targetFields.items,
+      sourceObjectMeta,
+      parentStableOverride,
       autoAddColumns: Boolean(task.delivery.autoAddColumns),
       createIndexes: Boolean(task.delivery.createIndexes),
     });
   }, [
     mapping,
+    parentStableOverride,
     sourceFields.items,
+    sourceObjectMeta,
     targetExists,
     targetFields.items,
     targetNamespace,
@@ -249,7 +271,7 @@ export const DataSyncStudioTableInspector: React.FC<DataSyncStudioTableInspector
     onChangeMapping({ ...mapping, keyColumns: nextKeys });
   };
 
-  const canCreate = taskKindCanCreateTarget(task.kind);
+  const canCreate = taskCanCreateTargetForSource(task.kind, task.source.type);
   const qualifiedSource = formatQualifiedStudioObject(sourceNamespace, mapping.sourceObject);
   const qualifiedTarget = formatQualifiedStudioObject(targetNamespace, mapping.targetObject);
 
@@ -403,24 +425,26 @@ export const DataSyncStudioTableInspector: React.FC<DataSyncStudioTableInspector
                 }
               />
             </label>
-            <div className="gn-ds-policy-panel__toggles">
-              <label className="gn-ds-check-row">
-                <input
-                  type="checkbox"
-                  checked={Boolean(task.delivery.autoAddColumns)}
-                  onChange={(event) => onPatchDelivery({ autoAddColumns: event.target.checked })}
-                />
-                <span>{t('studio.inspector.policy_auto_add')}</span>
-              </label>
-              <label className="gn-ds-check-row">
-                <input
-                  type="checkbox"
-                  checked={Boolean(task.delivery.createIndexes)}
-                  onChange={(event) => onPatchDelivery({ createIndexes: event.target.checked })}
-                />
-                <span>{t('studio.inspector.policy_indexes')}</span>
-              </label>
-            </div>
+            {task.kind !== 'cdc' ? (
+              <div className="gn-ds-policy-panel__toggles">
+                <label className="gn-ds-check-row">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(task.delivery.autoAddColumns)}
+                    onChange={(event) => onPatchDelivery({ autoAddColumns: event.target.checked })}
+                  />
+                  <span>{t('studio.inspector.policy_auto_add')}</span>
+                </label>
+                <label className="gn-ds-check-row">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(task.delivery.createIndexes)}
+                    onChange={(event) => onPatchDelivery({ createIndexes: event.target.checked })}
+                  />
+                  <span>{t('studio.inspector.policy_indexes')}</span>
+                </label>
+              </div>
+            ) : null}
           </div>
         )}
       </div>

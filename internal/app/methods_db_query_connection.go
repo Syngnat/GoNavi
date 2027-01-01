@@ -20,6 +20,8 @@ type queryConnectionRequest struct {
 	synchronous bool
 	// forcePing 强制校验并刷新已有缓存连接，用于查询失败后的重建重试。
 	forcePing bool
+	// metadataLane 为 true 时走隔离的元数据通道，避免侧栏/补全目录查询与用户查询抢 4 槽连接池。
+	metadataLane bool
 }
 
 // acquireQueryConnection 取（或冷建、或重建）查询用连接，并附带这次等待的毫秒数。
@@ -32,12 +34,23 @@ type queryConnectionRequest struct {
 // 缓存命中的亚毫秒等待会被记成 1ms 的假开销；这里 0 就是真的没等。
 func (a *App) acquireQueryConnection(ctx context.Context, request queryConnectionRequest) (db.Database, int64, error) {
 	startedAt := time.Now()
+	laneSuffix := ""
+	if request.metadataLane {
+		laneSuffix = metadataLaneSuffixForConfig(request.config)
+	}
 	var instance db.Database
 	var err error
 	if request.synchronous {
-		instance, err = a.getDatabaseSynchronouslyWithContext(ctx, request.config, request.forcePing)
+		instance, err = a.getDatabaseSynchronouslyWithContextLane(ctx, request.config, request.forcePing, laneSuffix)
 	} else {
-		instance, err = a.getDatabaseWithContext(ctx, request.config, request.forcePing)
+		instance, err = a.getDatabaseWithContextLane(ctx, request.config, request.forcePing, laneSuffix)
 	}
 	return instance, time.Since(startedAt).Milliseconds(), err
+}
+
+func (a *App) invalidateQueryConnectionLane(runConfig connection.ConnectionConfig, reason error, metadataLane bool) bool {
+	if metadataLane {
+		return a.invalidateMetadataDatabase(runConfig, reason)
+	}
+	return a.invalidateCachedDatabase(runConfig, reason)
 }

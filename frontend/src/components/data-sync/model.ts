@@ -1,6 +1,8 @@
+import { loadDataSyncRollbackSnapshotPreference } from './dataSyncRollbackPreference';
+
 export const DATA_SYNC_TASK_SCHEMA_VERSION = 1 as const;
 
-import { taskKindCanCreateTarget, type DataSyncTaskKind, type DataSyncTaskLifecycle, type DataSyncTaskStage, type DataSyncCompareMode, type DataSyncContent } from './modelTaskKinds';
+import { taskCanCreateTargetForSource, taskKindCanCreateTarget, type DataSyncTaskKind, type DataSyncTaskLifecycle, type DataSyncTaskStage, type DataSyncCompareMode, type DataSyncContent } from './modelTaskKinds';
 import type { DataSyncValidationCode } from './dataSyncValidationCodes';
 export * from './modelTaskKinds';
 export type DataSyncEndpointRef = {
@@ -44,9 +46,13 @@ export type DataSyncDatabaseMetadata = {
   name: string;
 };
 
+export type DataSyncTDengineTableKind = 'stable' | 'normal' | 'child';
+
 export type DataSyncObjectMetadata = {
   name: string;
   kind: 'table' | 'view' | 'collection';
+  tableKind?: DataSyncTDengineTableKind;
+  parentStable?: string;
   rowCount?: number;
   dataBytes?: number;
   indexBytes?: number;
@@ -58,6 +64,7 @@ export type DataSyncFieldMetadata = {
   nullable: boolean;
   ordinal: number;
   key: boolean;
+  tag?: boolean;
 };
 
 export type DataSyncFieldMapping = {
@@ -87,6 +94,74 @@ export type DataSyncTableMapping = {
   fields: DataSyncFieldMapping[];
 };
 
+export type DataSyncProgrammableObjectKind =
+  | 'view'
+  | 'materialized_view'
+  | 'function'
+  | 'procedure'
+  | 'trigger';
+
+export type DataSyncProgrammableConflictPolicy =
+  | 'replace'
+  | 'skip_existing'
+  | 'drop_recreate';
+
+export type DataSyncProgrammableObjectOptions = {
+  includeViews?: boolean;
+  includeFunctions?: boolean;
+  includeProcedures?: boolean;
+  includeTriggers?: boolean;
+  conflictPolicy?: DataSyncProgrammableConflictPolicy;
+  stripDefiner?: boolean;
+  selectedViews?: string[];
+  selectedFunctions?: string[];
+  selectedProcedures?: string[];
+  selectedTriggers?: string[];
+};
+
+export const hasDataSyncProgrammableObjectsEnabled = (
+  opts?: DataSyncProgrammableObjectOptions | null,
+): boolean =>
+  Boolean(
+    opts &&
+      (opts.includeViews ||
+        opts.includeFunctions ||
+        opts.includeProcedures ||
+        opts.includeTriggers),
+  );
+
+export type DataSyncProgrammableObjectCapability = {
+  views: boolean;
+  materializedViews?: boolean;
+  functions: boolean;
+  procedures: boolean;
+  triggers: boolean;
+  crossDialect?: boolean;
+  sourceFamily?: string;
+  targetFamily?: string;
+  supportsStripDefiner?: boolean;
+  viewsReason?: string;
+  functionsReason?: string;
+  proceduresReason?: string;
+  triggersReason?: string;
+};
+
+export type DataSyncProgrammableObjectDiffSummary = {
+  kind: DataSyncProgrammableObjectKind;
+  name: string;
+  sourceObject?: string;
+  targetObject?: string;
+  tableName?: string;
+  status: 'missing_in_target' | 'changed' | 'identical' | 'unsupported' | 'error';
+  canSync: boolean;
+  targetExists: boolean;
+  statements?: string[];
+  sourceDdl?: string;
+  targetDdl?: string;
+  message?: string;
+  warnings?: string[];
+};
+
 export type DataSyncDeliveryPolicy = {
   writeMode: 'none' | 'append' | 'upsert' | 'overwrite';
   errorPolicy: 'stop' | 'skip' | 'quarantine';
@@ -96,9 +171,11 @@ export type DataSyncDeliveryPolicy = {
   retryLimit: number;
   retryBackoffMs: number;
   propagateDeletes: boolean; dropTargetBeforeSync?: boolean;
+  createRollbackSnapshot?: boolean;
   autoAddColumns: boolean;
   createIndexes: boolean;
   captureErrorPayload: boolean;
+  programmableObjects?: DataSyncProgrammableObjectOptions;
 };
 
 export type DataSyncTriggerPolicy =
@@ -248,6 +325,7 @@ export type DataSyncRouteCapability = {
   cdcProbeReason?: string;
   /** Adapter resolved by the backend from the source type. */
   cdcAdapter?: string;
+  programmableObjects?: DataSyncProgrammableObjectCapability;
 };
 
 export type DataSyncRunStatus =
@@ -429,6 +507,11 @@ export type DataSyncTableDiffSummary = {
   hasSchema?: boolean;
   message?: string;
   targetTableExists?: boolean;
+  tableKind?: DataSyncTDengineTableKind;
+  targetTableKind?: DataSyncTDengineTableKind;
+  parentStable?: string;
+  preDataSql?: string[];
+  createTableSql?: string;
   plannedAction?: string;
   warnings?: string[];
 };
@@ -444,6 +527,7 @@ export type DataSyncCompareResult = {
    */
   content?: DataSyncCompareMode;
   tables: DataSyncTableDiffSummary[];
+  programmableObjects?: DataSyncProgrammableObjectDiffSummary[];
 };
 
 export type DataSyncErrorRow = {
@@ -526,8 +610,9 @@ export const createDataSyncTableMapping = (
 export const migrationAllowTargetCreate = (
   taskKind: DataSyncTaskKind,
   capability: DataSyncRouteCapability,
+  sourceType?: string,
 ): boolean | undefined => {
-  if (!taskKindCanCreateTarget(taskKind)) return false;
+  if (!taskCanCreateTargetForSource(taskKind, sourceType)) return false;
   if (capability.level === 'unknown') return undefined;
   return (
     capability.canExecute &&
@@ -536,10 +621,6 @@ export const migrationAllowTargetCreate = (
   );
 };
 
-/**
- * 按能力快照自修复迁移映射的 targetMode。目标表元数据就绪且确认缺失时，
- * 支持自动建表的迁移映射升为 create_or_reuse；能力不支持时收回该模式。
- */
 export const repairMigrationTargetModes = (
   mappings: DataSyncTableMapping[],
   taskKind: DataSyncTaskKind,
@@ -547,9 +628,11 @@ export const repairMigrationTargetModes = (
   targetObjects: DataSyncObjectMetadata[],
   targetObjectsReady: boolean,
   userSelectedTargetModeIds: ReadonlySet<string> = new Set(),
+  sourceType?: string,
 ): DataSyncTableMapping[] => {
-  // 数据同步的建表模式由用户决定，只修复旧版迁移任务。
-  if (taskKind !== 'migration' || capability.level === 'unknown') {
+  const autoRepairRelationalCdc = taskKind === 'cdc' && taskCanCreateTargetForSource(taskKind, sourceType);
+  // 数据同步的建表模式由用户决定；修复旧版迁移任务，以及关系型 CDC 缺表时的默认自动建表。
+  if ((taskKind !== 'migration' && !autoRepairRelationalCdc) || capability.level === 'unknown') {
     return mappings;
   }
   const supportsAutoCreate =
@@ -814,6 +897,9 @@ export const createDataSyncTaskDraft = ({
     retryLimit: kind === 'querySink' ? 0 : 3,
     retryBackoffMs: 500,
     propagateDeletes: false, dropTargetBeforeSync: false,
+    createRollbackSnapshot: (kind === 'migration' || kind === 'reconcile' || kind === 'querySink')
+      ? loadDataSyncRollbackSnapshotPreference()
+      : false,
     // 迁移任务默认开启自动补字段（与一次性迁移弹窗一致），目标表缺列时
     // 才能补齐并回填；不支持的库对由交付阶段根据能力探测自动关闭。
     autoAddColumns: kind === 'migration',

@@ -269,6 +269,28 @@ class ValidateGUIUpdateManifestTest(unittest.TestCase):
         self.assertIn("--download-dispatcher-url", dev)
         self.assertIn("--download-dispatcher-url", mirror)
 
+    def test_accepts_stable_arch_linux_package_asset(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            app_dir, manifest_path = self.write_manifest(
+                root,
+                channel="stable",
+                app_tag="v1.2.6",
+                asset_name="GoNavi-1.2.6-Linux-Amd64-Arch.pkg.tar.zst",
+                asset_bytes=b"arch-pkg-zst",
+                dispatcher=True,
+            )
+
+            result = self.run_validator(
+                channel="stable",
+                app_tag="v1.2.6",
+                app_dir=app_dir,
+                manifest_path=manifest_path,
+                dispatcher=True,
+            )
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

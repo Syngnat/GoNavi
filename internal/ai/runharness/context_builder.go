@@ -42,6 +42,12 @@ type ContextBuildRequest struct {
 	OmitImages bool
 	// Instructions are the turn's standing instructions (see context_instructions.go).
 	Instructions string
+	// ManualCompactBeforeSequence folds older messages up to this sequence into
+	// structured working memory even below the 90% auto-compaction threshold.
+	ManualCompactBeforeSequence int64
+	// StabilizePromptCache strips volatile heartbeat timestamps and revisions from
+	// the projected workspace snapshot so consecutive turns hit LLM KV prompt caches.
+	StabilizePromptCache bool
 }
 
 // ContextBuildResult contains both the full immutable transcript and the
@@ -175,7 +181,7 @@ func (b *DeterministicContextBuilder) Build(ctx context.Context, input ContextBu
 		estimate = defaultContextTokenEstimate
 	}
 	var contentCompacted bool
-	providerTranscript, contentCompacted = compactContextTranscript(providerTranscript, estimate, maxTokens)
+	providerTranscript, contentCompacted = compactContextTranscript(providerTranscript, estimate, maxTokens, input.ManualCompactBeforeSequence)
 	var newestMessage *Message
 	if len(providerTranscript) > 0 {
 		newestMessage = &providerTranscript[len(providerTranscript)-1]
@@ -192,7 +198,13 @@ func (b *DeterministicContextBuilder) Build(ctx context.Context, input ContextBu
 		projection = append(projection, instructions)
 	}
 	// What the person bound when sending travels with the message; merge it back in.
-	workspace, err := b.fitWorkspace(withMessageContext(input.WorkspaceSnapshot, transcript), workspaceReference, newestMessage, instructionsSize, maxTokens, estimate)
+	projectedSnapshot := withMessageContext(input.WorkspaceSnapshot, transcript)
+	projectedRef := workspaceReference
+	if input.StabilizePromptCache && projectedSnapshot != nil {
+		projectedSnapshot = stabilizeWorkspaceForPromptCache(projectedSnapshot)
+		projectedRef = nil
+	}
+	workspace, err := b.fitWorkspace(projectedSnapshot, projectedRef, newestMessage, instructionsSize, maxTokens, estimate)
 	if err != nil {
 		return ContextBuildResult{}, err
 	}

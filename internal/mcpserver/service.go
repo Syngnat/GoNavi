@@ -12,7 +12,8 @@ const (
 )
 
 type Service struct {
-	backend Backend
+	backend          Backend
+	schemaOnlyServer bool
 }
 
 func NewService(backend Backend) *Service {
@@ -54,6 +55,7 @@ type connectionDescriptor struct {
 	ID              string `json:"id"`
 	Name            string `json:"name"`
 	Type            string `json:"type"`
+	EnvironmentType string `json:"environmentType,omitempty"`
 	Host            string `json:"host,omitempty"`
 	Port            int    `json:"port,omitempty"`
 	Database        string `json:"database,omitempty"`

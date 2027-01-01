@@ -101,8 +101,18 @@ describe("sidebar table metadata", () => {
 
     expect(sql).toContain("FROM sys.tables t");
     expect(sql).toContain("CONVERT(nvarchar(4000), ep.value) AS table_comment");
+    expect(sql).toContain("ep.class = 1");
+    expect(sql).toContain("FROM sys.partitions WHERE index_id IN (0, 1) GROUP BY object_id");
+    expect(sql).not.toContain("GROUP BY s.name, t.name, CONVERT(nvarchar(4000)");
     expect(sql).not.toMatch(/\]\.sys\./);
     expect(sql).not.toContain("sys.allocation_units");
+  });
+
+  it("attaches metadataScope on sidebar catalog DBQuery calls so backend routes to isolated metadata lane", async () => {
+    mockedDBQuery.mockResolvedValue({ success: true, data: [{ schema_name: "dbo" }] });
+    await loadSchemas({ config: { type: "sqlserver" } }, "LeYanERP", mockedDBQuery, true);
+    expect(mockedDBQuery).toHaveBeenCalledTimes(1);
+    expect(mockedDBQuery.mock.calls[0][0]?.metadataScope).toBeDefined();
   });
 
   it("loads the MySQL engine so unreliable InnoDB zero estimates can be identified", () => {
@@ -204,6 +214,12 @@ describe("buildSchemasMetadataQuerySpecs", () => {
 
   it("keeps unsupported dialects empty", () => {
     expect(buildSchemasMetadataQuerySpecs("mysql", "app")).toEqual([]);
+  });
+
+  it("excludes Kingbase sys_catalog system schemas from schema and object metadata queries", () => {
+    expect(buildSchemasMetadataQuerySpecs("kingbase", "ldf_server_dbs")[0]?.sql).toContain("'sys_catalog'");
+    expect(buildViewsMetadataQuerySpecs("kingbase", "ldf_server_dbs")[0]?.sql).toContain("'sys_catalog'");
+    expect(buildSequencesMetadataQuerySpecs("kingbase", "ldf_server_dbs")[0]?.sql).toContain("'sys_catalog'");
   });
 
   it.each([

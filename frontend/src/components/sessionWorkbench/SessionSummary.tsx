@@ -15,8 +15,14 @@ export default function SessionSummary({ sessions }: SessionSummaryProps) {
     [sessions],
   );
   return (
-    <Typography.Text type="secondary" className="gn-session-workbench-summary">
-      {t('session_workbench.summary', { total: sessions.length, active })}
-    </Typography.Text>
+    <span className="gn-session-workbench-summary-wrap">
+      <span
+        className={`gn-session-summary-dot${active > 0 ? ' is-active' : ''}`}
+        aria-hidden="true"
+      />
+      <Typography.Text type="secondary" className="gn-session-workbench-summary">
+        {t('session_workbench.summary', { total: sessions.length, active })}
+      </Typography.Text>
+    </span>
   );
 }

@@ -35,7 +35,7 @@ import { useAppSettingsCenterRender } from './appShell/hooks/useAppSettingsCente
 import { useBuiltinAIAnnouncement } from './appShell/hooks/useBuiltinAIAnnouncement';
 import { resolveShortcutDisplay } from './utils/shortcutOptions';
 import { useLateBoundCallback } from './hooks/useLateBoundCallback';
-import { renderAppSettingsCenterModal } from './appShell/settings/renderAppSettingsCenterModal';
+import { renderAppSettingsCenterModalLazy as renderAppSettingsCenterModal } from './appShell/settings/renderAppSettingsCenterModalLazy';
 import { AppTitleBar } from './appShell/layout/AppTitleBar';
 import { AppSider } from './appShell/layout/AppSider';
 import { AppContent } from './appShell/layout/AppContent';
@@ -346,7 +346,7 @@ function App() {
     setAppearance, updateInstallAction, lastUpdateInfo,
   });
   const {
-    renderSettingsCenterAboutPane, renderSettingsCenterAboutFooter, renderThemeSettingsSection,
+    renderSettingsCenterAboutPane, renderThemeSettingsSection,
     renderThemeSettingsRow, renderThemeModePreview, themeSettingsSections,
   } = useAppAboutSettingsRender({
     isBackgroundProgressForLatestUpdate, isLatestUpdateDownloaded, showUpdateDownloadProgress,
@@ -355,10 +355,10 @@ function App() {
     handleInstallUpdateRequest, updateInstallActionLabel, aboutLoading, aboutDisplayVersion,
     aboutInfo, aboutUpdateStatus, updateChannel, changeUpdateChannel, isUpdateChannelLoading,
     isUpdateChannelSaving, updateDownloadProgress, utilityPanelStyle, utilityMutedTextStyle,
-    darkMode, overlayTheme, installMode, openReleaseNotesModal, hasUnreadReleaseNotes,
-    autoCheckForUpdates, setAutoCheckForUpdates, autoCheckForUpdatesIntervalMinutes,
-    setAutoCheckForUpdatesIntervalMinutes, downloadSource, downloadSourceSaving,
-    handleDownloadSourceChange,
+    darkMode, overlayTheme, installMode, onMarkReleaseNotesRead: handleReleaseNotesModalOpen,
+    hasUnreadReleaseNotes, autoCheckForUpdates, setAutoCheckForUpdates,
+    autoCheckForUpdatesIntervalMinutes, setAutoCheckForUpdatesIntervalMinutes, downloadSource,
+    downloadSourceSaving, handleDownloadSourceChange,
   });
 
   const { renderThemeSettingsContent } = useAppThemeSettingsRender({
@@ -573,7 +573,6 @@ function App() {
             toolCenterModalSplitStyle, toolCenterNavPanelStyle, toolCenterContentPanelStyle,
             activeSettingsCenterDetailPanelStyle, toolCenterDetailBodyStyle,
             settingsCenterDetailBodyStyle, renderSettingsCenterPane,
-            renderSettingsCenterAboutFooter,
           })}
           <AppGlobalDialogs
             isDataRootModalOpen={isDataRootModalOpen}

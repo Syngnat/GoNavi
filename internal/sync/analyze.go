@@ -40,6 +40,11 @@ type TableDiffSummary struct {
 	Message            string            `json:"message,omitempty"`
 	HasSchema          bool              `json:"hasSchema,omitempty"`
 	TargetTableExists  bool              `json:"targetTableExists,omitempty"`
+	TableKind          string            `json:"tableKind,omitempty"`
+	TargetTableKind    string            `json:"targetTableKind,omitempty"`
+	ParentStable       string            `json:"parentStable,omitempty"`
+	PreDataSQL         []string          `json:"preDataSql,omitempty"`
+	CreateTableSQL     string            `json:"createTableSql,omitempty"`
 	PlannedAction      string            `json:"plannedAction,omitempty"`
 	Warnings           []string          `json:"warnings,omitempty"`
 	UnsupportedObjects []string          `json:"unsupportedObjects,omitempty"`
@@ -49,10 +54,11 @@ type TableDiffSummary struct {
 }
 
 type SyncAnalyzeResult struct {
-	Success bool               `json:"success"`
-	Message string             `json:"message"`
-	Content string             `json:"content,omitempty"`
-	Tables  []TableDiffSummary `json:"tables"`
+	Success             bool                            `json:"success"`
+	Message             string                          `json:"message"`
+	Content             string                          `json:"content,omitempty"`
+	Tables              []TableDiffSummary              `json:"tables"`
+	ProgrammableObjects []ProgrammableObjectDiffSummary `json:"programmableObjects,omitempty"`
 }
 
 func (s *SyncEngine) Analyze(config SyncConfig) SyncAnalyzeResult {
@@ -124,44 +130,62 @@ func (s *SyncEngine) analyze(config SyncConfig) SyncAnalyzeResult {
 	totalTables := len(config.Tables)
 	s.progress(config.JobID, 0, totalTables, "", analysisStartedStage)
 
-	sourceDB, err := newSyncDatabase(config.SourceConfig.Type)
-	if err != nil {
-		logger.Error(err, "初始化源数据库驱动失败：类型=%s", config.SourceConfig.Type)
-		return SyncAnalyzeResult{Success: false, Message: localizedSyncBackendDetailText("data_sync.backend.error.init_source_driver_failed", err)}
-	}
-	targetDB, err := newSyncDatabase(config.TargetConfig.Type)
-	if err != nil {
-		logger.Error(err, "初始化目标数据库驱动失败：类型=%s", config.TargetConfig.Type)
-		return SyncAnalyzeResult{Success: false, Message: localizedSyncBackendDetailText("data_sync.backend.error.init_target_driver_failed", err)}
+	var sourceDB db.Database
+	var err error
+	ownsSourceDB := config.ReusableSourceDB == nil
+	if ownsSourceDB {
+		sourceDB, err = newSyncDatabase(config.SourceConfig.Type)
+		if err != nil {
+			logger.Error(err, "初始化源数据库驱动失败：类型=%s", config.SourceConfig.Type)
+			return SyncAnalyzeResult{Success: false, Message: localizedSyncBackendDetailText("data_sync.backend.error.init_source_driver_failed", err)}
+		}
+	} else {
+		sourceDB = config.ReusableSourceDB
 	}
 
-	if err := sourceDB.Connect(config.SourceConfig); err != nil {
-		if contextErr := s.contextError(); contextErr != nil {
-			return SyncAnalyzeResult{Success: false, Message: contextErr.Error(), Tables: []TableDiffSummary{}}
+	var targetDB db.Database
+	ownsTargetDB := config.ReusableTargetDB == nil
+	if ownsTargetDB {
+		targetDB, err = newSyncDatabase(config.TargetConfig.Type)
+		if err != nil {
+			logger.Error(err, "初始化目标数据库驱动失败：类型=%s", config.TargetConfig.Type)
+			return SyncAnalyzeResult{Success: false, Message: localizedSyncBackendDetailText("data_sync.backend.error.init_target_driver_failed", err)}
 		}
-		logger.Error(err, "源数据库连接失败：%s", formatConnSummaryForSync(config.SourceConfig))
-		return SyncAnalyzeResult{Success: false, Message: localizedSyncBackendDetailText("data_sync.backend.error.connect_source_failed", err)}
+	} else {
+		targetDB = config.ReusableTargetDB
 	}
-	if err := s.contextError(); err != nil {
-		_ = sourceDB.Close()
-		return SyncAnalyzeResult{Success: false, Message: err.Error(), Tables: []TableDiffSummary{}}
+
+	if ownsSourceDB {
+		if err := sourceDB.Connect(config.SourceConfig); err != nil {
+			if contextErr := s.contextError(); contextErr != nil {
+				return SyncAnalyzeResult{Success: false, Message: contextErr.Error(), Tables: []TableDiffSummary{}}
+			}
+			logger.Error(err, "源数据库连接失败：%s", formatConnSummaryForSync(config.SourceConfig))
+			return SyncAnalyzeResult{Success: false, Message: localizedSyncBackendDetailText("data_sync.backend.error.connect_source_failed", err)}
+		}
+		if err := s.contextError(); err != nil {
+			_ = sourceDB.Close()
+			return SyncAnalyzeResult{Success: false, Message: err.Error(), Tables: []TableDiffSummary{}}
+		}
+		defer sourceDB.Close()
 	}
-	defer sourceDB.Close()
 	db.BindMetadataContext(sourceDB, s.context())
 	defer db.ClearMetadataContext(sourceDB)
 
-	if err := targetDB.Connect(config.TargetConfig); err != nil {
-		if contextErr := s.contextError(); contextErr != nil {
-			return SyncAnalyzeResult{Success: false, Message: contextErr.Error(), Tables: []TableDiffSummary{}}
+	if ownsTargetDB {
+		if err := targetDB.Connect(config.TargetConfig); err != nil {
+			if contextErr := s.contextError(); contextErr != nil {
+				return SyncAnalyzeResult{Success: false, Message: contextErr.Error(), Tables: []TableDiffSummary{}}
+			}
+			logger.Error(err, "目标数据库连接失败：%s", formatConnSummaryForSync(config.TargetConfig))
+			return SyncAnalyzeResult{Success: false, Message: localizedSyncBackendDetailText("data_sync.backend.error.connect_target_failed", err)}
 		}
-		logger.Error(err, "目标数据库连接失败：%s", formatConnSummaryForSync(config.TargetConfig))
-		return SyncAnalyzeResult{Success: false, Message: localizedSyncBackendDetailText("data_sync.backend.error.connect_target_failed", err)}
+		if err := s.contextError(); err != nil {
+			_ = targetDB.Close()
+			return SyncAnalyzeResult{Success: false, Message: err.Error(), Tables: []TableDiffSummary{}}
+		}
+		defer targetDB.Close()
 	}
-	if err := s.contextError(); err != nil {
-		_ = targetDB.Close()
-		return SyncAnalyzeResult{Success: false, Message: err.Error(), Tables: []TableDiffSummary{}}
-	}
-	defer targetDB.Close()
 	db.BindMetadataContext(targetDB, s.context())
 	defer db.ClearMetadataContext(targetDB)
 
@@ -233,6 +257,7 @@ func (s *SyncEngine) analyze(config SyncConfig) SyncAnalyzeResult {
 			summary.PlannedAction = plan.PlannedAction
 			summary.SourceObject = plan.SourceQueryTable
 			summary.TargetObject = plan.TargetQueryTable
+			populateSummaryTDengineMetadata(&summary, plan)
 			summary.Warnings = append(summary.Warnings, plan.Warnings...)
 			summary.UnsupportedObjects = append(summary.UnsupportedObjects, plan.UnsupportedObjects...)
 			summary.UnmigratedIndexes = append(summary.UnmigratedIndexes, plan.UnmigratedIndexes...)
@@ -242,6 +267,12 @@ func (s *SyncEngine) analyze(config SyncConfig) SyncAnalyzeResult {
 				summary.Warnings = append(summary.Warnings, indexNames.warningsFor(plan, tableName)...)
 			}
 			summary.SchemaDiffCount = len(plan.PreDataSQL) + len(plan.PostDataSQL)
+			if strings.TrimSpace(plan.CreateTableSQL) != "" {
+				summary.SchemaDiffCount++
+			}
+			if strings.TrimSpace(plan.TDengineKindMismatchMessage) != "" && summary.SchemaDiffCount == 0 {
+				summary.SchemaDiffCount = 1
+			}
 			if plan.TargetTableExists {
 				summary.MissingColumns = diffMissingColumnNames(cols, targetCols)
 				summary.ColumnDiffs = diffColumnStructures(
@@ -299,6 +330,11 @@ func (s *SyncEngine) analyze(config SyncConfig) SyncAnalyzeResult {
 				result.Tables = append(result.Tables, summary)
 				return
 			}
+			if plan.TargetTableExists && !config.CompareOnly && strings.TrimSpace(plan.TDengineKindMismatchMessage) != "" {
+				summary.Message = plan.TDengineKindMismatchMessage
+				result.Tables = append(result.Tables, summary)
+				return
+			}
 			// 只读对比不存在「能不能自动修复」的问题：类型/可空性漂移本身就是它要报告的
 			// 差异，不能沿用写任务那句「只支持补齐缺失字段」把整表判成无法比较。
 			if plan.TargetTableExists && syncContentAllowsSchemaChanges(config.Content) && !config.CompareOnly {
@@ -313,6 +349,8 @@ func (s *SyncEngine) analyze(config SyncConfig) SyncAnalyzeResult {
 			if !syncData {
 				summary.CanSync = true
 				switch {
+				case strings.TrimSpace(plan.TDengineKindMismatchMessage) != "":
+					summary.Message = plan.TDengineKindMismatchMessage
 				case len(summary.ColumnDiffs) > 0:
 					// Do not fall back to plan.PlannedAction here: the planner
 					// sets it to "表结构已一致" whenever it has no ALTER to run,
@@ -325,6 +363,13 @@ func (s *SyncEngine) analyze(config SyncConfig) SyncAnalyzeResult {
 				default:
 					summary.Message = firstNonEmpty(plan.PlannedAction, localizedSyncBackendText("data_sync.plan.schema_only_no_data_diff", nil))
 				}
+				result.Tables = append(result.Tables, summary)
+				return
+			}
+
+			if plan.SkipDataSync {
+				summary.CanSync = true
+				summary.Message = firstNonEmpty(plan.PlannedAction, plan.SkipDataReason)
 				result.Tables = append(result.Tables, summary)
 				return
 			}
@@ -478,6 +523,28 @@ func (s *SyncEngine) analyze(config SyncConfig) SyncAnalyzeResult {
 
 	if compareSchemaScan {
 		result.Tables = append(result.Tables, s.scanCompareSchemaTables(config, sourceDB, targetDB, totalTables)...)
+	}
+
+	if config.ProgrammableObjects.HasAnyEnabled() && syncSchema {
+		progDiffs, progErr := AnalyzeProgrammableObjectsContext(
+			s.context(),
+			sourceDB,
+			targetDB,
+			buildProgrammableSyncRequestFromConfig(config),
+		)
+		if progErr != nil {
+			if recordCancellation(progErr) {
+				return result
+			}
+			result.ProgrammableObjects = append(result.ProgrammableObjects, ProgrammableObjectDiffSummary{
+				Kind:    ProgrammableKindView,
+				Name:    "programmable_objects",
+				Status:  "error",
+				Message: progErr.Error(),
+			})
+		} else if len(progDiffs) > 0 {
+			result.ProgrammableObjects = progDiffs
+		}
 	}
 
 	if cancelled || recordCancellation(nil) {

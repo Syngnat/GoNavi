@@ -1,7 +1,8 @@
 
-import SettingsCenterTreeNav, { findSettingsCenterTreeItem } from '../../components/settings/SettingsCenterTreeNav';
+import SettingsCenterTreeNav, { findSettingsCenterTreeItem, type SettingsCenterTreeItem } from '../../components/settings/SettingsCenterTreeNav';
 import { isToolCenterGroupKey } from '../settingsCenterPanes';
 import { SettingsCenterWorkbenchRegistrar } from '../../components/settings/SettingsCenterWorkbenchBridge';
+import SettingsCenterAnimatedPane from './SettingsCenterAnimatedPane';
 import type { useAppCoreState } from '../hooks/useAppCoreState';
 import type { useAppSettingsNavigation } from '../hooks/useAppSettingsNavigation';
 import type { useAppShellState } from '../hooks/useAppShellState';
@@ -11,7 +12,6 @@ import type { useAppProxySettings } from '../hooks/useAppProxySettings';
 import type { useAppDirectorySettingsRender } from '../hooks/useAppDirectorySettingsRender';
 import type { useAppBootstrapEffects } from '../hooks/useAppBootstrapEffects';
 import type { useAppUpdateAndDiagnostics } from '../hooks/useAppUpdateAndDiagnostics';
-import type { useAppAboutSettingsRender } from '../hooks/useAppAboutSettingsRender';
 import { createToolCenterPaneRenderer } from './toolCenterPaneRenderer';
 import { buildToolCenterGroups } from './toolCenterGroups';
 
@@ -56,7 +56,6 @@ export interface RenderAppSettingsCenterModalInput {
   toolCenterDetailBodyStyle: ReturnType<typeof useAppSecurityUpdate>['toolCenterDetailBodyStyle'];
   settingsCenterDetailBodyStyle: ReturnType<typeof useAppSettingsCenterRender>['settingsCenterDetailBodyStyle'];
   renderSettingsCenterPane: ReturnType<typeof useAppSettingsCenterRender>['renderSettingsCenterPane'];
-  renderSettingsCenterAboutFooter: ReturnType<typeof useAppAboutSettingsRender>['renderSettingsCenterAboutFooter'];
 }
 
 export const renderAppSettingsCenterModal = ({
@@ -72,7 +71,7 @@ export const renderAppSettingsCenterModal = ({
   handleDownloadSourceChange, downloadSourceSaving, downloadSource,
   toolCenterModalWorkspaceStyle, toolCenterModalSplitStyle, toolCenterNavPanelStyle,
   toolCenterContentPanelStyle, activeSettingsCenterDetailPanelStyle, toolCenterDetailBodyStyle,
-  settingsCenterDetailBodyStyle, renderSettingsCenterPane, renderSettingsCenterAboutFooter,
+  settingsCenterDetailBodyStyle, renderSettingsCenterPane,
 }: RenderAppSettingsCenterModalInput) => {
   const { toolCenterGroups } = buildToolCenterGroups({
     t, handleOpenToolCenterPane,
@@ -83,6 +82,19 @@ export const renderAppSettingsCenterModal = ({
     ...toolCenterGroups,
     ...settingsCenterGroups.filter((group) => group.key === 'about'),
   ];
+  const orderedPaneKeys: string[] = [];
+  const collectPaneOrder = (items: ReadonlyArray<SettingsCenterTreeItem>) => {
+    items.forEach((item) => {
+      orderedPaneKeys.push(item.key);
+      if (item.children?.length) {
+        collectPaneOrder(item.children);
+      }
+    });
+  };
+  combinedSettingsCenterGroups.forEach((group) => {
+    orderedPaneKeys.push(group.key);
+    collectPaneOrder(group.items);
+  });
   const activeSettingsCenterGroup = combinedSettingsCenterGroups.find(
     (group) => group.key === activeSettingsCenterGroupKey,
   ) ?? combinedSettingsCenterGroups[0];
@@ -130,10 +142,12 @@ export const renderAppSettingsCenterModal = ({
     handleDownloadSourceChange, downloadSourceSaving, downloadSource,
   });
 
+  const isAboutSettingsPane = !isActiveToolCenterPane && activeSettingsCenterPane?.key === 'about-go-navi';
+
   return (
     <SettingsCenterWorkbenchRegistrar>
       <div
-        className={`gonavi-settings-center-modal gonavi-settings-center-workbench${activeSettingsCenterPane?.key === 'ai' ? ' gonavi-provider-settings-host' : ''}`}
+        className={`gonavi-settings-center-modal gonavi-settings-center-workbench${activeSettingsCenterPane?.key === 'ai' ? ' gonavi-provider-settings-host' : ''}${isAboutSettingsPane ? ' gonavi-about-settings-host' : ''}`}
         style={{
           height: '100%',
           minHeight: 0,
@@ -143,9 +157,22 @@ export const renderAppSettingsCenterModal = ({
           background: 'transparent',
         }}
       >
-      <div style={{ ...toolCenterModalWorkspaceStyle, flex: 1, minHeight: 0, padding: '4px 0 8px 8px' }}>
-          <div className="gonavi-settings-center-layout" style={toolCenterModalSplitStyle}>
-          <div className="gonavi-settings-center-groups" style={toolCenterNavPanelStyle}>
+      <div
+        style={{
+          ...toolCenterModalWorkspaceStyle,
+          flex: 1,
+          minHeight: 0,
+          padding: isAboutSettingsPane ? '0 0 0 6px' : '4px 0 8px 8px',
+        }}
+      >
+          <div
+            className="gonavi-settings-center-layout"
+            style={isAboutSettingsPane ? { ...toolCenterModalSplitStyle, gap: 0 } : toolCenterModalSplitStyle}
+          >
+          <div
+            className="gonavi-settings-center-groups"
+            style={isAboutSettingsPane ? { ...toolCenterNavPanelStyle, padding: '8px 16px 8px 0' } : toolCenterNavPanelStyle}
+          >
             <SettingsCenterTreeNav
               groups={combinedSettingsCenterGroups}
               activeGroupKey={activeSettingsCenterGroup.key}
@@ -166,29 +193,15 @@ export const renderAppSettingsCenterModal = ({
             style={toolCenterContentPanelStyle}
           >
             {activeSettingsCenterPane ? (
-              <div style={activeSettingsCenterDetailPanelStyle}>
-                {/* 侧栏树已显示当前项，内容区不再重复标题/说明 */}
-                <div
-                  key={activeSettingsCenterPane.key}
+              <div style={isAboutSettingsPane ? { ...activeSettingsCenterDetailPanelStyle, padding: 0 } : activeSettingsCenterDetailPanelStyle}>
+                <SettingsCenterAnimatedPane
+                  paneKey={activeSettingsCenterPane.key === 'ai' ? 'ai' : (activeSettingsCenterTreeItemKey ?? activeSettingsCenterPane.key)}
+                  orderKey={activeSettingsCenterTreeItemKey ?? activeSettingsCenterPane.key}
+                  orderedKeys={orderedPaneKeys}
                   style={isActiveToolCenterPane ? toolCenterDetailBodyStyle : settingsCenterDetailBodyStyle}
                 >
                   {isActiveToolCenterPane ? renderToolCenterPane() : renderSettingsCenterPane()}
-                </div>
-                {!isActiveToolCenterPane && activeSettingsCenterPane.key === 'about-go-navi' && (
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'flex-end',
-                      alignItems: 'center',
-                      gap: 8,
-                      paddingTop: 10,
-                      marginTop: 10,
-                      flexShrink: 0,
-                    }}
-                  >
-                    {renderSettingsCenterAboutFooter()}
-                  </div>
-                )}
+                </SettingsCenterAnimatedPane>
               </div>
             ) : (
               <div style={activeSettingsCenterDetailPanelStyle}>

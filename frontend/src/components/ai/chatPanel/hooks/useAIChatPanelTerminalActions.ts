@@ -1,11 +1,15 @@
-import React, { useCallback, useEffect, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import { isTerminalRunState, createRunStopFailureMessageId } from '../aiChatPanelRunState';
 import {
   type AIRunHarnessService,
   getAIRunHarnessService,
-  controlAgentRun,
   mutateAgentSession,
 } from '../../aiRunHarnessClient';
+import {
+  findLocalStopTargetRun,
+  requestCancelAgentRun,
+  resolveStopTargetRunWithStatus,
+} from '../aiRunCancelController';
 import type { AIChatMessage } from '../../../../types';
 import { useStore, type AIChatSessionSummary } from '../../../../store';
 import {
@@ -70,37 +74,69 @@ export const useAIChatPanelTerminalActions = ({
   orderedAISessions, connections, messages, aiContexts, sqlLogs, activePanelMode,
   setComposerNoticeState, handleComposerAction, handleModelChange, textareaRef, presentation,
 }: UseAIChatPanelTerminalActionsInput) => {
+  const activeSidRef = useRef(sid);
+  activeSidRef.current = sid;
+  const stopDiscoveryInFlightRef = useRef<Set<string>>(new Set());
+
   const handleStop = useCallback(async () => {
-      const candidate = Array.from(activeRunsRef.current.entries())
-          .reverse()
-          .find(([, run]) => run.sessionId === sid && !isTerminalRunState(run.state));
-      if (!candidate) return;
-      const [runId, run] = candidate;
+      let service: AIRunHarnessService | undefined = harnessServiceRef.current || getAIRunHarnessService();
+      harnessServiceRef.current = service;
+      const requestedSid = sid;
+      let target = findLocalStopTargetRun(activeRunsRef.current, requestedSid);
+      if (!target) {
+          if (!requestedSid || stopDiscoveryInFlightRef.current.has(requestedSid)) return;
+          stopDiscoveryInFlightRef.current.add(requestedSid);
+          try {
+              const resolved = await resolveStopTargetRunWithStatus(activeRunsRef.current, requestedSid, service);
+              target = resolved.target;
+              if (!target) {
+                  if (resolved.confirmedIdle) {
+                      if (resolved.latestTerminal && resolved.latestTerminal.state && resolved.latestTerminal.revision > 0) {
+                          handleRunStateChange(
+                              resolved.latestTerminal.runId,
+                              resolved.latestTerminal.state,
+                              resolved.latestTerminal.revision,
+                          );
+                      }
+                      if (activeSidRef.current === requestedSid) {
+                          setSending(false);
+                      }
+                  }
+                  return;
+              }
+          } finally {
+              stopDiscoveryInFlightRef.current.delete(requestedSid);
+          }
+      }
+      const { runId, sessionId } = target;
       if (stopRequestsInFlightRef.current.has(runId)) return;
       stopRequestsInFlightRef.current.add(runId);
       setStopRequestVersion((version) => version + 1);
-      const sessionId = run.sessionId || sid;
       const stopFailureMessageId = createRunStopFailureMessageId(runId);
       deleteAIChatMessage(sessionId, stopFailureMessageId);
-      let service: AIRunHarnessService | undefined;
       try {
           service = harnessServiceRef.current || getAIRunHarnessService();
           harnessServiceRef.current = service;
           if (!service?.AIControlAgentRun) throw new Error('AIControlAgentRun is unavailable');
-          const expectedRevision = await resolveRunRevision(runId, run.revision, service);
-          setSending(true);
-          const snapshot = await controlAgentRun({
-              requestId: `agent-control-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          if (sessionId === activeSidRef.current) {
+              setSending(true);
+          }
+          const result = await requestCancelAgentRun({
               runId,
               sessionId,
-              action: 'cancel',
-              expectedRevision,
-          }, service);
-          const nextState = String(snapshot?.state || '').trim();
-          const nextRevision = Number(snapshot?.revision || 0);
-          const latestRevision = activeRunsRef.current.get(runId)?.revision || 0;
-          if (nextState && nextRevision > 0 && nextRevision >= latestRevision) {
-              handleRunStateChange(runId, nextState, nextRevision);
+              knownRevision: target.revision,
+              service,
+              requestIdPrefix: 'agent-control',
+              resolveRunRevision,
+              onObservedSnapshot: (observedRunId, nextState, nextRevision) => {
+                  const latestRevision = activeRunsRef.current.get(observedRunId)?.revision || 0;
+                  if (nextRevision >= latestRevision) {
+                      handleRunStateChange(observedRunId, nextState, nextRevision);
+                  }
+              },
+          });
+          if (result.alreadyTerminal && sessionId === activeSidRef.current) {
+              setSending(false);
           }
       } catch (error) {
           console.warn('Failed to stop chat stream', error);
@@ -108,6 +144,9 @@ export const useAIChatPanelTerminalActions = ({
           // ambiguous transport failure after the durable command committed.
           const refreshed = await refreshRunProjection(runId, sessionId, service);
           if (refreshed && (refreshed.state === 'canceling' || isTerminalRunState(refreshed.state))) {
+              if (isTerminalRunState(refreshed.state) && sessionId === activeSidRef.current) {
+                  setSending(false);
+              }
               return;
           }
           const detail = error instanceof Error ? error.message : String(error);
@@ -130,7 +169,7 @@ export const useAIChatPanelTerminalActions = ({
           stopRequestsInFlightRef.current.delete(runId);
           setStopRequestVersion((version) => version + 1);
       }
-  }, [addAIChatMessage, deleteAIChatMessage, handleRunStateChange, refreshRunProjection, resolveRunRevision, sid, t, updateAIChatMessage]);
+  }, [addAIChatMessage, deleteAIChatMessage, handleRunStateChange, refreshRunProjection, resolveRunRevision, setSending, sid, t, updateAIChatMessage]);
 
   const handleCreateSession = useCallback(() => {
       if (sending || interactionDisabled) return;
@@ -167,21 +206,40 @@ export const useAIChatPanelTerminalActions = ({
       const service = harnessServiceRef.current || getAIRunHarnessService();
       harnessServiceRef.current = service;
       if (!service?.AIControlAgentRun) return true;
-      const activeRuns = Array.from(activeRunsRef.current.entries())
-          .filter(([, run]) => !isTerminalRunState(run.state));
-      if (activeRuns.length === 0) return true;
-      const results = await Promise.allSettled(activeRuns.map(async ([runId, run]) => {
-          const expectedRevision = await resolveRunRevision(runId, run.revision, service);
-          return controlAgentRun({
-              requestId: `agent-shutdown-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      const targets = Array.from(activeRunsRef.current.entries())
+          .filter(([, run]) => !isTerminalRunState(run.state))
+          .map(([runId, run]) => ({
               runId,
               sessionId: run.sessionId,
-              action: 'cancel',
-              expectedRevision,
-          }, service);
-      }));
+              revision: run.revision,
+          }));
+      if (!targets.some((target) => target.sessionId === activeSidRef.current)) {
+          const fallback = await resolveStopTargetRunWithStatus(activeRunsRef.current, activeSidRef.current, service);
+          if (fallback.target && !targets.some((target) => target.runId === fallback.target?.runId)) {
+              targets.push({
+                  runId: fallback.target.runId,
+                  sessionId: fallback.target.sessionId,
+                  revision: fallback.target.revision,
+              });
+          }
+      }
+      if (targets.length === 0) return true;
+      const results = await Promise.allSettled(targets.map((target) => requestCancelAgentRun({
+          runId: target.runId,
+          sessionId: target.sessionId,
+          knownRevision: target.revision,
+          service,
+          requestIdPrefix: 'agent-shutdown',
+          resolveRunRevision,
+          onObservedSnapshot: (observedRunId, nextState, nextRevision) => {
+              const latestRevision = activeRunsRef.current.get(observedRunId)?.revision || 0;
+              if (nextRevision >= latestRevision) {
+                  handleRunStateChange(observedRunId, nextState, nextRevision);
+              }
+          },
+      })));
       return results.every((result) => result.status === 'fulfilled');
-  }, [resolveRunRevision]);
+  }, [handleRunStateChange, resolveRunRevision]);
 
   useEffect(() => {
       onRegisterTerminalGuard?.(prepareForTerminalAction);

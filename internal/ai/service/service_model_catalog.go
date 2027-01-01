@@ -28,11 +28,16 @@ const (
 // modelCatalogSource 是公共目录地址；测试指向本地服务，生产用 models.dev。
 var modelCatalogSource = modelsdev.DefaultSource
 
-// ModelCatalogEntry 是公共目录补全后的一个模型：名称与上下文窗口都可能缺省。
+// ModelCatalogEntry 是公共目录补全后的一个模型：名称、系列、上下文窗口与能力标记都可能缺省。
 type ModelCatalogEntry struct {
 	ID            string `json:"id"`
 	Name          string `json:"name"`
+	Family        string `json:"family,omitempty"`
+	ReleaseDate   string `json:"releaseDate,omitempty"`
 	ContextWindow int    `json:"contextWindow"`
+	Reasoning     bool   `json:"reasoning,omitempty"`
+	Multimodal    bool   `json:"multimodal,omitempty"`
+	ToolCall      bool   `json:"toolCall,omitempty"`
 }
 
 // modelCatalogHolder 是公共目录的懒加载状态：配置目录在启动后才确定，
@@ -72,7 +77,16 @@ func (s *Service) AIResolveModelCatalog(models []string) map[string]interface{} 
 		if !resolved.Found {
 			continue
 		}
-		entries = append(entries, ModelCatalogEntry{ID: resolved.ID, Name: resolved.Name, ContextWindow: resolved.ContextWindow})
+		entries = append(entries, ModelCatalogEntry{
+			ID:            resolved.ID,
+			Name:          resolved.Name,
+			Family:        resolved.Family,
+			ReleaseDate:   resolved.ReleaseDate,
+			ContextWindow: resolved.ContextWindow,
+			Reasoning:     resolved.Reasoning,
+			Multimodal:    resolved.Multimodal,
+			ToolCall:      resolved.ToolCall,
+		})
 	}
 	return map[string]interface{}{
 		"success":   true,
@@ -82,6 +96,43 @@ func (s *Service) AIResolveModelCatalog(models []string) map[string]interface{} 
 		"entries":   entries,
 		"total":     len(ids),
 		"matched":   len(entries),
+	}
+}
+
+// AIListProviderCatalogModels 按供应商预设、接入模式与接口地址从 models.dev 实时目录
+// 返回经过清洗和智能排序的推荐模型列表，避免内置服务商模型停留在老版本。
+func (s *Service) AIListProviderCatalogModels(presetKey, connectionMode, baseURL string) map[string]interface{} {
+	ctx, cancel := context.WithTimeout(context.Background(), modelCatalogFirstLoadTimeout)
+	defer cancel()
+	catalog, err := s.loadModelCatalog(ctx)
+	if err != nil {
+		localizer := s.serviceLocalizerForLanguage()
+		return map[string]interface{}{
+			"success":      false,
+			"available":    false,
+			"source":       "none",
+			"providerId":   "",
+			"providerName": "",
+			"defaultModel": "",
+			"models":       []modelsdev.ProviderModel{},
+			"error":        serviceTextFromLocalizer(localizer, "ai_service.backend.error.model_catalog_unavailable", map[string]any{"detail": err.Error()}),
+		}
+	}
+	result := catalog.ProviderModels(presetKey, connectionMode, baseURL)
+	models := result.Models
+	if models == nil {
+		models = []modelsdev.ProviderModel{}
+	}
+	return map[string]interface{}{
+		"success":      true,
+		"available":    true,
+		"stale":        s.modelCatalogStore().IsStale(catalog),
+		"fetchedAt":    catalog.FetchedAt().UTC().Format(time.RFC3339),
+		"source":       result.Source,
+		"providerId":   result.ProviderID,
+		"providerName": result.ProviderName,
+		"defaultModel": result.DefaultModel,
+		"models":       models,
 	}
 }
 

@@ -47,6 +47,8 @@ func (s *Service) pluginProviderDeclaration(ctx context.Context, config ai.Provi
 	return provider.PluginProviderView{}, errors.New("plugin provider declaration is unavailable")
 }
 
+const maxPluginServiceContextWindow = 8_000_000
+
 func (s *Service) pluginProviderModels(config ai.ProviderConfig) map[string]interface{} {
 	declaration, err := s.pluginProviderDeclaration(s.agentLifecycleContext(), config)
 	models := make([]string, 0, len(declaration.Models))
@@ -59,6 +61,28 @@ func (s *Service) pluginProviderModels(config ai.ProviderConfig) map[string]inte
 	return map[string]interface{}{"success": true, "models": models, "source": "plugin-declaration"}
 }
 
+func pluginContextOptions(defaultWindow int, configuredWindow int) []int {
+	options := []int{}
+	for size := 1024; size < defaultWindow; size *= 2 {
+		options = append(options, size)
+	}
+	options = append(options, defaultWindow)
+	if configuredWindow >= 1024 && configuredWindow <= maxPluginServiceContextWindow && configuredWindow != defaultWindow {
+		found := false
+		for _, size := range options {
+			if size == configuredWindow {
+				found = true
+				break
+			}
+		}
+		if !found {
+			options = append(options, configuredWindow)
+			sort.Ints(options)
+		}
+	}
+	return options
+}
+
 func (s *Service) pluginProviderContextProfile(config ai.ProviderConfig) ai.ModelContextProfile {
 	unavailable := ai.ModelContextProfile{Options: []int{}}
 	declaration, err := s.pluginProviderDeclaration(s.agentLifecycleContext(), config)
@@ -69,25 +93,27 @@ func (s *Service) pluginProviderContextProfile(config ai.ProviderConfig) ai.Mode
 		if model.ID != config.Model {
 			continue
 		}
-		options := []int{}
-		for size := 1024; size < model.ContextWindow; size *= 2 {
-			options = append(options, size)
+		return ai.ModelContextProfile{
+			DefaultWindow: model.ContextWindow,
+			Options:       pluginContextOptions(model.ContextWindow, config.ContextWindow),
 		}
-		options = append(options, model.ContextWindow)
-		if config.ContextWindow > 0 && config.ContextWindow < model.ContextWindow {
-			found := false
-			for _, size := range options {
-				if size == config.ContextWindow {
-					found = true
-					break
-				}
+	}
+	hasEndpoint := strings.TrimSpace(config.BaseURL) != "" || strings.TrimSpace(declaration.DefaultBaseURL) != ""
+	if hasEndpoint && config.Model != "" {
+		for _, custom := range config.CustomModels {
+			// Strict equality matches ValidatePluginConfig / pluginConfigHasCustomModel fail-closed semantics.
+			if custom != config.Model {
+				continue
 			}
-			if !found {
-				options = append(options, config.ContextWindow)
-				sort.Ints(options)
+			defaultWindow := 128000
+			if len(declaration.Models) > 0 && declaration.Models[0].ContextWindow >= 1024 {
+				defaultWindow = declaration.Models[0].ContextWindow
+			}
+			return ai.ModelContextProfile{
+				DefaultWindow: defaultWindow,
+				Options:       pluginContextOptions(defaultWindow, config.ContextWindow),
 			}
 		}
-		return ai.ModelContextProfile{DefaultWindow: model.ContextWindow, Options: options}
 	}
 	return unavailable
 }
@@ -106,8 +132,15 @@ func (s *Service) testPluginProvider(config ai.ProviderConfig) map[string]interf
 	if err != nil {
 		return s.providerTestResult("model-response", errors.New("plugin provider is unavailable"))
 	}
-	response, err := instance.Chat(ctx, ai.ChatRequest{Messages: []ai.Message{{Role: "user", Content: "Reply briefly to confirm this model is available."}}, Temperature: 0, MaxTokens: 1})
+	probeMaxTokens := 16
+	if resolved.MaxTokens > 0 && resolved.MaxTokens < probeMaxTokens {
+		probeMaxTokens = resolved.MaxTokens
+	}
+	response, err := instance.Chat(ctx, ai.ChatRequest{Messages: []ai.Message{{Role: "user", Content: "Reply briefly to confirm this model is available."}}, Temperature: 0, MaxTokens: probeMaxTokens})
 	if err != nil {
+		if errors.Is(err, provider.ErrPluginProviderOperation) && err != provider.ErrPluginProviderOperation {
+			return s.providerTestResult("model-response", err)
+		}
 		return s.providerTestResult("model-response", errors.New("plugin provider model check failed"))
 	}
 	if response == nil || (response.Content == "" && response.ReasoningContent == "") {

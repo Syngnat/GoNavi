@@ -1,4 +1,12 @@
 import { PluginAPIError, requireRecord } from './apiResult';
+import {
+  ALLOWED_SETTINGS_SLOTS,
+  collectPublicCommandIDs,
+  decodeDataGridCellRenderers,
+  decodeQueryEditorActions,
+  decodeStatusBarWidgets,
+  onlyUINodeV2,
+} from './decodeWorkbench';
 import { boundedJSON } from './jsonBoundary';
 import type { PluginInspection, PluginManifest, PluginRemoteInspection, PluginRemoteSource, PluginRuntimeInfo, PluginStatus } from './types';
 
@@ -9,9 +17,7 @@ function onlyKeys(value: Record<string, unknown>, allowed: readonly string[]): v
   if (Object.keys(value).some((key) => !allowed.includes(key))) invalid();
 }
 function onlyUINode(value: Record<string, unknown>): void {
-  onlyKeys(value, ['type', 'text', 'title', 'children', 'command', 'arguments', 'columns', 'rows']);
-  if (Array.isArray(value.children)) for (const child of value.children) onlyUINode(requireRecord(child));
-  if (Array.isArray(value.columns)) for (const column of value.columns) onlyKeys(requireRecord(column), ['key', 'title']);
+  onlyUINodeV2(value);
 }
 const utf8Within = (value: string, limit: number) => new TextEncoder().encode(value).length <= limit;
 function validDataSource(source: Record<string, unknown>, command: Record<string, unknown> | undefined): boolean {
@@ -243,7 +249,7 @@ export function decodeManifest(data: unknown): PluginManifest {
   }
   if (m.contributes != null) {
     const c = requireRecord(m.contributes);
-    onlyKeys(c, ['commands', 'panels', 'dataSources', 'skills', 'aiProviders', 'exporters', 'pages', 'navigation', 'connectionActions', 'sidebar', 'views', 'keybindings', 'settingsSections']);
+    onlyKeys(c, ['commands', 'panels', 'dataSources', 'skills', 'aiProviders', 'exporters', 'pages', 'navigation', 'connectionActions', 'sidebar', 'views', 'keybindings', 'settingsSections', 'queryEditorActions', 'dataGridCellRenderers', 'statusBarWidgets']);
     const contributionLimits: Record<string, number> = { commands: 128, panels: 32 };
     for (const key of ['commands', 'panels']) {
       const entries = c[key];
@@ -411,7 +417,7 @@ export function decodeManifest(data: unknown): PluginManifest {
     }
     if (c.settingsSections != null) {
       if (!Array.isArray(c.settingsSections) || c.settingsSections.length > 8) invalid();
-      if (!(m.permissions as string[]).includes('ui.pages')) invalid();
+      if (c.settingsSections.length > 0 && !(m.permissions as string[]).includes('ui.pages')) invalid();
       const pageIDs = new Set<string>();
       for (const page of Array.isArray(c.pages) ? c.pages : []) {
         const id = requireRecord(page).id;
@@ -425,12 +431,12 @@ export function decodeManifest(data: unknown): PluginManifest {
         if (!validLocalID(section.id) || seenSections.has(section.id as string)) invalid();
         seenSections.add(section.id as string);
         if (typeof section.page !== 'string' || !pageIDs.has(section.page)) invalid();
-        if (section.slot !== 'appearance.background' || seenSlots.has(section.slot as string)) invalid();
+        if (typeof section.slot !== 'string' || !ALLOWED_SETTINGS_SLOTS.has(section.slot) || seenSlots.has(section.slot)) invalid();
         seenSlots.add(section.slot as string);
         if (section.title != null
-          && (typeof section.title !== 'string' || !utf8Within(section.title, 128) || section.title.includes('\u0000'))) invalid();
+          && (typeof section.title !== 'string' || (section.title !== '' && section.title.trim() === '') || !utf8Within(section.title, 128) || section.title.includes('\u0000'))) invalid();
         if (section.description != null
-          && (typeof section.description !== 'string' || !utf8Within(section.description, 512) || section.description.includes('\u0000'))) invalid();
+          && (typeof section.description !== 'string' || (section.description !== '' && section.description.trim() === '') || !utf8Within(section.description, 512) || section.description.includes('\u0000'))) invalid();
         if (section.order != null && (typeof section.order !== 'number' || !Number.isInteger(section.order) || section.order < -1000 || section.order > 1000)) invalid();
       }
     }
@@ -506,6 +512,20 @@ export function decodeManifest(data: unknown): PluginManifest {
         seen.add(skillId);
       }
     }
+    if (c.queryEditorActions != null || c.dataGridCellRenderers != null || c.statusBarWidgets != null) {
+      const permissions = m.permissions as string[];
+      const publicCommands = collectPublicCommandIDs(c);
+      if (c.queryEditorActions != null) decodeQueryEditorActions(c.queryEditorActions, permissions, publicCommands);
+      if (c.dataGridCellRenderers != null) decodeDataGridCellRenderers(c.dataGridCellRenderers, permissions, publicCommands);
+      if (c.statusBarWidgets != null) {
+        const pageIDs = new Set<string>();
+        for (const page of Array.isArray(c.pages) ? c.pages : []) {
+          const id = requireRecord(page).id;
+          if (typeof id === 'string') pageIDs.add(id);
+        }
+        decodeStatusBarWidgets(c.statusBarWidgets, permissions, publicCommands, pageIDs, m.window != null);
+      }
+    }
   }
   if (m.backend != null) {
     const backend = requireRecord(m.backend);
@@ -538,18 +558,9 @@ export function decodeStatus(data: unknown): PluginStatus {
     || typeof s.generation !== 'number' || !Number.isSafeInteger(s.generation) || typeof s.installedAt !== 'string') invalid();
   return { ...s, manifest } as unknown as PluginStatus;
 }
-/**
- * 单条状态解码失败时降级成「仅身份」清单，而不是整表抛错。
- *
- * 宿主升级后新增的清单规则会拒绝早期合法安装的插件（00021c5bc 让 window 必须声明
- * ui.html-panel 就是一次）。宿主侧已经隔离了这条记录（internal/plugin/state.go 的
- * quarantine），但前端原先只要有一条解码失败就整份列表 invalid_response，插件面板
- * 直接空白、连卸载入口都没有 —— 用户看到的是「怎么都看不看了」。
- *
- * 降级只保留身份字段（id/name/version），权限、contributes、window、backend 一律清空：
- * 无法按契约解码的声明不可信，不能拿去渲染按钮或发起调用。state 强制 blocked、desired
- * 强制 false，与宿主隔离时的语义一致。
- */
+// When a single persisted status fails current manifest rules after a host upgrade,
+// degrade it to an identity-only blocked entry instead of failing the entire list so
+// the user can still inspect the error and uninstall the quarantined package.
 function decodeStatusDegraded(raw: Record<string, unknown>): PluginStatus | null {
   const rawManifest = raw.manifest;
   if (rawManifest == null || typeof rawManifest !== 'object' || Array.isArray(rawManifest)) return null;

@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -454,5 +456,429 @@ func TestHarnessSteerSupersedesAllRemainingToolIntents(t *testing.T) {
 	}
 	if message, ok := toolMessages["must-not-run"]; !ok || message.Content != `{"error":"superseded_by_steer"}` {
 		t.Fatalf("unstarted tool message = %#v, want superseded JSON", message)
+	}
+}
+
+type ignoresCancelReadExecutor struct {
+	started chan struct{}
+	release chan struct{}
+	once    sync.Once
+}
+
+func (e *ignoresCancelReadExecutor) Execute(_ context.Context, _ ToolExecutionRequest) (ToolExecutionResult, error) {
+	e.once.Do(func() { close(e.started) })
+	<-e.release
+	return ToolExecutionResult{Status: "completed", Value: map[string]any{"late": true}}, nil
+}
+
+type blockingModelTurn struct {
+	started  chan struct{}
+	canceled chan error
+	once     sync.Once
+}
+
+func (m *blockingModelTurn) Execute(ctx context.Context, _ ModelTurnRequest, _ ModelDeltaSink) (ModelTurnResult, error) {
+	m.once.Do(func() { close(m.started) })
+	<-ctx.Done()
+	err := ctx.Err()
+	m.canceled <- err
+	return ModelTurnResult{}, err
+}
+
+func TestHarnessControlCancelInterruptsRunningReadOnlyToolAndSkipsRemainingTools(t *testing.T) {
+	model := &multiIntentSteeringModel{}
+	first := &blockingReadExecutor{started: make(chan struct{}), canceled: make(chan error, 1)}
+	second := &countingToolExecutor{}
+	catalog := &multiIntentCatalog{
+		descriptors: []ToolDescriptor{
+			{Name: "slow-read", Effect: ToolEffectReadOnly, InputSchema: json.RawMessage(`{"type":"object","additionalProperties":false}`)},
+			{Name: "must-not-run", Effect: ToolEffectReadOnly, InputSchema: json.RawMessage(`{"type":"object","additionalProperties":false}`)},
+		},
+		executors: map[string]ToolExecutor{"slow-read": first, "must-not-run": second},
+	}
+	harness, ledger := newContractHarness(t, model, catalog, nil)
+
+	receipt, err := harness.SubmitInput(context.Background(), AgentInputRequest{RequestID: "cancel-read-tool-request", Content: "query oracle"})
+	if err != nil {
+		t.Fatalf("submit input: %v", err)
+	}
+	select {
+	case <-first.started:
+	case <-time.After(time.Second):
+		t.Fatal("first read-only tool did not start")
+	}
+	active, err := ledger.GetRun(context.Background(), receipt.RunID)
+	if err != nil {
+		t.Fatalf("read active run: %v", err)
+	}
+	canceledSnapshot, err := harness.ControlRun(context.Background(), RunControlRequest{
+		RequestID:        "cancel-read-tool-command",
+		RunID:            receipt.RunID,
+		Action:           ControlCancel,
+		ExpectedRevision: active.Revision,
+	})
+	if err != nil {
+		t.Fatalf("control cancel during read-only tool: %v", err)
+	}
+	if canceledSnapshot.State != RunStateCanceling && canceledSnapshot.State != RunStateCanceled {
+		t.Fatalf("cancel snapshot state = %s, want canceling or canceled", canceledSnapshot.State)
+	}
+	select {
+	case cancelErr := <-first.canceled:
+		if !errors.Is(cancelErr, context.Canceled) {
+			t.Fatalf("tool cancel error = %v, want context.Canceled", cancelErr)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("ControlCancel did not interrupt the running read-only tool")
+	}
+	read := waitContractRun(t, harness, receipt.RunID, func(run RunSnapshot) bool { return run.State.Terminal() })
+	if read.Run.State != RunStateCanceled {
+		t.Fatalf("final state = %s, want %s", read.Run.State, RunStateCanceled)
+	}
+	if got := second.callCount(); got != 0 {
+		t.Fatalf("remaining queued tool call count = %d, want 0", got)
+	}
+	if len(model.requestsSnapshot()) != 1 {
+		t.Fatalf("model calls after cancel = %d, want 1", len(model.requestsSnapshot()))
+	}
+}
+
+func TestHarnessControlCancelInterruptsRunningModelTurn(t *testing.T) {
+	model := &blockingModelTurn{started: make(chan struct{}), canceled: make(chan error, 1)}
+	harness, ledger := newContractHarness(t, model, nil, nil)
+
+	receipt, err := harness.SubmitInput(context.Background(), AgentInputRequest{RequestID: "cancel-model-request", Content: "think"})
+	if err != nil {
+		t.Fatalf("submit input: %v", err)
+	}
+	select {
+	case <-model.started:
+	case <-time.After(time.Second):
+		t.Fatal("model turn did not start")
+	}
+	active, err := ledger.GetRun(context.Background(), receipt.RunID)
+	if err != nil {
+		t.Fatalf("read active run: %v", err)
+	}
+	if _, err := harness.ControlRun(context.Background(), RunControlRequest{
+		RequestID:        "cancel-model-command",
+		RunID:            receipt.RunID,
+		Action:           ControlCancel,
+		ExpectedRevision: active.Revision,
+	}); err != nil {
+		t.Fatalf("control cancel during model turn: %v", err)
+	}
+	select {
+	case cancelErr := <-model.canceled:
+		if !errors.Is(cancelErr, context.Canceled) {
+			t.Fatalf("model cancel error = %v, want context.Canceled", cancelErr)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("ControlCancel did not interrupt running model turn")
+	}
+	read := waitContractRun(t, harness, receipt.RunID, func(run RunSnapshot) bool { return run.State.Terminal() })
+	if read.Run.State != RunStateCanceled {
+		t.Fatalf("final state = %s, want %s", read.Run.State, RunStateCanceled)
+	}
+}
+
+func TestHarnessControlCancelDetachesFromStubbornReadOnlyTool(t *testing.T) {
+	model := &multiIntentSteeringModel{}
+	first := &ignoresCancelReadExecutor{started: make(chan struct{}), release: make(chan struct{})}
+	defer close(first.release)
+	second := &countingToolExecutor{}
+	catalog := &multiIntentCatalog{
+		descriptors: []ToolDescriptor{
+			{Name: "slow-read", Effect: ToolEffectReadOnly, InputSchema: json.RawMessage(`{"type":"object","additionalProperties":false}`)},
+			{Name: "must-not-run", Effect: ToolEffectReadOnly, InputSchema: json.RawMessage(`{"type":"object","additionalProperties":false}`)},
+		},
+		executors: map[string]ToolExecutor{"slow-read": first, "must-not-run": second},
+	}
+	harness, ledger := newContractHarness(t, model, catalog, nil)
+
+	receipt, err := harness.SubmitInput(context.Background(), AgentInputRequest{RequestID: "cancel-stubborn-tool-request", Content: "slow query"})
+	if err != nil {
+		t.Fatalf("submit input: %v", err)
+	}
+	select {
+	case <-first.started:
+	case <-time.After(time.Second):
+		t.Fatal("stubborn read-only tool did not start")
+	}
+	active, err := ledger.GetRun(context.Background(), receipt.RunID)
+	if err != nil {
+		t.Fatalf("read active run: %v", err)
+	}
+	if _, err := harness.ControlRun(context.Background(), RunControlRequest{
+		RequestID:        "cancel-stubborn-tool-command",
+		RunID:            receipt.RunID,
+		Action:           ControlCancel,
+		ExpectedRevision: active.Revision,
+	}); err != nil {
+		t.Fatalf("control cancel during stubborn read-only tool: %v", err)
+	}
+	read := waitContractRun(t, harness, receipt.RunID, func(run RunSnapshot) bool { return run.State.Terminal() })
+	if read.Run.State != RunStateCanceled {
+		t.Fatalf("final state = %s, want %s", read.Run.State, RunStateCanceled)
+	}
+	if got := second.callCount(); got != 0 {
+		t.Fatalf("remaining queued tool call count = %d, want 0", got)
+	}
+}
+
+type singleSideEffectModel struct{}
+
+func (m *singleSideEffectModel) Execute(_ context.Context, _ ModelTurnRequest, _ ModelDeltaSink) (ModelTurnResult, error) {
+	return ModelTurnResult{ToolCalls: []ToolIntent{{
+		CallID: "write-call", ToolName: "write", Arguments: json.RawMessage(`{}`),
+	}}, Completed: true}, nil
+}
+
+type sideEffectThenReadModel struct {
+	mu    sync.Mutex
+	calls int
+}
+
+func (m *sideEffectThenReadModel) Execute(_ context.Context, _ ModelTurnRequest, _ ModelDeltaSink) (ModelTurnResult, error) {
+	m.mu.Lock()
+	m.calls++
+	call := m.calls
+	m.mu.Unlock()
+	if call == 1 {
+		return ModelTurnResult{ToolCalls: []ToolIntent{
+			{CallID: "write-first", ToolName: "write", Arguments: json.RawMessage(`{}`)},
+			{CallID: "read-second", ToolName: "read_second", Arguments: json.RawMessage(`{}`)},
+		}, Completed: true}, nil
+	}
+	return ModelTurnResult{Text: "unexpected follow-up", Completed: true}, nil
+}
+
+type blockingSideEffectExecutor struct {
+	started    chan struct{}
+	release    chan struct{}
+	ctxErrSeen atomic.Bool
+	once       sync.Once
+}
+
+func (e *blockingSideEffectExecutor) Execute(ctx context.Context, _ ToolExecutionRequest) (ToolExecutionResult, error) {
+	e.once.Do(func() { close(e.started) })
+	<-e.release
+	if ctx.Err() != nil {
+		e.ctxErrSeen.Store(true)
+	}
+	return ToolExecutionResult{Status: "completed", Value: map[string]any{"ok": true}}, nil
+}
+
+type alwaysApproveHandler struct{}
+
+func (alwaysApproveHandler) Request(_ context.Context, _ ApprovalRequest) (ApprovalDecision, error) {
+	return ApprovalDecision{Decision: "approved"}, nil
+}
+
+type nonInteractivePendingApprovalHandler struct{}
+
+func (nonInteractivePendingApprovalHandler) Request(_ context.Context, _ ApprovalRequest) (ApprovalDecision, error) {
+	return ApprovalDecision{}, ErrApprovalPending
+}
+
+type panickingReadExecutor struct{}
+
+func (panickingReadExecutor) Execute(_ context.Context, _ ToolExecutionRequest) (ToolExecutionResult, error) {
+	panic("simulated read tool panic")
+}
+
+type singleReadThenDoneModel struct {
+	mu    sync.Mutex
+	calls int
+}
+
+func (m *singleReadThenDoneModel) Execute(_ context.Context, _ ModelTurnRequest, _ ModelDeltaSink) (ModelTurnResult, error) {
+	m.mu.Lock()
+	m.calls++
+	call := m.calls
+	m.mu.Unlock()
+	if call == 1 {
+		return ModelTurnResult{ToolCalls: []ToolIntent{{
+			CallID: "panic-read-call", ToolName: "panic_read", Arguments: json.RawMessage(`{}`),
+		}}, Completed: true}, nil
+	}
+	return ModelTurnResult{Text: "recovered", Completed: true}, nil
+}
+
+func TestHarnessControlCancelWhileAwaitingApprovalTerminatesCanceled(t *testing.T) {
+	model := &singleSideEffectModel{}
+	executor := &countingToolExecutor{}
+	catalog := &multiIntentCatalog{
+		descriptors: []ToolDescriptor{
+			{Name: "write", Effect: ToolEffectSideEffect, InputSchema: json.RawMessage(`{"type":"object","additionalProperties":false}`)},
+		},
+		executors: map[string]ToolExecutor{"write": executor},
+	}
+	harness, ledger := newContractHarness(t, model, catalog, nil)
+
+	receipt, err := harness.SubmitInput(context.Background(), AgentInputRequest{RequestID: "cancel-approval-request", Content: "update row"})
+	if err != nil {
+		t.Fatalf("submit input: %v", err)
+	}
+	waiting := waitContractRun(t, harness, receipt.RunID, func(run RunSnapshot) bool { return run.State == RunStateAwaitingApproval })
+	if _, err := harness.ControlRun(context.Background(), RunControlRequest{
+		RequestID:        "cancel-approval-command",
+		RunID:            receipt.RunID,
+		Action:           ControlCancel,
+		ExpectedRevision: waiting.Run.Revision,
+	}); err != nil {
+		t.Fatalf("control cancel during approval wait: %v", err)
+	}
+	read := waitContractRun(t, harness, receipt.RunID, func(run RunSnapshot) bool { return run.State.Terminal() })
+	if read.Run.State != RunStateCanceled {
+		t.Fatalf("final state = %s, want %s", read.Run.State, RunStateCanceled)
+	}
+	if got := executor.callCount(); got != 0 {
+		t.Fatalf("side-effect tool call count = %d, want 0", got)
+	}
+	approval, err := ledger.LatestApprovalForRun(context.Background(), receipt.RunID)
+	if err != nil {
+		t.Fatalf("read approval: %v", err)
+	}
+	if approval.Status != "expired" {
+		t.Fatalf("approval status after cancel = %q, want expired", approval.Status)
+	}
+}
+
+func TestHarnessControlCancelOwnerlessAwaitingApprovalExpiresPendingApproval(t *testing.T) {
+	model := &singleSideEffectModel{}
+	executor := &countingToolExecutor{}
+	catalog := &multiIntentCatalog{
+		descriptors: []ToolDescriptor{
+			{Name: "write", Effect: ToolEffectSideEffect, InputSchema: json.RawMessage(`{"type":"object","additionalProperties":false}`)},
+		},
+		executors: map[string]ToolExecutor{"write": executor},
+	}
+	harness, ledger := newContractHarness(t, model, catalog, nonInteractivePendingApprovalHandler{})
+
+	receipt, err := harness.SubmitInput(context.Background(), AgentInputRequest{RequestID: "cancel-ownerless-approval-request", Content: "update row"})
+	if err != nil {
+		t.Fatalf("submit input: %v", err)
+	}
+	waiting := waitContractRun(t, harness, receipt.RunID, func(run RunSnapshot) bool {
+		return run.State == RunStateAwaitingApproval
+	})
+	// Wait for the non-interactive worker to exit and release its lease so
+	// ControlRun exercises the ownerless awaiting_approval branch.
+	ownerless := false
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		harness.mu.Lock()
+		_, hasWorker := harness.runs[receipt.RunID]
+		harness.mu.Unlock()
+		current, readErr := ledger.GetRun(context.Background(), receipt.RunID)
+		if readErr == nil && !hasWorker && strings.TrimSpace(current.ownerToken) == "" {
+			waiting.Run = current
+			ownerless = true
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !ownerless {
+		t.Fatalf("run %s did not become ownerless before ControlCancel", receipt.RunID)
+	}
+	canceled, err := harness.ControlRun(context.Background(), RunControlRequest{
+		RequestID:        "cancel-ownerless-approval-command",
+		RunID:            receipt.RunID,
+		Action:           ControlCancel,
+		ExpectedRevision: waiting.Run.Revision,
+	})
+	if err != nil {
+		t.Fatalf("control cancel ownerless approval: %v", err)
+	}
+	if canceled.State != RunStateCanceled {
+		t.Fatalf("final state = %s, want %s", canceled.State, RunStateCanceled)
+	}
+	approval, err := ledger.LatestApprovalForRun(context.Background(), receipt.RunID)
+	if err != nil {
+		t.Fatalf("read approval: %v", err)
+	}
+	if approval.Status != "expired" {
+		t.Fatalf("ownerless approval status after cancel = %q, want expired", approval.Status)
+	}
+	if got := executor.callCount(); got != 0 {
+		t.Fatalf("side-effect tool call count = %d, want 0", got)
+	}
+}
+
+func TestHarnessControlCancelDuringSideEffectToolSettlesThenSkipsRemainingTools(t *testing.T) {
+	model := &sideEffectThenReadModel{}
+	first := &blockingSideEffectExecutor{started: make(chan struct{}), release: make(chan struct{})}
+	second := &countingToolExecutor{}
+	catalog := &multiIntentCatalog{
+		descriptors: []ToolDescriptor{
+			{Name: "write", Effect: ToolEffectSideEffect, InputSchema: json.RawMessage(`{"type":"object","additionalProperties":false}`)},
+			{Name: "read_second", Effect: ToolEffectReadOnly, InputSchema: json.RawMessage(`{"type":"object","additionalProperties":false}`)},
+		},
+		executors: map[string]ToolExecutor{"write": first, "read_second": second},
+	}
+	harness, ledger := newContractHarness(t, model, catalog, alwaysApproveHandler{})
+
+	receipt, err := harness.SubmitInput(context.Background(), AgentInputRequest{RequestID: "cancel-side-effect-request", Content: "write then read"})
+	if err != nil {
+		t.Fatalf("submit input: %v", err)
+	}
+	select {
+	case <-first.started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("side-effect tool did not start")
+	}
+	active, err := ledger.GetRun(context.Background(), receipt.RunID)
+	if err != nil {
+		t.Fatalf("get active run: %v", err)
+	}
+	canceledSnapshot, err := harness.ControlRun(context.Background(), RunControlRequest{
+		RequestID:        "cancel-side-effect-command",
+		RunID:            receipt.RunID,
+		Action:           ControlCancel,
+		ExpectedRevision: active.Revision,
+	})
+	if err != nil {
+		t.Fatalf("control cancel during side-effect tool: %v", err)
+	}
+	if canceledSnapshot.State != RunStateCanceling {
+		t.Fatalf("snapshot state while side effect settles = %s, want %s", canceledSnapshot.State, RunStateCanceling)
+	}
+	close(first.release)
+	read := waitContractRun(t, harness, receipt.RunID, func(run RunSnapshot) bool { return run.State.Terminal() })
+	if read.Run.State != RunStateCanceled {
+		t.Fatalf("final state = %s, want %s", read.Run.State, RunStateCanceled)
+	}
+	if first.ctxErrSeen.Load() {
+		t.Fatal("side-effect tool context was canceled before settling")
+	}
+	if got := second.callCount(); got != 0 {
+		t.Fatalf("remaining queued tool call count = %d, want 0", got)
+	}
+	model.mu.Lock()
+	modelCalls := model.calls
+	model.mu.Unlock()
+	if modelCalls != 1 {
+		t.Fatalf("model call count = %d, want 1", modelCalls)
+	}
+}
+
+func TestHarnessReadOnlyToolPanicIsRecoveredWithoutCrashing(t *testing.T) {
+	model := &singleReadThenDoneModel{}
+	catalog := &multiIntentCatalog{
+		descriptors: []ToolDescriptor{
+			{Name: "panic_read", Effect: ToolEffectReadOnly, InputSchema: json.RawMessage(`{"type":"object","additionalProperties":false}`)},
+		},
+		executors: map[string]ToolExecutor{"panic_read": panickingReadExecutor{}},
+	}
+	harness, _ := newContractHarness(t, model, catalog, nil)
+
+	receipt, err := harness.SubmitInput(context.Background(), AgentInputRequest{RequestID: "panic-read-request", Content: "run panicking tool"})
+	if err != nil {
+		t.Fatalf("submit input: %v", err)
+	}
+	read := waitContractRun(t, harness, receipt.RunID, func(run RunSnapshot) bool { return run.State.Terminal() })
+	if read.Run.State != RunStateCompleted {
+		t.Fatalf("final state after recovered tool panic = %s, want %s", read.Run.State, RunStateCompleted)
 	}
 }

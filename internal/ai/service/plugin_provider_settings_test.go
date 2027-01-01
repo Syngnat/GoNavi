@@ -269,16 +269,34 @@ func TestPluginProviderSettingsDeclarationOnlyMetadataModelsAndContext(t *testin
 		}
 		assertPluginProviderTestNoDisclosure(t, result)
 	}
-	for _, window := range []int{8192, 6144, 65536} {
+	for _, window := range []int{8192, 6144, 65536, 500000} {
 		config.ContextWindow = window
 		profile := service.AIGetModelContextProfile(config)
 		want := []int{1024, 2048, 4096, 8192, 16384, 32768}
-		if window == 6144 {
+		switch window {
+		case 6144:
 			want = []int{1024, 2048, 4096, 6144, 8192, 16384, 32768}
+		case 65536:
+			want = []int{1024, 2048, 4096, 8192, 16384, 32768, 65536}
+		case 500000:
+			want = []int{1024, 2048, 4096, 8192, 16384, 32768, 500000}
 		}
 		if profile.DefaultWindow != 32768 || !slices.Equal(profile.Options, want) {
 			t.Errorf("context override %d: profile=%+v want=%v", window, profile, want)
 		}
+	}
+	// Custom scanned model with configured endpoint supports both explicit 500K override and 0 default fallback.
+	customCfg := config
+	customCfg.Model = "undeclared-model"
+	customCfg.ContextWindow = 500000
+	wantCustom500K := []int{1024, 2048, 4096, 8192, 16384, 32768, 500000}
+	if profile := service.AIGetModelContextProfile(customCfg); profile.DefaultWindow != 32768 || !slices.Equal(profile.Options, wantCustom500K) {
+		t.Errorf("custom model 500K profile=%+v want=%v", profile, wantCustom500K)
+	}
+	customCfg.ContextWindow = 0
+	wantCustomDefault := []int{1024, 2048, 4096, 8192, 16384, 32768}
+	if profile := service.AIGetModelContextProfile(customCfg); profile.DefaultWindow != 32768 || !slices.Equal(profile.Options, wantCustomDefault) {
+		t.Errorf("custom model default fallback profile=%+v want=%v", profile, wantCustomDefault)
 	}
 	if sources.catalogCalls.Load() == 0 || sources.managerCalls.Load() != 0 || secrets.calls.Load() != 0 {
 		t.Fatal("metadata did not remain on the catalog-only path")
@@ -586,7 +604,7 @@ func pluginProviderTestInvalidCases() []pluginProviderTestInvalidCase {
 		})
 	}
 	return append(tests,
-		pluginProviderTestInvalidCase{name: "foreign API format", mutate: func(c *ai.ProviderConfig) { c.APIFormat = "openai" }},
+		pluginProviderTestInvalidCase{name: "foreign API format", mutate: func(c *ai.ProviderConfig) { c.APIFormat = "cursor-agent" }},
 		pluginProviderTestInvalidCase{name: "foreign CLI format", mutate: func(c *ai.ProviderConfig) { c.APIFormat = "claude-cli" }},
 		pluginProviderTestInvalidCase{name: "foreign CLI path", mutate: func(c *ai.ProviderConfig) { c.CLIPath = "must-not-run" }},
 		pluginProviderTestInvalidCase{name: "foreign CLI environment", mutate: func(c *ai.ProviderConfig) { c.CLIEnv = map[string]string{"OPENAI_API_KEY": pluginProviderTestKey} }},
@@ -595,6 +613,9 @@ func pluginProviderTestInvalidCases() []pluginProviderTestInvalidCase {
 		pluginProviderTestInvalidCase{name: "foreign header timeout", mutate: func(c *ai.ProviderConfig) { c.HeaderTimeoutSeconds = 1 }},
 		pluginProviderTestInvalidCase{name: "foreign bearer auth", mutate: func(c *ai.ProviderConfig) { c.AuthMode = "bearer" }},
 		pluginProviderTestInvalidCase{name: "foreign local CLI auth", mutate: func(c *ai.ProviderConfig) { c.AuthMode = "local-cli" }},
+		pluginProviderTestInvalidCase{name: "foreign extra body", mutate: func(c *ai.ProviderConfig) { c.ExtraBody = map[string]any{"seed": 1} }},
+		pluginProviderTestInvalidCase{name: "custom model whitespace", mutate: func(c *ai.ProviderConfig) { c.CustomModels = []string{" gpt-4o "} }},
+		pluginProviderTestInvalidCase{name: "custom model duplicate", mutate: func(c *ai.ProviderConfig) { c.CustomModels = []string{"gpt-4o", "gpt-4o"} }},
 		pluginProviderTestInvalidCase{name: "builtin ID", mutate: func(c *ai.ProviderConfig) { c.ID = builtinAIProviderID }},
 		pluginProviderTestInvalidCase{name: "builtin ID case", mutate: func(c *ai.ProviderConfig) { c.ID = "GONAVI-AI" }},
 		pluginProviderTestInvalidCase{name: "builtin ID whitespace", mutate: func(c *ai.ProviderConfig) { c.ID = " gonavi-ai " }},

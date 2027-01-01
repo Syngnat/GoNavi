@@ -49,6 +49,7 @@ export const useAIChatPanelResize = ({
     }
 
     let animationFrameId = 0;
+    let latestClientX = resizeStartX.current;
     let resizeFinished = false;
     const previousBodyStyles = {
       cursor: document.body.style.cursor,
@@ -62,10 +63,26 @@ export const useAIChatPanelResize = ({
       resizeFinished = true;
       if (animationFrameId) {
         cancelAnimationFrame(animationFrameId);
+        animationFrameId = 0;
       }
       setIsResizing(false);
       setPanelWidth(dragWidthRef.current);
       onWidthChange?.(dragWidthRef.current);
+    };
+
+    const paintGhost = () => {
+      const delta = resizeStartX.current - latestClientX;
+      const nextWidth = clampAIPanelDockWidth(
+        resizeStartWidth.current + delta,
+        window.innerWidth,
+      );
+      dragWidthRef.current = nextWidth;
+
+      if (!ghostRef.current || !panelRect.current) {
+        return;
+      }
+      const actualDelta = nextWidth - resizeStartWidth.current;
+      ghostRef.current.style.transform = `translate3d(${-actualDelta}px, 0, 0)`;
     };
 
     const handleMouseMove = (event: MouseEvent) => {
@@ -73,22 +90,16 @@ export const useAIChatPanelResize = ({
         finishResize();
         return;
       }
+      latestClientX = event.clientX;
       if (animationFrameId) {
-        cancelAnimationFrame(animationFrameId);
+        return;
       }
       animationFrameId = requestAnimationFrame(() => {
-        const delta = resizeStartX.current - event.clientX;
-        const nextWidth = clampAIPanelDockWidth(
-          resizeStartWidth.current + delta,
-          window.innerWidth,
-        );
-        dragWidthRef.current = nextWidth;
-
-        if (!ghostRef.current || !panelRect.current) {
+        animationFrameId = 0;
+        if (resizeFinished) {
           return;
         }
-        const actualDelta = nextWidth - resizeStartWidth.current;
-        ghostRef.current.style.left = `${panelRect.current.left - actualDelta}px`;
+        paintGhost();
       });
     };
 

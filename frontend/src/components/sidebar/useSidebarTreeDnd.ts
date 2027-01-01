@@ -405,7 +405,7 @@ export const useSidebarTreeDnd = ({
               sourceX: event.clientX,
               sourceY: event.clientY,
               items,
-              kind: 'v2-node',
+              kind: node?.type === 'view' || node?.type === 'materialized-view' ? 'v2-view' : 'v2-node',
               node,
               rootClassName: 'gn-v2-table-context-menu-popup',
               overlayStyle: { width: 264, maxWidth: 'calc(100vw - 24px)' },

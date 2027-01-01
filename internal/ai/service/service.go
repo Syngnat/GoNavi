@@ -30,6 +30,8 @@ type Service struct {
 	mcpHTTPConfig      ai.MCPHTTPServerConfig
 	skills             []ai.SkillConfig
 	resultMasking      ai.ResultMaskingSettings
+	fenceSettings      ai.AIFenceSettings
+	sessionMemoryMu    sync.RWMutex
 	guard              *safety.Guard
 	configDirMu        sync.RWMutex // leaf lock guarding configDir; never acquires s.mu or other locks
 	configDir          string       // 配置存储目录
@@ -56,6 +58,7 @@ type Service struct {
 	// startup concern; it must not force an OS keyring access before the user
 	// actually uses an Agent feature.
 	agentPendingWorkspaceSnapshots map[string]runharness.WorkspaceSnapshot
+	agentLatestWorkspaceSnapshot   *runharness.WorkspaceSnapshot
 	agentToolCatalog               runharness.ToolCatalog
 	builtinLookupCache             builtinAILookupCache // see builtin_ai_tables.go
 	agentApprovalHandler           runharness.ApprovalHandler
@@ -71,6 +74,11 @@ type Service struct {
 	agentPolicyWatcherMu     sync.Mutex
 	agentPolicyWatcherCancel context.CancelFunc
 	agentPolicyWatcherDone   chan struct{}
+	healthPatrolMu           sync.Mutex
+	healthPatrolCancel       context.CancelFunc
+	healthPatrolDone         chan struct{}
+	healthPatrolGen          uint64
+	healthPatrolStopped      bool
 	mcpHTTPOpMu              sync.Mutex
 	mcpHTTPStartMu           sync.Mutex
 	mcpHTTPStart             *mcpHTTPStartAttempt

@@ -41,6 +41,9 @@ func TestSQLServerCatalogQueriesStayOnCurrentDatabase(t *testing.T) {
 	if sql := sqlServerCurrentDatabaseQuery(); !strings.Contains(sql, "DB_NAME()") {
 		t.Fatalf("current database fallback missing DB_NAME(), got %s", sql)
 	}
+	if sql := sqlServerAllColumnsQuery(); !strings.Contains(sql, "ep.class = 1") {
+		t.Fatalf("all-columns query must seek sys.extended_properties with ep.class = 1, got %s", sql)
+	}
 }
 
 func TestSQLServerUsesCurrentDatabaseCatalogOnlyForAzureEditions(t *testing.T) {

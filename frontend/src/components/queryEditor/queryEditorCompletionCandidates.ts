@@ -272,7 +272,8 @@ export const selectUnqualifiedCompletionSynonyms = (
     synonyms.forEach((synonym) => {
         const key = String(synonym.synonymName || '').trim().toLowerCase();
         const owner = String(synonym.ownerName || '').trim().toLowerCase();
-        if (!key) return;
+        // Exclude Oracle internal JVM class synonyms (e.g. `/1000323d_...`) from unqualified suggestions.
+        if (!key || key.startsWith('/')) return;
         const rank = loginOwner && owner === loginOwner ? 0 : owner === 'public' ? 1 : 2;
         if (rank > 1) return;
         const current = preferred.get(key);

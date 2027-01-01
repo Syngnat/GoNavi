@@ -25,6 +25,9 @@ const windowsRuntimeReaperArgument = "--gonavi-reap-runtime-processes"
 
 const maxProcessCommandLineBytes = 32 * 1024
 
+const windowsProcessStillActive = 259
+const windowsProcessExitPollInterval = 500 * time.Millisecond
+
 var (
 	windowsRuntimeReaperMu      sync.Mutex
 	windowsRuntimeReaperStarted bool
@@ -134,7 +137,8 @@ func startWindowsRuntimeProcessReaper() error {
 }
 
 // ReapOrphanedWindowsWebViewProcesses stops WebView2 processes that still use
-// GoNavi's user-data directory after their host process has exited.
+// GoNavi's user-data directory after their host process has exited and finishes
+// any GoNavi host records stuck in a half-exited state.
 func ReapOrphanedWindowsWebViewProcesses() {
 	if err := reapOrphanedWindowsWebViewProcesses(); err != nil {
 		logger.Warnf("回收脱离宿主的 WebView 进程失败：%v", err)
@@ -147,7 +151,7 @@ func reapOrphanedWindowsWebViewProcesses() error {
 		return err
 	}
 	if killed > 0 {
-		logger.Infof("已结束脱离宿主的 WebView 进程：count=%d", killed)
+		logger.Infof("已结束脱离宿主的残留进程：count=%d", killed)
 	}
 	return nil
 }
@@ -234,6 +238,9 @@ func listRuntimeProcesses(webViewImage string, hostImages map[string]struct{}) (
 				node.CommandLineKnown = true
 			}
 		}
+		if _, host := hostImages[imageName]; host {
+			node.Exited = windowsProcessExited(node.PID)
+		}
 		nodes = append(nodes, node)
 		if err := windows.Process32Next(snapshot, &entry); err != nil {
 			if errors.Is(err, windows.ERROR_NO_MORE_FILES) {
@@ -290,7 +297,7 @@ func waitForWindowsProcessExit(pid int) error {
 	if pid <= 4 {
 		return fmt.Errorf("invalid process id %d", pid)
 	}
-	handle, err := windows.OpenProcess(windows.SYNCHRONIZE, false, uint32(pid))
+	handle, err := windows.OpenProcess(windows.SYNCHRONIZE|windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid))
 	if err != nil {
 		if errors.Is(err, windows.ERROR_INVALID_PARAMETER) {
 			return nil
@@ -298,14 +305,48 @@ func waitForWindowsProcessExit(pid int) error {
 		return fmt.Errorf("open process %d: %w", pid, err)
 	}
 	defer windows.CloseHandle(handle)
-	result, err := windows.WaitForSingleObject(handle, windows.INFINITE)
+	for {
+		exited, checkErr := windowsProcessHandleExited(handle)
+		if checkErr == nil && exited {
+			return nil
+		}
+		result, waitErr := windows.WaitForSingleObject(handle, uint32(windowsProcessExitPollInterval/time.Millisecond))
+		if waitErr != nil {
+			return fmt.Errorf("wait for process %d: %w", pid, waitErr)
+		}
+		switch result {
+		case windows.WAIT_OBJECT_0:
+			return nil
+		case uint32(windows.WAIT_TIMEOUT):
+			continue
+		default:
+			return fmt.Errorf("wait for process %d returned status %#x", pid, result)
+		}
+	}
+}
+
+func windowsProcessHandleExited(handle windows.Handle) (bool, error) {
+	if handle == 0 {
+		return false, errors.New("invalid process handle")
+	}
+	var exitCode uint32
+	if err := windows.GetExitCodeProcess(handle, &exitCode); err != nil {
+		return false, err
+	}
+	return exitCode != windowsProcessStillActive, nil
+}
+
+func windowsProcessExited(pid uint32) bool {
+	if pid <= 4 {
+		return false
+	}
+	handle, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
 	if err != nil {
-		return fmt.Errorf("wait for process %d: %w", pid, err)
+		return false
 	}
-	if result != windows.WAIT_OBJECT_0 {
-		return fmt.Errorf("wait for process %d returned status %#x", pid, result)
-	}
-	return nil
+	defer windows.CloseHandle(handle)
+	exited, err := windowsProcessHandleExited(handle)
+	return err == nil && exited
 }
 
 func readProcessCommandLine(pid uint32) (string, error) {

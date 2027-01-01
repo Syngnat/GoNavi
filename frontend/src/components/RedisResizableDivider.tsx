@@ -22,7 +22,11 @@ const RedisResizableDivider: React.FC<RedisResizableDividerProps> = ({
 
   useEffect(() => () => {
     abortInteractionRef.current?.();
-  }, []);
+    const parent = targetRef.current?.parentElement;
+    if (typeof parent?.removeAttribute === 'function') {
+      parent.removeAttribute('data-redis-divider-hover');
+    }
+  }, [targetRef]);
 
   const handleMouseDown = (event: React.MouseEvent) => {
     event.preventDefault();
@@ -42,11 +46,48 @@ const RedisResizableDivider: React.FC<RedisResizableDividerProps> = ({
     overlay.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;cursor:col-resize;z-index:9999;';
     document.body.appendChild(overlay);
 
+    const setResizingState = (active: boolean) => {
+      if (typeof container?.setAttribute === 'function') {
+        if (active) {
+          container.setAttribute('data-redis-resizing', 'true');
+        } else {
+          container.removeAttribute('data-redis-resizing');
+          container.removeAttribute('data-redis-divider-hover');
+        }
+      }
+      if (!active && typeof window.dispatchEvent === 'function' && typeof Event === 'function') {
+        window.dispatchEvent(new Event('gonavi:redis-resize-settled'));
+      }
+    };
+
     let currentWidth = startWidth;
+    let appliedWidth = startWidth;
+    let rafId: number | null = null;
+    const canRaf = typeof window.requestAnimationFrame === 'function';
+
+    const applyWidth = (width: number) => {
+      appliedWidth = width;
+      if (containerWidthCssVariable && container) {
+        container.style.setProperty(containerWidthCssVariable, `${width}px`);
+      } else {
+        target.style.width = `${width}px`;
+        target.style.flexBasis = `${width}px`;
+      }
+    };
+
+    setResizingState(true);
+
+    const cancelScheduledFrame = () => {
+      if (rafId !== null && typeof window.cancelAnimationFrame === 'function') {
+        window.cancelAnimationFrame(rafId);
+      }
+      rafId = null;
+    };
 
     const cleanup = (commit: boolean) => {
       if (abortInteractionRef.current !== abortInteraction) return;
       abortInteractionRef.current = null;
+      cancelScheduledFrame();
       document.removeEventListener('mousemove', handleMouseMove);
       document.removeEventListener('mouseup', finishInteraction);
       window.removeEventListener('blur', finishInteraction);
@@ -54,8 +95,14 @@ const RedisResizableDivider: React.FC<RedisResizableDividerProps> = ({
         overlay.remove();
       }
       if (commit) {
+        if (currentWidth !== appliedWidth) {
+          applyWidth(currentWidth);
+        }
+        setResizingState(false);
         onResizeEnd(currentWidth);
+        return;
       }
+      setResizingState(false);
     };
 
     const abortInteraction = () => cleanup(false);
@@ -68,12 +115,15 @@ const RedisResizableDivider: React.FC<RedisResizableDividerProps> = ({
       moveEvent.preventDefault();
       const delta = moveEvent.clientX - startX;
       currentWidth = Math.max(minWidth, Math.min(maxWidth, startWidth + delta));
-      if (containerWidthCssVariable && container) {
-        container.style.setProperty(containerWidthCssVariable, `${currentWidth}px`);
-      } else {
-        target.style.width = `${currentWidth}px`;
-        target.style.flexBasis = `${currentWidth}px`;
+      if (!canRaf) {
+        applyWidth(currentWidth);
+        return;
       }
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        applyWidth(currentWidth);
+      });
     };
 
     abortInteractionRef.current = abortInteraction;
@@ -86,6 +136,18 @@ const RedisResizableDivider: React.FC<RedisResizableDividerProps> = ({
     <div
       className="redis-resizable-divider"
       onMouseDown={handleMouseDown}
+      onMouseEnter={() => {
+        const parent = targetRef.current?.parentElement;
+        if (typeof parent?.setAttribute === 'function') {
+          parent.setAttribute('data-redis-divider-hover', 'true');
+        }
+      }}
+      onMouseLeave={() => {
+        const parent = targetRef.current?.parentElement;
+        if (typeof parent?.removeAttribute === 'function') {
+          parent.removeAttribute('data-redis-divider-hover');
+        }
+      }}
       style={{
         width: 5,
         cursor: 'col-resize',

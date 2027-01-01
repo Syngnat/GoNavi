@@ -75,10 +75,32 @@ export const DataSyncStudioExecutionView: React.FC<DataSyncStudioExecutionViewPr
     Record<string, { source: DataSyncFieldMetadata[]; target: DataSyncFieldMetadata[] }>
   >({});
 
+  const sourceObjects = useDataSyncObjects(
+    gateway,
+    task.source,
+    task.source.type.trim().toLowerCase() === 'tdengine',
+  );
   const targetObjects = useDataSyncObjects(gateway, task.target, true);
   const enabledMappings = useMemo(
     () => task.mappings.filter((mapping) => mapping.enabled),
     [task.mappings],
+  );
+  const sourceObjectByName = useMemo(
+    () =>
+      new Map(
+        sourceObjects.items.map((item) => [normalizeName(item.name), item] as const),
+      ),
+    [sourceObjects.items],
+  );
+  const targetNameBySource = useMemo(
+    () =>
+      new Map(
+        enabledMappings.map((item) => [
+          normalizeName(item.sourceObject),
+          (item.targetObject || item.sourceObject).trim(),
+        ] as const),
+      ),
+    [enabledMappings],
   );
   const targetObjectSet = useMemo(
     () => new Set(targetObjects.items.map((item) => normalizeName(item.name))),
@@ -142,6 +164,10 @@ export const DataSyncStudioExecutionView: React.FC<DataSyncStudioExecutionViewPr
     enabledMappings.forEach((mapping) => {
       const meta = fieldsCache[mapping.id];
       const targetExists = targetObjectSet.has(normalizeName(mapping.targetObject));
+      const sourceObjectMeta = sourceObjectByName.get(normalizeName(mapping.sourceObject));
+      const parentStableOverride = sourceObjectMeta?.parentStable
+        ? targetNameBySource.get(normalizeName(sourceObjectMeta.parentStable))
+        : undefined;
       map.set(
         mapping.id,
         buildStudioTableDdlPreview({
@@ -152,6 +178,8 @@ export const DataSyncStudioExecutionView: React.FC<DataSyncStudioExecutionViewPr
           targetExists,
           sourceFields: meta?.source || [],
           targetFields: meta?.target || [],
+          sourceObjectMeta,
+          parentStableOverride,
           autoAddColumns: Boolean(task.delivery.autoAddColumns),
           createIndexes: Boolean(task.delivery.createIndexes),
         }),
@@ -161,6 +189,8 @@ export const DataSyncStudioExecutionView: React.FC<DataSyncStudioExecutionViewPr
   }, [
     enabledMappings,
     fieldsCache,
+    sourceObjectByName,
+    targetNameBySource,
     targetNamespace,
     targetObjectSet,
     task.delivery.autoAddColumns,

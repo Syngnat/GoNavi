@@ -192,19 +192,50 @@ func waitPluginProvider(ctx context.Context, m *plugin.Manager, id, pid string) 
 }
 
 func bindPluginModel(c *ai.ProviderConfig, d plugin.AIProvider) error {
+	hasEndpoint := strings.TrimSpace(c.BaseURL) != "" || strings.TrimSpace(d.DefaultBaseURL) != ""
 	for _, model := range d.Models {
 		if model.ID != c.Model {
 			continue
 		}
+		if isHostCompatOnlyPluginAPIFormat(c.APIFormat) && !hasEndpoint {
+			return ErrPluginProviderConfig
+		}
 		if c.ContextWindow == 0 {
 			c.ContextWindow = model.ContextWindow
 		}
-		if c.ContextWindow > model.ContextWindow || c.MaxTokens > model.MaxOutputTokens || c.MaxTokens > c.ContextWindow {
+		// Manifest contextWindow is a default; users may override it up to the
+		// catalog-sized maxPluginContextWindow ceiling (e.g. 500K / 1M gateways).
+		if c.ContextWindow > maxPluginContextWindow || c.MaxTokens > model.MaxOutputTokens || c.MaxTokens > c.ContextWindow {
+			return ErrPluginProviderConfig
+		}
+		return nil
+	}
+	if pluginConfigHasCustomModel(*c, c.Model) && hasEndpoint {
+		if c.ContextWindow == 0 {
+			if len(d.Models) > 0 && d.Models[0].ContextWindow >= 1024 {
+				c.ContextWindow = d.Models[0].ContextWindow
+			} else {
+				c.ContextWindow = 128000
+			}
+		}
+		if c.ContextWindow > maxPluginContextWindow || c.MaxTokens > 65536 || c.MaxTokens > c.ContextWindow {
 			return ErrPluginProviderConfig
 		}
 		return nil
 	}
 	return ErrPluginProviderConfig
+}
+
+func pluginConfigHasCustomModel(c ai.ProviderConfig, modelID string) bool {
+	if !pluginModelID.MatchString(modelID) {
+		return false
+	}
+	for _, item := range c.CustomModels {
+		if item == modelID {
+			return true
+		}
+	}
+	return false
 }
 func pluginDigest(value string) bool {
 	return len(value) == 64 && strings.Trim(value, "0123456789abcdef") == ""

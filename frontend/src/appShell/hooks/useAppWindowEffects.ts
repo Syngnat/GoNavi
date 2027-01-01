@@ -30,7 +30,10 @@ import {
   WINDOWS_SCALE_FALLBACK_INTERVAL_MS,
 } from '../../utils/windowStateUi';
 import { repairWindowsWindowScale } from '../../utils/windowsWindowScaleRepair';
+import { isUserIdle } from '../../utils/documentVisibilityPause';
 import type { AppShellStateApi } from './useAppShellState';
+
+const WINDOW_FALLBACK_IDLE_SUSPEND_MS = 60_000;
 
 export interface UseAppWindowEffectsInput {
   emitWindowDiagnostic: (stage: string, extra?: Record<string, unknown>) => Promise<void>;
@@ -79,8 +82,11 @@ export const useAppWindowEffects = ({ emitWindowDiagnostic, captureMainWindowSta
                       if (cancelled || isStartupWindowRestorePending()) return;
                       const nextBounds = resolveMaximisedWindowRestoreBounds(store.windowBounds, layout);
                       if (nextBounds) {
-                          lastSaved = `${nextBounds.width},${nextBounds.height},${nextBounds.x},${nextBounds.y},${nextBounds.dpi || ''}`;
-                          store.setWindowBounds(nextBounds);
+                          const key = `${nextBounds.width},${nextBounds.height},${nextBounds.x},${nextBounds.y},${nextBounds.dpi || ''}`;
+                          if (key !== lastSaved) {
+                              lastSaved = key;
+                              store.setWindowBounds(nextBounds);
+                          }
                       }
                   }
                   return;
@@ -243,6 +249,7 @@ export const useAppWindowEffects = ({ emitWindowDiagnostic, captureMainWindowSta
           documentTarget: document,
           fallbackIntervalMs: WINDOW_STATE_FALLBACK_INTERVAL_MS,
           onFallback: () => {
+              if (isUserIdle(WINDOW_FALLBACK_IDLE_SUSPEND_MS)) return;
               void saveWindowState();
           },
           handlers: {
@@ -474,6 +481,7 @@ export const useAppWindowEffects = ({ emitWindowDiagnostic, captureMainWindowSta
           documentTarget: document,
           fallbackIntervalMs: WINDOWS_SCALE_FALLBACK_INTERVAL_MS,
           onFallback: () => {
+              if (isUserIdle(WINDOW_FALLBACK_IDLE_SUSPEND_MS)) return;
               void rememberMinimisedState();
               checkDevicePixelRatio();
           },

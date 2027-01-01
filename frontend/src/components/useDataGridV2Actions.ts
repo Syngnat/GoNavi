@@ -108,7 +108,7 @@ export const useDataGridV2Actions = (ctx: DataGridV2ActionsContext) => {
 const {
   handleV2ColumnHeaderContextMenuAction, getClipboardColumnNames, handleCopyQueryResultCsv,
   handleCopyQueryResultJson, handleCopyQueryResultMarkdown, handleCopyDdl,
-  handleCopySelectedCellsToClipboard, getTargets, getContextMenuTargetRows, translateCopySqlError,
+  handleCopySelectedCellsToClipboard, handleCopyCommaJoined, getTargets, getContextMenuTargetRows, translateCopySqlError,
 } = useDataGridV2ColumnActions({
   resolveContextMenuFieldName, cellContextMenu, translateDataGrid, setCellContextMenu,
   copyToClipboard, columnMetaMap, columnMetaMapByLowerName, columnTypeMapByLowerName, handleCopyColumnData, applyColumnSort,
@@ -118,7 +118,7 @@ const {
   GONAVI_ROW_KEY, rowKeyStr, buildClipboardCsv, buildClipboardJson, buildClipboardMarkdown, ddlText,
   navigator, currentSelectionRef, selectedCells, splitCellKey, buildSelectedCellClipboardPayload,
   isActive, isTableSurfaceActive, cellEditMode, closeCellEditMode, resetCellSelection, rootRef,
-  selectedRowKeysRef, displayDataRef,
+  selectedRowKeysRef, displayDataRef, dbType, currentConnConfig,
 });
 
   const {
@@ -143,7 +143,7 @@ const {
   const { handleV2CellContextMenuAction, handleOpenExportDialog } = useDataGridV2CellActions({
     cellContextMenu, setCellContextMenu, handleCopyContextMenuFieldName, GONAVI_ROW_KEY,
     translateDataGrid, setSelectedRowKeys, copyRowsForPaste, handlePasteCopiedRowsAsNew,
-    handleCopyColumnData, handleUndoContextMenuCellChange, handleCellSetNull,
+    handleCopyColumnData, handleCopyCommaJoined, handleUndoContextMenuCellChange, handleCellSetNull,
     handleSetNullForSelectedCells, handleOpenContextMenuRowEditor, handleOpenContextMenuCellEditor,
     selectedRowKeys, handleBatchFillToSelected, copiedCellPatch,
     handlePasteCopiedColumnsToSelectedRows, copyToClipboard, buildClipboardMarkdown,

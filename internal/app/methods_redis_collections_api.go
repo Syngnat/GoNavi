@@ -22,6 +22,7 @@ func (a *App) RedisDeleteHashField(config connection.ConnectionConfig, key strin
 	}
 
 	if err := client.DeleteHashField(key, normalizedFields...); err != nil {
+		evictRedisClientIfUnhealthy(client)
 		logger.Error(err, "RedisDeleteHashField 删除失败：key=%s fields=%v", key, normalizedFields)
 		return connection.QueryResult{Success: false, Message: err.Error()}
 	}
@@ -55,6 +56,7 @@ func (a *App) RedisListPush(config connection.ConnectionConfig, key string, opti
 		push = client.ListPushLeft
 	}
 	if err := push(key, options.Values...); err != nil {
+		evictRedisClientIfUnhealthy(client)
 		logger.Error(err, "RedisListPush 添加失败：key=%s", key)
 		return connection.QueryResult{Success: false, Message: err.Error()}
 	}
@@ -71,6 +73,7 @@ func (a *App) RedisListSet(config connection.ConnectionConfig, key string, index
 	}
 
 	if err := client.ListSet(key, index, value); err != nil {
+		evictRedisClientIfUnhealthy(client)
 		logger.Error(err, "RedisListSet 设置失败：key=%s index=%d", key, index)
 		return connection.QueryResult{Success: false, Message: err.Error()}
 	}
@@ -93,6 +96,7 @@ func (a *App) RedisListRemove(config connection.ConnectionConfig, key string, in
 				Message: a.appText("redis.backend.error.list_item_changed", nil),
 			}
 		}
+		evictRedisClientIfUnhealthy(client)
 		logger.Error(err, "RedisListRemove 删除失败：key=%s index=%d", key, index)
 		return connection.QueryResult{Success: false, Message: err.Error()}
 	}
@@ -109,6 +113,7 @@ func (a *App) RedisSetAdd(config connection.ConnectionConfig, key string, member
 	}
 
 	if err := client.SetAdd(key, members...); err != nil {
+		evictRedisClientIfUnhealthy(client)
 		logger.Error(err, "RedisSetAdd 添加失败：key=%s", key)
 		return connection.QueryResult{Success: false, Message: err.Error()}
 	}
@@ -125,6 +130,7 @@ func (a *App) RedisSetRemove(config connection.ConnectionConfig, key string, mem
 	}
 
 	if err := client.SetRemove(key, members...); err != nil {
+		evictRedisClientIfUnhealthy(client)
 		logger.Error(err, "RedisSetRemove 删除失败：key=%s", key)
 		return connection.QueryResult{Success: false, Message: err.Error()}
 	}
@@ -141,6 +147,7 @@ func (a *App) RedisZSetAdd(config connection.ConnectionConfig, key string, membe
 	}
 
 	if err := client.ZSetAdd(key, members...); err != nil {
+		evictRedisClientIfUnhealthy(client)
 		logger.Error(err, "RedisZSetAdd 添加失败：key=%s", key)
 		return connection.QueryResult{Success: false, Message: err.Error()}
 	}
@@ -157,6 +164,7 @@ func (a *App) RedisZSetRemove(config connection.ConnectionConfig, key string, me
 	}
 
 	if err := client.ZSetRemove(key, members...); err != nil {
+		evictRedisClientIfUnhealthy(client)
 		logger.Error(err, "RedisZSetRemove 删除失败：key=%s", key)
 		return connection.QueryResult{Success: false, Message: err.Error()}
 	}
@@ -174,6 +182,7 @@ func (a *App) RedisStreamAdd(config connection.ConnectionConfig, key string, fie
 
 	newID, err := client.StreamAdd(key, fields, id)
 	if err != nil {
+		evictRedisClientIfUnhealthy(client)
 		logger.Error(err, "RedisStreamAdd 添加失败：key=%s id=%s", key, id)
 		return connection.QueryResult{Success: false, Message: err.Error()}
 	}
@@ -191,6 +200,7 @@ func (a *App) RedisStreamDelete(config connection.ConnectionConfig, key string, 
 
 	deleted, err := client.StreamDelete(key, ids...)
 	if err != nil {
+		evictRedisClientIfUnhealthy(client)
 		logger.Error(err, "RedisStreamDelete 删除失败：key=%s ids=%v", key, ids)
 		return connection.QueryResult{Success: false, Message: err.Error()}
 	}
@@ -207,6 +217,7 @@ func (a *App) RedisFlushDB(config connection.ConnectionConfig) connection.QueryR
 	}
 
 	if err := client.FlushDB(); err != nil {
+		evictRedisClientIfUnhealthy(client)
 		logger.Error(err, "RedisFlushDB 清空失败")
 		return connection.QueryResult{Success: false, Message: err.Error()}
 	}

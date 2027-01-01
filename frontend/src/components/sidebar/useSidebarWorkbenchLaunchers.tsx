@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from 'react';
 
 import { t } from '../../i18n';
+import { useStore } from '../../store';
 import type { SavedConnection, TabData } from '../../types';
 import { getDataSourceCapabilities } from '../../utils/dataSourceCapabilities';
 import { buildDMLSnapshotWorkbenchTab } from '../../utils/dmlSnapshotTab';
@@ -38,13 +39,17 @@ export const useSidebarWorkbenchLaunchers = ({
   addTab,
 }: UseSidebarWorkbenchLaunchersInput): SidebarWorkbenchLaunchers => {
   const openSlowQueryWorkbench = useCallback(() => {
-    if (!activeTabHasConnection || !activeTab?.connectionId) return;
+    const storeState = useStore.getState();
+    const resolvedTab = activeTab?.connectionId
+      ? activeTab
+      : storeState.tabs.find((tab) => tab.id === storeState.activeTabId) || null;
+    if (!activeTabHasConnection || !resolvedTab?.connectionId) return;
     addTab(buildSqlAnalysisWorkbenchTab({
-      connectionId: activeTab.connectionId,
-      dbName: activeTab.dbName,
+      connectionId: resolvedTab.connectionId,
+      dbName: resolvedTab.dbName,
       view: 'slow-query',
     }));
-  }, [activeTab?.connectionId, activeTab?.dbName, activeTabHasConnection, addTab]);
+  }, [activeTab, activeTabHasConnection, addTab]);
 
   const openSqlAuditWorkbench = useCallback(() => {
     addTab(buildSqlAuditWorkbenchTab());
@@ -55,13 +60,13 @@ export const useSidebarWorkbenchLaunchers = ({
   }, [addTab]);
 
   const openSessionWorkbench = useCallback(() => {
+    // 默认以「全部数据库」打开会话工作台，避免继承无关查询页签的 dbName 把无默认库或跨库会话筛空。
     addTab(buildSessionWorkbenchTab({
       connectionId: activeConnection && !isRedisConnection(activeConnection)
         ? activeConnection.id
         : '',
-      dbName: activeTab?.dbName,
     }));
-  }, [activeConnection, activeTab?.dbName, addTab]);
+  }, [activeConnection, addTab]);
 
   const sessionWorkbenchAction = useMemo<TitleBarQuickAction>(() => ({
     key: 'session-workbench',

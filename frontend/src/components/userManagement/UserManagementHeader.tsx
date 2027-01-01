@@ -4,6 +4,7 @@ import { useStore } from '../../store';
 import type { SavedConnection } from '../../types';
 import { getDataSourceCapabilities } from '../../utils/dataSourceCapabilities';
 import { buildUserManagementWorkbenchTab } from '../../utils/userManagementTab';
+import { WorkbenchConnectionTreeSelect } from '../common/WorkbenchConnectionTreeSelect';
 import { GnRefreshIcon } from '../icons/gnIcons';
 import { GnInfoIcon, GnUsersIcon } from './userManagementIcons';
 import type { UMNotice, UMServerProfile } from './userManagementTypes';
@@ -41,13 +42,15 @@ export default function UserManagementHeader({
     <div className="gn-user-mgmt-header">
       <div className="gn-user-mgmt-header-row">
         <span className="gn-user-mgmt-title-icon"><GnUsersIcon /></span>
-        <Select
+        <WorkbenchConnectionTreeSelect
           className="gn-user-mgmt-connection-select"
+          popupClassName="gn-user-mgmt-connection-popup"
+          connections={supportedConnections}
+          fallbackConnection={connection}
           value={connection.id}
-          aria-label={t('user_management.header.connection')}
-          options={supportedConnections.map((item) => ({ value: item.id, label: item.name }))}
+          ariaLabel={t('user_management.header.connection')}
+          placeholder={t('user_management.header.connection')}
           onChange={(value) => addTab(buildUserManagementWorkbenchTab(value))}
-          popupMatchSelectWidth={false}
         />
         {profile && (
           <Space size={6} wrap className="gn-user-mgmt-profile">
@@ -67,6 +70,8 @@ export default function UserManagementHeader({
           {databaseScoped && (
             <Select
               className="gn-user-mgmt-database-select"
+              classNames={{ popup: { root: 'gn-workbench-database-select-popup' } }}
+              popupMatchSelectWidth={false}
               showSearch
               value={database || undefined}
               placeholder={t('user_management.header.database')}

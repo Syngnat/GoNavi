@@ -26,6 +26,8 @@ type InstructionsRequest struct {
 	TaskKind AgentTaskKind
 	// Provider is the provider ID the turn runs on.
 	Provider string
+	// SessionID identifies the conversation session so pinned rules can be attached.
+	SessionID string
 	// Workspace is the snapshot the turn is built from (nil when there is none). Read only.
 	Workspace *WorkspaceSnapshot
 }

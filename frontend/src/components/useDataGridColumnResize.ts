@@ -393,7 +393,7 @@ export const useDataGridColumnResize = (ctx: UseDataGridColumnResizeContext) => 
       restoreColumnResizePreview(dragState.preview);
     }
     lastPreviewResizeWidthRef.current = null;
-  }, [commitResizeWidth, detachResizeListeners, previewResizeWidth, restoreResizeBodyStyles]);
+  }, [commitResizeWidth, detachResizeListeners, restoreResizeBodyStyles]);
 
   const handleResizeStart = useCallback((key: string) => (e: React.MouseEvent) => {
     e.preventDefault();

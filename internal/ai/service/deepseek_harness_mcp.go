@@ -155,6 +155,7 @@ func inspectDeepSeekHarnessMCPInstallStatus(expectedCommand string, expectedArgs
 	status := ai.MCPClientInstallStatus{
 		Client:         "deepseek-harness",
 		DisplayName:    "DeepSeek Harness",
+		Category:       "cli",
 		InstallMode:    "auto",
 		ClientDetected: clientDetected,
 		ClientCommand:  deepSeekHarnessClientCommandName,
@@ -182,8 +183,12 @@ func inspectDeepSeekHarnessMCPInstallStatus(expectedCommand string, expectedArgs
 	}
 
 	status.Installed = true
+	status.Transport = "stdio"
 	status.Command = strings.TrimSpace(serverConfig.Command)
 	status.Args = append([]string(nil), serverConfig.Args...)
+	baseArgs, parsedScope := splitScopedMCPStdioArgs(serverConfig.Args)
+	status.AccessMode = parsedScope.AccessMode
+	status.AllowedConnectionIDs = parsedScope.AllowedConnectionIDs
 	if !status.ClientDetected {
 		status.Message = externalMCPClientText(text, "ai.service.mcp_client.local_client_not_detected", "DeepSeek Harness", map[string]any{
 			"command": status.ClientCommand,
@@ -194,7 +199,7 @@ func inspectDeepSeekHarnessMCPInstallStatus(expectedCommand string, expectedArgs
 		status.Message = externalMCPClientText(text, "ai.service.mcp_client.external.status.path_check_failed", "DeepSeek Harness", map[string]any{"detail": expectedErr.Error()})
 		return status
 	}
-	status.MatchesCurrent = sameMCPCommand(serverConfig.Command, serverConfig.Args, expectedCommand, expectedArgs)
+	status.MatchesCurrent = sameMCPCommand(serverConfig.Command, baseArgs, expectedCommand, expectedArgs)
 	if status.MatchesCurrent {
 		status.Message = externalMCPClientText(text, "ai.service.mcp_client.external.status.connected", "DeepSeek Harness", nil)
 		return status
@@ -212,13 +217,18 @@ func repairDeepSeekHarnessMCPClientConfig(expectedCommand string, expectedArgs [
 		return err
 	}
 	serverConfig, found, err := readDeepSeekHarnessMCPServerConfig(configPath, text)
-	if err != nil || !found || sameMCPCommand(serverConfig.Command, serverConfig.Args, expectedCommand, expectedArgs) {
+	if err != nil || !found {
 		return err
 	}
-	if !shouldRepairInstalledLocalMCPCommand(serverConfig.Command, serverConfig.Args, expectedCommand, expectedArgs) {
+	baseArgs, scope := splitScopedMCPStdioArgs(serverConfig.Args)
+	if sameMCPCommand(serverConfig.Command, baseArgs, expectedCommand, expectedArgs) {
 		return nil
 	}
-	return upsertDeepSeekHarnessMCPServerConfig(configPath, expectedCommand, expectedArgs, text)
+	if !shouldRepairInstalledLocalMCPCommand(serverConfig.Command, baseArgs, expectedCommand, expectedArgs) {
+		return nil
+	}
+	repairedArgs := buildScopedMCPStdioArgs(expectedArgs, scope.AccessMode, scope.AllowedConnectionIDs)
+	return upsertDeepSeekHarnessMCPServerConfig(configPath, expectedCommand, repairedArgs, text)
 }
 
 func readDeepSeekHarnessMCPServerConfig(configPath string, textFuncs ...mcpClientInstallTextFunc) (deepSeekHarnessMCPServerConfig, bool, error) {

@@ -50,6 +50,7 @@ FORMAT_LABELS = {
     "appimage": "AppImage",
     "webkit41_tarball": "WebKitGTK 4.1 版 .tar.gz",
     "webkit41_appimage": "WebKitGTK 4.1 AppImage",
+    "arch_pkg": "Arch 安装包 .pkg.tar.zst",
     "win7_portable": "Win7 轻量包 .zip",
     "win7_offline": "Win7 离线整合包 .zip",
 }
@@ -94,8 +95,8 @@ ROWS: tuple[RowSpec, ...] = (
         arch="Amd64",
         system="Windows 7 SP1",
         cpu="x64（仅 Win7 专包）",
-        preferred=("win7_portable", "win7_offline"),
-        alternatives=("win7_offline",),
+        preferred=("win7_offline", "win7_portable"),
+        alternatives=("win7_portable",),
     ),
     RowSpec(
         os="MacOS",
@@ -110,6 +111,14 @@ ROWS: tuple[RowSpec, ...] = (
         system="macOS",
         cpu="Intel 芯片",
         preferred=("dmg",),
+    ),
+    RowSpec(
+        os="Linux",
+        arch="Amd64",
+        system="Linux x64",
+        cpu="Arch Linux / Manjaro / EndeavourOS",
+        preferred=("arch_pkg",),
+        alternatives=(),
     ),
     RowSpec(
         os="Linux",
@@ -174,6 +183,7 @@ def classify_gui_asset(rest: str, os_name: str) -> str:
             "AppImage": "appimage",
             "WebKit41.tar.gz": "webkit41_tarball",
             "WebKit41.AppImage": "webkit41_appimage",
+            "Arch.pkg.tar.zst": "arch_pkg",
         }.get(rest, "")
     return ""
 
@@ -357,6 +367,12 @@ def render_download_table(
         "> Linux 说明：Ubuntu 24.04+ / Debian 13+ 使用 `WebKitGTK 4.1` 构建；"
         "Ubuntu 22.04 / Debian 12 等使用默认构建。",
     ]
+    arch_asset = gui.get(("Linux", "Amd64"), {}).get("arch_pkg")
+    if arch_asset is not None:
+        lines.append(
+            f"> Arch Linux 系发行版（Arch / Manjaro / EndeavourOS 等）下载后可直接执行 "
+            f"`sudo pacman -U {arch_asset.name}` 安装（自动解析 `gtk3` / `webkit2gtk-4.1` 依赖）。"
+        )
     if ("Linux", "Arm64") in gui:
         lines.append(
             "> Linux ARM64 的 `tar.gz` 是桌面 GUI 构建（需要 GTK3 / WebKitGTK 4.0）；"
@@ -368,7 +384,9 @@ def render_download_table(
         for kind in assets
     ):
         lines.append(
-            "> Windows 7 请使用 Win7 专包：轻量包需自备 WebView2 109；如提供离线整合包则已内置。"
+            "> Windows 7 请使用 Win7 专包：首次使用推荐「Win7 离线整合包 .zip」（已内置 WebView2 109，解压即用）；"
+            "已有 WebView2 109 或后续应用内更新使用「Win7 轻量包 .zip」"
+            f"（详见 [Windows 7 支持指南]({repository_url}/blob/dev/docs/windows7-support.md)）。"
         )
     lines.append("> 下方 Assets 列表是完整文件清单（含 CLI、校验文件等）；普通用户按上表下载即可。")
 

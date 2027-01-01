@@ -128,48 +128,34 @@ export const TableExportBatchColumnsModal: React.FC<TableExportBatchColumnsModal
             const tableComment = tableComments[tableName] || '';
             const active = tableName === effectiveTableName;
             return (
-              <Button
+              <button
                 key={tableName}
-                type="text"
-                block
+                type="button"
+                aria-pressed={active}
+                data-active={active ? 'true' : 'false'}
                 data-batch-columns-table={tableName}
+                className="gn-table-export-columns-table-item"
                 onClick={() => setActiveTableName(tableName)}
-                style={{
-                  justifyContent: 'flex-start',
-                  height: 'auto',
-                  padding: '8px 10px',
-                  textAlign: 'left',
-                  background: active ? 'var(--gn-bg-active, rgba(22,119,255,0.1))' : undefined,
-                }}
               >
-                <span style={{ display: 'flex', width: '100%', flexDirection: 'column', alignItems: 'flex-start' }}>
-                  <span style={{ maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {tableName}
-                  </span>
-                  <span style={{ fontSize: 12, color: 'var(--gn-fg-3, rgba(0,0,0,0.45))' }}>
-                    {t('data_export.dialog.field.columns_selected', {
-                      selected: selectedCount,
-                      total: availableCount,
-                    })}
-                  </span>
-                  {tableComment ? (
-                    <span
-                      data-batch-columns-table-comment={tableName}
-                      title={tableComment}
-                      style={{
-                        maxWidth: '100%',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                        fontSize: 12,
-                        color: 'var(--gn-fg-3, rgba(0,0,0,0.45))',
-                      }}
-                    >
-                      {tableComment}
-                    </span>
-                  ) : null}
+                <span className="gn-table-export-columns-table-name" title={tableName}>
+                  {tableName}
                 </span>
-              </Button>
+                <span className="gn-table-export-columns-table-meta">
+                  {t('data_export.dialog.field.columns_selected', {
+                    selected: selectedCount,
+                    total: availableCount,
+                  })}
+                </span>
+                {tableComment ? (
+                  <span
+                    data-batch-columns-table-comment={tableName}
+                    title={tableComment}
+                    className="gn-table-export-columns-table-comment"
+                  >
+                    {tableComment}
+                  </span>
+                ) : null}
+              </button>
             );
           })}
         </div>

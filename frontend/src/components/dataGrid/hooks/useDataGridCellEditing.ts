@@ -4,6 +4,7 @@ import { message } from 'antd';
 import { DragEndEvent } from '@dnd-kit/core';
 import { useDataGridReloadReset } from '../../useDataGridReloadReset';
 import { useDataGridBatchActions } from '../../useDataGridBatchActions';
+import { DATA_GRID_CELL_SELECT_DRAGGING_CLASS } from '../batchActions/cellSelectionInteraction';
 import { useDataGridGridGestures } from './useDataGridGridGestures';
 import {
     CELL_SELECTION_DRAG_THRESHOLD_PX,
@@ -140,6 +141,7 @@ export const useDataGridCellEditing = ({
       cellSelectionAnchorSourceRef.current = null;
       pendingCellSelectionStartRef.current = null;
       isDraggingRef.current = false;
+      document.body?.classList?.remove(DATA_GRID_CELL_SELECT_DRAGGING_CLASS);
       cellSelectionPointerRef.current = null;
       if (cellSelectionRafRef.current !== null) {
         cancelAnimationFrame(cellSelectionRafRef.current);
@@ -181,7 +183,11 @@ export const useDataGridCellEditing = ({
         && cellSelectionSourceDataRef.current === data;
 
     // 批量填充选中的单元格
-      const {
+      const getColumnType = useCallback((columnName: string) => (
+        (columnMetaMap[columnName] || columnMetaMapByLowerName[columnName.toLowerCase()])?.type
+    ), [columnMetaMap, columnMetaMapByLowerName]);
+
+    const {
       handleBatchFillCells,
       handleSetNullForSelectedCells,
       handleCopySelectedColumnsFromRow,
@@ -212,6 +218,7 @@ export const useDataGridCellEditing = ({
       displayColumnNames,
       displayDataRef,
       effectiveEditLocator,
+      getColumnType,
       isCellValueEqualForDiff,
       isDraggingRef,
       isActive,
@@ -269,12 +276,14 @@ export const useDataGridCellEditing = ({
     });
 
     const displayData = useMemo(() => {
-        // 查询结果页没有服务端 WHERE 回调时，用列头筛选条件在客户端过滤当前结果集
+        // 查询结果页没有服务端 WHERE 回调时，用列头筛选条件在客户端过滤当前结果集；
+        // 未保存的新增行始终保留在底部，避免往新增行粘贴数据后被筛选条件隐藏。
         if (exportScope === 'queryResult' && filterConditions.length > 0) {
-            return filterRowsByGridConditions(rowsBeforeClientFilter, filterConditions);
+            const filteredBase = filterRowsByGridConditions(baseData, filterConditions);
+            return addedRows.length > 0 ? [...filteredBase, ...addedRows] : filteredBase;
         }
         return rowsBeforeClientFilter;
-    }, [exportScope, filterConditions, rowsBeforeClientFilter]);
+    }, [addedRows, baseData, exportScope, filterConditions, rowsBeforeClientFilter]);
 
     useEffect(() => {
         displayDataRef.current = displayData;
@@ -521,11 +530,12 @@ export const useDataGridCellEditing = ({
                 // 写回会把「预览标记 + 截断片段」当成新值覆盖数据库原始 LOB（后端提交路径不校验），
                 // 因此在此拦住。本函数覆盖内联编辑器/数据面板/撤销三条走 handleCellSave 的路径；
                 // 行编辑器直填走 applyRowEditor，不经过这里，它自己带同源守卫。
+                const colType = (columnMetaMap[col] || columnMetaMapByLowerName[col.toLowerCase()])?.type;
                 if (isTruncatedPreviewValue(originalRow[col])) {
-                    if (!isCellValueEqualForDiff(originalRow[col], normalizedRow[col])) skippedTruncatedCount += 1;
+                    if (!isCellValueEqualForDiff(originalRow[col], normalizedRow[col], colType)) skippedTruncatedCount += 1;
                     continue;
                 }
-                if (!isCellValueEqualForDiff(originalRow[col], normalizedRow[col])) {
+                if (!isCellValueEqualForDiff(originalRow[col], normalizedRow[col], colType)) {
                     changedFields[col] = normalizedRow[col];
                 }
             }
@@ -561,13 +571,13 @@ export const useDataGridCellEditing = ({
             });
             setModifiedRows(prev => ({ ...prev, [keyStr]: normalizedRow }));
         }
-    }, [addedRows, baseData, rowKeyStr, deletedRowKeys, effectiveEditLocator, modifiedRows, normalizeMongoEditedRow, translateDataGrid]);
+    }, [addedRows, baseData, columnMetaMap, columnMetaMapByLowerName, rowKeyStr, deletedRowKeys, effectiveEditLocator, modifiedRows, normalizeMongoEditedRow, translateDataGrid]);
     const handleCellSaveRef = useRef(handleCellSave);
     handleCellSaveRef.current = handleCellSave;
 
     const handleCellSetNull = useCallback(() => {
-      const record = cellContextMenu.record;
-      const dataIndex = String(cellContextMenu.dataIndex || '').trim();
+      // Selection and undo use the exact column key: " code " and "code" can coexist.
+      const { record, dataIndex } = cellContextMenu;
       const rowKey = record?.[GONAVI_ROW_KEY];
       if (!record || !dataIndex || rowKey === undefined || rowKey === null) return;
 
@@ -578,8 +588,7 @@ export const useDataGridCellEditing = ({
     }, [GONAVI_ROW_KEY, cellContextMenu.dataIndex, cellContextMenu.record, handleSetNullForSelectedCells]);
 
     const canUndoContextMenuCellChange = useMemo(() => {
-      const record = cellContextMenu.record;
-      const dataIndex = String(cellContextMenu.dataIndex || '').trim();
+      const { record, dataIndex } = cellContextMenu;
       const rowKey = record?.[GONAVI_ROW_KEY];
       if (!record || !dataIndex || rowKey === undefined || rowKey === null) return false;
       const keyStr = rowKeyStr(rowKey);

@@ -377,6 +377,7 @@ func (a *App) sessionActionRejected(
 		Message: a.appText("session_workbench.backend.error.action_rejected", map[string]any{
 			"action": a.appText(actionKey, nil),
 		}),
+		Data: map[string]any{"rejected": true},
 	}
 }
 

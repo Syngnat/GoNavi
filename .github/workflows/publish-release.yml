@@ -284,6 +284,7 @@ jobs:
             const optionalAssets = [
               `GoNavi-${version}-Linux-Amd64.AppImage`,
               `GoNavi-${version}-Linux-Amd64-WebKit41.AppImage`,
+              `GoNavi-${version}-Linux-Amd64-Arch.pkg.tar.zst`,
               `GoNavi-${version}-Windows-Amd64-Win7-Portable.zip`,
               `GoNavi-${version}-Windows-Amd64-Win7-Offline.zip`,
             ];
@@ -608,7 +609,7 @@ jobs:
         if: ${{ env.PUBLISH_NPM == 'true' }}
         uses: actions/setup-node@v5
         with:
-          node-version: '20'
+          node-version: '24'
           registry-url: https://registry.npmjs.org
 
       - name: Publish npm CLI package
@@ -703,6 +704,44 @@ jobs:
         with:
           name: winget-cli-manifest-${{ steps.validate.outputs.tag }}
           path: ${{ runner.temp }}/winget-cli-manifest/Syngnat.GoNavi.CLI.yaml
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Generate and retain Arch Linux AUR PKGBUILD
+        id: arch_aur
+        env:
+          RELEASE_TAG: ${{ steps.validate.outputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${RELEASE_TAG#v}"
+          arch_asset="GoNavi-${version}-Linux-Amd64-Arch.pkg.tar.zst"
+          if ! awk -v name="${arch_asset}" '$1 ~ /^[0-9a-fA-F]{64}$/ && ($2 == name || $2 == "*" name) { found = 1 } END { exit !found }' "$RUNNER_TEMP/gonavi-release/SHA256SUMS"; then
+            echo "Arch Linux asset not present in ${RELEASE_TAG}; skipping AUR PKGBUILD artifact"
+            echo "generated=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          output_dir="$RUNNER_TEMP/arch-aur-pkgbuild"
+          mkdir -p "$output_dir"
+          python3 tools/generate-arch-pkgbuild.py \
+            --version "$version" \
+            --checksums "$RUNNER_TEMP/gonavi-release/SHA256SUMS" \
+            --output-dir "$output_dir"
+          test -s "$output_dir/PKGBUILD"
+          test -s "$output_dir/.SRCINFO"
+          grep -Fq "pkgname=gonavi-bin" "$output_dir/PKGBUILD"
+          grep -Fq "pkgver=${version}" "$output_dir/PKGBUILD"
+          grep -Fq "${arch_asset}" "$output_dir/.SRCINFO"
+          echo "generated=true" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Arch Linux AUR PKGBUILD artifact
+        if: steps.arch_aur.outputs.generated == 'true'
+        uses: actions/upload-artifact@v6
+        with:
+          name: arch-aur-pkgbuild-${{ steps.validate.outputs.tag }}
+          path: |
+            ${{ runner.temp }}/arch-aur-pkgbuild/PKGBUILD
+            ${{ runner.temp }}/arch-aur-pkgbuild/.SRCINFO
           if-no-files-found: error
           retention-days: 90
 

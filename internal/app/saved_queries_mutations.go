@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"GoNavi-Wails/internal/appdata"
@@ -88,6 +89,155 @@ func (r *savedQueryRepository) Import(payload connection.SavedQueryImportPayload
 		return nil, err
 	}
 	return sanitizeSavedQueries(existing), nil
+}
+
+// ImportMissing adds saved queries whose IDs do not yet exist locally without
+// overwriting existing local queries or local group metadata.
+func (r *savedQueryRepository) ImportMissing(payload connection.SavedQueryImportPayload, currentConnections []connection.SavedConnectionView) (int, error) {
+	savedQueriesMu.Lock()
+	defer savedQueriesMu.Unlock()
+
+	file, err := r.loadFile()
+	if err != nil {
+		return 0, err
+	}
+	existing := append([]connection.SavedQuery(nil), file.Queries...)
+	knownIDs := make(map[string]struct{}, len(existing)+len(payload.Queries))
+	for _, item := range existing {
+		knownIDs[item.ID] = struct{}{}
+	}
+
+	imported := resolveSavedQueryBindings(payload.Queries, currentConnections, payload.LegacyConnections)
+	addedIDs := make(map[string]struct{}, len(imported))
+	addedCount := 0
+	for index, item := range imported {
+		query, ok := sanitizeSavedQuery(item, index, true)
+		if !ok {
+			continue
+		}
+		if _, exists := knownIDs[query.ID]; exists {
+			continue
+		}
+		knownIDs[query.ID] = struct{}{}
+		addedIDs[query.ID] = struct{}{}
+		existing = append(existing, query)
+		addedCount++
+	}
+	if addedCount == 0 {
+		return 0, nil
+	}
+
+	if len(payload.Groups) > 0 {
+		file.Groups = mergeSavedQueryGroupsLocalFirst(file.Groups, payload.Groups, addedIDs)
+	}
+	if err := r.replaceQueries(file, existing); err != nil {
+		return 0, err
+	}
+	return addedCount, nil
+}
+
+func mergeSavedQueryGroupsLocalFirst(
+	existing []connection.SavedQueryGroup,
+	remote []connection.SavedQueryGroup,
+	addedQueryIDs map[string]struct{},
+) []connection.SavedQueryGroup {
+	if len(remote) == 0 || len(addedQueryIDs) == 0 {
+		return existing
+	}
+	groups := make([]connection.SavedQueryGroup, len(existing))
+	indexByID := make(map[string]int, len(existing)+len(remote))
+	for i, group := range existing {
+		copied := group
+		copied.QueryIDs = append([]string(nil), group.QueryIDs...)
+		copied.ChildOrder = append([]string(nil), group.ChildOrder...)
+		groups[i] = copied
+		indexByID[group.ID] = i
+	}
+
+	remoteByID := make(map[string]connection.SavedQueryGroup, len(remote))
+	ownerByQueryID := make(map[string]string, len(addedQueryIDs))
+	for _, group := range remote {
+		groupID := strings.TrimSpace(group.ID)
+		if groupID == "" {
+			continue
+		}
+		group.ID = groupID
+		group.ParentGroupID = strings.TrimSpace(group.ParentGroupID)
+		remoteByID[groupID] = group
+		for _, qid := range group.QueryIDs {
+			trimmedQID := strings.TrimSpace(qid)
+			if _, isAdded := addedQueryIDs[trimmedQID]; isAdded {
+				if _, alreadyMapped := ownerByQueryID[trimmedQID]; !alreadyMapped {
+					ownerByQueryID[trimmedQID] = groupID
+				}
+			}
+		}
+	}
+
+	var ensureGroup func(groupID string, visiting map[string]struct{}) bool
+	ensureGroup = func(groupID string, visiting map[string]struct{}) bool {
+		if _, ok := indexByID[groupID]; ok {
+			return true
+		}
+		remoteGroup, ok := remoteByID[groupID]
+		if !ok {
+			return false
+		}
+		if _, seen := visiting[groupID]; seen {
+			return false
+		}
+		visiting[groupID] = struct{}{}
+		parentID := remoteGroup.ParentGroupID
+		if parentID != "" && parentID != groupID {
+			if !ensureGroup(parentID, visiting) {
+				parentID = ""
+			}
+		} else {
+			parentID = ""
+		}
+		delete(visiting, groupID)
+
+		created := connection.SavedQueryGroup{
+			ID:            groupID,
+			Name:          remoteGroup.Name,
+			ParentGroupID: parentID,
+			QueryIDs:      []string{},
+			ChildOrder:    []string{},
+		}
+		indexByID[groupID] = len(groups)
+		groups = append(groups, created)
+		if parentID != "" {
+			if parentIdx, ok := indexByID[parentID]; ok {
+				token := buildSavedQueryGroupToken(groupID)
+				if !slices.Contains(groups[parentIdx].ChildOrder, token) {
+					groups[parentIdx].ChildOrder = append(groups[parentIdx].ChildOrder, token)
+				}
+			}
+		}
+		return true
+	}
+
+	for _, group := range remote {
+		for _, rawQID := range group.QueryIDs {
+			qid := strings.TrimSpace(rawQID)
+			if _, isAdded := addedQueryIDs[qid]; !isAdded {
+				continue
+			}
+			ownerID := ownerByQueryID[qid]
+			if ownerID == "" || !ensureGroup(ownerID, make(map[string]struct{}, 4)) {
+				continue
+			}
+			ownerIdx := indexByID[ownerID]
+			if !slices.Contains(groups[ownerIdx].QueryIDs, qid) {
+				groups[ownerIdx].QueryIDs = append(groups[ownerIdx].QueryIDs, qid)
+			}
+			token := buildSavedQueryToken(qid)
+			if !slices.Contains(groups[ownerIdx].ChildOrder, token) {
+				groups[ownerIdx].ChildOrder = append(groups[ownerIdx].ChildOrder, token)
+			}
+		}
+	}
+	return groups
 }
 
 func (r *savedQueryRepository) Rebind(id string, target connection.SavedConnectionView) (connection.SavedQuery, error) {

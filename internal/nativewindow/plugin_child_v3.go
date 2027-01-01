@@ -61,6 +61,10 @@ func RunPluginChild(parentCtx context.Context, args []string) error {
 		openFolder: desktop.OpenDirectoryDialog,
 	}
 
+	webviewBrowserPath := ""
+	if executablePath, exeErr := os.Executable(); exeErr == nil {
+		webviewBrowserPath = appdata.ResolveWindowsWebviewBrowserPath(executablePath)
+	}
 	app := application.New(application.Options{
 		Name: "GoNaviPluginWindow",
 		Assets: application.AssetOptions{
@@ -69,6 +73,7 @@ func RunPluginChild(parentCtx context.Context, args []string) error {
 		},
 		Windows: application.WindowsOptions{
 			WebviewUserDataPath:   filepath.Join(cfg.profile, "webview2"),
+			WebviewBrowserPath:    webviewBrowserPath,
 			DisabledFeatures:      appdata.DefaultWindowsWebView2DisabledFeatures(),
 			AdditionalBrowserArgs: appdata.DefaultWindowsWebView2BrowserArgs(),
 		},
@@ -95,6 +100,9 @@ func RunPluginChild(parentCtx context.Context, args []string) error {
 		},
 	})
 	desktop.Bind(app, window)
+	window.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) {
+		desktop.TuneWebViewDevToolsMemory()
+	})
 	window.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) {
 		go app.Quit()
 	})

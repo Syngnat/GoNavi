@@ -38,10 +38,12 @@ export const buildMCPAuthoringGuideSnapshot = (translate?: AIInspectionTranslato
     title: translateInspectionCopy(translate, template.titleKey, template.title),
     description: translateInspectionCopy(translate, template.descriptionKey, template.description),
     detail: translateInspectionCopy(translate, template.detailKey, template.detail),
-    exampleLaunchPreview: buildMCPLaunchPreview(
-      String(template.seed.command || ''),
-      Array.isArray(template.seed.args) ? template.seed.args : [],
-    ),
+    exampleLaunchPreview: template.seed.transport === 'streamable-http' || template.seed.transport === 'sse'
+      ? `[${template.seed.transport}] ${String(template.seed.url || '')}`
+      : buildMCPLaunchPreview(
+        String(template.seed.command || ''),
+        Array.isArray(template.seed.args) ? template.seed.args : [],
+      ),
   })),
   notes: MCP_AUTHORING_NOTES.map((key) => copy(translate, key)),
 });

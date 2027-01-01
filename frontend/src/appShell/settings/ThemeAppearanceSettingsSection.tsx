@@ -1,4 +1,8 @@
 import { WorkbenchSidebarAutoCollapseSetting } from './WorkbenchSidebarAutoCollapseSetting';
+import {
+  MotionLevelSettingsControl,
+  resolveTranslatedMotionText,
+} from './MotionLevelSettingsControl';
 import { Switch } from 'antd';
 import { FontFamilySettingsBlock } from './FontFamilySettingsBlock';
 import { ThemeSettingsSlider } from '../ThemeSettingsSlider';
@@ -120,12 +124,34 @@ export const ThemeAppearanceSettingsSection = ({
                   ),
               })}
               {renderThemeSettingsRow({
-                  label: t('app.theme.appearance.reduce_motion'),
-                  hint: t('app.theme.appearance.reduce_motion_hint'),
+                  label: resolveTranslatedMotionText(
+                      t('app.theme.appearance.motion_level', { defaultValue: 'Interface Motion' }),
+                      'app.theme.appearance.motion_level',
+                      t('app.theme.appearance.reduce_motion'),
+                  ),
+                  hint: resolveTranslatedMotionText(
+                      t('app.theme.appearance.motion_level_hint', {
+                          defaultValue: 'Choose Fluid transitions, Snappy response, or Reduced Motion for minimal rendering overhead.',
+                      }),
+                      'app.theme.appearance.motion_level_hint',
+                      t('app.theme.appearance.reduce_motion_hint'),
+                  ),
+                  stacked: true,
+                  control: (
+                      <MotionLevelSettingsControl
+                          appearance={appearance}
+                          setAppearance={setAppearance}
+                          t={t}
+                      />
+                  ),
+              })}
+              {renderThemeSettingsRow({
+                  label: t('app.theme.appearance.liquid_glass'),
+                  hint: t('app.theme.appearance.liquid_glass_hint'),
                   control: (
                       <Switch
-                          checked={appearance.reduceMotion === true}
-                          onChange={(checked) => setAppearance({ reduceMotion: checked })}
+                          checked={appearance.liquidGlass === true}
+                          onChange={(checked) => setAppearance({ liquidGlass: checked })}
                       />
                   ),
               })}
@@ -152,6 +178,16 @@ export const ThemeAppearanceSettingsSection = ({
                       <Switch
                           checked={appearance.sidebarSingleDatabaseExpansion === true}
                           onChange={(checked) => setAppearance({ sidebarSingleDatabaseExpansion: checked })}
+                      />
+                  ),
+              })}
+              {renderThemeSettingsRow({
+                  label: t('app.theme.appearance.sidebar_auto_open_overview_title'),
+                  hint: t('app.theme.appearance.sidebar_auto_open_overview_hint'),
+                  control: (
+                      <Switch
+                          checked={appearance.sidebarAutoOpenObjectOverview === true}
+                          onChange={(checked) => setAppearance({ sidebarAutoOpenObjectOverview: checked })}
                       />
                   ),
               })}

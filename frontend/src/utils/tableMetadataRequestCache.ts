@@ -43,6 +43,14 @@ const pruneTableMetadataRequests = (now: number) => {
   }
 };
 
+const isFailedMetadataResult = (value: unknown): boolean => (
+  Boolean(value) && typeof value === 'object' && (value as { success?: unknown }).success === false
+);
+
+export const invalidateTableMetadataRequest = (key: TableMetadataRequestKey): void => {
+  tableMetadataRequests.delete(serializeTableMetadataRequestKey(key));
+};
+
 export const requestTableMetadata = <T>(
   key: TableMetadataRequestKey,
   loader: () => Promise<T>,
@@ -71,10 +79,15 @@ export const requestTableMetadata = <T>(
   const entry: TableMetadataRequestEntry<T> = { promise };
   tableMetadataRequests.set(serializedKey, entry);
   void promise.then(
-    () => {
-      if (tableMetadataRequests.get(serializedKey) === entry) {
-        entry.settledAt = Date.now();
+    (result) => {
+      if (tableMetadataRequests.get(serializedKey) !== entry) {
+        return;
       }
+      if (isFailedMetadataResult(result)) {
+        tableMetadataRequests.delete(serializedKey);
+        return;
+      }
+      entry.settledAt = Date.now();
     },
     () => {
       if (tableMetadataRequests.get(serializedKey) === entry) {
@@ -84,6 +97,17 @@ export const requestTableMetadata = <T>(
   );
 
   return promise;
+};
+
+export const pruneExpiredTableMetadataRequests = (now = Date.now()): number => {
+  let removed = 0;
+  tableMetadataRequests.forEach((entry, key) => {
+    if (entry.settledAt !== undefined && now - entry.settledAt > TABLE_METADATA_RESULT_TTL_MS) {
+      tableMetadataRequests.delete(key);
+      removed += 1;
+    }
+  });
+  return removed;
 };
 
 export const resetTableMetadataRequestCacheForTests = () => {

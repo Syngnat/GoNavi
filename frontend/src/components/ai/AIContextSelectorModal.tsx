@@ -33,6 +33,11 @@ interface AIContextSelectorModalProps {
   onSearchTextChange: (value: string) => void;
   onSelectedTableKeysChange: (keys: string[]) => void;
   onSelectedEditorSelectionChange?: (selected: boolean) => void;
+  recallQuery?: string;
+  recallLoading?: boolean;
+  recallSummary?: string;
+  onRecallQueryChange?: (value: string) => void;
+  onSmartRecall?: () => void;
 }
 
 export const AIContextSelectorModal: React.FC<AIContextSelectorModalProps> = ({
@@ -55,6 +60,11 @@ export const AIContextSelectorModal: React.FC<AIContextSelectorModalProps> = ({
   onSearchTextChange,
   onSelectedTableKeysChange,
   onSelectedEditorSelectionChange,
+  recallQuery = '',
+  recallLoading = false,
+  recallSummary = '',
+  onRecallQueryChange,
+  onSmartRecall,
 }) => {
   const i18n = useOptionalI18n();
   const t = i18n?.t ?? ((key: string, params?: Record<string, string | number | boolean | null | undefined>) =>
@@ -167,6 +177,35 @@ export const AIContextSelectorModal: React.FC<AIContextSelectorModalProps> = ({
             >
               {selectionPreview}
             </pre>
+          </div>
+        )}
+        {typeof onSmartRecall === 'function' && (
+          <div style={{ marginBottom: 12, display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <Input
+                placeholder={t('ai_chat.input.context.selector.recall_placeholder')}
+                value={recallQuery}
+                onChange={(event) => onRecallQueryChange?.(event.target.value)}
+                onPressEnter={() => onSmartRecall()}
+                style={{
+                  background: darkMode ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.04)',
+                  border: 'none',
+                  flexGrow: 1,
+                }}
+              />
+              <Button
+                loading={recallLoading}
+                disabled={!recallQuery.trim()}
+                onClick={onSmartRecall}
+              >
+                {t('ai_chat.input.context.selector.recall_button')}
+              </Button>
+            </div>
+            {recallSummary && (
+              <div style={{ fontSize: 12, color: overlayTheme.mutedText }}>
+                {recallSummary}
+              </div>
+            )}
           </div>
         )}
         <div style={{ marginBottom: 16, display: 'flex', gap: 12 }}>

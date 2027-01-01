@@ -601,6 +601,84 @@ describe('DataGridColumnTitle', () => {
     });
   });
 
+  it('supports excluding checked values when NOT_IN is available', () => {
+    const onApply = vi.fn(() => true);
+    const translate = (key: string) => ({
+      'data_grid.filter.value_counts.title': 'Current values',
+      'data_grid.filter.value_counts.search_placeholder': 'Search values',
+      'data_grid.filter.value_counts.nullish': '(Null)',
+      'data_grid.filter.value_counts.empty': '(Empty)',
+      'data_grid.filter.value_counts.no_matches': 'No matches',
+      'data_grid.filter.value_counts.value': 'Value',
+      'data_grid.filter.value_counts.count': 'Count',
+      'data_grid.filter.value_counts.mode_include': 'Include selected',
+      'data_grid.filter.value_counts.mode_exclude': 'Exclude selected',
+    }[key] || key);
+    const renderer = create(
+      <DataGridColumnTitle
+        columnName="Info"
+        showColumnType={false}
+        showColumnComment={false}
+        metaFontSize={11}
+        columnMetaHintColor="#999"
+        columnMetaTooltipColor="#fff"
+        darkMode={false}
+        translate={translate}
+        currentValueCounts={[
+          { key: 'nullish', display: '', kind: 'nullish', count: 487 },
+          { key: 'string:show full processlist', display: 'show full processlist', kind: 'value', count: 2 },
+          { key: 'string:SELECT 1', display: 'SELECT 1', kind: 'value', count: 1 },
+        ]}
+        columnFilter={{
+          active: false,
+          operatorOptions: [
+            { value: 'CONTAINS', label: 'Contains' },
+            { value: 'IN', label: 'In list' },
+            { value: 'NOT_IN', label: 'Not in list' },
+          ],
+          defaultOperator: 'CONTAINS',
+          filterLabel: 'Filter',
+          applyLabel: 'Apply',
+          clearLabel: 'Clear',
+          valuePlaceholder: 'Value',
+          secondValuePlaceholder: 'End value',
+          listValuePlaceholder: 'List values',
+          noValuePlaceholder: 'No value needed',
+          isNoValueOp: () => false,
+          isBetweenOp: () => false,
+          isListOp: (op) => op === 'IN' || op === 'NOT_IN',
+          onApply,
+          onClear: () => true,
+        }}
+      />,
+    );
+
+    const excludeModeButton = renderer.root.findByProps({
+      'data-grid-column-value-selection-mode': 'exclude',
+    });
+    act(() => excludeModeButton.props.onClick());
+
+    const nullCheckbox = renderer.root.findAllByType('label')
+      .find((node) => node.props['data-grid-column-value-count-kind'] === 'nullish');
+    const processlistCheckbox = renderer.root.findAllByType('label')
+      .find((node) => node.props.title === 'show full processlist');
+    expect(nullCheckbox).toBeTruthy();
+    expect(processlistCheckbox).toBeTruthy();
+
+    act(() => nullCheckbox!.findByType('input').props.onChange());
+    act(() => processlistCheckbox!.findByType('input').props.onChange());
+
+    const applyButton = renderer.root.findAllByType('button').find((node) => node.children.includes('Apply'));
+    act(() => applyButton!.props.onClick({ preventDefault: vi.fn(), stopPropagation: vi.fn() }));
+
+    expect(onApply).toHaveBeenCalledWith({
+      op: 'NOT_IN',
+      value: '',
+      value2: '',
+      valueSelection: { values: ['show full processlist'], includeNull: true },
+    });
+  });
+
   it('uses translated tooltip wrappers while preserving raw metadata values', () => {
     const translate = vi.fn((key: string, params?: Record<string, unknown>) => {
       if (key === 'data_grid.column.type_tooltip') return `TYPE ${String(params?.type)}`;
@@ -643,5 +721,65 @@ describe('DataGridColumnTitle', () => {
     expect(translate).toHaveBeenCalledWith('data_grid.column.comment_tooltip', { comment: '账户编号' });
     expect(translate).toHaveBeenCalledWith('data_grid.column.foreign_key_tooltip', { target: 'public.users.id' });
     expect(translate).toHaveBeenCalledWith('data_grid.column.foreign_key_jump_title', { tableName: 'public.users' });
+  });
+
+  it('clears prior valueSelection when switching operator or editing manual input before Apply', () => {
+    const onApply = vi.fn(() => true);
+    const renderer = create(
+      <DataGridColumnTitle
+        columnName="status"
+        showColumnType={false}
+        showColumnComment={false}
+        metaFontSize={11}
+        columnMetaHintColor="#999"
+        columnMetaTooltipColor="#fff"
+        darkMode={false}
+        currentValueCounts={[{ key: 'value:active', display: 'active', kind: 'value', count: 3 }]}
+        columnFilter={{
+          active: true,
+          operatorOptions: [
+            { value: 'IN', label: 'In' },
+            { value: 'CONTAINS', label: 'Contains' },
+            { value: '=', label: '=' },
+          ],
+          defaultOperator: 'CONTAINS',
+          initialOperator: 'IN',
+          initialValueSelection: { values: ['active'] },
+          filterLabel: 'Filter',
+          applyLabel: 'Apply',
+          clearLabel: 'Clear',
+          valuePlaceholder: 'Value',
+          secondValuePlaceholder: 'End value',
+          listValuePlaceholder: 'List values',
+          noValuePlaceholder: 'No value needed',
+          isNoValueOp: () => false,
+          isBetweenOp: () => false,
+          isListOp: (op) => op === 'IN',
+          onApply,
+          onClear: () => true,
+        }}
+      />,
+    );
+
+    const operatorSelect = renderer.root.findByType('select');
+    act(() => {
+      operatorSelect.props.onChange({ target: { value: 'CONTAINS' } });
+    });
+    const valueInput = renderer.root.findAllByType('input').find((node) => node.props.placeholder === 'Value');
+    act(() => {
+      valueInput!.props.onChange({ target: { value: 'pending' } });
+    });
+
+    const applyButton = renderer.root.findAllByType('button').find((node) => node.children.includes('Apply'));
+    act(() => {
+      applyButton!.props.onClick({ preventDefault: vi.fn(), stopPropagation: vi.fn() });
+    });
+
+    expect(onApply).toHaveBeenCalledWith({
+      op: 'CONTAINS',
+      value: 'pending',
+      value2: '',
+      valueSelection: undefined,
+    });
   });
 });

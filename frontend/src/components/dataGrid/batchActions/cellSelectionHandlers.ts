@@ -1,14 +1,22 @@
 import { message } from 'antd';
+import type React from 'react';
 import { canSelectGridCellForClipboard } from '../../dataGridSelectionCopy';
+import { parseDataGridClipboardData } from '../../dataGridClipboardPaste';
 import {
-  parseDataGridClipboardData, buildDataGridClipboardPasteRows,
-} from '../../dataGridClipboardPaste';
-import {
-  DATA_GRID_PASTE_OVERFLOW_MESSAGE_KEY, DATA_GRID_PASTE_SKIP_MESSAGE_KEYS,
-  countDataGridPasteOverflow, resolveDataGridPasteGateReason, resolveDataGridPasteMatrixReason,
+  DATA_GRID_PASTE_SKIP_MESSAGE_KEYS,
+  resolveDataGridPasteGateReason, resolveDataGridPasteMatrixReason,
   traceDataGridPaste, type DataGridPasteSkipReason,
 } from '../../dataGridClipboardPasteFeedback';
-import { stripTruncatedPasteValues } from '../../../utils/dataGridTruncatedValue';
+import { DATA_GRID_CELL_SELECT_DRAGGING_CLASS } from './cellSelectionInteraction';
+import {
+  applyDataGridPasteCommitPlan,
+  buildDataGridPasteCommitPlan,
+  collectAddedRowKeySet,
+  computeAdjustedPasteOverflow,
+  isNativeEditablePasteTarget,
+  resolveAddedRowPasteFallbackAnchor,
+  resolveSelectedPasteTargetCells,
+} from './cellSelectionPasteHelpers';
 import type {
   CellSelectionAutoScrollViewport, CellSelectionAutoScrollController, DataGridBatchActionsContext,
 } from '../../useDataGridBatchActions';
@@ -25,13 +33,14 @@ export interface CreateCellSelectionHandlersInput {
   getCellInfoFromPoint: (x: number, y: number, fallbackRect?: Pick<DOMRect, "top" | "right" | "bottom" | "left">) => { rowKey: string; colName: string; } | null;
   scheduleSelectionUpdate: (cellInfo: { rowKey: string; colName: string; }) => void;
   stopAutoScroll: () => void;
+  recentAddedRowKeyRef?: React.MutableRefObject<string | null>;
   ctx: DataGridBatchActionsContext;
 }
 
 export const createCellSelectionHandlers = ({
   isInteractiveTarget, selectSingleCell, container, getCellInfo, applySelectionUpdate,
   beginCellSelection, ensureAutoScroll, getScrollViewport, getCellInfoFromPoint,
-  scheduleSelectionUpdate, stopAutoScroll, ctx,
+  scheduleSelectionUpdate, stopAutoScroll, recentAddedRowKeyRef, ctx,
 }: CreateCellSelectionHandlersInput) => {
   const {
     currentSelectionRef, selectedCells, selectionStartRef, displayDataRef, rowKeyStr,
@@ -41,8 +50,8 @@ export const createCellSelectionHandlers = ({
     markCellSelectionDeleteEligible, markCellSelectionUserSelection, isDraggingRef,
     CELL_SELECTION_DRAG_THRESHOLD_PX, cellSelectionPointerRef, cellSelectionRafRef,
     cancelAnimationFrame, cellSelectionScrollRafRef, requestAnimationFrame, updateCellSelection,
-    splitCellKey, addedRows, modifiedRows, deletedRowKeys, isCellValueEqualForDiff,
-    translateDataGrid, setAddedRows, setModifiedRows, setModifiedColumns,
+    splitCellKey, addedRows, modifiedRows, deletedRowKeys, isCellValueEqualForDiff, getColumnType,
+    translateDataGrid, setAddedRows, setModifiedRows, setModifiedColumns, selectedRowKeysRef,
   } = ctx;
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
@@ -115,6 +124,7 @@ export const createCellSelectionHandlers = ({
 
   const onMouseDown = (e: MouseEvent) => {
     if (e.button !== 0) return;
+    if (recentAddedRowKeyRef) recentAddedRowKeyRef.current = null;
     const target = e.target instanceof HTMLElement ? e.target : null;
     if (isInteractiveTarget(target)) return;
     const cellInfo = getCellInfo(target);
@@ -137,16 +147,45 @@ export const createCellSelectionHandlers = ({
 
     if (cellEditModeRef.current) {
       e.preventDefault();
+      if (recentAddedRowKeyRef) recentAddedRowKeyRef.current = null;
       beginCellSelection(cellInfo, e.clientX, e.clientY);
       return;
     }
 
+    if (recentAddedRowKeyRef) recentAddedRowKeyRef.current = null;
     pendingCellSelectionStartRef.current = { ...cellInfo, x: e.clientX, y: e.clientY };
+  };
+
+  const cancelDragSelection = () => {
+    pendingCellSelectionStartRef.current = null;
+    if (!isDraggingRef.current) {
+      document.body?.classList?.remove(DATA_GRID_CELL_SELECT_DRAGGING_CLASS);
+      return;
+    }
+    isDraggingRef.current = false;
+    suppressCellSelectionClickRef.current = false;
+    cellSelectionPointerRef.current = null;
+    document.body?.classList?.remove(DATA_GRID_CELL_SELECT_DRAGGING_CLASS);
+    document.getSelection?.()?.removeAllRanges();
+    stopAutoScroll();
+    if (cellSelectionRafRef.current !== null) {
+      cancelAnimationFrame(cellSelectionRafRef.current);
+      cellSelectionRafRef.current = null;
+    }
+    if (currentSelectionRef.current.size > 0) {
+      setSelectedCells(new Set(currentSelectionRef.current));
+      markCellSelectionDeleteEligible(canModifyData);
+      markCellSelectionUserSelection(true);
+    }
   };
 
   const onMouseMove = (e: MouseEvent) => {
     const pendingStart = pendingCellSelectionStartRef.current;
     if (!isDraggingRef.current && pendingStart) {
+      if (typeof e.buttons === 'number' && (e.buttons & 1) === 0) {
+        pendingCellSelectionStartRef.current = null;
+        return;
+      }
       const dx = e.clientX - pendingStart.x;
       const dy = e.clientY - pendingStart.y;
       if (Math.hypot(dx, dy) < CELL_SELECTION_DRAG_THRESHOLD_PX) return;
@@ -160,7 +199,14 @@ export const createCellSelectionHandlers = ({
     }
 
     if (!isDraggingRef.current || !selectionStartRef.current) return;
+    if (typeof e.buttons === 'number' && (e.buttons & 1) === 0) {
+      cancelDragSelection();
+      return;
+    }
     e.preventDefault();
+    if ((document.getSelection?.()?.rangeCount ?? 0) > 0) {
+      document.getSelection?.()?.removeAllRanges();
+    }
     cellSelectionPointerRef.current = { x: e.clientX, y: e.clientY };
     ensureAutoScroll();
 
@@ -186,6 +232,8 @@ export const createCellSelectionHandlers = ({
       return;
     }
     isDraggingRef.current = false;
+    document.body?.classList?.remove(DATA_GRID_CELL_SELECT_DRAGGING_CLASS);
+    document.getSelection?.()?.removeAllRanges();
     cellSelectionPointerRef.current = null;
     stopAutoScroll();
 
@@ -244,24 +292,29 @@ export const createCellSelectionHandlers = ({
   };
 
   const onPaste = (e: ClipboardEvent) => {
-    const start = selectionStartRef.current;
+    const addedRowKeys = collectAddedRowKeySet(addedRows, GONAVI_ROW_KEY, rowKeyStr);
+    const currentRows = displayDataRef.current;
+    const isWritableCol = (columnName: string) => isWritableResultColumn(columnName, effectiveEditLocator);
+    const start = selectionStartRef.current || resolveAddedRowPasteFallbackAnchor({
+      canModifyData,
+      selectedRowKeys: selectedRowKeysRef?.current || [],
+      recentAddedRowKey: recentAddedRowKeyRef?.current ?? null,
+      addedRowKeys, rows: currentRows, displayColumnNames,
+      rowKeyField: GONAVI_ROW_KEY, rowKeyStr, isWritableColumn: isWritableCol,
+    });
     const activeElement = document.activeElement as HTMLElement | null;
     const eventTarget = e.target instanceof HTMLElement ? e.target : null;
-    const nativePasteGuard = 'input, textarea, select, [contenteditable="true"], .ant-modal, .ant-dropdown, .ant-select-dropdown, .ant-picker-dropdown, .ant-popover';
-    if (activeElement?.closest(nativePasteGuard) || eventTarget?.closest(nativePasteGuard)) {
+    if (isNativeEditablePasteTarget(activeElement) || isNativeEditablePasteTarget(eventTarget)) {
       if (start) {
         traceDataGridPaste('skipped: focus is in a native editable target', {
-          clipboardTypes: e.clipboardData?.types,
-          activeElement,
+          clipboardTypes: e.clipboardData?.types, activeElement,
         });
       }
       return;
     }
 
     const gateReason = resolveDataGridPasteGateReason({
-      canModifyData,
-      hasAnchor: !!start,
-      cellEditMode: cellEditModeRef.current,
+      canModifyData, hasAnchor: !!start, cellEditMode: cellEditModeRef.current,
     });
     if (gateReason === 'ignore') return;
     if (gateReason !== null || !start) {
@@ -269,133 +322,62 @@ export const createCellSelectionHandlers = ({
       return;
     }
 
-    const clipboardData = e.clipboardData;
-    traceDataGridPaste('received', { clipboardTypes: clipboardData?.types, activeElement });
-    const matrix = parseDataGridClipboardData(clipboardData);
-
-    const currentRows = displayDataRef.current;
+    traceDataGridPaste('received', { clipboardTypes: e.clipboardData?.types, activeElement });
+    const matrix = parseDataGridClipboardData(e.clipboardData);
     const startRowIndex = currentRows.findIndex((row) => rowKeyStr(row?.[GONAVI_ROW_KEY]) === start.rowKey);
     const startColumnIndex = columnIndexMap.get(start.colName) ?? -1;
     const matrixReason = resolveDataGridPasteMatrixReason({
-      matrix,
-      anchorResolved: startRowIndex !== -1 && startColumnIndex !== -1,
+      matrix, anchorResolved: startRowIndex !== -1 && startColumnIndex !== -1,
     });
     if (matrixReason) {
       reportPasteSkipped(matrixReason, e, activeElement);
       return;
     }
 
-    let targetCells: Array<{ rowIndex: number; columnIndex: number }> | undefined;
-    if (matrix.length === 1 && matrix[0]?.length === 1 && currentSelectionRef.current.size > 1) {
-      const rowIndexes = new Map<string, number>();
-      currentRows.forEach((row, rowIndex) => {
-        const key = row?.[GONAVI_ROW_KEY];
-        if (key !== undefined && key !== null) rowIndexes.set(rowKeyStr(key), rowIndex);
-      });
-      const selectedTargets = Array.from(currentSelectionRef.current).flatMap((cellKey) => {
-        const cell = splitCellKey(cellKey);
-        if (!cell) return [];
-        const rowIndex = rowIndexes.get(cell.rowKey);
-        const columnIndex = columnIndexMap.get(cell.colName);
-        return rowIndex === undefined || columnIndex === undefined ? [] : [{ rowIndex, columnIndex }];
-      });
-      if (selectedTargets.length > 1) targetCells = selectedTargets;
-    }
-
-    const addedRowKeys = new Set<string>();
-    addedRows.forEach((row) => {
-      const key = row?.[GONAVI_ROW_KEY];
-      if (key !== undefined && key !== null) addedRowKeys.add(rowKeyStr(key));
+    const targetCells = resolveSelectedPasteTargetCells({
+      matrix, currentSelection: currentSelectionRef.current, currentRows,
+      rowKeyField: GONAVI_ROW_KEY, rowKeyStr, columnIndexMap, splitCellKey,
     });
-    const result = buildDataGridClipboardPasteRows({
-      matrix,
-      rows: currentRows,
-      columnNames: displayColumnNames,
-      startRowIndex,
-      startColumnIndex,
-      targetCells,
-      rowKeyField: GONAVI_ROW_KEY,
-      addedRowKeys,
-      modifiedRows,
-      deletedRowKeys,
-      isWritableColumn: (columnName) => isWritableResultColumn(columnName, effectiveEditLocator),
-      isValueEqual: isCellValueEqualForDiff,
+    const plan = buildDataGridPasteCommitPlan({
+      matrix, startRowKey: start.rowKey, startRowIndex, startColumnIndex,
+      currentRows, displayColumnNames, targetCells, rowKeyField: GONAVI_ROW_KEY,
+      addedRowKeys, modifiedRows, deletedRowKeys, rowKeyStr, isWritableColumn: isWritableCol,
+      isValueEqual: (left, right, columnName) => (
+        isCellValueEqualForDiff(left, right, columnName ? getColumnType?.(columnName) : undefined)
+      ),
     });
-
-    // 截断预览值禁写回：目标格当前值是后端截断预览时跳过该格（粘贴值会覆盖数据库原始 LOB）。
-    // 取值优先级与 buildDataGridClipboardPasteRows 内部一致（已新增行 → 已修改值 → 基准行），
-    // 因为截断信息只存在于基准行上，已修改值优先能避免把用户此前的编辑误判为截断。
-    const rowsByKey = new Map<string, Record<string, any>>();
-    currentRows.forEach((row) => {
-      const key = row?.[GONAVI_ROW_KEY];
-      if (key === undefined || key === null) return;
-      rowsByKey.set(rowKeyStr(key), row);
-    });
-    const stripped = stripTruncatedPasteValues(
-      result,
-      (rowKey, column) => {
-        if (addedRowKeys.has(rowKey)) return rowsByKey.get(rowKey)?.[column];
-        const existing = modifiedRows[rowKey];
-        if (existing && Object.prototype.hasOwnProperty.call(existing, column)) return existing[column];
-        return rowsByKey.get(rowKey)?.[column];
-      },
-    );
-    if (stripped.skippedCellCount > 0) {
+    if (plan.stripped.skippedCellCount > 0) {
       void message.warning(translateDataGrid('data_grid.message.truncated_cells_skipped', {
-        count: stripped.skippedCellCount,
+        count: plan.stripped.skippedCellCount,
       }));
     }
 
     e.preventDefault();
-    if (stripped.updatedCellCount === 0) {
+    if (plan.totalUpdatedCells === 0) {
       void message.info(translateDataGrid('data_grid.message.selected_cells_no_update'));
       return;
     }
 
-    const pasteRowsByKey = new Map(stripped.rows.map((row) => [row.rowKey, row]));
-    setAddedRows((prev) => prev.map((row) => {
-      const key = row?.[GONAVI_ROW_KEY];
-      if (key === undefined || key === null) return row;
-      const pasteRow = pasteRowsByKey.get(rowKeyStr(key));
-      return pasteRow?.isAdded ? { ...row, ...pasteRow.values } : row;
-    }));
-    setModifiedRows((prev) => {
-      const next = { ...prev };
-      stripped.rows.forEach((row) => {
-        if (row.isAdded) return;
-        if (Object.keys(row.modifiedValues).length === 0) delete next[row.rowKey];
-        else next[row.rowKey] = row.modifiedValues;
-      });
-      return next;
+    applyDataGridPasteCommitPlan({
+      plan, rowKeyField: GONAVI_ROW_KEY, rowKeyStr, setAddedRows, setModifiedRows, setModifiedColumns,
     });
-    setModifiedColumns((prev) => {
-      const next = { ...prev };
-      stripped.rows.forEach((row) => {
-        if (row.isAdded) return;
-        if (row.modifiedColumnNames.length === 0) delete next[row.rowKey];
-        else next[row.rowKey] = new Set(row.modifiedColumnNames);
-      });
-      return next;
-    });
-
     void message.success(translateDataGrid('data_grid.message.pasted_columns_to_rows', {
-      rows: stripped.rows.length,
-      cells: stripped.updatedCellCount,
+      rows: plan.totalUpdatedRows, cells: plan.totalUpdatedCells,
     }));
 
-    // 单值填充选区不受边界约束；矩阵粘贴超出表格范围的行列没有落点，需要明确告知。
-    const overflow = targetCells ? { rows: 0, columns: 0 } : countDataGridPasteOverflow({
-      matrix,
-      startRowIndex,
-      startColumnIndex,
-      rowCount: currentRows.length,
-      columnCount: displayColumnNames.length,
+    const overflow = computeAdjustedPasteOverflow({
+      matrix, startRowIndex, startColumnIndex,
+      rowCount: currentRows.length, columnCount: displayColumnNames.length,
+      appendedRowCount: plan.appended.rows.length, hasTargetCells: !!targetCells,
     });
     if (overflow.rows > 0 || overflow.columns > 0) {
-      void message.warning(translateDataGrid(DATA_GRID_PASTE_OVERFLOW_MESSAGE_KEY, overflow));
+      void message.warning(translateDataGrid(overflow.messageKey, {
+        rows: overflow.rows, columns: overflow.columns,
+      }));
     }
   };
   return {
     onKeyDown, onMouseDown, onMouseMove, onMouseUp, onClickCapture, onScroll, onPaste,
+    cancelDragSelection,
   };
 };

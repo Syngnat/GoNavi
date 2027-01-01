@@ -168,9 +168,12 @@ func (a *App) dbQueryMultiWithParams(
 	quotedPlaceholders bool,
 	auditOptions dbQueryMultiAuditOptions,
 ) (result connection.QueryResult) {
-	runConfig := normalizeRunConfig(config, dbName)
 	if queryID == "" {
 		queryID = generateQueryID()
+	}
+	config, runConfig, policyErr := a.resolveQueryPolicyConfig(auditOptions.executionContext, config, dbName)
+	if policyErr != nil {
+		return buildQueryConnectionFailure(policyErr, queryID, auditOptions.classifyConnectionErrors)
 	}
 	resolvedDBType := resolveDDLDBType(runConfig)
 	query = sanitizeSQLForPgLike(resolvedDBType, query)
@@ -239,9 +242,10 @@ func (a *App) dbQueryMultiWithParams(
 		}
 	}()
 
+	enforceReadOnlyTx := shouldEnforceReadOnlyTransaction(config, runConfig, auditOptions.enforceReadOnlyTransaction, auditOptions.source)
 	resultSets, executedCount, failedIndex, statementResults, auditEvents, execErr := a.executeParameterizedStatements(
 		ctx, dbInst, nil, runConfig, resolvedDBType, stmts,
-		trackSQLAudit, auditSource, time.Now(), queryID, "", setRunningQueryCancellable, &queryExecutionDuration,
+		trackSQLAudit, auditSource, time.Now(), queryID, "", enforceReadOnlyTx, setRunningQueryCancellable, &queryExecutionDuration,
 	)
 	statementAuditEvents = auditEvents
 	if execErr != nil {
@@ -437,7 +441,7 @@ func (a *App) dbQueryMultiWithParamsInTransactionSource(
 	queryStartedAt := time.Now()
 	resultSets, _, _, statementResults, statementAuditEvents, execErr := a.executeParameterizedStatements(
 		ctx, nil, tx.execer, runConfig, resolvedDBType, stmts,
-		true, auditSource, queryStartedAt, queryID, transactionID, nil, &queryExecutionDuration,
+		true, auditSource, queryStartedAt, queryID, transactionID, false, nil, &queryExecutionDuration,
 	)
 	a.appendSQLAuditEvents(statementAuditEvents)
 	if execErr != nil {
@@ -602,6 +606,7 @@ func (a *App) executeParameterizedStatements(
 	auditStartedAt time.Time,
 	queryID string,
 	transactionID string,
+	enforceReadOnlyTx bool,
 	setRunningQueryCancellable func(bool),
 	executionDuration *time.Duration,
 ) ([]connection.ResultSetData, int, int, []connection.StatementExecutionResult, []sqlaudit.Event, error) {
@@ -625,15 +630,20 @@ func (a *App) executeParameterizedStatements(
 		)
 		statementErr := func() error {
 			isReadStmt := isReadOnlySQLQuery(runConfig.Type, stmt.text)
-			tryQueryStmtFirst := shouldTryQueryResultFirst(runConfig.Type, stmt.text)
-			if isReadStmt || tryQueryStmtFirst {
+			if enforceReadOnlyTx && !isReadStmt {
+				return errors.New(readOnlyConnectionQueryBlockedMessageWithText(a.appText))
+			}
+			tryQueryStmtFirst := !enforceReadOnlyTx && shouldTryQueryResultFirst(runConfig.Type, stmt.text)
+			if enforceReadOnlyTx || isReadStmt || tryQueryStmtFirst {
 				if setRunningQueryCancellable != nil {
 					setRunningQueryCancellable(true)
 				}
 				var data []map[string]interface{}
 				var columns []string
 				var queryErr error
-				if session != nil {
+				if enforceReadOnlyTx && session == nil {
+					data, columns, queryErr = executeEnforcedReadOnlyQueryWithArgs(ctx, resolvedDBType, dbInst, stmt.sql, stmt.args)
+				} else if session != nil {
 					if target, ok := session.(db.StatementQueryArgsExecer); ok {
 						data, columns, queryErr = target.QueryContextWithArgs(ctx, stmt.sql, stmt.args)
 					} else {

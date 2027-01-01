@@ -283,6 +283,7 @@ export const useAppConnectionImportExport = ({
         || importKind === 'navicat-ncx'
         || importKind === 'dbeaver-json'
         || importKind === 'datagrip-xml'
+        || importKind === 'generic-json'
       ) && imported.connections.some((v) => !v.hasPrimaryPassword);
       const summary = summarizeConnectionImport(t, imported, { missingPasswords, groupedCount });
       setConnectionImportNotice(summary);
@@ -579,7 +580,10 @@ export const useAppConnectionImportExport = ({
       }
 
       const imported = await importConnectionsPayload(pendingConnectionImportPayload, password);
-      const summary = summarizeConnectionImport(t, imported);
+      const groupedCount = (!String(connectionImportTargetTagId || '').trim() && imported.excelGroups?.length)
+        ? await applyExcelGroupAssignments(imported.excelGroups, imported.connections)
+        : 0;
+      const summary = summarizeConnectionImport(t, imported, { groupedCount });
       setPendingConnectionImportPayload(null);
       setConnectionImportNotice(summary);
       setImportError('');

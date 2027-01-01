@@ -109,9 +109,11 @@ const normalizeNullable = (value: string): string => {
   return normalized;
 };
 
-export const getColumnDefinitionName = (column: unknown): string => (
-  readStringProperty(column, ['name', 'Name', 'COLUMN_NAME', 'column_name', 'field', 'Field'])
+export const getRawColumnDefinitionName = (column: unknown): string => (
+  String(readProperty(column, ['name', 'Name', 'COLUMN_NAME', 'column_name', 'field', 'Field']) ?? '')
 );
+
+export const getColumnDefinitionName = (column: unknown): string => getRawColumnDefinitionName(column).trim();
 
 export const getColumnDefinitionType = (column: unknown): string => {
   const fullType = readStringProperty(column, [

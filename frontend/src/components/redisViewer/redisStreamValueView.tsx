@@ -5,6 +5,14 @@ import { PlusOutlined, CopyOutlined, DeleteOutlined } from '@ant-design/icons';
 import Modal from '../common/ResizableDraggableModal';
 import { noAutoCapInputProps } from '../../utils/inputAutoCap';
 import { RedisValueTable } from './RedisValueTable';
+import { RedisMasterDetailSplit } from './RedisMasterDetailSplit';
+import { RedisValueInspectorPane, type RedisInspectedEntry } from './RedisValueInspectorPane';
+import {
+    RedisBatchDeleteBar,
+    RedisLayoutModeSwitch,
+    RedisOverflowTooltip,
+    RedisStreamFieldsPreviewCell,
+} from './RedisInspectorControls';
 import type { RedisViewerStateApi } from './useRedisViewerState';
 import type { RedisViewerStylesApi } from './useRedisViewerStyles';
 import type { RedisViewerKeyLoadingApi } from './useRedisViewerKeyLoading';
@@ -14,6 +22,15 @@ import type { RedisViewerProps } from '../RedisViewer';
 
 export interface CreateRedisStreamValueViewInput {
     keyValue: NonNullable<RedisViewerStateApi['keyValue']>;
+    inspectorLayout: RedisViewerStateApi['inspectorLayout'];
+    setInspectorLayout: RedisViewerStateApi['setInspectorLayout'];
+    selectedEntryId: RedisViewerStateApi['selectedEntryId'];
+    setSelectedEntryId: RedisViewerStateApi['setSelectedEntryId'];
+    selectedRowKeys: RedisViewerStateApi['selectedRowKeys'];
+    setSelectedRowKeys: RedisViewerStateApi['setSelectedRowKeys'];
+    viewMode: RedisViewerStateApi['viewMode'];
+    setViewMode: RedisViewerStateApi['setViewMode'];
+    darkMode: RedisViewerStateApi['darkMode'];
     getConfig: RedisViewerStylesApi['getConfig'];
     tr: RedisViewerStateApi['tr'];
     confirmRedisMutation: RedisViewerKeyLoadingApi['confirmRedisMutation'];
@@ -27,6 +44,15 @@ export interface CreateRedisStreamValueViewInput {
 
 export const createRedisStreamValueView = ({
     keyValue,
+    inspectorLayout,
+    setInspectorLayout,
+    selectedEntryId,
+    setSelectedEntryId,
+    selectedRowKeys,
+    setSelectedRowKeys,
+    viewMode,
+    setViewMode,
+    darkMode,
     getConfig,
     tr,
     confirmRedisMutation,
@@ -38,19 +64,11 @@ export const createRedisStreamValueView = ({
     processValueForCurrentView,
 }: CreateRedisStreamValueViewInput) => {
     const renderStreamValue = () => {
-        const data = (keyValue.value as StreamEntry[]).map((item, index) => {
-            const rawFieldsText = JSON.stringify(item.fields ?? {}, null, 2);
-            const { displayValue, isBinary, isJson, encoding } = processValueForCurrentView(rawFieldsText);
-            return {
-                index,
-                id: item.id,
-                rawFieldsText,
-                displayFields: displayValue,
-                isBinary,
-                isJson,
-                encoding,
-            };
-        });
+        const data = (keyValue.value as StreamEntry[]).map((item, index) => ({
+            index,
+            id: item.id,
+            fields: item.fields ?? {},
+        }));
 
         const handleAddStreamEntry = async (fieldsText: string, id: string) => {
             const config = getConfig();
@@ -59,7 +77,7 @@ export const createRedisStreamValueView = ({
             let parsed: unknown;
             try {
                 parsed = JSON.parse(fieldsText);
-            } catch (e) {
+            } catch {
                 message.error(tr('redis_viewer.message.fields_json_invalid'));
                 return;
             }
@@ -94,15 +112,20 @@ export const createRedisStreamValueView = ({
             }
         };
 
-        const handleDeleteStreamEntry = async (id: string) => {
+        const handleDeleteStreamEntries = async (ids: string[]) => {
+            if (ids.length === 0) return;
             const config = getConfig();
             if (!config) return;
-            if (!await confirmRedisMutation(`db${redisDB} / ${selectedKey} / ${id}`)) return;
+            const targetSummary = ids.length === 1
+                ? `db${redisDB} / ${selectedKey} / ${ids[0]}`
+                : `db${redisDB} / ${selectedKey} (${ids.length})`;
+            if (!await confirmRedisMutation(targetSummary)) return;
 
             try {
-                const res = await (window as any).go.app.App.RedisStreamDelete(buildRpcConnectionConfig(config), selectedKey, [id]);
+                const res = await (window as any).go.app.App.RedisStreamDelete(buildRpcConnectionConfig(config), selectedKey, ids);
                 if (res.success) {
                     const deleted = Number(res.data?.deleted ?? 0);
+                    setSelectedRowKeys([]);
                     await loadKeyValue(selectedKey);
                     if (deleted > 0) {
                         message.success(tr('redis_viewer.message.delete_success'));
@@ -117,74 +140,81 @@ export const createRedisStreamValueView = ({
             }
         };
 
-        return (
-            <div className={'gn-v2-redis-data-section'} style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-                <div className={'gn-v2-redis-value-actionbar'} style={{ marginBottom: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <Button size="small" style={actionButtonStyle} icon={<PlusOutlined />} onClick={() => {
-                        Modal.confirm({
-                            title: tr('redis_viewer.modal.add_stream_entry'),
-                            width: 680,
-                            content: (
-                                <div>
-                                    <div style={{ marginBottom: 8 }}>
-                                        <label>{tr('redis_viewer.field.stream_id')}</label>
-	                                            <Input id="new-stream-id" {...noAutoCapInputProps} placeholder={tr('redis_viewer.placeholder.stream_id')} />
-                                    </div>
-                                    <div>
-                                        <label>{tr('redis_viewer.field.fields_json')}</label>
-                                        <Input.TextArea id="new-stream-fields" rows={8} defaultValue={'{\n  "field": "value"\n}'} />
-                                    </div>
-                                </div>
-                            ),
-                            onOk: async () => {
-                                const id = (document.getElementById('new-stream-id') as HTMLInputElement)?.value?.trim() || '*';
-                                const fieldsText = (document.getElementById('new-stream-fields') as HTMLTextAreaElement)?.value || '{}';
-                                await handleAddStreamEntry(fieldsText, id);
-                            }
-                        });
-                    }}>{tr('redis_viewer.action.add_stream_entry')}</Button>
-                </div>
-                <RedisValueTable
-                    totalCount={keyValue.length}
-                    totalLabel={tr('redis_viewer.pagination.total', { count: keyValue.length })}
-                    dataSource={data}
-                    columns={[
-                        {
-                            title: 'ID',
-                            dataIndex: 'id',
-                            key: 'id',
-                            width: 240,
-                            ellipsis: true,
-                        },
-                        {
-                            title: tr('redis_viewer.table.fields'),
-                            dataIndex: 'displayFields',
-                            key: 'fields',
-                            ellipsis: true,
-                            render: (text: string, record: any) => {
-                                const tooltipContent = record.encoding && record.encoding !== 'UTF-8'
-                                    ? `[${record.encoding}]\n${text}`
-                                    : text;
+        const handleDeleteStreamEntry = async (id: string) => {
+            await handleDeleteStreamEntries([id]);
+        };
 
-                                return (
-                                    <Tooltip title={<pre style={{ maxHeight: 300, overflow: 'auto', margin: 0, fontSize: 12 }}>{tooltipContent}</pre>} styles={{ root: { maxWidth: 720 } }}>
-                                        <span style={{
-                                            color: record.isBinary ? '#d46b08' : (record.isJson ? jsonAccentColor : undefined),
-                                            fontFamily: record.isBinary ? 'var(--gn-font-mono)' : undefined,
-                                            fontSize: record.isBinary ? 11 : undefined
-                                        }}>
-                                            {text}
-                                        </span>
-                                    </Tooltip>
-                                );
-                            }
-                        },
-                        {
+        const activeRecord = data.find((row) => row.id === selectedEntryId) ?? data[0] ?? null;
+        const activeRawFieldsText = activeRecord ? JSON.stringify(activeRecord.fields, null, 2) : '';
+        const activeFormatted = activeRecord ? processValueForCurrentView(activeRawFieldsText) : null;
+        const inspectedEntry: RedisInspectedEntry | null = activeRecord && activeFormatted
+            ? {
+                id: `${selectedKey}\u0000stream\u0000${activeRecord.id}`,
+                label: activeRecord.id,
+                labelKind: 'item',
+                copyLabel: activeRecord.id,
+                rawValue: activeRawFieldsText,
+                displayValue: activeFormatted.displayValue,
+                isJson: activeFormatted.isJson,
+                isBinary: activeFormatted.isBinary,
+                encoding: activeFormatted.encoding,
+                editable: false,
+                deleteConfirmTitle: tr('redis_viewer.confirm.delete_stream_entry'),
+                onDelete: () => handleDeleteStreamEntry(activeRecord.id),
+            }
+            : null;
+
+        const showActionColumn = inspectorLayout === 'table-only';
+
+        const visibleStreamIdSet = new Set(data.map((row) => row.id));
+        const selectedStreamIds = selectedRowKeys
+            .map((key) => String(key))
+            .filter((id) => visibleStreamIdSet.has(id));
+
+        const tablePane = (
+            <RedisValueTable
+                totalCount={keyValue.length}
+                totalLabel={tr('redis_viewer.pagination.total', { count: keyValue.length })}
+                activeRowKey={activeRecord?.id ?? null}
+                onSelectRow={(record) => setSelectedEntryId(record.id)}
+                selectedRowKeys={selectedStreamIds}
+                onSelectedRowKeysChange={setSelectedRowKeys}
+                dataSource={data}
+                columns={[
+                    {
+                        title: 'ID',
+                        dataIndex: 'id',
+                        key: 'id',
+                        width: 220,
+                        ellipsis: { showTitle: false },
+                        render: (id: string) => (
+                            <RedisOverflowTooltip text={id} monospace>
+                                <span className="gn-v2-redis-ellipsis-cell" data-redis-overflow-text="true">
+                                    {id}
+                                </span>
+                            </RedisOverflowTooltip>
+                        ),
+                    },
+                    {
+                        title: tr('redis_viewer.table.fields'),
+                        dataIndex: 'fields',
+                        key: 'fields',
+                        ellipsis: { showTitle: false },
+                        render: (_text: string, record: { id: string; fields: Record<string, string> }) => (
+                            <RedisStreamFieldsPreviewCell
+                                fields={record.fields}
+                                viewMode={viewMode}
+                                jsonAccentColor={jsonAccentColor}
+                            />
+                        ),
+                    },
+                    ...(showActionColumn
+                        ? [{
                             title: tr('redis_viewer.table.action'),
                             key: 'action',
-                            width: 140,
-                            render: (_: any, record: any) => (
-                                <Space size="small">
+                            width: 112,
+                            render: (_: unknown, record: { id: string; fields: Record<string, string> }) => (
+                                <Space size={2} className="gn-v2-redis-row-actions">
                                     <Tooltip title={tr('redis_viewer.tooltip.copy_id')}>
                                         <Button type="text" size="small" icon={<CopyOutlined />} onClick={() => {
                                             navigator.clipboard.writeText(record.id).then(() => {
@@ -196,7 +226,7 @@ export const createRedisStreamValueView = ({
                                     </Tooltip>
                                     <Tooltip title={tr('redis_viewer.tooltip.copy_fields_json')}>
                                         <Button type="text" size="small" icon={<CopyOutlined />} onClick={() => {
-                                            navigator.clipboard.writeText(record.rawFieldsText).then(() => {
+                                            navigator.clipboard.writeText(JSON.stringify(record.fields, null, 2)).then(() => {
                                                 message.success(tr('redis_viewer.message.copied'));
                                             }).catch(() => {
                                                 message.error(tr('redis_viewer.message.copy_failed'));
@@ -207,10 +237,63 @@ export const createRedisStreamValueView = ({
                                         <Button type="text" size="small" danger icon={<DeleteOutlined />} />
                                     </Popconfirm>
                                 </Space>
-                            )
-                        }
-                    ]}
-                    rowKey="id"
+                            ),
+                        }]
+                        : []),
+                ]}
+                rowKey="id"
+            />
+        );
+
+        return (
+            <div className={'gn-v2-redis-data-section'} style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+                <div className={'gn-v2-redis-value-actionbar'} style={{ marginBottom: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div className="gn-v2-redis-actionbar-left">
+                        <Button size="small" className="gn-v2-redis-primary-btn" style={actionButtonStyle} icon={<PlusOutlined />} onClick={() => {
+                            Modal.confirm({
+                                title: tr('redis_viewer.modal.add_stream_entry'),
+                                width: 680,
+                                content: (
+                                    <div>
+                                        <div style={{ marginBottom: 8 }}>
+                                            <label>{tr('redis_viewer.field.stream_id')}</label>
+                                            <Input id="new-stream-id" {...noAutoCapInputProps} placeholder={tr('redis_viewer.placeholder.stream_id')} />
+                                        </div>
+                                        <div>
+                                            <label>{tr('redis_viewer.field.fields_json')}</label>
+                                            <Input.TextArea id="new-stream-fields" rows={8} defaultValue={'{\n  "field": "value"\n}'} />
+                                        </div>
+                                    </div>
+                                ),
+                                onOk: async () => {
+                                    const id = (document.getElementById('new-stream-id') as HTMLInputElement)?.value?.trim() || '*';
+                                    const fieldsText = (document.getElementById('new-stream-fields') as HTMLTextAreaElement)?.value || '{}';
+                                    await handleAddStreamEntry(fieldsText, id);
+                                }
+                            });
+                        }}>{tr('redis_viewer.action.add_stream_entry')}</Button>
+                        <RedisBatchDeleteBar
+                            selectedCount={selectedStreamIds.length}
+                            onDeleteSelected={() => handleDeleteStreamEntries(selectedStreamIds)}
+                            onClearSelection={() => setSelectedRowKeys([])}
+                            tr={tr}
+                        />
+                    </div>
+                    <RedisLayoutModeSwitch value={inspectorLayout} onChange={setInspectorLayout} tr={tr} />
+                </div>
+                <RedisMasterDetailSplit
+                    layoutMode={inspectorLayout}
+                    resizeTooltip={tr('redis_viewer.tooltip.resize_inspector')}
+                    master={tablePane}
+                    detail={(
+                        <RedisValueInspectorPane
+                            entry={inspectedEntry}
+                            viewMode={viewMode}
+                            onViewModeChange={setViewMode}
+                            darkMode={darkMode}
+                            tr={tr}
+                        />
+                    )}
                 />
             </div>
         );

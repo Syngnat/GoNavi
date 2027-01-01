@@ -15,6 +15,7 @@ import {pluginmarket} from '../models';
 import {marketfilter} from '../models';
 import {redis} from '../models';
 import {resultdiff} from '../models';
+import {sqllsp} from '../models';
 import {sessionagent} from '../models';
 import {dbuser} from '../models';
 
@@ -68,6 +69,8 @@ export function CancelSQLFileExecution(arg1:string):Promise<connection.QueryResu
 
 export function CancelSavedConnectionsHealthRun(arg1:string):Promise<connection.ConnectionHealthRun>;
 
+export function CancelSavedConnectionsHealthRunContext(arg1:context.Context,arg2:string):Promise<connection.ConnectionHealthRun>;
+
 export function CancelScriptWorkbenchRun(arg1:string):Promise<connection.QueryResult>;
 
 export function CancelUpdateDownload():Promise<connection.QueryResult>;
@@ -90,11 +93,17 @@ export function CloudBackupGetStatus():Promise<app.CloudBackupStatus>;
 
 export function CloudBackupListRestorePoints():Promise<Array<app.CloudBackupRestorePoint>>;
 
+export function CloudBackupPreviewItem(arg1:string,arg2:string,arg3:string):Promise<app.CloudBackupPreviewItemResult>;
+
 export function CloudBackupPreviewRestore():Promise<app.CloudBackupRestorePreview>;
 
 export function CloudBackupRestore(arg1:app.CloudBackupRestoreRequest):Promise<app.CloudBackupRestorePreview>;
 
+export function CloudBackupRevealSecret(arg1:string):Promise<string>;
+
 export function CloudBackupSyncNow():Promise<app.CloudBackupStatus>;
+
+export function CloudBackupTestConnection(arg1:app.CloudBackupConfigInput):Promise<app.CloudBackupTestResult>;
 
 export function ConfigureDriverRuntimeDirectory(arg1:string):Promise<connection.QueryResult>;
 
@@ -352,6 +361,8 @@ export function DropSchema(arg1:connection.ConnectionConfig,arg2:string,arg3:str
 
 export function DropTable(arg1:connection.ConnectionConfig,arg2:string,arg3:string):Promise<connection.QueryResult>;
 
+export function DropTables(arg1:connection.ConnectionConfig,arg2:string,arg3:Array<string>):Promise<connection.QueryResult>;
+
 export function DropView(arg1:connection.ConnectionConfig,arg2:string,arg3:string):Promise<connection.QueryResult>;
 
 export function DuplicateConnection(arg1:string):Promise<connection.SavedConnectionView>;
@@ -440,6 +451,8 @@ export function GetBrandIconDataURL(arg1:string):Promise<string>;
 
 export function GetDMLSnapshot(arg1:string):Promise<connection.QueryResult>;
 
+export function GetDMLSnapshotContext(arg1:context.Context,arg2:string):Promise<connection.QueryResult>;
+
 export function GetDataRootDirectoryInfo():Promise<connection.QueryResult>;
 
 export function GetDatabaseDiagnosticPackagePreview():Promise<connection.QueryResult>;
@@ -460,6 +473,8 @@ export function GetGlobalProxyConfig():Promise<connection.QueryResult>;
 
 export function GetImportJob(arg1:string):Promise<connection.QueryResult>;
 
+export function GetImportJobContext(arg1:context.Context,arg2:string):Promise<connection.QueryResult>;
+
 export function GetMainWindowDisplayLayout():Promise<connection.QueryResult>;
 
 export function GetRequestDiagnostic(arg1:string):Promise<connection.QueryResult>;
@@ -478,7 +493,11 @@ export function GetSavedConnectionsContext(arg1:context.Context):Promise<Array<c
 
 export function GetSavedConnectionsHealthRun(arg1:string):Promise<connection.ConnectionHealthRun>;
 
+export function GetSavedConnectionsHealthRunContext(arg1:context.Context,arg2:string):Promise<connection.ConnectionHealthRun>;
+
 export function GetSavedQueries():Promise<Array<connection.SavedQuery>>;
+
+export function GetSavedQueriesContext(arg1:context.Context):Promise<Array<connection.SavedQuery>>;
 
 export function GetSavedQueryGroups():Promise<Array<connection.SavedQueryGroup>>;
 
@@ -494,11 +513,15 @@ export function GetSlowQueries(arg1:connection.ConnectionConfig,arg2:string,arg3
 
 export function GetUnboundSavedQueries():Promise<Array<connection.SavedQuery>>;
 
+export function GetUnboundSavedQueriesContext(arg1:context.Context):Promise<Array<connection.SavedQuery>>;
+
 export function GetUpdateChannel():Promise<connection.QueryResult>;
 
 export function GetUpdateDownloadTask():Promise<connection.QueryResult>;
 
 export function ImportConfigFile():Promise<connection.QueryResult>;
+
+export function ImportConfigFileWithSource(arg1:string):Promise<connection.QueryResult>;
 
 export function ImportConnectionsExcelFileBase64(arg1:string):Promise<connection.QueryResult>;
 
@@ -511,6 +534,8 @@ export function ImportDataWithProgress(arg1:connection.ConnectionConfig,arg2:str
 export function ImportDataWithProgressOptions(arg1:connection.ConnectionConfig,arg2:string,arg3:string,arg4:string,arg5:app.ImportFileOptions):Promise<connection.QueryResult>;
 
 export function ImportDatabaseSQL(arg1:connection.ConnectionConfig,arg2:string,arg3:string,arg4:string,arg5:boolean):Promise<connection.QueryResult>;
+
+export function ImportDatabaseSQLWithConfig(arg1:connection.ConnectionConfig,arg2:string,arg3:string,arg4:string,arg5:app.DatabaseSQLImportOptions):Promise<connection.QueryResult>;
 
 export function ImportDatabaseSQLWithOptions(arg1:connection.ConnectionConfig,arg2:string,arg3:string,arg4:string,arg5:boolean,arg6:string):Promise<connection.QueryResult>;
 
@@ -528,7 +553,11 @@ export function InspectElasticsearchConsole(arg1:connection.ConnectionConfig,arg
 
 export function InspectSavedConnectionHealth(arg1:string):Promise<connection.ConnectionHealthReport>;
 
+export function InspectSavedConnectionHealthContext(arg1:context.Context,arg2:string):Promise<connection.ConnectionHealthReport>;
+
 export function InspectSavedConnectionsHealth(arg1:Array<string>):Promise<Array<connection.ConnectionHealthReport>>;
+
+export function InspectSavedConnectionsHealthContext(arg1:context.Context,arg2:Array<string>):Promise<Array<connection.ConnectionHealthReport>>;
 
 export function InspectSource(arg1:context.Context,arg2:connection.ConnectionConfig,arg3:app.SourceInspectQuery):Promise<connection.QueryResult>;
 
@@ -568,6 +597,8 @@ export function ListAgentIntegrations():Promise<Array<app.AgentIntegration>>;
 
 export function ListDMLSnapshots():Promise<connection.QueryResult>;
 
+export function ListDMLSnapshotsContext(arg1:context.Context):Promise<connection.QueryResult>;
+
 export function ListDatabaseCharsets(arg1:connection.ConnectionConfig):Promise<connection.QueryResult>;
 
 export function ListDatabaseCollations(arg1:connection.ConnectionConfig):Promise<connection.QueryResult>;
@@ -577,6 +608,8 @@ export function ListDriverDownloadTasks():Promise<connection.QueryResult>;
 export function ListDuckDBAttachedDatasources(arg1:connection.ConnectionConfig,arg2:string):Promise<Array<db.ExternalAttachmentInfo>>;
 
 export function ListImportJobs():Promise<connection.QueryResult>;
+
+export function ListImportJobsContext(arg1:context.Context):Promise<connection.QueryResult>;
 
 export function ListInstalledFontFamilies():Promise<connection.QueryResult>;
 
@@ -934,6 +967,16 @@ export function RollbackImportJob(arg1:string):Promise<connection.QueryResult>;
 
 export function RunScriptWorkbench(arg1:app.ScriptWorkbenchRunRequest):Promise<connection.QueryResult>;
 
+export function SQLAnalyze(arg1:sqllsp.AnalyzeRequest):Promise<connection.QueryResult>;
+
+export function SQLComplete(arg1:sqllsp.CompleteRequest):Promise<connection.QueryResult>;
+
+export function SQLDefinition(arg1:sqllsp.PositionRequest):Promise<connection.QueryResult>;
+
+export function SQLHover(arg1:sqllsp.PositionRequest):Promise<connection.QueryResult>;
+
+export function SQLRename(arg1:sqllsp.RenameRequest):Promise<connection.QueryResult>;
+
 export function SaveCloudBackupConfig(arg1:app.CloudBackupConfigInput):Promise<app.CloudBackupConfig>;
 
 export function SaveConnection(arg1:connection.SavedConnectionInput):Promise<connection.SavedConnectionView>;
@@ -953,6 +996,8 @@ export function SaveSavedQueryGroup(arg1:connection.SavedQueryGroup):Promise<con
 export function SaveScriptLibraryFolder(arg1:scriptlib.SaveFolderInput):Promise<connection.QueryResult>;
 
 export function SaveScriptLibraryScript(arg1:scriptlib.SaveScriptInput):Promise<connection.QueryResult>;
+
+export function ScheduleStartupMemoryTrim():Promise<void>;
 
 export function SelectBackupDirectory(arg1:string):Promise<connection.QueryResult>;
 
@@ -1036,6 +1081,8 @@ export function SetScriptLibraryScriptVisibility(arg1:scriptlib.ShareInput):Prom
 
 export function SetUpdateChannel(arg1:string):Promise<connection.QueryResult>;
 
+export function SetWindowFocusedForMemoryTrim(arg1:boolean):Promise<void>;
+
 export function SetWindowHiddenForMemoryTrim(arg1:boolean):Promise<void>;
 
 export function SetWindowTranslucency(arg1:number,arg2:number,arg3:boolean):Promise<void>;
@@ -1046,9 +1093,13 @@ export function StartDriverPackageDownload(arg1:string,arg2:string,arg3:string,a
 
 export function StartSavedConnectionsHealthRun(arg1:Array<string>):Promise<connection.ConnectionHealthRun>;
 
+export function StartSavedConnectionsHealthRunContext(arg1:context.Context,arg2:Array<string>):Promise<connection.ConnectionHealthRun>;
+
 export function StartSecurityUpdate(arg1:app.StartSecurityUpdateRequest):Promise<app.SecurityUpdateStatus>;
 
 export function StartUpdateDownload():Promise<connection.QueryResult>;
+
+export function StopIdleMemoryTrim():Promise<void>;
 
 export function SwitchConnectionProfile(arg1:string,arg2:string,arg3:boolean):Promise<connection.SwitchConnectionProfileResult>;
 

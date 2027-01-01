@@ -5,6 +5,7 @@ import { searchForWorkspaceRoot } from 'vite'
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import postcssColorMixFallback from './scripts/postcss-color-mix-fallback.mjs'
+import { startupCatalogPlugin } from './scripts/startup-catalog-plugin.mjs'
 
 const dependencyPatchHash = createHash('sha256')
 const dependencyPatchesUrl = new URL('./patches/', import.meta.url)
@@ -44,7 +45,7 @@ const aiCodeHighlightDeps = [
 
 // https://vitejs.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), startupCatalogPlugin()],
   css: {
     postcss: {
       plugins: [postcssColorMixFallback()],
@@ -116,5 +117,26 @@ export default defineConfig({
     // Rollup 会把 react、react-is 与 \0commonjsHelpers.js 反向塞进 manualChunk，
     // 反而导致主入口 main.js 冷启动静态加载这些重型依赖（合计 >1MB）。
     // 交给 Rollup 默认按动态 import 图自动拆 chunk，即可保证重型依赖 100% 懒加载。
+    rollupOptions: {
+      output: {
+        // 浏览器 Mock 与启动期导出弹窗共享依赖时会被合并进首屏；显式隔离后
+        // 仅在 Web 预览真正需要 Mock 时加载，桌面端启动不再携带这段运行时。
+        manualChunks(id) {
+          const normalized = String(id || '').replace(/\\/g, '/');
+          if (
+            normalized.includes('/src/dev/browserMock/')
+            || normalized.includes('/src/utils/browserMockConnections.ts')
+          ) {
+            return 'browser-mock-runtime';
+          }
+          return undefined;
+        },
+        onlyExplicitManualChunks: true,
+        // 默认拆分会把首屏共享的小模块拆成上百个独立请求；Wails 自定义协议下
+        // 请求调度开销明显。8KB 阈值只合并碎图标/工具请求，避免把 12KB 以上的
+        // 懒加载面板重新并回主包，也不改动入口与重型按需依赖的边界。
+        experimentalMinChunkSize: 8_000,
+      },
+    },
   }
 })

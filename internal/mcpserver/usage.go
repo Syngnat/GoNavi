@@ -16,23 +16,39 @@ const (
 不带子模式时等同于 stdio。各子模式的选项见各自的 --help。
 `
 
+	mcpStdioUsage = `用法：gonavi mcp-server [stdio] [选项]
+
+选项：
+  --schema-only               只暴露库表与元数据探查工具，不提供 execute_sql 与脚本执行工具
+  --access-mode <档位>        收紧访问档位（schema-only / readonly / readwrite / full）
+                              也可用环境变量 GONAVI_MCP_ACCESS_MODE 指定
+  --allow-connections <ID表>  逗号分隔的允许暴露连接 ID 白名单
+                              也可用环境变量 GONAVI_MCP_ALLOW_CONNECTIONS 指定
+  --expose-workspace          显式开放工作区上下文与保存查询（默认关闭）
+  --expose-plugins            显式开放已启用插件工具与 Skill（默认关闭）
+`
+
 	mcpHTTPUsage = `用法：gonavi mcp-server http [选项]
 
 选项：
-  --addr <主机:端口>     监听地址，默认 127.0.0.1:8765
-                        也可用环境变量 GONAVI_MCP_HTTP_ADDR 指定
-  --path <路径>          MCP 端点路径，默认 /mcp
-  --token <令牌>        远程客户端必须携带的 Bearer 令牌
-                        也可用环境变量 GONAVI_MCP_HTTP_TOKEN 指定
-  --json-response       尽量返回 application/json 而非事件流
-  --schema-only         只暴露库表结构工具，不提供 execute_sql 与脚本执行工具
-  --allow-non-loopback  允许监听非回环地址（仅供显式容器部署）
+  --addr <主机:端口>          监听地址，默认 127.0.0.1:8765
+                              也可用环境变量 GONAVI_MCP_HTTP_ADDR 指定
+  --path <路径>               MCP 端点路径，默认 /mcp
+  --token <令牌>             远程客户端必须携带的 Bearer 令牌
+                              也可用环境变量 GONAVI_MCP_HTTP_TOKEN 指定
+  --json-response             尽量返回 application/json 而非事件流
+  --schema-only               只暴露库表结构工具，不提供 execute_sql 与脚本执行工具
+  --access-mode <档位>        收紧访问档位（schema-only / readonly / readwrite / full）
+  --allow-connections <ID表>  逗号分隔的允许暴露连接 ID 白名单
+  --expose-workspace          显式开放工作区上下文与保存查询（默认关闭）
+  --expose-plugins            显式开放已启用插件工具与 Skill（默认关闭）
+  --allow-non-loopback        允许监听非回环地址（仅供显式容器部署）
 `
 
 	mcpRemoteConfigUsage = `用法：gonavi mcp-server remote-config [选项]
 
 选项：
-  --client <名称>              目标客户端，例如 openclaw、hermans
+  --client <名称>              目标客户端，例如 openclaw、hermans、dify、n8n、coze、generic-http
   --url <公开地址>             公开的 Streamable HTTP MCP 地址
   --token <令牌>               远程客户端使用的 Bearer 令牌
   --server-id <标识>           MCP 服务在生成配置中的标识
@@ -49,6 +65,11 @@ const (
 // WriteAppMCPServerUsage 输出 mcp-server 的用法，供 -h/--help 使用。
 func WriteAppMCPServerUsage(w io.Writer) {
 	writeUsage(w, appMCPServerUsage)
+}
+
+// WriteStdioServerUsage 输出 stdio 子模式的用法，供 -h/--help 使用。
+func WriteStdioServerUsage(w io.Writer) {
+	writeUsage(w, mcpStdioUsage)
 }
 
 // WriteHTTPServerUsage 输出 http 子模式的用法，供 -h/--help 使用。

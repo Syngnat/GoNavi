@@ -100,7 +100,8 @@ func (g *GBase8cDB) openPool(config connection.ConnectionConfig) (string, error)
 	// 保留最后一次底层错误，让汇总错误仍可被 errors.Unwrap 展开。
 	var lastErr error
 	for _, attempt := range attempts {
-		for _, database := range resolvePostgresConnectDatabases(attempt) {
+		attemptDBs := resolvePostgresConnectDatabases(attempt)
+		for dbIndex, database := range attemptDBs {
 			candidate := attempt
 			candidate.Database = database
 			dsn := gbase8cDSN(candidate)
@@ -108,7 +109,10 @@ func (g *GBase8cDB) openPool(config connection.ConnectionConfig) (string, error)
 			if err != nil {
 				lastErr = err
 				failures = append(failures, fmt.Sprintf("%s: %v", database, err))
-				continue
+				if dbIndex+1 < len(attemptDBs) && shouldTryNextPostgresDatabase(err) {
+					continue
+				}
+				break
 			}
 			configureSQLConnectionPool(pool, "gbase8c", candidate)
 			g.conn = pool
@@ -117,7 +121,10 @@ func (g *GBase8cDB) openPool(config connection.ConnectionConfig) (string, error)
 				failures = append(failures, fmt.Sprintf("%s [sslmode=%s]: %v", database, resolvePostgresSSLMode(candidate), err))
 				_ = pool.Close()
 				g.conn = nil
-				continue
+				if dbIndex+1 < len(attemptDBs) && shouldTryNextPostgresDatabase(err) {
+					continue
+				}
+				break
 			}
 			return dsn, nil
 		}
@@ -142,6 +149,7 @@ func gbase8cDSN(config connection.ConnectionConfig) string {
 	applyPostgresSSLPathParams(q, config)
 	q.Set("connect_timeout", strconv.Itoa(getConnectTimeoutSeconds(config)))
 	mergeConnectionParamsFromConfigWithAllowlist(q, config, postgresConnectionParamNames, "postgresql", "postgres", "gbase8c")
+	enforcePostgresReadOnlyDSNParams(q, config)
 	u.RawQuery = q.Encode()
 	return u.String()
 }

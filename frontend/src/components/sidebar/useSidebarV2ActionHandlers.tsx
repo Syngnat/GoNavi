@@ -14,6 +14,7 @@ import { buildElasticsearchConsoleTemplates } from '../../utils/elasticsearchCon
 import { buildUserManagementWorkbenchTab } from '../../utils/userManagementTab';
 import { buildMockDataWorkbenchTab } from '../../utils/mockDataTab';
 import { buildDatabaseErDiagramTab } from '../../utils/erDiagramTab';
+import { openObjectOverview } from '../objectOverview/objectOverviewActions';
 import {
   buildTableSelectQuery,
   isElasticsearchDbType,
@@ -92,7 +93,7 @@ type UseSidebarV2ActionHandlersArgs = {
   extractObjectName: (fullName: string) => string;
   openDesign: (node: any, initialTab: string, readOnly?: boolean) => void;
   openNewTableDesign: (node: any) => void;
-  onDoubleClick: (event: any, node: any) => void;
+  onDoubleClick: (event: any, node: any, options?: { forceAction?: 'open-data' | 'open-design' }) => void;
   openMessageQueueWorkbench: (node: any, action?: 'open' | 'consume' | 'publish') => void;
   openMessagePublishModal: (node: any) => void;
   openTableDdlInDesigner: (node: any) => void;
@@ -211,7 +212,7 @@ export const useSidebarV2ActionHandlers = ({
       }
       case 'open-data':
       case 'open-new-tab':
-        onDoubleClick(null, node);
+        onDoubleClick(null, node, { forceAction: 'open-data' });
         return;
       case 'design-table':
         openDesign(node, 'columns', false);
@@ -392,6 +393,19 @@ export const useSidebarV2ActionHandlers = ({
 
   const handleV2TableGroupContextMenuAction = (node: any, action: V2TableGroupContextMenuActionKey) => {
     switch (action) {
+      case 'open-overview': {
+        const groupData = node?.dataRef || {};
+        const connectionId = resolveSidebarNodeConnectionId(
+          node,
+          connections.map((candidate) => candidate.id),
+        ) || String(groupData.id || '').trim();
+        openObjectOverview(addTab, 'tables', {
+          connectionId,
+          dbName: String(groupData.dbName || '').trim(),
+          schemaName: String(groupData.schemaName || '').trim() || undefined,
+        });
+        return;
+      }
       case 'new-table':
         openNewTableDesign(node);
         return;

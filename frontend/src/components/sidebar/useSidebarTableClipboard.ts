@@ -56,6 +56,7 @@ export type SidebarTableClipboardCommandInput = {
   clipboard: SidebarTableClipboardEntry[] | null;
   connectionIds: string[];
   supportsDirectCopy?: (entry: SidebarTableClipboardEntry) => boolean;
+  acceptedObjectKinds?: ReadonlyArray<'table' | 'view'>;
 };
 
 export type SidebarTableClipboardCopyEventInput = {
@@ -70,6 +71,7 @@ export type SidebarTableClipboardPasteEventInput = {
   clipboard: SidebarTableClipboardEntry[] | null;
   connectionIds: string[];
   supportsDirectCopy?: (entry: SidebarTableClipboardEntry) => boolean;
+  acceptedObjectKinds?: ReadonlyArray<'table' | 'view'>;
 };
 
 const normalizePart = (value: unknown): string => String(value ?? '').trim();
@@ -131,7 +133,10 @@ export const resolveSidebarTableClipboardTarget = (
     || type === 'view'
     || type === 'materialized-view'
     || (type === 'object-group'
-      && (dataRef?.groupKey === 'schema' || dataRef?.groupKey === 'tables'));
+      && (dataRef?.groupKey === 'schema'
+        || dataRef?.groupKey === 'tables'
+        || dataRef?.groupKey === 'views'
+        || dataRef?.groupKey === 'materializedViews'));
   if (!isSupportedType) return null;
 
   const connectionId = resolveSidebarNodeConnectionId(node, connectionIds)
@@ -228,9 +233,10 @@ const resolveSidebarTablePasteCommand = ({
   clipboard,
   connectionIds,
   supportsDirectCopy = canCopySidebarTableDirectly,
+  acceptedObjectKinds,
 }: Pick<
   SidebarTableClipboardCommandInput,
-  'selectedNodes' | 'clipboard' | 'connectionIds' | 'supportsDirectCopy'
+  'selectedNodes' | 'clipboard' | 'connectionIds' | 'supportsDirectCopy' | 'acceptedObjectKinds'
 >): SidebarTableClipboardCommand => {
   if (!clipboard || clipboard.length === 0) {
     return { kind: 'none' };
@@ -239,6 +245,9 @@ const resolveSidebarTablePasteCommand = ({
     return { kind: 'paste-mixed-sources', entries: clipboard };
   }
   const objectKind = clipboard[0]?.objectKind;
+  if (acceptedObjectKinds && !acceptedObjectKinds.includes(objectKind)) {
+    return { kind: 'none' };
+  }
   const nodes = Array.isArray(selectedNodes) ? selectedNodes : [];
   const target = resolveSidebarTableClipboardPasteTarget(nodes, connectionIds);
   if (!target) {
@@ -276,6 +285,7 @@ export const resolveSidebarTableClipboardCommand = ({
   clipboard,
   connectionIds,
   supportsDirectCopy = canCopySidebarTableDirectly,
+  acceptedObjectKinds,
 }: SidebarTableClipboardCommandInput): SidebarTableClipboardCommand => {
   if (event.defaultPrevented || isEditableElement(event.target)) {
     return { kind: 'none' };
@@ -302,6 +312,7 @@ export const resolveSidebarTableClipboardCommand = ({
     clipboard,
     connectionIds,
     supportsDirectCopy,
+    acceptedObjectKinds,
   });
 };
 
@@ -324,6 +335,7 @@ export const resolveSidebarTableClipboardPasteEventCommand = ({
   clipboard,
   connectionIds,
   supportsDirectCopy,
+  acceptedObjectKinds,
 }: SidebarTableClipboardPasteEventInput): SidebarTableClipboardCommand => {
   if (event.defaultPrevented || isEditableElement(event.target)) {
     return { kind: 'none' };
@@ -333,6 +345,7 @@ export const resolveSidebarTableClipboardPasteEventCommand = ({
     clipboard,
     connectionIds,
     supportsDirectCopy,
+    acceptedObjectKinds,
   });
 };
 
@@ -348,6 +361,7 @@ export type UseSidebarTableClipboardInput = {
   ) => void;
   onOpenDataSyncWorkbench?: (entryMode: 'sync', prefill: DataSyncPastePrefill) => void;
   blocked?: boolean;
+  acceptedObjectKinds?: ReadonlyArray<'table' | 'view'>;
 };
 
 export const useSidebarTableClipboard = ({
@@ -358,6 +372,7 @@ export const useSidebarTableClipboard = ({
   onCopyTables,
   onOpenDataSyncWorkbench,
   blocked = false,
+  acceptedObjectKinds,
 }: UseSidebarTableClipboardInput): void => {
   const sidebarActiveRef = useRef(false);
   const lastHandledRef = useRef<{ commandKey: string; at: number } | null>(null);
@@ -368,6 +383,7 @@ export const useSidebarTableClipboard = ({
     onCopyTables,
     onOpenDataSyncWorkbench,
     blocked,
+    acceptedObjectKinds,
   });
   stateRef.current = {
     selectedNodesRef,
@@ -376,6 +392,7 @@ export const useSidebarTableClipboard = ({
     onCopyTables,
     onOpenDataSyncWorkbench,
     blocked,
+    acceptedObjectKinds,
   };
 
   useEffect(() => {
@@ -429,6 +446,7 @@ export const useSidebarTableClipboard = ({
         selectedNodes: state.selectedNodesRef.current,
         clipboard: getSidebarTableClipboardEntries(),
         connectionIds: state.connectionIds,
+        acceptedObjectKinds: state.acceptedObjectKinds,
       });
       applyCommand(command, state, event);
     };
@@ -452,6 +470,7 @@ export const useSidebarTableClipboard = ({
         selectedNodes: state.selectedNodesRef.current,
         clipboard: getSidebarTableClipboardEntries(),
         connectionIds: state.connectionIds,
+        acceptedObjectKinds: state.acceptedObjectKinds,
       });
       applyCommand(command, state, event);
     };

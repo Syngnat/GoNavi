@@ -18,8 +18,22 @@ func (m *pluginFailedModel) Execute(context.Context, runharness.ModelTurnRequest
 	return runharness.ModelTurnResult{}, provider.ErrPluginProviderOperation
 }
 
+type nonRetryableUpstreamError struct{ text string }
+
+func (e nonRetryableUpstreamError) Error() string      { return e.text }
+func (e nonRetryableUpstreamError) Unwrap() error      { return provider.ErrPluginProviderOperation }
+func (e nonRetryableUpstreamError) NoAutoReplay() bool { return true }
+
 func TestPluginProviderErrorsAreNotAutomaticallyReplayedByHarness(t *testing.T) {
-	for _, err := range []error{provider.ErrPluginProviderConfig, provider.ErrPluginProviderUnavailable, provider.ErrPluginProviderResponse, provider.ErrPluginProviderOperation, provider.ErrPluginProviderLimit} {
+	for _, err := range []error{
+		provider.ErrPluginProviderConfig,
+		provider.ErrPluginProviderUnavailable,
+		provider.ErrPluginProviderResponse,
+		provider.ErrPluginProviderOperation,
+		provider.ErrPluginProviderLimit,
+		nonRetryableUpstreamError{text: "HTTP 429: rate limit exceeded"},
+		nonRetryableUpstreamError{text: "HTTP 503: upstream overloaded"},
+	} {
 		if runharness.IsRetryableModelError(err) {
 			t.Fatalf("unsafe automatic replay classification: %v", err)
 		}

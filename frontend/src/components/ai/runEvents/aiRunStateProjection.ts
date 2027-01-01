@@ -11,7 +11,12 @@ import {
   type AIRunTerminalPayload,
   toAIRunEventTimestamp,
 } from '../aiRunEventProjection';
-import { type ProjectedRun, payloadObject, claimedAssistantMessages } from './aiRunProjectionState';
+import {
+  type ProjectedRun,
+  payloadObject,
+  claimedAssistantMessages,
+  pruneTerminalProjectedAIRuns,
+} from './aiRunProjectionState';
 import {
   type UseAIChatRunEventSubscriptionOptions,
   activityMessageIdFor,
@@ -265,4 +270,5 @@ export const applyTerminal = (
   options.onApprovalChange?.(event.runId, null);
   options.onRecoveryChange?.(event.runId, null);
   options.onRunTerminal?.(event.runId, event.sessionId);
+  pruneTerminalProjectedAIRuns();
 };

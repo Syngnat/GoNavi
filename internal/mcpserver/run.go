@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"GoNavi-Wails/internal/ai/runharness"
 	httpserverlimits "GoNavi-Wails/internal/httpserver"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -36,14 +37,28 @@ const (
 	stdioShutdownTimeout = 5 * time.Second
 )
 
+// StdioServerOptions 描述本地 stdio MCP 入口的可选权限与连接作用域参数。
+type StdioServerOptions struct {
+	SchemaOnly             bool
+	AccessMode             string
+	AllowedConnectionIDs   []string
+	ExposeWorkspaceContext bool
+	ExposePluginTools      bool
+}
+
 // HTTPServerOptions 描述远程 Streamable HTTP MCP 入口。
 type HTTPServerOptions struct {
-	Addr             string
-	Path             string
-	Token            string
-	JSONResponse     bool
-	SchemaOnly       bool
-	AllowNonLoopback bool
+	Addr                      string
+	Path                      string
+	Token                     string
+	JSONResponse              bool
+	SchemaOnly                bool
+	AccessMode                string
+	AllowedConnectionIDs      []string
+	ExposeWorkspaceContext    bool
+	ExposePluginTools         bool
+	AllowNonLoopback          bool
+	WorkspaceSnapshotProvider func(context.Context) (*runharness.WorkspaceSnapshot, error)
 }
 
 // StreamableHTTPServerHandle 表示一个已启动的 Streamable HTTP MCP server。
@@ -109,8 +124,54 @@ func (h *StreamableHTTPServerHandle) waitErr() error {
 	return h.err
 }
 
+// ParseStdioServerOptions 解析 stdio 模式参数，并支持环境变量兜底。
+func ParseStdioServerOptions(args []string) (StdioServerOptions, error) {
+	options := StdioServerOptions{
+		SchemaOnly:             parseBoolEnvDefault("GONAVI_MCP_SCHEMA_ONLY", false),
+		AccessMode:             strings.TrimSpace(os.Getenv("GONAVI_MCP_ACCESS_MODE")),
+		AllowedConnectionIDs:   ParseAllowedConnectionIDs(os.Getenv("GONAVI_MCP_ALLOW_CONNECTIONS")),
+		ExposeWorkspaceContext: parseBoolEnvDefault("GONAVI_MCP_EXPOSE_WORKSPACE", false),
+		ExposePluginTools:      parseBoolEnvDefault("GONAVI_MCP_EXPOSE_PLUGINS", false),
+	}
+	allowConnectionsRaw := ""
+	fs := flag.NewFlagSet("gonavi-mcp-server stdio", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	fs.BoolVar(&options.SchemaOnly, "schema-only", options.SchemaOnly, "only expose schema inspection tools and omit execute_sql")
+	fs.StringVar(&options.AccessMode, "access-mode", options.AccessMode, "cap MCP access mode: schema-only, readonly, readwrite, or full")
+	fs.StringVar(&allowConnectionsRaw, "allow-connections", "", "comma-separated saved connection IDs visible to this MCP session")
+	fs.BoolVar(&options.ExposeWorkspaceContext, "expose-workspace", options.ExposeWorkspaceContext, "opt-in: expose saved queries and workspace context")
+	fs.BoolVar(&options.ExposePluginTools, "expose-plugins", options.ExposePluginTools, "opt-in: expose enabled plugin tools and skills")
+	if err := fs.Parse(args); err != nil {
+		return StdioServerOptions{}, err
+	}
+	if fs.NArg() > 0 {
+		return StdioServerOptions{}, fmt.Errorf("未知 stdio 参数: %s", strings.Join(fs.Args(), " "))
+	}
+	if strings.TrimSpace(allowConnectionsRaw) != "" {
+		options.AllowedConnectionIDs = ParseAllowedConnectionIDs(allowConnectionsRaw)
+	}
+	normalizedMode, err := NormalizeAccessMode(options.AccessMode)
+	if err != nil {
+		return StdioServerOptions{}, err
+	}
+	options.AccessMode = normalizedMode
+	if options.AccessMode == AccessModeSchemaOnly {
+		options.SchemaOnly = true
+	}
+	return options, nil
+}
+
 // RunAppStdioServer 启动基于真实 GoNavi App 的 stdio MCP server。
 func RunAppStdioServer(ctx context.Context) error {
+	options, err := ParseStdioServerOptions(nil)
+	if err != nil {
+		return err
+	}
+	return RunAppStdioServerWithOptions(ctx, options)
+}
+
+// RunAppStdioServerWithOptions 使用指定作用域选项启动基于真实 GoNavi App 的 stdio MCP server。
+func RunAppStdioServerWithOptions(ctx context.Context, options StdioServerOptions) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -121,7 +182,7 @@ func RunAppStdioServer(ctx context.Context) error {
 	}
 	defer backend.Close(ctx)
 
-	return RunStdioServer(ctx, backend)
+	return RunStdioServerWithOptions(ctx, backend, options)
 }
 
 // errAbandonedStdioHandlers 标记 stdio 优雅窗口耗尽后仍有在途工具调用未完成。
@@ -129,10 +190,21 @@ var errAbandonedStdioHandlers = errors.New("stdio handlers abandoned after shutd
 
 // RunStdioServer 使用指定 backend 启动 stdio MCP server。
 func RunStdioServer(ctx context.Context, backend Backend) error {
+	return RunStdioServerWithOptions(ctx, backend, StdioServerOptions{})
+}
+
+// RunStdioServerWithOptions 使用指定 backend 与作用域选项启动 stdio MCP server。
+func RunStdioServerWithOptions(ctx context.Context, backend Backend, options StdioServerOptions) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	return runStdioServer(ctx, backend, &mcp.StdioTransport{}, stdioShutdownTimeout)
+	return runStdioServerWithOptions(ctx, backend, ServerOptions{
+		SchemaOnly:             options.SchemaOnly,
+		AccessMode:             options.AccessMode,
+		AllowedConnectionIDs:   options.AllowedConnectionIDs,
+		ExposeWorkspaceContext: options.ExposeWorkspaceContext,
+		ExposePluginTools:      options.ExposePluginTools,
+	}, &mcp.StdioTransport{}, stdioShutdownTimeout)
 }
 
 // runStdioServer 包装 Server.Run：ctx 取消后先给在途请求一个优雅窗口
@@ -143,7 +215,11 @@ func RunStdioServer(ctx context.Context, backend Backend) error {
 // HTTP（forceCloseActiveRequests）一致：被放弃的工具调用之后可能在
 // 已关闭的 backend 上报错，属于相比进程永久卡死的有意取舍。
 func runStdioServer(ctx context.Context, backend Backend, transport mcp.Transport, shutdownTimeout time.Duration) error {
-	server := NewServer(backend)
+	return runStdioServerWithOptions(ctx, backend, ServerOptions{}, transport, shutdownTimeout)
+}
+
+func runStdioServerWithOptions(ctx context.Context, backend Backend, options ServerOptions, transport mcp.Transport, shutdownTimeout time.Duration) error {
+	server := NewServerWithOptions(backend, options)
 	runDone := make(chan error, 1)
 	go func() {
 		runDone <- server.Run(ctx, transport)
@@ -224,7 +300,14 @@ func StartStreamableHTTPServer(ctx context.Context, backend Backend, options HTT
 		return nil, err
 	}
 
-	server := NewServerWithOptions(backend, ServerOptions{SchemaOnly: normalized.SchemaOnly})
+	server := NewServerWithOptions(backend, ServerOptions{
+		SchemaOnly:                normalized.SchemaOnly,
+		AccessMode:                normalized.AccessMode,
+		AllowedConnectionIDs:      normalized.AllowedConnectionIDs,
+		ExposeWorkspaceContext:    normalized.ExposeWorkspaceContext,
+		ExposePluginTools:         normalized.ExposePluginTools,
+		WorkspaceSnapshotProvider: normalized.WorkspaceSnapshotProvider,
+	})
 	streamableHandler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server {
 		return server
 	}, &mcp.StreamableHTTPOptions{
@@ -430,13 +513,18 @@ func ParseHTTPServerOptions(args []string) (HTTPServerOptions, error) {
 	}
 
 	options := HTTPServerOptions{
-		Addr:             defaultAddr,
-		Path:             defaultPath,
-		Token:            strings.TrimSpace(os.Getenv("GONAVI_MCP_HTTP_TOKEN")),
-		JSONResponse:     true,
-		SchemaOnly:       parseBoolEnvDefault("GONAVI_MCP_SCHEMA_ONLY", false),
-		AllowNonLoopback: parseBoolEnvDefault("GONAVI_MCP_HTTP_ALLOW_NON_LOOPBACK", false),
+		Addr:                   defaultAddr,
+		Path:                   defaultPath,
+		Token:                  strings.TrimSpace(os.Getenv("GONAVI_MCP_HTTP_TOKEN")),
+		JSONResponse:           true,
+		SchemaOnly:             parseBoolEnvDefault("GONAVI_MCP_SCHEMA_ONLY", false),
+		AccessMode:             strings.TrimSpace(os.Getenv("GONAVI_MCP_ACCESS_MODE")),
+		AllowedConnectionIDs:   ParseAllowedConnectionIDs(os.Getenv("GONAVI_MCP_ALLOW_CONNECTIONS")),
+		ExposeWorkspaceContext: parseBoolEnvDefault("GONAVI_MCP_EXPOSE_WORKSPACE", false),
+		ExposePluginTools:      parseBoolEnvDefault("GONAVI_MCP_EXPOSE_PLUGINS", false),
+		AllowNonLoopback:       parseBoolEnvDefault("GONAVI_MCP_HTTP_ALLOW_NON_LOOPBACK", false),
 	}
+	allowConnectionsRaw := ""
 	fs := flag.NewFlagSet("gonavi-mcp-server http", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	fs.StringVar(&options.Addr, "addr", options.Addr, "HTTP listen address, for example 127.0.0.1:8765")
@@ -444,12 +532,27 @@ func ParseHTTPServerOptions(args []string) (HTTPServerOptions, error) {
 	fs.StringVar(&options.Token, "token", options.Token, "bearer token required by remote MCP clients")
 	fs.BoolVar(&options.JSONResponse, "json-response", options.JSONResponse, "return application/json streamable responses when possible")
 	fs.BoolVar(&options.SchemaOnly, "schema-only", options.SchemaOnly, "only expose schema inspection tools and omit execute_sql")
+	fs.StringVar(&options.AccessMode, "access-mode", options.AccessMode, "cap MCP access mode: schema-only, readonly, readwrite, or full")
+	fs.StringVar(&allowConnectionsRaw, "allow-connections", "", "comma-separated saved connection IDs visible to this MCP session")
+	fs.BoolVar(&options.ExposeWorkspaceContext, "expose-workspace", options.ExposeWorkspaceContext, "opt-in: expose saved queries and workspace context")
+	fs.BoolVar(&options.ExposePluginTools, "expose-plugins", options.ExposePluginTools, "opt-in: expose enabled plugin tools and skills")
 	fs.BoolVar(&options.AllowNonLoopback, "allow-non-loopback", options.AllowNonLoopback, "allow binding HTTP outside loopback for explicit container deployments")
 	if err := fs.Parse(args); err != nil {
 		return HTTPServerOptions{}, err
 	}
 	if fs.NArg() > 0 {
 		return HTTPServerOptions{}, fmt.Errorf("未知 http 参数: %s", strings.Join(fs.Args(), " "))
+	}
+	if strings.TrimSpace(allowConnectionsRaw) != "" {
+		options.AllowedConnectionIDs = ParseAllowedConnectionIDs(allowConnectionsRaw)
+	}
+	normalizedMode, err := NormalizeAccessMode(options.AccessMode)
+	if err != nil {
+		return HTTPServerOptions{}, err
+	}
+	options.AccessMode = normalizedMode
+	if options.AccessMode == AccessModeSchemaOnly {
+		options.SchemaOnly = true
 	}
 	return options, nil
 }

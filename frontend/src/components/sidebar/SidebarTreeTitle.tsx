@@ -16,6 +16,35 @@ import NacosGroupHealthBadge from './NacosGroupHealthBadge';
 import { MetadataHoverCard, MetadataHoverTooltip } from '../common/MetadataHoverCard';
 import { buildSidebarEntityHoverModel } from './sidebarEntityHoverModel';
 import { getActiveConnectionProfileBadge } from '../../utils/connectionProfiles';
+import { resolveRedisDbKeyCount } from './redisSidebarOverview';
+import { useCachedRedisSidebarDbKeyCount } from './redisSidebarOverviewCache';
+
+interface RedisDbSidebarNodeLike {
+  dataRef?: {
+    id?: unknown;
+    redisDB?: unknown;
+    includeRedisDatabases?: ReadonlyArray<number> | null;
+    config?: Record<string, unknown>;
+  } | null;
+}
+
+const RedisDbLiveCountMeta = React.memo(({
+  node,
+  fallbackText,
+}: {
+  node: RedisDbSidebarNodeLike;
+  fallbackText: string;
+}) => {
+  const dbIndex = resolveRedisDbKeyCount(node?.dataRef?.redisDB);
+  const cachedCount = useCachedRedisSidebarDbKeyCount(
+    node?.dataRef,
+    dbIndex ?? -1,
+  );
+  const displayText = cachedCount !== undefined ? cachedCount.toLocaleString() : fallbackText;
+  if (!displayText) return null;
+  return <span className="gn-v2-tree-count">{displayText}</span>;
+});
+RedisDbLiveCountMeta.displayName = 'RedisDbLiveCountMeta';
 
 /** Connection / database state, expressed by the row icon via CSS (no status dot). */
 export type SidebarTreeConnectionStatus = 'loading' | 'success' | 'error' | 'default';
@@ -211,17 +240,19 @@ export const renderSidebarV2TreeTitle = ({
             </span>
           ) : null}
         </span>
-        {statusDot}
       </span>
     );
     return (
-      <MetadataHoverTooltip
-        content={renderMetadataHoverContent(node, displayTitle)}
-        mouseEnterDelay={1.2}
-        rootClassName="gn-v2-tab-hover-tooltip gn-v2-sidebar-table-hover-tooltip"
-      >
-        {connectionTitleNode}
-      </MetadataHoverTooltip>
+      <>
+        <MetadataHoverTooltip
+          content={renderMetadataHoverContent(node, displayTitle)}
+          mouseEnterDelay={1.2}
+          rootClassName="gn-v2-tab-hover-tooltip gn-v2-sidebar-table-hover-tooltip"
+        >
+          {connectionTitleNode}
+        </MetadataHoverTooltip>
+        {statusDot}
+      </>
     );
   }
   const titleNode = (
@@ -261,8 +292,11 @@ export const renderSidebarV2TreeTitle = ({
           statisticsAvailable={nacosHealthAvailable}
         />
       ) : null}
-      {metaText && <span className="gn-v2-tree-count">{metaText}</span>}
-      {statusDot}
+      {node.type === 'redis-db' ? (
+        <RedisDbLiveCountMeta node={node} fallbackText={metaText} />
+      ) : (
+        metaText && <span className="gn-v2-tree-count">{metaText}</span>
+      )}
     </span>
   );
 
@@ -280,6 +314,7 @@ export const renderSidebarV2TreeTitle = ({
     <>
       {wrappedTitleNode}
       {pinIndicator}
+      {statusDot}
     </>
   );
 };

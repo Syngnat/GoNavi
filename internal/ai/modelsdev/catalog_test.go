@@ -65,6 +65,8 @@ func TestLookupResolvesIdsNamesAndWindows(t *testing.T) {
 		{name: "精确命中目录键", model: "claude-sonnet-4-5", want: Entry{Name: "Claude Sonnet 4.5", ContextWindow: 200000}, wantHit: true},
 		{name: "大小写与空格无关", model: "  Claude-Fable-5-1 ", want: Entry{Name: "Claude Fable 5.1", ContextWindow: 1000000}, wantHit: true},
 		{name: "带供应商前缀走末段", model: "anthropic/claude-fable-5-1", want: Entry{Name: "Claude Fable 5.1", ContextWindow: 1000000}, wantHit: true},
+		{name: "带网关路由后缀命中基模型", model: "anthropic/claude-sonnet-4-5:thinking", want: Entry{Name: "Claude Sonnet 4.5", ContextWindow: 200000}, wantHit: true},
+		{name: "网关 free 后缀命中基模型", model: "kimi-k3:free", want: Entry{Name: "Kimi K3", ContextWindow: 256000}, wantHit: true},
 		{name: "网关别名命中自身条目", model: "anyrouter/claude-fable-5-1-reversed", want: Entry{Name: "Fable 5.1 (反向代理)", ContextWindow: 1000000}, wantHit: true},
 		{name: "canonical 回指原模型", model: "claude-fable-5-1", want: Entry{Name: "Claude Fable 5.1", ContextWindow: 1000000}, wantHit: true},
 		{name: "窗口缺失仍回名称", model: "no-window", want: Entry{Name: "No Window"}, wantHit: true},

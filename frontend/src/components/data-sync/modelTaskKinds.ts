@@ -64,12 +64,23 @@ export const DATA_SYNC_FAMILY_KIND_CHOICES: Record<
   ],
 };
 
-/**
- * 运行时能否补建缺失的目标库和目标表。数据同步与旧的一次性迁移任务都可以；
- * CDC 依赖已存在的目标表记检查点，查询写入与对比只碰已有对象。
- */
+import { isRelationalCdcSourceType } from './dataSyncCdcFixSnippets';
+
+// Runtime target creation support: migration and reconcile always allow creating
+// missing targets; generic CDC defaults to false while relational CDC sources
+// (MySQL, PostgreSQL, SQL Server) allow auto-creating missing targets via
+// taskCanCreateTargetForSource.
 export const taskKindCanCreateTarget = (taskKind: DataSyncTaskKind): boolean =>
   taskKind === 'migration' || taskKind === 'reconcile';
+
+export const taskCanCreateTargetForSource = (
+  taskKind: DataSyncTaskKind,
+  sourceType?: string,
+): boolean => {
+  if (taskKindCanCreateTarget(taskKind)) return true;
+  if (taskKind === 'cdc' && isRelationalCdcSourceType(sourceType || '')) return true;
+  return false;
+};
 
 export const dataSyncTaskBelongsToFamily = (
   task: { kind: DataSyncTaskKind },

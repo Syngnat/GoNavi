@@ -1,0 +1,68 @@
+/*
+ * 统一工作台连接树形选择器（会话工作台 / 新建查询 / 用户管理共用）。
+ * 保持与左侧树一致的分组树形结构，加宽选中框与下拉面板，确保长连接名直观可读。
+ */
+
+.gn-workbench-connection-tree-select-host {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  flex: 0 1 auto;
+  align-items: center;
+}
+
+.gn-workbench-connection-tree-select.gn-data-sync-connection-tree-select {
+  width: clamp(240px, 20vw, 300px);
+  min-width: 220px;
+}
+
+.gn-workbench-connection-tree-select .ant-select-selection-item,
+.gn-workbench-connection-tree-select .ant-select-selection-wrap,
+.gn-workbench-connection-tree-popup .ant-select-tree-title,
+.gn-workbench-connection-tree-popup .gn-data-sync-connection-tree-node {
+  min-width: 0;
+}
+
+.gn-workbench-connection-tree-select .ant-select-selection-item {
+  display: flex;
+  align-items: center;
+  padding-inline-end: calc(20px * var(--gn-ui-scale, 1));
+}
+
+.gn-workbench-connection-tree-select .gn-data-sync-connection-tree-node {
+  width: 100%;
+}
+
+.gn-workbench-connection-tree-select .gn-data-sync-connection-tree-node__name {
+  flex: 1 1 auto;
+}
+
+/* 关闭态隐藏引擎类型后缀，把完整宽度留给连接名称本身；引擎标签仍在下拉树中展示。 */
+.gn-workbench-connection-tree-select .gn-data-sync-connection-tree-node__type {
+  display: none;
+}
+
+.gn-workbench-connection-tree-popup {
+  min-width: calc(300px * var(--gn-ui-scale, 1));
+  max-width: min(520px, calc(100vw - 32px));
+}
+
+.gn-workbench-connection-tree-popup .ant-select-tree-node-content-wrapper {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+}
+
+.gn-workbench-connection-tree-popup .gn-data-sync-connection-tree-node {
+  width: 100%;
+  justify-content: flex-start;
+}
+
+.gn-workbench-connection-tree-popup .gn-data-sync-connection-tree-node__name {
+  flex: 1 1 auto;
+}
+
+.gn-workbench-database-select-popup {
+  min-width: calc(220px * var(--gn-ui-scale, 1));
+  max-width: min(460px, calc(100vw - 32px));
+}

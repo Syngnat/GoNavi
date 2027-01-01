@@ -115,7 +115,17 @@ type prestoStreamSink struct {
 
 func (s *prestoStreamSink) columns(columns []prestoColumn) error {
 	s.names = prestoColumnNames(columns)
-	return s.consumer.SetColumns(s.names)
+	if err := s.consumer.SetColumns(s.names); err != nil {
+		return err
+	}
+	if typeConsumer, ok := s.consumer.(QueryStreamColumnTypeConsumer); ok {
+		types := make([]string, len(columns))
+		for i, column := range columns {
+			types[i] = column.Type
+		}
+		return typeConsumer.SetColumnTypes(types)
+	}
+	return nil
 }
 
 func (s *prestoStreamSink) rows(columns []prestoColumn, page [][]interface{}) error {

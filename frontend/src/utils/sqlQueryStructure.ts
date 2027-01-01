@@ -98,8 +98,15 @@ export const getLeadingKeyword = (sql: string, dbType = ''): string => {
   return '';
 };
 
+// SQLite 的方括号标识符在第一个 ] 结束，字符串中的反斜杠是普通字符。
+const sqliteBracketEnd = (text: string, start: number): number => {
+  const end = text.indexOf(']', start + 1);
+  return end === -1 ? text.length - 1 : end;
+};
+
 export const splitSqlTail = (sql: string, dbType = ''): { main: string; tail: string } => {
   const text = (sql || '').replace(/\r\n/g, '\n');
+  const sqlite = /^sqlite3?$/i.test(dbType);
   let inSingle = false;
   let inDouble = false;
   let inBacktick = false;
@@ -150,6 +157,11 @@ export const splitSqlTail = (sql: string, dbType = ''): { main: string; tail: st
         inLineComment = true;
         continue;
       }
+      if (sqlite && ch === '[') {
+        i = sqliteBracketEnd(text, i);
+        lastMeaningful = i;
+        continue;
+      }
       if (ch === '$') {
         const m = text.slice(i).match(/^\$[A-Za-z0-9_]*\$/);
         if (m && m[0]) {
@@ -163,7 +175,7 @@ export const splitSqlTail = (sql: string, dbType = ''): { main: string; tail: st
 
     if (escaped) {
       escaped = false;
-    } else if ((inSingle || inDouble) && ch === '\\') {
+    } else if (!sqlite && (inSingle || inDouble) && ch === '\\') {
       escaped = true;
     } else {
       if (!inDouble && !inBacktick && ch === "'") inSingle = !inSingle;
@@ -209,6 +221,7 @@ const matchesKeyword = (sql: string, start: number, words: string[], dbType: str
 export const findTopLevelKeyword = (sql: string, keyword: string, dbType = ''): number => {
   const text = sql;
   const words = keyword.toLowerCase().trim().split(/\s+/);
+  const sqlite = /^sqlite3?$/i.test(dbType);
   let inSingle = false;
   let inDouble = false;
   let inBacktick = false;
@@ -256,6 +269,10 @@ export const findTopLevelKeyword = (sql: string, keyword: string, dbType = ''): 
         }
         continue;
       }
+      if (sqlite && ch === '[') {
+        i = sqliteBracketEnd(text, i);
+        continue;
+      }
       if (ch === '$') {
         const m = text.slice(i).match(/^\$[A-Za-z0-9_]*\$/);
         if (m && m[0]) {
@@ -270,7 +287,7 @@ export const findTopLevelKeyword = (sql: string, keyword: string, dbType = ''): 
       escaped = false;
       continue;
     }
-    if ((inSingle || inDouble) && ch === '\\') {
+    if (!sqlite && (inSingle || inDouble) && ch === '\\') {
       escaped = true;
       continue;
     }
@@ -313,6 +330,7 @@ export const findCteBodyStart = (sql: string, dbType: string): number => {
   const text = sql;
   if (getLeadingKeyword(text, dbType) !== 'with') return 0;
 
+  const sqlite = /^sqlite3?$/i.test(dbType);
   let inSingle = false;
   let inDouble = false;
   let inBacktick = false;
@@ -357,6 +375,10 @@ export const findCteBodyStart = (sql: string, dbType: string): number => {
         }
         continue;
       }
+      if (sqlite && ch === '[') {
+        i = sqliteBracketEnd(text, i);
+        continue;
+      }
       if (ch === '$') {
         const m = text.slice(i).match(/^\$[A-Za-z0-9_]*\$/);
         if (m && m[0]) {
@@ -371,7 +393,7 @@ export const findCteBodyStart = (sql: string, dbType: string): number => {
       escaped = false;
       continue;
     }
-    if ((inSingle || inDouble) && ch === '\\') {
+    if (!sqlite && (inSingle || inDouble) && ch === '\\') {
       escaped = true;
       continue;
     }

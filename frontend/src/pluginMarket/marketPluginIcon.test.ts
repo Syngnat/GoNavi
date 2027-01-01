@@ -54,6 +54,33 @@ describe('resolve market plugin icon', () => {
     expect(api.detail).toHaveBeenCalledWith(hualongPlugin.id);
   });
 
+  it('keeps providerId when an official AI provider manifest declares both top-level icon and aiProviders', async () => {
+    const a6apiPlugin: MarketPlugin = {
+      ...hualongPlugin,
+      id: 'com.gonavi.a6api-ai',
+      name: 'A6API',
+      version: '1.0.1',
+      manifest: {
+        schemaVersion: 1,
+        apiVersion: 1,
+        id: 'com.gonavi.a6api-ai',
+        name: 'A6API',
+        version: '1.0.1',
+        icon: 'icons/provider.png',
+        permissions: [],
+        contributes: {
+          aiProviders: [{ id: 'a6api', name: 'A6API', command: 'provider', icon: 'icons/provider.png', supportsTools: true, supportsImages: false, models: [] }],
+        },
+      },
+    };
+    await expect(resolveMarketPluginIcon(a6apiPlugin, sourceId)).resolves.toEqual([
+      'https://raw.githubusercontent.com/Syngnat/GoNavi-Plugin-Market/HEAD/plugins/a6api-ai-provider/icons/provider.png',
+      'https://raw.githubusercontent.com/Syngnat/GoNavi-Plugin-Market/HEAD/plugins/a6api-ai/icons/provider.png',
+      'https://raw.githubusercontent.com/Syngnat/GoNavi-Plugin-Market/HEAD/icons/provider.png',
+    ]);
+    expect(api.detail).not.toHaveBeenCalled();
+  });
+
   it('uses the manifest declaration without fetching the detail again', async () => {
     await expect(resolveMarketPluginIcon(plugin, sourceId)).resolves.toEqual([
       'https://raw.githubusercontent.com/author/tool/HEAD/frontend/icon.png',

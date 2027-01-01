@@ -21,6 +21,15 @@ func NewRegistry() *Registry {
 	if err := registry.Register(NewMongoDBAdapter()); err != nil {
 		panic(fmt.Sprintf("register built-in MongoDB CDC adapter: %v", err))
 	}
+	if err := registry.Register(NewMySQLAdapter()); err != nil {
+		panic(fmt.Sprintf("register built-in MySQL CDC adapter: %v", err))
+	}
+	if err := registry.Register(NewPostgresAdapter()); err != nil {
+		panic(fmt.Sprintf("register built-in PostgreSQL CDC adapter: %v", err))
+	}
+	if err := registry.Register(NewSQLServerAdapter()); err != nil {
+		panic(fmt.Sprintf("register built-in SQL Server CDC adapter: %v", err))
+	}
 	return registry
 }
 
@@ -101,19 +110,49 @@ func (r *Registry) Names() []string {
 	return names
 }
 
+// SupportedSources returns the sorted normalized source families that have a
+// registered CDC adapter.
+func (r *Registry) SupportedSources() []string {
+	if r == nil {
+		return []string{}
+	}
+	r.mu.RLock()
+	sources := make([]string, 0, len(r.bySource))
+	for source := range r.bySource {
+		sources = append(sources, source)
+	}
+	r.mu.RUnlock()
+	sort.Strings(sources)
+	return sources
+}
+
 func normalize(value string) string {
 	return strings.ToLower(strings.TrimSpace(value))
 }
 
 func normalizeSourceType(value string) string {
 	switch normalize(value) {
-	case "postgresql", "kingbase", "highgo", "vastbase", "opengauss", "gaussdb":
+	case "postgresql", "pg", "pgx", "timescaledb", "kingbase", "highgo", "vastbase", "opengauss", "gaussdb", "gbase8c":
 		return "postgres"
 	case "mariadb", "oceanbase", "goldendb":
 		return "mysql"
+	case "mssql":
+		return "sqlserver"
 	case "mongo", "mongodb-v1", "mongodbv1":
 		return "mongodb"
 	default:
 		return normalize(value)
+	}
+}
+
+// IsRelationalSource reports whether sourceType belongs to a structured
+// relational CDC source family (MySQL, PostgreSQL, or SQL Server) as opposed
+// to a schemaless document source such as MongoDB.
+func IsRelationalSource(sourceType string) bool {
+	switch normalizeSourceType(sourceType) {
+	case "mysql", "postgres", "sqlserver":
+		return true
+	default:
+		return false
 	}
 }

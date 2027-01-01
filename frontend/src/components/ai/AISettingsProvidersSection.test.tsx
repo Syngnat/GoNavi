@@ -16,6 +16,8 @@ const REQUIRED_KEYS = [
   'ai_settings.provider.empty.title',
   'ai_settings.provider.builtin',
   'ai_settings.provider.partners',
+  'ai_settings.provider.partner.a6api.title',
+  'ai_settings.provider.partner.a6api.benefit',
   'ai_settings.provider.partner.hualong.benefit',
   'ai_settings.provider.partner.promo_label',
   'ai_settings.provider.partner.copying',
@@ -161,13 +163,14 @@ describe('AISettingsProvidersSection', () => {
     }
   });
 
-  it('renders configured-provider chips beside the restored catalog', () => {
+  it('renders configured-provider chips beside the inline provider directory gallery', () => {
     const markup = wrap();
     expect(markup).toContain('Provider catalog');
     expect(markup).toContain('gonavi-ai-provider-chips');
     expect(markup).toContain('gonavi-ai-provider-row gonavi-ai-provider-chip is-active');
     expect(markup).toContain('is-draggable');
-    expect(markup).toContain('gonavi-ai-provider-add-preset-select');
+    expect(markup).toContain('ai-provider-directory-gallery');
+    expect(markup).not.toContain('gonavi-ai-provider-add-preset-select');
     expect(markup).toContain('Default');
     expect(markup).not.toContain('gonavi-ai-provider-config-card');
   });
@@ -238,16 +241,17 @@ describe('AISettingsProvidersSection', () => {
 
   it('renders the restored vertical editor while retaining the provider dropdown', () => {
     const markup = wrap({ isEditing: true, editingProvider: provider, watchedPresetKey: 'openai', watchedApiFormat: 'openai', onSyncProviderModels: async () => [] });
-    const endpointLabelIndex = markup.indexOf('URL');
-    const apiKeyLabelIndex = markup.indexOf('API Key');
+    const endpointFieldIndex = markup.indexOf('gonavi-ai-provider-field-url');
+    const apiKeyFieldIndex = markup.indexOf('gonavi-ai-provider-field-key');
     expect(markup).not.toContain('Edit model provider');
     expect(markup).toContain('Display name (optional)');
     expect(markup).toContain('Provider');
     expect(markup).toContain('gonavi-ai-provider-preset-select');
     expect(markup.match(/gonavi-ai-provider-preset-select/g)).toHaveLength(1);
     expect(markup).toContain('Custom headers');
+    expect(markup).toContain('Custom request body');
     expect(markup).toContain('Default model');
-    expect(markup).toContain('Sync upstream');
+    expect(markup).toContain('Fetch models');
     expect(markup).toContain('Auto-completion model');
     expect(markup).not.toContain('Favorite chat models');
     expect(markup).not.toContain('Max output tokens');
@@ -262,9 +266,9 @@ describe('AISettingsProvidersSection', () => {
     expect(markup).not.toContain('API Endpoint (URL)');
     expect(markup).toContain('ant-form-vertical');
     expect(markup).not.toContain('gonavi-ai-provider-form-section');
-    expect(endpointLabelIndex).toBeGreaterThan(-1);
-    expect(apiKeyLabelIndex).toBeGreaterThan(-1);
-    expect(endpointLabelIndex).toBeLessThan(apiKeyLabelIndex);
+    expect(endpointFieldIndex).toBeGreaterThan(-1);
+    expect(apiKeyFieldIndex).toBeGreaterThan(-1);
+    expect(endpointFieldIndex).toBeLessThan(apiKeyFieldIndex);
     expect(markup).toContain('gonavi-ai-provider-kv-add');
     expect(markup).not.toContain('gonavi-ai-provider-connection-fields is-inline');
     expect(markup).not.toContain('Connection field layout');

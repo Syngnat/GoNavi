@@ -40,8 +40,10 @@ func TestBuildWindowsPowerShellScriptWaitsRetriesAndRollsBack(t *testing.T) {
 	script := buildWindowsPowerShellScript()
 
 	mustContain := []string{
-		`while (Get-Process -Id $HostProcessId -ErrorAction SilentlyContinue)`,
-		`$waitedSeconds -ge 90`,
+		`function Wait-ForUpdateHostExit`,
+		`$HostExited = Wait-ForUpdateHostExit -ProcessId $HostProcessId -TimeoutSeconds 90`,
+		`if (-not $HostExited)`,
+		`throw 'host process still running after 90 seconds'`,
 		`Start-Sleep -Seconds 3`,
 		`for ($attempt = 0; $attempt -lt 15; $attempt++)`,
 		`if ($PreviousTargetBackedUp -or $TargetWriteStarted)`,

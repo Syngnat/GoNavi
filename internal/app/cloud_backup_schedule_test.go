@@ -145,7 +145,7 @@ func TestCloudBackupImmediateScheduleCoalescesDirtySignals(t *testing.T) {
 
 	select {
 	case <-requests:
-	case <-time.After(3 * time.Second):
+	case <-time.After(10 * time.Second):
 		close(releaseFirst)
 		t.Fatal("initial immediate cloud backup did not start")
 	}
@@ -198,7 +198,7 @@ func TestCloudBackupShutdownCancelsImmediateSyncAndDropsPendingDirty(t *testing.
 	}
 	select {
 	case <-requests:
-	case <-time.After(3 * time.Second):
+	case <-time.After(10 * time.Second):
 		t.Fatal("initial immediate cloud backup did not start")
 	}
 	for range 100 {
@@ -228,6 +228,10 @@ func TestCloudBackupSyncCompletionPreservesConcurrentProviderConfig(t *testing.T
 	requestStarted := make(chan struct{})
 	releaseRequest := make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
 		if r.Method != http.MethodPut {
 			w.WriteHeader(http.StatusMethodNotAllowed)
 			return

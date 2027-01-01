@@ -42,7 +42,7 @@ export const storeState = (() => ({
     sqlEditorFontSize: null as number | null,
     sqlEditorFontSizeFollowGlobal: true,
   },
-  sqlFormatOptions: { keywordCase: 'upper' as 'upper' | 'lower' },
+  sqlFormatOptions: { keywordCase: 'upper' as 'upper' | 'lower', style: 'datagrip' as 'datagrip' | 'standard' },
   setSqlFormatOptions: vi.fn(),
   queryOptions: {
     maxRows: 5000,

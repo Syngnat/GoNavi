@@ -232,6 +232,18 @@ const SQL_ERROR_RULES: SqlErrorSemanticRule[] = [
       /connection timeout/i,
     ],
   },
+  {
+    key: 'result_transport_failed',
+    fallbackLabel: 'Query result transfer or parse failed',
+    fallbackExplanation: 'The database query may have finished, but the result set was too large or the response was truncated during IPC/network transfer before JSON parsing completed (this is not a database error).',
+    fallbackSuggestion: 'Add a LIMIT clause to narrow the preview result, or use "Stream export query data" so the backend streams rows directly to a file without crossing frontend memory or IPC.',
+    patterns: [
+      /unexpected end of json input/i,
+      /json parse error:\s*unexpected eof/i,
+      /cannot create a string longer than/i,
+      /invalid string length/i,
+    ],
+  },
 ];
 
 const GENERIC_SQL_ERROR_RULE: SqlErrorSemanticRule = {

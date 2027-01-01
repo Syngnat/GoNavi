@@ -48,8 +48,11 @@ const hasColumn = (columns: string[], target: string): boolean => {
 };
 
 const findColumn = (columns: string[], target: string): string => {
+  if (columns.includes(target)) return target;
   const normalizedTarget = normalizeColumnName(target).toLowerCase();
-  return columns.find((column) => normalizeColumnName(column).toLowerCase() === normalizedTarget) || target;
+  const matches = columns.filter((column) => normalizeColumnName(column).toLowerCase() === normalizedTarget);
+  // 仅有一个候选时才兼容驱动返回的大小写差异。歧义时保留原键，让缺失定位值的检查阻止提交。
+  return matches.length === 1 ? matches[0] : target;
 };
 
 const GONAVI_INTERNAL_COLUMN_PREFIX = '__gonavi';
@@ -171,8 +174,11 @@ const resolveAllColumnsLocatorValues = (
 ): ResolveRowLocatorValuesResult => {
   const hidden = new Set((locator.hiddenColumns || []).map((column) => normalizeColumnName(column).toLowerCase()));
   const rowKeys = Object.keys(row || {});
-  const rowKeyByLower = new Map<string, string>();
-  rowKeys.forEach((key) => rowKeyByLower.set(normalizeColumnName(key).toLowerCase(), key));
+  const rowKeyByLower = new Map<string, string | undefined>();
+  rowKeys.forEach((key) => {
+    const lower = normalizeColumnName(key).toLowerCase();
+    rowKeyByLower.set(lower, rowKeyByLower.has(lower) ? undefined : key);
+  });
 
   const candidateColumns = (locator.columns.length > 0 ? locator.columns : rowKeys)
     .map(normalizeColumnName)
@@ -182,7 +188,9 @@ const resolveAllColumnsLocatorValues = (
 
   const values: Record<string, any> = {};
   candidateColumns.forEach((column) => {
-    const rowKey = rowKeyByLower.get(column.toLowerCase());
+    const rowKey = Object.prototype.hasOwnProperty.call(row, column)
+      ? column
+      : rowKeyByLower.get(column.toLowerCase());
     if (rowKey === undefined) return;
     const value = row?.[rowKey];
     if (value === null || value === undefined || value === '') return;

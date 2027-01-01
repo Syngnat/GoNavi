@@ -45,28 +45,45 @@ func (a *App) loadCloudBackupConfig() (CloudBackupConfig, error) {
 }
 
 func (a *App) loadCloudBackupSecrets() (cloudBackupSecrets, error) {
-	a.cloudBackupSecretMu.Lock()
-	defer a.cloudBackupSecretMu.Unlock()
+	secrets, _, err := a.loadCloudBackupSecretsUnlocked(true, true, true)
+	return secrets, err
+}
+
+func (a *App) loadCloudBackupSecretsWithLegacyFlag() (cloudBackupSecrets, bool, error) {
 	return a.loadCloudBackupSecretsUnlocked(true, true, true)
 }
 
-func (a *App) loadCloudBackupProviderSecrets(provider string) (cloudBackupSecrets, error) {
-	a.cloudBackupSecretMu.Lock()
-	defer a.cloudBackupSecretMu.Unlock()
+func (a *App) loadCloudBackupRemoteSecrets(provider string) (cloudBackupSecrets, error) {
 	if provider == CloudBackupProviderS3 {
-		return a.loadCloudBackupSecretsUnlocked(false, true, true)
+		secrets, _, err := a.loadCloudBackupSecretsUnlocked(false, true, false)
+		return secrets, err
 	}
-	return a.loadCloudBackupSecretsUnlocked(true, false, true)
+	secrets, _, err := a.loadCloudBackupSecretsUnlocked(true, false, false)
+	return secrets, err
 }
 
-func (a *App) loadCloudBackupSecretsUnlocked(includeWebDAV, includeS3, includeEncryption bool) (cloudBackupSecrets, error) {
+func (a *App) loadCloudBackupEncryptionSecret() (cloudBackupSecrets, error) {
+	secrets, _, err := a.loadCloudBackupSecretsUnlocked(false, false, true)
+	return secrets, err
+}
+
+func (a *App) loadCloudBackupProviderSecrets(provider string) (cloudBackupSecrets, error) {
+	if provider == CloudBackupProviderS3 {
+		secrets, _, err := a.loadCloudBackupSecretsUnlocked(false, true, true)
+		return secrets, err
+	}
+	secrets, _, err := a.loadCloudBackupSecretsUnlocked(true, false, true)
+	return secrets, err
+}
+
+func (a *App) loadCloudBackupSecretsUnlocked(includeWebDAV, includeS3, includeEncryption bool) (cloudBackupSecrets, bool, error) {
 	var secrets cloudBackupSecrets
 	webDAVLoaded, s3Loaded, encryptionLoaded := !includeWebDAV, !includeS3, !includeEncryption
 	if includeWebDAV {
 		var value cloudBackupWebDAVSecrets
 		loaded, err := a.readCloudBackupSecret(cloudBackupWebDAVSecretID, &value)
 		if err != nil {
-			return cloudBackupSecrets{}, err
+			return cloudBackupSecrets{}, false, err
 		}
 		webDAVLoaded = loaded
 		if loaded {
@@ -77,7 +94,7 @@ func (a *App) loadCloudBackupSecretsUnlocked(includeWebDAV, includeS3, includeEn
 		var value cloudBackupS3Secrets
 		loaded, err := a.readCloudBackupSecret(cloudBackupS3SecretID, &value)
 		if err != nil {
-			return cloudBackupSecrets{}, err
+			return cloudBackupSecrets{}, false, err
 		}
 		s3Loaded = loaded
 		if loaded {
@@ -88,7 +105,7 @@ func (a *App) loadCloudBackupSecretsUnlocked(includeWebDAV, includeS3, includeEn
 		var value cloudBackupEncryptionSecret
 		loaded, err := a.readCloudBackupSecret(cloudBackupEncryptionID, &value)
 		if err != nil {
-			return cloudBackupSecrets{}, err
+			return cloudBackupSecrets{}, false, err
 		}
 		encryptionLoaded = loaded
 		if loaded {
@@ -96,16 +113,16 @@ func (a *App) loadCloudBackupSecretsUnlocked(includeWebDAV, includeS3, includeEn
 		}
 	}
 	if webDAVLoaded && s3Loaded && encryptionLoaded {
-		return secrets, nil
+		return secrets, false, nil
 	}
 
 	var legacy cloudBackupSecrets
 	legacyLoaded, err := a.readCloudBackupSecret(cloudBackupLegacySecretID, &legacy)
 	if err != nil {
-		return cloudBackupSecrets{}, err
+		return cloudBackupSecrets{}, false, err
 	}
 	if !legacyLoaded {
-		return secrets, nil
+		return secrets, false, nil
 	}
 	if includeWebDAV && !webDAVLoaded {
 		secrets.WebDAVUsername, secrets.WebDAVPassword = legacy.WebDAVUsername, legacy.WebDAVPassword
@@ -116,7 +133,7 @@ func (a *App) loadCloudBackupSecretsUnlocked(includeWebDAV, includeS3, includeEn
 	if includeEncryption && !encryptionLoaded {
 		secrets.EncryptionPassword = legacy.EncryptionPassword
 	}
-	return secrets, nil
+	return secrets, true, nil
 }
 
 func (a *App) readCloudBackupSecret(id string, target any) (bool, error) {
@@ -153,6 +170,8 @@ func (a *App) saveCloudBackupStateUnlocked(config CloudBackupConfig) error {
 	config.HasWebDAVCredential = false
 	config.HasS3Credential = false
 	config.HasEncryptionKey = false
+	config.WebDAVUsernameHint = ""
+	config.S3AccessKeyHint = ""
 	payload, err := json.MarshalIndent(cloudBackupPersisted{SchemaVersion: cloudBackupConfigSchemaVersion, Config: config}, "", "  ")
 	if err != nil {
 		return err
@@ -197,26 +216,51 @@ func (a *App) updateCloudBackupState(update func(*CloudBackupConfig) error) (Clo
 func (a *App) saveCloudBackupSecrets(secrets cloudBackupSecrets) error {
 	a.cloudBackupSecretMu.Lock()
 	defer a.cloudBackupSecretMu.Unlock()
+	return a.saveCloudBackupSecretsUnlocked(secrets)
+}
+
+func (a *App) saveCloudBackupSecretsUnlocked(secrets cloudBackupSecrets) error {
 
 	values := []struct {
 		id    string
+		empty bool
 		value any
 	}{
-		{cloudBackupWebDAVSecretID, cloudBackupWebDAVSecrets{Username: secrets.WebDAVUsername, Password: secrets.WebDAVPassword}},
-		{cloudBackupS3SecretID, cloudBackupS3Secrets{AccessKey: secrets.S3AccessKey, SecretKey: secrets.S3SecretKey}},
-		{cloudBackupEncryptionID, cloudBackupEncryptionSecret{Password: secrets.EncryptionPassword}},
+		{
+			id:    cloudBackupWebDAVSecretID,
+			empty: strings.TrimSpace(secrets.WebDAVUsername) == "" && strings.TrimSpace(secrets.WebDAVPassword) == "",
+			value: cloudBackupWebDAVSecrets{Username: secrets.WebDAVUsername, Password: secrets.WebDAVPassword},
+		},
+		{
+			id:    cloudBackupS3SecretID,
+			empty: strings.TrimSpace(secrets.S3AccessKey) == "" && strings.TrimSpace(secrets.S3SecretKey) == "",
+			value: cloudBackupS3Secrets{AccessKey: secrets.S3AccessKey, SecretKey: secrets.S3SecretKey},
+		},
+		{
+			id:    cloudBackupEncryptionID,
+			empty: strings.TrimSpace(secrets.EncryptionPassword) == "",
+			value: cloudBackupEncryptionSecret{Password: secrets.EncryptionPassword},
+		},
 	}
-	entries := make([]cloudBackupSecretSnapshot, 0, len(values)+1)
+	type pendingSecretWrite struct {
+		ref     string
+		empty   bool
+		payload []byte
+	}
+	entries := make([]pendingSecretWrite, 0, len(values))
 	for _, value := range values {
 		ref, err := cloudBackupSecretRef(value.id)
 		if err != nil {
 			return err
 		}
-		payload, err := json.Marshal(value.value)
-		if err != nil {
-			return err
+		var payload []byte
+		if !value.empty {
+			payload, err = json.Marshal(value.value)
+			if err != nil {
+				return err
+			}
 		}
-		entries = append(entries, cloudBackupSecretSnapshot{ref: ref, payload: payload})
+		entries = append(entries, pendingSecretWrite{ref: ref, empty: value.empty, payload: payload})
 	}
 	legacyRef, err := cloudBackupSecretRef(cloudBackupLegacySecretID)
 	if err != nil {
@@ -224,26 +268,42 @@ func (a *App) saveCloudBackupSecrets(secrets cloudBackupSecrets) error {
 	}
 
 	snapshots := make([]cloudBackupSecretSnapshot, 0, len(entries)+1)
-	for _, entry := range append(entries, cloudBackupSecretSnapshot{ref: legacyRef}) {
+	for _, entry := range entries {
 		payload, getErr := a.secretStore.Get(entry.ref)
 		if getErr != nil && !os.IsNotExist(getErr) {
 			return getErr
 		}
 		snapshots = append(snapshots, cloudBackupSecretSnapshot{ref: entry.ref, payload: payload, exists: getErr == nil})
 	}
+	legacyPayload, legacyGetErr := a.secretStore.Get(legacyRef)
+	if legacyGetErr != nil && !os.IsNotExist(legacyGetErr) {
+		return legacyGetErr
+	}
+	snapshots = append(snapshots, cloudBackupSecretSnapshot{ref: legacyRef, payload: legacyPayload, exists: legacyGetErr == nil})
+
 	rollback := func(saveErr error) error {
 		if rollbackErr := a.restoreCloudBackupSecretSnapshots(snapshots); rollbackErr != nil {
 			return fmt.Errorf("%w (secret rollback failed: %v)", saveErr, rollbackErr)
 		}
 		return saveErr
 	}
-	for _, entry := range entries {
+	for i, entry := range entries {
+		if entry.empty {
+			if snapshots[i].exists {
+				if err := a.secretStore.Delete(entry.ref); err != nil && !os.IsNotExist(err) {
+					return rollback(err)
+				}
+			}
+			continue
+		}
 		if err := a.secretStore.Put(entry.ref, entry.payload); err != nil {
 			return rollback(err)
 		}
 	}
-	if err := a.secretStore.Delete(legacyRef); err != nil && !os.IsNotExist(err) {
-		return rollback(err)
+	if snapshots[len(snapshots)-1].exists {
+		if err := a.secretStore.Delete(legacyRef); err != nil && !os.IsNotExist(err) {
+			return rollback(err)
+		}
 	}
 	return nil
 }

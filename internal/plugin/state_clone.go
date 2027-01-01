@@ -98,6 +98,39 @@ func cloneContributions(c Contributions) Contributions {
 		action.Scopes = append([]string(nil), action.Scopes...)
 		clone.ConnectionActions[i] = action
 	}
+	clone.Sidebar = make([]SidebarGroup, len(c.Sidebar))
+	for i, group := range c.Sidebar {
+		if group.Open != nil {
+			open := *group.Open
+			group.Open = &open
+		}
+		clone.Sidebar[i] = group
+	}
+	clone.Views = append([]View(nil), c.Views...)
+	clone.Keybindings = append([]Keybinding(nil), c.Keybindings...)
+	clone.SettingsSections = append([]SettingsSection(nil), c.SettingsSections...)
+	clone.QueryEditorActions = make([]QueryEditorAction, len(c.QueryEditorActions))
+	for i, action := range c.QueryEditorActions {
+		action.Dialects = append([]string(nil), action.Dialects...)
+		clone.QueryEditorActions[i] = action
+	}
+	clone.DataGridCellRenderers = make([]DataGridCellRenderer, len(c.DataGridCellRenderers))
+	for i, renderer := range c.DataGridCellRenderers {
+		renderer.FormatHints = append([]string(nil), renderer.FormatHints...)
+		clone.DataGridCellRenderers[i] = renderer
+	}
+	clone.StatusBarWidgets = make([]StatusBarWidget, len(c.StatusBarWidgets))
+	for i, widget := range c.StatusBarWidgets {
+		if widget.RefreshSeconds != nil {
+			refresh := *widget.RefreshSeconds
+			widget.RefreshSeconds = &refresh
+		}
+		if widget.Target != nil {
+			target := *widget.Target
+			widget.Target = &target
+		}
+		clone.StatusBarWidgets[i] = widget
+	}
 	return clone
 }
 
@@ -105,6 +138,30 @@ func cloneUINode(node UINode) UINode {
 	clone := node
 	clone.Arguments = append(json.RawMessage(nil), node.Arguments...)
 	clone.Columns = append([]Column(nil), node.Columns...)
+	if node.DefaultOpen != nil {
+		open := *node.DefaultOpen
+		clone.DefaultOpen = &open
+	}
+	if node.Percent != nil {
+		percent := *node.Percent
+		clone.Percent = &percent
+	}
+	if node.Items != nil {
+		clone.Items = append([]UIKeyValueItem(nil), node.Items...)
+	}
+	if node.Lines != nil {
+		clone.Lines = append([]string(nil), node.Lines...)
+	}
+	if node.Fields != nil {
+		clone.Fields = make([]UIFormField, len(node.Fields))
+		for i, field := range node.Fields {
+			field.DefaultValue = append(json.RawMessage(nil), field.DefaultValue...)
+			if field.Options != nil {
+				field.Options = append([]UIFormOption(nil), field.Options...)
+			}
+			clone.Fields[i] = field
+		}
+	}
 	clone.Children = make([]UINode, len(node.Children))
 	for i, child := range node.Children {
 		clone.Children[i] = cloneUINode(child)

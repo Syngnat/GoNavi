@@ -1,6 +1,20 @@
-/* v2-theme-workbench.css：按区域拆分为 v2ThemeWorkbench/ 下的分片，导入顺序即原层叠顺序，勿调换。 */
+/* v2-theme-workbench.css: split by area under v2ThemeWorkbench/; keep import order unchanged for cascade precedence. */
 @import './v2ThemeWorkbench/v2-theme-workbench-01-v2-query-editor.css';
 @import './v2ThemeWorkbench/v2-theme-workbench-02-v2-table-designer.css';
 @import './v2ThemeWorkbench/v2-theme-workbench-03-v2-redis-workbench.css';
 @import './v2ThemeWorkbench/v2-theme-workbench-04-push-total-to.css';
 @import './v2ThemeWorkbench/v2-theme-workbench-05-v2-table-overview.css';
+@import './v2ThemeWorkbench/v2-theme-workbench-06-v2-redis-inspector.css';
+@import './v2ThemeWorkbench/v2-theme-workbench-07-v2-redis-sidebar.css';
+@import './v2ThemeWorkbench/v2-theme-workbench-08-v2-redis-motion.css';
+@import './v2ThemeWorkbench/v2-theme-workbench-09-v2-redis-monitor.css';
+@import './v2ThemeWorkbench/v2-theme-workbench-10-v2-redis-monitor-tables.css';
+@import './v2ThemeWorkbench/v2-theme-workbench-11-v2-cloud-backup.css';
+@import './v2ThemeWorkbench/v2-theme-workbench-12-v2-cloud-backup-controls.css';
+@import './v2ThemeWorkbench/v2-theme-workbench-13-v2-cloud-backup-restore-modal.css';
+@import './v2ThemeWorkbench/v2-theme-workbench-14-v2-update-release-notes-modal.css';
+@import './v2ThemeWorkbench/v2-theme-workbench-15-v2-about-workbench.css';
+@import './v2ThemeWorkbench/v2-theme-workbench-16-v2-about-inspector-glass.css';
+@import './v2ThemeWorkbench/v2-theme-workbench-17-v2-redis-liquid-glass.css';
+@import './v2ThemeWorkbench/v2-theme-workbench-18-v2-redis-partial-scan.css';
+@import './v2ThemeWorkbench/v2-theme-workbench-19-v2-nacos-liquid-glass.css';

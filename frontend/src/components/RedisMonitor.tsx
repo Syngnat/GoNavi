@@ -1,499 +1,669 @@
-import React, { useCallback, useState, useEffect, useRef } from 'react';
-import { Card, Row, Col, Statistic, Button, Tag, Typography, Spin } from 'antd';
-import { AreaChart, Area, XAxis, YAxis, Tooltip as RechartsTooltip, ResponsiveContainer, CartesianGrid, Legend, LineChart, Line } from 'recharts';
-import {
-  DesktopOutlined,
-  DashboardOutlined,
-  ApiOutlined,
-  HddOutlined,
-  ReloadOutlined,
-  PlayCircleOutlined,
-  PauseCircleOutlined
-} from '@ant-design/icons';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Spin } from 'antd';
 import { useStore } from '../store';
 import { SavedConnection } from '../types';
 import { buildRpcConnectionConfig } from '../utils/connectionRpcConfig';
 import { t, type I18nParams } from '../i18n';
 import { useOptionalI18n } from '../i18n/provider';
-import { RedisGetServerInfo } from '../../wailsjs/go/app/App';
-
-const { Title, Text } = Typography;
+import {
+    DEFAULT_BACKGROUND_POLL_IDLE_SUSPEND_MS,
+    isDocumentHidden,
+    isUserIdle,
+    markUserActivity,
+    subscribeDocumentVisibility,
+    subscribeUserActivity,
+} from '../utils/documentVisibilityPause';
+import { readEffectiveBodyMotionLevel, type GonaviMotionLevel } from '../utils/motionRuntime';
+import { RedisExecuteCommand, RedisGetServerInfo } from '../../wailsjs/go/app/App';
+import {
+    parseRedisClientList,
+    parseRedisCommandStats,
+    parseRedisKeyspaceDbs,
+    parseRedisMetricPoint,
+    parseRedisSlowlog,
+    type RedisClientEntry,
+    type RedisCommandStatEntry,
+    type RedisMonitorMetricPoint,
+    type RedisSlowlogEntry,
+} from './redisMonitor/redisMonitorParsers';
+import {
+    RedisMonitorHeader,
+    type RedisMonitorIntervalMs,
+    type RedisMonitorTabKey,
+} from './redisMonitor/RedisMonitorHeader';
+import { RedisMonitorOverviewTab } from './redisMonitor/RedisMonitorOverviewTab';
+import {
+    RedisClientListPanel,
+    RedisCommandStatsPanel,
+    RedisServerInfoPanel,
+    RedisSlowlogPanel,
+} from './redisMonitor/RedisMonitorDiagnosticsTabs';
 
 interface RedisMonitorProps {
-  connectionId: string;
-  redisDB: number;
-  isActive?: boolean;
+    connectionId: string;
+    redisDB: number;
+    isActive?: boolean;
 }
 
-// Data point for charts
-interface MetricPoint {
-  timestamp: number;
-  qps: number;
-  memory: number; // in MB
-  memory_rss: number; // in MB
-  clients: number;
-  cpuSys: number;
-  cpuUser: number;
-  hitRate: number;
-  keys: number;
-}
-
-const MAX_HISTORY_POINTS = 60; // Keep up to 60 data points
-const POLL_INTERVAL_MS = 2000;
-const formatMetricTimestamp = (timestamp: unknown) => {
-  const value = Number(timestamp);
-  if (!Number.isFinite(value)) return '';
-
-  return new Date(value).toLocaleTimeString([], {
-    hour12: false,
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
-};
+const MAX_HISTORY_POINTS = 60;
+const DEFAULT_POLL_INTERVAL_MS: RedisMonitorIntervalMs = 2000;
+const INFO_PANEL_POLL_SYNC_INTERVAL_MS = 10_000;
+const EMPTY_KEYSPACE = parseRedisKeyspaceDbs({});
 
 const RedisMonitor: React.FC<RedisMonitorProps> = ({ connectionId, redisDB, isActive = true }) => {
-  const connections = useStore(state => state.connections);
-  const theme = useStore(state => state.theme);
-  const darkMode = theme === 'dark';
-  const i18n = useOptionalI18n();
-  const i18nLanguage = i18n?.language;
-  const tr = useCallback(
-    (key: string, params?: I18nParams) => t(key, params, i18nLanguage),
-    [i18nLanguage],
-  );
-
-  const [isRunning, setIsRunning] = useState(true);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  
-  const [history, setHistory] = useState<MetricPoint[]>([]);
-  const [currentInfo, setCurrentInfo] = useState<Record<string, string>>({});
-  
-  // Ref to track if component is mounted to prevent state updates after unmount
-  const mountedRef = useRef(false);
-  const monitorActiveRef = useRef(false);
-  const autoRefreshEnabledRef = useRef(false);
-  const pollingGenerationRef = useRef(0);
-  const inFlightGenerationsRef = useRef(new Set<number>());
-  const nextPollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const requestMetricsRef = useRef<(generation: number) => Promise<void>>(async () => undefined);
-  const connection = connections.find((c: SavedConnection) => c.id === connectionId);
-  const formatFetchError = useCallback((detail?: unknown) => tr('redis_monitor.message.fetch_failed', {
-    detail: String(detail || tr('common.unknown')),
-  }), [tr]);
-
-  const fetchMetrics = useCallback(async (generation: number) => {
-    if (!connection) return;
-
-    try {
-      const config = buildRpcConnectionConfig(connection.config, { redisDB });
-      const res = await RedisGetServerInfo(config);
-      
-      if (
-        !mountedRef.current
-        || !monitorActiveRef.current
-        || generation !== pollingGenerationRef.current
-      ) return;
-
-      if (!res.success) {
-        setError(formatFetchError(res.message));
-        return;
-      }
-
-      setError(null);
-      const infoMap = res.data as Record<string, string>;
-      setCurrentInfo(infoMap);
-
-      const timestamp = Date.now();
-      
-      // Parse values
-      const qps = parseInt(infoMap['instantaneous_ops_per_sec'] || '0', 10);
-      const memBytes = parseInt(infoMap['used_memory'] || '0', 10);
-      const memRssBytes = parseInt(infoMap['used_memory_rss'] || '0', 10);
-      const clients = parseInt(infoMap['connected_clients'] || '0', 10);
-      const cpuSys = parseFloat(infoMap['used_cpu_sys'] || '0');
-      const cpuUser = parseFloat(infoMap['used_cpu_user'] || '0');
-      
-      const hits = parseInt(infoMap['keyspace_hits'] || '0', 10);
-      const misses = parseInt(infoMap['keyspace_misses'] || '0', 10);
-      const hitRate = (hits + misses) > 0 ? (hits / (hits + misses)) * 100 : 0;
-      
-      let keys = 0;
-      Object.keys(infoMap).forEach(k => {
-        if (k.startsWith('db')) {
-          const m = infoMap[k].match(/keys=(\d+)/);
-          if (m) keys += parseInt(m[1], 10);
+    const connection = useStore(
+        useCallback(
+            (state) => state.connections.find((c: SavedConnection) => c.id === connectionId),
+            [connectionId],
+        ),
+    );
+    const theme = useStore((state) => state.theme);
+    const motionLevelPref = useStore((state) => state.appearance?.motionLevel);
+    const reduceMotionPref = useStore((state) => state.appearance?.reduceMotion);
+    const lowSpecPref = useStore((state) => state.appearance?.lowSpecMode);
+    const darkMode = theme === 'dark';
+    const effectiveMotionLevel: GonaviMotionLevel = useMemo(() => {
+        if (reduceMotionPref || lowSpecPref === true) return 'reduced';
+        if (motionLevelPref === 'fluid' || motionLevelPref === 'snappy' || motionLevelPref === 'reduced') {
+            return motionLevelPref;
         }
-      });
+        return readEffectiveBodyMotionLevel();
+    }, [lowSpecPref, motionLevelPref, reduceMotionPref]);
+    const i18n = useOptionalI18n();
+    const i18nLanguage = i18n?.language;
+    const tr = useCallback(
+        (key: string, params?: I18nParams) => t(key, params, i18nLanguage),
+        [i18nLanguage],
+    );
 
-      const point: MetricPoint = {
-        timestamp,
-        qps,
-        memory: parseFloat((memBytes / 1024 / 1024).toFixed(2)),
-        memory_rss: parseFloat((memRssBytes / 1024 / 1024).toFixed(2)),
-        clients,
-        cpuSys: parseFloat(cpuSys.toFixed(2)),
-        cpuUser: parseFloat(cpuUser.toFixed(2)),
-        hitRate: parseFloat(hitRate.toFixed(2)),
-        keys
-      };
+    const [isRunning, setIsRunning] = useState(true);
+    const [intervalMs, setIntervalMs] = useState<RedisMonitorIntervalMs>(DEFAULT_POLL_INTERVAL_MS);
+    const [activeTab, setActiveTab] = useState<RedisMonitorTabKey>('overview');
+    const [loading, setLoading] = useState(true);
+    const [refreshing, setRefreshing] = useState(false);
+    const [error, setError] = useState<string | null>(null);
 
-      setHistory(prev => {
-        const next = [...prev, point];
-        if (next.length > MAX_HISTORY_POINTS) {
-          return next.slice(next.length - MAX_HISTORY_POINTS);
+    const [history, setHistory] = useState<RedisMonitorMetricPoint[]>([]);
+    const [currentInfo, setCurrentInfo] = useState<Record<string, string>>({});
+    const [infoPanelInfo, setInfoPanelInfo] = useState<Record<string, string>>({});
+
+    const [slowlogLimit, setSlowlogLimit] = useState<32 | 64 | 128>(64);
+    const [slowlogEntries, setSlowlogEntries] = useState<RedisSlowlogEntry[]>([]);
+    const [slowlogLoaded, setSlowlogLoaded] = useState(false);
+    const [slowlogLoading, setSlowlogLoading] = useState(false);
+    const [slowlogError, setSlowlogError] = useState<string | null>(null);
+
+    const [commandStats, setCommandStats] = useState<RedisCommandStatEntry[]>([]);
+    const [commandStatsLoaded, setCommandStatsLoaded] = useState(false);
+    const [commandStatsLoading, setCommandStatsLoading] = useState(false);
+    const [commandStatsError, setCommandStatsError] = useState<string | null>(null);
+
+    const [clientsList, setClientsList] = useState<RedisClientEntry[]>([]);
+    const [clientsLoaded, setClientsLoaded] = useState(false);
+    const [clientsLoading, setClientsLoading] = useState(false);
+    const [clientsError, setClientsError] = useState<string | null>(null);
+
+    const mountedRef = useRef(false);
+    const monitorActiveRef = useRef(false);
+    const autoRefreshEnabledRef = useRef(false);
+    const windowBlurredRef = useRef(false);
+    const idleSuspendedRef = useRef(false);
+    const intervalMsRef = useRef<RedisMonitorIntervalMs>(DEFAULT_POLL_INTERVAL_MS);
+    const pollingGenerationRef = useRef(0);
+    const inFlightGenerationsRef = useRef(new Set<number>());
+    const nextPollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const latestPointRef = useRef<RedisMonitorMetricPoint | null>(null);
+    const requestMetricsRef = useRef<(generation: number, options?: { manual?: boolean }) => Promise<void>>(async () => undefined);
+    const slowlogRequestIdRef = useRef(0);
+    const commandStatsRequestIdRef = useRef(0);
+    const clientsRequestIdRef = useRef(0);
+    const activeTabRef = useRef<RedisMonitorTabKey>(activeTab);
+    activeTabRef.current = activeTab;
+    const slowlogLimitRef = useRef<32 | 64 | 128>(slowlogLimit);
+    slowlogLimitRef.current = slowlogLimit;
+    const isActiveRef = useRef(isActive);
+    isActiveRef.current = isActive;
+    const connectionRef = useRef(connection);
+    connectionRef.current = connection;
+    const currentInfoRef = useRef(currentInfo);
+    currentInfoRef.current = currentInfo;
+    const lastInfoPanelSyncAtRef = useRef(0);
+    const targetKeyRef = useRef(`${connectionId}:${redisDB}`);
+
+    intervalMsRef.current = intervalMs;
+
+    const formatFetchError = useCallback(
+        (detail?: unknown) => tr('redis_monitor.message.fetch_failed', {
+            detail: String(detail || tr('common.unknown')),
+        }),
+        [tr],
+    );
+
+    const fetchMetrics = useCallback(async (generation: number, options?: { manual?: boolean }) => {
+        if (!connection) return;
+        const isManual = options?.manual === true;
+        if (isManual) {
+            setRefreshing(true);
         }
-        return next;
-      });
+        try {
+            const config = buildRpcConnectionConfig(connection.config, { redisDB });
+            const res = await RedisGetServerInfo(config);
 
-      setLoading(false);
+            if (
+                !mountedRef.current
+                || !monitorActiveRef.current
+                || generation !== pollingGenerationRef.current
+            ) {
+                return;
+            }
 
-    } catch (err: any) {
-      if (
-        mountedRef.current
-        && monitorActiveRef.current
-        && generation === pollingGenerationRef.current
-      ) {
-        setError(formatFetchError(err?.message || err));
-        setLoading(false);
-      }
+            if (!res.success) {
+                setError(formatFetchError(res.message));
+                setLoading(false);
+                return;
+            }
+
+            setError(null);
+            const infoMap = (res.data || {}) as Record<string, string>;
+            const now = Date.now();
+            setCurrentInfo(infoMap);
+            if (
+                isManual
+                || lastInfoPanelSyncAtRef.current === 0
+                || (
+                    activeTabRef.current === 'info'
+                    && now - lastInfoPanelSyncAtRef.current >= INFO_PANEL_POLL_SYNC_INTERVAL_MS
+                )
+            ) {
+                lastInfoPanelSyncAtRef.current = now;
+                setInfoPanelInfo(infoMap);
+            }
+
+            const point = parseRedisMetricPoint(infoMap, latestPointRef.current, now);
+            latestPointRef.current = point;
+            setHistory((prev) => {
+                const next = [...prev, point];
+                return next.length > MAX_HISTORY_POINTS ? next.slice(next.length - MAX_HISTORY_POINTS) : next;
+            });
+            setLoading(false);
+        } catch (err: unknown) {
+            if (
+                mountedRef.current
+                && monitorActiveRef.current
+                && generation === pollingGenerationRef.current
+            ) {
+                const messageText = err instanceof Error ? err.message : String(err);
+                setError(formatFetchError(messageText));
+                setLoading(false);
+            }
+        } finally {
+            if (isManual && mountedRef.current) {
+                setRefreshing(false);
+            }
+        }
+    }, [connection, formatFetchError, redisDB]);
+
+    const clearNextPollTimer = useCallback(() => {
+        if (nextPollTimerRef.current === null) return;
+        clearTimeout(nextPollTimerRef.current);
+        nextPollTimerRef.current = null;
+    }, []);
+
+    const requestMetrics = useCallback(async (generation: number, options?: { manual?: boolean }) => {
+        if (
+            !monitorActiveRef.current
+            || generation !== pollingGenerationRef.current
+            || inFlightGenerationsRef.current.has(generation)
+        ) {
+            return;
+        }
+
+        clearNextPollTimer();
+        inFlightGenerationsRef.current.add(generation);
+        try {
+            await fetchMetrics(generation, options);
+        } finally {
+            inFlightGenerationsRef.current.delete(generation);
+            const pausedByIdle = isUserIdle(DEFAULT_BACKGROUND_POLL_IDLE_SUSPEND_MS);
+            if (pausedByIdle) {
+                idleSuspendedRef.current = true;
+            }
+            if (
+                mountedRef.current
+                && monitorActiveRef.current
+                && autoRefreshEnabledRef.current
+                && !isDocumentHidden()
+                && !windowBlurredRef.current
+                && !pausedByIdle
+                && generation === pollingGenerationRef.current
+            ) {
+                nextPollTimerRef.current = setTimeout(() => {
+                    nextPollTimerRef.current = null;
+                    void requestMetricsRef.current(generation);
+                }, intervalMsRef.current);
+            }
+        }
+    }, [clearNextPollTimer, fetchMetrics]);
+    requestMetricsRef.current = requestMetrics;
+
+    const loadSlowlog = useCallback(async (limit: 32 | 64 | 128 = slowlogLimitRef.current) => {
+        if (!connection) return;
+        const requestId = ++slowlogRequestIdRef.current;
+        const requestTargetKey = targetKeyRef.current;
+        setSlowlogLoading(true);
+        try {
+            const config = buildRpcConnectionConfig(connection.config, { redisDB });
+            const res = await RedisExecuteCommand(config, `SLOWLOG GET ${limit}`);
+            if (
+                !mountedRef.current
+                || slowlogRequestIdRef.current !== requestId
+                || targetKeyRef.current !== requestTargetKey
+            ) {
+                return;
+            }
+            if (!res.success) {
+                setSlowlogError(res.message || tr('common.unknown'));
+                return;
+            }
+            setSlowlogError(null);
+            setSlowlogEntries(parseRedisSlowlog(res.data));
+            setSlowlogLoaded(true);
+        } catch (err: unknown) {
+            if (
+                mountedRef.current
+                && slowlogRequestIdRef.current === requestId
+                && targetKeyRef.current === requestTargetKey
+            ) {
+                setSlowlogError(err instanceof Error ? err.message : String(err));
+            }
+        } finally {
+            if (mountedRef.current && slowlogRequestIdRef.current === requestId) {
+                setSlowlogLoading(false);
+            }
+        }
+    }, [connection, redisDB, tr]);
+
+    const loadCommandStats = useCallback(async () => {
+        if (!connection) return;
+        const requestId = ++commandStatsRequestIdRef.current;
+        const requestTargetKey = targetKeyRef.current;
+        setCommandStatsLoading(true);
+        try {
+            const config = buildRpcConnectionConfig(connection.config, { redisDB });
+            const res = await RedisExecuteCommand(config, 'INFO COMMANDSTATS');
+            if (
+                !mountedRef.current
+                || commandStatsRequestIdRef.current !== requestId
+                || targetKeyRef.current !== requestTargetKey
+            ) {
+                return;
+            }
+            if (!res.success) {
+                setCommandStatsError(res.message || tr('common.unknown'));
+                return;
+            }
+            setCommandStatsError(null);
+            setCommandStats(parseRedisCommandStats(res.data));
+            setCommandStatsLoaded(true);
+        } catch (err: unknown) {
+            if (
+                mountedRef.current
+                && commandStatsRequestIdRef.current === requestId
+                && targetKeyRef.current === requestTargetKey
+            ) {
+                setCommandStatsError(err instanceof Error ? err.message : String(err));
+            }
+        } finally {
+            if (mountedRef.current && commandStatsRequestIdRef.current === requestId) {
+                setCommandStatsLoading(false);
+            }
+        }
+    }, [connection, redisDB, tr]);
+
+    const loadClients = useCallback(async () => {
+        if (!connection) return;
+        const requestId = ++clientsRequestIdRef.current;
+        const requestTargetKey = targetKeyRef.current;
+        setClientsLoading(true);
+        try {
+            const config = buildRpcConnectionConfig(connection.config, { redisDB });
+            const res = await RedisExecuteCommand(config, 'CLIENT LIST');
+            if (
+                !mountedRef.current
+                || clientsRequestIdRef.current !== requestId
+                || targetKeyRef.current !== requestTargetKey
+            ) {
+                return;
+            }
+            if (!res.success) {
+                setClientsError(res.message || tr('common.unknown'));
+                return;
+            }
+            setClientsError(null);
+            setClientsList(parseRedisClientList(res.data));
+            setClientsLoaded(true);
+        } catch (err: unknown) {
+            if (
+                mountedRef.current
+                && clientsRequestIdRef.current === requestId
+                && targetKeyRef.current === requestTargetKey
+            ) {
+                setClientsError(err instanceof Error ? err.message : String(err));
+            }
+        } finally {
+            if (mountedRef.current && clientsRequestIdRef.current === requestId) {
+                setClientsLoading(false);
+            }
+        }
+    }, [connection, redisDB, tr]);
+
+    const loadSlowlogRef = useRef(loadSlowlog);
+    loadSlowlogRef.current = loadSlowlog;
+    const loadCommandStatsRef = useRef(loadCommandStats);
+    loadCommandStatsRef.current = loadCommandStats;
+    const loadClientsRef = useRef(loadClients);
+    loadClientsRef.current = loadClients;
+
+    const frozenOverviewRef = useRef({
+        history,
+        currentInfo,
+        keyspace: EMPTY_KEYSPACE,
+    });
+
+    useEffect(() => {
+        const nextKey = `${connectionId}:${redisDB}`;
+        if (targetKeyRef.current === nextKey) return;
+        targetKeyRef.current = nextKey;
+        slowlogRequestIdRef.current += 1;
+        commandStatsRequestIdRef.current += 1;
+        clientsRequestIdRef.current += 1;
+        latestPointRef.current = null;
+        lastInfoPanelSyncAtRef.current = 0;
+        frozenOverviewRef.current = {
+            history: [],
+            currentInfo: {},
+            keyspace: EMPTY_KEYSPACE,
+        };
+        setHistory([]);
+        setCurrentInfo({});
+        setInfoPanelInfo({});
+        setError(null);
+        setLoading(true);
+        setSlowlogEntries([]);
+        setSlowlogLoaded(false);
+        setSlowlogLoading(false);
+        setSlowlogError(null);
+        setCommandStats([]);
+        setCommandStatsLoaded(false);
+        setCommandStatsLoading(false);
+        setCommandStatsError(null);
+        setClientsList([]);
+        setClientsLoaded(false);
+        setClientsLoading(false);
+        setClientsError(null);
+
+        if (isActiveRef.current && connectionRef.current) {
+            if (activeTabRef.current === 'slowlog') {
+                void loadSlowlogRef.current(slowlogLimitRef.current);
+            } else if (activeTabRef.current === 'commandstats') {
+                void loadCommandStatsRef.current();
+            } else if (activeTabRef.current === 'clients') {
+                void loadClientsRef.current();
+            }
+        }
+    }, [connectionId, redisDB]);
+
+    useEffect(() => {
+        mountedRef.current = true;
+        return () => {
+            mountedRef.current = false;
+            monitorActiveRef.current = false;
+            autoRefreshEnabledRef.current = false;
+            pollingGenerationRef.current += 1;
+            slowlogRequestIdRef.current += 1;
+            commandStatsRequestIdRef.current += 1;
+            clientsRequestIdRef.current += 1;
+            inFlightGenerationsRef.current.clear();
+            clearNextPollTimer();
+        };
+    }, [clearNextPollTimer]);
+
+    useEffect(() => {
+        clearNextPollTimer();
+        markUserActivity();
+        idleSuspendedRef.current = false;
+        windowBlurredRef.current = false;
+        const generation = ++pollingGenerationRef.current;
+        const monitorActive = isActive && Boolean(connection);
+        monitorActiveRef.current = monitorActive;
+        autoRefreshEnabledRef.current = monitorActive && isRunning;
+
+        if (!autoRefreshEnabledRef.current) {
+            return () => {
+                if (pollingGenerationRef.current !== generation) return;
+                pollingGenerationRef.current += 1;
+                monitorActiveRef.current = false;
+                autoRefreshEnabledRef.current = false;
+                inFlightGenerationsRef.current.delete(generation);
+                clearNextPollTimer();
+            };
+        }
+
+        if (!isDocumentHidden() && !windowBlurredRef.current) {
+            void requestMetricsRef.current(generation);
+        }
+
+        const resumeIfAllowed = () => {
+            if (pollingGenerationRef.current !== generation) return;
+            if (!autoRefreshEnabledRef.current || isDocumentHidden() || windowBlurredRef.current) return;
+            idleSuspendedRef.current = false;
+            void requestMetricsRef.current(generation);
+        };
+
+        const unsubscribeVisibility = subscribeDocumentVisibility((hidden) => {
+            if (pollingGenerationRef.current !== generation) return;
+            if (hidden) {
+                clearNextPollTimer();
+                return;
+            }
+            resumeIfAllowed();
+        });
+
+        const unsubscribeActivity = subscribeUserActivity(() => {
+            if (pollingGenerationRef.current !== generation || !idleSuspendedRef.current) return;
+            resumeIfAllowed();
+        });
+
+        const handleWindowBlur = () => {
+            if (pollingGenerationRef.current !== generation) return;
+            windowBlurredRef.current = true;
+            clearNextPollTimer();
+        };
+
+        const handleWindowFocus = () => {
+            if (pollingGenerationRef.current !== generation) return;
+            windowBlurredRef.current = false;
+            markUserActivity();
+            resumeIfAllowed();
+        };
+
+        if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+            window.addEventListener('blur', handleWindowBlur);
+            window.addEventListener('focus', handleWindowFocus);
+        }
+
+        return () => {
+            unsubscribeVisibility();
+            unsubscribeActivity();
+            if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+                window.removeEventListener('blur', handleWindowBlur);
+                window.removeEventListener('focus', handleWindowFocus);
+            }
+            if (pollingGenerationRef.current !== generation) return;
+            pollingGenerationRef.current += 1;
+            monitorActiveRef.current = false;
+            autoRefreshEnabledRef.current = false;
+            inFlightGenerationsRef.current.delete(generation);
+            clearNextPollTimer();
+        };
+    }, [clearNextPollTimer, connection, intervalMs, isActive, isRunning, requestMetrics]);
+
+    const handleTabChange = useCallback((nextTab: RedisMonitorTabKey) => {
+        setActiveTab(nextTab);
+        if (nextTab === 'slowlog' && !slowlogLoaded && !slowlogLoading) {
+            void loadSlowlog(slowlogLimitRef.current);
+        } else if (nextTab === 'commandstats' && !commandStatsLoaded && !commandStatsLoading) {
+            void loadCommandStats();
+        } else if (nextTab === 'clients' && !clientsLoaded && !clientsLoading) {
+            void loadClients();
+        } else if (nextTab === 'info') {
+            lastInfoPanelSyncAtRef.current = Date.now();
+            setInfoPanelInfo(currentInfoRef.current);
+        }
+    }, [
+        clientsLoaded,
+        clientsLoading,
+        commandStatsLoaded,
+        commandStatsLoading,
+        loadClients,
+        loadCommandStats,
+        loadSlowlog,
+        slowlogLoaded,
+        slowlogLoading,
+    ]);
+
+    const handleToggleRunning = useCallback(() => {
+        setIsRunning((prev) => !prev);
+    }, []);
+
+    const handleRefreshNow = useCallback(() => {
+        markUserActivity();
+        idleSuspendedRef.current = false;
+        void requestMetricsRef.current(pollingGenerationRef.current, { manual: true });
+        if (activeTab === 'slowlog') void loadSlowlog(slowlogLimitRef.current);
+        if (activeTab === 'commandstats') void loadCommandStats();
+        if (activeTab === 'clients') void loadClients();
+    }, [activeTab, loadClients, loadCommandStats, loadSlowlog]);
+
+    const handleSlowlogLimitChange = useCallback((nextLimit: 32 | 64 | 128) => {
+        setSlowlogLimit(nextLimit);
+        void loadSlowlog(nextLimit);
+    }, [loadSlowlog]);
+
+    const handleReloadSlowlog = useCallback(() => {
+        void loadSlowlog(slowlogLimitRef.current);
+    }, [loadSlowlog]);
+
+    const handleReloadCommandStats = useCallback(() => {
+        void loadCommandStats();
+    }, [loadCommandStats]);
+
+    const handleReloadClients = useCallback(() => {
+        void loadClients();
+    }, [loadClients]);
+
+    const keyspace = useMemo(() => parseRedisKeyspaceDbs(currentInfo), [currentInfo]);
+    const infoFieldCount = useMemo(() => Object.keys(currentInfo).length, [currentInfo]);
+    const clientsCount = Number.parseInt(currentInfo.connected_clients || '0', 10) || clientsList.length;
+
+    const isOverviewVisible = isActive && activeTab === 'overview';
+    if (isOverviewVisible) {
+        frozenOverviewRef.current = {
+            history,
+            currentInfo,
+            keyspace,
+        };
     }
-  }, [connection, formatFetchError, redisDB]);
+    const overviewSnapshot = isOverviewVisible
+        ? { history, currentInfo, keyspace }
+        : frozenOverviewRef.current;
 
-  const clearNextPollTimer = useCallback(() => {
-    if (nextPollTimerRef.current === null) return;
-    clearTimeout(nextPollTimerRef.current);
-    nextPollTimerRef.current = null;
-  }, []);
-
-  const requestMetrics = useCallback(async (generation: number) => {
-    if (
-      !monitorActiveRef.current
-      || generation !== pollingGenerationRef.current
-      || inFlightGenerationsRef.current.has(generation)
-    ) return;
-
-    clearNextPollTimer();
-    inFlightGenerationsRef.current.add(generation);
-    try {
-      await fetchMetrics(generation);
-    } finally {
-      inFlightGenerationsRef.current.delete(generation);
-      if (
-        mountedRef.current
-        && monitorActiveRef.current
-        && autoRefreshEnabledRef.current
-        && generation === pollingGenerationRef.current
-      ) {
-        nextPollTimerRef.current = setTimeout(() => {
-          nextPollTimerRef.current = null;
-          void requestMetricsRef.current(generation);
-        }, POLL_INTERVAL_MS);
-      }
+    if (!connection) {
+        return <div className="gn-v2-redis-monitor-missing">{tr('redis_monitor.state.connection_not_found')}</div>;
     }
-  }, [clearNextPollTimer, fetchMetrics]);
-  requestMetricsRef.current = requestMetrics;
 
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-      monitorActiveRef.current = false;
-      autoRefreshEnabledRef.current = false;
-      pollingGenerationRef.current += 1;
-      inFlightGenerationsRef.current.clear();
-      clearNextPollTimer();
-    };
-  }, [clearNextPollTimer]);
+    return (
+        <div className="gn-v2-redis-monitor-shell">
+            <RedisMonitorHeader
+                connectionName={connection.name}
+                currentInfo={currentInfo}
+                isRunning={isRunning}
+                refreshing={refreshing}
+                intervalMs={intervalMs}
+                error={error}
+                activeTab={activeTab}
+                slowlogCount={slowlogLoaded ? slowlogEntries.length : null}
+                commandStatsCount={commandStatsLoaded ? commandStats.length : null}
+                clientsCount={clientsCount}
+                infoFieldCount={infoFieldCount}
+                tr={tr}
+                onToggleRunning={handleToggleRunning}
+                onRefreshNow={handleRefreshNow}
+                onIntervalChange={setIntervalMs}
+                onTabChange={handleTabChange}
+            />
 
-  useEffect(() => {
-    clearNextPollTimer();
-    const generation = ++pollingGenerationRef.current;
-    const monitorActive = isActive && Boolean(connection);
-    monitorActiveRef.current = monitorActive;
-    autoRefreshEnabledRef.current = monitorActive && isRunning;
-    if (autoRefreshEnabledRef.current) void requestMetricsRef.current(generation);
-
-    return () => {
-      if (pollingGenerationRef.current !== generation) return;
-      pollingGenerationRef.current += 1;
-      monitorActiveRef.current = false;
-      autoRefreshEnabledRef.current = false;
-      inFlightGenerationsRef.current.delete(generation);
-      clearNextPollTimer();
-    };
-  }, [clearNextPollTimer, connection, isActive, isRunning, requestMetrics]);
-
-  if (!connection) {
-    return <div style={{ padding: 20 }}>{tr('redis_monitor.state.connection_not_found')}</div>;
-  }
-
-  // Determine styles for charts based on theme
-  const chartTextColor = darkMode ? 'rgba(255,255,255,0.65)' : 'rgba(0,0,0,0.65)';
-  const chartGridColor = darkMode ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)';
-  const cardBgColor = darkMode ? '#1f1f1f' : '#ffffff';
-  
-  const getFormatMemoryString = (bytes: string) => {
-    const val = parseInt(bytes || '0', 10);
-    if (val > 1024*1024*1024) return (val/1024/1024/1024).toFixed(2) + ' GB';
-    if (val > 1024*1024) return (val/1024/1024).toFixed(2) + ' MB';
-    if (val > 1024) return (val/1024).toFixed(2) + ' KB';
-    return val + ' B';
-  };
-
-  const getUptimeString = (seconds: string) => {
-    const d = parseInt(seconds || '0', 10);
-    if (d < 60) return `${d}s`;
-    if (d < 3600) return `${Math.floor(d/60)}m ${d%60}s`;
-    if (d < 86400) return `${Math.floor(d/3600)}h ${Math.floor((d%3600)/60)}m`;
-    return `${Math.floor(d/86400)}d ${Math.floor((d%86400)/3600)}h`;
-  };
-
-  return (
-    <div style={{ height: '100%', overflow: 'auto', padding: '16px 24px', backgroundColor: darkMode ? '#141414' : '#f0f2f5' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-        <div>
-          <Title level={3} style={{ margin: 0, fontWeight: 600 }}>
-            <DashboardOutlined style={{ marginRight: 8, color: '#1677ff' }} />
-            {tr('redis_monitor.title.instance')}
-          </Title>
-          <Text type="secondary">
-            {connection.name} 
-            {currentInfo.redis_version && ` •  Redis ${currentInfo.redis_version}`}
-            {currentInfo.os && ` •  ${currentInfo.os}`}
-          </Text>
+            <div className="gn-v2-redis-monitor-body">
+                {loading && history.length === 0 && activeTab === 'overview' ? (
+                    <div className="gn-v2-redis-monitor-loading">
+                        <Spin />
+                    </div>
+                ) : (
+                    <>
+                        <div
+                            className={`gn-v2-redis-monitor-tab-stage${activeTab === 'overview' ? ' is-active' : ''}`}
+                            hidden={activeTab !== 'overview'}
+                        >
+                            <RedisMonitorOverviewTab
+                                history={overviewSnapshot.history}
+                                currentInfo={overviewSnapshot.currentInfo}
+                                keyspace={overviewSnapshot.keyspace}
+                                darkMode={darkMode}
+                                motionLevel={effectiveMotionLevel}
+                                tr={tr}
+                            />
+                        </div>
+                        {activeTab !== 'overview' && (
+                            <div key={activeTab} className="gn-v2-redis-monitor-tab-stage is-active">
+                                {activeTab === 'slowlog' && (
+                                    <RedisSlowlogPanel
+                                        entries={slowlogEntries}
+                                        limit={slowlogLimit}
+                                        onLimitChange={handleSlowlogLimitChange}
+                                        loading={slowlogLoading}
+                                        error={slowlogError}
+                                        onReload={handleReloadSlowlog}
+                                        tr={tr}
+                                    />
+                                )}
+                                {activeTab === 'commandstats' && (
+                                    <RedisCommandStatsPanel
+                                        entries={commandStats}
+                                        loading={commandStatsLoading}
+                                        error={commandStatsError}
+                                        onReload={handleReloadCommandStats}
+                                        tr={tr}
+                                    />
+                                )}
+                                {activeTab === 'clients' && (
+                                    <RedisClientListPanel
+                                        entries={clientsList}
+                                        loading={clientsLoading}
+                                        error={clientsError}
+                                        onReload={handleReloadClients}
+                                        tr={tr}
+                                    />
+                                )}
+                                {activeTab === 'info' && (
+                                    <RedisServerInfoPanel currentInfo={infoPanelInfo} tr={tr} />
+                                )}
+                            </div>
+                        )}
+                    </>
+                )}
+            </div>
         </div>
-        <div style={{ display: 'flex', gap: 12 }}>
-          {error && <Tag color="error" style={{ height: 32, lineHeight: '30px', fontSize: 13 }}>{error}</Tag>}
-          {loading && !error && <Spin style={{ alignSelf: 'center', marginRight: 16 }} />}
-          
-          <Button 
-            type={isRunning ? "default" : "primary"}
-            icon={isRunning ? <PauseCircleOutlined /> : <PlayCircleOutlined />} 
-            onClick={() => setIsRunning(!isRunning)}
-          >
-            {isRunning ? tr('redis_monitor.action.pause_refresh') : tr('redis_monitor.action.resume_refresh')}
-          </Button>
-          <Button
-            icon={<ReloadOutlined />}
-            onClick={() => { void requestMetricsRef.current(pollingGenerationRef.current); }}
-          >
-            {tr('redis_monitor.action.refresh_now')}
-          </Button>
-        </div>
-      </div>
-
-      <Row gutter={[16, 16]}>
-        <Col span={6}>
-          <Card bordered={false} style={{ background: cardBgColor, borderRadius: 8, boxShadow: '0 1px 2px 0 rgba(0,0,0,0.03)' }}>
-            <Statistic 
-              title={<span style={{ fontWeight: 500 }}><DesktopOutlined /> {tr('redis_monitor.metric.memory_used')}</span>}
-              value={getFormatMemoryString(currentInfo.used_memory || '0')}
-              valueStyle={{ color: '#eb2f96', fontWeight: 600 }}
-              suffix={<Text type="secondary" style={{ fontSize: 13, marginLeft: 8 }}>{tr('redis_monitor.metric.memory_peak', { value: getFormatMemoryString(currentInfo.used_memory_peak || '0') })}</Text>}
-            />
-          </Card>
-        </Col>
-        <Col span={6}>
-          <Card bordered={false} style={{ background: cardBgColor, borderRadius: 8, boxShadow: '0 1px 2px 0 rgba(0,0,0,0.03)' }}>
-            <Statistic 
-              title={<span style={{ fontWeight: 500 }}><ApiOutlined /> {tr('redis_monitor.metric.clients')}</span>}
-              value={currentInfo.connected_clients || '0'}
-              valueStyle={{ color: '#1677ff', fontWeight: 600 }}
-              suffix={<Text type="secondary" style={{ fontSize: 13, marginLeft: 8 }}>{tr('redis_monitor.metric.blocked_clients', { value: currentInfo.blocked_clients || '0' })}</Text>}
-            />
-          </Card>
-        </Col>
-        <Col span={6}>
-          <Card bordered={false} style={{ background: cardBgColor, borderRadius: 8, boxShadow: '0 1px 2px 0 rgba(0,0,0,0.03)' }}>
-            <Statistic 
-              title={<span style={{ fontWeight: 500 }}><HddOutlined /> {tr('redis_monitor.metric.ops')}</span>}
-              value={currentInfo.instantaneous_ops_per_sec || '0'}
-              valueStyle={{ color: '#52c41a', fontWeight: 600 }}
-              suffix={<Text type="secondary" style={{ fontSize: 13, marginLeft: 8 }}>cmds/s</Text>}
-            />
-          </Card>
-        </Col>
-        <Col span={6}>
-          <Card bordered={false} style={{ background: cardBgColor, borderRadius: 8, boxShadow: '0 1px 2px 0 rgba(0,0,0,0.03)' }}>
-            <Statistic 
-              title={<span style={{ fontWeight: 500 }}>{tr('redis_monitor.metric.uptime')}</span>}
-              value={getUptimeString(currentInfo.uptime_in_seconds || '0')}
-              valueStyle={{ color: '#fa8c16', fontWeight: 600 }}
-              suffix={<Text type="secondary" style={{ fontSize: 13, marginLeft: 8 }}>{tr('redis_monitor.metric.days', { value: currentInfo.uptime_in_days || '0' })}</Text>}
-            />
-          </Card>
-        </Col>
-      </Row>
-
-      <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
-        <Col span={12}>
-          <Card 
-            bordered={false} 
-            title={tr('redis_monitor.chart.qps')}
-            style={{ background: cardBgColor, borderRadius: 8, height: 350, boxShadow: '0 1px 2px 0 rgba(0,0,0,0.03)' }}
-            styles={{ body: { padding: '16px 16px 0 0', height: 290 } }}
-          >
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={history} margin={{ top: 10, right: 10, left: 10, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="colorQps" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#52c41a" stopOpacity={0.3}/>
-                    <stop offset="95%" stopColor="#52c41a" stopOpacity={0}/>
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={chartGridColor} />
-                <XAxis
-                  dataKey="timestamp"
-                  type="number"
-                  scale="time"
-                  domain={['dataMin', 'dataMax']}
-                  tickFormatter={formatMetricTimestamp}
-                  tick={{ fill: chartTextColor, fontSize: 12 }}
-                  axisLine={false}
-                  tickLine={false}
-                  minTickGap={20}
-                />
-                <YAxis tick={{ fill: chartTextColor, fontSize: 12 }} axisLine={false} tickLine={false} />
-                <RechartsTooltip 
-                  contentStyle={{ backgroundColor: cardBgColor, border: `1px solid ${chartGridColor}`, borderRadius: 6 }}
-                  itemStyle={{ fontWeight: 600 }}
-                  labelFormatter={formatMetricTimestamp}
-                />
-                <Area type="monotone" dataKey="qps" name="QPS" stroke="#52c41a" strokeWidth={2} fillOpacity={1} fill="url(#colorQps)" isAnimationActive={false} />
-              </AreaChart>
-            </ResponsiveContainer>
-          </Card>
-        </Col>
-        
-        <Col span={12}>
-          <Card 
-            bordered={false} 
-            title={tr('redis_monitor.chart.memory')}
-            style={{ background: cardBgColor, borderRadius: 8, height: 350, boxShadow: '0 1px 2px 0 rgba(0,0,0,0.03)' }}
-            styles={{ body: { padding: '16px 16px 0 0', height: 290 } }}
-          >
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={history} margin={{ top: 10, right: 10, left: 10, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={chartGridColor} />
-                <XAxis
-                  dataKey="timestamp"
-                  type="number"
-                  scale="time"
-                  domain={['dataMin', 'dataMax']}
-                  tickFormatter={formatMetricTimestamp}
-                  tick={{ fill: chartTextColor, fontSize: 12 }}
-                  axisLine={false}
-                  tickLine={false}
-                  minTickGap={20}
-                />
-                <YAxis tick={{ fill: chartTextColor, fontSize: 12 }} axisLine={false} tickLine={false} domain={['auto', 'auto']} />
-                <RechartsTooltip 
-                  contentStyle={{ backgroundColor: cardBgColor, border: `1px solid ${chartGridColor}`, borderRadius: 6 }}
-                  itemStyle={{ fontWeight: 600 }}
-                  formatter={(value: any) => [`${value} MB`]}
-                  labelFormatter={formatMetricTimestamp}
-                />
-                <Legend verticalAlign="top" height={36}/>
-                <Line type="monotone" dataKey="memory" name={tr('redis_monitor.series.used_memory')} stroke="#eb2f96" strokeWidth={2} dot={false} isAnimationActive={false} />
-                <Line type="monotone" dataKey="memory_rss" name={tr('redis_monitor.series.rss_memory')} stroke="#722ed1" strokeWidth={2} dot={false} isAnimationActive={false} />
-              </LineChart>
-            </ResponsiveContainer>
-          </Card>
-        </Col>
-      </Row>
-
-      <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
-        <Col span={12}>
-          <Card 
-            bordered={false} 
-            title={tr('redis_monitor.chart.cpu_usage')}
-            style={{ background: cardBgColor, borderRadius: 8, height: 300, boxShadow: '0 1px 2px 0 rgba(0,0,0,0.03)' }}
-            styles={{ body: { padding: '16px 16px 0 0', height: 240 } }}
-          >
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={history} margin={{ top: 10, right: 10, left: 10, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={chartGridColor} />
-                <XAxis
-                  dataKey="timestamp"
-                  type="number"
-                  scale="time"
-                  domain={['dataMin', 'dataMax']}
-                  tickFormatter={formatMetricTimestamp}
-                  tick={{ fill: chartTextColor, fontSize: 12 }}
-                  axisLine={false}
-                  tickLine={false}
-                  minTickGap={20}
-                />
-                <YAxis tick={{ fill: chartTextColor, fontSize: 12 }} axisLine={false} tickLine={false} />
-                <RechartsTooltip 
-                  contentStyle={{ backgroundColor: cardBgColor, border: `1px solid ${chartGridColor}`, borderRadius: 6 }}
-                  itemStyle={{ fontWeight: 600 }}
-                  formatter={(value: any) => [`${value} s`]}
-                  labelFormatter={formatMetricTimestamp}
-                />
-                <Legend verticalAlign="top" height={36}/>
-                <Line type="monotone" dataKey="cpuSys" name={tr('redis_monitor.series.system')} stroke="#cf1322" strokeWidth={2} dot={false} isAnimationActive={false} />
-                <Line type="monotone" dataKey="cpuUser" name={tr('redis_monitor.series.user')} stroke="#1677ff" strokeWidth={2} dot={false} isAnimationActive={false} />
-              </LineChart>
-            </ResponsiveContainer>
-          </Card>
-        </Col>
-        
-        <Col span={12}>
-          <Card 
-            bordered={false} 
-            title={tr('redis_monitor.chart.clients_keys')}
-            style={{ background: cardBgColor, borderRadius: 8, height: 300, boxShadow: '0 1px 2px 0 rgba(0,0,0,0.03)' }}
-            styles={{ body: { padding: '16px 16px 0 0', height: 240 } }}
-          >
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={history} margin={{ top: 10, right: 10, left: 10, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={chartGridColor} />
-                <XAxis
-                  dataKey="timestamp"
-                  type="number"
-                  scale="time"
-                  domain={['dataMin', 'dataMax']}
-                  tickFormatter={formatMetricTimestamp}
-                  tick={{ fill: chartTextColor, fontSize: 12 }}
-                  axisLine={false}
-                  tickLine={false}
-                  minTickGap={20}
-                />
-                <YAxis yAxisId="left" tick={{ fill: chartTextColor, fontSize: 12 }} axisLine={false} tickLine={false} />
-                <YAxis yAxisId="right" orientation="right" tick={{ fill: chartTextColor, fontSize: 12 }} axisLine={false} tickLine={false} />
-                <RechartsTooltip 
-                  contentStyle={{ backgroundColor: cardBgColor, border: `1px solid ${chartGridColor}`, borderRadius: 6 }}
-                  itemStyle={{ fontWeight: 600 }}
-                  labelFormatter={formatMetricTimestamp}
-                />
-                <Legend verticalAlign="top" height={36}/>
-                <Line yAxisId="left" type="stepAfter" dataKey="clients" name={tr('redis_monitor.series.clients')} stroke="#1677ff" strokeWidth={2} dot={false} isAnimationActive={false} />
-                <Line yAxisId="right" type="stepAfter" dataKey="keys" name={tr('redis_monitor.series.total_keys')} stroke="#fa8c16" strokeWidth={2} dot={false} isAnimationActive={false} />
-              </LineChart>
-            </ResponsiveContainer>
-          </Card>
-        </Col>
-      </Row>
-
-      <div style={{ marginTop: 24 }}>
-        <Card bordered={false} title={tr('redis_monitor.server_details.title')} style={{ background: cardBgColor, borderRadius: 8 }}>
-          <div style={{ columnCount: 3, columnGap: 40 }}>
-            {['redis_version', 'os', 'arch_bits', 'multiplexing_api', 'gcc_version', 'run_id', 'tcp_port', 'uptime_in_days', 'hz', 'lru_clock', 'role', 'maxmemory_human', 'maxmemory_policy', 'mem_fragmentation_ratio', 'keyspace_hits', 'keyspace_misses', 'total_connections_received'].map(key => (
-              currentInfo[key] ? (
-                <div key={key} style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8, borderBottom: `1px dashed ${chartGridColor}` }}>
-                  <Text type="secondary">{key}</Text>
-                  <Text strong>{currentInfo[key]}</Text>
-                </div>
-              ) : null
-            ))}
-          </div>
-        </Card>
-      </div>
-    </div>
-  );
+    );
 };
 
 export default RedisMonitor;

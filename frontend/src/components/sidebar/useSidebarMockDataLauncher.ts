@@ -1,6 +1,7 @@
 import { useCallback, type MutableRefObject } from 'react';
 import { message } from 'antd';
 import { t } from '../../i18n';
+import { useStore } from '../../store';
 import type { SavedConnection, TabData } from '../../types';
 import { buildMockDataWorkbenchTab, canGenerateMockData, type MockDataWorkbenchTarget } from '../../utils/mockDataTab';
 
@@ -44,7 +45,11 @@ export const resolveMockDataLaunchTarget = (
 /** 标题栏「数据工作流 → 生成模拟数据」：需要先选中一张表或打开表数据页。 */
 export const useSidebarMockDataLauncher = ({ selectedNodesRef, tabs, activeTabId, connections, addTab }: LauncherInput) => (
   useCallback(() => {
-    const target = resolveMockDataLaunchTarget(selectedNodesRef.current[0], tabs.find((tab) => tab.id === activeTabId));
+    const storeState = useStore.getState();
+    const resolvedTabId = activeTabId || storeState.activeTabId;
+    const activeTab = tabs.find((tab) => tab.id === resolvedTabId)
+      || storeState.tabs.find((tab) => tab.id === resolvedTabId);
+    const target = resolveMockDataLaunchTarget(selectedNodesRef.current[0], activeTab);
     if (!target) {
       void message.info(t('mock_data.entry.select_table_first'));
       return;

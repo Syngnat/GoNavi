@@ -33,8 +33,8 @@ func parseRedisCommandGetKeysResult(result interface{}) []string {
 	return keys
 }
 
-func (r *RedisClientImpl) rewriteCommandArgsForNamespace(ctx context.Context, args []string) []string {
-	if !r.isCluster || r.currentDB <= 0 || len(args) == 0 {
+func (s redisClientSnapshot) rewriteCommandArgsForNamespace(ctx context.Context, args []string) []string {
+	if !s.isCluster || s.currentDB <= 0 || len(args) == 0 {
 		return args
 	}
 
@@ -49,7 +49,7 @@ func (r *RedisClientImpl) rewriteCommandArgsForNamespace(ctx context.Context, ar
 		probeArgs = append(probeArgs, arg)
 	}
 
-	result, err := r.client.Do(ctx, probeArgs...).Result()
+	result, err := s.client.Do(ctx, probeArgs...).Result()
 	if err != nil {
 		return args
 	}
@@ -69,7 +69,7 @@ func (r *RedisClientImpl) rewriteCommandArgsForNamespace(ctx context.Context, ar
 			if rewritten[i] != key {
 				continue
 			}
-			rewritten[i] = r.toPhysicalKey(rewritten[i])
+			rewritten[i] = s.toPhysicalKey(rewritten[i])
 			used[i] = true
 			break
 		}
@@ -79,8 +79,9 @@ func (r *RedisClientImpl) rewriteCommandArgsForNamespace(ctx context.Context, ar
 
 // ExecuteCommand executes a raw Redis command
 func (r *RedisClientImpl) ExecuteCommand(args []string) (interface{}, error) {
-	if r.client == nil {
-		return nil, fmt.Errorf("Redis 客户端未连接")
+	snap, err := r.connectedSnapshot()
+	if err != nil {
+		return nil, err
 	}
 	if len(args) == 0 {
 		return nil, fmt.Errorf("命令不能为空")
@@ -92,7 +93,7 @@ func (r *RedisClientImpl) ExecuteCommand(args []string) (interface{}, error) {
 		return nil, err
 	}
 
-	if r.isCluster {
+	if snap.isCluster {
 		command := strings.ToUpper(strings.TrimSpace(args[0]))
 		switch command {
 		case "SELECT":
@@ -110,8 +111,14 @@ func (r *RedisClientImpl) ExecuteCommand(args []string) (interface{}, error) {
 					"max": redisClusterLogicalDBCount - 1,
 				})
 			}
+			r.mu.Lock()
+			if r.client == nil {
+				r.mu.Unlock()
+				return nil, fmt.Errorf("Redis 客户端未连接")
+			}
 			r.currentDB = index
 			r.config.RedisDB = index
+			r.mu.Unlock()
 			return "OK", nil
 		case "FLUSHDB":
 			if err := r.FlushDB(); err != nil {
@@ -121,7 +128,7 @@ func (r *RedisClientImpl) ExecuteCommand(args []string) (interface{}, error) {
 		}
 	}
 
-	args = r.rewriteCommandArgsForNamespace(ctx, args)
+	args = snap.rewriteCommandArgsForNamespace(ctx, args)
 
 	// Convert to []interface{}
 	cmdArgs := make([]interface{}, len(args))
@@ -129,7 +136,7 @@ func (r *RedisClientImpl) ExecuteCommand(args []string) (interface{}, error) {
 		cmdArgs[i] = arg
 	}
 
-	result, err := r.client.Do(ctx, cmdArgs...).Result()
+	result, err := snap.client.Do(ctx, cmdArgs...).Result()
 	if err != nil {
 		return nil, err
 	}

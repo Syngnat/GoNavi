@@ -1,7 +1,10 @@
-import React from 'react';
+import React, { useLayoutEffect } from 'react';
 import { Spin } from 'antd';
 import type { TabData } from '../../types';
-import { useSettingsCenterWorkbenchRenderer } from './SettingsCenterWorkbenchBridge';
+import {
+  setSettingsCenterWorkbenchActive,
+  useSettingsCenterWorkbenchRenderer,
+} from './SettingsCenterWorkbenchBridge';
 import { useSettingsCenterEntryFocus } from './settingsCenterEntryFocus';
 import './settingsCenterEntryFocus.css';
 
@@ -10,10 +13,17 @@ interface SettingsCenterWorkbenchProps {
   isActive?: boolean;
 }
 
-const SettingsCenterWorkbench: React.FC<SettingsCenterWorkbenchProps> = ({
+const SettingsCenterWorkbench: React.FC<SettingsCenterWorkbenchProps> = React.memo(({
   tab: _tab,
-  isActive: _isActive = true,
+  isActive = true,
 }) => {
+  useLayoutEffect(() => {
+    setSettingsCenterWorkbenchActive(isActive);
+    return () => {
+      setSettingsCenterWorkbenchActive(true);
+    };
+  }, [isActive]);
+
   const renderer = useSettingsCenterWorkbenchRenderer();
   const content = renderer ? renderer() : null;
   const hostRef = React.useRef<HTMLDivElement>(null);
@@ -32,6 +42,7 @@ const SettingsCenterWorkbench: React.FC<SettingsCenterWorkbenchProps> = ({
         overflow: 'hidden',
       }}
       data-gonavi-settings-center-workbench="true"
+      data-gonavi-settings-center-active={isActive ? 'true' : 'false'}
     >
       {content ?? (
         <div
@@ -49,6 +60,6 @@ const SettingsCenterWorkbench: React.FC<SettingsCenterWorkbenchProps> = ({
       )}
     </div>
   );
-};
+});
 
 export default SettingsCenterWorkbench;

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CloseOutlined, DownOutlined } from '@ant-design/icons';
 import type { TabsProps } from 'antd';
 import { t } from '../../i18n';
+import { useStore } from '../../store';
 import type { SavedConnection, TabData } from '../../types';
 import type { TabDisplayPart, TabDisplaySettings } from '../../utils/tabDisplay';
 import { GnSearchIcon } from '../icons/gnIcons';
@@ -44,13 +45,15 @@ const renderOverflowParts = (parts: TabDisplayPart[], withSeparators: boolean) =
 
 export const TabOverflowMenu = React.forwardRef<HTMLDivElement, TabOverflowMenuProps>(({
   tabs,
-  activeTabId,
+  activeTabId: activeTabIdProp,
   connections,
   tabDisplay,
   connectionGroupNameById,
   onActivate,
   onClose,
 }, ref) => {
+  const storeActiveTabId = useStore((state) => (activeTabIdProp === undefined ? state.activeTabId : null));
+  const activeTabId = activeTabIdProp === undefined ? storeActiveTabId : activeTabIdProp;
   const [query, setQuery] = useState('');
   const [highlightedIndex, setHighlightedIndex] = useState(0);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);

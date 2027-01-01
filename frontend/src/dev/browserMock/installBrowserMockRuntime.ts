@@ -200,7 +200,7 @@ export const installBrowserMockRuntime = ({
     });
     const {
         mockMCPServersRef, mockMCPHTTPServerStatusRef, mockMCPClientStatusesRef,
-        requireBrowserMockMCPClientDetected, installBrowserMockMCPClient,
+        requireBrowserMockMCPClientDetected, installBrowserMockMCPClient, uninstallBrowserMockMCPClient,
     } = createBrowserMockMcp();
     const mockSkillsRef: { current: any[] } = { current: [] };
     const mockGlobalProxyRef: { current: any } = { current: { enabled: false, type: 'socks5', host: '', port: 1080, user: '', password: '', hasPassword: false } };
@@ -218,8 +218,32 @@ export const installBrowserMockRuntime = ({
             ? 'https://github.com/Syngnat/GoNavi/releases/tag/dev-latest'
             : 'https://github.com/Syngnat/GoNavi/releases/latest',
         releaseNotes: mockUpdateChannelRef.current === 'dev'
-            ? '## 🧪 测试版本 (Dev Build)\n\n## ✨ 新功能\n\n- 浏览器 mock：dev 通道更新日志样例\n'
-            : '## ✨ 新功能\n\n- 浏览器 mock：latest 通道更新日志样例\n\n## 🐛 问题修复\n\n- 示例修复项\n',
+            ? [
+                '> 💖 **赞助商 · [華龍AI算力](https://gonavi.hualong.online/)**：感谢赞助商对 GoNavi 开源项目的长期支持。',
+                '',
+                '### 中文',
+                '',
+                '- **新增**：开发测试版预览全新用户友好更新日志界面，自动适配当前语言。',
+                '- **优化**：提升更新弹窗在浅色、暗黑与液态玻璃主题下的视觉层次。',
+                '',
+                '### English',
+                '',
+                '- **New**: Dev preview of the redesigned user-friendly release notes dialog with automatic language matching.',
+                '- **Improved**: Polished visual hierarchy across light, dark, and Liquid Glass themes.',
+            ].join('\n')
+            : [
+                '> 💖 **赞助商 · [華龍AI算力](https://gonavi.hualong.online/)**：感谢赞助商对 GoNavi 开源项目的长期支持。',
+                '',
+                '### 中文',
+                '',
+                '- **新增**：应用内更新日志改用清晰易懂的用户摘要，支持自动按界面语言展示。',
+                '- **修复**：修复若干界面交互与稳定性问题。',
+                '',
+                '### English',
+                '',
+                '- **New**: Redesigned in-app release notes with concise plain-language highlights that match your UI language.',
+                '- **Fixed**: Resolved several UI interaction and stability issues.',
+            ].join('\n'),
     });
     const mockDataRootInfoRef: { current: any } = { current: {
         path: 'C:/mock/.gonavi',
@@ -284,7 +308,7 @@ export const installBrowserMockRuntime = ({
         mockWorkspaceSnapshots, mockAgentSessions, mockAgentRuns, submitMockAgentInput,
         controlMockAgentRun, cloneMockAgentSession, mockAgentNow, mockRunPolicyRef,
         mockMCPClientStatusesRef, mockMCPHTTPServerStatusRef, mockMCPServersRef,
-        requireBrowserMockMCPClientDetected, installBrowserMockMCPClient, mockSkillsRef,
+        requireBrowserMockMCPClientDetected, installBrowserMockMCPClient, uninstallBrowserMockMCPClient, mockSkillsRef,
         normalizeMockMaskFields,
     });
 

@@ -20,7 +20,7 @@ func validatePluginExportOptions(options ExportFileOptions) error {
 	if pin.Generation == 0 || pin.Generation > 1<<53-1 || len(pin.Digest) != 64 || strings.Trim(pin.Digest, "0123456789abcdef") != "" {
 		return errors.New("invalid plugin exporter selection")
 	}
-	if options.CSVEncoding != "" || options.XLSXMaxRowsPerSheet != 0 || len(options.ColumnComments) != 0 || options.IncludeDropIfExists || options.IncludeDatabaseContext || options.InsertSQLDialect != "" || options.InsertSQLTargetTable != "" || len(options.InsertSQLColumnTypes) != 0 || len(options.InsertSQLTargetColumns) != 0 || options.InsertSQLAllowEmptyTargetTable {
+	if options.CSVEncoding != "" || options.XLSXMaxRowsPerSheet != 0 || len(options.ColumnComments) != 0 || len(options.ColumnTypes) != 0 || options.ColumnHeaderMode != "" || options.IncludeColumnTypeInHeader || options.IncludeDropIfExists || options.IncludeDatabaseContext || options.InsertSQLDialect != "" || options.InsertSQLTargetTable != "" || len(options.InsertSQLColumnTypes) != 0 || len(options.InsertSQLTargetColumns) != 0 || options.InsertSQLAllowEmptyTargetTable {
 		return errors.New("unsupported plugin exporter options")
 	}
 	return nil

@@ -144,9 +144,10 @@ export const usesTableListOverview = (dialect: string, connType?: string): boole
         && Boolean(resolveRegistryReadOnlyClassifier(dialect));
 };
 
-export const getTableOverviewDisplayName = (dialect: string, tableName: string): string => {
+export const getTableOverviewDisplayName = (dialect: string, tableName: string, schemaName?: string): string => {
     const rawName = String(tableName || '').trim();
-    if (!isSchemaScopedTableOverviewDialect(dialect)) return rawName;
+    const isScopedSqlServer = dialect === 'sqlserver' && Boolean(String(schemaName || '').trim());
+    if (!isSchemaScopedTableOverviewDialect(dialect) && !isScopedSqlServer) return rawName;
     return stripSchemaFromTabObjectLabel(rawName) || rawName;
 };
 
@@ -246,19 +247,31 @@ WHERE c.relkind = 'r'
 ORDER BY c.relname`;
         }
         case 'sqlserver': {
+            // 与侧栏目录查询对齐：预聚合 sys.partitions 并按 ep.class = 1 命中聚集索引，
+            // 避免大库对 NVARCHAR(4000) 做外层 GROUP BY；传入 schemaName 时仅扫目标模式。
+            const trimmedSchema = String(schemaName || '').trim();
+            const schemaPredicate = trimmedSchema
+                ? `\n  AND s.name = N'${escapeLiteral(trimmedSchema)}'`
+                : '';
             return `
 SELECT
     s.name + '.' + t.name AS table_name,
     CONVERT(nvarchar(4000), ep.value) AS table_comment,
-    SUM(p.rows) AS table_rows,
+    p.table_rows AS table_rows,
     CAST(NULL AS bigint) AS data_length,
-    CAST(NULL AS bigint) AS index_length
+    CAST(NULL AS bigint) AS index_length,
+    t.create_date AS create_time,
+    t.modify_date AS update_time
 FROM sys.tables t
 JOIN sys.schemas s ON t.schema_id = s.schema_id
-LEFT JOIN sys.extended_properties ep ON ep.major_id = t.object_id AND ep.minor_id = 0 AND ep.name = 'MS_Description'
-LEFT JOIN sys.partitions p ON t.object_id = p.object_id AND p.index_id IN (0, 1)
-WHERE t.type = 'U'
-GROUP BY s.name, t.name, CONVERT(nvarchar(4000), ep.value)
+LEFT JOIN sys.extended_properties ep ON ep.class = 1 AND ep.major_id = t.object_id AND ep.minor_id = 0 AND ep.name = 'MS_Description'
+LEFT JOIN (
+    SELECT object_id, SUM(rows) AS table_rows
+    FROM sys.partitions
+    WHERE index_id IN (0, 1)
+    GROUP BY object_id
+) p ON p.object_id = t.object_id
+WHERE t.type = 'U'${schemaPredicate}
 ORDER BY s.name, t.name`;
         }
         case 'clickhouse':

@@ -25,7 +25,7 @@ import { useSidebarTreeLoaders } from './useSidebarTreeLoaders';
 import { resolveDataSourceType } from '../../utils/dataSourceCapabilities';
 import { isConnectionStructureEditRestricted } from '../../utils/connectionReadOnly';
 import { message } from 'antd';
-import { tryOpenSidebarObjectNode } from './sidebarOpenObjectNode';
+import { isSidebarViewNode, tryOpenSidebarObjectNode } from './sidebarOpenObjectNode';
 import {
   resolvePlainClickSelectedKeys,
   resolvePlainClickSelectedNodes,
@@ -45,6 +45,9 @@ import { prefetchTableOpenMetadata } from '../../utils/tableOpenPrefetch';
 import { readTableDdlOpenOnClick } from '../../utils/tableDdlOpenPreference';
 import { openObjectOverview } from '../objectOverview/objectOverviewActions';
 import { useStore } from '../../store';
+
+let tableInitialViewModeRequestSeq = 0;
+const nextTableInitialViewModeRequestId = (): string => `${Date.now()}-${++tableInitialViewModeRequestSeq}`;
 
 export interface UseSidebarTreeEventsInput {
   loadDatabases: ReturnType<typeof useSidebarTreeLoaders>['loadDatabases'];
@@ -100,8 +103,9 @@ export const useSidebarTreeEvents = ({
   tableDoubleClickAction, resolveSavedQueryDisplayName, openExternalSQLFile, openJVMOverviewTab,
   openJVMResourceTab, openJVMMonitoringTab, openJVMDiagnosticTab, expandedKeys,
 }: UseSidebarTreeEventsInput) => {
-  // Navicat 布局开关：双击库/Schema 打开表预览等行为只在 navicat 模式生效。
-  const navicatLayout = useStore(state => state.appearance.uiLayoutMode === 'navicat');
+  // Navicat 布局开关与自动打开对象概览开关：均受侧栏偏好控制，默认不自动打开以防大库误触。
+  const navicatLayout = useStore(state => state.appearance?.uiLayoutMode === 'navicat');
+  const autoOpenObjectOverview = useStore(state => state.appearance?.sidebarAutoOpenObjectOverview === true);
   const onLoadData = async ({ key, children, dataRef, type }: any) => {
     if (type === 'tag' || type === 'all-saved-queries' || type === 'saved-query-group' || type === 'saved-query-manual-group' || type === 'unmatched-saved-queries') return;
     if (hasSidebarLazyChildren(children)) return;
@@ -209,26 +213,40 @@ export const useSidebarTreeEvents = ({
       });
   };
 
-  const openSidebarObjectNode = (node: any): boolean => tryOpenSidebarObjectNode(node, {
+  const openSidebarObjectNode = (
+      node: any,
+      forceAction?: 'open-data' | 'open-design',
+  ): boolean => tryOpenSidebarObjectNode(node, {
       addTab,
       openEventDefinition,
       openSequenceDefinition,
       openPackageDefinition,
       t,
       buildOptionalSchemaContext,
+      tableDoubleClickAction: forceAction ?? tableDoubleClickAction,
   });
 
-  const openTableTab = (node: any): void => {
+  const openTableTab = (
+      node: any,
+      options?: { forceAction?: 'open-data' | 'open-design'; openDdl?: boolean },
+  ): void => {
       const { tableName, dbName, id, schemaName } = node.dataRef;
-      const openDdl = readTableDdlOpenOnClick();
+      const forceAction = options?.forceAction;
+      const effectiveAction = forceAction ?? tableDoubleClickAction;
+      const openDdl = options?.openDdl === true;
+      const forceLocalDataView = !openDdl && (
+          forceAction === 'open-data'
+          || (effectiveAction === 'open-data' && readTableDdlOpenOnClick())
+      );
       recordTableAccess(id, dbName, tableName);
       if (!openDdl) {
           prefetchTableOpenMetadata({
               connection: connections.find((item) => item.id === id),
               connectionId: id, dbName, tableName,
-              view: tableDoubleClickAction === 'open-design' ? 'fields' : 'data',
+              view: effectiveAction === 'open-design' ? 'fields' : 'data',
           });
       }
+      const useLocalScope = openDdl || forceLocalDataView;
       addTab({
           id: node.key,
           title: tableName,
@@ -239,12 +257,15 @@ export const useSidebarTreeEvents = ({
           ...buildOptionalSchemaContext(schemaName),
           initialViewMode: openDdl
               ? 'ddl'
-              : tableDoubleClickAction === 'open-design'
-                  ? 'fields'
-                  : undefined,
-          initialViewModeRequestId: openDdl || tableDoubleClickAction === 'open-design'
-              ? String(Date.now())
+              : forceLocalDataView
+                  ? 'table'
+                  : effectiveAction === 'open-design'
+                      ? 'fields'
+                      : undefined,
+          initialViewModeRequestId: openDdl || forceLocalDataView || effectiveAction === 'open-design'
+              ? nextTableInitialViewModeRequestId()
               : undefined,
+          initialViewModeScope: useLocalScope ? 'local' : undefined,
           objectType: 'table',
       });
   };
@@ -324,7 +345,7 @@ export const useSidebarTreeEvents = ({
           setActiveContext({ connectionId: key, dbName: '' });
       } else if (type === 'database' || type === 'message-namespace') {
           setActiveContext({ connectionId: nodeConnectionId || dataRef.id, dbName: dataRef.dbName });
-      } else if (type === 'object-group' && dataRef?.groupKey === 'schema') {
+      } else if (type === 'object-group' && (dataRef?.groupKey === 'schema' || dataRef?.dbName)) {
           setActiveContext({
               connectionId: nodeConnectionId || dataRef.id,
               dbName: dataRef.dbName,
@@ -363,8 +384,14 @@ export const useSidebarTreeEvents = ({
           const tableNode = info.node;
           clickTimerRef.current = setTimeout(() => {
               clickTimerRef.current = null;
-              openTableTab(tableNode);
+              openTableTab(tableNode, { openDdl: true });
           }, 250);
+          return;
+      }
+
+      // 视图与表一致：单击只做选中，双击再按「双击表/视图行为」打开数据或定义；
+      // 带修饰键的多选点击也不自动打开页签。
+      if (hasModifier || isSidebarViewNode(info.node)) {
           return;
       }
 
@@ -372,8 +399,12 @@ export const useSidebarTreeEvents = ({
       else if (type === 'folder-indexes') openDesign(info.node, 'indexes', false);
       else if (type === 'folder-fks') openDesign(info.node, 'foreignKeys', false);
       else if (type === 'folder-triggers') openDesign(info.node, 'triggers', false);
-      else if (type === 'object-group' && (dataRef?.groupKey === 'tables' || dataRef?.groupKey === 'views' || dataRef?.groupKey === 'routines' || dataRef?.groupKey === 'events')) {
-          // 单击延迟打开对象列表（表/视图/函数），双击时会取消此定时器
+      else if (
+          autoOpenObjectOverview
+          && type === 'object-group'
+          && (dataRef?.groupKey === 'tables' || dataRef?.groupKey === 'views' || dataRef?.groupKey === 'routines' || dataRef?.groupKey === 'events')
+      ) {
+          // 单击延迟打开对象列表（表/视图/函数/事件），双击时会取消此定时器
           if (clickTimerRef.current) clearTimeout(clickTimerRef.current);
           const { id, dbName: gDbName, schemaName } = dataRef;
           const overviewKind = dataRef.groupKey;
@@ -420,7 +451,11 @@ export const useSidebarTreeEvents = ({
     }
   };
 
-  const onDoubleClick = (e: any, node: any) => {
+  const onDoubleClick = (
+      e: any,
+      node: any,
+      options?: { forceAction?: 'open-data' | 'open-design' },
+  ) => {
       // 双击时取消单击延迟动作（如表概览打开）。连接节点只展开不折叠，其它目录仍切换展开。
       if (clickTimerRef.current) {
           clearTimeout(clickTimerRef.current);
@@ -452,7 +487,7 @@ export const useSidebarTreeEvents = ({
           setActiveContext({ connectionId: nodeKey, dbName: '' });
       } else if (type === 'database' || type === 'message-namespace') {
           setActiveContext({ connectionId: nodeConnectionId || dataRef.id, dbName: dataRef.dbName });
-      } else if (type === 'object-group' && dataRef?.groupKey === 'schema') {
+      } else if (type === 'object-group' && (dataRef?.groupKey === 'schema' || dataRef?.dbName)) {
           setActiveContext({
               connectionId: nodeConnectionId || dataRef.id,
               dbName: dataRef.dbName,
@@ -486,10 +521,11 @@ export const useSidebarTreeEvents = ({
           });
       }
 
-      // Navicat 布局：双击数据库 / Schema 节点时，主区直接打开该库的表对象预览页。
+      // Navicat 布局且开启「自动打开对象概览」时，双击数据库 / Schema 节点才在主区打开表概览。
       // 树的展开切换保持原行为；表是否为空由预览页自身的空态呈现。
       if (
           navicatLayout
+          && autoOpenObjectOverview
           && (type === 'database'
               || (type === 'object-group' && dataRef?.groupKey === 'schema'))
       ) {
@@ -510,10 +546,10 @@ export const useSidebarTreeEvents = ({
       }
       if (openMessageObjectNode(node)) {
           return;
-      } else if (openSidebarObjectNode(node)) {
+      } else if (openSidebarObjectNode(node, options?.forceAction)) {
           return;
       } else if (node.type === 'table') {
-          openTableTab(node);
+          openTableTab(node, { forceAction: options?.forceAction });
           return;
       } else if (node.type === 'saved-query') {
           const q = node.dataRef;

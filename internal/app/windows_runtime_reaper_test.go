@@ -75,6 +75,22 @@ func TestSelectOrphanWebViewTargetsLeavesLiveHostTree(t *testing.T) {
 	}
 }
 
+func TestSelectOrphanWebViewTargetsReapsWebViewOfExitedHost(t *testing.T) {
+	marker := `C:\Users\me\AppData\Roaming\GoNavi\WebView2`
+	command := `msedgewebview2.exe --user-data-dir=` + marker
+	nodes := []runtimeProcess{
+		{PID: 10, ParentPID: 1, ImageName: "gonavi.exe", Exited: true},
+		{PID: 20, ParentPID: 10, ImageName: windowsWebViewImageName, CommandLine: command, CommandLineKnown: true},
+		{PID: 21, ParentPID: 20, ImageName: windowsWebViewImageName},
+	}
+
+	got := selectOrphanWebViewTargets(nodes, windowsWebViewImageName, map[string]struct{}{"gonavi.exe": {}}, []string{marker})
+	want := []uint32{21, 20}
+	if !slices.Equal(got, want) {
+		t.Fatalf("orphan targets = %v, want %v", got, want)
+	}
+}
+
 func TestSelectOrphanRuntimeTargetsIncludesDetachedHostTree(t *testing.T) {
 	nodes := []runtimeProcess{
 		{PID: 1, ParentPID: 0, ImageName: "explorer.exe"},
@@ -83,6 +99,22 @@ func TestSelectOrphanRuntimeTargetsIncludesDetachedHostTree(t *testing.T) {
 		{PID: 12, ParentPID: 10, ImageName: "gonavi.exe", CommandLine: `GoNavi.exe --gonavi-reap-runtime-processes 10`, CommandLineKnown: true},
 		{PID: 20, ParentPID: 1, ImageName: "gonavi.exe", CommandLine: `GoNavi.exe`, CommandLineKnown: true},
 		{PID: 21, ParentPID: 20, ImageName: "gonavi.exe", CommandLine: `GoNavi.exe --detached-window`, CommandLineKnown: true},
+	}
+
+	got := selectOrphanRuntimeTargets(nodes, windowsWebViewImageName, map[string]struct{}{"gonavi.exe": {}}, nil)
+	want := []uint32{11, 10}
+	if !slices.Equal(got, want) {
+		t.Fatalf("orphan runtime targets = %v, want %v", got, want)
+	}
+}
+
+func TestSelectOrphanRuntimeTargetsReapsExitedHostTree(t *testing.T) {
+	nodes := []runtimeProcess{
+		{PID: 1, ParentPID: 0, ImageName: "explorer.exe"},
+		{PID: 10, ParentPID: 1, ImageName: "gonavi.exe", Exited: true},
+		{PID: 11, ParentPID: 10, ImageName: windowsWebViewImageName},
+		{PID: 20, ParentPID: 1, ImageName: "gonavi.exe"},
+		{PID: 21, ParentPID: 20, ImageName: windowsWebViewImageName},
 	}
 
 	got := selectOrphanRuntimeTargets(nodes, windowsWebViewImageName, map[string]struct{}{"gonavi.exe": {}}, nil)

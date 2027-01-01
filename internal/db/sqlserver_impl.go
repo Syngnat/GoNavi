@@ -149,6 +149,18 @@ func emptySQLServerRowsResultSet() connection.ResultSetData {
 	}
 }
 
+func selectSQLServerPrimaryResultSet(resultSets []connection.ResultSetData) connection.ResultSetData {
+	if len(resultSets) == 0 {
+		return emptySQLServerRowsResultSet()
+	}
+	for _, rs := range resultSets {
+		if len(rs.Columns) > 0 && !(len(rs.Columns) == 1 && rs.Columns[0] == "affectedRows") {
+			return rs
+		}
+	}
+	return resultSets[0]
+}
+
 // quoteBracket escapes ] in identifiers for safe use in SQL Server [bracket] notation
 func quoteBracket(name string) string {
 	return strings.ReplaceAll(name, "]", "]]")
@@ -310,7 +322,7 @@ func (s *SqlServerDB) QueryContextWithMessages(ctx context.Context, query string
 	if len(resultSets) == 0 {
 		return []map[string]interface{}{}, []string{}, messages, nil
 	}
-	first := resultSets[0]
+	first := selectSQLServerPrimaryResultSet(resultSets)
 	if first.Rows == nil {
 		first.Rows = []map[string]interface{}{}
 	}

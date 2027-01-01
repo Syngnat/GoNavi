@@ -35,7 +35,7 @@ const DataImportWorkbench: React.FC<DataImportWorkbenchProps> = ({ tab }) => {
     historyRefreshToken, setHistoryRefreshToken, databaseError, tableError,
     setCapabilityRequestToken, fileSelectionRequestRef, browserFileInputRef, workbenchScrollRef, wasImportingRef,
     selectedConnection, selectedConnectionConfig, targetLocked, modeCapability,
-    capabilityAllowsImport, activePreferences, continueOnError, supportedConflictPolicies,
+    capabilityAllowsImport, activePreferences, continueOnError, createRollbackSnapshot, supportedConflictPolicies,
     conflictPolicySupported, conflictKeysValid, tableImportOptionsValid, capabilityReason,
     capabilityMessageKey, capabilityDetails, syncWorkbenchTab, updateImportPreferences,
     applyAutoCreateTable, markAutoCreateTableCreated,
@@ -334,6 +334,39 @@ const DataImportWorkbench: React.FC<DataImportWorkbenchProps> = ({ tab }) => {
               </Text>
             </div>
 
+            <div
+              data-import-rollback-snapshot="true"
+              style={{
+                display: 'grid',
+                gap: 8,
+                padding: '12px 14px',
+                border: panelBorder,
+                borderRadius: 8,
+                background: selectedFileBackground,
+              }}
+            >
+              <Text strong>{t('data_import.workbench.rollback_snapshot.title')}</Text>
+              <Checkbox
+                data-import-create-rollback-snapshot="true"
+                checked={createRollbackSnapshot}
+                disabled={importing || !capabilityAllowsImport}
+                onChange={(event) => {
+                  if (capabilityAllowsImport) {
+                    updateImportPreferences(importMode, {
+                      createRollbackSnapshot: event.target.checked,
+                    });
+                  }
+                }}
+              >
+                {t('data_import.workbench.rollback_snapshot.enable')}
+              </Checkbox>
+              <Text type="secondary" style={{ fontSize: 12 }}>
+                {createRollbackSnapshot
+                  ? t('data_import.workbench.rollback_snapshot.enabled_description')
+                  : t('data_import.workbench.rollback_snapshot.disabled_description')}
+              </Text>
+            </div>
+
             {importMode === 'table' ? (
               <DataImportAdvancedOptions
                 panelBorder={panelBorder} selectedFileBackground={selectedFileBackground}
@@ -357,6 +390,7 @@ const DataImportWorkbench: React.FC<DataImportWorkbenchProps> = ({ tab }) => {
           selectedConnection={selectedConnection}
           selectedConnectionConfig={selectedConnectionConfig} fileName={fileName}
           fileSizeMB={fileSizeMB} darkMode={darkMode} continueOnError={continueOnError}
+          createRollbackSnapshot={createRollbackSnapshot}
           handleImportingChange={handleImportingChange} selectedTableName={selectedTableName}
           activePreferences={activePreferences} autoCreateTable={autoCreateTable}
           onAutoCreateTableCreated={markAutoCreateTableCreated}

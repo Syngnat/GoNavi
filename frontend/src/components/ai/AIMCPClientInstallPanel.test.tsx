@@ -73,8 +73,8 @@ describe('AIMCPClientInstallPanel', () => {
     expect(markup).toContain('Restart or configure target');
     expect(markup).toContain('Client not detected');
     expect(markup).toContain('Update needed');
-    expect(markup).toContain('External tool connection status: old config found, update needed');
-    expect(markup).toContain('External tool connection status: client not detected');
+    expect(markup).toContain('Current status: Old connection record exists; update it to the current GoNavi path');
+    expect(markup).toContain('The local client was not detected. Install or enable it before GoNavi writes MCP configuration.');
     expect(markup).toContain('Copy config path');
     expect(markup).toContain('Copy launch command');
     expect(markup).toContain('Update Codex connection config');

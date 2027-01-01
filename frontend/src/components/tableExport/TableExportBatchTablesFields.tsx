@@ -13,6 +13,7 @@ import {
   type DataExportFormat,
 } from '../DataExportDialog';
 import { TableExportBatchColumnsModal } from './TableExportBatchColumnsModal';
+import { TableExportHeaderOptionsFields } from './TableExportHeaderOptionsFields';
 import type { TableExportStateApi } from './hooks/useTableExportState';
 import type { TableExportBatchTableActionsApi } from './hooks/useTableExportBatchTableActions';
 
@@ -46,6 +47,12 @@ export interface TableExportBatchTablesFieldsProps {
   setBatchTableSelectedColumns: TableExportStateApi['setBatchTableSelectedColumns'];
   xlsxMaxRowsPerSheet: TableExportStateApi['xlsxMaxRowsPerSheet'];
   setXlsxMaxRowsPerSheet: TableExportStateApi['setXlsxMaxRowsPerSheet'];
+  useColumnComments: TableExportStateApi['useColumnComments'];
+  setUseColumnComments: TableExportStateApi['setUseColumnComments'];
+  includeColumnNameWithComment: TableExportStateApi['includeColumnNameWithComment'];
+  setIncludeColumnNameWithComment: TableExportStateApi['setIncludeColumnNameWithComment'];
+  includeColumnTypeInHeader: TableExportStateApi['includeColumnTypeInHeader'];
+  setIncludeColumnTypeInHeader: TableExportStateApi['setIncludeColumnTypeInHeader'];
   includeDropIfExists: TableExportStateApi['includeDropIfExists'];
   setIncludeDropIfExists: TableExportStateApi['setIncludeDropIfExists'];
 }
@@ -57,7 +64,9 @@ export const TableExportBatchTablesFields = ({
   availableDatabases, availableObjects, selectedObjectNames, loadingObjects, isBatchExportIntent,
   batchTableMode, setBatchTableMode, batchTableModeMeta, format, setFormat, supportsSqlFormat,
   connectionConfig, batchTableColumnStates, setBatchTableSelectedColumns, xlsxMaxRowsPerSheet,
-  setXlsxMaxRowsPerSheet, includeDropIfExists, setIncludeDropIfExists,
+  setXlsxMaxRowsPerSheet, useColumnComments, setUseColumnComments, includeColumnNameWithComment,
+  setIncludeColumnNameWithComment, includeColumnTypeInHeader, setIncludeColumnTypeInHeader,
+  includeDropIfExists, setIncludeDropIfExists,
 }: TableExportBatchTablesFieldsProps) => {
   const dataFileFormat = format !== 'sql';
   const [columnsModalOpen, setColumnsModalOpen] = useState(false);
@@ -247,6 +256,19 @@ export const TableExportBatchTablesFields = ({
           onChange={setBatchTableSelectedColumns}
           onClose={() => setColumnsModalOpen(false)}
         />
+
+        {dataFileFormat && selectedObjectNames.length === 1 ? (
+          <TableExportHeaderOptionsFields
+            format={format}
+            disabled={isConfigurationLocked}
+            useColumnComments={useColumnComments}
+            setUseColumnComments={setUseColumnComments}
+            includeColumnNameWithComment={includeColumnNameWithComment}
+            setIncludeColumnNameWithComment={setIncludeColumnNameWithComment}
+            includeColumnTypeInHeader={includeColumnTypeInHeader}
+            setIncludeColumnTypeInHeader={setIncludeColumnTypeInHeader}
+          />
+        ) : null}
 
         {dataFileFormat && selectedObjectNames.length === 1 && format === 'xlsx' ? (
           <div>

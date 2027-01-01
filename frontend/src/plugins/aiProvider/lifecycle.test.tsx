@@ -41,7 +41,7 @@ describe('real plugin catalog and provider-check lifecycle', () => {
   });
   it.each(['disabled', 'removed', 'root'] as const)('revokes %s and ignores a late successful model response', async (reason) => {
     const response = deferred<ProviderCheckResult>(); mocks.test.mockReturnValue(response.promise); await mount();
-    let pending!: Promise<void>; await act(async () => { pending = current.handleTestProvider(); }); expect(mocks.test).toHaveBeenCalledTimes(1);
+    let pending!: Promise<ProviderCheckResult | null>; await act(async () => { pending = current.handleTestProvider(); }); expect(mocks.test).toHaveBeenCalledTimes(1);
     await act(async () => { invalidatePluginAIProviders({ reason, pluginId: reason === 'root' ? undefined : 'example.ai' }); });
     expect(current.status).toBe('idle'); expect(current.testing).toBe(false);
     await act(async () => { response.resolve({ success: true, checkKind: 'model-response', modelVerified: true, message: 'old' }); await pending; });
@@ -71,5 +71,18 @@ describe('real plugin catalog and provider-check lifecycle', () => {
     await mount(false); expect(mocks.list).not.toHaveBeenCalled();
     await act(async () => { renderer.update(<AIPluginProviderScope active><Probe /></AIPluginProviderScope>); }); expect(mocks.list).toHaveBeenCalledTimes(1);
     await act(async () => { renderer.update(<AIPluginProviderScope active={false}><Probe /></AIPluginProviderScope>); }); expect(current.catalog.items).toHaveLength(0);
+  });
+  it('commits the first fetch immediately under React StrictMode without waiting for the 5s poll', async () => {
+    const response = deferred<ReturnType<typeof catalog>>();
+    mocks.list.mockReturnValueOnce(response.promise);
+    await act(async () => {
+      renderer = create(<React.StrictMode><AIPluginProviderScope active><Probe /></AIPluginProviderScope></React.StrictMode>);
+    });
+    expect(mocks.list).toHaveBeenCalledTimes(1);
+    expect(current.catalog.loading).toBe(true);
+    await act(async () => { response.resolve(catalog()); });
+    expect(current.catalog.items).toHaveLength(1);
+    expect(current.catalog.loaded).toBe(true);
+    expect(current.catalog.loading).toBe(false);
   });
 });

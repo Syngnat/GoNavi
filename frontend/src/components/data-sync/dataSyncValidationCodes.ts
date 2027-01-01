@@ -89,4 +89,13 @@ export type DataSyncValidationCode =
   | 'compare_route_unsupported'
   | 'index_inspection_failed'
   | 'unmigrated_index'
-  | 'capability_unverified';
+  | 'capability_unverified'
+  | 'programmable_views_unsupported'
+  | 'programmable_functions_unsupported'
+  | 'programmable_procedures_unsupported'
+  | 'programmable_triggers_unsupported'
+  | 'programmable_views_cross_dialect'
+  | 'programmable_objects_route_unsupported'
+  | 'programmable_objects_require_schema_content'
+  | 'programmable_objects_require_snapshot'
+  | 'programmable_objects_kind_unsupported';

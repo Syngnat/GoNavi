@@ -13,25 +13,26 @@ import (
 
 // GetHash gets all fields of a hash
 func (r *RedisClientImpl) GetHash(key string) (map[string]string, error) {
-	if r.client == nil {
-		return nil, fmt.Errorf("Redis 客户端未连接")
+	snap, err := r.connectedSnapshot()
+	if err != nil {
+		return nil, err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	values, _, err := r.readHashEntries(ctx, r.toPhysicalKey(key))
+	values, _, err := snap.readHashEntries(ctx, snap.toPhysicalKey(key))
 	return values, err
 }
 
-func (r *RedisClientImpl) readHashEntries(ctx context.Context, physicalKey string) (map[string]string, int64, error) {
+func (s redisClientSnapshot) readHashEntries(ctx context.Context, physicalKey string) (map[string]string, int64, error) {
 	return readRedisHashEntriesWithFallback(
 		func() (map[string]string, error) {
-			return r.client.HGetAll(ctx, physicalKey).Result()
+			return s.client.HGetAll(ctx, physicalKey).Result()
 		},
 		func() (int64, error) {
-			return r.client.HLen(ctx, physicalKey).Result()
+			return s.client.HLen(ctx, physicalKey).Result()
 		},
 		func(cursor uint64, count int64) ([]string, uint64, error) {
-			return r.client.HScan(ctx, physicalKey, cursor, "*", count).Result()
+			return s.client.HScan(ctx, physicalKey, cursor, "*", count).Result()
 		},
 	)
 }
@@ -90,38 +91,42 @@ func shouldFallbackRedisHashScan(err error) bool {
 
 // SetHashField sets a field in a hash
 func (r *RedisClientImpl) SetHashField(key, field, value string) error {
-	if r.client == nil {
-		return fmt.Errorf("Redis 客户端未连接")
+	snap, err := r.connectedSnapshot()
+	if err != nil {
+		return err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	return r.client.HSet(ctx, r.toPhysicalKey(key), field, value).Err()
+	return snap.client.HSet(ctx, snap.toPhysicalKey(key), field, value).Err()
 }
 
 // DeleteHashField deletes fields from a hash
 func (r *RedisClientImpl) DeleteHashField(key string, fields ...string) error {
-	if r.client == nil {
-		return fmt.Errorf("Redis 客户端未连接")
+	snap, err := r.connectedSnapshot()
+	if err != nil {
+		return err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	return r.client.HDel(ctx, r.toPhysicalKey(key), fields...).Err()
+	return snap.client.HDel(ctx, snap.toPhysicalKey(key), fields...).Err()
 }
 
 // GetList gets a range of elements from a list
 func (r *RedisClientImpl) GetList(key string, start, stop int64) ([]string, error) {
-	if r.client == nil {
-		return nil, fmt.Errorf("Redis 客户端未连接")
+	snap, err := r.connectedSnapshot()
+	if err != nil {
+		return nil, err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	return r.client.LRange(ctx, r.toPhysicalKey(key), start, stop).Result()
+	return snap.client.LRange(ctx, snap.toPhysicalKey(key), start, stop).Result()
 }
 
 // ListPush pushes values to the end of a list
 func (r *RedisClientImpl) ListPush(key string, values ...string) error {
-	if r.client == nil {
-		return fmt.Errorf("Redis 客户端未连接")
+	snap, err := r.connectedSnapshot()
+	if err != nil {
+		return err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -129,13 +134,14 @@ func (r *RedisClientImpl) ListPush(key string, values ...string) error {
 	for i, v := range values {
 		args[i] = v
 	}
-	return r.client.RPush(ctx, r.toPhysicalKey(key), args...).Err()
+	return snap.client.RPush(ctx, snap.toPhysicalKey(key), args...).Err()
 }
 
 // ListPushLeft pushes values to the start of a list.
 func (r *RedisClientImpl) ListPushLeft(key string, values ...string) error {
-	if r.client == nil {
-		return fmt.Errorf("Redis 客户端未连接")
+	snap, err := r.connectedSnapshot()
+	if err != nil {
+		return err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -143,24 +149,26 @@ func (r *RedisClientImpl) ListPushLeft(key string, values ...string) error {
 	for i, value := range values {
 		args[i] = value
 	}
-	return r.client.LPush(ctx, r.toPhysicalKey(key), args...).Err()
+	return snap.client.LPush(ctx, snap.toPhysicalKey(key), args...).Err()
 }
 
 // ListSet sets the value at an index in a list
 func (r *RedisClientImpl) ListSet(key string, index int64, value string) error {
-	if r.client == nil {
-		return fmt.Errorf("Redis 客户端未连接")
+	snap, err := r.connectedSnapshot()
+	if err != nil {
+		return err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	return r.client.LSet(ctx, r.toPhysicalKey(key), index, value).Err()
+	return snap.client.LSet(ctx, snap.toPhysicalKey(key), index, value).Err()
 }
 
 // ListRemoveAt removes the expected value at an index atomically.
 // The operation requires Redis scripting permission in addition to list command permissions.
 func (r *RedisClientImpl) ListRemoveAt(key string, index int64, expectedValue string) error {
-	if r.client == nil {
-		return fmt.Errorf("Redis 客户端未连接")
+	snap, err := r.connectedSnapshot()
+	if err != nil {
+		return err
 	}
 	markerID, err := uuid.NewRandom()
 	if err != nil {
@@ -170,10 +178,10 @@ func (r *RedisClientImpl) ListRemoveAt(key string, index int64, expectedValue st
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	result, err := r.client.Eval(
+	result, err := snap.client.Eval(
 		ctx,
 		redisListRemoveAtScript,
-		[]string{r.toPhysicalKey(key)},
+		[]string{snap.toPhysicalKey(key)},
 		strconv.FormatInt(index, 10),
 		expectedValue,
 		marker,
@@ -193,18 +201,20 @@ func (r *RedisClientImpl) ListRemoveAt(key string, index int64, expectedValue st
 
 // GetSet gets all members of a set
 func (r *RedisClientImpl) GetSet(key string) ([]string, error) {
-	if r.client == nil {
-		return nil, fmt.Errorf("Redis 客户端未连接")
+	snap, err := r.connectedSnapshot()
+	if err != nil {
+		return nil, err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	return r.client.SMembers(ctx, r.toPhysicalKey(key)).Result()
+	return snap.client.SMembers(ctx, snap.toPhysicalKey(key)).Result()
 }
 
 // SetAdd adds members to a set
 func (r *RedisClientImpl) SetAdd(key string, members ...string) error {
-	if r.client == nil {
-		return fmt.Errorf("Redis 客户端未连接")
+	snap, err := r.connectedSnapshot()
+	if err != nil {
+		return err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -212,13 +222,14 @@ func (r *RedisClientImpl) SetAdd(key string, members ...string) error {
 	for i, m := range members {
 		args[i] = m
 	}
-	return r.client.SAdd(ctx, r.toPhysicalKey(key), args...).Err()
+	return snap.client.SAdd(ctx, snap.toPhysicalKey(key), args...).Err()
 }
 
 // SetRemove removes members from a set
 func (r *RedisClientImpl) SetRemove(key string, members ...string) error {
-	if r.client == nil {
-		return fmt.Errorf("Redis 客户端未连接")
+	snap, err := r.connectedSnapshot()
+	if err != nil {
+		return err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -226,18 +237,19 @@ func (r *RedisClientImpl) SetRemove(key string, members ...string) error {
 	for i, m := range members {
 		args[i] = m
 	}
-	return r.client.SRem(ctx, r.toPhysicalKey(key), args...).Err()
+	return snap.client.SRem(ctx, snap.toPhysicalKey(key), args...).Err()
 }
 
 // GetZSet gets members with scores from a sorted set
 func (r *RedisClientImpl) GetZSet(key string, start, stop int64) ([]ZSetMember, error) {
-	if r.client == nil {
-		return nil, fmt.Errorf("Redis 客户端未连接")
+	snap, err := r.connectedSnapshot()
+	if err != nil {
+		return nil, err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	val, err := r.client.ZRangeWithScores(ctx, r.toPhysicalKey(key), start, stop).Result()
+	val, err := snap.client.ZRangeWithScores(ctx, snap.toPhysicalKey(key), start, stop).Result()
 	if err != nil {
 		return nil, err
 	}
@@ -254,8 +266,9 @@ func (r *RedisClientImpl) GetZSet(key string, start, stop int64) ([]ZSetMember, 
 
 // ZSetAdd adds members to a sorted set
 func (r *RedisClientImpl) ZSetAdd(key string, members ...ZSetMember) error {
-	if r.client == nil {
-		return fmt.Errorf("Redis 客户端未连接")
+	snap, err := r.connectedSnapshot()
+	if err != nil {
+		return err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -267,13 +280,14 @@ func (r *RedisClientImpl) ZSetAdd(key string, members ...ZSetMember) error {
 			Member: m.Member,
 		}
 	}
-	return r.client.ZAdd(ctx, r.toPhysicalKey(key), zMembers...).Err()
+	return snap.client.ZAdd(ctx, snap.toPhysicalKey(key), zMembers...).Err()
 }
 
 // ZSetRemove removes members from a sorted set
 func (r *RedisClientImpl) ZSetRemove(key string, members ...string) error {
-	if r.client == nil {
-		return fmt.Errorf("Redis 客户端未连接")
+	snap, err := r.connectedSnapshot()
+	if err != nil {
+		return err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -281,13 +295,14 @@ func (r *RedisClientImpl) ZSetRemove(key string, members ...string) error {
 	for i, m := range members {
 		args[i] = m
 	}
-	return r.client.ZRem(ctx, r.toPhysicalKey(key), args...).Err()
+	return snap.client.ZRem(ctx, snap.toPhysicalKey(key), args...).Err()
 }
 
 // GetStream gets stream entries in a range
 func (r *RedisClientImpl) GetStream(key, start, stop string, count int64) ([]StreamEntry, error) {
-	if r.client == nil {
-		return nil, fmt.Errorf("Redis 客户端未连接")
+	snap, err := r.connectedSnapshot()
+	if err != nil {
+		return nil, err
 	}
 	if start == "" {
 		start = "-"
@@ -302,7 +317,7 @@ func (r *RedisClientImpl) GetStream(key, start, stop string, count int64) ([]Str
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	val, err := r.client.XRangeN(ctx, r.toPhysicalKey(key), start, stop, count).Result()
+	val, err := snap.client.XRangeN(ctx, snap.toPhysicalKey(key), start, stop, count).Result()
 	if err != nil {
 		return nil, err
 	}
@@ -311,8 +326,9 @@ func (r *RedisClientImpl) GetStream(key, start, stop string, count int64) ([]Str
 
 // StreamAdd adds an entry to a stream
 func (r *RedisClientImpl) StreamAdd(key string, fields map[string]string, id string) (string, error) {
-	if r.client == nil {
-		return "", fmt.Errorf("Redis 客户端未连接")
+	snap, err := r.connectedSnapshot()
+	if err != nil {
+		return "", err
 	}
 	if len(fields) == 0 {
 		return "", fmt.Errorf("Stream 字段不能为空")
@@ -329,8 +345,8 @@ func (r *RedisClientImpl) StreamAdd(key string, fields map[string]string, id str
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	newID, err := r.client.XAdd(ctx, &redis.XAddArgs{
-		Stream: r.toPhysicalKey(key),
+	newID, err := snap.client.XAdd(ctx, &redis.XAddArgs{
+		Stream: snap.toPhysicalKey(key),
 		ID:     id,
 		Values: values,
 	}).Result()
@@ -342,8 +358,9 @@ func (r *RedisClientImpl) StreamAdd(key string, fields map[string]string, id str
 
 // StreamDelete deletes entries from a stream by IDs
 func (r *RedisClientImpl) StreamDelete(key string, ids ...string) (int64, error) {
-	if r.client == nil {
-		return 0, fmt.Errorf("Redis 客户端未连接")
+	snap, err := r.connectedSnapshot()
+	if err != nil {
+		return 0, err
 	}
 	if len(ids) == 0 {
 		return 0, fmt.Errorf("Stream ID 不能为空")
@@ -351,7 +368,7 @@ func (r *RedisClientImpl) StreamDelete(key string, ids ...string) (int64, error)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	return r.client.XDel(ctx, r.toPhysicalKey(key), ids...).Result()
+	return snap.client.XDel(ctx, snap.toPhysicalKey(key), ids...).Result()
 }
 
 func toStreamEntries(messages []redis.XMessage) []StreamEntry {

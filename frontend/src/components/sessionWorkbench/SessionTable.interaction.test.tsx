@@ -85,4 +85,52 @@ describe('SessionTable action entry', () => {
     expect(buttons).toHaveLength(1);
     expect(buttons[0].children.join('')).toBe('session_workbench.action.terminate_session');
   });
+
+  it('wires sorters, optional host/stage columns, column filter titles, and terminable rowSelection', () => {
+    tableState.props = null;
+    const onApplyColumnFilter = vi.fn();
+    const onClearColumnFilter = vi.fn();
+    const onSelectedRowKeysChange = vi.fn();
+    const rows = [
+      {
+        ...session,
+        state: 'Query',
+        detailState: 'Sending data',
+        clientHost: '172.29.214.15:51743',
+        durationMs: 2500,
+      },
+      {
+        key: 'mysql:5',
+        sessionId: '5',
+        user: 'event_scheduler',
+        state: 'Daemon',
+      },
+    ];
+    act(() => {
+      create(
+        <SessionTable
+          sessions={rows}
+          allSessions={rows}
+          capability={dualCapability}
+          loading={false}
+          onApplyColumnFilter={onApplyColumnFilter}
+          onClearColumnFilter={onClearColumnFilter}
+          selectedRowKeys={['mysql:42:query-42']}
+          onSelectedRowKeysChange={onSelectedRowKeysChange}
+          onAction={vi.fn()}
+        />,
+      );
+    });
+
+    const columnKeys = tableState.props.columns.map((item: any) => item.key);
+    expect(columnKeys).toContain('detailState');
+    expect(columnKeys).toContain('clientHost');
+
+    const durationCol = tableState.props.columns.find((item: any) => item.key === 'durationMs');
+    expect(typeof durationCol.sorter).toBe('function');
+
+    expect(tableState.props.rowSelection.selectedRowKeys).toEqual(['mysql:42:query-42']);
+    expect(tableState.props.rowSelection.getCheckboxProps(rows[0]).disabled).toBe(false);
+    expect(tableState.props.rowSelection.getCheckboxProps(rows[1]).disabled).toBe(true);
+  });
 });

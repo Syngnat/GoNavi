@@ -1,9 +1,11 @@
 import {
     type EditRowLocator,
     type RowLocatorMessages,
+    isWritableResultColumn,
     resolveWritableColumnName,
     resolveRowLocatorValues,
 } from '../../../utils/rowLocator';
+import { isTruncatedPreviewValue } from '../../../utils/dataGridTruncatedValue';
 import { GONAVI_ROW_KEY } from './dataGridCellKeys';
 import { isCellValueEqualForDiff } from './dataGridCellDisplay';
 
@@ -41,16 +43,50 @@ const buildLocatorColumns = (locator: EditRowLocator): { key: string; valueColum
     return columns;
 };
 
+const hasOuterWhitespace = (name: string): boolean => name !== name.trim();
+
+export const shouldCommitDataGridColumn = (
+    column: string,
+    locator: EditRowLocator | undefined,
+    isSQLiteTable: boolean,
+): boolean => {
+    const normalized = column.trim();
+    // Defer whitespace-only SQLite names to the exact-update checks below.
+    if (column && !normalized) return isSQLiteTable && !locator?.writableColumns;
+    return normalized !== GONAVI_ROW_KEY && isWritableResultColumn(normalized, locator);
+};
+
+const findUnsafeWritableColumn = (
+    column: string,
+    writableColumns: Record<string, string> | undefined,
+    writableEntries: Array<[string, string]>,
+): string | undefined => {
+    const unsafeName = hasOuterWhitespace(column) ? column : undefined;
+    if (!writableColumns || !column.trim()) return unsafeName;
+    // 与 resolveWritableColumnName 保持相同顺序匹配，只拦截实际命中或抢先遮蔽普通键的空白条目。
+    const normalizedLower = column.trim().toLowerCase();
+    const matchedEntry = writableEntries.find(([alias]) => (
+        alias.trim().toLowerCase() === normalizedLower
+    ));
+    if (!matchedEntry) return undefined;
+    const [alias, target] = matchedEntry;
+    if (hasOuterWhitespace(target)) return target;
+    if (hasOuterWhitespace(alias)) return alias;
+    return unsafeName;
+};
+
 export const buildDataGridCommitChangeSet = ({
     addedRows,
     modifiedRows,
     deletedRowKeys,
     data,
     editLocator,
+    isSQLiteTable = false,
     visibleColumnNames,
     rowKeyToString,
     normalizeCommitCellValue,
     shouldCommitColumn,
+    getColumnType,
     rowLocatorMessages,
 }: {
     addedRows: any[];
@@ -58,15 +94,45 @@ export const buildDataGridCommitChangeSet = ({
     deletedRowKeys: Set<string>;
     data: any[];
     editLocator?: EditRowLocator;
+    isSQLiteTable?: boolean;
     visibleColumnNames: string[];
     rowKeyToString: (key: any) => string;
     normalizeCommitCellValue: NormalizeCommitCellValue;
     shouldCommitColumn: (columnName: string) => boolean;
+    getColumnType?: (columnName: string) => string | undefined;
     rowLocatorMessages?: RowLocatorMessages;
 }): { ok: true; changes: DataGridCommitChangeSet } | { ok: false; error: string } => {
     if (!editLocator || editLocator.readOnly || editLocator.strategy === 'none') {
         return { ok: false, error: editLocator?.reason || rowLocatorMessages?.noSafeLocator?.() || 'No safe row locator is available for this result set.' };
     }
+
+    // 部分驱动在引用列名时也会 trim，不能只靠前端保留原名。拒绝有歧义的整批写入，
+    // 避免把 " code " 写到 code，或为删除操作生成指向错误列的还原快照。
+    const writableEntries = Object.entries(editLocator.writableColumns || {});
+    const locatorNames = [...editLocator.columns, ...editLocator.valueColumns];
+    const locatorNamesLower = new Set(locatorNames.map((name) => name.trim().toLowerCase()));
+    let unsafeColumn = locatorNames.find(hasOuterWhitespace) ?? visibleColumnNames.find((name) => (
+        hasOuterWhitespace(name) && locatorNamesLower.has(name.trim().toLowerCase())
+    ));
+    // SQLite UPDATE SET accepts raw names. WHERE and reverse SQL still require
+    // an unambiguous, unchanged primary key with no identifier delimiters.
+    const [primaryKey] = editLocator.columns;
+    const allowExactUpdates = isSQLiteTable && editLocator.strategy === 'primary-key'
+        && !editLocator.writableColumns && !editLocator.hiddenColumns?.length
+        && editLocator.columns.length === 1 && editLocator.valueColumns.length === 1
+        && primaryKey === editLocator.valueColumns[0] && visibleColumnNames.includes(primaryKey)
+        && /^[\p{L}_][\p{L}\p{N}_]*$/u.test(primaryKey)
+        && addedRows.length === 0 && deletedRowKeys.size === 0;
+    const resolveCommitColumn = (column: string, writable = true) => {
+        // Check before resolving the target. A whitespace-only name or alias
+        // target would otherwise disappear from the write or delete snapshot.
+        const unsafe = findUnsafeWritableColumn(column, editLocator.writableColumns, writableEntries);
+        if (unsafe !== undefined) {
+            unsafeColumn ??= unsafe;
+            return undefined;
+        }
+        return writable ? resolveWritableColumnName(column, editLocator) : undefined;
+    };
 
     // source 为行数据里的**原始单元格值**；更新路径下用于同步采集变更前值（before-image）。
     // 两个结果在**同一次遍历**中产出，保证 previousValues 的列名与 values 严格对齐 ——
@@ -78,10 +144,16 @@ export const buildDataGridCommitChangeSet = ({
     ): { values: Record<string, any>; previous: Record<string, any> } => {
         const normalizedValues: Record<string, any> = {};
         const previousValues: Record<string, any> = {};
+        const exactUpdate = allowExactUpdates && mode === 'update' && source
+            && !Object.prototype.hasOwnProperty.call(values, primaryKey);
         Object.entries(values).forEach(([col, val]) => {
-            if (!shouldCommitColumn(col)) return;
-            const commitColumnName = resolveWritableColumnName(col, editLocator);
+            const writable = shouldCommitColumn(col);
+            const commitColumnName = writable && exactUpdate && hasOuterWhitespace(col)
+                && visibleColumnNames.includes(col) && Object.prototype.hasOwnProperty.call(source, col)
+                ? col : resolveCommitColumn(col, writable);
             if (!commitColumnName) return;
+            // 基准值才携带截断标记，编辑后的文本可能已完全替换它。
+            if (source && isTruncatedPreviewValue(source[col])) return;
             const normalizedVal = normalizeCommitCellValue(col, val, mode);
             if (normalizedVal === undefined) return;
             normalizedValues[commitColumnName] = normalizedVal;
@@ -139,7 +211,7 @@ export const buildDataGridCommitChangeSet = ({
         // 因此与 Values 走同一套 resolveWritableColumnName 映射；隐藏的定位伪列在此被过滤掉。
         const snapshot: Record<string, any> = {};
         visibleColumnNames.forEach((col) => {
-            const commitColumnName = resolveWritableColumnName(col, editLocator);
+            const commitColumnName = resolveCommitColumn(col);
             if (!commitColumnName) return;
             snapshot[commitColumnName] = (originalRow as any)?.[col];
         });
@@ -156,23 +228,20 @@ export const buildDataGridCommitChangeSet = ({
 
         const hasRowKey = Object.prototype.hasOwnProperty.call(newRow as any, GONAVI_ROW_KEY);
         let values: Record<string, any> = {};
-        // 变更前值只对"改动过的列"有意义；hasRowKey=false 时整行被替换，没有可比对的基线。
-        let previousSource: Record<string, any> | undefined;
         if (!hasRowKey) {
             values = { ...(newRow as any) };
         } else {
-            previousSource = {};
             visibleColumnNames.forEach((col) => {
                 const nextVal = (newRow as any)?.[col];
                 const prevVal = (originalRow as any)?.[col];
-                if (!isCellValueEqualForDiff(prevVal, nextVal)) {
+                if (!isCellValueEqualForDiff(prevVal, nextVal, getColumnType?.(col))) {
                     values[col] = nextVal;
-                    previousSource![col] = prevVal;
                 }
             });
         }
 
-        const normalized = normalizeValues(values, 'update', previousSource);
+        // 完整行与粘贴、JSON 产生的局部修改都使用已定位的原行，只取实际写入列的旧值。
+        const normalized = normalizeValues(values, 'update', originalRow);
         if (Object.keys(normalized.values).length === 0) continue;
         // 无定位值可还原的列（原始值为 undefined）会被后端跳过并如实告知，不在此处补齐。
         updates.push({
@@ -180,6 +249,11 @@ export const buildDataGridCommitChangeSet = ({
             values: normalized.values,
             previousValues: normalized.previous,
         });
+    }
+
+    if (unsafeColumn !== undefined) {
+        const reason = rowLocatorMessages?.noSafeLocator?.() || 'Cannot safely submit changes for this column.';
+        return { ok: false, error: `${reason} ${JSON.stringify(unsafeColumn)}` };
     }
 
     return {

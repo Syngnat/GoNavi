@@ -23,10 +23,17 @@ export default function BrandIconPicker({ value, onChange, darkMode = false, acc
   const border = darkMode ? 'rgba(255,255,255,0.12)' : 'rgba(16,24,40,0.12)';
   const muted = darkMode ? 'rgba(255,255,255,0.55)' : 'rgba(16,24,40,0.55)';
   const title = darkMode ? 'rgba(255,255,255,0.88)' : 'rgba(16,24,40,0.88)';
+  const [previewSettled, setPreviewSettled] = React.useState(false);
   // 吉祥物预览图不随安装包内嵌：打开选择器时按需拉取并缓存，到达后随加载修订号重绘。
   React.useSyncExternalStore(subscribeBrandAssets, getBrandAssetsRevision);
   React.useEffect(() => {
-    void ensureBrandAssets(previewBrandAssetKeys());
+    let active = true;
+    void ensureBrandAssets(previewBrandAssetKeys()).finally(() => {
+      if (active) setPreviewSettled(true);
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
   return (
@@ -51,7 +58,7 @@ export default function BrandIconPicker({ value, onChange, darkMode = false, acc
         // 吉祥物资源未就绪时渲染中性骨架，而不是 GN 深色兜底 SVG——
         // 深色剪影会在资源到达后突变为白底真图，观感像图标坏掉了。
         // bundled 资源随包分发，视为始终就绪。
-        const previewReady = item.bundled === true || isBrandAssetLoaded(item.id);
+        const previewReady = item.bundled === true || isBrandAssetLoaded(item.id) || previewSettled;
         return (
           <button
             key={item.id}
@@ -148,18 +155,22 @@ export default function BrandIconPicker({ value, onChange, darkMode = false, acc
                   )}
                 </div>
               ) : (
-                <img
-                  src={resolveBrandIconSrc(item.id)}
-                  alt={item.titleZh}
-                  style={{
-                    width: '100%',
-                    height: '100%',
-                    objectFit: 'cover',
-                    borderRadius: 12,
-                    display: 'block',
-                  }}
-                  draggable={false}
-                />
+                previewReady ? (
+                  <img
+                    src={resolveBrandIconSrc(item.id)}
+                    alt={item.titleZh}
+                    style={{
+                      width: '100%',
+                      height: '100%',
+                      objectFit: 'cover',
+                      borderRadius: 12,
+                      display: 'block',
+                    }}
+                    draggable={false}
+                  />
+                ) : (
+                  <Skeleton.Node active style={{ width: '100%', height: '100%', borderRadius: 12 }} />
+                )
               )}
             </div>
             <div style={{ textAlign: 'left', minWidth: 0, flex: 1 }}>

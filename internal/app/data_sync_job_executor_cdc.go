@@ -10,6 +10,7 @@ import (
 	"io"
 	"strings"
 
+	"GoNavi-Wails/internal/connection"
 	"GoNavi-Wails/internal/db"
 	syncbackend "GoNavi-Wails/internal/sync"
 	"GoNavi-Wails/internal/synccdc"
@@ -41,15 +42,29 @@ func (executor appDataSyncJobExecutor) executeCDCJob(
 		return syncjob.ExecutionOutcome{}, err
 	}
 	definition.CDC.Adapter = adapter.Name()
-	cdcRequest := buildDataSyncCDCRequest(source, mappings)
+	cdcRequest := buildDataSyncCDCRequest(source, definition, mappings)
 	definitionHash, err := dataSyncJobDefinitionHash(definition)
 	if err != nil {
 		return syncjob.ExecutionOutcome{}, err
+	}
+	effectiveMappings := mappings
+	if executor.app.dataSyncChangeEventRunner == nil && synccdc.IsRelationalSource(source.Config.Type) {
+		prepareDef := definition
+		prepareDef.Source.ConnectionType = source.Config.Type
+		if prepErr := executor.prepareDataSyncTargetTables(ctx, request, prepareDef, mappings, source, target, reporter); prepErr != nil {
+			return syncjob.ExecutionOutcome{Resumable: request.Checkpoint != nil}, prepErr
+		}
+		hydrated, hydrateErr := executor.app.hydrateRelationalCDCMappings(source, target, mappings)
+		if hydrateErr != nil {
+			return syncjob.ExecutionOutcome{Resumable: request.Checkpoint != nil}, hydrateErr
+		}
+		effectiveMappings = hydrated
 	}
 	position, sequence, err := executor.resolveDataSyncCDCPosition(ctx, request.Checkpoint, definition, definitionHash, adapter, cdcRequest)
 	if err != nil {
 		return syncjob.ExecutionOutcome{Resumable: request.Checkpoint != nil}, err
 	}
+	bootstrapTable := dataSyncCDCCheckpointTable(effectiveMappings, nil)
 	if request.Checkpoint == nil {
 		cursor, marshalErr := json.Marshal(position)
 		if marshalErr != nil {
@@ -58,6 +73,7 @@ func (executor appDataSyncJobExecutor) executeCDCJob(
 		if saveErr := reporter.SaveCheckpoint(syncjob.Checkpoint{
 			Version:       dataSyncCDCCheckpointVersion,
 			Kind:          "cdc",
+			Table:         bootstrapTable,
 			Phase:         "stream_initialized",
 			CursorType:    "synccdc_position",
 			Cursor:        cursor,
@@ -72,8 +88,13 @@ func (executor appDataSyncJobExecutor) executeCDCJob(
 		return syncjob.ExecutionOutcome{Resumable: true}, fmt.Errorf("open CDC stream: %w", err)
 	}
 	defer func() { _ = stream.Close() }()
+	_ = reporter.Emit(
+		syncjob.RunEventLog,
+		fmt.Sprintf("CDC stream connected (%s); listening for live changes", adapter.Name()),
+		mustJSON(map[string]interface{}{"adapter": adapter.Name(), "table": bootstrapTable, "stage": "streaming"}),
+	)
 
-	config, err := buildDataSyncCDCChangeConfig(definition, request.Run.ID, source, target, mappings)
+	config, err := buildDataSyncCDCChangeConfig(definition, request.Run.ID, source, target, effectiveMappings)
 	if err != nil {
 		return syncjob.ExecutionOutcome{Resumable: true}, err
 	}
@@ -107,7 +128,7 @@ func (executor appDataSyncJobExecutor) executeCDCJob(
 			return outcome, fmt.Errorf("validate CDC position: %w", err)
 		}
 
-		events, sourceEvents, err := buildDataSyncChangeEvents(definition, mappings, transaction.Events)
+		events, sourceEvents, err := buildDataSyncChangeEvents(definition, effectiveMappings, transaction.Events)
 		if err != nil {
 			return outcome, err
 		}
@@ -120,7 +141,7 @@ func (executor appDataSyncJobExecutor) executeCDCJob(
 					if rowError.Index < 0 || rowError.Index >= len(sourceEvents) {
 						return errors.New("CDC row error index is outside the delivered transaction")
 					}
-					return appendDataSyncCDCErrorRow(callbackCtx, reporter, definition, mappings, sourceEvents[rowError.Index], rowError)
+					return appendDataSyncCDCErrorRow(callbackCtx, reporter, definition, effectiveMappings, sourceEvents[rowError.Index], rowError)
 				},
 			}
 			var result syncbackend.ChangeEventResult
@@ -151,10 +172,12 @@ func (executor appDataSyncJobExecutor) executeCDCJob(
 		if err != nil {
 			return outcome, fmt.Errorf("encode CDC checkpoint: %w", err)
 		}
+		txTable := dataSyncCDCCheckpointTable(effectiveMappings, transaction.Events)
 		sequence++
 		if err := reporter.SaveCheckpoint(syncjob.Checkpoint{
 			Version:       dataSyncCDCCheckpointVersion,
 			Kind:          "cdc",
+			Table:         txTable,
 			Phase:         "transaction_committed",
 			CursorType:    "synccdc_position",
 			Cursor:        cursor,
@@ -169,6 +192,7 @@ func (executor appDataSyncJobExecutor) executeCDCJob(
 		if err := reporter.ReportProgress(syncjob.RunProgress{
 			Current: int(sequence),
 			Total:   0,
+			Table:   txTable,
 			Stage:   "streaming",
 			Message: fmt.Sprintf("CDC transaction %d committed", sequence),
 		}); err != nil {
@@ -225,7 +249,7 @@ func (executor appDataSyncJobExecutor) resolveDataSyncCDCPosition(
 	}
 }
 
-func buildDataSyncCDCRequest(source resolvedDataSyncJobEndpoint, mappings []syncjob.TableMapping) synccdc.Request {
+func buildDataSyncCDCRequest(source resolvedDataSyncJobEndpoint, definition syncjob.JobDefinition, mappings []syncjob.TableMapping) synccdc.Request {
 	objects := make([]synccdc.ObjectRef, 0, len(mappings))
 	for _, mapping := range mappings {
 		objects = append(objects, synccdc.ObjectRef{
@@ -234,7 +258,20 @@ func buildDataSyncCDCRequest(source resolvedDataSyncJobEndpoint, mappings []sync
 			Name:     mapping.SourceTable,
 		})
 	}
-	return synccdc.Request{Config: source.Config, Objects: objects, Database: source.Database, Schema: source.Schema}
+	slotName := ""
+	publicationName := ""
+	if definition.CDC != nil {
+		slotName = strings.TrimSpace(definition.CDC.SlotName)
+		publicationName = strings.TrimSpace(definition.CDC.PublicationName)
+	}
+	return synccdc.Request{
+		Config:          source.Config,
+		Objects:         objects,
+		Database:        source.Database,
+		Schema:          source.Schema,
+		SlotName:        slotName,
+		PublicationName: publicationName,
+	}
 }
 
 func buildDataSyncCDCChangeConfig(definition syncjob.JobDefinition, runID string, source, target resolvedDataSyncJobEndpoint, mappings []syncjob.TableMapping) (syncbackend.SyncConfig, error) {
@@ -303,17 +340,115 @@ func buildDataSyncChangeEvents(definition syncjob.JobDefinition, mappings []sync
 }
 
 func dataSyncMappingForSource(mappings []syncjob.TableMapping, schema, table string) (syncjob.TableMapping, bool) {
-	for _, mapping := range mappings {
-		if !strings.EqualFold(strings.TrimSpace(mapping.SourceTable), strings.TrimSpace(table)) {
+	targetSchema := strings.TrimSpace(schema)
+	targetTable := strings.TrimSpace(table)
+	var fallback *syncjob.TableMapping
+	for index := range mappings {
+		mapping := mappings[index]
+		mapSchema, mapTable := splitDataSyncMappingSource(mapping.SourceSchema, mapping.SourceTable)
+		if !strings.EqualFold(mapTable, targetTable) {
 			continue
 		}
-		if strings.TrimSpace(schema) != "" && strings.TrimSpace(mapping.SourceSchema) != "" &&
-			!strings.EqualFold(strings.TrimSpace(mapping.SourceSchema), strings.TrimSpace(schema)) {
+		if mapSchema != "" && targetSchema != "" {
+			if strings.EqualFold(mapSchema, targetSchema) {
+				return mapping, true
+			}
 			continue
 		}
-		return mapping, true
+		if mapSchema == "" && targetSchema == "" {
+			return mapping, true
+		}
+		if fallback == nil {
+			fallback = &mappings[index]
+		}
+	}
+	if fallback != nil {
+		return *fallback, true
 	}
 	return syncjob.TableMapping{}, false
+}
+
+func splitDataSyncMappingSource(explicitSchema, rawTable string) (string, string) {
+	schema := strings.TrimSpace(explicitSchema)
+	table := strings.TrimSpace(rawTable)
+	if schema != "" || table == "" {
+		return schema, table
+	}
+	if strings.ContainsRune(table, '[') {
+		if parts, ok := splitCDCDelimitedParts(table, '[', ']'); ok {
+			if len(parts) == 2 && parts[0] != "" && parts[1] != "" {
+				return parts[0], parts[1]
+			}
+			if len(parts) == 1 && parts[0] != "" {
+				return "", parts[0]
+			}
+		}
+	}
+	if strings.ContainsRune(table, '"') {
+		if parts, ok := splitCDCDelimitedParts(table, '"', '"'); ok {
+			if len(parts) == 2 && parts[0] != "" && parts[1] != "" {
+				return parts[0], parts[1]
+			}
+			if len(parts) == 1 && parts[0] != "" {
+				return "", parts[0]
+			}
+		}
+	}
+	if idx := strings.IndexByte(table, '.'); idx > 0 && idx < len(table)-1 {
+		return strings.TrimSpace(table[:idx]), strings.TrimSpace(table[idx+1:])
+	}
+	return "", table
+}
+
+func splitCDCDelimitedParts(raw string, open, closeChar byte) ([]string, bool) {
+	var parts []string
+	rest := strings.TrimSpace(raw)
+	for rest != "" {
+		if rest[0] == open {
+			var b strings.Builder
+			i := 1
+			closed := false
+			for i < len(rest) {
+				if rest[i] == closeChar {
+					if i+1 < len(rest) && rest[i+1] == closeChar {
+						b.WriteByte(closeChar)
+						i += 2
+						continue
+					}
+					closed = true
+					i++
+					break
+				}
+				b.WriteByte(rest[i])
+				i++
+			}
+			if !closed {
+				return nil, false
+			}
+			parts = append(parts, b.String())
+			rest = rest[i:]
+		} else {
+			dot := strings.IndexByte(rest, '.')
+			if dot < 0 {
+				parts = append(parts, strings.TrimSpace(rest))
+				rest = ""
+			} else {
+				parts = append(parts, strings.TrimSpace(rest[:dot]))
+				rest = rest[dot:]
+			}
+		}
+		if rest == "" {
+			break
+		}
+		if rest[0] != '.' {
+			return nil, false
+		}
+		rest = rest[1:]
+		if rest == "" {
+			return nil, false
+		}
+	}
+	return parts, len(parts) > 0
 }
 
 func dataSyncMaterializeAuthoritativeRow(row map[string]interface{}, mapping syncjob.TableMapping) map[string]interface{} {
@@ -361,8 +496,8 @@ func appendDataSyncCDCErrorRow(ctx context.Context, reporter syncjob.RunReporter
 	}
 	sum := sha256.Sum256(encodedEvent)
 	return reporter.AppendErrorRow(syncjob.ErrorRow{
-		SourceTable:   event.Object.Name,
-		TargetTable:   dataSyncTargetTableForSource(mappings, event.Object.Name),
+		SourceTable:   qualifyDataSyncJobObject(event.Object.Schema, event.Object.Name),
+		TargetTable:   dataSyncTargetTableForSource(mappings, event.Object.Schema, event.Object.Name),
 		Operation:     strings.ToLower(strings.TrimSpace(event.Operation)),
 		SourceKey:     encodedKey,
 		Payload:       payload,
@@ -376,11 +511,93 @@ func appendDataSyncCDCErrorRow(ctx context.Context, reporter syncjob.RunReporter
 	})
 }
 
-func dataSyncTargetTableForSource(mappings []syncjob.TableMapping, sourceTable string) string {
-	for _, mapping := range mappings {
-		if strings.EqualFold(strings.TrimSpace(mapping.SourceTable), strings.TrimSpace(sourceTable)) {
-			return qualifyDataSyncJobObject(mapping.TargetSchema, mapping.TargetTable)
-		}
+func dataSyncTargetTableForSource(mappings []syncjob.TableMapping, schema, sourceTable string) string {
+	if mapping, ok := dataSyncMappingForSource(mappings, schema, sourceTable); ok {
+		return qualifyDataSyncJobObject(mapping.TargetSchema, mapping.TargetTable)
 	}
 	return ""
+}
+
+// dataSyncCDCCheckpointTable produces a non-empty table label required by
+// syncjob.Store.PutCheckpointOwned for both bootstrap (stream_initialized) and
+// transaction-level CDC checkpoints.
+func dataSyncCDCCheckpointTable(mappings []syncjob.TableMapping, events []synccdc.Event) string {
+	for i := len(events) - 1; i >= 0; i-- {
+		if name := qualifyDataSyncJobObject(events[i].Object.Schema, events[i].Object.Name); name != "" {
+			return name
+		}
+	}
+	if len(mappings) == 1 {
+		if label := strings.TrimSpace(dataSyncJobMappingLabel(mappings[0])); label != "" {
+			return label
+		}
+	}
+	if len(mappings) > 1 {
+		if label := strings.TrimSpace(dataSyncJobMappingLabel(mappings[0])); label != "" {
+			return fmt.Sprintf("%s (+%d)", label, len(mappings)-1)
+		}
+	}
+	return "cdc_stream"
+}
+
+// hydrateRelationalCDCMappings fills in authoritative 1:1 column mappings (and
+// primary key columns if omitted) for relational CDC tables whose mappings did
+// not declare explicit columns (for example, when the target table was
+// auto-created on first launch).
+func (a *App) hydrateRelationalCDCMappings(
+	source resolvedDataSyncJobEndpoint,
+	target resolvedDataSyncJobEndpoint,
+	mappings []syncjob.TableMapping,
+) ([]syncjob.TableMapping, error) {
+	if a == nil || len(mappings) == 0 {
+		return mappings, nil
+	}
+	hydrated := make([]syncjob.TableMapping, len(mappings))
+	for i, mapping := range mappings {
+		hydrated[i] = mapping
+		if len(mapping.Columns) > 0 && len(mapping.KeyColumns) > 0 {
+			continue
+		}
+		srcSchema, srcTable := splitDataSyncMappingSource(mapping.SourceSchema, mapping.SourceTable)
+		srcSchema = firstNonEmptySyncJob(srcSchema, source.Schema)
+		srcRes := a.DBGetColumns(source.Config, source.Database, qualifyDataSyncJobObject(srcSchema, srcTable))
+		if !srcRes.Success {
+			return nil, fmt.Errorf("load CDC source columns for %s: %s", dataSyncJobMappingLabel(mapping), srcRes.Message)
+		}
+		srcCols, _ := srcRes.Data.([]connection.ColumnDefinition)
+		if len(hydrated[i].KeyColumns) == 0 {
+			hydrated[i].KeyColumns = dataSyncJobPhysicalPrimaryKeyColumns(srcCols)
+		}
+		if len(hydrated[i].Columns) == 0 {
+			tgtSchema, tgtTable := splitDataSyncMappingSource(mapping.TargetSchema, mapping.TargetTable)
+			tgtSchema = firstNonEmptySyncJob(tgtSchema, target.Schema)
+			tgtRes := a.DBGetColumns(target.Config, target.Database, qualifyDataSyncJobObject(tgtSchema, tgtTable))
+			if !tgtRes.Success {
+				return nil, fmt.Errorf("load CDC target columns for %s: %s", dataSyncJobMappingLabel(mapping), tgtRes.Message)
+			}
+			tgtCols, _ := tgtRes.Data.([]connection.ColumnDefinition)
+			tgtByLower := make(map[string]string, len(tgtCols))
+			for _, col := range tgtCols {
+				name := strings.TrimSpace(col.Name)
+				if name != "" {
+					tgtByLower[strings.ToLower(name)] = name
+				}
+			}
+			matched := make([]syncjob.ColumnMapping, 0, len(srcCols))
+			for _, col := range srcCols {
+				srcName := strings.TrimSpace(col.Name)
+				if srcName == "" {
+					continue
+				}
+				if tgtName, ok := tgtByLower[strings.ToLower(srcName)]; ok {
+					matched = append(matched, syncjob.ColumnMapping{Source: srcName, Target: tgtName})
+				}
+			}
+			if len(matched) == 0 {
+				return nil, fmt.Errorf("CDC mapping %s has no matching source and target columns", dataSyncJobMappingLabel(mapping))
+			}
+			hydrated[i].Columns = matched
+		}
+	}
+	return hydrated, nil
 }

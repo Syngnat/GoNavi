@@ -20,6 +20,7 @@ vi.mock('@ant-design/icons', () => {
         AimOutlined: Icon,
         CloseOutlined: Icon,
         RobotOutlined: Icon,
+        ToolOutlined: Icon,
     };
 });
 
@@ -121,9 +122,10 @@ describe('QueryEditorExecutionErrorCard', () => {
                 onDiagnose={vi.fn()}
             />,
         );
-        const tooltips = renderer.root.findAll((node) => (
-            typeof node.props?.['data-test-tooltip'] === 'string'
-        ));
-        expect(tooltips).toHaveLength(0);
+        const diagnoseTooltips = renderer.root
+            .findAll((node) => typeof node.props?.['data-test-tooltip'] === 'string')
+            .map((node) => node.props['data-test-tooltip'])
+            .filter((tip) => tip.includes('一键 AI 诊断'));
+        expect(diagnoseTooltips).toHaveLength(0);
     });
 });

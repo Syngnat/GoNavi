@@ -11,12 +11,13 @@ import { isMarketDowngrade } from './versionChoices';
 import { MarketRatingsPanel } from './MarketRatingsPanel';
 import { marketPluginWebsiteURL } from './marketWebsite';
 import { MarketInstallConsent } from './MarketInstallConsent';
+import { MarketPermissionDiffAlert } from './MarketPermissionDiffAlert';
 import { useScrollLock } from './useScrollLock';
 import type { MarketInspectionRequest } from './types';
 import './marketDetail.css';
 
-interface Props { installedVersion?: string; initialVersion?: string; scoped?: boolean; id: string; source: string; allowed: boolean; trustedOfficial: boolean; sourceId?: string; onClose: () => void; onInstalled: () => void }
-export function MarketDetailDrawer({ id, source, allowed, trustedOfficial, sourceId, scoped = false, installedVersion, initialVersion, onClose, onInstalled }: Props) {
+interface Props { installedVersion?: string; installedPermissions?: readonly string[]; initialVersion?: string; scoped?: boolean; id: string; source: string; allowed: boolean; trustedOfficial: boolean; sourceId?: string; onClose: () => void; onInstalled: () => void }
+export function MarketDetailDrawer({ id, source, allowed, trustedOfficial, sourceId, scoped = false, installedVersion, installedPermissions, initialVersion, onClose, onInstalled }: Props) {
   const { t } = useI18n();
   const detail = useMarketDetail(id, sourceId, scoped);
   const [request, setRequest] = useState<MarketInspectionRequest | null>(null);
@@ -48,6 +49,13 @@ export function MarketDetailDrawer({ id, source, allowed, trustedOfficial, sourc
       {plugin && <>
         <MarketDetailOverview plugin={plugin} source={source} trustedOfficial={trustedOfficial} installedVersion={installedVersion} sourceId={sourceId} />
         <MarketVersionSelector versions={versions.versions} selectedVersion={versions.selectedVersion} recommended={versions.recommended} installedVersion={installedVersion} loading={versions.loading} error={versions.error} warning={versions.warning} source={source} onChange={versions.choose} onRetry={() => void versions.reload()} />
+        {installedVersion && installedPermissions && plugin.manifest?.permissions && !sameVersionInstalled && (
+          <MarketPermissionDiffAlert
+            installedPermissions={installedPermissions}
+            nextPermissions={plugin.manifest.permissions}
+            nextPermissionNotes={plugin.manifest.permissionNotes}
+          />
+        )}
         {!artifact && <Alert type="warning" showIcon message={t('plugin.market.no_artifact')} />}
         {detail.ratingsError && <Alert type="warning" showIcon message={t('plugin.market.ratings_unavailable')} description={detail.ratingsError} />}
         <MarketRatingsPanel
@@ -60,7 +68,7 @@ export function MarketDetailDrawer({ id, source, allowed, trustedOfficial, sourc
         />
       </>}
       {downgradeOpen && plugin && installedVersion && <MarketDowngradeConfirm from={installedVersion} to={plugin.version} onCancel={() => setDowngradeOpen(false)} onConfirm={() => { setDowngradeOpen(false); beginPreview(); }} />}
-      {request && plugin && <MarketInstallConsent request={request} plugin={plugin} source={source} trustedOfficial={trustedOfficial} allowed={allowed} replace={Boolean(installedVersion)} onClose={() => setRequest(null)}
+      {request && plugin && <MarketInstallConsent request={request} plugin={plugin} source={source} trustedOfficial={trustedOfficial} allowed={allowed} replace={Boolean(installedVersion)} installedPermissions={installedPermissions} onClose={() => setRequest(null)}
         onInstalled={onInstalled} onInstallError={setInstallError} />}
     </div>
   </Drawer>;

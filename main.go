@@ -16,6 +16,7 @@ import (
 	"syscall"
 
 	"GoNavi-Wails/internal/agenttools"
+	"GoNavi-Wails/internal/ai/runharness"
 	aiservice "GoNavi-Wails/internal/ai/service"
 	"GoNavi-Wails/internal/app"
 	"GoNavi-Wails/internal/appdata"
@@ -175,19 +176,27 @@ func main() {
 	// Serve the built-in MCP HTTP endpoint in-process: enabling it no longer
 	// costs a second GoNavi process. The child-process mode stays as a fallback
 	// when the in-process server cannot start.
+	var aiService *aiservice.Service
 	aiservice.SetMCPHTTPProcessStarter(func(ctx context.Context, options aiservice.MCPHTTPStartOptions) (aiservice.MCPHTTPProcess, error) {
 		mcpBackend, err := mcpserver.NewAppBackendFromApp(application)
 		if err != nil {
 			return nil, err
 		}
 		return mcpserver.StartStreamableHTTPServer(ctx, mcpBackend, mcpserver.HTTPServerOptions{
-			Addr:       options.Addr,
-			Path:       options.Path,
-			Token:      options.Token,
-			SchemaOnly: options.SchemaOnly,
+			Addr:                   options.Addr,
+			Path:                   options.Path,
+			Token:                  options.Token,
+			SchemaOnly:             options.SchemaOnly,
+			AccessMode:             options.AccessMode,
+			AllowedConnectionIDs:   options.AllowedConnectionIDs,
+			ExposeWorkspaceContext: options.ExposeWorkspaceContext,
+			ExposePluginTools:      options.ExposePluginTools,
+			WorkspaceSnapshotProvider: func(reqCtx context.Context) (*runharness.WorkspaceSnapshot, error) {
+				return aiservice.LatestWorkspaceSnapshot(reqCtx, aiService)
+			},
 		})
 	})
-	aiService := aiservice.NewServiceWithConfigChangeHandler(app.NewCloudBackupChangeHandler(application))
+	aiService = aiservice.NewServiceWithConfigChangeHandler(app.NewCloudBackupChangeHandler(application))
 	application.SetAIProviderStore(app.NewAIServiceProviderStore(aiService))
 	if err := configureDesktopPluginAIProvider(application, aiService); err != nil {
 		reportFatalError(err, "初始化插件 AI 供应商失败")
@@ -271,20 +280,31 @@ func main() {
 			defer signalStartupNativeIconReady()
 			runtimeCtx = ctx
 			if preferencesMenu != nil {
+				preferencesMenu.bindMenuUpdater(func() {
+					wailsRuntime.MenuUpdateApplicationMenu(ctx)
+				})
 				wailsRuntime.EventsOn(ctx, nativeMenuLanguageEvent, func(data ...interface{}) {
 					if len(data) == 0 {
 						return
 					}
-					if language, ok := data[0].(string); ok && preferencesMenu.setLanguage(language) {
-						wailsRuntime.MenuUpdateApplicationMenu(ctx)
+					if language, ok := parseMacMenuStringPayload(data[0]); ok {
+						preferencesMenu.setLanguage(language)
 					}
 				})
 				wailsRuntime.EventsOn(ctx, nativeMenuThemeEvent, func(data ...interface{}) {
 					if len(data) == 0 {
 						return
 					}
-					if mode, ok := data[0].(string); ok && preferencesMenu.setTheme(mode) {
-						wailsRuntime.MenuUpdateApplicationMenu(ctx)
+					if mode, ok := parseMacMenuStringPayload(data[0]); ok {
+						preferencesMenu.setTheme(mode)
+					}
+				})
+				wailsRuntime.EventsOn(ctx, nativeMenuSyncEvent, func(data ...interface{}) {
+					if len(data) == 0 {
+						return
+					}
+					if payload, ok := parseMacMenuSyncPayload(data[0]); ok {
+						preferencesMenu.syncPreferences(payload)
 					}
 				})
 			}
@@ -482,23 +502,33 @@ func runMCPServerMode(ctx context.Context, args []string) error {
 	}
 
 	mode := strings.ToLower(strings.TrimSpace(args[0]))
-	switch mode {
-	case "help", "--help", "-h":
+	switch {
+	case mode == "help" || mode == "--help" || mode == "-h":
 		// 与 internal/cli 的 writeMCPUsage 同一惯例：帮助走 stdout、退出成功。
 		mcpserver.WriteAppMCPServerUsage(os.Stdout)
 		return nil
-	case "stdio", "--stdio":
-		return mcpserver.RunAppStdioServer(ctx)
-	case "http", "--http", "streamable-http", "--streamable-http":
+	case mode == "stdio" || mode == "--stdio":
+		options, err := mcpserver.ParseStdioServerOptions(args[1:])
+		if err != nil {
+			return reportUsageHelp(err, func() { mcpserver.WriteStdioServerUsage(os.Stdout) })
+		}
+		return mcpserver.RunAppStdioServerWithOptions(ctx, options)
+	case mode == "http" || mode == "--http" || mode == "streamable-http" || mode == "--streamable-http":
 		options, err := mcpserver.ParseHTTPServerOptions(args[1:])
 		if err != nil {
 			return reportUsageHelp(err, func() { mcpserver.WriteHTTPServerUsage(os.Stdout) })
 		}
-		logger.Infof("GoNavi MCP Streamable HTTP Server 启动：addr=%s path=%s schemaOnly=%v", options.Addr, options.Path, options.SchemaOnly)
+		logger.Infof("GoNavi MCP Streamable HTTP Server 启动：addr=%s path=%s schemaOnly=%v accessMode=%s", options.Addr, options.Path, options.SchemaOnly, options.AccessMode)
 		return mcpserver.RunAppStreamableHTTPServer(ctx, options)
-	case "remote-config", "--remote-config":
+	case mode == "remote-config" || mode == "--remote-config":
 		err := mcpserver.WriteRemoteMCPClientConfig(os.Stdout, args[1:])
 		return reportUsageHelp(err, func() { mcpserver.WriteRemoteMCPClientConfigUsage(os.Stdout) })
+	case strings.HasPrefix(mode, "-"):
+		options, err := mcpserver.ParseStdioServerOptions(args)
+		if err != nil {
+			return reportUsageHelp(err, func() { mcpserver.WriteStdioServerUsage(os.Stdout) })
+		}
+		return mcpserver.RunAppStdioServerWithOptions(ctx, options)
 	default:
 		return fmt.Errorf("未知 MCP server 模式: %s（支持 stdio/http/remote-config）", args[0])
 	}

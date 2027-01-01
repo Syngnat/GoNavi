@@ -8,11 +8,10 @@ import {
     formatCellDisplayText,
     GONAVI_ROW_KEY,
     attachDataGridVirtualEditRenderVersion,
-    normalizeValueForJsonView,
+    normalizeRowForJsonView,
     normalizeBitHexDisplayText,
     normalizeDateTimeString,
     isPlainObject,
-    isJsonViewValueEqual,
     coerceJsonEditorValueForStorage,
 } from '../../DataGridCore';
 import {
@@ -29,6 +28,7 @@ import {
 import { attachDataGridDisplayRenderVersion } from '../../dataGridDisplayRenderVersion';
 import { pickDataGridOutputRows } from '../../dataGridOutput';
 import { isWritableResultColumn } from '../../../utils/rowLocator';
+import { omitTruncatedPatchEntries } from '../../../utils/dataGridTruncatedValue';
 import type { DataGridCellEditorStateApi } from './useDataGridCellEditorState';
 import type { DataGridTableMetricsApi } from './useDataGridTableMetrics';
 import type { DataGridInlineEditorApi } from './useDataGridInlineEditor';
@@ -145,7 +145,7 @@ export const useDataGridRowEditors = ({
                 nextValue = resolveTemporalEditorSaveValue(nextValue, pickerValue, pickerType, currentRecord?.[editingCell.dataIndex]);
             }
             closeVirtualInlineEditor(editingCell.sessionId);
-            if (!isCellValueEqualForDiff(currentRecord?.[editingCell.dataIndex], nextValue)) {
+            if (!isCellValueEqualForDiff(currentRecord?.[editingCell.dataIndex], nextValue, editingCell.columnType)) {
                 handleCellSaveRef.current({ ...currentRecord, [editingCell.dataIndex]: nextValue });
             }
         } catch (errInfo) {
@@ -269,10 +269,11 @@ export const useDataGridRowEditors = ({
 
     const jsonViewText = useMemo(() => {
         if (viewMode !== 'json') return '';
+        const getColumnType = (col: string) => (columnMetaMap[col] || columnMetaMapByLowerName[col.toLowerCase()])?.type;
         const cleanRows = pickDataGridOutputRows(mergedDisplayData, displayOutputColumnNames)
-            .map((row) => normalizeValueForJsonView(row));
+            .map((row) => normalizeRowForJsonView(row, getColumnType));
         return JSON.stringify(cleanRows, null, 2);
-    }, [viewMode, mergedDisplayData, displayOutputColumnNames]);
+    }, [viewMode, mergedDisplayData, displayOutputColumnNames, columnMetaMap, columnMetaMapByLowerName]);
 
     const textViewRows = useMemo(() => {
         if (viewMode !== 'text') return [];
@@ -293,7 +294,7 @@ export const useDataGridRowEditors = ({
         if (bitText !== null) return bitText;
         if (val === null) return 'NULL';
         if (val === undefined) return '';
-        if (typeof val === 'string') return normalizeDateTimeString(val);
+        if (typeof val === 'string') return normalizeDateTimeString(val, columnType);
         if (typeof val === 'object') {
             try {
                 return JSON.stringify(val, null, 2);
@@ -330,15 +331,15 @@ export const useDataGridRowEditors = ({
             const baseVal = (baseRow as any)?.[col];
             const displayVal = (displayRow as any)?.[col];
             baseRawMap[col] = baseVal;
-            displayMap[col] = mongoAwareFormText(displayVal, col);
             // 日期时间类型: 将字符串值转为 dayjs 对象供 DatePicker 使用
             const colMeta = columnMetaMap[col] || columnMetaMapByLowerName[col.toLowerCase()];
+            displayMap[col] = mongoAwareFormText(displayVal, col, colMeta?.type);
             const rowPickerType = getTemporalPickerType(colMeta?.type, dbType, currentConnConfig);
             if (rowPickerType && displayVal !== null && displayVal !== undefined) {
                 const dVal = parseToDayjs(displayVal, rowPickerType);
                 formMap[col] = dVal;
             } else {
-                formMap[col] = displayVal === null || displayVal === undefined ? undefined : mongoAwareFormText(displayVal, col);
+                formMap[col] = displayVal === null || displayVal === undefined ? undefined : displayMap[col];
             }
             if (baseVal === null || baseVal === undefined) nullCols.add(col);
         });
@@ -422,6 +423,7 @@ export const useDataGridRowEditors = ({
 
         const addedPatchMap = new Map<string, Record<string, any>>();
         const updatePatchMap = new Map<string, Record<string, any>>();
+        let skippedTruncatedCount = 0;
 
         for (let idx = 0; idx < parsed.length; idx += 1) {
             const nextItem = parsed[idx];
@@ -443,8 +445,10 @@ export const useDataGridRowEditors = ({
                 if (!isWritableResultColumn(col, effectiveEditLocator)) return;
                 const currentVal = (currentRow as any)?.[col];
                 const editedVal = Object.prototype.hasOwnProperty.call(nextItem, col) ? (nextItem as any)[col] : currentVal;
-                if (!isJsonViewValueEqual(currentVal, editedVal)) hasAnyWritableChange = true;
-                normalizedNext[col] = coerceJsonEditorValueForStorage(currentVal, editedVal);
+                const colType = (columnMetaMap[col] || columnMetaMapByLowerName[col.toLowerCase()])?.type;
+                const nextVal = coerceJsonEditorValueForStorage(currentVal, editedVal, colType);
+                if (!Object.is(currentVal, nextVal)) hasAnyWritableChange = true;
+                normalizedNext[col] = nextVal;
             });
 
             if (!hasAnyWritableChange) {
@@ -463,9 +467,12 @@ export const useDataGridRowEditors = ({
                 if (!isWritableResultColumn(col, effectiveEditLocator)) return;
                 const prevVal = (originalRow as any)?.[col];
                 const nextVal = normalizedNext[col];
-                if (!isCellValueEqualForDiff(prevVal, nextVal)) patch[col] = nextVal;
+                const colType = (columnMetaMap[col] || columnMetaMapByLowerName[col.toLowerCase()])?.type;
+                if (!isCellValueEqualForDiff(prevVal, nextVal, colType)) patch[col] = nextVal;
             });
-            updatePatchMap.set(keyStr, patch);
+            const filtered = omitTruncatedPatchEntries(patch, originalRow);
+            skippedTruncatedCount += filtered.skippedColumns.length;
+            updatePatchMap.set(keyStr, filtered.patch);
         }
 
         setAddedRows((prev) => prev.map((row) => {
@@ -486,8 +493,12 @@ export const useDataGridRowEditors = ({
         });
 
         closeJsonEditor();
-        void message.success(translateDataGrid('data_grid.message.json_applied'));
-    }, [canModifyData, jsonEditorValue, mergedDisplayData, addedRows, rowKeyStr, baseData, visibleColumnNames, effectiveEditLocator, closeJsonEditor, translateDataGrid]);
+        if (skippedTruncatedCount > 0) {
+            void message.warning(translateDataGrid('data_grid.message.truncated_cells_skipped', { count: skippedTruncatedCount }));
+        } else {
+            void message.success(translateDataGrid('data_grid.message.json_applied'));
+        }
+    }, [canModifyData, jsonEditorValue, mergedDisplayData, addedRows, rowKeyStr, baseData, visibleColumnNames, effectiveEditLocator, closeJsonEditor, translateDataGrid, columnMetaMap, columnMetaMapByLowerName]);
 
     const openRowEditorFieldEditor = useCallback((dataIndex: string) => {
         if (!dataIndex) return;

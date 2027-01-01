@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"GoNavi-Wails/internal/ai"
 	"GoNavi-Wails/internal/connection"
 )
 
@@ -100,10 +101,12 @@ func (a *App) DBQueryAI(
 	dbName string,
 	query string,
 ) connection.QueryResult {
+	enforceReadOnly := (&HeadlessRuntime{app: a}).GetSQLSafetyLevel() == ai.PermissionReadOnly
 	return a.dbQueryWithCancel(config, dbName, query, "", dbQueryAuditOptions{
-		auditAll:    true,
-		auditWrites: true,
-		source:      "ai_action",
+		auditAll:                   true,
+		auditWrites:                true,
+		source:                     "ai_action",
+		enforceReadOnlyTransaction: enforceReadOnly,
 	})
 }
 
@@ -191,7 +194,8 @@ func (executor *MCPQueryExecutor) dbQueryMultiAuthorizedContext(
 	}
 	effectiveDialect := resolveDDLDBType(resolvedConfig)
 	runtime := &HeadlessRuntime{app: executor.app}
-	if err := runtime.authorizeHeadlessSQL(resolvedConfig, query, allowMutating, false); err != nil {
+	safetyLevel := runtime.GetSQLSafetyLevel()
+	if err := runtime.authorizeHeadlessSQLAtSafetyLevel(resolvedConfig, query, allowMutating, false, safetyLevel); err != nil {
 		return connection.QueryResult{
 			Success: false,
 			Message: err.Error(),
@@ -201,12 +205,16 @@ func (executor *MCPQueryExecutor) dbQueryMultiAuthorizedContext(
 	if strings.EqualFold(strings.TrimSpace(resolvedConfig.Type), "redis") {
 		return executor.app.executeRedisCommandFromMCP(ctx, resolvedConfig, dbName, query), effectiveDialect
 	}
+	enforceReadOnlyTx := isConnectionScriptExecutionRestricted(resolvedConfig) ||
+		safetyLevel == ai.PermissionReadOnly ||
+		!allowMutating
 	return executor.app.dbQueryMulti(resolvedConfig, dbName, query, "", dbQueryMultiAuditOptions{
-		auditAll:         true,
-		auditWrites:      true,
-		source:           "mcp",
-		executionContext: ctx,
-		RowBudget:        maxRowsPerResult,
+		auditAll:                   true,
+		auditWrites:                true,
+		source:                     "mcp",
+		executionContext:           ctx,
+		enforceReadOnlyTransaction: enforceReadOnlyTx,
+		RowBudget:                  maxRowsPerResult,
 	}), effectiveDialect
 }
 

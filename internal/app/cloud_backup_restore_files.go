@@ -193,6 +193,10 @@ func (a *App) consumeCloudBackupRestoreConfirmationToken(rawToken string, payloa
 	a.pruneExpiredCloudBackupRestoreConfirmationTokensLocked(now)
 	a.cloudBackupRestoreTokenMu.Unlock()
 
+	if ok {
+		a.clearCloudBackupPreviewCache()
+	}
+
 	if !ok || !entry.expiresAt.After(now) || subtle.ConstantTimeCompare([]byte(entry.payloadHash), []byte(payloadHash)) != 1 {
 		return errors.New("cloud backup restore confirmation is invalid or expired; preview the backup again")
 	}

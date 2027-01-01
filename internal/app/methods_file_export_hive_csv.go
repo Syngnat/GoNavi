@@ -17,11 +17,12 @@ import (
 )
 
 type hiveCSVFileWriter struct {
-	writer   *bufio.Writer
-	encoder  *transform.Writer
-	columns  []string
-	comments map[string]string
-	closed   bool
+	writer        *bufio.Writer
+	encoder       *transform.Writer
+	columns       []string
+	headerOptions exportHeaderOptions
+	headerPending bool
+	closed        bool
 }
 
 func newHiveCSVFileWriter(output io.Writer, comments map[string]string, name string) (*hiveCSVFileWriter, error) {
@@ -50,7 +51,9 @@ func newHiveCSVFileWriter(output io.Writer, comments map[string]string, name str
 			return nil, fmt.Errorf("%w: %w", dataexport.ErrCSVEncoding, err)
 		}
 	}
-	writer := &hiveCSVFileWriter{comments: comments}
+	writer := &hiveCSVFileWriter{
+		headerOptions: exportHeaderOptions{columnComments: comments},
+	}
 	if codec != nil {
 		writer.encoder = transform.NewWriter(output, codec.NewEncoder())
 		output = writer.encoder
@@ -61,12 +64,29 @@ func newHiveCSVFileWriter(output io.Writer, comments map[string]string, name str
 
 func (w *hiveCSVFileWriter) SetColumns(columns []string) error {
 	w.columns = append([]string(nil), columns...)
-	headers := resolveExportColumnHeaders(columns, w.comments)
+	if w.headerOptions.shouldDeferHeaderForStreamTypes(columns) {
+		w.headerPending = true
+		return nil
+	}
+	return w.writeHeaderRow()
+}
+
+func (w *hiveCSVFileWriter) SetColumnTypes(types []string) error {
+	if !w.headerPending {
+		return nil
+	}
+	w.headerOptions.mergeStreamColumnTypes(w.columns, types)
+	return w.writeHeaderRow()
+}
+
+func (w *hiveCSVFileWriter) writeHeaderRow() error {
+	w.headerPending = false
+	headers := resolveExportColumnHeadersWithOptions(w.columns, w.headerOptions)
 	values := make([]interface{}, len(headers))
 	for i, text := range headers {
 		values[i] = text
 	}
-	return w.ConsumeRowValues(values)
+	return w.writeCSVRecordValues(values)
 }
 
 func (w *hiveCSVFileWriter) ConsumeRow(row map[string]interface{}) error {
@@ -78,6 +98,15 @@ func (w *hiveCSVFileWriter) ConsumeRow(row map[string]interface{}) error {
 }
 
 func (w *hiveCSVFileWriter) ConsumeRowValues(values []interface{}) error {
+	if w.headerPending {
+		if err := w.writeHeaderRow(); err != nil {
+			return err
+		}
+	}
+	return w.writeCSVRecordValues(values)
+}
+
+func (w *hiveCSVFileWriter) writeCSVRecordValues(values []interface{}) error {
 	if w.closed {
 		return fmt.Errorf("%w: stream closed", dataexport.ErrCSVEncoding)
 	}
@@ -117,8 +146,12 @@ func (w *hiveCSVFileWriter) Close() error {
 	if w.closed {
 		return nil
 	}
+	var headerErr error
+	if w.headerPending {
+		headerErr = w.writeHeaderRow()
+	}
 	w.closed = true
-	err := w.writer.Flush()
+	err := errors.Join(headerErr, w.writer.Flush())
 	if w.encoder != nil {
 		err = errors.Join(err, w.encoder.Close())
 	}

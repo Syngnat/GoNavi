@@ -290,6 +290,38 @@ export const buildCompareHtmlReport = (
     '<col style="width:6%">',
   ].join('');
 
+  const programmableObjects = result.programmableObjects || [];
+  const programmableSectionHtml = programmableObjects.length > 0
+    ? `<h2 style="margin-top:24px">${escapeHtml(t('studio.programmable.compare_title'))}</h2>
+<table><thead><tr>
+<th>${escapeHtml(t('compare.detail.column_kind'))}</th>
+<th>${escapeHtml(t('compare.detail.column_subject'))}</th>
+<th>${escapeHtml(t('compare.detail.column_target'))}</th>
+<th>${escapeHtml(t('compare.detail.column_source'))}</th>
+</tr></thead><tbody>${programmableObjects.map((item) => {
+      const sql = (item.statements || [])
+        .map((stmt) => String(stmt || '').trim())
+        .filter(Boolean)
+        .map((stmt) => (stmt.endsWith(';') ? stmt : `${stmt};`))
+        .join('\n\n');
+      const details = [item.message, ...(item.warnings || [])].filter(Boolean).join(' · ');
+      return `<tr><td><code>${escapeHtml(item.kind)}</code></td><td><code>${escapeHtml(item.name)}</code>${item.tableName ? ` <small>ON ${escapeHtml(item.tableName)}</small>` : ''}</td><td>${escapeHtml(item.status)}${details ? `<br><small>${escapeHtml(details)}</small>` : ''}</td><td>${sql ? `<pre style="margin:0;white-space:pre-wrap;font-size:11px">${escapeHtml(sql)}</pre>` : '—'}</td></tr>`;
+    }).join('')}</tbody></table>`
+    : '';
+  const tableDetailSectionHtml = result.tables.length > 0 || programmableObjects.length === 0
+    ? `<h2 style="margin-top:24px">${escapeHtml(t('compare.report.detail'))}</h2>
+<table><colgroup>${tableCols}</colgroup><thead><tr>
+<th>${escapeHtml(t('compare.detail.column_table'))}</th>
+<th style="text-align:right">${escapeHtml(t('compare.detail.column_count'))}</th>
+<th>${escapeHtml(t('compare.detail.column_kind'))}</th>
+<th>${escapeHtml(t('compare.detail.column_subject'))}</th>
+<th>${escapeHtml(t('compare.detail.column_target'))}</th>
+<th>${escapeHtml(t('compare.detail.column_source'))}</th>
+<th>${escapeHtml(t('compare.report.risk'))}</th>
+</tr></thead>
+<tbody>${renderDetailRows(detailRows, options.groupByKind === true, t)}</tbody></table>`
+    : '';
+
   return `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -300,7 +332,7 @@ export const buildCompareHtmlReport = (
 <p class="gn-report-meta">${escapeHtml(meta.taskName)}
  · <code>${escapeHtml(meta.sourceLabel)}</code> → <code>${escapeHtml(meta.targetLabel)}</code>
  · ${escapeHtml(meta.generatedAt)}</p>
-<div class="gn-hero"><div class="gn-hero-value"><strong>${escapeHtml(summary.total.toLocaleString())}</strong>
+${result.tables.length > 0 || programmableObjects.length === 0 ? `<div class="gn-hero"><div class="gn-hero-value"><strong>${escapeHtml(summary.total.toLocaleString())}</strong>
 <span>${escapeHtml(t('compare.summary.tables_total'))}</span></div>
 <p>${escapeHtml(t('compare.summary.hero_caption', {
     diff: summary.diff, same: summary.same, unknown: summary.unknown,
@@ -312,18 +344,9 @@ ${renderBars(summary.statusBars, t('compare.summary.no_diff_kinds'), t)}</div>
 ${summary.showSchema ? `<div><h2>${escapeHtml(t('compare.summary.diff_kind_distribution'))}</h2>
 ${renderBars(summary.diffKindBars, t('compare.summary.no_diff_kinds'), t)}</div>` : ''}
 ${summary.showSchema ? renderRiskBand(summary, t) : ''}
-</div>
-<h2 style="margin-top:24px">${escapeHtml(t('compare.report.detail'))}</h2>
-<table><colgroup>${tableCols}</colgroup><thead><tr>
-<th>${escapeHtml(t('compare.detail.column_table'))}</th>
-<th style="text-align:right">${escapeHtml(t('compare.detail.column_count'))}</th>
-<th>${escapeHtml(t('compare.detail.column_kind'))}</th>
-<th>${escapeHtml(t('compare.detail.column_subject'))}</th>
-<th>${escapeHtml(t('compare.detail.column_target'))}</th>
-<th>${escapeHtml(t('compare.detail.column_source'))}</th>
-<th>${escapeHtml(t('compare.report.risk'))}</th>
-</tr></thead>
-<tbody>${renderDetailRows(detailRows, options.groupByKind === true, t)}</tbody></table>
+</div>` : ''}
+${tableDetailSectionHtml}
+${programmableSectionHtml}
 </div></body></html>`;
 };
 

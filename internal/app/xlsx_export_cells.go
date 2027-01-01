@@ -9,16 +9,16 @@ import (
 	"strings"
 )
 
-func writeXLSXCell(writer *bufio.Writer, columnRef string, rowRef string, value string, numericCells bool) error {
+func writeXLSXCell(writer *bufio.Writer, columnRef string, rowRef string, value string, numericCells bool, evenRow bool) error {
 	if numericCells {
 		if literal, ok := xlsxNumericCellLiteral(value); ok {
-			return writeXLSXNumberCell(writer, columnRef, rowRef, literal)
+			return writeXLSXNumberCell(writer, columnRef, rowRef, literal, xlsxDataCellStyle(true, literal, evenRow))
 		}
 	}
-	return writeXLSXInlineStringCell(writer, columnRef, rowRef, value)
+	return writeXLSXInlineStringCell(writer, columnRef, rowRef, value, xlsxDataCellStyle(false, value, evenRow))
 }
 
-func writeXLSXNumberCell(writer *bufio.Writer, columnRef string, rowRef string, literal string) error {
+func writeXLSXNumberCell(writer *bufio.Writer, columnRef string, rowRef string, literal string, styleIndex int) error {
 	if _, err := writer.WriteString(`<c r="`); err != nil {
 		return err
 	}
@@ -27,6 +27,14 @@ func writeXLSXNumberCell(writer *bufio.Writer, columnRef string, rowRef string, 
 	}
 	if _, err := writer.WriteString(rowRef); err != nil {
 		return err
+	}
+	if styleAttr := xlsxStyleAttr(styleIndex); styleAttr != "" {
+		if _, err := writer.WriteString(`" s="`); err != nil {
+			return err
+		}
+		if _, err := writer.WriteString(styleAttr); err != nil {
+			return err
+		}
 	}
 	if _, err := writer.WriteString(`"><v>`); err != nil {
 		return err
@@ -38,11 +46,13 @@ func writeXLSXNumberCell(writer *bufio.Writer, columnRef string, rowRef string, 
 	return err
 }
 
-// xlsxNumericCellLiteral accepts plain decimals within Excel's 15-digit precision.
-// Integers with more than 15 digits stay text (also keeping them below 2^53);
-// decimals must round-trip without changing value, not be exactly binary-representable.
-// The spelling must already be canonical: a text value such as "1.00" or "0001"
-// is someone's identifier or formatted amount, and Excel must not normalize it.
+// xlsxNumericCellLiteral accepts plain decimals that Excel's General format
+// renders without switching to scientific notation or losing precision.
+// Excel General converts integers with 12+ digits (>= 1e11, such as UPC-A,
+// EAN-13, GTIN-14, IMEI, or Snowflake IDs) to scientific notation regardless
+// of column width, so any value with more than 11 integer digits stays text.
+// Decimals must also stay within Excel's 15 significant digits and round-trip
+// without changing spelling (so "1.00" or "0001" stay text).
 func xlsxNumericCellLiteral(text string) (string, bool) {
 	if text == "" || text[0] == '+' {
 		return "", false
@@ -73,21 +83,23 @@ func xlsxNumericCellLiteral(text string) (string, bool) {
 	if dot > 0 && (strings.HasPrefix(body, ".") || strings.HasSuffix(body, ".")) {
 		return "", false
 	}
-	// Long integer/ID values stay text, even when float64 rounds back to the same spelling.
+	// Excel General format switches to scientific notation at 12 integer digits
+	// even in wide columns; keep 12+ integer digits as text so barcodes and IDs
+	// never display as 6.90123E+12.
+	const maxExcelGeneralIntegerDigits = 11
 	const maxExcelSignificantDigits = 15
 	if dot == 0 {
-		if len(body) > maxExcelSignificantDigits {
+		if len(body) > maxExcelGeneralIntegerDigits {
 			return "", false
 		}
 		if text == "-0" {
 			return "", false
 		}
-		// Any canonical integer with <= 15 digits is exact in IEEE 754 float64 (< 2^53).
 		return text, true
 	}
 	integer, fraction, _ := strings.Cut(body, ".")
 	significant := strings.TrimLeft(integer+strings.TrimRight(fraction, "0"), "0")
-	if len(integer) > maxExcelSignificantDigits || len(significant) > maxExcelSignificantDigits {
+	if len(integer) > maxExcelGeneralIntegerDigits || len(significant) > maxExcelSignificantDigits {
 		return "", false
 	}
 	original, ok := new(big.Rat).SetString(text)
@@ -133,7 +145,7 @@ func resolveXLSXTextColumns(data []map[string]interface{}, columns []string) map
 	return text
 }
 
-func writeXLSXInlineStringCell(writer *bufio.Writer, columnRef string, rowRef string, value string) error {
+func writeXLSXInlineStringCell(writer *bufio.Writer, columnRef string, rowRef string, value string, styleIndex int) error {
 	if _, err := writer.WriteString(`<c r="`); err != nil {
 		return err
 	}
@@ -142,6 +154,14 @@ func writeXLSXInlineStringCell(writer *bufio.Writer, columnRef string, rowRef st
 	}
 	if _, err := writer.WriteString(rowRef); err != nil {
 		return err
+	}
+	if styleAttr := xlsxStyleAttr(styleIndex); styleAttr != "" {
+		if _, err := writer.WriteString(`" s="`); err != nil {
+			return err
+		}
+		if _, err := writer.WriteString(styleAttr); err != nil {
+			return err
+		}
 	}
 	if _, err := writer.WriteString(`" t="inlineStr"><is><t`); err != nil {
 		return err

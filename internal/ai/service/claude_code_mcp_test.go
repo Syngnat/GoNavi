@@ -30,9 +30,14 @@ func isolateOpenCodeMCPConfig(t *testing.T) string {
 func disableLocalCLICommandShellFallback(t *testing.T) {
 	t.Helper()
 	original := localCLICommandShellCandidatesFunc
+	originalWinDirs := localCLICommandWindowsDirsFunc
 	localCLICommandShellCandidatesFunc = func() []string { return nil }
+	localCLICommandWindowsDirsFunc = func() []string { return nil }
 	t.Setenv("NVM_DIR", filepath.Join(t.TempDir(), "empty-nvm"))
-	t.Cleanup(func() { localCLICommandShellCandidatesFunc = original })
+	t.Cleanup(func() {
+		localCLICommandShellCandidatesFunc = original
+		localCLICommandWindowsDirsFunc = originalWinDirs
+	})
 }
 
 func TestResolveLocalMCPCommandUsesMainBinaryWithArgument(t *testing.T) {
@@ -932,8 +937,9 @@ func TestMCPClientInstallStatusMessagesUseServiceLanguage(t *testing.T) {
 		}
 	}
 
-	if len(statuses) != 13 {
-		t.Fatalf("expected 13 MCP client statuses, got %d", len(statuses))
+	expectedCount := 11 + len(extendedLocalJSONMCPClientSpecs) + len(remoteMCPClientDefs)
+	if len(statuses) != expectedCount {
+		t.Fatalf("expected %d MCP client statuses, got %d", expectedCount, len(statuses))
 	}
 	if !strings.Contains(statuses[0].Message, "No Claude Code user-level GoNavi MCP configuration") {
 		t.Fatalf("unexpected Claude Code status message: %q", statuses[0].Message)
@@ -944,13 +950,14 @@ func TestMCPClientInstallStatusMessagesUseServiceLanguage(t *testing.T) {
 	if !strings.Contains(statuses[2].Message, "No OpenCode user-level GoNavi MCP configuration") {
 		t.Fatalf("unexpected OpenCode status message: %q", statuses[2].Message)
 	}
-	for _, index := range []int{3, 4, 5, 6, 7, 8, 9, 10} {
+	for index := 3; index < 11+len(extendedLocalJSONMCPClientSpecs); index++ {
 		if !strings.Contains(statuses[index].Message, "No ") || !strings.Contains(statuses[index].Message, "user-level GoNavi MCP configuration") {
 			t.Fatalf("unexpected %s status message: %q", statuses[index].Client, statuses[index].Message)
 		}
 	}
-	if !strings.Contains(statuses[11].Message, "usually runs in the cloud or a remote environment") {
-		t.Fatalf("unexpected remote client status message: %q", statuses[11].Message)
+	remoteStart := 11 + len(extendedLocalJSONMCPClientSpecs)
+	if !strings.Contains(statuses[remoteStart].Message, "usually runs in the cloud or a remote environment") {
+		t.Fatalf("unexpected remote client status message: %q", statuses[remoteStart].Message)
 	}
 }
 

@@ -43,10 +43,12 @@ type Transaction struct {
 }
 
 type Request struct {
-	Config   connection.ConnectionConfig `json:"-"`
-	Objects  []ObjectRef                 `json:"objects"`
-	Database string                      `json:"database,omitempty"`
-	Schema   string                      `json:"schema,omitempty"`
+	Config          connection.ConnectionConfig `json:"-"`
+	Objects         []ObjectRef                 `json:"objects"`
+	Database        string                      `json:"database,omitempty"`
+	Schema          string                      `json:"schema,omitempty"`
+	SlotName        string                      `json:"slotName,omitempty"`
+	PublicationName string                      `json:"publicationName,omitempty"`
 }
 
 type Capability struct {
@@ -77,6 +79,20 @@ type Adapter interface {
 	Probe(context.Context, connection.ConnectionConfig) (Capability, error)
 	BeginSnapshot(context.Context, Request) (Barrier, error)
 	Open(context.Context, Request, Position) (Stream, error)
+}
+
+// PreflightValidator is optionally implemented by adapters that can verify
+// object-level prerequisites (for example SQL Server per-table capture
+// instances or user-managed PostgreSQL publications) during task preflight.
+type PreflightValidator interface {
+	ValidateObjects(ctx context.Context, request Request) error
+}
+
+// ResourceCleaner is optionally implemented by adapters that auto-manage
+// server-side replication objects (such as PostgreSQL slots and publications)
+// and should release them when a task is deleted or its checkpoint reset.
+type ResourceCleaner interface {
+	Cleanup(ctx context.Context, request Request, dropPublication bool) error
 }
 
 var ErrAdapterNotRegistered = errors.New("CDC adapter is not registered in this build")

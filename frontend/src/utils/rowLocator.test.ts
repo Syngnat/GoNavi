@@ -25,6 +25,39 @@ const normalIndex = (name: string, columnName: string, seqInIndex = 1) => ({
 });
 
 describe('resolveEditRowLocator', () => {
+  it('prefers an exact primary key even when a case variant comes first', () => {
+    const locator = resolveEditRowLocator({
+      dbType: 'postgres',
+      resultColumns: ['ID', 'id', 'note'],
+      primaryKeys: ['id'],
+    });
+    expect(resolveRowLocatorValues(locator, { ID: 2, id: 1 })).toEqual({ ok: true, values: { id: 1 } });
+  });
+
+  it('prefers an exact unique key and still accepts an unambiguous case fallback', () => {
+    const locator = resolveEditRowLocator({
+      dbType: 'postgres',
+      resultColumns: ['CODE', 'code', 'TENANT'],
+      indexes: [uniqueIndex('uk', 'code', 1), uniqueIndex('uk', 'tenant', 2)],
+    });
+    expect(locator.valueColumns).toEqual(['code', 'TENANT']);
+  });
+
+  it('does not guess which case variant supplies a missing key', () => {
+    const locator = resolveEditRowLocator({
+      dbType: 'postgres',
+      resultColumns: ['ID', 'Id'],
+      primaryKeys: ['id'],
+    });
+    expect(resolveRowLocatorValues(locator, { ID: 2, Id: 1 }).ok).toBe(false);
+  });
+
+  it('keeps distinct values for case-sensitive all-column locators', () => {
+    const locator = resolveEditRowLocator({ dbType: 'postgres', resultColumns: ['ID', 'id'] });
+    const values = { ID: 2, id: 1 };
+    expect(resolveRowLocatorValues(locator, values)).toEqual({ ok: true, values });
+  });
+
   it('prefers primary keys over unique indexes', () => {
     expect(resolveEditRowLocator({
       dbType: 'mysql',

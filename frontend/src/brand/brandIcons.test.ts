@@ -135,11 +135,10 @@ describe('brand icon asset resolution', () => {
     expect(resolveBrandNativeSrc('12')).toBe('asset:12-icon');
   });
 
-  it('fetches only ribbons and the selected icon at startup, mascot previews on demand', () => {
-    const ribbons = ['02', '03', '04', '05', '06'];
-    expect(startupBrandAssetKeys('01')).toEqual(ribbons);
-    expect(startupBrandAssetKeys('08')).toEqual([...ribbons, '08', '08-about', '08-titlebar']);
-    expect(startupBrandAssetKeys('03')).toEqual(ribbons);
+  it('fetches only the selected icon at startup, previews on demand', () => {
+    expect(startupBrandAssetKeys('01')).toEqual([]);
+    expect(startupBrandAssetKeys('08')).toEqual(['08', '08-about', '08-titlebar']);
+    expect(startupBrandAssetKeys('03')).toEqual(['03']);
     expect(brandAssetKeysFor('07')).toEqual(['07', '07-about']);
     expect(brandAssetKeysFor('07', true)).toEqual(['07']);
     expect(brandAssetKeysFor('01')).toEqual([]);

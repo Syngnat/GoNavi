@@ -17,8 +17,9 @@ func parseCodexMCPServerConfig(content string, serverID string, textFuncs ...mcp
 
 	for _, line := range lines {
 		trimmed := strings.TrimSpace(line)
+		header := stripTOMLInlineComment(trimmed)
 		if !inside {
-			if trimmed == mainHeader {
+			if header == mainHeader {
 				inside = true
 				found = true
 			}
@@ -68,13 +69,14 @@ func replaceOrAppendTOMLMCPServerBlock(content string, serverID string, block st
 	start, end := -1, -1
 	for index, line := range lines {
 		trimmed := strings.TrimSpace(line)
+		header := stripTOMLInlineComment(trimmed)
 		if start == -1 {
-			if trimmed == mainHeader || strings.HasPrefix(trimmed, nestedPrefix) {
+			if header == mainHeader || strings.HasPrefix(header, nestedPrefix) {
 				start = index
 			}
 			continue
 		}
-		if isTOMLHeaderLine(trimmed) && trimmed != mainHeader && !strings.HasPrefix(trimmed, nestedPrefix) {
+		if isTOMLHeaderLine(trimmed) && header != mainHeader && !strings.HasPrefix(header, nestedPrefix) {
 			end = index
 			break
 		}
@@ -276,7 +278,51 @@ func normalizeStringSlice(values []string) []string {
 	return result
 }
 
+func stripTOMLInlineComment(line string) string {
+	inSingle := false
+	inDouble := false
+	escaped := false
+	for i := 0; i < len(line); i++ {
+		ch := line[i]
+		if inDouble {
+			if escaped {
+				escaped = false
+				continue
+			}
+			if ch == '\\' {
+				escaped = true
+				continue
+			}
+			if ch == '"' {
+				inDouble = false
+			}
+			continue
+		}
+		if inSingle {
+			if ch == '\'' {
+				inSingle = false
+			}
+			continue
+		}
+		switch ch {
+		case '"':
+			inDouble = true
+		case '\'':
+			inSingle = true
+		case '#':
+			return strings.TrimSpace(line[:i])
+		}
+	}
+	return strings.TrimSpace(line)
+}
+
 func isTOMLHeaderLine(line string) bool {
-	line = strings.TrimSpace(line)
-	return strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]")
+	clean := stripTOMLInlineComment(line)
+	if len(clean) < 2 {
+		return false
+	}
+	if strings.HasPrefix(clean, "[[") && strings.HasSuffix(clean, "]]") {
+		return len(clean) > 4
+	}
+	return strings.HasPrefix(clean, "[") && strings.HasSuffix(clean, "]")
 }

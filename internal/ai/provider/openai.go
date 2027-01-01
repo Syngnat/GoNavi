@@ -887,15 +887,16 @@ func stripImagesFromRequestMessagesWithNotice(messages []ai.Message, notice stri
 }
 
 func (p *OpenAIProvider) doRequest(ctx context.Context, body interface{}) (io.ReadCloser, error) {
-	jsonBody, err := json.Marshal(body)
+	jsonBody, logBody, err := MarshalRequestBodyWithExtra(body, p.config.ExtraBody)
 	if err != nil {
 		return nil, fmt.Errorf("serialize request failed: %w", err)
 	}
 
 	url := ResolveOpenAICompatibleEndpoint(p.baseURL, "chat/completions")
-	requestLog := logAIUpstreamRequestStart(p.Name(), http.MethodPost, url, body)
+	requestLog := logAIUpstreamRequestStart(p.Name(), http.MethodPost, url, logBody)
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(jsonBody))
 	if err != nil {
+		err = sanitizeAIUpstreamTransportError(err)
 		logAIUpstreamRequestFinish(requestLog, 0, err)
 		return nil, fmt.Errorf("create HTTP request failed: %w", err)
 	}
@@ -925,8 +926,9 @@ func (p *OpenAIProvider) doRequest(ctx context.Context, body interface{}) (io.Re
 
 	resp, err := openAIHTTPClientForRequest(p.client, stream).Do(httpReq)
 	if err != nil {
+		err = sanitizeAIUpstreamTransportError(err)
 		logAIUpstreamRequestFinish(requestLog, 0, err)
-		return nil, fmt.Errorf("request to %s failed: %w", url, err)
+		return nil, fmt.Errorf("request to %s failed: %w", sanitizeAIUpstreamURL(url), err)
 	}
 
 	if resp.StatusCode != http.StatusOK {

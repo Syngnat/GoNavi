@@ -8,6 +8,8 @@ import './titlebarQuickMenu.css';
 export interface TitleBarQuickAction {
   key: string;
   label: string;
+  // Optional hover tooltip text; falls back to label when omitted.
+  tooltip?: string;
   /** 标题栏「图标 + 文字」模式的精简名称；显示与否由样式按模式决定。 */
   shortLabel?: string;
   icon?: React.ReactNode;
@@ -130,7 +132,7 @@ const TitleBarQuickActions: React.FC<TitleBarQuickActionsProps> = ({ label, acti
         </Dropdown>
       </Tooltip>
     ) : (
-      <Tooltip key={action.key} title={action.label} placement="bottom" mouseEnterDelay={0.75}>
+      <Tooltip key={action.key} title={action.tooltip ?? action.label} placement="bottom" mouseEnterDelay={0.75}>
         <button
           type="button"
           className="gn-v2-titlebar-quick-action"

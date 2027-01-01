@@ -1,0 +1,172 @@
+/* V2 Nacos Workbench & Redis Command Console Liquid Glass Adaptation (Opt-In, Default Off)
+ * Strictly gated under body[data-ui-version="v2"][data-liquid-glass="on"].
+ * Mirrors GoNavi's 12px rounded floating card language with 1px micro-gaps and unified ambient canvas.
+ * Zero backdrop-filter on Monaco or dense virtual table panes to keep 60fps scrolling and drag-resizing.
+ */
+
+/* 1. Nacos Workbench Transparent Shell & 1px Split Micro-Gap */
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-nacos-workbench,
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-nacos-split {
+  background: transparent !important;
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-nacos-split > .redis-resizable-divider {
+  background: transparent !important;
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-nacos-split > .redis-resizable-divider::after {
+  display: none !important;
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-nacos-list-pane,
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-nacos-detail-pane {
+  border-radius: 12px !important;
+  border: 1px solid var(--gn-glass-border) !important;
+  overflow: hidden;
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--gn-bg-panel-2, #f8fafc) 78%, rgba(255, 255, 255, 0.42)) 0%,
+    color-mix(in srgb, var(--gn-bg-panel-2, #f1f5f9) 60%, transparent) 100%
+  ) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow:
+    var(--gn-glass-specular),
+    0 1px 2px rgba(15, 23, 42, 0.04) !important;
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-nacos-list-pane {
+  transition-property: border-color, box-shadow;
+  transition-duration: var(--gn-dur-fast, 160ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"][data-theme="dark"] .gn-v2-nacos-list-pane,
+body[data-ui-version="v2"][data-liquid-glass="on"][data-theme="dark"] .gn-v2-nacos-detail-pane {
+  border-color: var(--gn-glass-border, rgba(255, 255, 255, 0.09)) !important;
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--gn-bg-panel-2, #181c24) 80%, rgba(255, 255, 255, 0.04)) 0%,
+    color-mix(in srgb, var(--gn-bg-canvas, #11141b) 66%, transparent) 100%
+  ) !important;
+  box-shadow:
+    var(--gn-glass-specular),
+    0 1px 3px rgba(0, 0, 0, 0.32) !important;
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-nacos-split[data-redis-divider-hover="true"] > .gn-v2-nacos-list-pane {
+  border-color: color-mix(in srgb, var(--gn-accent, #2563eb) 46%, var(--gn-glass-border-strong)) !important;
+  box-shadow:
+    var(--gn-glass-specular),
+    0 0 0 1px color-mix(in srgb, var(--gn-accent, #2563eb) 16%, transparent) !important;
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-nacos-split[data-redis-resizing="true"] > .gn-v2-nacos-list-pane {
+  border-color: color-mix(in srgb, var(--gn-accent, #2563eb) 72%, var(--gn-glass-border-strong)) !important;
+  box-shadow:
+    var(--gn-glass-specular),
+    0 0 0 1.5px color-mix(in srgb, var(--gn-accent, #2563eb) 28%, transparent) !important;
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-nacos-split[data-redis-resizing="true"] > .gn-v2-nacos-list-pane,
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-nacos-split[data-redis-resizing="true"] > .gn-v2-nacos-detail-pane {
+  transition: none !important;
+  pointer-events: none !important;
+  contain: layout style;
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-nacos-pane-header {
+  background: color-mix(in srgb, var(--gn-bg-panel-2) 20%, transparent) !important;
+  border-bottom-color: var(--gn-glass-border) !important;
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-nacos-detail-pane .gn-monaco-surface {
+  --gn-monaco-bg: transparent;
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-nacos-list-pane .ant-table,
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-nacos-list-pane .ant-table-container,
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-nacos-list-pane .ant-table-body,
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-nacos-list-pane .ant-table-tbody > tr > td {
+  background: transparent !important;
+}
+
+/* 2. Redis Command Console Workbench Liquid Glass (12px rounded cards + 1px micro-gap) */
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-redis-console[data-redis-command-editor="true"] {
+  background: transparent !important;
+  gap: 1px;
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-redis-console-input-pane,
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-redis-console-output-pane {
+  border-radius: 12px !important;
+  border: 1px solid var(--gn-glass-border) !important;
+  overflow: hidden;
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--gn-bg-panel-2, #f8fafc) 78%, rgba(255, 255, 255, 0.42)) 0%,
+    color-mix(in srgb, var(--gn-bg-panel-2, #f1f5f9) 60%, transparent) 100%
+  ) !important;
+  box-shadow:
+    var(--gn-glass-specular),
+    0 1px 2px rgba(15, 23, 42, 0.04) !important;
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"][data-theme="dark"] .gn-v2-redis-console-input-pane,
+body[data-ui-version="v2"][data-liquid-glass="on"][data-theme="dark"] .gn-v2-redis-console-output-pane {
+  border-color: var(--gn-glass-border, rgba(255, 255, 255, 0.09)) !important;
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--gn-bg-panel-2, #181c24) 80%, rgba(255, 255, 255, 0.04)) 0%,
+    color-mix(in srgb, var(--gn-bg-canvas, #11141b) 66%, transparent) 100%
+  ) !important;
+  box-shadow:
+    var(--gn-glass-specular),
+    0 1px 3px rgba(0, 0, 0, 0.32) !important;
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-redis-console-header {
+  background: color-mix(in srgb, var(--gn-bg-panel-2) 20%, transparent) !important;
+  border-bottom-color: var(--gn-glass-border) !important;
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-redis-console-editor-wrap {
+  --gn-monaco-bg: transparent;
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-redis-console-terminal {
+  background: color-mix(in srgb, var(--gn-bg-input, #ffffff) 32%, transparent) !important;
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"][data-theme="dark"] .gn-v2-redis-console-terminal {
+  background: color-mix(in srgb, var(--gn-bg-canvas, #11141b) 42%, transparent) !important;
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-redis-console-resizer {
+  height: 5px !important;
+  margin-block: -2px;
+  border: 0 !important;
+  background: transparent !important;
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-redis-console[data-redis-command-resizing="true"] .gn-v2-redis-console-input-pane {
+  border-color: color-mix(in srgb, var(--gn-accent, #2563eb) 72%, var(--gn-glass-border-strong)) !important;
+  box-shadow:
+    var(--gn-glass-specular),
+    0 0 0 1.5px color-mix(in srgb, var(--gn-accent, #2563eb) 28%, transparent) !important;
+}
+
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-redis-console[data-redis-command-resizing="true"] .gn-v2-redis-console-input-pane,
+body[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-redis-console[data-redis-command-resizing="true"] .gn-v2-redis-console-output-pane {
+  pointer-events: none !important;
+  contain: layout style;
+}
+
+/* 3. Low-Spec GPU Fallback */
+body.gn-low-spec[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-nacos-list-pane,
+body.gn-low-spec[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-nacos-detail-pane,
+body.gn-low-spec[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-redis-console-input-pane,
+body.gn-low-spec[data-ui-version="v2"][data-liquid-glass="on"] .gn-v2-redis-console-output-pane {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}

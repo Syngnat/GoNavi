@@ -1,0 +1,120 @@
+// Unambiguous SQL keywords whose casing follows keywordCase (upper / lower).
+// Common column names such as status, name, value, type, data, comment, level,
+// code, result, mode, action, source, target, state, key are excluded here so
+// identifiers are not accidentally recased.
+export const SQL_CASE_KEYWORDS = new Set<string>([
+  'ADD', 'AFTER', 'ALL', 'ALTER', 'ANALYZE', 'AND', 'ANY', 'APPLY', 'AS', 'ASC',
+  'ATOMIC', 'AUTOINCREMENT', 'AUTO_INCREMENT', 'BEFORE', 'BEGIN', 'BETWEEN',
+  'BODY', 'BOTH', 'BREAK', 'BY', 'CALL', 'CASCADE', 'CASE', 'CAST', 'CATCH',
+  'CHECK', 'CLOSE', 'CLUSTERED', 'COALESCE', 'COLLATE', 'COLUMN', 'COMMIT',
+  'CONFLICT', 'CONSTRAINT', 'CONTINUE', 'CONVERT', 'CREATE', 'CROSS', 'CUBE',
+  'CURRENT', 'CURRENT_DATE', 'CURRENT_TIME', 'CURRENT_TIMESTAMP', 'CURRENT_USER',
+  'CURSOR', 'DATABASE', 'DEALLOCATE', 'DECLARE', 'DEFAULT', 'DEFINER', 'DELETE',
+  'DELIMITER', 'DENSE_RANK', 'DESC', 'DESCRIBE', 'DETERMINISTIC', 'DISTINCT',
+  'DISTRIBUTED', 'DO', 'DROP', 'DUPLICATE', 'EACH', 'ELSE', 'ELSEIF', 'ELSIF',
+  'END', 'ENGINE', 'ESCAPE', 'EXCEPT', 'EXCEPTION', 'EXEC', 'EXECUTE', 'EXISTS',
+  'EXIT', 'EXPLAIN', 'FALSE', 'FETCH', 'FILTER', 'FIRST', 'FOLLOWING', 'FOR',
+  'FORCE', 'FOREIGN', 'FOUND', 'FROM', 'FULL', 'FUNCTION', 'GENERATED', 'GLOBAL',
+  'GO', 'GOTO', 'GRANT', 'GROUP', 'GROUPING', 'HANDLER', 'HAVING', 'HOLDLOCK',
+  'IDENTITY', 'IF', 'IGNORE', 'ILIKE', 'IMMUTABLE', 'IN', 'INDEX', 'INNER',
+  'INOUT', 'INSERT', 'INSTEAD', 'INTERSECT', 'INTO', 'IS', 'ISNULL', 'ITERATE',
+  'JOIN', 'LANGUAGE', 'LAST', 'LATERAL', 'LEADING', 'LEAVE', 'LEFT', 'LIKE',
+  'LIMIT', 'LOCAL', 'LOCK', 'LOOP', 'MATERIALIZED', 'MERGE', 'MODIFY', 'NATURAL',
+  'NEXT', 'NO', 'NOCOUNT', 'NOLOCK', 'NONCLUSTERED', 'NOT', 'NOTHING', 'NOWAIT',
+  'NULL', 'NULLIF', 'NULLS', 'OF', 'OFF', 'OFFSET', 'ON', 'ONLY', 'OPEN',
+  'OPTION', 'OR', 'ORDER', 'OTHERS', 'OUT', 'OUTER', 'OUTPUT', 'OVER', 'PACKAGE',
+  'PARTITION', 'PERCENT', 'PERFORM', 'PIVOT', 'PLAN', 'PRAGMA', 'PRECEDING',
+  'PRIMARY', 'PRINT', 'PROCEDURE', 'PROC', 'QUALIFY', 'RAISE', 'RAISERROR',
+  'RANGE', 'RANK', 'READ', 'READPAST', 'READUNCOMMITTED', 'RECURSIVE',
+  'REFERENCES', 'RELEASE', 'RENAME', 'REPEAT', 'REPLACE', 'RESIGNAL', 'RESTRICT',
+  'RETURN', 'RETURNING', 'RETURNS', 'REVOKE', 'RIGHT', 'ROLLBACK', 'ROLLUP',
+  'ROW', 'ROWLOCK', 'ROWNUM', 'ROWS', 'ROW_NUMBER', 'SAVE', 'SAVEPOINT',
+  'SCHEMA', 'SECURITY', 'SELECT', 'SEQUENCE', 'SET', 'SETS', 'SHOW', 'SIGNAL',
+  'SIMILAR', 'SOME', 'STABLE', 'START', 'STRICT', 'STRAIGHT_JOIN', 'SYSDATE',
+  'TABLE', 'TEMP', 'TEMPORARY', 'THEN', 'THROW', 'TIES', 'TO', 'TOP',
+  'TRAILING', 'TRAN', 'TRANSACTION', 'TRIGGER', 'TRUE', 'TRUNCATE', 'TRY',
+  'TRY_CAST', 'TRY_CONVERT', 'UNBOUNDED', 'UNION', 'UNIQUE', 'UNLOCK', 'UNPIVOT',
+  'UNSIGNED', 'UNTIL', 'UPDATE', 'UPDLOCK', 'USE', 'USING', 'VALUES', 'VARYING',
+  'VIEW', 'VOLATILE', 'WAITFOR', 'WHEN', 'WHERE', 'WHILE', 'WINDOW', 'WITH',
+  'WITHIN', 'WITHOUT', 'WORK', 'WRITE', 'ZONE',
+]);
+
+// SQL type keywords that are always safe to case according to keywordCase.
+export const SQL_TYPE_KEYWORDS = new Set<string>([
+  'BIGINT', 'BIGSERIAL', 'BINARY', 'BIT', 'BLOB', 'BOOL', 'BOOLEAN', 'BYTEA',
+  'CHAR', 'CHARACTER', 'CLOB', 'DATETIME', 'DATETIME2', 'DATETIMEOFFSET',
+  'DECIMAL', 'DOUBLE', 'FLOAT', 'IMAGE', 'INT', 'INT2', 'INT4', 'INT8',
+  'INTEGER', 'JSON', 'JSONB', 'LONGBLOB', 'LONGTEXT', 'MEDIUMBLOB', 'MEDIUMINT',
+  'MEDIUMTEXT', 'MONEY', 'NCHAR', 'NCLOB', 'NTEXT', 'NUMERIC', 'NVARCHAR',
+  'NVARCHAR2', 'PLS_INTEGER', 'PRECISION', 'REAL', 'ROWVERSION', 'SERIAL',
+  'SMALLDATETIME', 'SMALLINT', 'SMALLMONEY', 'SYSNAME', 'SYS_REFCURSOR',
+  'TIMESTAMP', 'TIMESTAMPTZ', 'TINYBLOB', 'TINYINT', 'TINYTEXT',
+  'UNIQUEIDENTIFIER', 'UUID', 'VARBINARY', 'VARCHAR', 'VARCHAR2', 'XML',
+]);
+
+// Soft type/clause words that can also be ordinary column names (date, time,
+// text, number, key, value). Only recased when clearly in keyword/type context.
+export const CONTEXTUAL_TYPE_KEYWORDS = new Set<string>([
+  'DATE', 'TIME', 'TEXT', 'NUMBER', 'YEAR',
+]);
+
+export const KEYWORD_PRECEDES_KEY = new Set<string>([
+  'PRIMARY', 'FOREIGN', 'UNIQUE', 'ADD', 'DROP', 'PARTITION',
+]);
+
+// Keywords that take a single space before "(" (unlike functions/types).
+export const SPACE_BEFORE_PAREN_KEYWORDS = new Set<string>([
+  'ALL', 'AND', 'ANY', 'AS', 'BETWEEN', 'BY', 'CASE', 'CHECK', 'CONFLICT', 'DELETE',
+  'DISTINCT', 'ELSE', 'ELSEIF', 'ELSIF', 'EXCEPT', 'EXISTS', 'FILTER', 'FROM',
+  'HAVING', 'IN', 'INDEX', 'INSERT', 'INTERSECT', 'INTO', 'JOIN', 'KEY', 'LIKE',
+  'NOT', 'ON', 'OPTION', 'OR', 'OUTPUT', 'OVER', 'PARTITION', 'REFERENCES',
+  'RETURN', 'RETURNING', 'SELECT', 'SET', 'SOME', 'TABLE', 'THEN', 'UNION',
+  'UNIQUE', 'UPDATE', 'USING', 'VALUES', 'WHEN', 'WHERE', 'WHILE', 'WITH',
+  'WITHIN',
+]);
+
+// Keywords that act like functions or parameterized types (no space before "(").
+export const NO_SPACE_BEFORE_PAREN_KEYWORDS = new Set<string>([
+  'AVG', 'BIGINT', 'BINARY', 'BIT', 'CAST', 'CHAR', 'CHARACTER', 'COALESCE',
+  'CONVERT', 'COUNT', 'DATE', 'DATETIME', 'DATETIME2', 'DECIMAL', 'DECODE',
+  'DENSE_RANK', 'DOUBLE', 'EXTRACT', 'FIRST_VALUE', 'FLOAT', 'GROUP_CONCAT',
+  'IDENTITY', 'IFNULL', 'INT', 'INTEGER', 'ISNULL', 'LAG', 'LAST_VALUE', 'LEAD',
+  'LEFT', 'LTRIM', 'MAX', 'MEDIUMINT', 'MIN', 'NCHAR', 'NULLIF', 'NUMBER',
+  'NUMERIC', 'NVARCHAR', 'NVARCHAR2', 'NVL', 'NVL2', 'RAISERROR', 'RANK',
+  'REPLACE', 'RIGHT', 'ROW_NUMBER', 'RTRIM', 'SMALLINT', 'STRING_AGG', 'SUBSTR',
+  'SUBSTRING', 'SUM', 'TIME', 'TIMESTAMP', 'TINYINT', 'TRIM', 'TRY_CAST',
+  'TRY_CONVERT', 'VARBINARY', 'VARCHAR', 'VARCHAR2', 'YEAR',
+]);
+
+export const JOIN_MODIFIER_KEYWORDS = new Set<string>([
+  'INNER', 'LEFT', 'RIGHT', 'FULL', 'CROSS', 'NATURAL', 'OUTER', 'STRAIGHT_JOIN',
+]);
+
+export const CLAUSE_END_KEYWORDS = new Set<string>([
+  'FROM', 'INTO', 'WHERE', 'GROUP', 'HAVING', 'ORDER', 'LIMIT', 'OFFSET',
+  'FETCH', 'UNION', 'INTERSECT', 'EXCEPT', 'QUALIFY', 'WINDOW', 'FOR', 'OPTION',
+  'RETURNING', 'SET', 'VALUES', 'JOIN', 'INNER', 'LEFT', 'RIGHT', 'FULL',
+  'CROSS', 'NATURAL', 'STRAIGHT_JOIN', 'ON', 'USING', 'WHEN', 'THEN', 'ELSE',
+  'ELSIF', 'ELSEIF', 'END', 'BEGIN', 'EXCEPTION', 'GO',
+]);
+
+export const DDL_IF_PREFIX_KEYWORDS = new Set<string>([
+  'CREATE', 'DROP', 'ALTER', 'ADD', 'COLUMN', 'TABLE', 'VIEW', 'INDEX',
+  'DATABASE', 'SCHEMA', 'PROCEDURE', 'PROC', 'FUNCTION', 'TRIGGER', 'CONSTRAINT',
+  'PARTITION', 'TEMP', 'TEMPORARY', 'SEQUENCE', 'TYPE', 'EXTENSION', 'ROLE',
+  'USER', 'POLICY', 'RULE', 'EVENT', 'PACKAGE', 'END', 'NOT',
+]);
+
+export const ROUTINE_OBJECT_KEYWORDS = new Set<string>([
+  'PROCEDURE', 'PROC', 'FUNCTION', 'TRIGGER', 'PACKAGE',
+]);
+
+export const STATEMENT_STARTER_KEYWORDS = new Set<string>([
+  'SELECT', 'WITH', 'INSERT', 'UPDATE', 'DELETE', 'MERGE', 'REPLACE', 'CREATE',
+  'ALTER', 'DROP', 'TRUNCATE', 'DECLARE', 'SET', 'IF', 'WHILE', 'FOR', 'LOOP',
+  'REPEAT', 'RETURN', 'EXEC', 'EXECUTE', 'CALL', 'PRINT', 'RAISERROR', 'THROW',
+  'RAISE', 'COMMIT', 'ROLLBACK', 'SAVEPOINT', 'USE', 'GO', 'GRANT', 'REVOKE',
+  'OPEN', 'FETCH', 'CLOSE', 'DEALLOCATE', 'BREAK', 'CONTINUE', 'GOTO',
+  'WAITFOR', 'BEGIN', 'END', 'EXCEPTION', 'PERFORM', 'DO', 'SIGNAL', 'RESIGNAL',
+  'LEAVE', 'ITERATE',
+]);

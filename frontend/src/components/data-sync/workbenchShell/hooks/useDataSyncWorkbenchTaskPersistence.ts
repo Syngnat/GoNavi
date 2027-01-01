@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   dataSyncTaskBelongsToFamily,
   type DataSyncRunPage,
@@ -188,6 +188,38 @@ export const useDataSyncWorkbenchTaskPersistence = ({
     };
   }, [bootstrapRevision]);
 
+  const [capabilityProbeNonce, setCapabilityProbeNonce] = useState(0);
+  const reprobeCapability = useCallback(() => {
+    setCapabilityProbeNonce((value) => value + 1);
+  }, []);
+
+  const createHistorySyncFromCdc = useCallback(() => {
+    if (!selectedTask || selectedTask.kind !== 'cdc') return;
+    const id = nextLocalTaskId();
+    const base = createDataSyncTaskDraft({
+      id,
+      name: `${selectedTask.name || t('studio.cdc.readiness.sync_history_first')} (${t('studio.cdc.readiness.sync_history_first')})`,
+      kind: 'reconcile',
+    });
+    const draft = reviseDataSyncTask(base, {
+      source: { ...selectedTask.source },
+      target: { ...selectedTask.target },
+      content: 'both',
+      mappings: selectedTask.mappings.map((mapping, idx) => ({
+        ...mapping,
+        id: `${id}:mapping:${idx + 1}`,
+        targetMode: 'create_or_reuse',
+        targetModeExplicit: undefined,
+      })),
+    });
+    setTasks((current) => [draft, ...current]);
+    setSelectedTaskId(draft.id);
+    markTaskDirty(draft.id);
+    setShowKindSelector(false);
+    setActiveStage('endpoints');
+    setActiveView('tasks');
+  }, [markTaskDirty, selectedTask, setActiveStage, setActiveView, setSelectedTaskId, setShowKindSelector, setTasks, t]);
+
   useEffect(() => {
     if (!selectedTask) {
       setCapability(EMPTY_CAPABILITY);
@@ -219,6 +251,7 @@ export const useDataSyncWorkbenchTaskPersistence = ({
     selectedTask?.source,
     selectedTask?.target,
     selectedTask?.incremental,
+    capabilityProbeNonce,
   ]);
 
   const inExecutionMonitor = activeView === 'tasks' && studioSubView === 'execution';
@@ -492,7 +525,7 @@ export const useDataSyncWorkbenchTaskPersistence = ({
       discard: () => undefined,
     });
   }, [saveTask, tasks, workbenchTabId]);
-  return { patchSelectedTask, createTask, saveTask };
+  return { patchSelectedTask, createTask, saveTask, reprobeCapability, createHistorySyncFromCdc };
 };
 
 export type DataSyncWorkbenchTaskPersistenceApi = ReturnType<typeof useDataSyncWorkbenchTaskPersistence>;

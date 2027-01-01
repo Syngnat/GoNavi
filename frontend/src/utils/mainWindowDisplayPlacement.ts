@@ -324,6 +324,29 @@ export const applyRuntimeWindowPlacement = (
   }
 };
 
+/** Async variant used by the startup reveal: Wails RPCs resolve after InvokeSync completes. */
+export const applyRuntimeWindowPlacementAsync = async (
+  placement: { bounds: WindowRestoreBounds; position: { x: number; y: number } },
+  isWindows: boolean,
+  setSize: (width: number, height: number) => unknown,
+  setPosition: (x: number, y: number) => unknown,
+): Promise<void> => {
+  const move = async () => {
+    await setPosition(placement.position.x, placement.position.y);
+  };
+  const resize = async () => {
+    const guarded = clampToMainWindowMinSize(placement.bounds.width, placement.bounds.height);
+    await setSize(guarded.width, guarded.height);
+  };
+  if (isWindows) {
+    await move();
+    await resize();
+  } else {
+    await resize();
+    await move();
+  }
+};
+
 type MainWindowPlacementRuntime = {
   go?: {
     app?: {

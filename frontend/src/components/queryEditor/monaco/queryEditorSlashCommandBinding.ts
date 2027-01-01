@@ -18,7 +18,7 @@ export const bindQueryEditorSlashCommands = ({
 
          // 每个编辑器实例都注册内容变化监听（检测斜杠命令标记）
          let _handlingSlash = false;
-         editor.onDidChangeModelContent((event: any) => {
+         const contentDisposable = editor.onDidChangeModelContent((event: any) => {
              if (_handlingSlash) return;
              const hasSlashCommandMarker = Array.isArray(event?.changes)
                  && event.changes.some((change: any) => /__AI_\w+__/.test(String(change?.text || '')));
@@ -54,5 +54,8 @@ export const bindQueryEditorSlashCommands = ({
                  prompt,
                  delayIfPanelClosedMs: 350,
              });
+         });
+         editor.onDidDispose?.(() => {
+             contentDisposable?.dispose?.();
          });
 };

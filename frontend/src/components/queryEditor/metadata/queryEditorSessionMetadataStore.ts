@@ -212,6 +212,10 @@ export class QueryEditorSessionResource<T> {
     this.cache.clear();
     this.loads.clear();
   }
+
+  pruneInactiveConnections(keepConnectionIds?: ReadonlySet<string>): number {
+    return this.cache.pruneInactiveConnections(keepConnectionIds);
+  }
 }
 
 export const queryEditorDatabaseMetadataSession = new QueryEditorSessionResource<QueryEditorDatabaseMetadata>({
@@ -278,6 +282,15 @@ export const clearQueryEditorSessionMetadata = (): void => {
   queryEditorSchemaContextSession.clear();
   tableStructureSession.clear();
 };
+
+export const pruneQueryEditorSessionMetadataOnIdle = (
+  keepConnectionIds?: ReadonlySet<string>,
+): number => (
+  queryEditorDatabaseMetadataSession.pruneInactiveConnections(keepConnectionIds)
+  + queryEditorSynonymSession.pruneInactiveConnections(keepConnectionIds)
+  + queryEditorSchemaContextSession.pruneInactiveConnections(keepConnectionIds)
+  + tableStructureSession.pruneInactiveConnections(keepConnectionIds)
+);
 
 let invalidationListenerTarget: Window | null = null;
 

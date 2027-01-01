@@ -2,9 +2,26 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { PluginIcon } from '../../../wailsjs/go/app/App';
 
 // 图标按「插件 + 版本」缓存：同一卡片重渲染、翻页回来都不再走一次绑定调用。
+const MAX_PLUGIN_ICON_CACHE_ENTRIES = 128;
 const iconCache = new Map<string, string>();
 const EMPTY_SOURCES: string[] = [];
 const REMOTE_RETRY_DELAYS_MS = [700, 1800];
+
+const setCachedPluginIcon = (key: string, value: string): void => {
+  if (iconCache.has(key)) {
+    iconCache.delete(key);
+  }
+  iconCache.set(key, value);
+  while (iconCache.size > MAX_PLUGIN_ICON_CACHE_ENTRIES) {
+    const oldestKey = iconCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    iconCache.delete(oldestKey);
+  }
+};
+
+export const clearPluginIconCache = (): void => {
+  iconCache.clear();
+};
 
 interface Props {
   pluginId: string;
@@ -44,11 +61,11 @@ export function PluginLogo({ pluginId, name, version, variant = 'card', fallback
     Promise.resolve()
       .then(() => PluginIcon(pluginId))
       .then((value) => {
-        iconCache.set(key, value ?? '');
+        setCachedPluginIcon(key, value ?? '');
         if (alive) setImage({ key, src: value ?? '' });
       })
       .catch(() => {
-        iconCache.set(key, '');
+        setCachedPluginIcon(key, '');
         if (alive) setImage({ key, src: '' });
       });
     return () => { alive = false; };
@@ -87,7 +104,7 @@ export function PluginLogo({ pluginId, name, version, variant = 'card', fallback
   const monogram = (name.trim().charAt(0) || '?').toUpperCase();
   const content = src
     ? <img className="plugin-logo-image" src={src} alt="" onError={() => {
-      iconCache.set(key, ''); setImage({ key, src: '' });
+      setCachedPluginIcon(key, ''); setImage({ key, src: '' });
     }} />
     : remote
     ? <img key={`${remote}:${remoteAttempt}:${remoteIndex}`} className="plugin-logo-image" src={remote} alt="" onError={onRemoteError} />

@@ -14,6 +14,7 @@ export const AppLogPanelResizeGhost = ({ ghostRef, left, guideColor }: AppLogPan
     ref={ghostRef}
     style={{
       position: 'fixed',
+      top: 0,
       // 从渲染中的侧栏右缘开始
       left,
       right: 0,

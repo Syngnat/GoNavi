@@ -267,7 +267,9 @@ const parseHostOnlyToken = (value: unknown): string[] => {
     .filter(Boolean);
 };
 
-export const resolveConnectionHostTokens = (config?: ConnectionConfig): string[] => {
+export const resolveConnectionHostTokens = (
+  config?: Partial<Pick<ConnectionConfig, 'host' | 'hosts' | 'uri'>>,
+): string[] => {
   if (!config) {
     return [];
   }
@@ -279,7 +281,9 @@ export const resolveConnectionHostTokens = (config?: ConnectionConfig): string[]
   ]));
 };
 
-export const resolveConnectionHostSummary = (config?: ConnectionConfig): string => {
+export const resolveConnectionHostSummary = (
+  config?: Partial<Pick<ConnectionConfig, 'host' | 'hosts' | 'uri'>>,
+): string => {
   const hosts = resolveConnectionHostTokens(config);
   if (hosts.length === 0) return '';
   if (hosts.length === 1) return hosts[0];
@@ -453,6 +457,11 @@ const replaceTitleObjectLabel = (title: string, objectName?: string): string => 
     return `${colonMatch[1]}${stripSchemaFromTabObjectLabel(colonMatch[2])}`;
   }
 
+  const spaceMatch = rawTitle.match(/^(.+\s+)(\S+)$/);
+  if (spaceMatch && spaceMatch[2].includes('.') && !/["`[\]]/.test(spaceMatch[1])) {
+    return `${spaceMatch[1]}${stripSchemaFromTabObjectLabel(spaceMatch[2])}`;
+  }
+
   return stripSchemaFromTabObjectLabel(rawTitle);
 };
 
@@ -522,7 +531,9 @@ const buildCompactObjectTabTitle = (tab: TabData, translate: TabDisplayTranslate
     return stripSchemaFromTableOverviewTitle(tab.title);
   }
   if (tab.type === 'table-export') {
-    return replaceTitleObjectLabel(tab.title, tab.tableName);
+    const exportObjectName = tab.tableName
+      || (tab.tableExportInitialObjectNames?.length === 1 ? tab.tableExportInitialObjectNames[0] : undefined);
+    return replaceTitleObjectLabel(tab.title, exportObjectName);
   }
   if (tab.type === 'data-import' || tab.type === 'mock-data') {
     return replaceTitleObjectLabel(tab.title, tab.tableName);

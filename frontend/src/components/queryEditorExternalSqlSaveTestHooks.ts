@@ -118,6 +118,7 @@ export const setUpQueryEditorExternalSqlSaveTest = () => {
     storeState.saveQuery.mockReset();
     storeState.saveQuery.mockImplementation(async (query: SavedQuery) => query);
     storeState.savedQueries = [];
+    storeState.sqlFormatOptions = { keywordCase: 'upper', style: 'datagrip' };
     storeState.activeTabId = 'tab-1';
     storeState.tabs = [];
     storeState.aiPanelVisible = false;

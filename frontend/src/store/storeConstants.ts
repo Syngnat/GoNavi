@@ -39,6 +39,9 @@ export const DEFAULT_LOW_SPEC_MODE: boolean | null = null;
 // 低配机器不依赖此开关 —— gn-low-spec 档位自身已包含动画中和，故默认关闭不影响降级收益。
 export const DEFAULT_REDUCE_MOTION = false;
 
+// Liquid Glass frosted glass surface is opt-in (default off) so users keep crisp solid surfaces unless enabled.
+export const DEFAULT_LIQUID_GLASS = false;
+
 // 界面布局主题默认值：classic（现有样式）。Navicat 风格需在设置里显式开启。
 export const DEFAULT_UI_LAYOUT_MODE = "classic";
 
@@ -49,6 +52,7 @@ export const DEFAULT_APPEARANCE: AppearanceSettings = {
   uiLayoutMode: DEFAULT_UI_LAYOUT_MODE,
   lowSpecMode: DEFAULT_LOW_SPEC_MODE,
   reduceMotion: DEFAULT_REDUCE_MOTION,
+  liquidGlass: DEFAULT_LIQUID_GLASS,
   tableDoubleClickAction: "open-data",
   queryTableCtrlClickAction: "open-design",
   v2SidebarSearchMode: "command",
@@ -67,6 +71,7 @@ export const DEFAULT_APPEARANCE: AppearanceSettings = {
     order: [...DEFAULT_TOOLBAR_CUSTOMIZATION.order],
   },
   sidebarSingleDatabaseExpansion: false,
+  sidebarAutoOpenObjectOverview: false,
   workbenchSidebarAutoCollapse: false,
   closeWindowWhenNoTabs: false,
   favoriteSettings: [...DEFAULT_FAVORITE_SETTINGS],
@@ -181,13 +186,12 @@ export const MIN_KEEPALIVE_INTERVAL_MINUTES = 1;
 export const MAX_KEEPALIVE_INTERVAL_MINUTES = 1440;
 export const DEFAULT_DIAGNOSTIC_TIMEOUT_SECONDS = 15;
 export const MAX_DIAGNOSTIC_TIMEOUT_SECONDS = 300;
-export const PERSIST_VERSION = 22;
+export { PERSIST_VERSION, PERSIST_STORAGE_KEY } from "./persistIdentity";
 export const SQL_EDITOR_FONT_SIZE_SPLIT_VERSION = 19;
 export const TAB_DISPLAY_DEFAULT_MIGRATION_VERSION = 20;
 // Navicat 格局：功能入口默认从标题栏内联迁到独立工具条，只迁移仍是旧默认值的配置。
 export const TITLEBAR_TOOLBAR_DEFAULT_MIGRATION_VERSION = 22;
 export const SIDEBAR_SEARCH_SHORTCUT_MIGRATION_VERSION = 18;
-export const PERSIST_STORAGE_KEY = "lite-db-storage";
 export const PERSIST_WRITE_DEBOUNCE_MS = 160;
 export const MAX_PERSISTED_QUERY_TABS = 20;
 export const MAX_PERSISTED_QUERY_LENGTH = 1024 * 1024;

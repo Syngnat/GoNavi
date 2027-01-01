@@ -20,6 +20,8 @@ var openCodeConfigPathFunc = resolveOpenCodeConfigPath
 type openCodeMCPServerConfig struct {
 	Type    string
 	Command []string
+	URL     string
+	Headers map[string]string
 	Enabled *bool
 }
 
@@ -89,17 +91,23 @@ func resolveOpenCodeConfigPath() (string, error) {
 }
 
 func inspectOpenCodeMCPInstallStatus(expectedCommand string, expectedArgs []string, expectedErr error, textFuncs ...mcpClientInstallTextFunc) ai.MCPClientInstallStatus {
+	return inspectOpenCodeMCPInstallStatusWithHTTP(expectedCommand, expectedArgs, expectedErr, ai.MCPHTTPServerStatus{}, textFuncs...)
+}
+
+func inspectOpenCodeMCPInstallStatusWithHTTP(expectedCommand string, expectedArgs []string, expectedErr error, httpStatus ai.MCPHTTPServerStatus, textFuncs ...mcpClientInstallTextFunc) ai.MCPClientInstallStatus {
 	text := firstMCPClientInstallText(textFuncs)
 	configPath, pathErr := openCodeConfigPathFunc()
 	clientDetected, clientPath := detectLocalCLICommand(openCodeClientCommandName)
 	status := ai.MCPClientInstallStatus{
 		Client:         "opencode",
 		DisplayName:    "OpenCode",
+		Category:       "cli",
 		InstallMode:    "auto",
 		ClientDetected: clientDetected,
 		ClientCommand:  openCodeClientCommandName,
 		ClientPath:     clientPath,
 		ConfigPath:     strings.TrimSpace(configPath),
+		SupportsHTTP:   true,
 		Message:        mcpClientInstallText(text, "ai.service.mcp_client.opencode.status.missing", nil),
 	}
 	if pathErr != nil {
@@ -125,9 +133,16 @@ func inspectOpenCodeMCPInstallStatus(expectedCommand string, expectedArgs []stri
 	if strings.TrimSpace(sourcePath) != "" {
 		status.ConfigPath = sourcePath
 	}
-	if len(serverConfig.Command) > 0 {
+	status.EndpointURL = strings.TrimSpace(serverConfig.URL)
+	if status.EndpointURL != "" {
+		status.Transport = "http"
+	} else if len(serverConfig.Command) > 0 {
+		status.Transport = "stdio"
 		status.Command = strings.TrimSpace(serverConfig.Command[0])
 		status.Args = append([]string(nil), serverConfig.Command[1:]...)
+		_, parsedScope := splitScopedMCPStdioArgs(status.Args)
+		status.AccessMode = parsedScope.AccessMode
+		status.AllowedConnectionIDs = parsedScope.AllowedConnectionIDs
 	}
 	if !status.ClientDetected {
 		status.Message = mcpClientInstallText(text, "ai.service.mcp_client.local_client_not_detected", map[string]any{
@@ -136,14 +151,26 @@ func inspectOpenCodeMCPInstallStatus(expectedCommand string, expectedArgs []stri
 		})
 		return status
 	}
+	enabled := serverConfig.Enabled == nil || *serverConfig.Enabled
+	if status.Transport == "http" {
+		status.MatchesCurrent = enabled &&
+			strings.EqualFold(strings.TrimSpace(serverConfig.Type), "remote") &&
+			matchesLocalMCPHTTPServer(serverConfig.URL, serverConfig.Headers, httpStatus)
+		if status.MatchesCurrent {
+			status.Message = mcpClientInstallText(text, "ai.service.mcp_client.opencode.status.connected", nil)
+			return status
+		}
+		status.Message = mcpClientInstallText(text, "ai.service.mcp_client.opencode.status.path_mismatch", nil)
+		return status
+	}
 	if expectedErr != nil {
 		status.Message = mcpClientInstallText(text, "ai.service.mcp_client.opencode.status.path_check_failed", map[string]any{"detail": expectedErr.Error()})
 		return status
 	}
 
-	enabled := serverConfig.Enabled == nil || *serverConfig.Enabled
+	baseArgs, _ := splitScopedMCPStdioArgs(status.Args)
 	status.MatchesCurrent = enabled && strings.EqualFold(strings.TrimSpace(serverConfig.Type), "local") &&
-		sameMCPCommand(status.Command, status.Args, expectedCommand, expectedArgs)
+		sameMCPCommand(status.Command, baseArgs, expectedCommand, expectedArgs)
 	if status.MatchesCurrent {
 		status.Message = mcpClientInstallText(text, "ai.service.mcp_client.opencode.status.connected", nil)
 		return status
@@ -161,16 +188,18 @@ func repairOpenCodeMCPClientConfig(expectedCommand string, expectedArgs []string
 		return err
 	}
 	serverConfig, found, sourcePath, err := readEffectiveOpenCodeMCPServerConfig(configPath, gonaviMCPServerID, text)
-	if err != nil || !found || len(serverConfig.Command) == 0 {
+	if err != nil || !found || len(serverConfig.Command) == 0 || strings.TrimSpace(serverConfig.URL) != "" {
 		return err
 	}
-	command, args := serverConfig.Command[0], serverConfig.Command[1:]
-	if sameMCPCommand(command, args, expectedCommand, expectedArgs) ||
+	command := serverConfig.Command[0]
+	baseArgs, scope := splitScopedMCPStdioArgs(serverConfig.Command[1:])
+	if sameMCPCommand(command, baseArgs, expectedCommand, expectedArgs) ||
 		!strings.EqualFold(strings.TrimSpace(serverConfig.Type), "local") ||
-		!shouldRepairInstalledLocalMCPCommand(command, args, expectedCommand, expectedArgs) {
+		!shouldRepairInstalledLocalMCPCommand(command, baseArgs, expectedCommand, expectedArgs) {
 		return nil
 	}
-	serverConfig.Command = append([]string{expectedCommand}, expectedArgs...)
+	repairedArgs := buildScopedMCPStdioArgs(expectedArgs, scope.AccessMode, scope.AllowedConnectionIDs)
+	serverConfig.Command = append([]string{expectedCommand}, repairedArgs...)
 	if strings.TrimSpace(sourcePath) == "" {
 		sourcePath = configPath
 	}
@@ -220,6 +249,12 @@ func decodeOpenCodeMCPServerConfig(root map[string]any, serverID string, text mc
 			return result, true, openCodeConfigFormatError(text, fmt.Sprintf("mcp.%s.enabled", strings.TrimSpace(serverID)), "a boolean")
 		}
 		result.Enabled = &enabled
+	}
+	if rawURL, exists := serverMap["url"]; exists && rawURL != nil {
+		if urlStr, ok := rawURL.(string); ok && strings.TrimSpace(urlStr) != "" {
+			result.URL = strings.TrimSpace(urlStr)
+			result.Headers = decodeJSONLikeStringMap(serverMap["headers"])
+		}
 	}
 	rawCommand, exists := serverMap["command"]
 	if !exists {

@@ -74,6 +74,7 @@ func inspectGrokBuildMCPInstallStatus(expectedCommand string, expectedArgs []str
 	status := ai.MCPClientInstallStatus{
 		Client:         "grok-build",
 		DisplayName:    "Grok Build",
+		Category:       "cli",
 		InstallMode:    "auto",
 		ClientDetected: clientDetected,
 		ClientCommand:  grokBuildClientCommandName,
@@ -101,8 +102,12 @@ func inspectGrokBuildMCPInstallStatus(expectedCommand string, expectedArgs []str
 	}
 
 	status.Installed = true
+	status.Transport = "stdio"
 	status.Command = strings.TrimSpace(serverConfig.Command)
 	status.Args = append([]string(nil), serverConfig.Args...)
+	baseArgs, parsedScope := splitScopedMCPStdioArgs(serverConfig.Args)
+	status.AccessMode = parsedScope.AccessMode
+	status.AllowedConnectionIDs = parsedScope.AllowedConnectionIDs
 	if !status.ClientDetected {
 		status.Message = externalMCPClientText(text, "ai.service.mcp_client.local_client_not_detected", "Grok Build", map[string]any{
 			"command": status.ClientCommand,
@@ -113,7 +118,7 @@ func inspectGrokBuildMCPInstallStatus(expectedCommand string, expectedArgs []str
 		status.Message = externalMCPClientText(text, "ai.service.mcp_client.external.status.path_check_failed", "Grok Build", map[string]any{"detail": expectedErr.Error()})
 		return status
 	}
-	status.MatchesCurrent = sameMCPCommand(serverConfig.Command, serverConfig.Args, expectedCommand, expectedArgs) &&
+	status.MatchesCurrent = sameMCPCommand(serverConfig.Command, baseArgs, expectedCommand, expectedArgs) &&
 		(serverConfig.StartupTimeoutSec == 0 || serverConfig.StartupTimeoutSec == defaultGrokBuildMCPStartupTimeoutSecond)
 	if status.MatchesCurrent {
 		status.Message = externalMCPClientText(text, "ai.service.mcp_client.external.status.connected", "Grok Build", nil)
@@ -132,15 +137,20 @@ func repairGrokBuildMCPClientConfig(expectedCommand string, expectedArgs []strin
 		return err
 	}
 	serverConfig, found, err := readGrokBuildMCPServerConfig(configPath, gonaviMCPServerID, text)
-	if err != nil || !found || sameMCPCommand(serverConfig.Command, serverConfig.Args, expectedCommand, expectedArgs) {
+	if err != nil || !found {
 		return err
 	}
-	if !shouldRepairInstalledLocalMCPCommand(serverConfig.Command, serverConfig.Args, expectedCommand, expectedArgs) {
+	baseArgs, scope := splitScopedMCPStdioArgs(serverConfig.Args)
+	if sameMCPCommand(serverConfig.Command, baseArgs, expectedCommand, expectedArgs) {
 		return nil
 	}
+	if !shouldRepairInstalledLocalMCPCommand(serverConfig.Command, baseArgs, expectedCommand, expectedArgs) {
+		return nil
+	}
+	repairedArgs := buildScopedMCPStdioArgs(expectedArgs, scope.AccessMode, scope.AllowedConnectionIDs)
 	return upsertGrokBuildMCPServerConfig(configPath, gonaviMCPServerID, grokBuildMCPServerConfig{
 		Command:           expectedCommand,
-		Args:              append([]string(nil), expectedArgs...),
+		Args:              repairedArgs,
 		StartupTimeoutSec: defaultGrokBuildMCPStartupTimeoutSecond,
 	}, text)
 }

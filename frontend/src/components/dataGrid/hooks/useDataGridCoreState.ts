@@ -15,8 +15,8 @@ import {
     type RowLocatorMessages,
     type EditRowLocator,
     filterHiddenLocatorColumns,
-    isWritableResultColumn,
 } from '../../../utils/rowLocator';
+import { shouldCommitDataGridColumn } from '../core/dataGridCommitChangeSet';
 import {
     isMacLikePlatform,
     isWindowsPlatform,
@@ -181,10 +181,6 @@ export const useDataGridCoreState = ({
         () => filterHiddenLocatorColumns(columnNames, effectiveEditLocator),
         [columnNames, effectiveEditLocator]
     );
-    const shouldCommitColumn = useCallback((columnName: string): boolean => {
-        const normalized = String(columnName || '').trim();
-        return normalized !== GONAVI_ROW_KEY && isWritableResultColumn(normalized, effectiveEditLocator);
-    }, [effectiveEditLocator]);
     const currentConnConfig = connections.find(c => c.id === connectionId)?.config;
     const canModifyData = getDataGridSaveCapability(currentConnConfig).supported && !readOnly && !!tableName && !!effectiveEditLocator && !effectiveEditLocator.readOnly && effectiveEditLocator.strategy !== 'none';
     const showColumnComment = queryOptions?.showColumnComment ?? true;
@@ -328,6 +324,10 @@ export const useDataGridCoreState = ({
     const importRestricted = isConnectionDataImportRestricted(currentConnConfig);
     const dbType = dataSourceCaps.type;
     const isMongoDBConnection = dbType === 'mongodb';
+    const isSQLiteTable = dbType === 'sqlite' && exportScope === 'table' && objectType === 'table';
+    const shouldCommitColumn = useCallback((columnName: string) => (
+        shouldCommitDataGridColumn(columnName, effectiveEditLocator, isSQLiteTable)
+    ), [effectiveEditLocator, isSQLiteTable]);
     const isDuckDBConnection = dataSourceCaps.type === 'duckdb';
     const supportsCopyInsert = dataSourceCaps.supportsCopyInsert;
     const supportsSqlQueryExport = dataSourceCaps.supportsSqlQueryExport;
@@ -346,8 +346,8 @@ export const useDataGridCoreState = ({
         isMongoDBConnection ? formatMongoEditableValue(value, columnName) : toEditableText(value)
     ), [isMongoDBConnection]);
 
-    const mongoAwareFormText = useCallback((value: any, columnName?: string): string => (
-        isMongoDBConnection ? formatMongoEditableValue(value, columnName) : toFormText(value)
+    const mongoAwareFormText = useCallback((value: any, columnName?: string, columnType?: string): string => (
+        isMongoDBConnection ? formatMongoEditableValue(value, columnName) : toFormText(value, columnType)
     ), [isMongoDBConnection]);
 
     const normalizeMongoEditedCellValue = useCallback((columnName: string, value: any, currentValue?: any) => (
@@ -525,7 +525,7 @@ export const useDataGridCoreState = ({
         dataChangeOutputColumnNames, sensors, columnOrderDragScopeRef, reorderVisibleColumns,
         selectionColumnWidth, currentConnConfig, prefersManualTotalCount,
         supportsApproximateTableCount, supportsApproximateTotalPages, designerReadOnly, dbType,
-        isMongoDBConnection, supportsCopyInsert, supportsSqlQueryExport, isQueryResultExport,
+        isMongoDBConnection, isSQLiteTable, supportsCopyInsert, supportsSqlQueryExport, isQueryResultExport,
         canImport, canExport, resolvedDdlDbName, resolvedDdlTableName, canViewDdl,
         canOpenObjectDesigner, hasFilteredExportSql, mongoAwareEditableText, mongoAwareFormText,
         normalizeMongoEditedCellValue, normalizeMongoEditedRow, themeStyles,

@@ -1,4 +1,6 @@
 import type { SavedConnection, TabData } from '../../types';
+import { normalizeMetadataIdentityPart } from '../../utils/metadataIdentity';
+import { splitQualifiedName } from '../../utils/qualifiedName';
 
 /**
  * 「视图 / 函数」对象列表页（object-overview tab）的领域模型。
@@ -37,7 +39,25 @@ export const resolveObjectListKind = (value: unknown): ObjectListKind => (
   isObjectListKind(value) ? value : 'views'
 );
 
-/** 双击行时的打开动作：视图进数据网格（objectType=view），例程进定义查看器。 */
+// Filters loaded object rows to the requested schema while honoring dialect case sensitivity.
+export const matchesObjectOverviewSchema = (
+  dialect: string,
+  entrySchema: string | undefined,
+  objectName: string,
+  targetSchema: string | undefined,
+): boolean => {
+  const expected = normalizeMetadataIdentityPart(dialect, targetSchema);
+  if (!expected) return true;
+  const resolvedSchema = String(entrySchema || '').trim()
+    || splitQualifiedName(objectName, dialect).parentPath;
+  const actual = normalizeMetadataIdentityPart(dialect, resolvedSchema);
+  if (!actual) return true;
+  return actual === expected;
+};
+
+export type ObjectDoubleClickAction = 'open-data' | 'open-design';
+
+// 双击行时的打开动作：视图按「双击表/视图行为」进数据网格或定义查看器，例程/事件进定义查看器。
 export const buildObjectOpenTab = (
   kind: ObjectListKind,
   connection: SavedConnection,
@@ -45,8 +65,21 @@ export const buildObjectOpenTab = (
   schemaName: string | undefined,
   row: ObjectOverviewRow,
   t: (key: string, vars?: Record<string, string | number>) => string,
+  doubleClickAction: ObjectDoubleClickAction = 'open-data',
 ): TabData => {
   if (kind === 'views') {
+    if (doubleClickAction === 'open-design') {
+      return {
+        id: `view-def-${connection.id}-${dbName}${schemaName ? `-${schemaName}` : ''}-${row.name}`,
+        title: t('sidebar.tab.view_definition', { name: row.name }),
+        type: 'view-def',
+        connectionId: connection.id,
+        dbName,
+        viewName: row.name,
+        viewKind: 'view',
+        ...(schemaName ? { schemaName } : {}),
+      } as TabData;
+    }
     return {
       id: `${connection.id}-${dbName}${schemaName ? `-${schemaName}` : ''}-${row.name}`,
       title: row.name,

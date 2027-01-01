@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -27,9 +28,12 @@ type Manager struct {
 	// stateCache keeps the last validated state together with the file it came from.
 	// reconcile and every Invoke call loadState; without it the whole JSON tree and every
 	// manifest are decoded and validated again on each read.
-	stateCacheMu   sync.Mutex
-	stateCache     *diskState
-	stateCacheInfo os.FileInfo
+	stateCacheMu           sync.Mutex
+	stateCache             *diskState
+	stateCacheInfo         os.FileInfo
+	reconcileDirty         atomic.Bool
+	lastReconciledInfo     os.FileInfo
+	lastReconciledMissing  bool
 }
 
 // Each instance owns a lifecycle context, never an API request context.
@@ -99,8 +103,8 @@ func defaultOptions(o Options) Options {
 	if o.InvocationTimeout > 5*time.Minute {
 		o.InvocationTimeout = 5 * time.Minute
 	}
-	if o.ReconcileInterval <= 0 || o.ReconcileInterval > 250*time.Millisecond {
-		o.ReconcileInterval = 50 * time.Millisecond
+	if o.ReconcileInterval <= 0 || o.ReconcileInterval > 5*time.Second {
+		o.ReconcileInterval = 500 * time.Millisecond
 	}
 	if o.MaxConcurrentInvocations <= 0 || o.MaxConcurrentInvocations > 32 {
 		o.MaxConcurrentInvocations = 16
@@ -203,6 +207,7 @@ func (m *Manager) checkOpen() error {
 	return nil
 }
 func (m *Manager) notify() {
+	m.reconcileDirty.Store(true)
 	select {
 	case m.wake <- struct{}{}:
 	default:
@@ -310,6 +315,7 @@ func (m *Manager) releaseOwner(owner *os.File) {
 func (m *Manager) run(ctx context.Context, owner *os.File, done chan struct{}) {
 	defer close(done)
 	defer m.releaseOwner(owner)
+	m.reconcileDirty.Store(true)
 	ticker := time.NewTicker(m.opts.ReconcileInterval)
 	defer ticker.Stop()
 	for {
@@ -320,6 +326,7 @@ func (m *Manager) run(ctx context.Context, owner *os.File, done chan struct{}) {
 		select {
 		case <-ctx.Done():
 		case <-m.wake:
+			m.reconcileDirty.Store(true)
 		case <-ticker.C:
 		}
 	}

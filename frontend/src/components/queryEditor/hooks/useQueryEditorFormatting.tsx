@@ -1,8 +1,11 @@
 import { message, MenuProps } from 'antd';
-import { format } from 'sql-formatter';
 import { useRef, useEffect } from 'react';
 import { UndoOutlined, CodeOutlined, KeyOutlined, SettingOutlined } from '@ant-design/icons';
 import { formatElasticsearchConsoleSource } from '../../../utils/elasticsearchConsole';
+import {
+    DEFAULT_SQL_FORMAT_STYLE,
+    formatSql,
+} from '../../../utils/sqlFormatter/formatSql';
 import { openPreferencePage } from '../../settings/preferences/preferencePages';
 import { t as translate } from '../../../i18n';
 import {
@@ -106,12 +109,13 @@ export const useQueryEditorFormatting = ({
         let dbType = '(unknown)';
         let driver = '(default)';
         let formatScope = 'full';
+        let formatStyleLog = String(sqlFormatOptions.style || DEFAULT_SQL_FORMAT_STYLE);
         let sqlLength = 0;
         let positionalParams = false;
         const logSuccess = (changed: boolean) => {
             writeQueryEditorFormatLog(
                 'info',
-                `[SQL美化] 成功：language=${formatterLanguageLog} dbType=${dbType} driver=${driver} scope=${formatScope} sqlLength=${sqlLength} positional=${positionalParams} durationMs=${formatQueryEditorFormatDuration(startedAt)} changed=${changed}`,
+                `[SQL美化] 成功：language=${formatterLanguageLog} style=${formatStyleLog} dbType=${dbType} driver=${driver} scope=${formatScope} sqlLength=${sqlLength} positional=${positionalParams} durationMs=${formatQueryEditorFormatDuration(startedAt)} changed=${changed}`,
             );
         };
         try {
@@ -138,9 +142,12 @@ export const useQueryEditorFormatting = ({
             const sourceSql = formatSelection ? selectedRaw : fullQuery;
             sqlLength = sourceSql.length;
             positionalParams = supportsPositionalSqlFormatParams(conn?.config);
-            const formatted = format(sourceSql, {
+            const formatStyle = sqlFormatOptions.style ?? DEFAULT_SQL_FORMAT_STYLE;
+            formatStyleLog = formatStyle;
+            const formatted = formatSql(sourceSql, {
                 language: formatterLanguage,
                 keywordCase: sqlFormatOptions.keywordCase,
+                style: formatStyle,
                 paramTypes: {
                     ...QUERY_EDITOR_FORMAT_PARAM_TYPES,
                     ...(positionalParams ? { positional: true } : {}),
@@ -179,17 +186,17 @@ export const useQueryEditorFormatting = ({
                 editor.setScrollLeft?.(0);
                 logSuccess(true);
                 return;
-        }
-        if (formatSelection) {
-            logSuccess(false);
-            return;
-        }
-        syncQueryToEditor(formatted);
-        logSuccess(true);
-    } catch (e) {
+            }
+            if (formatSelection) {
+                logSuccess(false);
+                return;
+            }
+            syncQueryToEditor(formatted);
+            logSuccess(true);
+        } catch (e) {
             writeQueryEditorFormatLog(
                 'error',
-                `[SQL美化] 失败：language=${formatterLanguageLog} dbType=${dbType} driver=${driver} scope=${formatScope} sqlLength=${sqlLength} positional=${positionalParams} durationMs=${formatQueryEditorFormatDuration(startedAt)} error=${formatQueryEditorFormatError(e)}`,
+                `[SQL美化] 失败：language=${formatterLanguageLog} style=${formatStyleLog} dbType=${dbType} driver=${driver} scope=${formatScope} sqlLength=${sqlLength} positional=${positionalParams} durationMs=${formatQueryEditorFormatDuration(startedAt)} error=${formatQueryEditorFormatError(e)}`,
             );
             void message.error(translate('query_editor.message.format_failed'));
         }
@@ -240,7 +247,26 @@ export const useQueryEditorFormatting = ({
         runAIAction(action);
     };
 
-    const formatSettingsMenu: MenuProps['items'] = [
+    const formatOptionsMenu: MenuProps['items'] = [
+        {
+            type: 'group',
+            key: 'format-style',
+            label: translate('query_editor.format.style_group'),
+            children: [
+                {
+                    key: 'style:datagrip',
+                    label: translate('query_editor.format.style_datagrip'),
+                    icon: <span aria-hidden="true" className="gn-query-format-case-icon">DG</span>,
+                    onClick: () => setSqlFormatOptions({ style: 'datagrip' }),
+                },
+                {
+                    key: 'style:standard',
+                    label: translate('query_editor.format.style_standard'),
+                    icon: <span aria-hidden="true" className="gn-query-format-case-icon">ST</span>,
+                    onClick: () => setSqlFormatOptions({ style: 'standard' }),
+                },
+            ],
+        },
         {
             type: 'group',
             key: 'format-actions',
@@ -267,6 +293,9 @@ export const useQueryEditorFormatting = ({
                 },
             ],
         },
+    ];
+
+    const formatSettingsMenu: MenuProps['items'] = [
         {
             type: 'group',
             key: 'format-settings',
@@ -293,7 +322,7 @@ export const useQueryEditorFormatting = ({
             ],
         },
     ];
-    return { handleFormat, handleFormatRef, handleAIAction, formatSettingsMenu };
+    return { handleFormat, handleFormatRef, handleAIAction, formatOptionsMenu, formatSettingsMenu };
 };
 
 export type QueryEditorFormattingApi = ReturnType<typeof useQueryEditorFormatting>;

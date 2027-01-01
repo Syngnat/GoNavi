@@ -1,3 +1,4 @@
+import { resolveSqlDialect } from './sqlDialectCore';
 import { buildHivePageSQL } from './hivePagination';
 import { buildOffsetLimitSelectSQL, buildRegistryPaginatedSelectSQL, resolveRegistryQuoting, usesRegistryFlatObjectNames } from './dataSourceRegistry/sqlBehavior';
 import { splitQualifiedNameSegments, stripIdentifierQuotes } from './qualifiedName';
@@ -16,6 +17,7 @@ export type FilterCondition = {
   enabled?: boolean;
   logic?: 'AND' | 'OR';
   column?: string;
+  columnType?: string;
   op?: string;
   value?: string;
   value2?: string;
@@ -36,8 +38,10 @@ const needsQuote = (ident: string): boolean => {
   return reserved.includes(ident.toLowerCase());
 };
 
-export const quoteIdentPart = (dbType: string, ident: string) => {
-  const raw = normalizeIdentPart(ident);
+export const quoteIdentPart = (dbType: string, ident: string) =>
+  quoteRawIdentPart(dbType, normalizeIdentPart(ident));
+
+export const quoteRawIdentPart = (dbType: string, raw: string) => {
   if (!raw) return raw;
   const dbTypeLower = (dbType || '').toLowerCase();
   const registryQuoting = resolveRegistryQuoting(dbTypeLower);
@@ -49,7 +53,7 @@ export const quoteIdentPart = (dbType: string, ident: string) => {
   // IRIS/Caché 的双引号只在服务端开启 DelimitedIds 时才是标识符定界符，关闭时被当成
   // 字符串字面量（`FROM "BDA_Store"` 报 LITERAL ('BDA_Store') found）。裸名在两种配置下
   // 都能解析且大小写不敏感，因此与 PostgreSQL 不同：只有无法裸写的名字才加引号。
-  if (isInterSystemsDialect(dbTypeLower)) {
+  if (isInterSystemsDialect(dbTypeLower) && raw === raw.trim()) {
     return quoteInterSystemsIdent(raw);
   }
 
@@ -91,6 +95,20 @@ export const quoteQualifiedIdent = (dbType: string, ident: string) => {
 };
 
 export const escapeLiteral = (val: string) => (val || '').replace(/'/g, "''");
+
+const BACKSLASH_ESCAPE_LITERAL_DIALECTS = new Set([
+  'mysql', 'mariadb', 'oceanbase', 'diros', 'starrocks', 'clickhouse', 'hive',
+]);
+
+export const isBackslashEscapeDialect = (dbType: string): boolean => (
+  BACKSLASH_ESCAPE_LITERAL_DIALECTS.has(resolveSqlDialect(dbType))
+);
+
+export const escapeSqlStringLiteral = (dbType: string, val: string): string => {
+  const raw = String(val || '');
+  const escapedBackslash = isBackslashEscapeDialect(dbType) ? raw.replace(/\\/g, '\\\\') : raw;
+  return escapeLiteral(escapedBackslash);
+};
 
 type SortInfoItem = {
   columnKey?: string;
@@ -207,49 +225,22 @@ const splitOrderByParts = (body: string): string[] => {
   const parts: string[] = [];
   let start = 0;
   let parenDepth = 0;
-  let inSingle = false;
-  let inDouble = false;
-  let inBracket = false;
+  let closingQuote = '';
 
   for (let i = 0; i < text.length; i++) {
     const ch = text[i];
     const next = i + 1 < text.length ? text[i + 1] : '';
 
-    if (inSingle) {
-      if (ch === "'" && next === "'") {
-        i++;
-      } else if (ch === "'") {
-        inSingle = false;
-      }
-      continue;
-    }
-    if (inDouble) {
-      if (ch === '"' && next === '"') {
-        i++;
-      } else if (ch === '"') {
-        inDouble = false;
-      }
-      continue;
-    }
-    if (inBracket) {
-      if (ch === ']' && next === ']') {
-        i++;
-      } else if (ch === ']') {
-        inBracket = false;
+    if (closingQuote) {
+      if (ch === closingQuote) {
+        if (next === closingQuote) i++;
+        else closingQuote = '';
       }
       continue;
     }
 
-    if (ch === "'") {
-      inSingle = true;
-      continue;
-    }
-    if (ch === '"') {
-      inDouble = true;
-      continue;
-    }
-    if (ch === '[') {
-      inBracket = true;
+    if (ch === "'" || ch === '"' || ch === '`' || ch === '[') {
+      closingQuote = ch === '[' ? ']' : ch;
       continue;
     }
     if (ch === '(') {
@@ -405,14 +396,80 @@ const normalizeConditionLogic = (logic: unknown): 'AND' | 'OR' => {
   return String(logic || '').trim().toUpperCase() === 'OR' ? 'OR' : 'AND';
 };
 
-export const buildWhereSQL = (dbType: string, conditions: FilterCondition[]) => {
+// 不向自定义查询语言或不支持 ESCAPE 的方言附加 SQL 子句。
+const LIKE_ESCAPE_DIALECTS = new Set([
+  'sqlite', 'duckdb', 'mysql', 'mariadb', 'oceanbase', 'postgres', 'kingbase',
+  'highgo', 'vastbase', 'opengauss', 'gaussdb', 'oracle', 'dameng', 'sqlserver', 'trino',
+]);
+
+const buildTextFilterPattern = (dbType: string, op: string, value: string): string => {
+  const dialect = resolveSqlDialect(dbType);
+  const prefix = op.endsWith('STARTS_WITH') ? '' : '%';
+  const suffix = op.endsWith('ENDS_WITH') ? '' : '%';
+  const needsEscape = LIKE_ESCAPE_DIALECTS.has(dialect)
+    && (/[%_\\]/.test(value) || (dialect === 'sqlserver' && value.includes('[')));
+  if (!needsEscape) return `'${prefix}${escapeSqlStringLiteral(dbType, value)}${suffix}'`;
+
+  // Only escape user input while preserving the surrounding operator wildcards.
+  const special = dialect === 'sqlserver' ? /[!%_\[]/g : /[!%_]/g;
+  const literal = value.replace(special, '!$&');
+  return `'${prefix}${escapeSqlStringLiteral(dbType, literal)}${suffix}' ESCAPE '!'`;
+};
+
+const STRICT_TYPED_LITERAL_DIALECTS = new Set(['clickhouse', 'trino', 'presto']);
+
+const formatTypedValueSelectionLiteral = (
+  dbType: string,
+  item: string,
+  columnType?: string,
+): string => {
+  const dialect = resolveSqlDialect(dbType);
+  const normalizedType = String(columnType || '').trim().toLowerCase()
+    .replace(/^(?:nullable|lowcardinality)\((.+)\)$/, '$1')
+    .replace(/\(.*/, '')
+    .trim();
+  const trimmed = item.trim();
+
+  if (normalizedType && STRICT_TYPED_LITERAL_DIALECTS.has(dialect)) {
+    const isNumericType = /(?:^int|int\d*$|^uint|bigint|smallint|tinyint|integer|decimal|numeric|float|double|real)/.test(normalizedType);
+    if (isNumericType && /^[+-]?\d+(?:\.\d+)?$/.test(trimmed)) {
+      return trimmed;
+    }
+    if ((normalizedType === 'bool' || normalizedType === 'boolean') && /^(?:true|false)$/i.test(trimmed)) {
+      return trimmed.toUpperCase();
+    }
+  }
+
+  if (normalizedType && (dialect === 'oracle' || dialect === 'yashandb' || STRICT_TYPED_LITERAL_DIALECTS.has(dialect))) {
+    if (normalizedType === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+      return `DATE '${trimmed}'`;
+    }
+    if (normalizedType.includes('timestamp') && /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(trimmed)) {
+      return `TIMESTAMP '${trimmed.replace('T', ' ')}'`;
+    }
+  }
+
+  return `'${escapeSqlStringLiteral(dbType, item)}'`;
+};
+
+export interface BuildWhereSqlOptions {
+  columnTypes?: Record<string, string>;
+}
+
+export const buildWhereSQL = (
+  dbType: string,
+  conditions: FilterCondition[],
+  options?: BuildWhereSqlOptions,
+) => {
   const whereParts: Array<{ expr: string; logic: 'AND' | 'OR' }> = [];
+  const dialect = resolveSqlDialect(dbType);
+  const treatsEmptyAsNull = dialect === 'oracle' || dialect === 'yashandb';
 
   (conditions || []).forEach((cond) => {
     if (cond?.enabled === false) return;
 
     const op = (cond?.op || '').trim();
-    const column = (cond?.column || '').trim();
+    const column = cond?.column || '';
     const value = (cond?.value ?? '').toString();
     const value2 = (cond?.value2 ?? '').toString();
     const logic = normalizeConditionLogic(cond?.logic);
@@ -431,16 +488,50 @@ export const buildWhereSQL = (dbType: string, conditions: FilterCondition[]) => 
 
     if (!column) return;
 
-    const col = quoteIdentPart(dbType, column);
+    // 筛选列来自元数据，首尾空格和引号都是列名的一部分。
+    const col = quoteRawIdentPart(dbType, column);
+    const columnType = options?.columnTypes?.[column]
+      ?? options?.columnTypes?.[column.toLowerCase()]
+      ?? cond?.columnType;
     const valueSelection = cond?.valueSelection;
     if (valueSelection) {
       const selectedValues = Array.from(new Set((valueSelection.values || []).map((item) => String(item))));
+      const includeNull = Boolean(valueSelection.includeNull || (treatsEmptyAsNull && valueSelection.includeEmpty));
+      const includeEmpty = Boolean(!treatsEmptyAsNull && valueSelection.includeEmpty);
+      if (op === 'NOT_IN') {
+        const exclusionParts: string[] = [];
+        if (selectedValues.length > 0) {
+          const quotedList = selectedValues
+            .map((item) => formatTypedValueSelectionLiteral(dbType, item, columnType))
+            .join(', ');
+          // SQL 中 NULL NOT IN (...) 为 UNKNOWN；未勾选排除 NULL 时需显式保留 NULL 行。
+          exclusionParts.push(
+            includeNull
+              ? `${col} NOT IN (${quotedList})`
+              : `(${col} IS NULL OR ${col} NOT IN (${quotedList}))`,
+          );
+        }
+        if (includeNull) exclusionParts.push(`${col} IS NOT NULL`);
+        if (includeEmpty) {
+          exclusionParts.push(
+            includeNull
+              ? `${col} <> ''`
+              : `(${col} IS NULL OR ${col} <> '')`,
+          );
+        }
+        if (exclusionParts.length === 0) return;
+        appendWherePart(exclusionParts.length === 1 ? exclusionParts[0] : `(${exclusionParts.join(' AND ')})`);
+        return;
+      }
       const selectionParts: string[] = [];
       if (selectedValues.length > 0) {
-        selectionParts.push(`${col} IN (${selectedValues.map((item) => `'${escapeLiteral(item)}'`).join(', ')})`);
+        const quotedList = selectedValues
+          .map((item) => formatTypedValueSelectionLiteral(dbType, item, columnType))
+          .join(', ');
+        selectionParts.push(`${col} IN (${quotedList})`);
       }
-      if (valueSelection.includeNull) selectionParts.push(`${col} IS NULL`);
-      if (valueSelection.includeEmpty) selectionParts.push(`${col} = ''`);
+      if (includeNull) selectionParts.push(`${col} IS NULL`);
+      if (includeEmpty) selectionParts.push(`${col} = ''`);
       if (selectionParts.length === 0) return;
       appendWherePart(selectionParts.length === 1 ? selectionParts[0] : `(${selectionParts.join(' OR ')})`);
       return;
@@ -455,73 +546,49 @@ export const buildWhereSQL = (dbType: string, conditions: FilterCondition[]) => 
         return;
       case 'IS_EMPTY':
         // 兼容：空值通常理解为 NULL 或空字符串
-        appendWherePart(`(${col} IS NULL OR ${col} = '')`);
+        appendWherePart(treatsEmptyAsNull ? `${col} IS NULL` : `(${col} IS NULL OR ${col} = '')`);
         return;
       case 'IS_NOT_EMPTY':
-        appendWherePart(`(${col} IS NOT NULL AND ${col} <> '')`);
+        appendWherePart(treatsEmptyAsNull ? `${col} IS NOT NULL` : `(${col} IS NOT NULL AND ${col} <> '')`);
         return;
       case 'BETWEEN': {
         const v1 = value.trim();
         const v2 = value2.trim();
         if (!v1 || !v2) return;
-        appendWherePart(`${col} BETWEEN '${escapeLiteral(v1)}' AND '${escapeLiteral(v2)}'`);
+        appendWherePart(`${col} BETWEEN '${escapeSqlStringLiteral(dbType, v1)}' AND '${escapeSqlStringLiteral(dbType, v2)}'`);
         return;
       }
       case 'NOT_BETWEEN': {
         const v1 = value.trim();
         const v2 = value2.trim();
         if (!v1 || !v2) return;
-        appendWherePart(`${col} NOT BETWEEN '${escapeLiteral(v1)}' AND '${escapeLiteral(v2)}'`);
+        appendWherePart(`${col} NOT BETWEEN '${escapeSqlStringLiteral(dbType, v1)}' AND '${escapeSqlStringLiteral(dbType, v2)}'`);
         return;
       }
       case 'IN': {
         const items = parseListValues(value);
         if (items.length === 0) return;
-        const list = items.map(v => `'${escapeLiteral(v)}'`).join(', ');
+        const list = items.map(v => `'${escapeSqlStringLiteral(dbType, v)}'`).join(', ');
         appendWherePart(`${col} IN (${list})`);
         return;
       }
       case 'NOT_IN': {
         const items = parseListValues(value);
         if (items.length === 0) return;
-        const list = items.map(v => `'${escapeLiteral(v)}'`).join(', ');
+        const list = items.map(v => `'${escapeSqlStringLiteral(dbType, v)}'`).join(', ');
         appendWherePart(`${col} NOT IN (${list})`);
         return;
       }
-      case 'CONTAINS': {
-        const v = value.trim();
-        if (!v) return;
-        appendWherePart(`${col} LIKE '%${escapeLiteral(v)}%'`);
-        return;
-      }
-      case 'NOT_CONTAINS': {
-        const v = value.trim();
-        if (!v) return;
-        appendWherePart(`${col} NOT LIKE '%${escapeLiteral(v)}%'`);
-        return;
-      }
-      case 'STARTS_WITH': {
-        const v = value.trim();
-        if (!v) return;
-        appendWherePart(`${col} LIKE '${escapeLiteral(v)}%'`);
-        return;
-      }
-      case 'NOT_STARTS_WITH': {
-        const v = value.trim();
-        if (!v) return;
-        appendWherePart(`${col} NOT LIKE '${escapeLiteral(v)}%'`);
-        return;
-      }
-      case 'ENDS_WITH': {
-        const v = value.trim();
-        if (!v) return;
-        appendWherePart(`${col} LIKE '%${escapeLiteral(v)}'`);
-        return;
-      }
+      case 'CONTAINS':
+      case 'NOT_CONTAINS':
+      case 'STARTS_WITH':
+      case 'NOT_STARTS_WITH':
+      case 'ENDS_WITH':
       case 'NOT_ENDS_WITH': {
         const v = value.trim();
         if (!v) return;
-        appendWherePart(`${col} NOT LIKE '%${escapeLiteral(v)}'`);
+        const operator = op.startsWith('NOT_') ? 'NOT LIKE' : 'LIKE';
+        appendWherePart(`${col} ${operator} ${buildTextFilterPattern(dbType, op, v)}`);
         return;
       }
       case '=':
@@ -532,7 +599,7 @@ export const buildWhereSQL = (dbType: string, conditions: FilterCondition[]) => 
       case '>=': {
         const v = value.trim();
         if (!v) return;
-        appendWherePart(`${col} ${op} '${escapeLiteral(v)}'`);
+        appendWherePart(`${col} ${op} '${escapeSqlStringLiteral(dbType, v)}'`);
         return;
       }
       default: {
@@ -540,13 +607,13 @@ export const buildWhereSQL = (dbType: string, conditions: FilterCondition[]) => 
         if (op.toUpperCase() === 'LIKE') {
           const v = value.trim();
           if (!v) return;
-          appendWherePart(`${col} LIKE '%${escapeLiteral(v)}%'`);
+          appendWherePart(`${col} LIKE ${buildTextFilterPattern(dbType, op, v)}`);
           return;
         }
 
         const v = value.trim();
         if (!v) return;
-        appendWherePart(`${col} ${op} '${escapeLiteral(v)}'`);
+        appendWherePart(`${col} ${op} '${escapeSqlStringLiteral(dbType, v)}'`);
       }
     }
   });

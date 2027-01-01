@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"GoNavi-Wails/internal/logger"
 	"github.com/google/uuid"
 )
 
@@ -165,6 +166,16 @@ func (h *AgentRunHarness) awaitApproval(ctx context.Context, run RunSnapshot, in
 	if err != nil {
 		return false, err
 	}
+	expirePendingApproval := func() {
+		if _, expireErr := h.ledger.DecideApproval(h.durableContext(), DecideApprovalRequest{
+			ApprovalID: approval.ApprovalID, Decision: "expired",
+			ExpectedRunRevision: current.Revision,
+			ExpectedRunID:       run.ID, ExpectedCallID: intent.CallID,
+			ExpectedArgsHash: approval.ArgsHash,
+		}); expireErr != nil && !errors.Is(expireErr, ErrApprovalConflict) && !errors.Is(expireErr, ErrNotFound) {
+			logger.Warnf("取消或转向时过期审批失败: run=%s approval=%s err=%v", run.ID, approval.ApprovalID, expireErr)
+		}
+	}
 	if h.approvals != nil {
 		decision, handlerErr := h.approvals.Request(ctx, ApprovalRequest{ApprovalID: approval.ApprovalID, RunID: run.ID, CallID: intent.CallID, ToolName: intent.ToolName, Effect: intent.Effect, Arguments: intent.Arguments, ArgsHash: approval.ArgsHash, RunRevision: current.Revision})
 		if handlerErr == nil {
@@ -188,29 +199,48 @@ func (h *AgentRunHarness) awaitApproval(ctx context.Context, run RunSnapshot, in
 			// also keep a lease unnecessarily long.
 			return false, ErrApprovalPending
 		} else {
+			if errors.Is(handlerErr, context.Canceled) || errors.Is(handlerErr, context.DeadlineExceeded) ||
+				errors.Is(handlerErr, ErrRunSteered) || ctx.Err() != nil || execution.cancelRequested.Load() || execution.hasSteer() {
+				expirePendingApproval()
+			}
 			return false, handlerErr
 		}
 	}
+	return h.pollApprovalDecision(ctx, run, intent, approval, current.Revision, execution, expirePendingApproval)
+}
+
+func (h *AgentRunHarness) pollApprovalDecision(
+	ctx context.Context,
+	run RunSnapshot,
+	intent ToolIntent,
+	approval ApprovalRecord,
+	expectedRevision int64,
+	execution *runExecution,
+	expirePendingApproval func(),
+) (bool, error) {
 	for {
 		if ctx.Err() != nil {
+			expirePendingApproval()
 			return false, ctx.Err()
 		}
 		if execution.hasSteer() {
 			// Invalidate the exact approval before applying the new instruction.
-			_, _ = h.ledger.DecideApproval(h.durableContext(), DecideApprovalRequest{
-				ApprovalID: approval.ApprovalID, Decision: "expired",
-				ExpectedRunRevision: current.Revision,
-				ExpectedRunID:       run.ID, ExpectedCallID: intent.CallID,
-				ExpectedArgsHash: approval.ArgsHash,
-			})
+			expirePendingApproval()
 			return false, ErrRunSteered
 		}
-		h.settleAutoApproval(ctx, run, intent, approval, current.Revision)
+		h.settleAutoApproval(ctx, run, intent, approval, expectedRevision)
 		// Commands can arrive from a different desktop/CLI process while the
 		// approval card is open.
 		h.consumeControlCommands(ctx, execution)
+		if ctx.Err() != nil || execution.cancelRequested.Load() {
+			expirePendingApproval()
+			return false, context.Canceled
+		}
 		decision, decisionErr := h.ledger.GetApproval(ctx, approval.ApprovalID)
 		if decisionErr != nil {
+			if errors.Is(decisionErr, context.Canceled) || ctx.Err() != nil || execution.cancelRequested.Load() {
+				expirePendingApproval()
+			}
 			return false, decisionErr
 		}
 		if decision.Status == "approved" || decision.Status == "denied" || decision.Status == "expired" {
@@ -232,6 +262,7 @@ func (h *AgentRunHarness) awaitApproval(ctx context.Context, run RunSnapshot, in
 		select {
 		case <-ctx.Done():
 			timer.Stop()
+			expirePendingApproval()
 			return false, ctx.Err()
 		case <-execution.wake:
 			timer.Stop()

@@ -9,8 +9,7 @@ import {
 import { toTrimmedString } from "./storeConnectionSanitizers";
 import { TabData } from "../types";
 import { MAX_PERSISTED_QUERY_LENGTH } from "./storeConstants";
-import { clearQueryTabDraft } from "../utils/sqlFileTabDrafts";
-import { clearQueryEditorResultSession } from "../utils/queryEditorResultSessionCache";
+import { cleanupClosedConnectionCaches, cleanupClosedTabCaches } from "./tabCloseCleanup";
 import { nextDetachedZIndex } from "../utils/detachedWindow";
 import {
   pinSettingsCenterTabFirst,
@@ -293,9 +292,8 @@ export const createTabSlice = (set: StoreSet, _get: StoreGet): TabSliceState => 
       if (isRunningDataImportTab(closedTab)) {
         return state;
       }
-      if (closedTab?.type === "query") {
-        clearQueryTabDraft(closedTab.id);
-        clearQueryEditorResultSession(id);
+      if (closedTab) {
+        cleanupClosedTabCaches([closedTab]);
       }
       const newTabs = state.tabs.filter((t) => t.id !== id);
       let newActiveId = state.activeTabId;
@@ -332,16 +330,11 @@ export const createTabSlice = (set: StoreSet, _get: StoreGet): TabSliceState => 
     set((state) => {
       const keep = state.tabs.find((t) => t.id === id);
       if (!keep) return state;
-      state.tabs
-        .filter((tab) => tab.id !== id && tab.type === "query")
-        .forEach((tab) => {
-          clearQueryTabDraft(tab.id);
-          clearQueryEditorResultSession(tab.id);
-        });
       const newTabs = state.tabs.filter(
         (tab) => tab.id === id || isRunningDataImportTab(tab),
       );
       const keptIds = new Set(newTabs.map((tab) => tab.id));
+      cleanupClosedTabCaches(state.tabs.filter((tab) => !keptIds.has(tab.id)));
       return {
         tabs: newTabs,
         activeTabId: id,
@@ -359,17 +352,11 @@ export const createTabSlice = (set: StoreSet, _get: StoreGet): TabSliceState => 
     set((state) => {
       const index = state.tabs.findIndex((t) => t.id === id);
       if (index === -1) return state;
-      state.tabs
-        .slice(0, index)
-        .filter((tab) => tab.type === "query")
-        .forEach((tab) => {
-          clearQueryTabDraft(tab.id);
-          clearQueryEditorResultSession(tab.id);
-        });
       const newTabs = state.tabs.filter(
         (tab, tabIndex) => tabIndex >= index || isRunningDataImportTab(tab),
       );
       const keptIds = new Set(newTabs.map((tab) => tab.id));
+      cleanupClosedTabCaches(state.tabs.filter((tab) => !keptIds.has(tab.id)));
       const activeStillExists = state.activeTabId
         ? newTabs.some((t) => t.id === state.activeTabId)
         : false;
@@ -394,17 +381,11 @@ export const createTabSlice = (set: StoreSet, _get: StoreGet): TabSliceState => 
     set((state) => {
       const index = state.tabs.findIndex((t) => t.id === id);
       if (index === -1) return state;
-      state.tabs
-        .slice(index + 1)
-        .filter((tab) => tab.type === "query")
-        .forEach((tab) => {
-          clearQueryTabDraft(tab.id);
-          clearQueryEditorResultSession(tab.id);
-        });
       const newTabs = state.tabs.filter(
         (tab, tabIndex) => tabIndex <= index || isRunningDataImportTab(tab),
       );
       const keptIds = new Set(newTabs.map((tab) => tab.id));
+      cleanupClosedTabCaches(state.tabs.filter((tab) => !keptIds.has(tab.id)));
       const activeStillExists = state.activeTabId
         ? newTabs.some((t) => t.id === state.activeTabId)
         : false;
@@ -429,22 +410,15 @@ export const createTabSlice = (set: StoreSet, _get: StoreGet): TabSliceState => 
     set((state) => {
       const targetConnectionId = String(connectionId || "").trim();
       if (!targetConnectionId) return state;
-      state.tabs
-        .filter(
-          (tab) =>
-            tab.type === "query" &&
-            String(tab.connectionId || "").trim() === targetConnectionId,
-        )
-        .forEach((tab) => {
-          clearQueryTabDraft(tab.id);
-          clearQueryEditorResultSession(tab.id);
-        });
       const newTabs = state.tabs.filter(
         (tab) => (
           isRunningDataImportTab(tab)
           || String(tab.connectionId || "").trim() !== targetConnectionId
         ),
       );
+      const keptIds = new Set(newTabs.map((tab) => tab.id));
+      cleanupClosedTabCaches(state.tabs.filter((tab) => !keptIds.has(tab.id)));
+      cleanupClosedConnectionCaches(targetConnectionId, newTabs);
       const activeStillExists = state.activeTabId
         ? newTabs.some((t) => t.id === state.activeTabId)
         : false;
@@ -457,7 +431,6 @@ export const createTabSlice = (set: StoreSet, _get: StoreGet): TabSliceState => 
         state.activeContext?.connectionId === targetConnectionId
           ? null
           : state.activeContext;
-      const keptIds = new Set(newTabs.map((tab) => tab.id));
       return {
         tabs: newTabs,
         activeTabId: nextActiveTabId,
@@ -480,18 +453,6 @@ export const createTabSlice = (set: StoreSet, _get: StoreGet): TabSliceState => 
       const targetConnectionId = String(connectionId || "").trim();
       const targetDbName = String(dbName || "").trim();
       if (!targetConnectionId || !targetDbName) return state;
-      state.tabs
-        .filter((tab) => {
-          if (tab.type !== "query") return false;
-          const sameConnection =
-            String(tab.connectionId || "").trim() === targetConnectionId;
-          const sameDb = String(tab.dbName || "").trim() === targetDbName;
-          return sameConnection && sameDb;
-        })
-        .forEach((tab) => {
-          clearQueryTabDraft(tab.id);
-          clearQueryEditorResultSession(tab.id);
-        });
       const newTabs = state.tabs.filter((tab) => {
         if (isRunningDataImportTab(tab)) return true;
         const sameConnection =
@@ -499,6 +460,8 @@ export const createTabSlice = (set: StoreSet, _get: StoreGet): TabSliceState => 
         const sameDb = String(tab.dbName || "").trim() === targetDbName;
         return !(sameConnection && sameDb);
       });
+      const keptIds = new Set(newTabs.map((tab) => tab.id));
+      cleanupClosedTabCaches(state.tabs.filter((tab) => !keptIds.has(tab.id)));
       const activeStillExists = state.activeTabId
         ? newTabs.some((t) => t.id === state.activeTabId)
         : false;
@@ -514,7 +477,6 @@ export const createTabSlice = (set: StoreSet, _get: StoreGet): TabSliceState => 
       const nextFallbackContext = sameActiveContext
         ? null
         : state.activeContext;
-      const keptIds = new Set(newTabs.map((tab) => tab.id));
       return {
         tabs: newTabs,
         activeTabId: nextActiveTabId,
@@ -543,6 +505,7 @@ export const createTabSlice = (set: StoreSet, _get: StoreGet): TabSliceState => 
       if (closedTabIds.size === 0) return state;
 
       const newTabs = state.tabs.filter((tab) => !closedTabIds.has(tab.id));
+      cleanupClosedTabCaches(state.tabs.filter((tab) => closedTabIds.has(tab.id)));
       const activeStillExists = state.activeTabId
         ? newTabs.some((tab) => tab.id === state.activeTabId)
         : false;
@@ -631,14 +594,9 @@ export const createTabSlice = (set: StoreSet, _get: StoreGet): TabSliceState => 
 
   closeAllTabs: () =>
     set((state) => {
-      state.tabs
-        .filter((tab) => tab.type === "query")
-        .forEach((tab) => {
-          clearQueryTabDraft(tab.id);
-          clearQueryEditorResultSession(tab.id);
-        });
       const newTabs = state.tabs.filter(isRunningDataImportTab);
       const keptIds = new Set(newTabs.map((tab) => tab.id));
+      cleanupClosedTabCaches(state.tabs.filter((tab) => !keptIds.has(tab.id)));
       const activeStillExists = state.activeTabId
         ? keptIds.has(state.activeTabId)
         : false;

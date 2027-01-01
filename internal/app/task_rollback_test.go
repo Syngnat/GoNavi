@@ -294,14 +294,58 @@ func TestDataSyncRollbackSkipsResumeCompareBackupAndEmptyDatabase(t *testing.T) 
 	if !dataSyncKindNeedsRollback(syncjob.JobKindMigration) || !dataSyncKindNeedsRollback(syncjob.JobKindReconcile) || !dataSyncKindNeedsRollback(syncjob.JobKindQuerySink) {
 		t.Fatal("migration, reconcile, and query sink need rollback points")
 	}
-	if dataSyncRunShouldSnapshot(syncjob.ExecutionRequest{Run: syncjob.RunRecord{Trigger: syncjob.RunTriggerRetry}}) {
+	if dataSyncRunShouldSnapshot(syncjob.ExecutionRequest{
+		Run:        syncjob.RunRecord{Trigger: syncjob.RunTriggerManual},
+		Definition: syncjob.JobDefinition{Kind: syncjob.JobKindMigration},
+	}) {
+		t.Fatal("data sync snapshot should default to disabled when CreateRollbackSnapshot is false")
+	}
+	if !dataSyncRunShouldSnapshot(syncjob.ExecutionRequest{
+		Run: syncjob.RunRecord{Trigger: syncjob.RunTriggerManual},
+		Definition: syncjob.JobDefinition{
+			Kind:    syncjob.JobKindMigration,
+			Options: syncjob.ExecutionOptions{CreateRollbackSnapshot: true},
+		},
+	}) {
+		t.Fatal("explicitly enabled data sync snapshot should run for manual migration")
+	}
+	if dataSyncRunShouldSnapshot(syncjob.ExecutionRequest{
+		Run: syncjob.RunRecord{Trigger: syncjob.RunTriggerRetry},
+		Definition: syncjob.JobDefinition{
+			Kind:    syncjob.JobKindMigration,
+			Options: syncjob.ExecutionOptions{CreateRollbackSnapshot: true},
+		},
+	}) {
 		t.Fatal("retry must keep the original snapshot")
 	}
-	if dataSyncRunShouldSnapshot(syncjob.ExecutionRequest{Run: syncjob.RunRecord{Trigger: syncjob.RunTriggerResume}}) {
+	if dataSyncRunShouldSnapshot(syncjob.ExecutionRequest{
+		Run: syncjob.RunRecord{Trigger: syncjob.RunTriggerResume},
+		Definition: syncjob.JobDefinition{
+			Kind:    syncjob.JobKindMigration,
+			Options: syncjob.ExecutionOptions{CreateRollbackSnapshot: true},
+		},
+	}) {
 		t.Fatal("resume must keep the original snapshot")
 	}
-	if dataSyncRunShouldSnapshot(syncjob.ExecutionRequest{Checkpoint: &syncjob.Checkpoint{}, Run: syncjob.RunRecord{Trigger: syncjob.RunTriggerManual}}) {
+	if dataSyncRunShouldSnapshot(syncjob.ExecutionRequest{
+		Checkpoint: &syncjob.Checkpoint{},
+		Run:        syncjob.RunRecord{Trigger: syncjob.RunTriggerManual},
+		Definition: syncjob.JobDefinition{
+			Kind:    syncjob.JobKindMigration,
+			Options: syncjob.ExecutionOptions{CreateRollbackSnapshot: true},
+		},
+	}) {
 		t.Fatal("checkpoint resume must keep the original snapshot")
+	}
+	if dataSyncRunShouldSnapshot(syncjob.ExecutionRequest{
+		Definition: syncjob.JobDefinition{
+			Kind:            syncjob.JobKindReconcile,
+			IncrementalMode: syncjob.IncrementalCDC,
+			Options:         syncjob.ExecutionOptions{CreateRollbackSnapshot: true},
+		},
+		Run: syncjob.RunRecord{Trigger: syncjob.RunTriggerManual},
+	}) {
+		t.Fatal("continuous CDC jobs must not create pre-task rollback SQL dumps")
 	}
 
 	app := NewApp()
@@ -342,4 +386,175 @@ func readRollbackSnapshot(t *testing.T, app *App, pointID string) []byte {
 		t.Fatal(err)
 	}
 	return payload
+}
+
+func TestImportDatabaseSQLWithConfigHonorsRollbackSnapshotSwitch(t *testing.T) {
+	database := &rollbackCatalogDB{
+		fakeSQLFileBatchDB: &fakeSQLFileBatchDB{},
+		tables:             []string{"vaccine_plan_record", "employee", "orders", "unrelated_big_table"},
+	}
+	app := installTaskRollbackApp(t, database)
+	var snapshottedTables [][]string
+	writeTaskRollbackSnapshotFile = func(_ *App, _ context.Context, _ connection.ConnectionConfig, _ string, names []string, dest string) error {
+		snapshottedTables = append(snapshottedTables, append([]string(nil), names...))
+		return os.WriteFile(dest, []byte(taskRollbackEmptySnapshot), 0o600)
+	}
+	filePath := filepath.Join(t.TempDir(), "update.sql")
+	content := `
+UPDATE vaccine_plan_record r
+INNER JOIN employee e ON r.user_id = e.id
+SET r.is_order = 1
+WHERE r.plan_year = 2026;
+`
+	if err := os.WriteFile(filePath, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	resOff := app.ImportDatabaseSQLWithConfig(connection.ConnectionConfig{Type: "mysql"}, "igap_pro", filePath, "rollback-opt-off", DatabaseSQLImportOptions{
+		CreateRollbackSnapshot: false,
+	})
+	if !resOff.Success {
+		t.Fatalf("import with rollback snapshot off failed: %#v", resOff)
+	}
+	if len(snapshottedTables) != 0 {
+		t.Fatalf("snapshot should be skipped when CreateRollbackSnapshot is false, got %#v", snapshottedTables)
+	}
+
+	resOn := app.ImportDatabaseSQLWithConfig(connection.ConnectionConfig{Type: "mysql"}, "igap_pro", filePath, "rollback-opt-on", DatabaseSQLImportOptions{
+		CreateRollbackSnapshot: true,
+	})
+	if !resOn.Success {
+		t.Fatalf("import with rollback snapshot on failed: %#v", resOn)
+	}
+	if len(snapshottedTables) != 1 || len(snapshottedTables[0]) != 1 || snapshottedTables[0][0] != "vaccine_plan_record" {
+		t.Fatalf("expected scoped snapshot of [vaccine_plan_record], got %#v", snapshottedTables)
+	}
+}
+
+func TestResolveImportCreateRollbackSnapshot(t *testing.T) {
+	if !resolveImportCreateRollbackSnapshot(ImportFileOptions{}) {
+		t.Fatal("nil CreateRollbackSnapshot should preserve legacy default true")
+	}
+	disabled := false
+	if resolveImportCreateRollbackSnapshot(ImportFileOptions{CreateRollbackSnapshot: &disabled}) {
+		t.Fatal("explicit false CreateRollbackSnapshot must skip snapshot")
+	}
+	enabled := true
+	if !resolveImportCreateRollbackSnapshot(ImportFileOptions{CreateRollbackSnapshot: &enabled}) {
+		t.Fatal("explicit true CreateRollbackSnapshot must enable snapshot")
+	}
+}
+
+func TestCaptureTaskRollbackPassesProgressCallbackThroughContext(t *testing.T) {
+	database := &rollbackCatalogDB{
+		fakeSQLFileBatchDB: &fakeSQLFileBatchDB{},
+		tables:             []string{"vaccine_plan_record"},
+	}
+	app := installTaskRollbackApp(t, database)
+	writeTaskRollbackSnapshotFile = func(_ *App, ctx context.Context, _ connection.ConnectionConfig, _ string, names []string, dest string) error {
+		if cb := taskRollbackProgressCallbackFromContext(ctx); cb != nil {
+			cb(taskRollbackSnapshotProgress{
+				Table:        names[0],
+				CurrentTable: 1,
+				TotalTables:  len(names),
+				ExportedRows: 504,
+			})
+		}
+		return os.WriteFile(dest, []byte(taskRollbackEmptySnapshot), 0o600)
+	}
+	var observed []taskRollbackSnapshotProgress
+	err := app.captureTaskRollback(context.Background(), taskRollbackCapture{
+		Kind:        taskrollback.KindSQLImport,
+		TaskID:      "rollback-progress-1",
+		Config:      connection.ConnectionConfig{Type: "mysql"},
+		Database:    "igap_pro",
+		Tables:      []string{"vaccine_plan_record"},
+		AllowCreate: true,
+		DB:          database,
+		OnProgress: func(progress taskRollbackSnapshotProgress) {
+			observed = append(observed, progress)
+		},
+	})
+	if err != nil {
+		t.Fatalf("captureTaskRollback failed: %v", err)
+	}
+	if len(observed) != 1 || observed[0].Table != "vaccine_plan_record" || observed[0].ExportedRows != 504 {
+		t.Fatalf("observed progress = %#v", observed)
+	}
+}
+
+type rollbackExportProgressDB struct {
+	*rollbackCatalogDB
+	rowsByTable map[string][]map[string]interface{}
+}
+
+func (database *rollbackExportProgressDB) GetCreateStatement(_ string, tableName string) (string, error) {
+	return "CREATE TABLE `" + tableName + "` (`id` INT)", nil
+}
+
+func (database *rollbackExportProgressDB) GetColumns(_ string, _ string) ([]connection.ColumnDefinition, error) {
+	return []connection.ColumnDefinition{{Name: "id", Type: "int"}}, nil
+}
+
+func (database *rollbackExportProgressDB) QueryContext(_ context.Context, query string) ([]map[string]interface{}, []string, error) {
+	return database.Query(query)
+}
+
+func (database *rollbackExportProgressDB) Query(query string) ([]map[string]interface{}, []string, error) {
+	for table, rows := range database.rowsByTable {
+		if strings.Contains(query, table) {
+			return rows, []string{"id"}, nil
+		}
+	}
+	return nil, nil, nil
+}
+
+func TestWriteTaskRollbackSnapshotFileEmitsRealExportProgress(t *testing.T) {
+	database := &rollbackExportProgressDB{
+		rollbackCatalogDB: &rollbackCatalogDB{
+			fakeSQLFileBatchDB: &fakeSQLFileBatchDB{},
+			tables:             []string{"vaccine_plan_record", "orders"},
+		},
+		rowsByTable: map[string][]map[string]interface{}{
+			"vaccine_plan_record": {{"id": 1}, {"id": 2}},
+			"orders":              {{"id": 10}},
+		},
+	}
+	app := installTaskRollbackApp(t, database)
+
+	var events []taskRollbackSnapshotProgress
+	err := app.captureTaskRollback(context.Background(), taskRollbackCapture{
+		Kind:        taskrollback.KindSQLImport,
+		TaskID:      "rollback-real-export-progress",
+		Config:      connection.ConnectionConfig{Type: "mysql"},
+		Database:    "igap_pro",
+		Tables:      []string{"vaccine_plan_record", "orders"},
+		AllowCreate: true,
+		DB:          database,
+		OnProgress: func(progress taskRollbackSnapshotProgress) {
+			events = append(events, progress)
+		},
+	})
+	if err != nil {
+		t.Fatalf("captureTaskRollback failed: %v", err)
+	}
+	if len(events) < 4 {
+		t.Fatalf("expected start + row progress events for both tables, got %#v", events)
+	}
+	sawVaccineRows := false
+	sawOrderRows := false
+	for _, ev := range events {
+		if ev.TotalTables != 2 {
+			t.Fatalf("unexpected TotalTables in %#v", ev)
+		}
+		if ev.Table == "vaccine_plan_record" && ev.ExportedRows == 2 {
+			sawVaccineRows = true
+		}
+		if ev.Table == "orders" && ev.ExportedRows == 1 {
+			sawOrderRows = true
+		}
+	}
+	if !sawVaccineRows || !sawOrderRows {
+		t.Fatalf("missing exported row counts in events: %#v", events)
+	}
 }

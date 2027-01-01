@@ -407,6 +407,19 @@ export const buildDataGridTableCss = ({
                     text-align: center !important;
                     overflow: hidden !important;
                     padding: 0 !important;
+                    user-select: none !important;
+                    -webkit-user-select: none !important;
+                }
+                .${gridId} .data-grid-row-number,
+                .${gridId} .ant-table-selection-column,
+                .${gridId} .ant-table-selection-column * {
+                    user-select: none !important;
+                    -webkit-user-select: none !important;
+                }
+                body.gn-datagrid-cell-select-dragging .${gridId}.data-grid-root,
+                body.gn-datagrid-cell-select-dragging .${gridId}.data-grid-root * {
+                    user-select: none !important;
+                    -webkit-user-select: none !important;
                 }
                 .${gridId} .ant-table-tbody-virtual-holder .ant-table-row > .ant-table-cell.data-grid-row-number-cell,
                 .${gridId} .ant-table-tbody .ant-table-row > .ant-table-cell.data-grid-row-number-cell,
@@ -611,9 +624,17 @@ export const buildDataGridTableCss = ({
 
                 .${gridId} .ant-table-tbody .ant-table-row.row-deleted:hover > .ant-table-cell { background-color: ${darkMode ? '#1f1f1f' : '#f0f0f0'} !important; }
 
+                .${gridId}.cell-edit-mode .ant-table-tbody,
+
+                .${gridId}.cell-edit-mode .ant-table-tbody-virtual-holder { user-select: none; -webkit-user-select: none; }
+
                 .${gridId}.cell-edit-mode .ant-table-tbody > tr > td[data-col-name],
 
                 .${gridId}.cell-edit-mode .ant-table-tbody .ant-table-row > .ant-table-cell[data-col-name] { user-select: none; -webkit-user-select: none; cursor: crosshair; }
+
+                .${gridId}.cell-edit-mode .ant-table-cell[data-cell-editing="true"],
+                .${gridId}.cell-edit-mode .ant-table-cell[data-cell-editing="true"] *,
+                .${gridId}.cell-edit-mode .data-grid-inline-editor-input { user-select: text; -webkit-user-select: text; }
 
                 /* 双击编辑中：整个编辑单元格（含输入框周边）用文本 I-beam 光标，
                    覆盖 cell-edit-mode 的 crosshair 与浏览器对 input 的默认箭头。 */

@@ -371,9 +371,11 @@ describe('QueryEditorToolbar customization', () => {
       value: fakeWindow,
     });
 
-    let capturedMenu: Array<Record<string, unknown>> = [];
+    const setSqlFormatOptions = vi.fn();
+    let capturedFormatOptionsMenu: Array<Record<string, unknown>> = [];
+    let capturedSettingsMenu: Array<Record<string, unknown>> = [];
     const Harness: React.FC = () => {
-      const { formatSettingsMenu } = useQueryEditorFormatting({
+      const { formatOptionsMenu, formatSettingsMenu } = useQueryEditorFormatting({
         tab: { id: 't1', title: 'Query', type: 'query', connectionId: 'c1', dbName: 'db' } as any,
         isElasticsearchMode: false,
         editorRef: { current: null },
@@ -384,7 +386,7 @@ describe('QueryEditorToolbar customization', () => {
         syncQueryToEditor: vi.fn(),
         currentConnectionIdRef: { current: 'c1' },
         connectionsRef: { current: [] },
-        sqlFormatOptions: { keywordCase: 'upper' },
+        sqlFormatOptions: { keywordCase: 'upper', style: 'datagrip' },
         refreshObjectDecorations: vi.fn(),
         isActive: true,
         shortcutOptions: {} as any,
@@ -393,9 +395,10 @@ describe('QueryEditorToolbar customization', () => {
         currentConnectionId: 'c1',
         currentDb: 'db',
         openTextToSqlModal: vi.fn(),
-        setSqlFormatOptions: vi.fn(),
+        setSqlFormatOptions,
       });
-      capturedMenu = (formatSettingsMenu ?? []) as unknown as Array<Record<string, unknown>>;
+      capturedFormatOptionsMenu = (formatOptionsMenu ?? []) as unknown as Array<Record<string, unknown>>;
+      capturedSettingsMenu = (formatSettingsMenu ?? []) as unknown as Array<Record<string, unknown>>;
       return null;
     };
 
@@ -404,7 +407,20 @@ describe('QueryEditorToolbar customization', () => {
         renderer = create(<Harness />);
       });
 
-      const settingsGroup = capturedMenu.find((group) => group.key === 'format-settings') as {
+      const styleGroup = capturedFormatOptionsMenu.find((group) => group.key === 'format-style') as {
+        children?: Array<{ key?: string; label?: string; onClick?: () => void }>;
+      };
+      const datagripItem = styleGroup?.children?.find((item) => item.key === 'style:datagrip');
+      const standardItem = styleGroup?.children?.find((item) => item.key === 'style:standard');
+      expect(datagripItem?.label).toBe('query_editor.format.style_datagrip');
+      expect(standardItem?.label).toBe('query_editor.format.style_standard');
+      standardItem?.onClick?.();
+      expect(setSqlFormatOptions).toHaveBeenCalledWith({ style: 'standard' });
+
+      expect(capturedSettingsMenu.find((group) => group.key === 'format-style')).toBeUndefined();
+      expect(capturedSettingsMenu.find((group) => group.key === 'format-actions')).toBeUndefined();
+
+      const settingsGroup = capturedSettingsMenu.find((group) => group.key === 'format-settings') as {
         children?: Array<{ key?: string; label?: string; onClick?: () => void }>;
       };
       const customizeItem = settingsGroup?.children?.find((item) => item.key === 'customize-toolbar');

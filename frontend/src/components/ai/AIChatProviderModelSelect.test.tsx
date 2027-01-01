@@ -106,6 +106,27 @@ describe('ZCode composer model menu', () => {
     expect(onManageProvider).toHaveBeenCalledWith('provider-openai');
   });
 
+  it('shows only explicitly chosen customModels for a plugin provider without stale manifest models', () => {
+    const pluginProvider = provider({
+      id: 'provider-a6api',
+      name: 'A6API',
+      type: 'plugin:com.gonavi.a6api-ai:a6api',
+      baseUrl: 'https://a6api.cc/v1',
+      model: 'gpt-5.4',
+      models: [],
+      customModels: ['gpt-6.2-sol'],
+    });
+    renderPicker({
+      activeProvider: pluginProvider,
+      providers: [pluginProvider],
+      providerModels: { 'provider-a6api': ['gpt-5.4', 'gpt-5.2', 'gpt-6.2-sol'] },
+      dynamicModels: ['gpt-5.4', 'gpt-5.2', 'gpt-6.2-sol'],
+    });
+    click('.gn-v2-ai-provider-model-trigger');
+    expect(Array.from(document.querySelectorAll('[data-model-id]')).map((node) => node.getAttribute('data-model-id')))
+      .toEqual(['gpt-6.2-sol']);
+  });
+
   it('does not fetch models when a CLI subscription opens with automatic selection', () => {
     const onFetchModels = vi.fn();
     const cli = provider({

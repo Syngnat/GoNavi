@@ -3,19 +3,7 @@
 # 工作流文件和评审程序都来自 PR 的基线提交，只通过 GitHub API 读取 diff，
 # 不检出、不执行 PR 分支里的代码。
 #
-# 规约检查和 CI 门禁不需要模型。语义评审走 OpenAI 兼容接口，和
-# coco-framework-agent 一样只配置地址、模型和密钥。免费额度任选其一：
-# - GROQ_API_KEY：https://console.groq.com/keys ，模型 openai/gpt-oss-120b
-# - GEMINI_API_KEY：https://aistudio.google.com/apikey ，模型 gemini-2.5-flash
-# - OPENROUTER_API_KEY：https://openrouter.ai/settings/keys ，模型 meta-llama/llama-3.3-70b-instruct:free
-# 填了多个时按 Groq、Gemini、OpenRouter 的顺序，前一个失败再试下一个。
-# 免费档模型会下线（返回 HTTP 404），失效时以各 provider 模型列表为准换模型。
-# 若要指定别的接口，改用 PR_REVIEW_API_KEY，以及可选的
-# PR_REVIEW_API_BASE、PR_REVIEW_MODEL、PR_REVIEW_API_PROTOCOL
-# （chat 或 responses；Mistral/OpenAI Responses 用 responses）。
-# 可选 PR_REVIEW_REASONING_EFFORT（如 DeepSeek V4.1 Flash 1017 用 max）。
-# 指向 *.mistral.ai 的端点会自动在请求体加 metadata.call_source=vibe_code；
-# Mistral 网关缺少该标记会直接拒绝，表现为 HTTP 401。
+# 仅执行仓库静态规约检查、diff 变更概览与 CI 门禁状态汇总，不调用任何外部模型接口。
 name: PR Review
 
 on:
@@ -46,7 +34,7 @@ permissions:
 
 concurrency:
   # 完整评审与“只刷新门禁”必须串行：两者都会 upsert 同一条评论，
-  # 并发会竞态出两条评论；排队而不是取消，避免语义评审被掐掉。
+  # 并发会竞态出两条评论；排队而不是取消，避免门禁刷新与规约评审互相覆盖。
   group: pr-review-${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha || github.event.inputs.pr }}
   cancel-in-progress: false
 
@@ -75,14 +63,6 @@ jobs:
       - name: Review pull request
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          PR_REVIEW_API_KEY: ${{ secrets.PR_REVIEW_API_KEY }}
-          PR_REVIEW_API_BASE: ${{ vars.PR_REVIEW_API_BASE }}
-          PR_REVIEW_MODEL: ${{ vars.PR_REVIEW_MODEL }}
-          PR_REVIEW_API_PROTOCOL: ${{ vars.PR_REVIEW_API_PROTOCOL }}
-          PR_REVIEW_REASONING_EFFORT: ${{ vars.PR_REVIEW_REASONING_EFFORT }}
           PR_NUMBER: ${{ github.event.pull_request.number || github.event.inputs.pr }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha }}
         run: |

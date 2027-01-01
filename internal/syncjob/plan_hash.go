@@ -28,9 +28,11 @@ func ExecutionPlanHash(input JobDefinition) (string, error) {
 	definition.NextRunAt = 0
 	definition.LastScheduledAt = 0
 	definition.ArchivedAt = 0
-	// Table concurrency is a runtime performance knob, not part of the data
-	// semantics. Clearing it also preserves hashes written before the field existed.
+	// Table concurrency and pre-task rollback snapshot are runtime execution
+	// knobs, not part of the target data semantics. Clearing them also
+	// preserves hashes written before these fields existed.
 	definition.Options.TableConcurrency = 0
+	definition.Options.CreateRollbackSnapshot = false
 	return hashJobDefinition(definition)
 }
 

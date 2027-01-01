@@ -18,13 +18,14 @@ done
 [[ "${PUB_GENERATION}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$ ]] || { echo "Invalid publication generation" >&2; exit 1; }
 PUB_THROUGHPUT_WARN_MBPS="${PUB_THROUGHPUT_WARN_MBPS:-20}"
 [[ "${PUB_THROUGHPUT_WARN_MBPS}" =~ ^[0-9]+([.][0-9]+)?$ ]] || { echo "Invalid throughput warning threshold" >&2; exit 1; }
-# Retention keeps, per channel, the current release and the previous driver release: 11.2 GB
-# with both channels (measured October 2026), growing with the driver set. Both edges have the
-# disk for 16 GB plus a staged payload and the reserve (Bero's disk was enlarged to 200 GB;
-# Aliyun Shenzhen has a 40 GB disk with ~31 GB free).
-EDGE_ALIYUN_MAX_BYTES="${EDGE_ALIYUN_MAX_BYTES:-16000000000}"
+# Retention keeps, per channel, the current release and the previous driver release: 16.13 GB
+# on Bero and 13.10 GB on Aliyun with both channels (measured December 2026), growing with the
+# driver set. Aliyun Shenzhen has a 40 GB disk (~30.9 GB usable for mirror + free space), so cap
+# Aliyun at 24 GB to leave room for staged payloads plus the 2 GB reserve; Bero has >70 GB
+# available (54.59 GB free alongside 16.13 GB retained), so allow 32 GB.
+EDGE_ALIYUN_MAX_BYTES="${EDGE_ALIYUN_MAX_BYTES:-24000000000}"
 EDGE_ALIYUN_RESERVE_FREE_BYTES="${EDGE_ALIYUN_RESERVE_FREE_BYTES:-2000000000}"
-EDGE_BERO_MAX_BYTES="${EDGE_BERO_MAX_BYTES:-16000000000}"
+EDGE_BERO_MAX_BYTES="${EDGE_BERO_MAX_BYTES:-32000000000}"
 EDGE_BERO_RESERVE_FREE_BYTES="${EDGE_BERO_RESERVE_FREE_BYTES:-2000000000}"
 [[ "${EDGE_BERO_HOST:-}" == "94.103.173.47" ]] || {
   echo "Bero origin SSH host must be 94.103.173.47" >&2

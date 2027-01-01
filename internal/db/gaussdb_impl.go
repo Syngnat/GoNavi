@@ -109,6 +109,7 @@ func (g *GaussDB) getDSN(config connection.ConnectionConfig) string {
 	applyPostgresSSLPathParams(q, runConfig)
 	q.Set("connect_timeout", strconv.Itoa(getConnectTimeoutSeconds(runConfig)))
 	mergeConnectionParamsFromConfigWithAllowlist(q, runConfig, postgresConnectionParamNames, "gaussdb", "postgres", "postgresql")
+	enforcePostgresReadOnlyDSNParams(q, runConfig)
 	u.RawQuery = q.Encode()
 
 	return u.String()
@@ -175,7 +176,7 @@ func (g *GaussDB) Connect(config connection.ConnectionConfig) (err error) {
 		}
 
 		attemptDBs := resolvePostgresConnectDatabases(sslConfig)
-		for _, dbName := range attemptDBs {
+		for dbIndex, dbName := range attemptDBs {
 			attemptConfig := sslConfig
 			attemptConfig.Database = dbName
 			dsn := g.getDSN(attemptConfig)
@@ -184,7 +185,10 @@ func (g *GaussDB) Connect(config connection.ConnectionConfig) (err error) {
 			if err != nil {
 				lastErr = err
 				failures = append(failures, fmt.Sprintf("%s 数据库=%s 打开连接失败: %v", sslLabel, dbName, err))
-				continue
+				if dbIndex+1 < len(attemptDBs) && shouldTryNextPostgresDatabase(err) {
+					continue
+				}
+				break
 			}
 			configureSQLConnectionPool(dbConn, "gaussdb", attemptConfig)
 			g.conn = dbConn
@@ -194,7 +198,10 @@ func (g *GaussDB) Connect(config connection.ConnectionConfig) (err error) {
 				failures = append(failures, fmt.Sprintf("%s 数据库=%s 验证失败: %v", sslLabel, dbName, err))
 				_ = dbConn.Close()
 				g.conn = nil
-				continue
+				if dbIndex+1 < len(attemptDBs) && shouldTryNextPostgresDatabase(err) {
+					continue
+				}
+				break
 			}
 
 			if sslIndex > 0 {
@@ -204,14 +211,14 @@ func (g *GaussDB) Connect(config connection.ConnectionConfig) (err error) {
 				logger.Infof("GaussDB 自动选择连接数据库：%s", dbName)
 			}
 
-			if err := g.ensureSearchPath(config, dsn); err != nil {
+			if err := g.ensureSearchPath(attemptConfig, dsn); err != nil {
 				lastErr = err
 				failures = append(failures, fmt.Sprintf("%s 数据库=%s 配置 search_path 失败: %v", sslLabel, dbName, err))
 				if g.conn != nil {
 					_ = g.conn.Close()
 					g.conn = nil
 				}
-				continue
+				return newConnectAttemptError("连接建立后验证失败", failures, lastErr)
 			}
 
 			return nil

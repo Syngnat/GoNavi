@@ -12,6 +12,7 @@ import (
 type cachedDatabase struct {
 	inst                      db.Database
 	lastPing                  time.Time
+	lastUsedAt                time.Time
 	lastKeepAliveAt           time.Time
 	config                    connection.ConnectionConfig
 	keepAliveEnabled          bool

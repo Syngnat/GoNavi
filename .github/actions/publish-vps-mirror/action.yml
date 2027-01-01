@@ -23,9 +23,9 @@ inputs:
   bero-ssh-known-hosts: { required: true, description: Pinned Bero origin host key }
   bero-base-url: { required: true, description: HTTPS Bero origin base URL }
   throughput-warning-mbps: { required: false, default: '20', description: Observability-only public eight-Range warning threshold }
-  aliyun-max-bytes: { required: false, default: '16000000000', description: Maximum Aliyun mirror bytes }
+  aliyun-max-bytes: { required: false, default: '24000000000', description: Maximum Aliyun mirror bytes }
   aliyun-reserve-free-bytes: { required: false, default: '2000000000', description: Minimum free bytes preserved on Aliyun }
-  bero-max-bytes: { required: false, default: '16000000000', description: Maximum Bero origin bytes }
+  bero-max-bytes: { required: false, default: '32000000000', description: Maximum Bero origin bytes }
   bero-reserve-free-bytes: { required: false, default: '2000000000', description: Minimum free bytes preserved on Bero }
 
 runs:

@@ -1,8 +1,8 @@
 # GoNavi — Claude Code
 
-编码规约正文是仓库根目录的 [`AGENTS.md`](./AGENTS.md)。动手改代码前先读完，并在整个任务中遵守。
+编码规约精简索引是仓库根目录的 [`AGENTS.md`](./AGENTS.md)，专题流程已按需拆分至 `.agents/skills/`（发布/CI、官方插件仓、macOS 工具链、Java 夹具），硬约束同时由 `.agents/hooks.json` 与 CI 门禁执门。
 
-配套：`.cursor/rules/*.mdc`（Cursor）、`AGENTS.md`（Codex / 通用 Agent）。不要另起一套风格。
+配套：`.cursor/rules/*.mdc`（Cursor）、`AGENTS.md`（Codex / Antigravity / 通用 Agent）。不要另起一套风格。
 
 必读顺序：
 
@@ -13,6 +13,7 @@
 
 语言手册不要混用：
 
+- **前端（React / TS / CSS / 动效 / 图表）**：[`FRONTEND_STYLE.md`](./FRONTEND_STYLE.md)（改任何界面必读，含三档动效、滚动数字、图表动效、截断悬浮、安全操作与主题规范）。
 - **Go**：[`GO_STYLE.md`](./GO_STYLE.md)（Uber / Google / Effective Go + 本仓库）。**不是**阿里巴巴 Java 手册。
 - **Java**：阿里巴巴 Java 开发手册（仅 `tools/jmx-helper`、`internal/jvm/testdata`）。
 

@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { t } from '../../i18n';
 import { useWorkbenchTabs } from '../../hooks/useWorkbenchTabs';
@@ -6,12 +6,14 @@ import { useStore } from '../../store';
 import type { SavedQuery } from '../../types';
 import type { SettingsCenterNavigationTarget } from '../settings/settingsCenterMenuCatalog';
 import type { V2CommandSearchItem } from '../sidebarV2Utils';
-import {
-  EMPTY_COMMAND_SEARCH_DESTINATIONS,
-  buildCommandSearchDestinationSections,
-  type CommandSearchDestinationSections,
-} from './commandSearchDestinations';
+import type { CommandSearchDestinationSections } from './commandSearchDestinations';
 import { parseV2CommandSearchQuery } from './sidebarHelpers';
+
+const EMPTY_COMMAND_SEARCH_DESTINATIONS: CommandSearchDestinationSections = {
+  settings: [],
+  tabs: [],
+  savedQueries: [],
+};
 
 type UseCommandSearchDestinationsArgs = {
   isOpen: boolean;
@@ -64,11 +66,32 @@ export const useCommandSearchDestinations = ({
   }, [addTab]);
 
   const query = useMemo(() => parseV2CommandSearchQuery(searchValue), [searchValue]);
+  const [buildDestinations, setBuildDestinations] = useState<
+    typeof import('./commandSearchDestinations')['buildCommandSearchDestinationSections'] | null
+  >(null);
+
+  useEffect(() => {
+    if (!isOpen || query.mode !== 'default' || buildDestinations) {
+      return;
+    }
+    let active = true;
+    void import('./commandSearchDestinations')
+      .then((module) => {
+        if (active) {
+          setBuildDestinations(() => module.buildCommandSearchDestinationSections);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [buildDestinations, isOpen, query.mode]);
+
   const destinationSections = useMemo(() => {
-    if (!isOpen || query.mode !== 'default') {
+    if (!isOpen || query.mode !== 'default' || !buildDestinations) {
       return EMPTY_COMMAND_SEARCH_DESTINATIONS;
     }
-    return buildCommandSearchDestinationSections({
+    return buildDestinations({
       normalizedKeyword: query.normalizedKeyword,
       translate: (key) => t(key),
       isWebRuntime,
@@ -81,6 +104,7 @@ export const useCommandSearchDestinations = ({
     });
   }, [
     connections,
+    buildDestinations,
     isOpen,
     isWebRuntime,
     onOpenSettingsNavigation,

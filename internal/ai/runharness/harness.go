@@ -40,6 +40,7 @@ type AgentRunHarness struct {
 	contextBuilder ContextBuilder
 	tools          ToolCatalog
 	instructions   InstructionsResolver
+	sessionMemory  SessionMemoryResolver
 	approvals      ApprovalHandler
 	autoApproval   AutoApprovalPolicy
 	events         EventSink
@@ -171,8 +172,9 @@ func NewAgentRunHarness(config HarnessConfig, options ...HarnessOption) (*AgentR
 	}
 	return &AgentRunHarness{
 		ledger: config.Ledger, model: config.Model, inputBinder: config.InputBinder, contextBuilder: contextBuilder, tools: config.Tools,
-		instructions: config.Instructions,
-		approvals:    config.Approvals, autoApproval: config.AutoApproval, events: config.Events, root: root,
+		instructions:  config.Instructions,
+		sessionMemory: config.SessionMemory,
+		approvals:     config.Approvals, autoApproval: config.AutoApproval, events: config.Events, root: root,
 		cancel: cancel, ownerID: ownerID, leaseTTL: leaseTTL,
 		shutdownGrace: shutdownGrace, defaultPolicy: DefaultRunPolicy(),
 		runtime: runtime, runs: make(map[string]*runExecution),

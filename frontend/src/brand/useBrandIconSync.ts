@@ -6,7 +6,6 @@ import { useI18n } from '../i18n/provider';
 import { useStore } from '../store';
 import {
   brandAssetKeysFor,
-  previewBrandAssetKeys,
   resolveBrandNativeSrc,
   resolveBrandNativeIconZoom,
   resolveBrandIconSrc,
@@ -101,13 +100,10 @@ export function useBrandIconSync(runtimePlatform: string) {
     };
   }, [brandIconId, brandAssetRevision, runtimePlatform, t]);
 
-  // 启动即拉取缎带 SVG、当前选中图标的资源，并后台补齐选择器全部预览资源：
-  // 若吉祥物等到打开选择器才下载，首次打开会先渲染一排深色占位剪影，
-  // 资源到达后才突变为真图。预取走 GetBrandIconDataURL 的磁盘缓存，
-  // 只有首次安装或清缓存后才真正联网；about / titlebar 仍只在选中后拉取。
+  // 启动只补齐当前选中图标真正需要的资源；其余图标预览留到选择器打开时按需加载，
+  // 避免默认图标（随包内置）也要在启动期并发拉取近 5MB 的远程图片。
   useEffect(() => {
     void ensureBrandAssets(startupBrandAssetKeys(brandIconId));
-    void ensureBrandAssets(previewBrandAssetKeys());
   }, [brandIconId]);
 
   const handleBrandIconChange = useCallback(async (id: BrandIconId) => {

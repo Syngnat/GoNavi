@@ -187,6 +187,27 @@ func TestRedisKeyScanStepCountUsesOneHundred(t *testing.T) {
 	}
 }
 
+func TestRedisKeyScanStepCountScalesUpToTwoThousand(t *testing.T) {
+	tests := []struct {
+		name        string
+		targetCount int64
+		want        int64
+	}{
+		{name: "below minimum clamps to 100", targetCount: 10, want: 100},
+		{name: "search batch uses 1000", targetCount: 1000, want: 1000},
+		{name: "browse batch uses 2000", targetCount: 2000, want: 2000},
+		{name: "above max clamps to 2000", targetCount: 5000, want: 2000},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := normalizeRedisScanStepCount(tt.targetCount); got != tt.want {
+				t.Fatalf("normalizeRedisScanStepCount(%d) = %d, want %d", tt.targetCount, got, tt.want)
+			}
+		})
+	}
+}
+
 // 回归保护：HGETALL 在 RESP3 下返回 map[interface{}]interface{}（go-redis v9 默认 RESP3），
 // 这种类型 encoding/json 无法序列化，原值穿透到 Wails RPC 会让 Windows 进程退出（用户感知闪退）。
 // formatCommandResult 必须把 map 平展成交错 [k1, v1, k2, v2, ...] array，前端按 array 渲染。

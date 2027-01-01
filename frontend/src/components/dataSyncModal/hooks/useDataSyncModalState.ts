@@ -25,6 +25,10 @@ import type {
     SyncLogEvent,
     SyncProgressEvent,
 } from "../dataSyncModalTypes";
+import type {
+    DataSyncProgrammableObjectDiffSummary,
+    DataSyncProgrammableObjectOptions,
+} from "../../data-sync/model";
 import { SavedConnection } from "../../../types";
 import { buildRpcConnectionConfig } from "../../../utils/connectionRpcConfig";
 import { isServiceNameBackedSyncConnection } from "../dataSyncSqlPreview";
@@ -103,9 +107,14 @@ export const useDataSyncModalState = ({ entryMode, taskKey, open }: UseDataSyncM
     // 索引会撞名；前缀是一次配置解决全部表的做法。
     const [indexNamePrefix, setIndexNamePrefix] = useState<string>("");
     const [mongoCollectionName, setMongoCollectionName] = useState<string>("");
+    const [programmableObjects, setProgrammableObjects] =
+      useState<DataSyncProgrammableObjectOptions>({});
     const [showSameTables, setShowSameTables] = useState<boolean>(false);
     const [analyzing, setAnalyzing] = useState<boolean>(false);
     const [diffTables, setDiffTables] = useState<TableDiffSummary[]>([]);
+    const [diffProgrammableObjects, setDiffProgrammableObjects] = useState<
+      DataSyncProgrammableObjectDiffSummary[]
+    >([]);
     const [analyzedFingerprint, setAnalyzedFingerprint] = useState("");
     const [tableOptions, setTableOptions] = useState<Record<string, TableOps>>(
       {},
@@ -172,6 +181,7 @@ export const useDataSyncModalState = ({ entryMode, taskKey, open }: UseDataSyncM
           createIndexes,
           indexNamePrefix,
           mongoCollectionName,
+          programmableObjects,
         }),
       [
         sourceConnId,
@@ -189,6 +199,7 @@ export const useDataSyncModalState = ({ entryMode, taskKey, open }: UseDataSyncM
         createIndexes,
         indexNamePrefix,
         mongoCollectionName,
+        programmableObjects,
       ],
     );
     const currentAnalysisFingerprintRef = useRef(currentAnalysisFingerprint);
@@ -225,6 +236,7 @@ export const useDataSyncModalState = ({ entryMode, taskKey, open }: UseDataSyncM
           selectedTables,
           analyzedTables: diffTables,
           tableOptions,
+          programmableObjects,
         }),
       [
         analyzedFingerprint,
@@ -234,6 +246,7 @@ export const useDataSyncModalState = ({ entryMode, taskKey, open }: UseDataSyncM
         syncContent,
         syncMode,
         tableOptions,
+        programmableObjects,
       ],
     );
 
@@ -357,9 +370,11 @@ export const useDataSyncModalState = ({ entryMode, taskKey, open }: UseDataSyncM
         targetTableStrategyTouchedRef.current = false;
         setTargetTableStrategy("existing_only");
         setCreateIndexes(false);
+        setProgrammableObjects({});
         setShowSameTables(false);
         setAnalyzing(false);
         setDiffTables([]);
+        setDiffProgrammableObjects([]);
         setAnalyzedFingerprint("");
         setTableOptions({});
         setPreviewOpen(false);
@@ -409,7 +424,9 @@ export const useDataSyncModalState = ({ entryMode, taskKey, open }: UseDataSyncM
         setSourceQuery, workflowType, setWorkflowType, syncContent, setSyncContent, syncMode,
         setSyncMode, autoAddColumns, setAutoAddColumns, targetTableStrategy, setTargetTableStrategy,
         createIndexes, setCreateIndexes, indexNamePrefix, setIndexNamePrefix, mongoCollectionName, setMongoCollectionName,
+        programmableObjects, setProgrammableObjects,
         showSameTables, setShowSameTables, analyzing, setAnalyzing, diffTables, setDiffTables,
+        diffProgrammableObjects, setDiffProgrammableObjects,
         setAnalyzedFingerprint, tableOptions, setTableOptions, previewOpen, setPreviewOpen,
         previewTable, setPreviewTable, previewLoading, setPreviewLoading, previewData,
         setPreviewData, syncResult, setSyncResult, syncing, setSyncing, syncLogs, setSyncLogs,

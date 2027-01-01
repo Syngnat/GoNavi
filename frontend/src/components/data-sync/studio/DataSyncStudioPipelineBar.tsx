@@ -5,6 +5,7 @@ import { DataSyncDatabaseField } from '../DataSyncDatabaseField';
 import type { DataSyncWorkbenchGateway } from '../gateway';
 import {
   canUseDataSyncRowErrorIsolation,
+  hasDataSyncProgrammableObjectsEnabled,
   type DataSyncConnectionTreeItem,
   type DataSyncDeliveryPolicy,
   type DataSyncEndpointRef,
@@ -13,10 +14,14 @@ import {
   type DataSyncTaskDefinition,
   type DataSyncTriggerPolicy,
 } from '../model';
-import { taskKindCanCreateTarget } from '../modelTaskKinds';
+import { taskCanCreateTargetForSource } from '../modelTaskKinds';
 import { clearEndpointMappings, type TaskPatchUpdater } from '../taskEditor/taskEditorModel';
 import type { DataSyncWorkbenchTranslate } from '../text';
 import { useDataSyncDatabases, useDataSyncSavedConnections } from '../useDataSyncMetadata';
+import {
+  DataSyncProgrammableObjectsSection,
+  summarizeProgrammableObjects,
+} from './DataSyncProgrammableObjectsSection';
 import { DataSyncStudioStrategyPopover } from './DataSyncStudioStrategyPopover';
 import {
   engineUsesSingleSchemaNamespace,
@@ -189,7 +194,9 @@ export const DataSyncStudioPipelineBar: React.FC<DataSyncStudioPipelineBarProps>
   onPatch,
 }) => {
   const [moreOpen, setMoreOpen] = useState(false);
+  const [progOpen, setProgOpen] = useState(false);
   const moreRef = useRef<HTMLDivElement | null>(null);
+  const progRef = useRef<HTMLDivElement | null>(null);
   const connections = useDataSyncSavedConnections(gateway);
   const sourceDatabases = useDataSyncDatabases(
     gateway,
@@ -217,12 +224,16 @@ export const DataSyncStudioPipelineBar: React.FC<DataSyncStudioPipelineBarProps>
   }, [onPatch, rowIsolationAvailable, task.delivery]);
 
   useEffect(() => {
-    if (!moreOpen || typeof document === 'undefined') return undefined;
+    if ((!moreOpen && !progOpen) || typeof document === 'undefined') return undefined;
     const onPointerDown = (event: MouseEvent) => {
-      if (!moreRef.current?.contains(event.target as Node)) setMoreOpen(false);
+      if (moreOpen && !moreRef.current?.contains(event.target as Node)) setMoreOpen(false);
+      if (progOpen && !progRef.current?.contains(event.target as Node)) setProgOpen(false);
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMoreOpen(false);
+      if (event.key === 'Escape') {
+        setMoreOpen(false);
+        setProgOpen(false);
+      }
     };
     document.addEventListener('mousedown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);
@@ -230,7 +241,7 @@ export const DataSyncStudioPipelineBar: React.FC<DataSyncStudioPipelineBarProps>
       document.removeEventListener('mousedown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [moreOpen]);
+  }, [moreOpen, progOpen]);
 
   const selectConnection = (
     side: 'source' | 'target',
@@ -279,7 +290,16 @@ export const DataSyncStudioPipelineBar: React.FC<DataSyncStudioPipelineBarProps>
   const patchTrigger = (trigger: DataSyncTriggerPolicy) => onPatch({ trigger });
 
   const isCompare = task.kind === 'compare';
-  const canCreateTable = taskKindCanCreateTarget(task.kind);
+  const isCdc = task.kind === 'cdc';
+  const showProgrammablePill =
+    task.kind === 'migration' ||
+    (task.kind === 'reconcile' && task.incremental.mode === 'snapshot') ||
+    (isCompare && (task.compareMode || 'schema') !== 'data');
+  const programmableEnabled = hasDataSyncProgrammableObjectsEnabled(task.delivery.programmableObjects);
+  const programmableSummary = summarizeProgrammableObjects(task.delivery.programmableObjects, t);
+  const canCreateTable =
+    taskCanCreateTargetForSource(task.kind, task.source.type) &&
+    (!isCdc || capability.supportsAutoCreate !== false);
   const contentValue = task.content || (task.kind === 'reconcile' ? 'data' : 'both');
   const schemaOnly = contentValue === 'schema';
   const allAutoCreate =
@@ -300,7 +320,7 @@ export const DataSyncStudioPipelineBar: React.FC<DataSyncStudioPipelineBarProps>
 
   const toggleWriteMode = () => {
     const appendOnly = capability.level !== 'unknown' && capability.supportsMutations === false;
-    if (appendOnly) return;
+    if (appendOnly || isCdc) return;
     if (task.incremental.mode === 'watermark') return;
     const nextWriteMode: DataSyncDeliveryPolicy['writeMode'] =
       task.delivery.writeMode === 'upsert' ? 'append' : 'upsert';
@@ -341,15 +361,28 @@ export const DataSyncStudioPipelineBar: React.FC<DataSyncStudioPipelineBarProps>
           </button>
           {isCompare ? (
             <div className="gn-ds-segmented" role="group" aria-label={t('studio.nav.compare')}>
-              {(['schema', 'data'] as const).map((mode) => (
+              {(['schema', 'data', 'both'] as const).map((mode) => (
                 <button
                   key={mode}
                   type="button"
                   className="gn-ds-segmented__item"
                   data-active={(task.compareMode || 'schema') === mode ? 'true' : 'false'}
-                  onClick={() => onPatch({ compareMode: mode })}
+                  onClick={() =>
+                    onPatch({
+                      compareMode: mode,
+                      ...(mode === 'data' && programmableEnabled
+                        ? { delivery: { ...task.delivery, programmableObjects: undefined } }
+                        : {}),
+                    })
+                  }
                 >
-                  {t(mode === 'schema' ? 'studio.strategy.compare_schema' : 'studio.strategy.compare_data')}
+                  {t(
+                    mode === 'schema'
+                      ? 'studio.strategy.compare_schema'
+                      : mode === 'data'
+                        ? 'studio.strategy.compare_data'
+                        : 'studio.strategy.compare_both',
+                  )}
                 </button>
               ))}
             </div>
@@ -361,7 +394,14 @@ export const DataSyncStudioPipelineBar: React.FC<DataSyncStudioPipelineBarProps>
                   type="button"
                   className="gn-ds-segmented__item"
                   data-active={contentValue === mode ? 'true' : 'false'}
-                  onClick={() => onPatch({ content: mode })}
+                  onClick={() =>
+                    onPatch({
+                      content: mode,
+                      ...(mode === 'data' && programmableEnabled
+                        ? { delivery: { ...task.delivery, programmableObjects: undefined } }
+                        : {}),
+                    })
+                  }
                 >
                   {t(`studio.strategy.content_${mode}`)}
                 </button>
@@ -370,6 +410,38 @@ export const DataSyncStudioPipelineBar: React.FC<DataSyncStudioPipelineBarProps>
           ) : null}
         </div>
 
+        {isCompare && showProgrammablePill ? (
+          <div className="gn-ds-pipeline-bridge__pills">
+            <div ref={progRef} className="gn-ds-popover-anchor">
+              <button
+                type="button"
+                className="gn-ds-pill"
+                data-active={programmableEnabled ? 'true' : 'false'}
+                data-studio-pill="programmable-objects"
+                aria-expanded={progOpen}
+                onClick={() => setProgOpen((open) => !open)}
+              >
+                {t('studio.programmable.pill_prefix')}: <strong>{programmableSummary}</strong> ▾
+              </button>
+              {progOpen ? (
+                <div
+                  className="gn-ds-strategy-popover gn-ds-strategy-popover--prog"
+                  role="dialog"
+                  aria-label={t('studio.programmable.title')}
+                >
+                  <DataSyncProgrammableObjectsSection
+                    task={task}
+                    capability={capability}
+                    t={t}
+                    onPatch={onPatch}
+                    onPatchDelivery={patchDelivery}
+                  />
+                </div>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+
         {!isCompare ? (
           <div className="gn-ds-pipeline-bridge__pills">
             {!schemaOnly ? (
@@ -377,7 +449,8 @@ export const DataSyncStudioPipelineBar: React.FC<DataSyncStudioPipelineBarProps>
                 type="button"
                 className="gn-ds-pill"
                 data-studio-pill="write-mode"
-                disabled={task.incremental.mode === 'watermark'}
+                disabled={task.incremental.mode === 'watermark' || isCdc}
+                title={isCdc ? t('studio.strategy.cdc_upsert_locked_hint') : undefined}
                 onClick={toggleWriteMode}
               >
                 {t('studio.strategy.write_prefix')}:{' '}
@@ -401,37 +474,75 @@ export const DataSyncStudioPipelineBar: React.FC<DataSyncStudioPipelineBarProps>
                 </strong>
               </button>
             ) : null}
-            <button
-              type="button"
-              className="gn-ds-pill"
-              data-active={task.delivery.autoAddColumns ? 'true' : 'false'}
-              data-studio-pill="auto-add-columns"
-              onClick={() =>
-                patchDelivery({
-                  autoAddColumns: !task.delivery.autoAddColumns,
-                  ...(!task.delivery.autoAddColumns
-                    ? { errorPolicy: 'stop' as const, captureErrorPayload: false }
-                    : {}),
-                })
-              }
-            >
-              {task.delivery.autoAddColumns
-                ? t('studio.strategy.column_add')
-                : t('studio.strategy.column_keep')}
-            </button>
+            {!isCdc ? (
+              <button
+                type="button"
+                className="gn-ds-pill"
+                data-active={task.delivery.autoAddColumns ? 'true' : 'false'}
+                data-studio-pill="auto-add-columns"
+                onClick={() =>
+                  patchDelivery({
+                    autoAddColumns: !task.delivery.autoAddColumns,
+                    ...(!task.delivery.autoAddColumns
+                      ? { errorPolicy: 'stop' as const, captureErrorPayload: false }
+                      : {}),
+                  })
+                }
+              >
+                {task.delivery.autoAddColumns
+                  ? t('studio.strategy.column_add')
+                  : t('studio.strategy.column_keep')}
+              </button>
+            ) : null}
+            {showProgrammablePill ? (
+              <div ref={progRef} className="gn-ds-popover-anchor">
+                <button
+                  type="button"
+                  className="gn-ds-pill"
+                  data-active={programmableEnabled ? 'true' : 'false'}
+                  data-studio-pill="programmable-objects"
+                  aria-expanded={progOpen}
+                  onClick={() => {
+                    setMoreOpen(false);
+                    setProgOpen((open) => !open);
+                  }}
+                >
+                  {t('studio.programmable.pill_prefix')}: <strong>{programmableSummary}</strong> ▾
+                </button>
+                {progOpen ? (
+                  <div
+                    className="gn-ds-strategy-popover gn-ds-strategy-popover--prog"
+                    role="dialog"
+                    aria-label={t('studio.programmable.title')}
+                  >
+                    <DataSyncProgrammableObjectsSection
+                      task={task}
+                      capability={capability}
+                      t={t}
+                      onPatch={onPatch}
+                      onPatchDelivery={patchDelivery}
+                    />
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
             <div ref={moreRef} className="gn-ds-popover-anchor">
               <button
                 type="button"
                 className="gn-ds-pill"
                 aria-expanded={moreOpen}
                 data-studio-pill="more-strategy"
-                onClick={() => setMoreOpen((open) => !open)}
+                onClick={() => {
+                  setProgOpen(false);
+                  setMoreOpen((open) => !open);
+                }}
               >
                 {t('studio.action.more_strategy')} ▾
               </button>
               {moreOpen ? (
                 <DataSyncStudioStrategyPopover
                   task={task}
+                  capability={capability}
                   t={t}
                   onPatch={onPatch}
                   onPatchDelivery={patchDelivery}

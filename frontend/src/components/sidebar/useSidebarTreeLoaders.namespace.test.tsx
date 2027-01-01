@@ -70,6 +70,49 @@ describe('namespace loading with an old database display scope', () => {
     expect(mocks.dbGetDatabases).toHaveBeenCalledTimes(2);
   });
 
+  it('requests forceRefresh with connection id when sidebar loads or refreshes a host', async () => {
+    const connection: SavedConnection = {
+      id: 'conn-sidebar-refresh',
+      name: 'SidebarRefresh',
+      config: { type: 'mysql', host: '10.0.0.10', port: 3306, user: 'root' },
+    };
+    mocks.storeState.connections = [connection];
+    mocks.dbGetDatabases.mockResolvedValue({ success: true, data: [{ Database: 'app' }] });
+
+    let loaders: ReturnType<typeof useSidebarTreeLoaders> | undefined;
+    const Harness = () => {
+      loaders = useSidebarTreeLoaders({
+        savedQueries: [], tableSortPreference: {}, tableAccessCount: {}, pinnedSidebarTables: [], pinnedSidebarDatabases: [],
+        loadingNodesRef: { current: new Set<string>() }, setConnectionStates: vi.fn(), setLoadedKeys: vi.fn(),
+        replaceTreeNodeChildren: mocks.replaceTreeNodeChildren,
+        buildRuntimeConfig: (conn) => conn.config, buildJVMRuntimeConfig: (conn) => conn.config,
+        buildJVMDiagnosticTreeNodes: () => [], resolveSavedQueryDisplayName: (name) => String(name || ''),
+      });
+      return null;
+    };
+    act(() => { renderer = create(<Harness />); });
+    const node = { key: connection.id, dataRef: connection, type: 'connection' };
+
+    await act(async () => { await loaders!.loadDatabases(node); });
+    await act(async () => { await loaders!.loadDatabases(node, { ensureFresh: true }); });
+
+    expect(mocks.dbGetDatabases).toHaveBeenCalledTimes(2);
+    expect(mocks.dbGetDatabases).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        id: 'conn-sidebar-refresh',
+        metadataScope: expect.objectContaining({ forceRefresh: true }),
+      }),
+    );
+    expect(mocks.dbGetDatabases).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        id: 'conn-sidebar-refresh',
+        metadataScope: expect.objectContaining({ forceRefresh: true }),
+      }),
+    );
+  });
+
   it.each(['iris', 'cache'])('loads the explicit %s target and warns without rewriting the scope', async (type) => {
     const connection: SavedConnection = {
       id: `${type}-app`, name: 'App', includeDatabases: ['OLD_NAMESPACE'],

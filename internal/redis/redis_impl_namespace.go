@@ -8,36 +8,36 @@ import (
 	"GoNavi-Wails/internal/logger"
 )
 
-func (r *RedisClientImpl) redisNamespacePrefixForDB(index int) string {
-	if !r.isCluster || index <= 0 {
+func (s redisClientSnapshot) redisNamespacePrefixForDB(index int) string {
+	if !s.isCluster || index <= 0 {
 		return ""
 	}
 	// Redis Cluster 仅支持物理 db0；这里用固定前缀模拟逻辑库隔离。
 	return fmt.Sprintf("__gonavi_db_%d__:", index)
 }
 
-func (r *RedisClientImpl) redisNamespacePrefix() string {
-	return r.redisNamespacePrefixForDB(r.currentDB)
+func (s redisClientSnapshot) redisNamespacePrefix() string {
+	return s.redisNamespacePrefixForDB(s.currentDB)
 }
 
-func (r *RedisClientImpl) toPhysicalKey(key string) string {
+func (s redisClientSnapshot) toPhysicalKey(key string) string {
 	trimmed := strings.TrimSpace(key)
 	if trimmed == "" {
 		return ""
 	}
-	prefix := r.redisNamespacePrefix()
+	prefix := s.redisNamespacePrefix()
 	if prefix == "" || strings.HasPrefix(trimmed, prefix) {
 		return trimmed
 	}
 	return prefix + trimmed
 }
 
-func (r *RedisClientImpl) toPhysicalPattern(pattern string) string {
+func (s redisClientSnapshot) toPhysicalPattern(pattern string) string {
 	normalized := strings.TrimSpace(pattern)
 	if normalized == "" {
 		normalized = "*"
 	}
-	prefix := r.redisNamespacePrefix()
+	prefix := s.redisNamespacePrefix()
 	if prefix == "" {
 		return normalized
 	}
@@ -84,13 +84,13 @@ func redisExactSearchPattern(literalKey string) (string, string) {
 	return literalKey, escapeRedisGlobLiteral(literalKey) + ":*"
 }
 
-func (r *RedisClientImpl) toPhysicalKeys(keys []string) []string {
+func (s redisClientSnapshot) toPhysicalKeys(keys []string) []string {
 	if len(keys) == 0 {
 		return nil
 	}
 	result := make([]string, 0, len(keys))
 	for _, key := range keys {
-		physical := r.toPhysicalKey(key)
+		physical := s.toPhysicalKey(key)
 		if physical == "" {
 			continue
 		}
@@ -99,8 +99,8 @@ func (r *RedisClientImpl) toPhysicalKeys(keys []string) []string {
 	return result
 }
 
-func (r *RedisClientImpl) toDisplayKey(key string) string {
-	prefix := r.redisNamespacePrefix()
+func (s redisClientSnapshot) toDisplayKey(key string) string {
+	prefix := s.redisNamespacePrefix()
 	if prefix == "" {
 		return key
 	}

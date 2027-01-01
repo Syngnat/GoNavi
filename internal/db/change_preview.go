@@ -23,10 +23,10 @@ func GenerateChangePreviewWithTableQuoter(
 	quoteIdent func(string) string,
 	quoteTable func(string) string,
 ) (deletes, updates, inserts []string) {
-	return generateChangePreview(tableName, changes, quoteIdent, quoteTable, formatLiteral)
+	return generateChangePreview(tableName, changes, "", quoteIdent, quoteTable, formatLiteral)
 }
 
-// GenerateChangePreviewWithDialect 按目标方言格式化值字面量，同时保留现有标识符引用钩子。
+// GenerateChangePreviewWithDialect 按目标方言格式化值字面量和更新列名。
 func GenerateChangePreviewWithDialect(
 	tableName string,
 	changes connection.ChangeSet,
@@ -34,14 +34,25 @@ func GenerateChangePreviewWithDialect(
 	quoteIdent func(string) string,
 	quoteTable func(string) string,
 ) (deletes, updates, inserts []string) {
-	return generateChangePreview(tableName, changes, quoteIdent, quoteTable, func(v interface{}) string {
+	return generateChangePreview(tableName, changes, dbType, quoteIdent, quoteTable, func(v interface{}) string {
 		return formatLiteralForDialect(dbType, v)
 	})
+}
+
+// SQLite 的 UPDATE 键是原始列名，通用引用器可能把列名中的引号当成 SQL 语法。
+// 预览和反向语句的 SET 必须与驱动使用同一套引用规则。
+func updateColumnQuoter(dbType string, quoteIdent func(string) string) func(string) string {
+	switch strings.ToLower(strings.TrimSpace(dbType)) {
+	case "sqlite", "sqlite3":
+		return quoteSQLiteChangeColumn
+	}
+	return quoteIdent
 }
 
 func generateChangePreview(
 	tableName string,
 	changes connection.ChangeSet,
+	dbType string,
 	quoteIdent func(string) string,
 	quoteTable func(string) string,
 	format func(interface{}) string,
@@ -63,11 +74,12 @@ func generateChangePreview(
 	}
 
 	// Updates
+	quoteUpdateColumn := updateColumnQuoter(dbType, quoteIdent)
 	for _, row := range changes.Updates {
 		var sets []string
 		for _, k := range sortedKeys(row.Values) {
 			v := row.Values[k]
-			sets = append(sets, fmt.Sprintf("%s = %s", quoteIdent(k), format(v)))
+			sets = append(sets, fmt.Sprintf("%s = %s", quoteUpdateColumn(k), format(v)))
 		}
 		if len(sets) == 0 {
 			continue

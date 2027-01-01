@@ -422,7 +422,13 @@ export const DataSyncMappingTable: React.FC<{
                     }
                   />
                   <span className="gn-data-sync-mapping-catalog__name" title={object.name}>{object.name}</span>
-                  <small>{t(`mapping.object_kind.${object.kind}`)}</small>
+                  <small>
+                    {object.tableKind
+                      ? object.tableKind === 'child' && object.parentStable
+                        ? t('studio.objects.kind_child_of', { parent: object.parentStable })
+                        : t(`studio.objects.kind_${object.tableKind}`)
+                      : t(`mapping.object_kind.${object.kind}`)}
+                  </small>
                 </label>
               );
             })}

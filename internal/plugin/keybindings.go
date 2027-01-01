@@ -61,6 +61,9 @@ func validateKeybindings(m Manifest, permissions map[string]bool) error {
 			return fmt.Errorf("duplicate keybinding keys")
 		}
 		seenKeys[key] = true
+		if binding.Target.View != "" {
+			return fmt.Errorf("unsupported keybinding target")
+		}
 		switch binding.Target.Type {
 		case "window":
 			if m.Window == nil {

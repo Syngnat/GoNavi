@@ -5,7 +5,7 @@ import type {
   DataSyncTableMapping,
   DataSyncTaskKind,
 } from '../model';
-import { taskKindCanCreateTarget } from '../modelTaskKinds';
+import { taskCanCreateTargetForSource } from '../modelTaskKinds';
 import { normalizeName, targetStatus } from '../mappingTable/dataSyncMappingStatus';
 import type { DataSyncWorkbenchTranslate } from '../text';
 import type { DataSyncMetadataResult } from '../useDataSyncMetadata';
@@ -14,6 +14,7 @@ type ObjectFilter = 'all' | 'selected' | 'create' | 'existing';
 
 export interface DataSyncStudioObjectListProps {
   taskKind: DataSyncTaskKind;
+  sourceType?: string;
   mappings: DataSyncTableMapping[];
   selectedMappingId: string;
   sourceObjects: DataSyncMetadataResult<DataSyncObjectMetadata>;
@@ -32,6 +33,8 @@ type UnifiedObjectRow = {
   key: string;
   sourceName: string;
   targetName: string;
+  tableKind?: DataSyncObjectMetadata['tableKind'];
+  parentStable?: string;
   mapping: DataSyncTableMapping | null;
   checked: boolean;
   targetExists: boolean;
@@ -41,6 +44,7 @@ type UnifiedObjectRow = {
 // Left 38% full-height object catalog + selection pane for Page 1 Task Config.
 export const DataSyncStudioObjectList: React.FC<DataSyncStudioObjectListProps> = ({
   taskKind,
+  sourceType,
   mappings,
   selectedMappingId,
   sourceObjects,
@@ -56,7 +60,7 @@ export const DataSyncStudioObjectList: React.FC<DataSyncStudioObjectListProps> =
 }) => {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<ObjectFilter>('all');
-  const canCreate = taskKindCanCreateTarget(taskKind);
+  const canCreate = taskCanCreateTargetForSource(taskKind, sourceType);
 
   const targetReady = targetObjects.status === 'ready';
   const targetNameSet = useMemo(
@@ -87,6 +91,8 @@ export const DataSyncStudioObjectList: React.FC<DataSyncStudioObjectListProps> =
           key,
           sourceName: item.name,
           targetName,
+          tableKind: item.tableKind,
+          parentStable: item.parentStable,
           mapping,
           checked: Boolean(mapping && mapping.enabled),
           targetExists: exists,
@@ -320,6 +326,29 @@ export const DataSyncStudioObjectList: React.FC<DataSyncStudioObjectListProps> =
                   </div>
                   <div className="gn-ds-object-card__meta">
                     <span className={`gn-ds-badge gn-ds-badge--${badgeTone}`}>{badgeText}</span>
+                    {row.tableKind ? (() => {
+                      const tableKind = row.tableKind;
+                      const kindLabel =
+                        tableKind === 'child' && row.parentStable
+                          ? t('studio.objects.kind_child_of', { parent: row.parentStable })
+                          : t(`studio.objects.kind_${tableKind}`);
+                      return (
+                        <span
+                          className={`gn-ds-badge gn-ds-badge--tdengine-kind gn-ds-badge--${tableKind === 'stable' ? 'accent' : 'neutral'}`}
+                          data-tdengine-table-kind={tableKind}
+                          onMouseEnter={(event) => {
+                            const el = event.currentTarget;
+                            if (el.scrollWidth > el.clientWidth + 1) {
+                              el.title = kindLabel;
+                            } else {
+                              el.removeAttribute('title');
+                            }
+                          }}
+                        >
+                          {kindLabel}
+                        </span>
+                      );
+                    })() : null}
                     {pkLabel ? <span className="gn-ds-object-card__pk gn-ds-mono">{pkLabel}</span> : null}
                     <span className="gn-ds-object-card__cols">{colLabel}</span>
                   </div>

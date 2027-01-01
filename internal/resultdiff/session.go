@@ -370,9 +370,13 @@ func (s *Session) Compute() (Summary, error) {
 	s.summary = summary
 	s.rows = rows
 	s.err = err
-	s.computed = err == nil
-	// 释放原始行以降低内存（结果 rows 仍保留 left/right 引用）
-	// 注意：DiffRow 引用了原 map，不能清空 leftRows/rightRows 内容
+	if err == nil {
+		s.computed = true
+		// 释放原始行切片引用，避免 IncludeSameRows=false 时未变更行滞留内存；
+		// 仅置空切片，不清空 map 内容，DiffRow 引用的差异行 map 仍有效。
+		s.leftRows = nil
+		s.rightRows = nil
+	}
 	return summary, err
 }
 

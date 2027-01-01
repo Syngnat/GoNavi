@@ -41,7 +41,7 @@ vi.mock('antd', async () => {
 vi.mock('../i18n/provider', async () => {
   const { t } = await import('../i18n/catalog');
   const translate = (key: string, params?: any) => t('en-US', key, params);
-  return { useI18n: () => ({ t: translate }) };
+  return { useI18n: () => ({ t: translate }), useOptionalI18n: () => ({ t: translate }) };
 });
 vi.mock('../store', () => ({ useStore: (select: any) => select({ aiChatOpenMode: 'dock', setAIChatOpenMode: vi.fn() }) }));
 vi.mock('./ai/aiSettingsModalConfig', async (original) => ({ ...await original<object>(), waitForAIService: mocks.resolve }));
@@ -676,7 +676,23 @@ describe('AISettingsContent provider async behavior', () => {
       name: '華龍算力',
       baseUrl: 'https://api.hualong.online/v1',
     });
-    expect(mocks.messages.success).toHaveBeenCalledWith('HuaLongAI API address applied');
+    expect(mocks.messages.success).toHaveBeenCalledWith('華龍算力 API address applied');
+  });
+
+  it('opens a custom OpenAI-compatible draft with the A6API address', async () => {
+    await mount();
+    await act(async () => {
+      await mocks.providerProps.onApplyPartnerBaseUrl('https://a6api.cc/v1', 'A6API');
+    });
+    expect(mocks.values).toMatchObject({
+      presetKey: 'custom',
+      type: 'custom',
+      apiFormat: 'openai',
+      authMode: 'api-key',
+      name: 'A6API',
+      baseUrl: 'https://a6api.cc/v1',
+    });
+    expect(mocks.messages.success).toHaveBeenCalledWith('A6API API address applied');
   });
 
   it('copies the HuaLongAI promo code without showing a success message', async () => {

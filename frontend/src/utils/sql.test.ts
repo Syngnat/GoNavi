@@ -24,12 +24,86 @@ describe('buildOrderBySQL', () => {
 });
 
 describe('buildWhereSQL', () => {
+  it.each([
+    ['CONTAINS', "LIKE '%!_%'"],
+    ['NOT_CONTAINS', "NOT LIKE '%!_%'"],
+    ['STARTS_WITH', "LIKE '!_%'"],
+    ['NOT_STARTS_WITH', "NOT LIKE '!_%'"],
+    ['ENDS_WITH', "LIKE '%!_'"],
+    ['NOT_ENDS_WITH', "NOT LIKE '%!_'"],
+    ['LIKE', "LIKE '%!_%'"],
+  ])('matches a literal underscore in SQLite %s filters', (op, expression) => {
+    expect(buildWhereSQL('sqlite', [{ column: 'code', op, value: '_' }]))
+      .toBe(`WHERE ("code" ${expression} ESCAPE '!')`);
+  });
+
+  it('escapes only user text, including the escape character and SQL quotes', () => {
+    const condition = { column: 'code', op: 'CONTAINS', value: "O'Brien!50%" };
+    expect(buildWhereSQL('postgres', [condition]))
+      .toBe("WHERE (code LIKE '%O''Brien!!50!%%' ESCAPE '!')");
+    expect(buildWhereSQL('mysql', [condition]))
+      .toBe("WHERE (`code` LIKE '%O''Brien!!50!%%' ESCAPE '!')");
+    expect(buildWhereSQL('sqlserver', [{ ...condition, value: '[ab]' }]))
+      .toBe("WHERE ([code] LIKE '%![ab]%' ESCAPE '!')");
+  });
+
+  it('distinguishes SQL string escaping from LIKE escaping', () => {
+    const filter = [{ column: 'code', op: 'STARTS_WITH', value: 'a\\_' }];
+    expect(buildWhereSQL('mysql', filter))
+      .toBe("WHERE (`code` LIKE 'a\\\\!_%' ESCAPE '!')");
+    expect(buildWhereSQL('sqlite', filter))
+      .toBe("WHERE (\"code\" LIKE 'a\\!_%' ESCAPE '!')");
+  });
+
+  it('keeps ordinary text and custom SQL patterns unchanged', () => {
+    expect(buildWhereSQL('sqlite', [{ column: 'code', op: 'CONTAINS', value: 'abc' }]))
+      .toBe(`WHERE ("code" LIKE '%abc%')`);
+    expect(buildWhereSQL('sqlite', [{ op: 'CUSTOM', value: "code LIKE 'a_b%'" }]))
+      .toBe("WHERE ((code LIKE 'a_b%'))");
+  });
+
   it('builds one grouped expression for a structured value selection', () => {
     expect(buildWhereSQL('mysql', [{
       column: 'status',
       op: 'IN',
       valueSelection: { values: ['active', 'waiting,review'], includeNull: true, includeEmpty: true },
     }])).toBe("WHERE ((`status` IN ('active', 'waiting,review') OR `status` IS NULL OR `status` = ''))");
+  });
+
+  it('builds exclusion SQL for NOT_IN value selection with and without NULL exclusion', () => {
+    expect(buildWhereSQL('mysql', [{
+      column: 'info',
+      op: 'NOT_IN',
+      valueSelection: { values: ['show full processlist'], includeNull: true },
+    }])).toBe("WHERE ((`info` NOT IN ('show full processlist') AND `info` IS NOT NULL))");
+
+    expect(buildWhereSQL('mysql', [{
+      column: 'info',
+      op: 'NOT_IN',
+      valueSelection: { values: ['show full processlist'] },
+    }])).toBe("WHERE ((`info` IS NULL OR `info` NOT IN ('show full processlist')))");
+  });
+
+  it('escapes backslashes and formats dialect-specific valueSelection literals safely', () => {
+    expect(buildWhereSQL('mysql', [{
+      column: 'path',
+      op: 'IN',
+      valueSelection: { values: ['C:\\temp\\'] },
+    }])).toBe("WHERE (`path` IN ('C:\\\\temp\\\\'))");
+
+    expect(buildWhereSQL('clickhouse', [{
+      column: 'code',
+      columnType: 'Int64',
+      op: 'IN',
+      valueSelection: { values: ['42', '100'] },
+    }])).toBe('WHERE (`code` IN (42, 100))');
+
+    expect(buildWhereSQL('oracle', [{
+      column: 'created_at',
+      columnType: 'DATE',
+      op: 'IN',
+      valueSelection: { values: ['2021-03-24'], includeEmpty: true },
+    }])).toBe(`WHERE (("created_at" IN (DATE '2021-03-24') OR "created_at" IS NULL))`);
   });
 });
 
@@ -90,6 +164,20 @@ describe('buildPaginatedSelectSQL', () => {
 });
 
 describe('reverseOrderBySQL', () => {
+  it('keeps commas inside ClickHouse column names when reversing multiple sort keys', () => {
+    const order = buildOrderBySQL('clickhouse', [
+      { columnKey: 'a,b', order: 'ascend' },
+      { columnKey: 'id', order: 'descend' },
+    ]);
+    expect(order).toBe(' ORDER BY `a,b` ASC, `id` DESC');
+    expect(reverseOrderBySQL(order)).toBe(' ORDER BY `a,b` DESC, `id` ASC');
+  });
+
+  it('handles doubled backticks and punctuation inside quoted identifiers', () => {
+    expect(reverseOrderBySQL(' ORDER BY `a``b,c(` DESC, `d` ASC'))
+      .toBe(' ORDER BY `a``b,c(` ASC, `d` DESC');
+  });
+
   it('reverses comma separated order parts without splitting function arguments', () => {
     expect(reverseOrderBySQL(' ORDER BY COALESCE([a], [b]) ASC, [id] DESC'))
       .toBe(' ORDER BY COALESCE([a], [b]) DESC, [id] ASC');

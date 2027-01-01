@@ -49,12 +49,16 @@ func (a *App) dbQueryWithCancel(
 	queryID string,
 	auditOptions dbQueryAuditOptions,
 ) (result connection.QueryResult) {
-	runConfig := normalizeRunConfig(config, dbName)
 	if queryID == "" {
 		queryID = requestTraceIDFromContext(auditOptions.executionContext)
 	}
 	if queryID == "" {
 		queryID = generateQueryID()
+	}
+	requestedMetadataLane := auditOptions.source == "application_api" && config.MetadataScope != nil
+	config, runConfig, policyErr := a.resolveQueryPolicyConfig(auditOptions.executionContext, config, dbName)
+	if policyErr != nil {
+		return buildQueryConnectionFailure(policyErr, queryID, auditOptions.classifyConnectionErrors)
 	}
 	traceContext, requestTrace, ownsRequestTrace := a.beginQueryRequestTrace(
 		auditOptions.executionContext,
@@ -123,7 +127,8 @@ func (a *App) dbQueryWithCancel(
 		return connection.QueryResult{Success: false, Message: err.Error(), QueryID: queryID}
 	}
 
-	ctx, cancel := newQueryExecutionContextWithParent(auditOptions.executionContext, runConfig)
+	useMetadataLane := requestedMetadataLane && isReadOnlySQLQuery(runConfig.Type, query)
+	ctx, cancel := newQueryExecutionContextForLane(auditOptions.executionContext, runConfig, useMetadataLane)
 	if deadline, ok := ctx.Deadline(); ok {
 		requestTrace.SetRequestMetadata("", "", deadline)
 	}
@@ -143,8 +148,9 @@ func (a *App) dbQueryWithCancel(
 	defer a.localizeQueryResultNotices(&result)
 
 	dbInst, waitMs, err := a.acquireQueryConnection(ctx, queryConnectionRequest{
-		config:      runConfig,
-		synchronous: auditOptions.synchronousConnectionWait,
+		config:       runConfig,
+		synchronous:  auditOptions.synchronousConnectionWait,
+		metadataLane: useMetadataLane,
 	})
 	connWaitMs += waitMs
 	if err != nil {
@@ -153,8 +159,14 @@ func (a *App) dbQueryWithCancel(
 	}
 	lifecycle.markExecuting()
 
-	isReadQuery := pluginQueryRequiresReadOnlyTransaction(auditOptions.source) || (auditOptions.source != "database_jobs" && isReadOnlySQLQuery(runConfig.Type, query))
-	tryQueryFirst := shouldTryQueryResultFirst(runConfig.Type, query)
+	enforceReadOnlyTx := shouldEnforceReadOnlyTransaction(config, runConfig, auditOptions.enforceReadOnlyTransaction, auditOptions.source)
+	if enforceReadOnlyTx && !pluginQueryRequiresReadOnlyTransaction(auditOptions.source) {
+		if err := validateEnforcedReadOnlyStatement(resolveDDLDBType(runConfig), query, a.appText); err != nil {
+			return connection.QueryResult{Success: false, Message: err.Error(), QueryID: queryID}
+		}
+	}
+	isReadQuery := enforceReadOnlyTx || (auditOptions.source != "database_jobs" && isReadOnlySQLQuery(runConfig.Type, query))
+	tryQueryFirst := !enforceReadOnlyTx && shouldTryQueryResultFirst(runConfig.Type, query)
 	legacyCancellationUnsupported := false
 	activeInst := dbInst
 
@@ -179,10 +191,10 @@ func (a *App) dbQueryWithCancel(
 	}
 
 	runReadQueryWithMessages := func(inst db.Database) ([]map[string]interface{}, []string, []string, error) {
-		if pluginQueryRequiresReadOnlyTransaction(auditOptions.source) {
+		if enforceReadOnlyTx {
 			setRunningQueryCancellable(true)
 			startedAt := time.Now()
-			data, columns, err := executePluginReadOnlyQuery(ctx, inst, query)
+			data, columns, err := executeEnforcedReadOnlyQuery(ctx, resolveDDLDBType(runConfig), inst, query)
 			queryExecutionDuration += time.Since(startedAt)
 			return data, columns, nil, err
 		}
@@ -225,16 +237,17 @@ func (a *App) dbQueryWithCancel(
 			}, err)
 		}
 		if err != nil && isReadQuery && shouldRefreshCachedConnection(err) {
-			if a.invalidateCachedDatabase(runConfig, err) {
+			if a.invalidateQueryConnectionLane(runConfig, err, useMetadataLane) {
 				requestTrace.MarkRetry("cached connection refresh")
 				setRunningQueryCancellable(true)
 				lifecycle.markConnecting()
 				// 重建连接的开销同样归入取连接等待：它是这次查询真实付出的链路成本，
 				// 漏掉就会让「其余」一段凭空变大。
 				retryInst, retryWaitMs, retryErr := a.acquireQueryConnection(ctx, queryConnectionRequest{
-					config:      runConfig,
-					synchronous: auditOptions.synchronousConnectionWait,
-					forcePing:   true,
+					config:       runConfig,
+					synchronous:  auditOptions.synchronousConnectionWait,
+					forcePing:    true,
+					metadataLane: useMetadataLane,
 				})
 				connWaitMs += retryWaitMs
 				if retryErr != nil {
@@ -251,7 +264,7 @@ func (a *App) dbQueryWithCancel(
 				}
 			}
 		}
-		if err != nil && isReadQuery && !pluginQueryRequiresReadOnlyTransaction(auditOptions.source) {
+		if err != nil && isReadQuery && !enforceReadOnlyTx {
 			startedAt := time.Now()
 			streamRows, streamColumns, recovered, streamErr := fallbackReadQueryToStreamOnOversize(
 				ctx, runConfig, query, nil, err, activeInst,

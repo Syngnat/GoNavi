@@ -1,9 +1,17 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
-import { hasCatalog, loadCatalog, type I18nKey } from "./catalog";
+import {
+  getCatalogRevision,
+  hasCatalog,
+  hasCompleteCatalog,
+  loadCatalog,
+  subscribeCatalogChanges,
+  type I18nKey,
+} from "./catalog";
 import { t as translate } from "./index";
 import { resolveLanguage } from "./resolveLanguage";
 import { syncLanguageRuntime } from "./runtime";
 import type { I18nParams, LanguagePreference, SupportedLanguage } from "./types";
+import { scheduleAfterStartupPaint } from "../utils/postStartupWork";
 
 interface I18nContextValue {
   language: SupportedLanguage;
@@ -32,19 +40,35 @@ export const I18nProvider: React.FC<{
   const [readyLanguage, setReadyLanguage] = useState<SupportedLanguage | null>(() =>
     hasCatalog(language) ? language : null,
   );
+  const [catalogRevision, setCatalogRevision] = useState<number>(() => getCatalogRevision());
   // Keep the current tree on screen while a newly selected catalog loads.
   // Returning null here unmounted the whole client and caused a visible flash.
   const displayLanguage = hasCatalog(language) ? language : readyLanguage;
 
+  useEffect(() => subscribeCatalogChanges(() => {
+    setCatalogRevision(getCatalogRevision());
+  }), []);
+
   useEffect(() => {
-    if (hasCatalog(language)) {
+    if (hasCompleteCatalog(language)) {
       setReadyLanguage((current) => (current === language ? current : language));
       return;
     }
     let active = true;
-    void loadCatalog(language).then(() => {
-      if (active) setReadyLanguage(language);
-    });
+    const loadFullCatalog = () => {
+      void loadCatalog(language).then(() => {
+        if (active) setReadyLanguage(language);
+      });
+    };
+    if (hasCatalog(language)) {
+      setReadyLanguage((current) => (current === language ? current : language));
+      const cancel = scheduleAfterStartupPaint(loadFullCatalog);
+      return () => {
+        active = false;
+        cancel();
+      };
+    }
+    loadFullCatalog();
     return () => {
       active = false;
     };
@@ -61,7 +85,7 @@ export const I18nProvider: React.FC<{
       setPreference: onPreferenceChange,
       t: (key, params) => translate(key, params, displayLanguage ?? language),
     }),
-    [displayLanguage, language, onPreferenceChange, preference],
+    [catalogRevision, displayLanguage, language, onPreferenceChange, preference],
   );
 
   if (!displayLanguage) return null;

@@ -1,10 +1,14 @@
 package app
 
 import (
+	"context"
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestParseWindowsInstallerBrandIconOptionsInstall(t *testing.T) {
@@ -16,6 +20,8 @@ func TestParseWindowsInstallerBrandIconOptionsInstall(t *testing.T) {
 		"--start-menu", `C:\ProgramData\Microsoft\Windows\Start Menu\Programs\GoNavi.lnk`,
 		"--desktop", `C:\Users\Public\Desktop\GoNavi.lnk`,
 		"--staged-icons", `C:\Program Files\GoNavi\.`,
+		"--ensure-desktop-shortcut=1",
+		"--expected-target", `C:\Program Files\GoNavi\GoNavi.exe`,
 	})
 	if err != nil {
 		t.Fatalf("parse installer brand icon options: %v", err)
@@ -31,6 +37,12 @@ func TestParseWindowsInstallerBrandIconOptionsInstall(t *testing.T) {
 	}
 	if options.StartMenuShortcut == "" || options.DesktopShortcut == "" || options.StagedIconDirectory == "" {
 		t.Fatalf("install shortcut arguments were not parsed: %#v", options)
+	}
+	if !options.EnsureDesktopShortcut {
+		t.Fatalf("install desktop shortcut flag was not parsed: %#v", options)
+	}
+	if options.ExpectedTarget != `C:\Program Files\GoNavi\GoNavi.exe` {
+		t.Fatalf("unexpected install expected target: %q", options.ExpectedTarget)
 	}
 }
 
@@ -85,6 +97,8 @@ func TestBuildWindowsInstallerBrandIconPowerShellArgsInstall(t *testing.T) {
 		StartMenuShortcut:     `C:\ProgramData\Microsoft\Windows\Start Menu\Programs\GoNavi.lnk`,
 		DesktopShortcut:       `C:\Users\Public\Desktop\GoNavi.lnk`,
 		StagedIconDirectory:   `C:\Program Files\GoNavi\.`,
+		EnsureDesktopShortcut: true,
+		ExpectedTarget:        `C:\Program Files\GoNavi\GoNavi.exe`,
 	})
 	want := []string{
 		"-NoProfile",
@@ -97,6 +111,8 @@ func TestBuildWindowsInstallerBrandIconPowerShellArgsInstall(t *testing.T) {
 		"-StartMenuShortcut", `C:\ProgramData\Microsoft\Windows\Start Menu\Programs\GoNavi.lnk`,
 		"-DesktopShortcut", `C:\Users\Public\Desktop\GoNavi.lnk`,
 		"-StagedIconDirectory", `C:\Program Files\GoNavi\.`,
+		"-ExpectedTarget", `C:\Program Files\GoNavi\GoNavi.exe`,
+		"-EnsureDesktopShortcut",
 	}
 	if strings.Join(args, "\x00") != strings.Join(want, "\x00") {
 		t.Fatalf("unexpected install PowerShell arguments:\n got: %#v\nwant: %#v", args, want)
@@ -157,7 +173,15 @@ func TestWindowsInstallerBrandIconCustomActionsUseGuiHelper(t *testing.T) {
 			}
 		}
 	}
-
+	applyLine := findWindowsInstallerCustomActionLine(wxs, "SetApplyPersistedBrandIconCmd")
+	for _, required := range []string{
+		`--expected-target &quot;[INSTALLFOLDER]GoNavi.exe&quot;`,
+		`--ensure-desktop-shortcut=[INSTALLDESKTOPSHORTCUT]`,
+	} {
+		if !strings.Contains(applyLine, required) {
+			t.Fatalf("install brand icon action must pass %q:\n%s", required, applyLine)
+		}
+	}
 	if !strings.Contains(wxs, `ExeCommand="[ApplyPersistedBrandIcon]"`) ||
 		!strings.Contains(wxs, `ExeCommand="[UninstallBrandCleanup]"`) {
 		t.Fatal("deferred custom action wiring must stay unchanged")
@@ -179,4 +203,54 @@ func findWindowsInstallerCustomActionLine(wxs string, id string) string {
 		return ""
 	}
 	return wxs[start : index+end]
+}
+
+func TestHelperProcessInstallerBrandIconSleep(t *testing.T) {
+	if os.Getenv("GONAVI_TEST_INSTALLER_BRAND_ICON_SLEEP") != "1" {
+		return
+	}
+	time.Sleep(30 * time.Second)
+	os.Exit(0)
+}
+
+func TestRunWindowsInstallerBrandIconCommandEnforcesTimeout(t *testing.T) {
+	exePath, err := os.Executable()
+	if err != nil {
+		t.Fatalf("resolve test executable: %v", err)
+	}
+	start := time.Now()
+	_, runErr := runWindowsInstallerBrandIconCommand(
+		context.Background(),
+		150*time.Millisecond,
+		150*time.Millisecond,
+		exePath,
+		[]string{"-test.run=^TestHelperProcessInstallerBrandIconSleep$"},
+		func(cmd *exec.Cmd) {
+			cmd.Env = append(os.Environ(), "GONAVI_TEST_INSTALLER_BRAND_ICON_SLEEP=1")
+		},
+	)
+	elapsed := time.Since(start)
+	if !errors.Is(runErr, context.DeadlineExceeded) {
+		t.Fatalf("expected context.DeadlineExceeded, got %v (elapsed %s)", runErr, elapsed)
+	}
+	if elapsed > 5*time.Second {
+		t.Fatalf("command timeout took too long: %s", elapsed)
+	}
+}
+
+func TestWindowsInstallerBrandIconWindowsEntryUsesBoundedTimeout(t *testing.T) {
+	data, err := os.ReadFile("windows_installer_brand_icon_mode_windows.go")
+	if err != nil {
+		t.Fatalf("read windows_installer_brand_icon_mode_windows.go: %v", err)
+	}
+	source := string(data)
+	for _, token := range []string{
+		"runWindowsInstallerBrandIconCommand",
+		"windowsInstallerBrandIconTimeout",
+		"windowsInstallerBrandIconWaitDelay",
+	} {
+		if !strings.Contains(source, token) {
+			t.Fatalf("windows installer brand icon runner missing %q", token)
+		}
+	}
 }

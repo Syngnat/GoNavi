@@ -1,5 +1,6 @@
 import type { ConnectionConfig } from '../../types';
 import { isPostgresSchemaDialect } from '../../utils/connectionDriverType';
+import { resolveSqlDialect } from '../../utils/sqlDialect';
 
 export const QUERY_EDITOR_CURRENT_SCHEMA_SQL = 'SELECT current_schema() AS schema_name';
 
@@ -70,7 +71,19 @@ export const quotePostgresSearchPathIdentifier = (schemaName: string): string =>
   return normalized ? `"${normalized.replace(/"/g, '""')}"` : '';
 };
 
-export const applyQueryEditorSchemaSearchPath = <T extends Pick<ConnectionConfig, 'connectionParams'>>(
+const isKingbaseSchemaSearchPathTarget = (
+  config: Partial<Pick<ConnectionConfig, 'type' | 'driver' | 'oceanBaseProtocol'>>,
+): boolean => (
+  resolveSqlDialect(
+    String(config.type || ''),
+    String(config.driver || ''),
+    { oceanBaseProtocol: config.oceanBaseProtocol },
+  ) === 'kingbase'
+);
+
+export const applyQueryEditorSchemaSearchPath = <
+  T extends Pick<ConnectionConfig, 'connectionParams'> & Partial<Pick<ConnectionConfig, 'type' | 'driver' | 'oceanBaseProtocol'>>,
+>(
   config: T,
   schemaName: string,
 ): T => {
@@ -78,9 +91,24 @@ export const applyQueryEditorSchemaSearchPath = <T extends Pick<ConnectionConfig
   const selectedSearchPath = quotePostgresSearchPathIdentifier(normalizedSchemaName);
   if (!selectedSearchPath) return config;
 
-  const searchPath = normalizedSchemaName === 'public'
+  const isKingbase = isKingbaseSchemaSearchPathTarget(config);
+  const normalizedLower = normalizedSchemaName.toLowerCase();
+  let searchPath = normalizedSchemaName === 'public'
     ? selectedSearchPath
     : `${selectedSearchPath},"public"`;
+
+  // KingbaseES implicitly prepends sys_catalog ahead of search_path whenever
+  // sys_catalog is omitted, causing unqualified business tables such as
+  // sys_user to resolve to sys_catalog.sys_user instead of the selected schema.
+  if (isKingbase) {
+    if (normalizedLower === 'sys_catalog') {
+      searchPath = selectedSearchPath;
+    } else if (normalizedLower === 'public') {
+      searchPath = `${selectedSearchPath},"sys_catalog"`;
+    } else {
+      searchPath = `${selectedSearchPath},"public","sys_catalog"`;
+    }
+  }
 
   const params = new URLSearchParams(String(config.connectionParams || ''));
   params.set('search_path', searchPath);

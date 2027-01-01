@@ -169,6 +169,48 @@ describe('sidebar table clipboard resolution', () => {
     expect(command.kind).toBe('paste-views-cross-connection');
   });
 
+  it('ignores cross-object-kind paste when acceptedObjectKinds restricts the overview target', () => {
+    const tableEntry = resolveSidebarTableClipboardEntry(createTableNode(), connectionIds)!;
+    const viewEntry = resolveSidebarTableClipboardEntry({
+      key: 'conn-a-shop-view-active-orders',
+      title: 'active_orders',
+      type: 'view',
+      dataRef: {
+        id: 'conn-a',
+        dbName: 'shop',
+        schemaName: '',
+        viewName: 'active_orders',
+        config: { type: 'mysql' },
+      },
+    }, connectionIds)!;
+
+    expect(resolveSidebarTableClipboardCommand({
+      event: createKeyEvent({ key: 'v', code: 'KeyV', metaKey: true }),
+      shortcutPlatform: 'mac',
+      selectedNodes: [createDatabaseNode('conn-a', 'shop')],
+      clipboard: [tableEntry],
+      connectionIds,
+      acceptedObjectKinds: ['view'],
+    }).kind).toBe('none');
+
+    expect(resolveSidebarTableClipboardCommand({
+      event: createKeyEvent({ key: 'v', code: 'KeyV', metaKey: true }),
+      shortcutPlatform: 'mac',
+      selectedNodes: [createDatabaseNode('conn-a', 'shop')],
+      clipboard: [viewEntry],
+      connectionIds,
+      acceptedObjectKinds: ['table'],
+    }).kind).toBe('none');
+
+    expect(resolveSidebarTableClipboardPasteEventCommand({
+      event: createClipboardEvent({ type: 'paste' }),
+      selectedNodes: [createDatabaseNode('conn-a', 'shop')],
+      clipboard: [tableEntry],
+      connectionIds,
+      acceptedObjectKinds: ['view'],
+    }).kind).toBe('none');
+  });
+
   it('resolves multiple table nodes and rejects mixed non-table selections', () => {
     const customers = createTableNode({
       key: 'conn-a-shop-table-customers',
@@ -246,6 +288,23 @@ describe('sidebar table clipboard resolution', () => {
     });
 
     expect(resolveSidebarTableClipboardTarget(createTableNode(), connectionIds)).toEqual({
+      connectionId: 'conn-a',
+      database: 'shop',
+      schema: '',
+    });
+
+    const viewsGroup = {
+      key: 'conn-a-shop-views',
+      title: '视图',
+      type: 'object-group',
+      dataRef: {
+        id: 'conn-a',
+        dbName: 'shop',
+        schemaName: '',
+        groupKey: 'views',
+      },
+    };
+    expect(resolveSidebarTableClipboardTarget(viewsGroup, connectionIds)).toEqual({
       connectionId: 'conn-a',
       database: 'shop',
       schema: '',

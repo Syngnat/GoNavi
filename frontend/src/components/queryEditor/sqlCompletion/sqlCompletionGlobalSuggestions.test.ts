@@ -381,4 +381,30 @@ describe('buildSqlCompletionGlobalSuggestions', () => {
 
         expect(labels).toEqual(['local_order', 'CRH_FUS', 'CRH_USER', 'CRH_FUS.remote_order']);
     });
+
+    it('appends trailing space and chains triggerSuggest when accepting WHERE/FROM clause keywords', () => {
+        const { suggestions } = buildSqlCompletionGlobalSuggestions(buildInput({
+            foundTables: new Set(['mkefu_ai_dev\u0000wechat_customer_company_info']),
+            wordPrefix: 'wh',
+            rawWordPrefix: 'wh',
+            dialectKeywords: ['WHERE', 'FROM', 'SELECT'],
+            hasTrailingSpaceAfterWord: false,
+        }) as any);
+
+        const whereItem = suggestions.find((item: any) => item.label === 'WHERE');
+        expect(whereItem?.insertText).toBe('WHERE ');
+        expect(whereItem?.command?.id).toBe('editor.action.triggerSuggest');
+
+        // Do not append duplicate space when editing mid-line before an existing space.
+        const midLine = buildSqlCompletionGlobalSuggestions(buildInput({
+            foundTables: new Set(['mkefu_ai_dev\u0000wechat_customer_company_info']),
+            wordPrefix: 'wh',
+            rawWordPrefix: 'wh',
+            dialectKeywords: ['WHERE'],
+            hasTrailingSpaceAfterWord: true,
+        }) as any);
+        const midWhereItem = midLine.suggestions.find((item: any) => item.label === 'WHERE');
+        expect(midWhereItem?.insertText).toBe('WHERE');
+        expect(midWhereItem?.command).toBeUndefined();
+    });
 });

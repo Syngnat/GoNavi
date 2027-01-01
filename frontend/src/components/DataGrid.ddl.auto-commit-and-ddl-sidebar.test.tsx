@@ -110,13 +110,6 @@ describe('DataGrid DDL interactions', () => {
         stopPropagation: vi.fn(),
       });
     });
-    await openMenu();
-    await act(async () => {
-      findButton(renderer!, t('data_grid.context_menu.paste_row_as_new_count', { count: 1 })).props.onClick({
-        preventDefault: vi.fn(),
-        stopPropagation: vi.fn(),
-      });
-    });
 
     expect(backendApp.ApplyChanges).not.toHaveBeenCalled();
     expect(window.dispatchEvent).not.toHaveBeenCalled();

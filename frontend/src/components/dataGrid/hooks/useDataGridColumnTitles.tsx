@@ -13,6 +13,7 @@ import {
     filterRowsByGridConditions,
 } from '../../../utils/dataGridClientFilter';
 import DataGridColumnTitle, { type DataGridColumnFilterDraft } from '../../DataGridColumnTitle';
+import { useColumnDatabaseValueCountsLoader } from '../columnValueCounts/useColumnDatabaseValueCountsLoader';
 import { useDataGridDdlView } from '../../useDataGridDdlView';
 import { isEditableElement, isShortcutMatch } from '../../../utils/shortcuts';
 import { syncDataGridCellSelectionVisuals } from '../../dataGridCellHighlight';
@@ -187,18 +188,28 @@ export const useDataGridColumnTitles = ({
             return counts;
         };
     }, [exportScope, filterConditions, rowsBeforeClientFilter]);
+    const { getColumnDatabaseValueCountsProvider } = useColumnDatabaseValueCountsLoader({
+        exportScope,
+        currentConnConfig,
+        connectionId,
+        dbName,
+        tableName,
+        dbType,
+        appliedFilterConditions,
+        quickWhereCondition,
+        getColumnFilterType,
+    });
     const columnHeaderFilterEnabled = !!onApplyFilter || exportScope === 'queryResult';
     const columnHeaderFilterOpOptions = useMemo(
         () => filterOpOptions.filter((option) => option.value !== 'CUSTOM'),
         [filterOpOptions],
     );
     const getColumnHeaderFilterState = useCallback((columnName: string) => {
-        const normalizedName = String(columnName || '').trim();
         const columnFilterConditions = filterConditions.filter((cond) => (
-            String(cond?.column || '') === normalizedName && String(cond?.op || '') !== 'CUSTOM'
+            cond.column === columnName && cond.op !== 'CUSTOM'
         ));
         const firstCondition = columnFilterConditions[0];
-        const defaultOperator = resolveDefaultGridFilterOperator(getColumnFilterType(normalizedName));
+        const defaultOperator = resolveDefaultGridFilterOperator(getColumnFilterType(columnName));
         return {
             active: columnFilterConditions.some((cond) => cond.enabled !== false),
             defaultOperator,
@@ -241,6 +252,7 @@ export const useDataGridColumnTitles = ({
                 translate={translateDataGrid}
                 onOpenForeignKey={foreignKeyTarget ? () => openForeignKeyTarget(foreignKeyTarget) : undefined}
                 loadCurrentValueCounts={() => getCurrentColumnValueCounts(normalizedName)}
+                databaseValueCounts={columnFilterState ? getColumnDatabaseValueCountsProvider(normalizedName) : null}
                 columnFilter={columnFilterState ? {
                     active: columnFilterState.active,
                     operatorOptions: columnHeaderFilterOpOptions,
@@ -277,6 +289,7 @@ export const useDataGridColumnTitles = ({
         densityParams.metaFontSize,
         foreignKeyMap,
         foreignKeyMapByLowerName,
+        getColumnDatabaseValueCountsProvider,
         getColumnHeaderFilterState,
         getCurrentColumnValueCounts,
         highlightedColumnName,
@@ -294,15 +307,19 @@ export const useDataGridColumnTitles = ({
 
     useEffect(() => { selectedRowKeysRef.current = selectedRowKeys; }, [selectedRowKeys]);
 
+    const prevAddedRowCountRef = useRef(addedRows.length);
+
     useEffect(() => {
-        if (!pendingScrollToBottomRef.current) return;
+        const addedRowCountIncreased = addedRows.length > prevAddedRowCountRef.current;
+        prevAddedRowCountRef.current = addedRows.length;
+        if (!pendingScrollToBottomRef.current && !addedRowCountIncreased) return;
         pendingScrollToBottomRef.current = false;
-        // 等待 Table 渲染出新增行后再滚动到底部（virtual 模式也适用）
+        // 等待 Table 渲染出新增行后再滚动到底部（virtual 模式与多行粘贴追加也适用）
         requestAnimationFrame(() => {
             scrollTableBodyToBottom();
             requestAnimationFrame(() => scrollTableBodyToBottom());
         });
-    }, [addedRows.length, scrollTableBodyToBottom]);
+    }, [addedRows.length, pendingScrollToBottomRef, scrollTableBodyToBottom]);
 
     const rowKeyStr = useCallback((k: React.Key) => String(k), []);
 

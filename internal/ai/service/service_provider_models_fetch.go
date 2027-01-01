@@ -120,7 +120,7 @@ func newAnthropicMessagesHealthCheckRequest(config ai.ProviderConfig) (*http.Req
 			{"role": "user", "content": "ping"},
 		},
 	}
-	bodyBytes, err := json.Marshal(body)
+	bodyBytes, _, err := provider.MarshalRequestBodyWithExtra(body, config.ExtraBody)
 	if err != nil {
 		return nil, fmt.Errorf("serialize request failed: %w", err)
 	}
@@ -237,12 +237,7 @@ func fetchAnthropicModels(config ai.ProviderConfig, localizer *i18n.Localizer) (
 
 // fetchGeminiModels 获取 Gemini API 的模型列表
 func fetchGeminiModels(config ai.ProviderConfig, localizer *i18n.Localizer) ([]string, error) {
-	baseURL := strings.TrimRight(strings.TrimSpace(config.BaseURL), "/")
-	if baseURL == "" {
-		baseURL = "https://generativelanguage.googleapis.com"
-	}
-
-	req, err := http.NewRequest("GET", baseURL+"/v1beta/models?key="+config.APIKey, nil)
+	req, err := newModelsRequest(config, localizer)
 	if err != nil {
 		return nil, localizeModelListRequestCreateError(localizer, err)
 	}

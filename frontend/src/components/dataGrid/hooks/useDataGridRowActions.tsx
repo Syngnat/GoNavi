@@ -64,6 +64,9 @@ export interface UseDataGridRowActionsInput {
     baseData: DataGridColumnTitlesApi['baseData'];
     normalizeCommitCellValue: DataGridTableMetricsApi['normalizeCommitCellValue'];
     shouldCommitColumn: DataGridCoreStateApi['shouldCommitColumn'];
+    isSQLiteTable: DataGridCoreStateApi['isSQLiteTable'];
+    columnMetaMap: DataGridTableMetricsApi['columnMetaMap'];
+    columnMetaMapByLowerName: DataGridTableMetricsApi['columnMetaMapByLowerName'];
     rowLocatorMessages: DataGridCoreStateApi['rowLocatorMessages'];
     setPreviewSqlData: DataGridTableMetricsApi['setPreviewSqlData'];
     setPreviewModalOpen: DataGridTableMetricsApi['setPreviewModalOpen'];
@@ -78,7 +81,7 @@ export const useDataGridRowActions = ({
     selectedRowKeys, copiedRowsForPaste, pastedRowSequenceRef, setSelectedRowKeys,
     deleteTargetRowKeys, addedRowKeySet, deletedRowKeys, setDeletedRowKeys, cellEditMode,
     resetCellSelection, connectionId, tableName, dbName, connections, addedRows, modifiedRows,
-    baseData, normalizeCommitCellValue, shouldCommitColumn, rowLocatorMessages, setPreviewSqlData,
+    baseData, normalizeCommitCellValue, shouldCommitColumn, isSQLiteTable, columnMetaMap, columnMetaMapByLowerName, rowLocatorMessages, setPreviewSqlData,
     setPreviewModalOpen,
 }: UseDataGridRowActionsInput) => {
     const rowNumberColumn = useMemo<ColumnType<any>>(() => ({
@@ -127,6 +130,8 @@ export const useDataGridRowActions = ({
                 minWidth: rowNumberColumnWidth,
                 maxWidth: rowNumberColumnWidth,
                 flex: `0 0 ${rowNumberColumnWidth}px`,
+                userSelect: 'none',
+                WebkitUserSelect: 'none',
             },
         }),
         onCell: (record: Item, index?: number) => ({
@@ -138,6 +143,8 @@ export const useDataGridRowActions = ({
                 flex: `0 0 ${rowNumberColumnWidth}px`,
                 padding: 0,
                 textAlign: 'center' as const,
+                userSelect: 'none',
+                WebkitUserSelect: 'none',
               },
             onClick: (event: React.MouseEvent<HTMLElement>) => {
                 event.stopPropagation();
@@ -166,6 +173,8 @@ export const useDataGridRowActions = ({
                         alignItems: 'center',
                         justifyContent: 'center',
                         cursor: 'pointer',
+                        userSelect: 'none',
+                        WebkitUserSelect: 'none',
                     }}
                     onDoubleClick={(event) => {
                         event.preventDefault();
@@ -208,9 +217,37 @@ export const useDataGridRowActions = ({
 
     const handleAddRow = useDataGridAddRow({
         canModifyData, visibleColumnNames, pendingScrollToBottomRef, setAddedRows,
+        setSelectedRowKeys, resetCellSelection,
     });
 
-    const copyRowsForPaste = useCallback((keys: React.Key[]) => {
+    const appendCopiedRowsAsNew = useCallback((
+        sourceRows: Array<Record<string, unknown>>,
+        successMessageKey: 'data_grid.message.duplicated_rows_as_new' | 'data_grid.message.pasted_rows_as_new',
+    ) => {
+        if (!canModifyData) return false;
+        const nextRows = buildPastedRowsFromCopiedRows({
+            rows: sourceRows,
+            columnNames: displayOutputColumnNames.filter((columnName) => isWritableResultColumn(columnName, effectiveEditLocator)),
+            rowKeyField: GONAVI_ROW_KEY,
+            createRowKey: (index) => {
+                pastedRowSequenceRef.current += 1;
+                return `paste-${Date.now()}-${pastedRowSequenceRef.current}-${index}`;
+            },
+        });
+        if (nextRows.length === 0) {
+            void message.info(translateDataGrid('data_grid.message.no_pasteable_rows'));
+            return false;
+        }
+
+        pendingScrollToBottomRef.current = true;
+        resetCellSelection();
+        setAddedRows(prev => [...prev, ...nextRows]);
+        setSelectedRowKeys(nextRows.map(row => row[GONAVI_ROW_KEY]));
+        void message.success(translateDataGrid(successMessageKey, { count: nextRows.length }));
+        return true;
+    }, [canModifyData, displayOutputColumnNames, effectiveEditLocator, pendingScrollToBottomRef, pastedRowSequenceRef, resetCellSelection, setAddedRows, setSelectedRowKeys, translateDataGrid]);
+
+    const copyRowsForPaste = useCallback((keys: React.Key[], options?: { insertImmediately?: boolean }) => {
         if (keys.length === 0) {
             void message.info(translateDataGrid('data_grid.message.select_rows_to_copy'));
             return;
@@ -228,12 +265,12 @@ export const useDataGridRowActions = ({
         }
 
         setCopiedRowsForPaste(copiedRows);
+        if (options?.insertImmediately && canModifyData) {
+            appendCopiedRowsAsNew(copiedRows, 'data_grid.message.duplicated_rows_as_new');
+            return;
+        }
         void message.success(translateDataGrid('data_grid.message.copied_rows', { count: copiedRows.length }));
-    }, [mergedDisplayData, displayOutputColumnNames, rowKeyStr, effectiveEditLocator, translateDataGrid]);
-
-    const handleCopySelectedRowsForPaste = useCallback(() => {
-        copyRowsForPaste(selectedRowKeys);
-    }, [copyRowsForPaste, selectedRowKeys]);
+    }, [appendCopiedRowsAsNew, canModifyData, mergedDisplayData, displayOutputColumnNames, rowKeyStr, effectiveEditLocator, setCopiedRowsForPaste, translateDataGrid]);
 
     const handlePasteCopiedRowsAsNew = useCallback(() => {
         if (!canModifyData) return;
@@ -241,26 +278,8 @@ export const useDataGridRowActions = ({
             void message.info(translateDataGrid('data_grid.message.copy_rows_first'));
             return;
         }
-
-        const nextRows = buildPastedRowsFromCopiedRows({
-            rows: copiedRowsForPaste,
-            columnNames: displayOutputColumnNames.filter((columnName) => isWritableResultColumn(columnName, effectiveEditLocator)),
-            rowKeyField: GONAVI_ROW_KEY,
-            createRowKey: (index) => {
-                pastedRowSequenceRef.current += 1;
-                return `paste-${Date.now()}-${pastedRowSequenceRef.current}-${index}`;
-            },
-        });
-        if (nextRows.length === 0) {
-            void message.info(translateDataGrid('data_grid.message.no_pasteable_rows'));
-            return;
-        }
-
-        pendingScrollToBottomRef.current = true;
-        setAddedRows(prev => [...prev, ...nextRows]);
-        setSelectedRowKeys(nextRows.map(row => row[GONAVI_ROW_KEY]));
-        void message.success(translateDataGrid('data_grid.message.pasted_rows_as_new', { count: nextRows.length }));
-    }, [canModifyData, copiedRowsForPaste, displayOutputColumnNames, effectiveEditLocator, translateDataGrid]);
+        appendCopiedRowsAsNew(copiedRowsForPaste, 'data_grid.message.pasted_rows_as_new');
+    }, [appendCopiedRowsAsNew, canModifyData, copiedRowsForPaste, translateDataGrid]);
 
     const handleDeleteSelected = () => {
         if (!canModifyData) return;
@@ -312,10 +331,12 @@ export const useDataGridRowActions = ({
             deletedRowKeys,
             data: baseData,
             editLocator: effectiveEditLocator,
+            isSQLiteTable,
             visibleColumnNames,
             rowKeyToString: rowKeyStr,
             normalizeCommitCellValue,
             shouldCommitColumn,
+            getColumnType: (columnName) => (columnMetaMap[columnName] || columnMetaMapByLowerName[columnName.toLowerCase()])?.type,
             rowLocatorMessages,
         });
         if (!changeSetResult.ok) {
@@ -358,7 +379,8 @@ export const useDataGridRowActions = ({
             void message.error(translateDataGrid('data_grid.message.preview_sql_failed_detail', { detail: rawErrorMessage }));
         }
     }, [addedRows, modifiedRows, deletedRowKeys, baseData, effectiveEditLocator,
-        visibleColumnNames, rowKeyStr, normalizeCommitCellValue, shouldCommitColumn,
+        visibleColumnNames, rowKeyStr, normalizeCommitCellValue, shouldCommitColumn, isSQLiteTable,
+        columnMetaMap, columnMetaMapByLowerName,
         connectionId, tableName, connections, rowLocatorMessages, translateDataGrid]);
     return {
         tableColumns, handleAddRow, copyRowsForPaste, handlePasteCopiedRowsAsNew,

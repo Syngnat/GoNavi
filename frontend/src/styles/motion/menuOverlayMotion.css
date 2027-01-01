@@ -1,0 +1,197 @@
+/* GoNavi Menu, Overlay, Modal & Drawer Motion
+ * 1. Animates ONLY inner visual surfaces (never rc-trigger popupEle roots such as
+ *    .ant-select-dropdown, .ant-dropdown, .ant-popover, .ant-tooltip, .ant-picker-dropdown,
+ *    or .ant-cascader-dropdown, and never rc-motion-driven .ant-modal-mask / .ant-drawer-mask
+ *    roots whose animation-name swaps on enter-active removal and would replay from opacity: 0).
+ * 2. Splits opacity (smooth ease-out) from transform (spring pop) so opacity never flickers.
+ * 3. Animates .ant-popover-content / .ant-tooltip-content so popup arrows stay aligned.
+ * 4. All interactive hover/active shifts use token variables (identity in reduced/low-spec).
+ */
+
+@keyframes gn-overlay-opacity-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes gn-menu-surface-transform-in {
+  from {
+    transform: translate3d(0, calc(var(--gn-motion-distance-sm, 8px) * -0.75), 0)
+      scale(var(--gn-motion-scale-enter, 0.945));
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes gn-submenu-flyout-transform-in {
+  from {
+    transform: translate3d(calc(var(--gn-motion-distance-sm, 8px) * -0.85), 0, 0)
+      scale(var(--gn-motion-scale-enter, 0.945));
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes gn-modal-surface-transform-in {
+  from {
+    transform: translate3d(0, var(--gn-motion-distance-md, 14px), 0)
+      scale(var(--gn-motion-scale-enter, 0.945));
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes gn-drawer-slide-from-right {
+  from { transform: translate3d(var(--gn-motion-distance-dock, 26px), 0, 0); }
+  to { transform: none; }
+}
+
+@keyframes gn-drawer-slide-from-left {
+  from { transform: translate3d(calc(var(--gn-motion-distance-dock, 26px) * -1), 0, 0); }
+  to { transform: none; }
+}
+
+@keyframes gn-drawer-slide-from-bottom {
+  from { transform: translate3d(0, var(--gn-motion-distance-dock, 26px), 0); }
+  to { transform: none; }
+}
+
+@keyframes gn-drawer-slide-from-top {
+  from { transform: translate3d(0, calc(var(--gn-motion-distance-dock, 26px) * -1), 0); }
+  to { transform: none; }
+}
+
+/* 1. Custom V2 Context Menus, Portal Menus & Monaco Context Menu */
+body[data-ui-version="v2"] .gn-v2-action-menu-surface,
+body[data-ui-version="v2"] .gn-v2-table-context-menu,
+body[data-ui-version="v2"] .gn-v2-context-menu,
+body[data-ui-version="v2"] .monaco-menu {
+  transform-origin: top left;
+  animation:
+    gn-overlay-opacity-in var(--gn-dur-fast, 180ms) var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards,
+    gn-menu-surface-transform-in var(--gn-dur-base, 260ms) var(--gn-ease-pop, cubic-bezier(0.34, 1.32, 0.64, 1)) backwards;
+}
+
+body[data-ui-version="v2"] .gn-v2-context-menu-submenu-flyout,
+body[data-ui-version="v2"] .gn-v2-sidebar-context-menu-portal .ant-menu-submenu-popup:not(.ant-menu-submenu-hidden) > .ant-menu,
+body[data-ui-version="v2"] .ant-dropdown-menu-submenu-popup:not(.ant-dropdown-menu-submenu-popup-hidden) > .ant-dropdown-menu {
+  transform-origin: left top;
+  animation:
+    gn-overlay-opacity-in var(--gn-dur-fast, 180ms) var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards,
+    gn-submenu-flyout-transform-in var(--gn-dur-base, 260ms) var(--gn-ease-pop, cubic-bezier(0.34, 1.32, 0.64, 1)) backwards;
+}
+
+/* 2. AntD Dropdowns, Selects, Popovers, Tooltips, Date Pickers & Cascaders
+ *    Always target an inner surface descendant rather than the rc-trigger popup root. */
+body[data-ui-version="v2"] .ant-dropdown:not(.ant-dropdown-hidden) > .ant-dropdown-menu,
+body[data-ui-version="v2"] .ant-select-dropdown:not(.ant-select-dropdown-hidden):not(.ant-cascader-dropdown) > div,
+body[data-ui-version="v2"] .ant-popover:not(.ant-popover-hidden) .ant-popover-content,
+body[data-ui-version="v2"] .ant-tooltip:not(.ant-tooltip-hidden) .ant-tooltip-content,
+body[data-ui-version="v2"] .ant-picker-dropdown:not(.ant-picker-dropdown-hidden) .ant-picker-panel-container,
+body[data-ui-version="v2"] .ant-cascader-dropdown:not(.ant-cascader-dropdown-hidden) .ant-cascader-menus {
+  transform-origin: top center;
+  animation:
+    gn-overlay-opacity-in var(--gn-dur-fast, 180ms) var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards,
+    gn-menu-surface-transform-in var(--gn-dur-base, 260ms) var(--gn-ease-pop, cubic-bezier(0.34, 1.32, 0.64, 1)) backwards;
+}
+
+/* 3. Modals, Confirm Dialogs, Drawers & Notifications
+ *    AntD's .ant-modal-mask and .ant-drawer-mask are driven directly by rc-motion
+ *    (ant-fade / ant-drawer-mask-motion); setting a resting animation on them conflicts with
+ *    higher-specificity -enter-active rules and restarts the backdrop from opacity: 0 after
+ *    enter finishes, flashing the whole screen. Only refine timing on the active enter classes. */
+.gonavi-confirm-open {
+  animation: gn-overlay-opacity-in var(--gn-dur-base, 260ms) var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
+}
+
+body[data-ui-version="v2"] .ant-modal-root .ant-modal-mask.ant-fade-enter,
+body[data-ui-version="v2"] .ant-modal-root .ant-modal-mask.ant-fade-appear {
+  animation-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+body[data-ui-version="v2"] .ant-modal-content,
+.gonavi-confirm-card {
+  animation:
+    gn-overlay-opacity-in var(--gn-dur-fast, 180ms) var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards,
+    gn-modal-surface-transform-in var(--gn-dur-panel, 320ms) var(--gn-ease-pop, cubic-bezier(0.34, 1.32, 0.64, 1)) backwards;
+}
+
+body[data-ui-version="v2"] .ant-drawer-right .ant-drawer-content-wrapper {
+  animation:
+    gn-overlay-opacity-in var(--gn-dur-fast, 180ms) var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards,
+    gn-drawer-slide-from-right var(--gn-dur-panel, 320ms) var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
+}
+
+body[data-ui-version="v2"] .ant-drawer-left .ant-drawer-content-wrapper {
+  animation:
+    gn-overlay-opacity-in var(--gn-dur-fast, 180ms) var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards,
+    gn-drawer-slide-from-left var(--gn-dur-panel, 320ms) var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
+}
+
+body[data-ui-version="v2"] .ant-drawer-bottom .ant-drawer-content-wrapper {
+  animation:
+    gn-overlay-opacity-in var(--gn-dur-fast, 180ms) var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards,
+    gn-drawer-slide-from-bottom var(--gn-dur-panel, 320ms) var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
+}
+
+body[data-ui-version="v2"] .ant-drawer-top .ant-drawer-content-wrapper {
+  animation:
+    gn-overlay-opacity-in var(--gn-dur-fast, 180ms) var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards,
+    gn-drawer-slide-from-top var(--gn-dur-panel, 320ms) var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
+}
+
+body[data-ui-version="v2"] .ant-message-notice-content,
+body[data-ui-version="v2"] .ant-notification-notice {
+  animation:
+    gn-overlay-opacity-in var(--gn-dur-fast, 180ms) var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards,
+    gn-menu-surface-transform-in var(--gn-dur-base, 260ms) var(--gn-ease-pop, cubic-bezier(0.34, 1.32, 0.64, 1)) backwards;
+}
+
+/* 4. Tactile Menu Row Hover Glide & Icon Pop (token-driven for zero reduced-motion drift) */
+body[data-ui-version="v2"] .gn-v2-context-menu-item,
+body[data-ui-version="v2"] .ant-dropdown-menu-item,
+body[data-ui-version="v2"] .ant-dropdown-menu-submenu-title,
+body[data-ui-version="v2"] .gn-v2-sidebar-node-menu.ant-menu .ant-menu-item,
+body[data-ui-version="v2"] .gn-v2-sidebar-node-menu.ant-menu .ant-menu-submenu-title,
+body[data-ui-version="v2"] .gn-v2-sidebar-context-menu-portal .ant-menu-submenu-popup .ant-menu-item,
+body[data-ui-version="v2"] .ant-select-item-option,
+body[data-ui-version="v2"] .monaco-menu .action-menu-item {
+  transition-property: background-color, color;
+  transition-duration: var(--gn-dur-fast, 180ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+body[data-ui-version="v2"] .gn-v2-context-menu-item-title,
+body[data-ui-version="v2"] .gn-v2-context-menu-item-icon,
+body[data-ui-version="v2"] .gn-v2-context-menu-submenu-arrow,
+body[data-ui-version="v2"] .ant-dropdown-menu-title-content,
+body[data-ui-version="v2"] .ant-dropdown-menu-item-icon,
+body[data-ui-version="v2"] .ant-select-item-option-content {
+  transition-property: transform, color;
+  transition-duration: var(--gn-dur-fast, 180ms);
+  transition-timing-function: var(--gn-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+body[data-ui-version="v2"] .gn-v2-context-menu-item:hover:not(.is-disabled):not(:disabled) .gn-v2-context-menu-item-title,
+body[data-ui-version="v2"] .ant-dropdown-menu-item:hover:not(.ant-dropdown-menu-item-disabled) .ant-dropdown-menu-title-content,
+body[data-ui-version="v2"] .ant-dropdown-menu-submenu:not(.ant-dropdown-menu-submenu-disabled) > .ant-dropdown-menu-submenu-title:hover .ant-dropdown-menu-title-content,
+body[data-ui-version="v2"] .ant-select-item-option-active:not(.ant-select-item-option-disabled) .ant-select-item-option-content {
+  transform: translate3d(var(--gn-motion-hover-nudge, 2.5px), 0, 0);
+}
+
+body[data-ui-version="v2"] .gn-v2-context-menu-item:hover:not(.is-disabled):not(:disabled) .gn-v2-context-menu-item-icon,
+body[data-ui-version="v2"] .ant-dropdown-menu-item:hover:not(.ant-dropdown-menu-item-disabled) .ant-dropdown-menu-item-icon {
+  transform: scale(var(--gn-motion-icon-hover-scale, 1.1));
+}
+
+body[data-ui-version="v2"] .gn-v2-context-menu-item:hover:not(.is-disabled):not(:disabled) .gn-v2-context-menu-submenu-arrow,
+body[data-ui-version="v2"] .gn-v2-context-menu-submenu-trigger.is-submenu-open .gn-v2-context-menu-submenu-arrow {
+  transform: translate3d(var(--gn-motion-hover-nudge, 2.5px), 0, 0);
+}
+
+body[data-ui-version="v2"] .gn-v2-context-menu-item:active:not(.is-disabled):not(:disabled) .gn-v2-context-menu-item-title,
+body[data-ui-version="v2"] .ant-dropdown-menu-item:active:not(.ant-dropdown-menu-item-disabled) .ant-dropdown-menu-title-content {
+  transform: scale(var(--gn-motion-card-press-scale, 0.985));
+}

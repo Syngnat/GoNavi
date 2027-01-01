@@ -23,6 +23,11 @@ import { t } from '../../i18n';
 import { useStore } from '../../store';
 import { buildRpcConnectionConfig } from '../../utils/connectionRpcConfig';
 import { getRedisDbAlias, buildRedisDbNodeLabel } from '../../utils/redisDbAlias';
+import { foldRedisSidebarOverview } from './redisSidebarOverview';
+import {
+  foldRedisDatabaseKeyCounts,
+  setRedisSidebarOverviewCache,
+} from './redisSidebarOverviewCache';
 import { buildNacosNamespaceTreeNode as buildNamespaceNode } from './nacosNamespaceTreeNode';
 import { buildXxlJobTreeNodes, isXxlJobConnection } from './xxlJobSidebarNodes';
 import { resolveNacosConnectionScope } from '../../utils/nacosConnectionScope';
@@ -234,6 +239,11 @@ export const useSidebarDatabaseLoader = ({
                             dbs = dbs.filter((db) => currentConnection.includeRedisDatabases!.includes(db.dbIndex));
                         }
                         replaceTreeNodeChildren(node.key, dbs, currentConnection);
+                        setRedisSidebarOverviewCache(
+                            currentConnection,
+                            foldRedisSidebarOverview(dbs),
+                            foldRedisDatabaseKeyCounts(redisRows),
+                        );
                         shouldMarkConnectionSuccess = true;
                     } else {
                         setConnectionStates(prev => ({ ...prev, [currentConnection.id]: 'error' }));
@@ -431,7 +441,12 @@ export const useSidebarDatabaseLoader = ({
             };
   
   	      try {
-  	          const res = await DBGetDatabases(buildRpcConnectionConfig(config) as any);
+  	          // 侧栏 Host 展开、双击与刷新均属于显式人工连接/刷新，透传 forceRefresh
+  	          // 让后端清掉陈旧失败冷却，避免与错误提示中的“重试”行为不一致。
+  	          const res = await DBGetDatabases(buildRpcConnectionConfig(config, {
+  	              id: conn.id,
+  	              metadataScope: { forceRefresh: true },
+  	          }) as any);
                 const currentConnection = resolveCurrentDatabaseRequestConnection();
                 if (!currentConnection) {
                     return;

@@ -9,9 +9,16 @@ import (
 	"unicode"
 
 	"GoNavi-Wails/internal/connection"
+
+	mysql "github.com/go-sql-driver/mysql"
 )
 
-const maxSessionIdentifierLength = 512
+const (
+	maxSessionIdentifierLength = 512
+	// mysqlErrNoSuchThread is MySQL/MariaDB/OceanBase/Doris ER_NO_SUCH_THREAD,
+	// returned when KILL [QUERY|CONNECTION] targets a session that already exited.
+	mysqlErrNoSuchThread uint16 = 1094
+)
 
 var (
 	// ErrSessionActionRejected means the server ran the statement but reported
@@ -311,7 +318,7 @@ func executeSessionActionStatement(
 	if statement.expectBoolean {
 		rows, _, err := querySessionContext(ctx, database, statement.sql)
 		if err != nil {
-			return err
+			return classifySessionActionError(err)
 		}
 		if !firstSessionBoolean(rows) {
 			return ErrSessionActionRejected
@@ -319,6 +326,17 @@ func executeSessionActionStatement(
 		return nil
 	}
 	_, err := execSessionContext(ctx, database, statement.sql)
+	return classifySessionActionError(err)
+}
+
+func classifySessionActionError(err error) error {
+	if err == nil {
+		return nil
+	}
+	var mysqlErr *mysql.MySQLError
+	if errors.As(err, &mysqlErr) && mysqlErr.Number == mysqlErrNoSuchThread {
+		return fmt.Errorf("%w: %w", ErrSessionActionRejected, err)
+	}
 	return err
 }
 

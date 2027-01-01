@@ -35,6 +35,8 @@ func (c *hiveAgentStreamConsumer) SetColumnDefinitions(columns []connection.Colu
 		return fmt.Errorf("invalid Hive typed stream metadata order")
 	}
 	c.target.columns = append([]string(nil), c.names...)
+	c.target.columnsSet = true
+	c.target.columnsSent = true
 	c.sent = true
 	return c.target.writer.write(agentResponse{ID: c.target.requestID, Success: true, ChunkType: agentChunkColumns, Fields: c.names, Data: columns})
 }

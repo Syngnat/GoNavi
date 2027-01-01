@@ -302,6 +302,9 @@ export const useDataGridFilters = ({
     setFilterConditions((prev) => prev.map((cond) => {
       if (cond.id !== id) return cond;
       const next: GridFilterConditionState = { ...cond, [field]: val } as GridFilterConditionState;
+      if (field === 'column' || field === 'op' || field === 'value' || field === 'value2') {
+        next.valueSelection = undefined;
+      }
       if (field === 'column') {
         next.op = resolveNextGridFilterOperatorForColumnChange({
           currentOperator: cond.op,
@@ -369,7 +372,7 @@ export const useDataGridFilters = ({
   }, [applyQuickWhereCondition, filterConditions, onApplyFilter]);
 
   const applyColumnFilter = React.useCallback((draft: GridColumnFilterDraft): boolean => {
-    const column = String(draft?.column || '').trim();
+    const column = draft?.column;
     if (!column) return false;
     if (!applyQuickWhereCondition()) return false;
 
@@ -384,11 +387,13 @@ export const useDataGridFilters = ({
     });
     autoDefaultFilterIdsRef.current.delete(id);
 
+    const columnType = getColumnFilterType(column);
     const nextCondition: GridFilterConditionState = {
       id,
       enabled: true,
       logic: normalizeFilterLogic(existingPrimary?.logic),
       column,
+      ...(draft.valueSelection && columnType ? { columnType } : {}),
       op,
       value: isNoValueOp(op) ? '' : String(draft?.value ?? ''),
       value2: isNoValueOp(op) || !isBetweenOp(op) ? '' : String(draft?.value2 ?? ''),
@@ -419,8 +424,7 @@ export const useDataGridFilters = ({
     resolveDefaultGridFilterOperator,
   ]);
 
-  const clearColumnFilter = React.useCallback((columnName: string): boolean => {
-    const column = String(columnName || '').trim();
+  const clearColumnFilter = React.useCallback((column: string): boolean => {
     if (!column) return false;
 
     const nextConditions = filterConditions.filter((cond) => !(

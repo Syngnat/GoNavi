@@ -43,6 +43,13 @@ import type { LanguagePreference } from "../i18n";
 import type { TabDisplaySettings } from "../utils/tabDisplay";
 import type { RedisDbAliasMap } from "../utils/redisDbAlias";
 import type { SidebarTableMetadataField } from "../utils/sidebarTableMetadata";
+import type { SqlFormatOptions } from "../utils/sqlFormatter/types";
+
+export type {
+  SqlFormatKeywordCase,
+  SqlFormatOptions,
+  SqlFormatStyle,
+} from "../utils/sqlFormatter/types";
 import type { SidebarObjectGroupKey } from "../utils/sidebarObjectVisibility";
 import type { ToolbarButtonColorOverrides } from "../utils/toolbarAppearance";
 import type { ToolbarCustomization } from "../utils/toolbarButtonConfig";
@@ -51,6 +58,9 @@ import type {
   SidebarTreeOrders,
   SidebarTreeOrderUpdates,
 } from "../utils/sidebarTreeOrder";
+import type { AppearanceMotionLevel } from "../types/appearanceMotion";
+
+export type { AppearanceMotionLevel } from "../types/appearanceMotion";
 
 export interface AIChatSessionSummary {
   id: string;
@@ -92,6 +102,10 @@ export interface AppearanceSettings
   lowSpecMode: boolean | null;
   // 减少动画与过渡：关闭界面动画、弹窗/下拉过渡，提升低配/无显卡（虚拟机）环境的渲染速度
   reduceMotion: boolean;
+  // Global three-tier motion preference synchronized with reduceMotion for backwards compatibility.
+  motionLevel?: AppearanceMotionLevel;
+  // Opt-in Liquid Glass translucent frosted surface for cards, tabs, segmented switches, and buttons (default off).
+  liquidGlass: boolean;
   tableDoubleClickAction: TableDoubleClickAction;
   queryTableCtrlClickAction: QueryTableCtrlClickAction;
   v2SidebarSearchMode: "command" | "filter";
@@ -105,6 +119,7 @@ export interface AppearanceSettings
   topToolbarCustomization: ToolbarCustomization;
   queryToolbarCustomization: ToolbarCustomization;
   sidebarSingleDatabaseExpansion: boolean;
+  sidebarAutoOpenObjectOverview: boolean;
   workbenchSidebarAutoCollapse: boolean;
   favoriteSettings: string[];
   sidebarHiddenObjectGroups: SidebarObjectGroupKey[];
@@ -233,7 +248,7 @@ export interface AppState {
   // 自动检查更新间隔（分钟），默认 30
   autoCheckForUpdatesIntervalMinutes: number;
   globalProxy: GlobalProxyConfig;
-  sqlFormatOptions: { keywordCase: "upper" | "lower" };
+  sqlFormatOptions: SqlFormatOptions;
   queryOptions: QueryOptions;
   dataEditTransactionOptions: DataEditTransactionOptions;
   sqlEditorTransactionOptions: SqlEditorTransactionOptions;
@@ -304,8 +319,7 @@ export interface AppState {
 
   agentIntegrations: AgentIntegrationSummaryView[];
   agentIntegrationsLoading: boolean;
-  /** 已完成过至少一次加载。空列表既可能是「还没加载」也可能是「一个都没
-      添加」，调用方要区分这两种情况时用它。 */
+  // Loaded at least once; callers use this to distinguish "not loaded yet" from "loaded empty".
   agentIntegrationsLoaded: boolean;
   refreshAgentIntegrations: () => Promise<void>;
 
@@ -371,14 +385,14 @@ export interface AppState {
   closeTabsToRight: (id: string) => void;
   closeTabsByConnection: (connectionId: string) => void;
   closeTabsByDatabase: (connectionId: string, dbName: string) => void;
-  /** 关闭已删除表的数据页签；查询页和设计页不会被连带关闭。 */
+  // Close data tabs for dropped tables without affecting query or table-designer tabs.
   closeTabsByDroppedTables: (
     connectionId: string,
     dbName: string,
     tableNames: string[],
     schemaName?: string,
   ) => void;
-  /** 关闭智能体已不存在的会话工作台页签（传入当前仍存在的智能体列表）。 */
+  // Close agent session tabs whose integration no longer exists in the live list.
   closeStaleAgentAssetsTabs: (liveIntegrationIds: string[]) => void;
   moveTab: (sourceId: string, targetId: string) => void;
   closeAllTabs: () => void;
@@ -442,7 +456,7 @@ export interface AppState {
   setAutoCheckForUpdatesIntervalMinutes: (minutes: number) => void;
   setGlobalProxy: (proxy: Partial<GlobalProxyConfig>) => void;
   replaceGlobalProxy: (proxy: Partial<GlobalProxyConfig>) => void;
-  setSqlFormatOptions: (options: { keywordCase: "upper" | "lower" }) => void;
+  setSqlFormatOptions: (options: Partial<SqlFormatOptions>) => void;
   setQueryOptions: (options: Partial<QueryOptions>) => void;
   setDataEditTransactionOptions: (
     options: Partial<DataEditTransactionOptions>,

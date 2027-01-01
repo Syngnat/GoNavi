@@ -151,8 +151,8 @@ func TestSplitKingbaseQualifiedTable(t *testing.T) {
 func TestBuildKingbaseDatabaseForeignKeysQueryUsesOneCatalogSnapshot(t *testing.T) {
 	query := buildKingbaseDatabaseForeignKeysQuery()
 
-	if strings.Contains(query, "information_schema") && !strings.Contains(query, "NOT IN ('pg_catalog', 'information_schema')") {
-		t.Fatalf("expected pg_catalog query, got %s", query)
+	if strings.Contains(query, "FROM information_schema") || !strings.Contains(query, "NOT IN ('pg_catalog', 'information_schema', 'sys_catalog', 'sys_toast')") {
+		t.Fatalf("expected pg_catalog query excluding system schemas, got %s", query)
 	}
 	for _, fragment := range []string{
 		"pg_catalog.pg_constraint",
@@ -314,12 +314,11 @@ func TestKingbaseGetTablesDeduplicatesCatalogRowsByExactQualifiedName(t *testing
 	}
 	defer db.Close()
 
-	const tablesQuery = `
+	tablesQuery := `
 		SELECT DISTINCT table_schema AS schemaname, table_name AS tablename
 		FROM information_schema.tables
 		WHERE table_type = 'BASE TABLE'
-		  AND table_schema NOT IN ('pg_catalog', 'information_schema')
-		  AND table_schema NOT LIKE 'pg|_%' ESCAPE '|'
+		  AND ` + kingbaseExcludedSystemSchemasPredicate("table_schema") + `
 		ORDER BY table_schema, table_name`
 
 	fakeKingbaseStateMu.Lock()
@@ -362,6 +361,51 @@ func TestKingbaseGetTablesDeduplicatesCatalogRowsByExactQualifiedName(t *testing
 	fakeKingbaseStateMu.Unlock()
 	if !strings.Contains(lastQuery, "SELECT DISTINCT table_schema") {
 		t.Fatalf("expected GetTables catalog query to use DISTINCT, got %s", lastQuery)
+	}
+}
+
+func TestKingbaseCatalogQueriesExcludeSysCatalog(t *testing.T) {
+	registerFakeKingbaseDriverOnce.Do(func() {
+		sql.Register(fakeKingbaseDriverName, fakeKingbaseDriver{})
+	})
+
+	db, err := sql.Open(fakeKingbaseDriverName, "")
+	if err != nil {
+		t.Fatalf("open fake kingbase db failed: %v", err)
+	}
+	defer db.Close()
+
+	fakeKingbaseStateMu.Lock()
+	fakeKingbaseState.queryErr = nil
+	fakeKingbaseState.queryResults = map[string]fakeKingbaseQueryResult{}
+	fakeKingbaseState.lastQuery = ""
+	fakeKingbaseState.queries = nil
+	fakeKingbaseStateMu.Unlock()
+
+	client := &KingbaseDB{conn: db}
+	if _, err := client.GetTables("ldf_server_dbs"); err != nil {
+		t.Fatalf("GetTables failed: %v", err)
+	}
+	if _, err := client.GetAllColumns("ldf_server_dbs"); err != nil {
+		t.Fatalf("GetAllColumns failed: %v", err)
+	}
+	fkQuery := buildKingbaseDatabaseForeignKeysQuery()
+
+	fakeKingbaseStateMu.Lock()
+	queries := append([]string(nil), fakeKingbaseState.queries...)
+	fakeKingbaseStateMu.Unlock()
+
+	if len(queries) < 2 {
+		t.Fatalf("expected at least 2 catalog queries, got %d", len(queries))
+	}
+	for name, sqlText := range map[string]string{
+		"GetTables":              queries[0],
+		"GetAllColumns":          queries[1],
+		"GetDatabaseForeignKeys": fkQuery,
+	} {
+		if !strings.Contains(sqlText, "'sys_catalog'") {
+			t.Fatalf("%s query must exclude sys_catalog to prevent sys_catalog.sys_user pollution: %s", name, sqlText)
+		}
 	}
 }
 

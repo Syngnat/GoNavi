@@ -55,7 +55,15 @@ export interface BuildSqlCompletionGlobalSuggestionsInput {
     getRoutineTypeLabel: ReturnType<typeof createSqlCompletionSuggestionBuilders>['getRoutineTypeLabel'];
     dialectKeywords: ReturnType<typeof createSqlCompletionDialectContext>['dialectKeywords'];
     dialectFunctions: ReturnType<typeof createSqlCompletionDialectContext>['dialectFunctions'];
+    hasTrailingSpaceAfterWord?: boolean;
 }
+
+const COLUMN_CLAUSE_AUTO_SUGGEST_KEYWORDS = new Set([
+    'WHERE', 'AND', 'OR', 'ON', 'HAVING', 'SET', 'GROUP BY', 'ORDER BY',
+]);
+const TABLE_CLAUSE_AUTO_SUGGEST_KEYWORDS = new Set([
+    'FROM', 'JOIN', 'UPDATE',
+]);
 
 /** 去掉 `catalog.schema.table` 里的前缀，只留最后一段。 */
 export const stripCompletionTableQualifiers = (tableName: string): string => {
@@ -86,7 +94,7 @@ export const buildSqlCompletionGlobalSuggestions = ({
     appendTableSourceAlias, quoteCompletionPath, getPrefixMatchRank, buildViewSuggestionMeta,
     getViewTypeLabel, getViewSuggestionScope, oracleLoginOwner, buildSynonymSuggestion,
     buildRoutineSuggestionMeta, expectsRoutineName, getRoutineTypeLabel, dialectKeywords,
-    dialectFunctions,
+    dialectFunctions, hasTrailingSpaceAfterWord = false,
 }: BuildSqlCompletionGlobalSuggestionsInput) => {
     // 相关列提示：匹配 SQL 中引用的表（FROM/JOIN 等）
     // 权重最高，输入 WHERE 条件时优先显示
@@ -427,17 +435,32 @@ export const buildSqlCompletionGlobalSuggestions = ({
         prefix: wordPrefix,
         getMatchRank: (keyword, normalizedPrefix) => rankQueryEditorCompletionCandidate(normalizedPrefix, [keyword], false),
         getSelectionKey: (keyword) => sortGroups.keyword + keyword,
-        buildSuggestion: (keyword) => ({
-            label: keyword,
-            kind: monaco.languages.CompletionItemKind.Keyword,
-            insertText: keyword,
-            // filterText 让 Monaco 二次过滤（incomplete 大写列表）按
-            // 关键字原文匹配，短前缀候选不再被 fuzzy 规则吞掉（#1328）。
-            filterText: keyword,
-            range,
-            // 组内按常用词权重排序，不再依赖字母序巧合（#1328）。
-            sortText: sortGroups.keyword + sqlKeywordPriority(keyword) + keyword,
-        }),
+        buildSuggestion: (keyword) => {
+            const upperKeyword = String(keyword || '').trim().toUpperCase();
+            const shouldAutoChainSuggest = !hasTrailingSpaceAfterWord && (
+                TABLE_CLAUSE_AUTO_SUGGEST_KEYWORDS.has(upperKeyword)
+                || (foundTables.size > 0 && COLUMN_CLAUSE_AUTO_SUGGEST_KEYWORDS.has(upperKeyword))
+            );
+            return {
+                label: keyword,
+                kind: monaco.languages.CompletionItemKind.Keyword,
+                insertText: shouldAutoChainSuggest ? `${keyword} ` : keyword,
+                // filterText 让 Monaco 二次过滤（incomplete 大写列表）按
+                // 关键字原文匹配，短前缀候选不再被 fuzzy 规则吞掉（#1328）。
+                filterText: keyword,
+                range,
+                // 组内按常用词权重排序，不再依赖字母序巧合（#1328）。
+                sortText: sortGroups.keyword + sqlKeywordPriority(keyword) + keyword,
+                ...(shouldAutoChainSuggest
+                    ? {
+                        command: {
+                            id: 'editor.action.triggerSuggest',
+                            title: 'Trigger Suggest',
+                        },
+                    }
+                    : {}),
+            };
+        },
     });
 
     // 内置函数提示

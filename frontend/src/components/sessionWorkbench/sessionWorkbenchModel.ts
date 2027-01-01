@@ -1,21 +1,29 @@
 import type { SavedConnection } from '../../types';
 import type { I18nParams } from '../../i18n/types';
 import {
+  SLOW_SESSION_THRESHOLD_MS,
+  getSessionAnomalyKind,
   hasExecutingSessionPayload,
+  isAbnormalSession,
   isExecutingSession,
   isServerInternalSession,
   isSessionExecuting,
   sessionStateTone,
+  type SessionAnomalyKind,
   type SessionExecutionCandidate,
   type SessionStateTone,
 } from './sessionExecutionFilter';
 
 export {
+  SLOW_SESSION_THRESHOLD_MS,
+  getSessionAnomalyKind,
   hasExecutingSessionPayload,
+  isAbnormalSession,
   isExecutingSession,
   isServerInternalSession,
   isSessionExecuting,
   sessionStateTone,
+  type SessionAnomalyKind,
   type SessionExecutionCandidate,
   type SessionStateTone,
 };
@@ -46,8 +54,10 @@ export interface DatabaseSession {
   serialNumber?: string;
   statement?: string;
   state?: string;
+  detailState?: string;
   durationMs?: number;
   user?: string;
+  clientHost?: string;
 }
 
 export interface SessionListPayload {
@@ -73,6 +83,15 @@ export interface SessionQueryResult {
   /** The server call completed for a previous connection/database scope. */
   stale?: boolean;
 }
+
+/** True when the server reported that the target session already ended or rejected the action. */
+export const isSessionActionRejectedResult = (
+  result: SessionQueryResult | null | undefined,
+): boolean => Boolean(
+  result?.data
+  && typeof result.data === 'object'
+  && (result.data as { rejected?: unknown }).rejected === true,
+);
 
 export interface SessionBatchActionItemResult {
   index: number;
@@ -140,8 +159,10 @@ export const normalizeDatabaseSession = (value: unknown, index: number): Databas
     serialNumber: text(source.serialNumber) || undefined,
     statement: text(source.statement) || undefined,
     state: text(source.state) || undefined,
+    detailState: text(source.detailState) || undefined,
     durationMs: numberValue(source.durationMs),
     user: text(source.user) || undefined,
+    clientHost: text(source.clientHost) || undefined,
   };
 };
 
@@ -160,13 +181,35 @@ export const normalizeSessionDatabaseNames = (value: unknown): string[] => {
   return names;
 };
 
+const deduplicateSessionKeys = (sessions: DatabaseSession[]): DatabaseSession[] => {
+  if (sessions.length <= 1) return sessions;
+  const seen = new Set<string>();
+  const nextSeq = new Map<string, number>();
+  return sessions.map((session, index) => {
+    const base = text(session.key) || `session-row-${index}`;
+    let candidate = base;
+    if (seen.has(candidate)) {
+      let seq = Math.max(2, nextSeq.get(base) ?? 2);
+      while (seen.has(`${base}#${seq}`)) {
+        seq += 1;
+      }
+      candidate = `${base}#${seq}`;
+      nextSeq.set(base, seq + 1);
+    } else {
+      nextSeq.set(base, 2);
+    }
+    seen.add(candidate);
+    return candidate === session.key ? session : { ...session, key: candidate };
+  });
+};
+
 export const normalizeSessionPayload = (value: unknown): SessionListPayload => {
   const source = record(value);
   const rawSessions = Array.isArray(source.sessions) ? source.sessions : [];
   return {
     engine: text(source.engine),
     capability: normalizeSessionCapability(source.capability),
-    sessions: rawSessions.map(normalizeDatabaseSession),
+    sessions: deduplicateSessionKeys(rawSessions.map(normalizeDatabaseSession)),
     scopedDatabase: text(source.scopedDatabase),
   };
 };
@@ -229,12 +272,35 @@ export const availableSessionActions = (
   session: DatabaseSession,
 ): SessionAction[] => SESSION_ACTIONS.filter((action) => canRunSessionAction(capability, action, session));
 
+const sessionActionTargetIdentity = (
+  capability: SessionCapability,
+  action: SessionAction,
+  session: DatabaseSession,
+): string => {
+  const target = resolveSessionActionTarget(capability, action, session);
+  if (!target) return '';
+  if (action === 'terminateSession' && capability.terminateRequiresInstanceAndSerial) {
+    return `${text(session.instanceId)}\u0000${target}\u0000${text(session.serialNumber)}`;
+  }
+  if (capability.requiresSerial) {
+    return `${target}\u0000${text(session.serialNumber)}`;
+  }
+  return target;
+};
+
 export const terminableSessions = (
   capability: SessionCapability,
   sessions: DatabaseSession[],
-): DatabaseSession[] => sessions.filter((session) => (
-  canRunSessionAction(capability, 'terminateSession', session)
-));
+): DatabaseSession[] => {
+  const seenTargets = new Set<string>();
+  return sessions.filter((session) => {
+    if (!canRunSessionAction(capability, 'terminateSession', session)) return false;
+    const identity = sessionActionTargetIdentity(capability, 'terminateSession', session);
+    if (identity && seenTargets.has(identity)) return false;
+    if (identity) seenTargets.add(identity);
+    return true;
+  });
+};
 
 export const normalizeSessionBatchActionResult = (
   value: unknown,
@@ -274,6 +340,10 @@ export const buildSessionActionRequest = (
   };
 };
 
+export const hasSessionStatement = (
+  session: Pick<DatabaseSession, 'statement'>,
+): boolean => text(session.statement) !== '';
+
 export const filterSessions = (
   sessions: DatabaseSession[],
   filter: string,
@@ -292,7 +362,9 @@ export const filterSessions = (
     session.serialNumber,
     session.statement,
     session.state,
+    session.detailState,
     session.user,
+    session.clientHost,
   ].some((value) => {
     const raw = text(value).toLowerCase();
     // SQL 里换行/多空格/Tab 很常见：语句是 "UPDATE\n  orders\nSET ..." 时，

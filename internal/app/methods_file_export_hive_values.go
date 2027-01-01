@@ -47,13 +47,50 @@ type hiveExportConsumer struct {
 	sourceColumns []string
 	tableLabel    string
 	columnTypes   map[string]string
+	textColumns   map[string]bool
 	textNull      bool
+}
+
+func (c *hiveExportConsumer) SetTextColumns(columns map[string]bool) {
+	if c == nil {
+		return
+	}
+	c.textColumns = columns
+	if target, ok := c.delegate.(xlsxTextColumnConsumer); ok {
+		target.SetTextColumns(columns)
+	}
 }
 
 func (c *hiveExportConsumer) SetColumns(columns []string) error {
 	c.sourceColumns = append([]string(nil), columns...)
 	c.columns = hiveExportBareColumns(columns, c.tableLabel)
+	if len(c.textColumns) > 0 {
+		if target, ok := c.delegate.(xlsxTextColumnConsumer); ok {
+			remapped := make(map[string]bool, len(c.textColumns))
+			for key, isText := range c.textColumns {
+				if isText {
+					remapped[key] = true
+				}
+			}
+			for i, source := range c.sourceColumns {
+				if c.textColumns[source] && i < len(c.columns) {
+					remapped[c.columns[i]] = true
+				}
+			}
+			target.SetTextColumns(remapped)
+		}
+	}
 	return c.delegate.SetColumns(c.columns)
+}
+
+func (c *hiveExportConsumer) SetColumnTypes(types []string) error {
+	if c == nil || c.delegate == nil {
+		return nil
+	}
+	if typed, ok := c.delegate.(db.QueryStreamColumnTypeConsumer); ok {
+		return typed.SetColumnTypes(types)
+	}
+	return nil
 }
 
 // SetColumnDefinitions rejects values that cannot be reconstructed from Hive wire text.
@@ -65,7 +102,26 @@ func (c *hiveExportConsumer) SetColumnDefinitions(columns []connection.ColumnDef
 		}
 		c.columnTypes[column.Name] = column.Type
 	}
-	return nil
+	if len(columns) == 0 {
+		return nil
+	}
+	var types []string
+	if len(c.sourceColumns) > 0 {
+		types = make([]string, len(c.sourceColumns))
+		for i, source := range c.sourceColumns {
+			if i < len(columns) && columns[i].Name == source {
+				types[i] = columns[i].Type
+			} else {
+				types[i] = c.columnTypes[source]
+			}
+		}
+	} else {
+		types = make([]string, len(columns))
+		for i, column := range columns {
+			types[i] = column.Type
+		}
+	}
+	return c.SetColumnTypes(types)
 }
 
 func (c *hiveExportConsumer) validatedCell(source string, value interface{}) (interface{}, error) {

@@ -56,6 +56,7 @@ func TestNormalizeSessionRowsPrefersProcesslistCommandOverPhase(t *testing.T) {
 			"Id":      573,
 			"db":      "shop",
 			"User":    "root",
+			"Host":    "172.29.214.15:51743",
 			"Command": "Query",
 			"Time":    3,
 			"State":   "User sleep",
@@ -74,11 +75,17 @@ func TestNormalizeSessionRowsPrefersProcesslistCommandOverPhase(t *testing.T) {
 	if sessions[0].State != "Query" {
 		t.Fatalf("state = %q, want processlist command %q", sessions[0].State, "Query")
 	}
+	if sessions[0].DetailState != "User sleep" {
+		t.Fatalf("detailState = %q, want %q", sessions[0].DetailState, "User sleep")
+	}
+	if sessions[0].ClientHost != "172.29.214.15:51743" {
+		t.Fatalf("clientHost = %q, want %q", sessions[0].ClientHost, "172.29.214.15:51743")
+	}
 	if sessions[0].DurationMs != 3000 {
 		t.Fatalf("duration = %d, want 3000", sessions[0].DurationMs)
 	}
 
-	// Engines that only report a state keep using it as the fallback.
+	// Engines that only report a state keep using it as the fallback without duplicating DetailState.
 	fallback := normalizeSessionRows(
 		sessionSpec{engine: "test"},
 		[]map[string]interface{}{{"state": "Sending data"}},
@@ -86,6 +93,9 @@ func TestNormalizeSessionRowsPrefersProcesslistCommandOverPhase(t *testing.T) {
 	)
 	if fallback[0].State != "Sending data" {
 		t.Fatalf("fallback state = %q", fallback[0].State)
+	}
+	if fallback[0].DetailState != "" {
+		t.Fatalf("fallback detailState = %q, want empty", fallback[0].DetailState)
 	}
 }
 
@@ -144,5 +154,52 @@ func TestNormalizeSessionRowsKeepsEmptyDatabaseForAuthoritativeEngines(t *testin
 	fallback := normalizeSessionRows(sessionSpec{engine: "trino"}, rows, "default_db")
 	if got := fallback[0].DatabaseOrTenant; got != "default_db" {
 		t.Fatalf("fallback database = %q", got)
+	}
+}
+
+func TestNormalizeSessionRowsDisambiguatesDuplicateClusterKeys(t *testing.T) {
+	t.Parallel()
+
+	// PolarDB / PolarProxy aggregates SHOW FULL PROCESSLIST across RW + RO nodes,
+	// returning multiple rows with the same proxy Id and no instance column.
+	// Every normalized row must still carry a unique Key so React table
+	// reconciliation never leaks stale DOM rows across filter/refresh updates.
+	rows := []map[string]interface{}{
+		{"Id": 613786648, "User": "app", "db": "shop", "Command": "Sleep", "Time": 30, "Info": nil},
+		{"Id": 613786648, "User": "app", "db": "shop", "Command": "Sleep", "Time": 20, "Info": nil},
+		{"Id": 613786648, "User": "app", "db": "shop", "Command": "Sleep", "Time": 10, "Info": nil},
+		{"Id": 1150750368, "User": "app", "db": "shop", "Command": "Sleep", "Time": 5, "Info": nil},
+		{"Id": 1150750368, "User": "app", "db": "shop", "Command": "Sleep", "Time": 2, "Info": nil},
+	}
+
+	sessions := normalizeSessionRows(
+		sessionSpec{
+			engine:                   "mysql",
+			durationUnit:             sessionDurationSeconds,
+			rowDatabaseAuthoritative: true,
+			sortByDurationDesc:       true,
+		},
+		rows,
+		"",
+	)
+	if len(sessions) != 5 {
+		t.Fatalf("sessions = %d, want 5", len(sessions))
+	}
+	seen := make(map[string]struct{}, len(sessions))
+	for i, session := range sessions {
+		if session.Key == "" {
+			t.Fatalf("session[%d] has empty key", i)
+		}
+		if _, dup := seen[session.Key]; dup {
+			t.Fatalf("duplicate session key %q across cluster rows: %+v", session.Key, sessions)
+		}
+		seen[session.Key] = struct{}{}
+	}
+	// First occurrence keeps the canonical key; duplicates get deterministic suffixes.
+	if sessions[0].Key != "mysql::613786648::" {
+		t.Fatalf("first key = %q, want %q", sessions[0].Key, "mysql::613786648::")
+	}
+	if sessions[1].Key != "mysql::613786648::#2" || sessions[2].Key != "mysql::613786648::#3" {
+		t.Fatalf("duplicate keys = [%q, %q], want [#2, #3]", sessions[1].Key, sessions[2].Key)
 	}
 }

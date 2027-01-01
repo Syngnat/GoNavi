@@ -70,6 +70,25 @@ Write-Output ([string]$shortcut.IconLocation)
 	return strings.TrimSpace(string(out))
 }
 
+func setTestWindowsExplicitUsersModifyAce(t *testing.T, powerShell, shortcutPath string) {
+	t.Helper()
+	script := `
+$ErrorActionPreference = 'Stop'
+$acl = [IO.File]::GetAccessControl($env:TEST_LNK_PATH)
+$rule = New-Object System.Security.AccessControl.FileSystemAccessRule(
+    (New-Object System.Security.Principal.SecurityIdentifier('S-1-5-32-545')),
+    'Modify',
+    'Allow')
+$acl.AddAccessRule($rule)
+[IO.File]::SetAccessControl($env:TEST_LNK_PATH, $acl)
+`
+	cmd := exec.Command(powerShell, "-NoProfile", "-NonInteractive", "-Command", script)
+	cmd.Env = append(os.Environ(), "TEST_LNK_PATH="+shortcutPath)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("grant test Users ACE on %s: %v\n%s", shortcutPath, err, out)
+	}
+}
+
 func TestApplyBrandIconScriptRejectsDataRootOutsideUserProfile(t *testing.T) {
 	powerShell, err := exec.LookPath("powershell.exe")
 	if err != nil {
@@ -328,6 +347,10 @@ func TestApplyBrandIconScriptStagesValidIconWithoutUserLogOrInvalidICO(t *testin
 		desktopShortcut := filepath.Join(desktopDir, "GoNavi.lnk")
 		createTestWindowsShortcut(t, powerShell, startMenuShortcut, exePath, defaultIcon)
 		createTestWindowsShortcut(t, powerShell, desktopShortcut, exePath, defaultIcon)
+		setTestWindowsExplicitUsersModifyAce(t, powerShell, startMenuShortcut)
+		setTestWindowsExplicitUsersModifyAce(t, powerShell, desktopShortcut)
+		startMenuBefore := windowsTestFileIdentity(t, startMenuShortcut)
+		desktopBefore := windowsTestFileIdentity(t, desktopShortcut)
 
 		cmd := exec.Command(
 			powerShell,
@@ -339,9 +362,19 @@ func TestApplyBrandIconScriptStagesValidIconWithoutUserLogOrInvalidICO(t *testin
 			"-StartMenuShortcut", startMenuShortcut,
 			"-DesktopShortcut", desktopShortcut,
 			"-StagedIconDirectory", installDir+`\.`,
+			"-ExpectedTarget", exePath,
+			"-EnsureDesktopShortcut",
 		)
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("apply-brand-icon.ps1 exited with error: %v\n%s", err, out)
+		}
+		desktopAfter := windowsTestFileIdentity(t, desktopShortcut)
+		if !os.SameFile(desktopBefore, desktopAfter) {
+			t.Fatal("desktop shortcut file identity changed; installing an icon must not replace the .lnk")
+		}
+		startMenuAfter := windowsTestFileIdentity(t, startMenuShortcut)
+		if os.SameFile(startMenuBefore, startMenuAfter) {
+			t.Fatal("Start Menu shortcut should still use whole-file replacement to refresh its icon cache")
 		}
 
 		if _, statErr := os.Stat(filepath.Join(iconDir, "installer-brand-icon.log")); statErr == nil {

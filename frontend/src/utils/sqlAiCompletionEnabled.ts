@@ -1,6 +1,7 @@
 const SQL_AI_COMPLETION_STORAGE_KEY = 'gonavi.sql-ai-completion-enabled';
 
 let memoryOverride: boolean | undefined;
+const listeners = new Set<(enabled: boolean) => void>();
 
 function readStoredFlag(): string | null {
   try {
@@ -25,4 +26,18 @@ export function setSqlAiCompletionEnabled(enabled: boolean): void {
   } catch {
     // Private mode can reject storage. The in-memory switch still updates.
   }
+  listeners.forEach((listener) => {
+    try {
+      listener(enabled);
+    } catch {
+      // Ignore individual subscriber errors so storage updates still finish cleanly.
+    }
+  });
+}
+
+export function subscribeSqlAiCompletionEnabled(listener: (enabled: boolean) => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
 }

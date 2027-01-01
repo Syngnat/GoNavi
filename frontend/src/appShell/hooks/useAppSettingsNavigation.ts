@@ -24,6 +24,7 @@ import {
   resolveExistingDataSyncWorkbenchTabId,
 } from '../../utils/dataSyncTab';
 import { useStore } from '../../store';
+import { SETTINGS_CENTER_WORKBENCH_TAB_ID } from '../../utils/settingsCenterTab';
 import type { SettingsCenterNavigationTarget } from '../../components/settings/settingsCenterMenuCatalog';
 import {
   SETTINGS_WORKBENCH_TAB_BUILDERS,
@@ -191,7 +192,9 @@ export const useAppSettingsNavigation = ({
       );
       addTab(existingId ? { ...nextTab, id: existingId } : nextTab);
   }), [addTab]);
-  const isSettingsAboutPaneOpen = isSettingsModalOpen && activeSettingsCenterPane?.key === 'about-go-navi';
+  const isSettingsCenterTabActive = useStore((state) => state.activeTabId === SETTINGS_CENTER_WORKBENCH_TAB_ID);
+  const isSettingsAboutPaneSelected = isSettingsModalOpen && activeSettingsCenterPane?.key === 'about-go-navi';
+  const isSettingsAboutPaneOpen = isSettingsAboutPaneSelected && isSettingsCenterTabActive;
   const wasSettingsCenterTabOpenRef = useRef(false);
   useEffect(() => {
       const wasOpen = wasSettingsCenterTabOpenRef.current;
@@ -208,10 +211,8 @@ export const useAppSettingsNavigation = ({
           finalizeSecurityRepairReturnFromAISettings();
       }
   }, [finalizeSecurityRepairReturnFromAISettings, isSettingsModalOpen]);
-  const isSettingsAboutPaneOpenRef = useRef(false);
-  useEffect(() => {
-      isSettingsAboutPaneOpenRef.current = isSettingsAboutPaneOpen;
-  }, [isSettingsAboutPaneOpen]);
+  const isSettingsAboutPaneOpenRef = useRef(isSettingsAboutPaneOpen);
+  isSettingsAboutPaneOpenRef.current = isSettingsAboutPaneOpen;
   useEffect(() => {
       updateCenterBridgeRef.current = {
           open: () => {
@@ -228,6 +229,11 @@ export const useAppSettingsNavigation = ({
   }, [handleCancelSettingsCenterPane, handleOpenSettingsCenterPane]);
   useEffect(() => {
       openReleaseNotesOnManualCheckRef.current = () => {
+          // The About workbench already hosts a persistent right-side Release Notes inspector;
+          // avoid opening a duplicate modal while the user is already viewing the About pane.
+          if (isSettingsAboutPaneOpenRef.current) {
+              return;
+          }
           setReleaseNotesModalOpen(true);
       };
       return () => {
@@ -235,18 +241,18 @@ export const useAppSettingsNavigation = ({
       };
   }, []);
   useEffect(() => {
-      if (!isSettingsAboutPaneOpen) {
+      if (!isSettingsAboutPaneSelected) {
           return;
       }
       prepareAboutSurface();
-  }, [isSettingsAboutPaneOpen, prepareAboutSurface]);
+  }, [isSettingsAboutPaneSelected, prepareAboutSurface]);
   const handleOpenToolCenterPane = useCallback((group: ToolCenterGroupKey, key: ToolCenterPaneKey) => withAISettingsLeaveGuard(aiSettingsLeaveGuardRef.current, () => {
       clearSettingsCenterTransientPaneState();
       setToolCenterBackGroupKey(group);
       setActiveSettingsCenterGroupKey(group);
       setActiveSettingsCenterPane({ key, group });
       openSettingsCenterWorkbenchTab();
-  }), [clearSettingsCenterTransientPaneState]);
+  }), [clearSettingsCenterTransientPaneState, openSettingsCenterWorkbenchTab]);
   /** Title-bar / explorer entries → settings-center navigation or a standalone workbench tab. */
   const handleTitleBarSettingsNavigation = useCallback((spec: SettingsCenterNavigationTarget) => withAISettingsLeaveGuard(aiSettingsLeaveGuardRef.current, () => {
       if (spec.action === 'import-connections') {
@@ -332,7 +338,7 @@ export const useAppSettingsNavigation = ({
       setActiveSettingsCenterGroupKey(returnGroup);
       setActiveSettingsCenterPane(resolveSettingsCenterGroupInitialPane(returnGroup));
       openSettingsCenterWorkbenchTab();
-  }), [toolCenterBackGroupKey]);
+  }), [openSettingsCenterWorkbenchTab, toolCenterBackGroupKey]);
   const handleFocusSidebarSearch = useCallback(() => {
       setIsSidebarCollapsed(false);
       window.setTimeout(() => {

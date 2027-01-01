@@ -4,6 +4,7 @@ import {
   actionLabelKey,
   availableSessionActions,
   buildSessionActionRequest,
+  isSessionActionRejectedResult,
   sessionActionDisplayId,
   type DatabaseSession,
   type SessionAction,
@@ -27,6 +28,7 @@ export interface SessionWorkbenchDialogs {
   confirmAction: SessionAction | null;
   confirmLoading: boolean;
   handleRowAction: (session: DatabaseSession, action: SessionAction) => void;
+  handleDirectAction: (session: DatabaseSession, action: SessionAction) => void;
   selectAction: (action: SessionAction) => void;
   closeChooser: () => void;
   closeConfirmation: () => void;
@@ -84,6 +86,15 @@ export const useSessionWorkbenchDialogs = ({
     openConfirmation(session, action);
   }, [capability, messageApi, openConfirmation, t]);
 
+  const handleDirectAction = useCallback((session: DatabaseSession, action: SessionAction) => {
+    const actions = availableSessionActions(capability, session);
+    if (!actions.includes(action)) {
+      messageApi.warning(t('session_workbench.error.no_target'));
+      return;
+    }
+    openConfirmation(session, action);
+  }, [capability, messageApi, openConfirmation, t]);
+
   const selectAction = useCallback((action: SessionAction) => {
     if (!chooserRow) return;
     const actions = availableSessionActions(capability, chooserRow);
@@ -119,6 +130,15 @@ export const useSessionWorkbenchDialogs = ({
       // blocker. Never toast or close a newer confirmation with an old result.
       if (result.stale || contextKeyRef.current !== requestContextKey) return;
       if (result.success !== true) {
+        if (isSessionActionRejectedResult(result)) {
+          messageApi.warning(result.message || t('session_workbench.error.action_failed', {
+            action: t(actionLabelKey(confirmAction)),
+            detail: '',
+          }));
+          setConfirmRow(null);
+          setConfirmAction(null);
+          return;
+        }
         messageApi.error(result.message || t('session_workbench.error.action_failed', {
           action: t(actionLabelKey(confirmAction)),
           detail: '',
@@ -143,6 +163,7 @@ export const useSessionWorkbenchDialogs = ({
     confirmAction,
     confirmLoading,
     handleRowAction,
+    handleDirectAction,
     selectAction,
     closeChooser,
     closeConfirmation,

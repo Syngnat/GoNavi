@@ -50,9 +50,14 @@ export function usePluginPageTarget(pluginID: string, pageID: string): PluginPag
         if (current.current.revoked === pin) next = undefined;
         else current.current.revoked = undefined;
       }
-      current.current.status = next;
-      setStatus(next);
-      setError('');
+      const prev = current.current.status;
+      const unchanged = prev === next
+        || (prev !== undefined && next !== undefined && JSON.stringify(prev) === JSON.stringify(next));
+      if (!unchanged) {
+        current.current.status = next;
+        setStatus(next);
+      }
+      setError((currentError) => (currentError === '' ? currentError : ''));
     } catch (cause) {
       if (current.current.alive && ticket === current.current.epoch) {
         current.current.status = undefined; setStatus(undefined); setError(pluginErrorText(cause));

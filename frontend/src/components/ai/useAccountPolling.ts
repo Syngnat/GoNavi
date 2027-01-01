@@ -9,10 +9,11 @@ interface AccountPollingOptions {
   pluginId?: string;
   enabled: boolean;
   onReady: () => Promise<void>;
+  onClosed?: () => void;
   onTimeout: () => void;
 }
 
-export function useAccountPolling({ pluginId, enabled, onReady, onTimeout }: AccountPollingOptions) {
+export function useAccountPolling({ pluginId, enabled, onReady, onClosed, onTimeout }: AccountPollingOptions) {
   useEffect(() => {
     if (!enabled || !pluginId) return undefined;
     let cancelled = false;
@@ -24,6 +25,10 @@ export function useAccountPolling({ pluginId, enabled, onReady, onTimeout }: Acc
       if (cancelled) return;
       if (outcome.kind === 'ok' && outcome.data.state === 'ready') {
         await onReady();
+        return;
+      }
+      if (outcome.kind === 'ok' && outcome.data.state === 'closed') {
+        onClosed?.();
         return;
       }
       if (attempts >= ACCOUNT_POLL_MAX_ATTEMPTS) {
@@ -38,5 +43,5 @@ export function useAccountPolling({ pluginId, enabled, onReady, onTimeout }: Acc
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-  }, [pluginId, enabled, onReady, onTimeout]);
+  }, [pluginId, enabled, onReady, onClosed, onTimeout]);
 }

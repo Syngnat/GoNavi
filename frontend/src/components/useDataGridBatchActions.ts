@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import type React from 'react';
 import { message } from 'antd';
 import {
@@ -8,7 +8,7 @@ import {
 import type { Item } from './DataGridCore';
 import { isTruncatedPreviewValue } from '../utils/dataGridTruncatedValue';
 import { createCellSelectionHandlers } from './dataGrid/batchActions/cellSelectionHandlers';
-import { createCellSelectionInteraction } from './dataGrid/batchActions/cellSelectionInteraction';
+import { createCellSelectionInteraction, DATA_GRID_CELL_SELECT_DRAGGING_CLASS } from './dataGrid/batchActions/cellSelectionInteraction';
 
 export type CellSelectionAutoScrollRect = Pick<
   DOMRect,
@@ -80,7 +80,8 @@ export type DataGridBatchActionsContext = Record<string, any> & {
   makeCellKey: (rowKey: string, colName: string) => string;
   splitCellKey: (cellKey: string) => { rowKey: string; colName: string } | null;
   updateCellSelection: (cells: Set<string>) => void;
-  isCellValueEqualForDiff: (left: any, right: any) => boolean;
+  isCellValueEqualForDiff: (left: any, right: any, columnType?: string) => boolean;
+  getColumnType?: (columnName: string) => string | undefined;
   isWritableResultColumn: (columnName: string, editLocator: any) => boolean;
   translateDataGrid: (key: string, params?: any) => string;
 };
@@ -110,6 +111,7 @@ export const useDataGridBatchActions = (ctx: DataGridBatchActionsContext) => {
     displayColumnNames,
     displayDataRef,
     effectiveEditLocator,
+    getColumnType,
     isActive,
     isCellValueEqualForDiff,
     isDraggingRef,
@@ -197,7 +199,7 @@ const handleBatchFillCells = useCallback(() => {
         return;
       }
 
-      const isSame = isCellValueEqualForDiff(currentVal, fillValue);
+      const isSame = isCellValueEqualForDiff(currentVal, fillValue, getColumnType?.(colName));
       if (isSame) return;
 
       const patch = patchesByRow.get(rowKey) || {};
@@ -256,7 +258,7 @@ const handleBatchFillCells = useCallback(() => {
       cellSelectionAutoScrollRafRef.current = null;
     }
     updateCellSelection(new Set());
-  }, [batchEditValue, batchEditSetNull, addedRows, modifiedRows, rowKeyStr, updateCellSelection, closeBatchEditModal, markCellSelectionDeleteEligible, markCellSelectionUserSelection, translateDataGrid, canModifyData, effectiveEditLocator, isWritableResultColumn, splitCellKey]);
+  }, [batchEditValue, batchEditSetNull, addedRows, modifiedRows, rowKeyStr, updateCellSelection, closeBatchEditModal, markCellSelectionDeleteEligible, markCellSelectionUserSelection, translateDataGrid, canModifyData, effectiveEditLocator, getColumnType, isCellValueEqualForDiff, isWritableResultColumn, splitCellKey]);
 
   // Apply NULL to the active cell selection in one state transaction per store.
   // The context-menu cell is only a fallback when there is no active selection
@@ -386,7 +388,7 @@ const handleBatchFillCells = useCallback(() => {
         const changedColumns = Object.keys(merged).filter((columnName) => (
           columnName !== GONAVI_ROW_KEY
           && isWritableResultColumn(columnName, effectiveEditLocator)
-          && !isCellValueEqualForDiff(baseRow?.[columnName], merged?.[columnName])
+          && !isCellValueEqualForDiff(baseRow?.[columnName], merged?.[columnName], getColumnType?.(columnName))
         ));
         if (changedColumns.length === 0) {
           delete next[keyStr];
@@ -420,7 +422,29 @@ const handleBatchFillCells = useCallback(() => {
     });
 
     setCellContextMenu((prev: any) => ({ ...prev, visible: false }));
-  }, [GONAVI_ROW_KEY, addedRows, canModifyData, canUseCellSelectionAsFillTemplateTargets, currentSelectionRef, deletedRowKeys, displayDataRef, effectiveEditLocator, isCellValueEqualForDiff, isWritableResultColumn, makeCellKey, modifiedRows, rowKeyStr, selectedCells, setAddedRows, setCellContextMenu, setModifiedColumns, setModifiedRows, splitCellKey, translateDataGrid]);
+  }, [GONAVI_ROW_KEY, addedRows, canModifyData, canUseCellSelectionAsFillTemplateTargets, currentSelectionRef, deletedRowKeys, displayDataRef, effectiveEditLocator, getColumnType, isCellValueEqualForDiff, isWritableResultColumn, makeCellKey, modifiedRows, rowKeyStr, selectedCells, setAddedRows, setCellContextMenu, setModifiedColumns, setModifiedRows, splitCellKey, translateDataGrid]);
+
+  const recentAddedRowKeyRef = useRef<string | null>(null);
+  const prevAddedRowCountRef = useRef<number>(addedRows.length);
+
+  useEffect(() => {
+    if (addedRows.length > prevAddedRowCountRef.current) {
+      const latest = addedRows[addedRows.length - 1];
+      const latestKey = latest?.[GONAVI_ROW_KEY];
+      recentAddedRowKeyRef.current = latestKey !== undefined && latestKey !== null
+        ? rowKeyStr(latestKey)
+        : null;
+    } else if (recentAddedRowKeyRef.current) {
+      const stillPresent = addedRows.some((row) => {
+        const key = row?.[GONAVI_ROW_KEY];
+        return key !== undefined && key !== null && rowKeyStr(key) === recentAddedRowKeyRef.current;
+      });
+      if (!stillPresent) {
+        recentAddedRowKeyRef.current = null;
+      }
+    }
+    prevAddedRowCountRef.current = addedRows.length;
+  }, [GONAVI_ROW_KEY, addedRows, rowKeyStr]);
 
   // 事件委托：在容器级别处理单元格拖选。可编辑结果会自动进入编辑模式，
   // 只读/聚合查询结果仅保留选区与复制能力，不触发任何数据修改入口。
@@ -437,17 +461,24 @@ const handleBatchFillCells = useCallback(() => {
 
     const {
       onKeyDown, onMouseDown, onMouseMove, onMouseUp, onClickCapture, onScroll, onPaste,
+      cancelDragSelection,
     } = createCellSelectionHandlers({
       isInteractiveTarget, selectSingleCell, container, getCellInfo, applySelectionUpdate,
       beginCellSelection, ensureAutoScroll, getScrollViewport, getCellInfoFromPoint,
-      scheduleSelectionUpdate, stopAutoScroll, ctx,
+      scheduleSelectionUpdate, stopAutoScroll, recentAddedRowKeyRef, ctx,
     });
+
+    const onVisibilityChange = () => {
+      if (document.hidden) cancelDragSelection();
+    };
 
     container.addEventListener('mousedown', onMouseDown);
     container.addEventListener('mousemove', onMouseMove);
     container.addEventListener('click', onClickCapture, true);
     container.addEventListener('scroll', onScroll, true);
     document.addEventListener('mouseup', onMouseUp);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('blur', cancelDragSelection);
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('paste', onPaste);
 
@@ -457,6 +488,8 @@ const handleBatchFillCells = useCallback(() => {
       container.removeEventListener('click', onClickCapture, true);
       container.removeEventListener('scroll', onScroll, true);
       document.removeEventListener('mouseup', onMouseUp);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('blur', cancelDragSelection);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('paste', onPaste);
       if (cellSelectionRafRef.current !== null) {
@@ -471,8 +504,9 @@ const handleBatchFillCells = useCallback(() => {
       pendingCellSelectionStartRef.current = null;
       cellSelectionPointerRef.current = null;
       isDraggingRef.current = false;
+      document.body?.classList?.remove(DATA_GRID_CELL_SELECT_DRAGGING_CLASS);
     };
-  }, [addedRows, canModifyData, deletedRowKeys, isActive, isTableSurfaceActive, displayColumnNames, columnIndexMap, effectiveEditLocator, isCellValueEqualForDiff, isWritableResultColumn, markCellSelectionDeleteEligible, markCellSelectionUserSelection, modifiedRows, rowKeyStr, selectedCells, setAddedRows, setModifiedColumns, setModifiedRows, setSelectedCells, splitCellKey, translateDataGrid, updateCellSelection]);
+  }, [addedRows, canModifyData, deletedRowKeys, isActive, isTableSurfaceActive, displayColumnNames, columnIndexMap, effectiveEditLocator, getColumnType, isCellValueEqualForDiff, isWritableResultColumn, markCellSelectionDeleteEligible, markCellSelectionUserSelection, modifiedRows, rowKeyStr, selectedCells, setAddedRows, setModifiedColumns, setModifiedRows, setSelectedCells, splitCellKey, translateDataGrid, updateCellSelection]);
 
   const handleCopySelectedColumnsFromRow = useCallback(() => {
     const activeSelection = currentSelectionRef.current.size > 0 ? currentSelectionRef.current : selectedCells;
@@ -609,7 +643,7 @@ const handleBatchFillCells = useCallback(() => {
           skippedTruncatedCount += 1;
           return;
         }
-        if (isCellValueEqualForDiff(currentValue, nextValue)) return;
+        if (isCellValueEqualForDiff(currentValue, nextValue, getColumnType?.(colName))) return;
         patch[colName] = nextValue;
         updatedCellCount++;
       });
@@ -652,7 +686,7 @@ const handleBatchFillCells = useCallback(() => {
 
     void message.success(translateDataGrid('data_grid.message.pasted_columns_to_rows', { rows: patchesByRow.size, cells: updatedCellCount }));
     setCellContextMenu((prev: any) => ({ ...prev, visible: false }));
-  }, [copiedCellPatch, addedRows, modifiedRows, rowKeyStr, selectedCells, canUseCellSelectionAsFillTemplateTargets, effectiveEditLocator, translateDataGrid]);
+  }, [copiedCellPatch, addedRows, modifiedRows, rowKeyStr, selectedCells, canUseCellSelectionAsFillTemplateTargets, effectiveEditLocator, getColumnType, isCellValueEqualForDiff, translateDataGrid]);
 
   const selectEditableColumnCells = useCallback((columnName: string) => {
     if (

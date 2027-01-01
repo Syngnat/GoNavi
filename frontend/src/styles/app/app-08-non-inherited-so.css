@@ -142,6 +142,28 @@ body[data-theme='dark'] .driver-manager-embedded-layout > .driver-manager-footer
   border-radius: 2px;
 }
 
+.gonavi-query-editor-bracket-scope-content {
+  background-color: rgba(22, 119, 255, 0.14);
+  background-color: color-mix(in srgb, var(--gn-accent, #1677ff) 14%, transparent);
+  border-radius: 3px;
+}
+
+.gonavi-query-editor-bracket-scope-content.is-single-line {
+  background-color: rgba(22, 119, 255, 0.22);
+  background-color: color-mix(in srgb, var(--gn-accent, #1677ff) 22%, transparent);
+  box-shadow: inset 0 1px 0 rgba(22, 119, 255, 0.45), inset 0 -1px 0 rgba(22, 119, 255, 0.45);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--gn-accent, #1677ff) 48%, transparent),
+    inset 0 -1px 0 color-mix(in srgb, var(--gn-accent, #1677ff) 48%, transparent);
+}
+
+.gonavi-query-editor-bracket-scope-edge {
+  background-color: rgba(22, 119, 255, 0.36);
+  background-color: color-mix(in srgb, var(--gn-accent, #1677ff) 36%, transparent);
+  box-shadow: inset 0 0 0 1.5px rgba(22, 119, 255, 0.72);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--gn-accent, #1677ff) 72%, transparent);
+  border-radius: 3px;
+}
+
 .gonavi-query-editor-db-token {
   color: #7c3aed;
 }
@@ -160,6 +182,26 @@ body[data-theme='dark'] .gonavi-query-editor-column-token {
 
 body[data-theme='dark'] .gonavi-query-editor-field-drop-anchor {
   background-color: rgba(255, 255, 255, 0.16);
+}
+
+body[data-theme='dark'] .gonavi-query-editor-bracket-scope-content {
+  background-color: rgba(96, 165, 250, 0.22);
+  background-color: color-mix(in srgb, color-mix(in srgb, var(--gn-accent, #60a5fa) 78%, #ffffff) 22%, transparent);
+}
+
+body[data-theme='dark'] .gonavi-query-editor-bracket-scope-content.is-single-line {
+  background-color: rgba(96, 165, 250, 0.34);
+  background-color: color-mix(in srgb, color-mix(in srgb, var(--gn-accent, #60a5fa) 78%, #ffffff) 36%, transparent);
+  box-shadow: inset 0 1px 0 rgba(147, 197, 253, 0.65), inset 0 -1px 0 rgba(147, 197, 253, 0.65);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, color-mix(in srgb, var(--gn-accent, #60a5fa) 75%, #ffffff) 68%, transparent),
+    inset 0 -1px 0 color-mix(in srgb, color-mix(in srgb, var(--gn-accent, #60a5fa) 75%, #ffffff) 68%, transparent);
+}
+
+body[data-theme='dark'] .gonavi-query-editor-bracket-scope-edge {
+  background-color: rgba(96, 165, 250, 0.5);
+  background-color: color-mix(in srgb, color-mix(in srgb, var(--gn-accent, #60a5fa) 80%, #ffffff) 50%, transparent);
+  box-shadow: inset 0 0 0 1.5px rgba(147, 197, 253, 0.92);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--gn-accent, #60a5fa) 85%, #ffffff);
 }
 
 body[data-theme='dark'] .gonavi-query-editor-db-token {
@@ -191,6 +233,13 @@ body[data-theme='dark'] .gonavi-query-editor-ai-inline-ghost-overlay {
 
 body[data-ui-version] .ant-layout-sider[data-sidebar-panel='true'] {
   --gonavi-sidebar-collapse-duration: 200ms;
+}
+
+/* Non-inherited so writing the live resize width on the Sider never cascades style invalidation down the connection tree. */
+@property --gonavi-sidebar-resize-width {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 330px;
 }
 
 /*
@@ -494,6 +543,7 @@ body[data-theme='dark'] .gonavi-ai-provider-add:hover {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  overflow: clip;
 }
 
 .gonavi-settings-center-workbench .gonavi-settings-center-layout {

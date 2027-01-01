@@ -269,7 +269,14 @@ export const createStaticDataSyncWorkbenchGateway = (
   const errors = copy(fixtures.errorRowsByRun || {});
   const schedules = copy(fixtures.schedules || []);
   const cdcSources = copy(fixtures.cdcSources || []);
-  const cdcAdapters = copy(fixtures.cdcAdapters || ['mongodb-change-stream']);
+  const cdcAdapters = copy(
+    fixtures.cdcAdapters || [
+      'mongodb-change-stream',
+      'mysql-binlog',
+      'postgres-logical',
+      'sqlserver-cdc',
+    ],
+  );
   const checkpoints = copy(fixtures.checkpointsByTask || {});
   const savedConnections = copy(
     fixtures.savedConnections || DEFAULT_SAVED_CONNECTIONS,

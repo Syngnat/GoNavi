@@ -1,9 +1,21 @@
 .gn-conn-tool-page {
   display: grid;
   align-content: start;
+  flex: 0 0 auto;
   gap: 14px;
   width: min(100%, 880px);
+  box-sizing: border-box;
   padding: 8px 4px 20px;
+}
+
+.gn-conn-tool-modal .ant-modal-body,
+.gn-conn-tool-modal .gn-resizable-draggable-modal .ant-modal-body,
+.gn-conn-tool-modal .gn-resizable-draggable-modal[data-has-resized-height='true'] .ant-modal-body {
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
 }
 
 .gn-conn-tool-embed.gn-embedded-modal {
@@ -13,6 +25,7 @@
 
 .gn-conn-tool-embed .gn-embedded-modal-body {
   overflow: auto;
+  overscroll-behavior: contain;
 }
 
 .gn-conn-tool-note {
@@ -334,4 +347,5 @@
   color: var(--gn-fg-4, var(--ant-color-text-secondary));
   font-size: 12px;
   line-height: 1.45;
+  overflow-wrap: anywhere;
 }

@@ -32,6 +32,14 @@ import {
   runSidebarMultiTableDrop,
   runSidebarMultiTableTruncate,
 } from './sidebarMultiTableActions';
+import {
+  copySidebarMultiViewNames,
+  copySidebarViewDefinitions,
+  runSidebarMultiViewDrop,
+} from './sidebarMultiViewActions';
+import { openSidebarViewDataTab } from './sidebarOpenObjectNode';
+import type { V2MultiViewContextMenuActionKey } from '../v2ContextMenu/V2MultiViewContextMenuView';
+import type { SidebarViewShortcutActionKey } from './sidebarTableShortcuts';
 import { buildDatabaseErDiagramTab } from '../../utils/erDiagramTab';
 import { useSidebarTableDragSelect } from './useSidebarTableDragSelect';
 import type { V2MultiTableContextMenuActionKey } from '../V2TableContextMenu';
@@ -362,6 +370,53 @@ export const useSidebarContextMenus = ({
       }
   };
 
+  const handleCopyViewDefinition = (node: any) => copySidebarViewDefinitions([node], buildRuntimeConfig);
+
+  const handleV2MultiViewContextMenuAction = (nodes: any[], action: V2MultiViewContextMenuActionKey) => {
+      switch (action) {
+          case 'open-data':
+              nodes.forEach((node) => openSidebarViewDataTab(node, addTab));
+              return;
+          case 'view-definition':
+              nodes.forEach((node) => openViewDefinition(node));
+              return;
+          case 'copy-view-name':
+              void copySidebarMultiViewNames(nodes);
+              return;
+          case 'copy-view-definition':
+              void copySidebarViewDefinitions(nodes, buildRuntimeConfig);
+              return;
+          case 'copy-view':
+              void handleCopyTables(nodes);
+              return;
+          case 'drop-view':
+              void runSidebarMultiViewDrop(multiTableDangerDeps, nodes);
+              return;
+          default:
+              return;
+      }
+  };
+
+  const handleSidebarViewShortcutAction = (node: any, action: SidebarViewShortcutActionKey) => {
+      if (action === 'edit-view') {
+          void openEditView(node);
+          return;
+      }
+      if (action === 'view-definition') {
+          openViewDefinition(node);
+          return;
+      }
+      if (action === 'copy-view-name') {
+          void handleCopyTableName(node);
+          return;
+      }
+      if (action === 'rename-view') {
+          setRenameViewTarget(node);
+          renameViewForm.setFieldsValue({ newName: extractObjectName(node.dataRef?.viewName || node.title) });
+          setIsRenameViewModalOpen(true);
+      }
+  };
+
   const {
       contextMenu,
       setContextMenu,
@@ -382,6 +437,8 @@ export const useSidebarContextMenus = ({
       pinnedSidebarDatabases,
       selectedNodesRef,
       handleV2MultiTableContextMenuAction,
+      handleV2MultiViewContextMenuAction,
+      handleSidebarViewShortcutAction,
       getConnectionNodeForAction,
       buildRuntimeConfig,
       extractObjectName,
@@ -630,6 +687,7 @@ export const useSidebarContextMenus = ({
     openDesign,
     openCreateStarRocksRollup,
     handleCopyTableName,
+    handleCopyViewDefinition,
     handleCopyTable,
     handleCopyStructure,
     handleExport,

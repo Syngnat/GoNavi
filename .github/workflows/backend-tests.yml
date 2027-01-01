@@ -19,15 +19,45 @@ on:
   workflow_dispatch:
 
 concurrency:
-  # Nightly full runs must not queue PR checks behind a 60-minute suite.
+  # Nightly full runs must not queue PR checks behind a 40-minute suite.
   group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   # main / release/** 与夜间全量任务不取消以保障发版门禁；dev 与 PR 连续推送立即取消过期运行。
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/heads/release/') && github.event_name != 'schedule' }}
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
+  changes:
+    name: Detect PR scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run_windows_msi: ${{ steps.scope.outputs.run_windows_msi }}
+      run_platform_sensitive: ${{ steps.scope.outputs.run_platform_sensitive }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+      - name: Detect changed scope
+        id: scope
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.event_name }}" != "pull_request" || -z "${PR_NUMBER}" ]]; then
+            python3 tools/ci-detect-backend-scope.py --event "${{ github.event_name }}" | tee -a "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if files="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/files" --jq '.[].filename')"; then
+            printf '%s\n' "$files" | python3 tools/ci-detect-backend-scope.py --event pull_request | tee -a "$GITHUB_OUTPUT"
+          else
+            echo "::warning title=PR scope detection failed::falling back to full heavy job matrix"
+            python3 tools/ci-detect-backend-scope.py --event pull_request --fail-open | tee -a "$GITHUB_OUTPUT"
+          fi
+
   frontend:
     name: Frontend clean build
     runs-on: ubuntu-latest
@@ -66,6 +96,22 @@ jobs:
       - name: Test Hive connection dialect and pagination
         working-directory: frontend
         run: npm test -- src/utils/hive src/components/connectionModal/Hive src/components/dataViewer/hive --maxWorkers=2 --minWorkers=1
+      - name: Test core i18n, QueryEditor, and detached window contracts
+        working-directory: frontend
+        # PR 门禁不跑全量 1500+ 前端测试，但必须覆盖高频回归的 i18n 目录、
+        # QueryEditor 格式化/补全/事务/卸载清理、SQL 格式化器与独立窗口宿主契约。
+        run: >-
+          npm test --
+          src/i18n/catalog.test.ts
+          src/components/NativeDetachedWindowApp.test.tsx
+          src/components/QueryEditor.external-sql-save.inline-ai-typing-and-save.test.tsx
+          src/components/QueryEditor.external-sql-save.metadata-preload-and-navigation.test.tsx
+          src/components/QueryEditor.external-sql-save.navigation-hover-and-context-menu.test.tsx
+          src/components/QueryEditor.external-sql-save.quick-save-and-transactions.test.tsx
+          src/components/QueryEditor.results-and-drop.test.tsx
+          src/components/QueryEditorToolbar.layout.test.tsx
+          src/utils/sqlFormatter/datagripSqlFormatter.test.ts
+          --maxWorkers=2 --minWorkers=1
       - name: Build frontend
         working-directory: frontend
         run: npm run build
@@ -73,10 +119,15 @@ jobs:
   frontend-full:
     name: Full frontend suite
     # PRs run the targeted frontend checks in `frontend`; the full 1,400+
-    # Vitest files run nightly and on manual dispatch only.
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    # Vitest files run nightly, on manual dispatch, and on pushes to main and
+    # release/**, whose CI Gate release.yml reads for the tagged commit.
+    if: >-
+      github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/')))
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # Below release.yml's 45-minute CI Gate wait, so a hung suite fails the
+    # gate instead of timing the release out. The suite takes 12-18 minutes.
+    timeout-minutes: 40
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
@@ -127,10 +178,47 @@ jobs:
         shell: bash
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libgtk-3-dev libwebkit2gtk-4.1-dev
+          sudo apt-get install -y --no-install-recommends libgtk-3-dev libwebkit2gtk-4.1-dev libsoup-3.0-dev zstd
 
       - name: Check Linux Wails build tags
         run: python3 tools/backend-workflow.test.py
+
+      - name: Check release notes and CHANGELOG contract
+        run: python3 tools/generate-release-notes.test.py
+
+      - name: Check Arch Linux packaging and release downloads contracts
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v zstd >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq zstd
+          fi
+          python3 tools/package-arch-linux.test.py
+          python3 tools/generate-arch-pkgbuild.test.py
+          python3 tools/render-release-downloads.test.py
+
+      - name: Build and verify Arch Linux package in real archlinux container
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          arch_stage="$RUNNER_TEMP/gonavi-arch-smoke"
+          mkdir -p "$arch_stage"
+          go generate ./shared/i18n
+          CGO_ENABLED=1 go build -tags wails3,gtk3,production -trimpath -buildvcs=false \
+            -ldflags="-s -w -X GoNavi-Wails/internal/app.AppVersion=0.0.0-ci -X GoNavi-Wails/internal/app.AppBuildVariant=webkit41" \
+            -o "$arch_stage/gonavi-build-linux-amd64-webkit41" ./cmd/wails3app
+          python3 tools/package-arch-linux.py \
+            --binary "$arch_stage/gonavi-build-linux-amd64-webkit41" \
+            --version "0.0.0" \
+            --icon build/appicon.png \
+            --license LICENSE \
+            --notice NOTICE \
+            --arch x86_64 \
+            --build-date "$(git log -1 --format=%ct)" \
+            --output "$arch_stage/GoNavi-0.0.0-Linux-Amd64-Arch.pkg.tar.zst"
+          bash tools/verify-arch-linux-package.sh "$arch_stage/GoNavi-0.0.0-Linux-Amd64-Arch.pkg.tar.zst"
 
       - name: Run backend tests
         run: go test -tags webkit2_41 ./... -count=1 -timeout=30m
@@ -159,7 +247,7 @@ jobs:
         shell: bash
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libgtk-3-dev libwebkit2gtk-4.1-dev
+          sudo apt-get install -y --no-install-recommends libgtk-3-dev libwebkit2gtk-4.1-dev libsoup-3.0-dev zstd
 
       # DuckDB 附加模块带 gonavi_duckdb_driver 构建标签（需 CGO），主套件
       # 的 webkit2_41 标签不编译这批文件；单独跑一遍防止无覆盖回归。
@@ -220,11 +308,15 @@ jobs:
 
   platform-sensitive:
     name: Platform-sensitive tests (${{ matrix.os }})
+    needs:
+      - changes
+    if: needs.changes.outputs.run_platform_sensitive == 'true'
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
         os:
-          - macos-latest
+          - macos-15-intel
           - windows-latest
     runs-on: ${{ matrix.os }}
     steps:
@@ -269,32 +361,97 @@ jobs:
         if: runner.os == 'macOS'
         run: python3 tools/macos-file-associations.test.py
 
+  windows-msi-lifecycle:
+    name: Windows MSI lifecycle
+    needs:
+      - changes
+    if: needs.changes.outputs.run_windows_msi == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: 'go.mod'
+
+      - name: Build GoNavi installer helper executable
+        shell: powershell
+        run: |
+          $output = Join-Path $env:RUNNER_TEMP "gonavi-msi-lifecycle\GoNavi.exe"
+          New-Item -ItemType Directory -Path (Split-Path -Parent $output) -Force | Out-Null
+          New-Item -ItemType Directory -Path "frontend\dist" -Force | Out-Null
+          Set-Content -LiteralPath "frontend\dist\index.html" -Value "<!doctype html><title>GoNavi MSI lifecycle</title>" -Encoding ascii
+          Copy-Item -LiteralPath "tools\stub-dist.tar.br" -Destination "frontend\dist.tar.br" -Force
+          $env:CGO_ENABLED = "0"
+          go build -tags wails3 -trimpath -ldflags="-s -w" -o $output ./cmd/wails3app
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "GONAVI_MSI_LIFECYCLE_EXE=$output" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Install WiX 6.0.2
+        shell: powershell
+        run: |
+          $wixVersion = "6.0.2"
+          $wixTools = Join-Path $env:RUNNER_TEMP "wix-tools-lifecycle"
+          dotnet tool install wix --tool-path $wixTools --version $wixVersion
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:PATH = "$wixTools;$env:PATH"
+          & (Join-Path $wixTools "wix.exe") extension add --global "WixToolset.UI.wixext/$wixVersion"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Add-Content -Path $env:GITHUB_PATH -Value $wixTools
+          & (Join-Path $wixTools "wix.exe") --version
+
+      - name: Run real msiexec lifecycle matrix
+        shell: powershell
+        run: |
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/windows-msi-lifecycle/run.ps1 `
+            -SourceExe $env:GONAVI_MSI_LIFECYCLE_EXE `
+            -Wix "wix" `
+            -WixUiExtension "WixToolset.UI.wixext/6.0.2"
+
   gate:
     name: CI Gate
     # 这是 PR Review 与分支保护读取的权威检查。它本身不跑测试，
     # 只把上面的必过 job 汇总成一个稳定名字，避免调用方绑定矩阵 job 名。
     needs:
+      - changes
       - frontend
       - full
       - driver-suites
       - marketplace-contract
       - platform-sensitive
       - frontend-full
+      - windows-msi-lifecycle
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Require every backend job to pass
         env:
           NEEDS_JSON: ${{ toJSON(needs) }}
+          RELEASE_PUSH: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/')) }}
+          IS_PR: ${{ github.event_name == 'pull_request' }}
+          RUN_WINDOWS_MSI: ${{ needs.changes.outputs.run_windows_msi }}
+          RUN_PLATFORM_SENSITIVE: ${{ needs.changes.outputs.run_platform_sensitive }}
         shell: bash
         run: |
           set -euo pipefail
           echo "$NEEDS_JSON" | jq .
-          jq -e '
+          jq -e \
+            --arg release_push "$RELEASE_PUSH" \
+            --arg is_pr "$IS_PR" \
+            --arg run_windows_msi "$RUN_WINDOWS_MSI" \
+            --arg run_platform_sensitive "$RUN_PLATFORM_SENSITIVE" '
+            .changes.result == "success" and
             .frontend.result == "success" and
             .full.result == "success" and
             .["driver-suites"].result == "success" and
             .["marketplace-contract"].result == "success" and
-            .["platform-sensitive"].result == "success" and
-            (.["frontend-full"].result == "success" or .["frontend-full"].result == "skipped")
+            (.["platform-sensitive"].result == "success" or
+              (.["platform-sensitive"].result == "skipped" and $is_pr == "true" and $run_platform_sensitive == "false")) and
+            (.["windows-msi-lifecycle"].result == "success" or
+              (.["windows-msi-lifecycle"].result == "skipped" and $is_pr == "true" and $run_windows_msi == "false")) and
+            (.["frontend-full"].result == "success" or
+              (.["frontend-full"].result == "skipped" and $release_push != "true"))
           ' <<<"$NEEDS_JSON"

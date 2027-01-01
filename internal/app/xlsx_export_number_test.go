@@ -29,10 +29,17 @@ func TestXLSXNumericCellLiteral(t *testing.T) {
 		{text: "12.5000000000000000", ok: false},
 		{text: "42.0", ok: false},
 		{text: "1.00", ok: false},
-		{text: "999999999999999", want: "999999999999999", ok: true},
-		{text: "-999999999999999", want: "-999999999999999", ok: true},
+		{text: "99999999999", want: "99999999999", ok: true},
+		{text: "-99999999999", want: "-99999999999", ok: true},
+		{text: "99999999999.9", want: "99999999999.9", ok: true},
+		{text: "100000000000", ok: false},
+		{text: "-100000000000", ok: false},
+		{text: "100000000000.1", ok: false},
+		{text: "6901234567892", ok: false},
+		{text: "999999999999999", ok: false},
+		{text: "-999999999999999", ok: false},
 		{text: "999999999999999.0", ok: false},
-		{text: "99999999999999.9", want: "99999999999999.9", ok: true},
+		{text: "99999999999999.9", ok: false},
 		{text: "0.123456789012345", want: "0.123456789012345", ok: true},
 		{text: "0.000000123456789012345", want: "0.000000123456789012345", ok: true},
 		{text: "1000000000000000", ok: false},
@@ -102,13 +109,13 @@ func TestWriteRowsToFile_XLSXNumericCellsAreValues(t *testing.T) {
 
 	sheet := readXLSXSheetXML(t, f.Name())
 	for _, want := range []string{
-		`<c r="A2"><v>1</v></c>`,
-		`<c r="B2"><v>12.5</v></c>`,
-		`<c r="C2" t="inlineStr"><is><t>0012</t></is></c>`,
-		`<c r="D2" t="inlineStr"><is><t>9007199254740993</t></is></c>`,
-		`<c r="E2" t="inlineStr"><is><t>alice</t></is></c>`,
-		`<c r="F2" t="inlineStr"><is><t>1000000000000000100</t></is></c>`,
-		`<c r="G2" t="inlineStr"><is><t>0.1234567890123456</t></is></c>`,
+		`<c r="A2" s="6"><v>1</v></c>`,
+		`<c r="B2" s="6"><v>12.5</v></c>`,
+		`<c r="C2" s="8" t="inlineStr"><is><t>0012</t></is></c>`,
+		`<c r="D2" s="8" t="inlineStr"><is><t>9007199254740993</t></is></c>`,
+		`<c r="E2" s="6" t="inlineStr"><is><t>alice</t></is></c>`,
+		`<c r="F2" s="8" t="inlineStr"><is><t>1000000000000000100</t></is></c>`,
+		`<c r="G2" s="8" t="inlineStr"><is><t>0.1234567890123456</t></is></c>`,
 	} {
 		if !strings.Contains(sheet, want) {
 			t.Fatalf("sheet missing %s\n%s", want, sheet)
@@ -142,8 +149,12 @@ func TestWriteRowsToFile_XLSXPrecisionPolicy(t *testing.T) {
 		{name: "negative decimal", value: "-12.50", want: "-12.50"},
 		{name: "trailing fractional zeros", value: "12.5000000000000000", want: "12.5000000000000000"},
 		{name: "formatted amount", value: "1.00", want: "1.00"},
-		{name: "15 digit integer", value: int64(999999999999999), want: "999999999999999", numeric: true},
-		{name: "negative 15 digit integer", value: int64(-999999999999999), want: "-999999999999999", numeric: true},
+		{name: "11 digit integer", value: int64(99999999999), want: "99999999999", numeric: true},
+		{name: "negative 11 digit integer", value: int64(-99999999999), want: "-99999999999", numeric: true},
+		{name: "12 digit barcode stays text", value: int64(100000000000), want: "100000000000"},
+		{name: "13 digit ean13 stays text", value: int64(6901234567892), want: "6901234567892"},
+		{name: "15 digit integer stays text", value: int64(999999999999999), want: "999999999999999"},
+		{name: "negative 15 digit integer stays text", value: int64(-999999999999999), want: "-999999999999999"},
 		{name: "15 digit integer decimal", value: "999999999999999.0", want: "999999999999999.0"},
 		{name: "15 significant decimal digits", value: "0.000000123456789012345", want: "0.000000123456789012345", numeric: true},
 		{name: "16 digit integer", value: int64(1000000000000000), want: "1000000000000000"},
@@ -196,7 +207,7 @@ func TestWriteRowsToFile_XLSXPrecisionPolicy(t *testing.T) {
 			t.Fatal(err)
 		}
 		cell := column + "1"
-		want := fmt.Sprintf(`<c r="%s" t="inlineStr"><is><t>%s</t></is></c>`, cell, header)
+		want := fmt.Sprintf(`<c r="%s" s="1" t="inlineStr"><is><t>%s</t></is></c>`, cell, header)
 		if !strings.Contains(sheet, want) {
 			t.Errorf("header %s is not original inline text: missing %s", cell, want)
 		}
@@ -208,9 +219,10 @@ func TestWriteRowsToFile_XLSXPrecisionPolicy(t *testing.T) {
 				t.Fatal(err)
 			}
 			cell := column + "2"
-			want := fmt.Sprintf(`<c r="%s" t="inlineStr"><is><t>%s</t></is></c>`, cell, tc.want)
+			styleAttr := xlsxStyleAttr(xlsxDataCellStyle(tc.numeric, tc.want, false))
+			want := fmt.Sprintf(`<c r="%s" s="%s" t="inlineStr"><is><t>%s</t></is></c>`, cell, styleAttr, tc.want)
 			if tc.numeric {
-				want = fmt.Sprintf(`<c r="%s"><v>%s</v></c>`, cell, tc.want)
+				want = fmt.Sprintf(`<c r="%s" s="%s"><v>%s</v></c>`, cell, styleAttr, tc.want)
 			}
 			if !strings.Contains(sheet, want) {
 				t.Errorf("serialized cell missing %s", want)
@@ -248,12 +260,12 @@ func TestWriteRowsToFile_XLSXTextColumnKeepsEveryCellText(t *testing.T) {
 
 	sheet := readXLSXSheetXML(t, f.Name())
 	for _, want := range []string{
-		`<c r="A2" t="inlineStr"><is><t>0001</t></is></c>`,
-		`<c r="A3" t="inlineStr"><is><t>1.00</t></is></c>`,
-		`<c r="B2"><v>1.5</v></c>`,
-		`<c r="B3"><v>2</v></c>`,
-		`<c r="C2" t="inlineStr"><is><t>42</t></is></c>`,
-		`<c r="C3" t="inlineStr"><is><t>abc</t></is></c>`,
+		`<c r="A2" s="8" t="inlineStr"><is><t>0001</t></is></c>`,
+		`<c r="A3" s="9" t="inlineStr"><is><t>1.00</t></is></c>`,
+		`<c r="B2" s="6"><v>1.5</v></c>`,
+		`<c r="B3" s="7"><v>2</v></c>`,
+		`<c r="C2" s="8" t="inlineStr"><is><t>42</t></is></c>`,
+		`<c r="C3" s="7" t="inlineStr"><is><t>abc</t></is></c>`,
 	} {
 		if !strings.Contains(sheet, want) {
 			t.Errorf("sheet missing %s\n%s", want, sheet)
