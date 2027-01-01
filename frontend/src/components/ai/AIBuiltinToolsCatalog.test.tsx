@@ -3,6 +3,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
 import AIBuiltinToolsCatalog from './AIBuiltinToolsCatalog';
+import { BUILTIN_TOOL_FLOWS } from '../../utils/aiBuiltinToolCatalog';
+import { BUILTIN_AI_TOOL_INFO } from '../../utils/aiToolRegistry';
 import { buildOverlayWorkbenchTheme } from '../../utils/overlayWorkbenchTheme';
 import { I18nProvider } from '../../i18n/provider';
 
@@ -141,8 +143,8 @@ describe('AIBuiltinToolsCatalog', () => {
     expect(markup).toContain('preview_table_rows');
     expect(markup).toContain('参数提示');
     expect(markup).toContain('搜索工具、流程或参数');
-    expect(markup).toContain('45/45');
-    expect(markup).toContain('54/54');
+    expect(markup).toContain(`${BUILTIN_TOOL_FLOWS.length}/${BUILTIN_TOOL_FLOWS.length}`);
+    expect(markup).toContain(`${BUILTIN_AI_TOOL_INFO.length}/${BUILTIN_AI_TOOL_INFO.length}`);
     expect(markup).toContain('类型：string');
     expect(markup).toContain('默认：160');
     expect(markup).toContain('示例：');

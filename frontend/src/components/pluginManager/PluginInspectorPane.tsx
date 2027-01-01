@@ -207,14 +207,14 @@ export function PluginInspectorPane({ plugin, manager, active, webRuntime, updat
   const [copiedError, setCopiedError] = useState(false);
   const mountedRef = useRef(true);
   const copySeqRef = useRef(0);
-  const copiedTimerRef = useRef<number | null>(null);
+  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const id = plugin.manifest.id;
 
   useEffect(() => {
     copySeqRef.current += 1;
     setCopiedError(false);
     if (copiedTimerRef.current !== null) {
-      window.clearTimeout(copiedTimerRef.current);
+      globalThis.clearTimeout(copiedTimerRef.current);
       copiedTimerRef.current = null;
     }
   }, [plugin.lastError]);
@@ -224,7 +224,7 @@ export function PluginInspectorPane({ plugin, manager, active, webRuntime, updat
     return () => {
       mountedRef.current = false;
       copySeqRef.current += 1;
-      if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
+      if (copiedTimerRef.current !== null) globalThis.clearTimeout(copiedTimerRef.current);
     };
   }, []);
   const stateTag = pluginStateTag(plugin.state, plugin.desiredEnabled);
@@ -257,9 +257,9 @@ export function PluginInspectorPane({ plugin, manager, active, webRuntime, updat
     const diagnostic = `[${id}@${plugin.manifest.version} gen#${plugin.generation}] ${plugin.lastError}`;
     const ok = await copyDiagnosticText(diagnostic);
     if (!ok || !mountedRef.current || seq !== copySeqRef.current) return;
-    if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
+    if (copiedTimerRef.current !== null) globalThis.clearTimeout(copiedTimerRef.current);
     setCopiedError(true);
-    copiedTimerRef.current = window.setTimeout(() => {
+    copiedTimerRef.current = globalThis.setTimeout(() => {
       copiedTimerRef.current = null;
       if (mountedRef.current && seq === copySeqRef.current) setCopiedError(false);
     }, 2000);

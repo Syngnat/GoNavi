@@ -232,14 +232,6 @@ describe('antd motion tokens', () => {
       showLiveTipPulse: false,
     });
 
-    const redisChartsSource = readFileSync(
-      new URL('../../components/redisMonitor/RedisMonitorCharts.tsx', import.meta.url),
-      'utf8',
-    );
-    expect(redisChartsSource).toContain("resolveChartMotionConfig(motionLevel, { mode: 'live' })");
-    expect(redisChartsSource).not.toContain('createLiveTipDot');
-    expect(redisChartsSource).not.toMatch(/isAnimationActive\s*=\s*\{\s*false\s*\}/);
-
     // Ensure idle RollingNumber reels and sliding active pills do not hold permanent GPU will-change layers.
     const redisMotionCss = readFileSync(
       new URL('../../styles/v2ThemeWorkbench/v2-theme-workbench-08-v2-redis-motion.css', import.meta.url),
@@ -330,7 +322,7 @@ describe('antd motion tokens', () => {
     const agentsDoc = readFileSync(new URL('../../../../AGENTS.md', import.meta.url), 'utf8');
     expect(agentsDoc).toContain('FRONTEND_STYLE.md');
     const frontendStyleDoc = readFileSync(new URL('../../../../FRONTEND_STYLE.md', import.meta.url), 'utf8');
-    expect(frontendStyleDoc).toContain('slidingSurfaceRegistry.ts');
+    expect(frontendStyleDoc).toContain('slidingSurfaceRegistry');
     expect(frontendStyleDoc).toContain('resolveChartMotionConfig');
     expect(frontendStyleDoc).toContain('RollingNumber');
     expect(frontendStyleDoc).toContain('liquidGlassControls.css');

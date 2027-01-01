@@ -237,12 +237,22 @@ interface Props {
   bridge?: QueryEditorPluginBridge;
 }
 
-export const PluginQueryEditorActionButton: React.FC<Props> = ({
-  isElasticsearchMode,
-  loading = false,
+interface InnerProps {
+  dialect: string;
+  actions: ResolvedPluginQueryEditorAction[];
+  invokeAction: ReturnType<typeof usePluginQueryEditorActions>['invokeAction'];
+  loading: boolean;
+  t: typeof defaultTranslate;
+  context?: PluginQueryEditorContextOverride;
+}
+
+const PluginQueryEditorActionButtonInner: React.FC<InnerProps> = ({
+  dialect,
+  actions,
+  invokeAction,
+  loading,
   t,
   context,
-  bridge,
 }) => {
   const tabs = useStore((state) => state.tabs ?? EMPTY_TABS);
   const activeTabId = useStore((state) => state.activeTabId ?? '');
@@ -251,17 +261,13 @@ export const PluginQueryEditorActionButton: React.FC<Props> = ({
 
   const activeTab = tabs.find((item) => item.id === activeTabId);
   const activeConn = activeTab ? connections.find((conn) => conn.id === activeTab.connectionId) : undefined;
-  const dialect = context?.dialect ?? (isElasticsearchMode ? 'elasticsearch' : (activeConn?.config?.type ?? ''));
   const readOnly = isQueryEditorReadOnly(activeTab, activeConn, context?.readOnly);
 
-  const { actions, invokeAction } = usePluginQueryEditorActions(dialect, bridge);
   const [invokingKey, setInvokingKey] = useState<string | null>(null);
   const [capturedSelection, setCapturedSelection] = useState('');
   const [pendingReplacement, setPendingReplacement] = useState<PendingReplacementState | null>(null);
   const [diagnosticResult, setDiagnosticResult] = useState<DiagnosticResultState | null>(null);
   const capturedSelectionRef = useRef('');
-
-  if (actions.length === 0) return null;
 
   const readCurrentSql = (): string => {
     if (context?.sql !== undefined) return context.sql;
@@ -346,5 +352,37 @@ export const PluginQueryEditorActionButton: React.FC<Props> = ({
       </Tooltip>
       <PluginQueryEditorResultModals pendingReplacement={pendingReplacement} diagnosticResult={diagnosticResult} readOnly={targetReadOnly} canApplyReplacement={canApplyReplacement} t={t} onApplyReplacement={handleApplyReplacement} onCloseReplacement={() => setPendingReplacement(null)} onCloseDiagnostic={() => setDiagnosticResult(null)} />
     </>
+  );
+};
+
+export const PluginQueryEditorActionButton: React.FC<Props> = ({
+  isElasticsearchMode,
+  loading = false,
+  t,
+  context,
+  bridge,
+}) => {
+  const storeDialect = useStore((state) => {
+    if (context?.dialect !== undefined || isElasticsearchMode) return '';
+    const tabList = state.tabs ?? EMPTY_TABS;
+    const currentTab = tabList.find((item) => item.id === (state.activeTabId ?? ''));
+    if (!currentTab) return '';
+    const connList = state.connections ?? EMPTY_CONNECTIONS;
+    return connList.find((conn) => conn.id === currentTab.connectionId)?.config?.type ?? '';
+  });
+  const dialect = context?.dialect ?? (isElasticsearchMode ? 'elasticsearch' : storeDialect);
+  const { actions, invokeAction } = usePluginQueryEditorActions(dialect, bridge);
+
+  if (actions.length === 0) return null;
+
+  return (
+    <PluginQueryEditorActionButtonInner
+      dialect={dialect}
+      actions={actions}
+      invokeAction={invokeAction}
+      loading={loading}
+      t={t}
+      context={context}
+    />
   );
 };

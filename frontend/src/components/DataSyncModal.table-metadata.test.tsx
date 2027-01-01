@@ -116,9 +116,15 @@ vi.mock('antd', async () => {
     },
   );
 
+  const Space = Object.assign(
+    ({ children }: { children?: React.ReactNode }) => React.createElement('div', null, children),
+    { Compact: ({ children }: { children?: React.ReactNode }) => React.createElement('div', null, children) },
+  );
+
   return {
     Form,
     Select,
+    Space,
     Input,
     Button: ({ children, disabled, loading, onClick }: any) => React.createElement(
       'button',

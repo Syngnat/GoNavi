@@ -19,6 +19,9 @@ vi.mock('./ResultChartCanvas', () => ({
 vi.mock('antd', () => ({
   Button: ({ children, onClick }: any) => <button type="button" onClick={onClick}>{children}</button>,
   Empty: ({ description }: any) => <div data-empty="true">{description}</div>,
+  Input: ({ value, onChange, placeholder, disabled }: any) => (
+    <input value={value ?? ''} onChange={onChange} placeholder={placeholder} disabled={disabled} />
+  ),
   Segmented: (props: any) => {
     view.segmented = props;
     return null;
@@ -31,7 +34,9 @@ vi.mock('antd', () => ({
     view.switches.push(props);
     return null;
   },
+  Tag: ({ children }: any) => <span>{children}</span>,
   Typography: { Text: ({ children }: any) => <span>{children}</span> },
+  message: { success: vi.fn(), warning: vi.fn(), error: vi.fn(), info: vi.fn() },
 }));
 
 import ResultChartView, { type ResultChartViewProps } from './ResultChartView';

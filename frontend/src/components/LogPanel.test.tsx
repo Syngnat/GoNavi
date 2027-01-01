@@ -93,6 +93,7 @@ vi.mock("@ant-design/icons", async () => {
     ClockCircleOutlined: Icon,
     RobotOutlined: Icon,
     AimOutlined: Icon,
+    ToolOutlined: Icon,
   };
 });
 

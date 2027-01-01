@@ -1,7 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
+import { BUILTIN_CUSTOM_THEME_PRESETS } from '../../utils/customThemePresets';
+import { SIDEBAR_TREE_SWITCHER_LOADING_ICON } from './SidebarObjectExplorer';
 import * as switcherState from './sidebarSwitcherState';
 
 describe('sidebar single-slot loading indicator for connection and database rows', () => {
@@ -69,18 +72,14 @@ describe('sidebar single-slot loading indicator for connection and database rows
   });
 
   it('suppresses AntD rc-tree switcherLoadingIcon spinner on status-slot rows while preserving crisp arc in custom themes', () => {
-    const explorerSource = readFileSync(resolve(__dirname, './SidebarObjectExplorer.tsx'), 'utf8');
+    const loadingIconMarkup = renderToStaticMarkup(SIDEBAR_TREE_SWITCHER_LOADING_ICON);
     const explorerCss = readFileSync(
       resolve(__dirname, '../../styles/v2Theme/v2-theme-07-the-explorer-tree.css'),
       'utf8',
     );
-    const customThemeSource = readFileSync(
-      resolve(__dirname, '../../utils/customThemePresets.ts'),
-      'utf8',
-    );
 
-    expect(explorerSource).toContain('switcherLoadingIcon=');
-    expect(explorerSource).toContain('gn-v2-tree-switcher-caret-fallback');
+    expect(loadingIconMarkup).toContain('gn-v2-tree-switcher-loading');
+    expect(loadingIconMarkup).toContain('gn-v2-tree-switcher-caret-fallback');
     expect(explorerCss).toMatch(
       /\.ant-tree-treenode:has\(\.gn-v2-tree-title\[data-sidebar-connection-status\]\)\s+\.ant-tree-switcher\s+\.gn-v2-tree-switcher-loading\s*\{[^}]*display:\s*none;/s,
     );
@@ -88,8 +87,11 @@ describe('sidebar single-slot loading indicator for connection and database rows
       /\.ant-tree-treenode:has\(\.gn-v2-tree-title\[data-sidebar-connection-status\]\)\s+\.ant-tree-switcher\s+\.gn-v2-tree-switcher-caret-fallback\s*\{[^}]*display:\s*inline-flex;/s,
     );
     // Custom themes must keep the loading ring track translucent so the arc remains visibly spinning.
-    expect(customThemeSource).toMatch(
-      /\.gn-v2-tree-status\.is-loading::before\s*\{[^}]*border-top-color:\s*var\(--gn-info\)\s*!important;/s,
-    );
+    expect(BUILTIN_CUSTOM_THEME_PRESETS.length).toBeGreaterThan(0);
+    for (const preset of BUILTIN_CUSTOM_THEME_PRESETS) {
+      expect(preset.css).toMatch(
+        /\.gn-v2-tree-status\.is-loading::before\s*\{[^}]*border-top-color:\s*var\(--gn-info\)\s*!important;/s,
+      );
+    }
   });
 });

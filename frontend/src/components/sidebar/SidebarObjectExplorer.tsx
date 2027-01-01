@@ -20,7 +20,7 @@ import type { SidebarContextMenusApi } from './useSidebarContextMenus';
 import type { SidebarJvmAndSavedQueriesApi } from './useSidebarJvmAndSavedQueries';
 import type { SidebarProps } from '../Sidebar';
 
-const SIDEBAR_TREE_SWITCHER_LOADING_ICON = (
+export const SIDEBAR_TREE_SWITCHER_LOADING_ICON = (
   <span className="gn-v2-tree-switcher-loading-host">
     <LoadingOutlined className="gn-v2-tree-switcher-loading" spin />
     <CaretDownFilled className="ant-tree-switcher-icon gn-v2-tree-switcher-caret-fallback" />
