@@ -3,7 +3,7 @@ import { buildRpcConnectionConfig } from '../../../utils/connectionRpcConfig';
 import { getColumnDefinitionName, getColumnDefinitionType } from '../../../utils/columnDefinition';
 import { formatEditorSelectionWithComma } from '../../../utils/sqlCommaJoin';
 import { isPgLikeDialect, resolveSqlDialect } from '../../../utils/sqlDialect';
-import type { ColumnDefinition } from '../../../types';
+import type { ColumnDefinition, ConnectionConfig } from '../../../types';
 import {
   sharedConnections,
   sharedCurrentConnectionId,
@@ -12,20 +12,35 @@ import {
 } from '../queryEditorCompletionState';
 import { buildQueryEditorMetadataIdentityKey } from '../queryEditorCompletionTables';
 import { normalizeQueryEditorTableTargetName } from '../queryEditorHoverDdl';
+import { resolveOracleLikeDefaultSchemaName } from '../queryEditorIdentifierPaths';
 import {
   buildQueryEditorMetadataCacheScope,
   queryEditorColumnsCache,
 } from '../queryEditorMetadataCaches';
-import { maskQueryEditorSqlLiteralsAndComments } from '../queryEditorSqlScan';
 import { analyzeQueryEditorTableReferences } from '../queryEditorTableReferences';
 import type { QueryEditorTableReference } from '../queryEditorReferenceIdentity';
+import { maskQueryEditorSqlLiteralsAndComments } from '../queryEditorSqlScan';
 import { buildSqlLspCatalogSnapshot } from '../sqlLsp/sqlLspCatalogBuilder';
 import type { SqlLspCatalogTable } from '../sqlLsp/sqlLspTypes';
 import { findSqlBracketPairAtCaret } from './queryEditorBracketSelection';
+import {
+  collectStatementCteNames,
+  extractEnclosingSqlStatement,
+  inferEnclosingInColumnRef,
+  resolveCandidateTableReferences,
+  type InferredInColumnRef,
+} from './queryEditorJoinCommaInference';
 
-export interface InferredInColumnRef {
-  qualifier?: string;
-  column: string;
+export { extractEnclosingSqlStatement, inferEnclosingInColumnRef, type InferredInColumnRef };
+
+export interface QueryEditorJoinCommaContext {
+  connectionId?: string;
+  dbName?: string;
+  schemaName?: string;
+  connectionConfig?: Partial<ConnectionConfig> | null;
+  getConnectionId?: () => string;
+  getDbName?: () => string;
+  getSchemaName?: () => string;
 }
 
 export interface UnloadedInColumnTableTarget {
@@ -38,6 +53,7 @@ export interface QueryEditorInColumnResolution {
   columnType?: string;
   columnRef: InferredInColumnRef | null;
   unloadedTableTarget?: UnloadedInColumnTableTarget;
+  unloadedTableTargets?: UnloadedInColumnTableTarget[];
 }
 
 interface MonacoSelectionLike {
@@ -67,321 +83,316 @@ export interface MonacoJoinCommaEditorLike {
   ) => boolean | void;
 }
 
-const BACKWARD_IN_SCAN_WINDOW_CHARS = 8192;
-const LAZY_COLUMN_FETCH_TIMEOUT_MS = 1200;
-
-const SQL_CLAUSE_KEYWORDS = new Set([
-  'select', 'from', 'where', 'and', 'or', 'not', 'in', 'is', 'null', 'as',
-  'join', 'left', 'right', 'inner', 'outer', 'full', 'cross', 'on', 'using',
-  'group', 'order', 'by', 'having', 'limit', 'offset', 'union', 'except', 'intersect',
-  'case', 'when', 'then', 'else', 'end', 'exists', 'between', 'like', 'values', 'set',
-]);
-
-const normalizeKey = (value: unknown): string => String(value || '').trim().toLowerCase();
-
-const stripIdentQuotes = (raw: string): string => {
-  const trimmed = raw.trim();
-  if (trimmed.length >= 2) {
-    if (trimmed.startsWith('"') && trimmed.endsWith('"')) {
-      return trimmed.slice(1, -1).replace(/""/g, '"').trim();
-    }
-    if (trimmed.startsWith('`') && trimmed.endsWith('`')) {
-      return trimmed.slice(1, -1).replace(/``/g, '`').trim();
-    }
-    if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
-      return trimmed.slice(1, -1).replace(/\]\]/g, ']').trim();
-    }
-  }
-  return trimmed;
-};
-
-const isIdentBodyChar = (ch: string): boolean => /[A-Za-z0-9_$#\u0080-\uffff]/.test(ch);
-
-const readBackwardIdentToken = (
-  rawSql: string,
-  maskedSql: string,
-  endIdx: number,
-): { value: string; startIdx: number } | null => {
-  let pos = endIdx;
-  while (pos >= 0 && /\s/.test(maskedSql[pos])) {
-    pos -= 1;
-  }
-  if (pos < 0) return null;
-
-  const ch = rawSql[pos];
-  if (ch === '"' || ch === '`' || ch === ']') {
-    const openChar = ch === ']' ? '[' : ch;
-    let i = pos - 1;
-    while (i >= 0) {
-      if (rawSql[i] === openChar) {
-        if (openChar !== '[' && i > 0 && rawSql[i - 1] === openChar) {
-          i -= 2;
-          continue;
-        }
-        return {
-          value: stripIdentQuotes(rawSql.slice(i, pos + 1)),
-          startIdx: i,
-        };
-      }
-      i -= 1;
-    }
-    return null;
-  }
-
-  if (!isIdentBodyChar(maskedSql[pos])) return null;
-  let start = pos;
-  while (start > 0 && isIdentBodyChar(maskedSql[start - 1])) {
-    start -= 1;
-  }
-  return {
-    value: rawSql.slice(start, pos + 1),
-    startIdx: start,
-  };
-};
-
-export const extractEnclosingSqlStatement = (
-  fullSql: string,
-  offset: number,
-  dialect = '',
-): string => {
-  const source = String(fullSql || '');
-  if (!source) return '';
-  const safeOffset = Math.max(0, Math.min(offset, source.length));
-  const masked = maskQueryEditorSqlLiteralsAndComments(source, dialect);
-
-  let stmtStart = 0;
-  for (let i = safeOffset - 1; i >= 0; i -= 1) {
-    if (masked[i] === ';') {
-      stmtStart = i + 1;
-      break;
-    }
-  }
-  let stmtEnd = source.length;
-  for (let i = safeOffset; i < source.length; i += 1) {
-    if (masked[i] === ';') {
-      stmtEnd = i;
-      break;
-    }
-  }
-  return source.slice(stmtStart, stmtEnd);
-};
-
-export const inferEnclosingInColumnRef = (
-  fullSql: string,
-  selectionStartOffset: number,
-  dialect = '',
-): InferredInColumnRef | null => {
-  const source = String(fullSql || '');
-  if (!source || selectionStartOffset <= 0) return null;
-
-  const prefixEnd = Math.min(selectionStartOffset, source.length);
-  const windowStart = Math.max(0, prefixEnd - BACKWARD_IN_SCAN_WINDOW_CHARS);
-  const rawWindow = source.slice(windowStart, prefixEnd);
-  const maskedWindow = maskQueryEditorSqlLiteralsAndComments(rawWindow, dialect);
-
-  // Locate the nearest enclosing unmatched `(` before the selection start.
-  let openParenIdx = -1;
-  let parenDepth = 0;
-  for (let i = maskedWindow.length - 1; i >= 0; i -= 1) {
-    const ch = maskedWindow[i];
-    if (ch === ';') return null;
-    if (ch === ')') {
-      parenDepth += 1;
-      continue;
-    }
-    if (ch === '(') {
-      if (parenDepth === 0) {
-        openParenIdx = i;
-        break;
-      }
-      parenDepth -= 1;
-    }
-  }
-  if (openParenIdx < 0) return null;
-
-  const inToken = readBackwardIdentToken(rawWindow, maskedWindow, openParenIdx - 1);
-  if (!inToken || normalizeKey(inToken.value) !== 'in') return null;
-
-  let cursor = inToken.startIdx - 1;
-  let columnToken = readBackwardIdentToken(rawWindow, maskedWindow, cursor);
-  if (columnToken && normalizeKey(columnToken.value) === 'not') {
-    cursor = columnToken.startIdx - 1;
-    columnToken = readBackwardIdentToken(rawWindow, maskedWindow, cursor);
-  }
-  if (!columnToken || !columnToken.value) return null;
-  if (SQL_CLAUSE_KEYWORDS.has(normalizeKey(columnToken.value))) return null;
-
-  // Check for an optional qualifier (`alias.col` or `table.col`).
-  let dotPos = columnToken.startIdx - 1;
-  while (dotPos >= 0 && /\s/.test(maskedWindow[dotPos])) {
-    dotPos -= 1;
-  }
-  if (dotPos >= 0 && maskedWindow[dotPos] === '.') {
-    const qualifierToken = readBackwardIdentToken(rawWindow, maskedWindow, dotPos - 1);
-    if (qualifierToken?.value) {
-      return { qualifier: qualifierToken.value, column: columnToken.value };
-    }
-  }
-  return { column: columnToken.value };
-};
-
-const matchesCatalogTableForRef = (
-  table: SqlLspCatalogTable,
-  ref: QueryEditorTableReference,
-): boolean => {
-  const refParts = (ref.parts || []).filter(Boolean);
-  const bareName = refParts[refParts.length - 1] || ref.tableIdent;
-  if (!bareName || normalizeKey(table.name) !== normalizeKey(bareName)) {
-    return false;
-  }
-  if (refParts.length >= 2) {
-    const ownerOrDb = normalizeKey(refParts[refParts.length - 2]);
-    const tableSchema = normalizeKey(table.schema);
-    const tableDb = normalizeKey(table.database);
-    if (tableSchema && tableSchema === ownerOrDb) return true;
-    if (tableDb && tableDb === ownerOrDb) return true;
-    return !tableSchema && !tableDb;
-  }
-  return true;
-};
-
-const findColumnTypeInCatalogTable = (
-  table: SqlLspCatalogTable,
-  columnName: string,
-  dialect: string,
-): string | undefined => {
-  if (!Array.isArray(table.columns) || table.columns.length === 0) return undefined;
-  const exact = table.columns.find((col) => col.name === columnName);
-  if (exact?.type) return exact.type;
-  if (isPgLikeDialect(dialect)) {
-    const lowerExact = table.columns.find((col) => col.name === columnName.toLowerCase());
-    if (lowerExact?.type) return lowerExact.type;
-  }
-  const targetKey = normalizeKey(columnName);
-  const matched = table.columns.find((col) => normalizeKey(col.name) === targetKey);
-  return matched?.type || undefined;
-};
-
-const resolveCandidateReferences = (
-  references: QueryEditorTableReference[],
-  columnRef: InferredInColumnRef,
-): QueryEditorTableReference[] => {
-  if (!columnRef.qualifier) return references;
-  const qualKey = normalizeKey(columnRef.qualifier);
-  const aliasMatches = references.filter((ref) => normalizeKey(ref.alias) === qualKey);
-  if (aliasMatches.length > 0) return aliasMatches;
-  return references.filter((ref) => {
-    const parts = ref.parts || [];
-    const bare = parts[parts.length - 1] || ref.tableIdent;
-    return normalizeKey(bare) === qualKey;
-  });
-};
+const LAZY_COLUMN_FETCH_TIMEOUT_MS = 5000;
+const MAX_LAZY_CANDIDATE_TABLES = 8;
 
 const SCHEMA_QUALIFIED_ALIAS_DIALECTS = new Set([
   'postgres', 'kingbase', 'highgo', 'vastbase', 'opengauss', 'gaussdb',
   'sqlserver', 'sqlite', 'duckdb', 'iris', 'trino',
 ]);
 
+const normalizeKey = (value: unknown): string => String(value || '').trim().toLowerCase();
+
+const resolveEffectiveContext = (
+  dialect: string,
+  context?: QueryEditorJoinCommaContext,
+): {
+  connectionId: string;
+  dbName: string;
+  schemaName: string;
+  connectionConfig: Partial<ConnectionConfig> | null;
+} => {
+  const connectionId = String(context?.getConnectionId?.() || context?.connectionId || sharedCurrentConnectionId || '').trim();
+  const sharedConn = sharedConnections.find((item) => item?.id === connectionId);
+  const connectionConfig = (context?.connectionConfig || sharedConn?.config || null) as Partial<ConnectionConfig> | null;
+  const normalizedDialect = String(resolveSqlDialect(dialect) || dialect || '').trim().toLowerCase();
+  const explicitDb = String(context?.getDbName?.() || context?.dbName || sharedCurrentDb || '').trim();
+  const fallbackConfigDb = String(connectionConfig?.database || '').trim();
+  const oracleFallback = (normalizedDialect === 'oracle' || normalizedDialect === 'dameng') && connectionConfig
+    ? String(resolveOracleLikeDefaultSchemaName(connectionConfig) || '').trim()
+    : '';
+  const dbName = explicitDb || fallbackConfigDb || oracleFallback;
+  const schemaName = String(context?.getSchemaName?.() || context?.schemaName || sharedCurrentSchema || '').trim();
+  return { connectionId, dbName, schemaName, connectionConfig };
+};
+
+const escapeRegexLiteral = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const isSqlServerDoubleDotTableRef = (
+  maskedStatementSql: string,
+  parts: string[],
+  dialect: string,
+): boolean => {
+  const normalizedDialect = String(resolveSqlDialect(dialect) || dialect || '').trim().toLowerCase();
+  if (normalizedDialect !== 'sqlserver' || parts.length !== 2) return false;
+  const dbPart = escapeRegexLiteral(parts[0]);
+  const tablePart = escapeRegexLiteral(parts[1]);
+  const pattern = new RegExp(
+    `(?:^|[^\\w$\\]])(?:\\[${dbPart}\\]|"${dbPart}"|${dbPart})\\s*\\.\\s*\\.\\s*(?:\\[${tablePart}\\]|"${tablePart}"|${tablePart})(?=$|[^\\w$\\[])`,
+    'i',
+  );
+  return pattern.test(maskedStatementSql);
+};
+
+const matchesCatalogTableForRef = (
+  table: SqlLspCatalogTable,
+  ref: QueryEditorTableReference,
+  effectiveDb: string,
+  isDoubleDotDbRef = false,
+): boolean => {
+  const refParts = (ref.parts || []).filter(Boolean);
+  const bareName = refParts[refParts.length - 1] || ref.tableIdent;
+  if (!bareName || normalizeKey(table.name) !== normalizeKey(bareName)) {
+    return false;
+  }
+  const tableSchema = normalizeKey(table.schema);
+  const tableDb = normalizeKey(table.database);
+
+  if (refParts.length >= 3) {
+    const explicitDb = normalizeKey(refParts[refParts.length - 3]);
+    const explicitSchema = normalizeKey(refParts[refParts.length - 2]);
+    if (tableDb && tableDb !== explicitDb) return false;
+    if (tableSchema && tableSchema !== explicitSchema) return false;
+    return true;
+  }
+  if (refParts.length === 2) {
+    const ownerOrDb = normalizeKey(refParts[0]);
+    if (isDoubleDotDbRef) {
+      return !tableDb || tableDb === ownerOrDb;
+    }
+    if (tableSchema && tableSchema === ownerOrDb) return true;
+    if (tableDb && tableDb === ownerOrDb) return true;
+    return !tableSchema && !tableDb;
+  }
+
+  // Unqualified table reference: never let a cached table from another database
+  // shadow the currently active database.
+  const activeDbKey = normalizeKey(effectiveDb);
+  if (activeDbKey && tableDb && tableDb !== activeDbKey) {
+    return false;
+  }
+  return true;
+};
+
+const rankCatalogTableMatch = (
+  table: SqlLspCatalogTable,
+  effectiveDb: string,
+  effectiveSchema: string,
+): number => {
+  const dbKey = normalizeKey(effectiveDb);
+  const schemaKey = normalizeKey(effectiveSchema);
+  let score = 0;
+  if (dbKey && normalizeKey(table.database) === dbKey) score += 4;
+  if (schemaKey && normalizeKey(table.schema) === schemaKey) score += 2;
+  if (table.columnsLoaded || (table.columns && table.columns.length > 0)) score += 1;
+  return score;
+};
+
+const findColumnInCatalogTable = (
+  table: SqlLspCatalogTable,
+  columnName: string,
+  dialect: string,
+): { found: boolean; type?: string } => {
+  if (!Array.isArray(table.columns) || table.columns.length === 0) {
+    return { found: false };
+  }
+  const exact = table.columns.find((col) => col.name === columnName);
+  if (exact) return { found: true, type: exact.type || undefined };
+  if (isPgLikeDialect(dialect)) {
+    const lowerExact = table.columns.find((col) => col.name === columnName.toLowerCase());
+    if (lowerExact) return { found: true, type: lowerExact.type || undefined };
+  }
+  const targetKey = normalizeKey(columnName);
+  const matched = table.columns.find((col) => normalizeKey(col.name) === targetKey);
+  if (matched) return { found: true, type: matched.type || undefined };
+  return { found: false };
+};
+
 const buildUnloadedTableTarget = (
   ref: QueryEditorTableReference,
-  currentDb: string,
-  currentSchema: string,
+  matchingTables: SqlLspCatalogTable[],
+  effectiveContext: ReturnType<typeof resolveEffectiveContext>,
   dialect: string,
+  isDoubleDotDbRef = false,
 ): UnloadedInColumnTableTarget | undefined => {
-  if (!String(sharedCurrentConnectionId || '').trim()) return undefined;
+  if (!effectiveContext.connectionId) return undefined;
   const parts = (ref.parts || []).filter(Boolean);
   const bareName = parts[parts.length - 1] || ref.tableIdent;
   if (!bareName) return undefined;
 
   const normalizedDialect = String(resolveSqlDialect(dialect) || dialect || '').trim().toLowerCase();
-  const explicitOwner = parts.length >= 2 ? parts[parts.length - 2] : '';
-  if (SCHEMA_QUALIFIED_ALIAS_DIALECTS.has(normalizedDialect)) {
-    const schemaPrefix = explicitOwner || currentSchema;
-    const lookupTableName = schemaPrefix ? `${schemaPrefix}.${bareName}` : bareName;
+  const preferredTable = matchingTables[0];
+  const fallbackDb = effectiveContext.dbName || String(preferredTable?.database || '').trim();
+
+  if (parts.length >= 3) {
+    const explicitDb = parts[parts.length - 3];
+    const explicitSchema = parts[parts.length - 2];
     return {
-      dbName: currentDb,
+      dbName: explicitDb || fallbackDb,
+      tableIdent: ref.tableIdent || bareName,
+      lookupTableName: explicitSchema ? `${explicitSchema}.${bareName}` : bareName,
+    };
+  }
+
+  const explicitOwner = parts.length === 2 ? parts[0] : '';
+  if (isDoubleDotDbRef && explicitOwner) {
+    const inferredSchema = String(preferredTable?.schema || '').trim();
+    return {
+      dbName: explicitOwner,
+      tableIdent: ref.tableIdent || bareName,
+      lookupTableName: inferredSchema ? `${inferredSchema}.${bareName}` : bareName,
+    };
+  }
+  if (SCHEMA_QUALIFIED_ALIAS_DIALECTS.has(normalizedDialect)) {
+    const inferredSchema = explicitOwner
+      || effectiveContext.schemaName
+      || String(preferredTable?.schema || '').trim();
+    const lookupTableName = inferredSchema ? `${inferredSchema}.${bareName}` : bareName;
+    return {
+      dbName: fallbackDb,
       tableIdent: ref.tableIdent || bareName,
       lookupTableName,
     };
   }
 
   return {
-    dbName: explicitOwner || currentDb,
+    dbName: explicitOwner || fallbackDb,
     tableIdent: ref.tableIdent || bareName,
     lookupTableName: bareName,
   };
+};
+
+const buildLazyColumnsCacheKey = (
+  connId: string,
+  dbName: string,
+  lookupTableName: string,
+  dialect: string,
+): string => [
+  connId,
+  buildQueryEditorMetadataIdentityKey(dialect, dbName),
+  normalizeQueryEditorTableTargetName(lookupTableName, dialect),
+].join('|');
+
+const lookupCachedTableColumns = (
+  target: UnloadedInColumnTableTarget,
+  connId: string,
+  dialect: string,
+): ColumnDefinition[] | null => {
+  if (!connId) return null;
+  const cacheKey = buildLazyColumnsCacheKey(connId, target.dbName, target.lookupTableName, dialect);
+  const cached = queryEditorColumnsCache.get(cacheKey);
+  return Array.isArray(cached) && cached.length > 0 ? cached : null;
 };
 
 export const resolveQueryEditorInColumnTypeSync = (
   fullSql: string,
   selectionStartOffset: number,
   dialect: string,
+  context?: QueryEditorJoinCommaContext,
 ): QueryEditorInColumnResolution => {
   const columnRef = inferEnclosingInColumnRef(fullSql, selectionStartOffset, dialect);
   if (!columnRef) {
     return { columnRef: null };
   }
+  if (columnRef.forcedColumnType) {
+    return { columnType: columnRef.forcedColumnType, columnRef };
+  }
 
+  const effectiveContext = resolveEffectiveContext(dialect, context);
   const statementSql = extractEnclosingSqlStatement(fullSql, selectionStartOffset, dialect);
   const references = analyzeQueryEditorTableReferences(statementSql, dialect).references;
   if (references.length === 0) {
     return { columnRef };
   }
 
-  const candidates = resolveCandidateReferences(references, columnRef);
+  const cteNames = collectStatementCteNames(statementSql, dialect);
+  const candidates = resolveCandidateTableReferences(references, columnRef, cteNames);
   if (candidates.length === 0) {
     return { columnRef };
   }
 
-  const snapshot = buildSqlLspCatalogSnapshot(statementSql, dialect);
-  const snapshotTables = snapshot.tables || [];
-  let unloadedRef: QueryEditorTableReference | undefined;
+  const isSharedCatalogForSameConnection = !effectiveContext.connectionId
+    || !sharedCurrentConnectionId
+    || sharedCurrentConnectionId === effectiveContext.connectionId;
+  const snapshotTables = isSharedCatalogForSameConnection
+    ? (buildSqlLspCatalogSnapshot(statementSql, dialect).tables || [])
+    : [];
+  const maskedStatementSql = maskQueryEditorSqlLiteralsAndComments(statementSql, dialect);
+  const unloadedTargets: UnloadedInColumnTableTarget[] = [];
+  const seenTargetKeys = new Set<string>();
 
   for (const ref of candidates) {
-    const matchingTables = snapshotTables.filter((table) => matchesCatalogTableForRef(table, ref));
-    let anyLoaded = false;
+    const refParts = (ref.parts || []).filter(Boolean);
+    const doubleDotDbRef = isSqlServerDoubleDotTableRef(maskedStatementSql, refParts, dialect);
+    const matchingTables = snapshotTables
+      .filter((table) => matchesCatalogTableForRef(table, ref, effectiveContext.dbName, doubleDotDbRef))
+      .sort((left, right) => (
+        rankCatalogTableMatch(right, effectiveContext.dbName, effectiveContext.schemaName)
+        - rankCatalogTableMatch(left, effectiveContext.dbName, effectiveContext.schemaName)
+      ));
+
+    let anyLoadedWithTypeCoverage = false;
     for (const table of matchingTables) {
       if (table.columnsLoaded || (table.columns && table.columns.length > 0)) {
-        anyLoaded = true;
-        const foundType = findColumnTypeInCatalogTable(table, columnRef.column, dialect);
-        if (foundType) {
-          return { columnType: foundType, columnRef };
+        const lookup = findColumnInCatalogTable(table, columnRef.column, dialect);
+        if (lookup.type) {
+          return { columnType: lookup.type, columnRef };
+        }
+        // Only treat the table as loaded when it either has typed columns or
+        // does not contain an untyped stub entry for the requested column.
+        const hasAnyTypedColumn = (table.columns || []).some((col) => Boolean(col.type));
+        if (hasAnyTypedColumn && !lookup.found) {
+          anyLoadedWithTypeCoverage = true;
         }
       }
     }
-    if (!anyLoaded && !unloadedRef) {
-      unloadedRef = ref;
+    if (!anyLoadedWithTypeCoverage) {
+      const target = buildUnloadedTableTarget(ref, matchingTables, effectiveContext, dialect, doubleDotDbRef);
+      if (target) {
+        const cachedColumns = lookupCachedTableColumns(target, effectiveContext.connectionId, dialect);
+        if (cachedColumns) {
+          const cachedType = findColumnTypeInDefinitions(cachedColumns, columnRef.column, dialect);
+          if (cachedType) {
+            return { columnType: cachedType, columnRef };
+          }
+          if (cachedColumns.some((col) => Boolean(getColumnDefinitionType(col)))) {
+            continue;
+          }
+        }
+        if (unloadedTargets.length < MAX_LAZY_CANDIDATE_TABLES) {
+          const targetKey = `${normalizeKey(target.dbName)}\u0000${normalizeKey(target.lookupTableName)}`;
+          if (!seenTargetKeys.has(targetKey)) {
+            seenTargetKeys.add(targetKey);
+            unloadedTargets.push(target);
+          }
+        }
+      }
     }
   }
 
   return {
     columnRef,
-    unloadedTableTarget: unloadedRef
-      ? buildUnloadedTableTarget(
-        unloadedRef,
-        String(sharedCurrentDb || '').trim(),
-        String(sharedCurrentSchema || '').trim(),
-        dialect,
-      )
-      : undefined,
+    unloadedTableTarget: unloadedTargets[0],
+    unloadedTableTargets: unloadedTargets.length > 0 ? unloadedTargets : undefined,
   };
 };
 
 const fetchAndCacheLazyTableColumns = async (
   target: UnloadedInColumnTableTarget,
   dialect: string,
+  effectiveContext: ReturnType<typeof resolveEffectiveContext>,
 ): Promise<ColumnDefinition[]> => {
-  const connId = String(sharedCurrentConnectionId || '').trim();
-  const conn = sharedConnections.find((item) => item?.id === connId);
-  if (!connId || !conn?.config) return [];
+  const connId = effectiveContext.connectionId;
+  const connConfig = effectiveContext.connectionConfig;
+  if (!connId || !connConfig) return [];
 
   const config = {
-    ...conn.config,
-    port: Number(conn.config.port),
-    password: conn.config.password || '',
-    database: conn.config.database || '',
-    useSSH: conn.config.useSSH || false,
-    ssh: conn.config.ssh || { host: '', port: 22, user: '', password: '', keyPath: '' },
+    ...connConfig,
+    port: Number(connConfig.port),
+    password: connConfig.password || '',
+    database: connConfig.database || '',
+    useSSH: connConfig.useSSH || false,
+    ssh: connConfig.ssh || { host: '', port: 22, user: '', password: '', keyPath: '' },
   };
 
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -398,11 +409,7 @@ const fetchAndCacheLazyTableColumns = async (
       return [];
     }
     const columns = res.data as ColumnDefinition[];
-    const cacheKey = [
-      connId,
-      buildQueryEditorMetadataIdentityKey(dialect, target.dbName),
-      normalizeQueryEditorTableTargetName(target.lookupTableName, dialect),
-    ].join('|');
+    const cacheKey = buildLazyColumnsCacheKey(connId, target.dbName, target.lookupTableName, dialect);
     queryEditorColumnsCache.set(
       cacheKey,
       buildQueryEditorMetadataCacheScope(connId, buildQueryEditorMetadataIdentityKey(dialect, target.dbName)),
@@ -521,6 +528,7 @@ const resolveJoinCommaTargetRange = (
 export const runQueryEditorJoinWithCommaAction = (
   editor: MonacoJoinCommaEditorLike | null | undefined,
   dialect: string,
+  context?: QueryEditorJoinCommaContext,
 ): boolean | Promise<boolean> => {
   const model = editor?.getModel?.();
   if (!editor || !model) {
@@ -533,16 +541,27 @@ export const runQueryEditorJoinWithCommaAction = (
     return false;
   }
 
-  const syncResolution = resolveQueryEditorInColumnTypeSync(fullSql, target.startOffset, dialect);
+  const effectiveContext = resolveEffectiveContext(dialect, context);
+  const syncResolution = resolveQueryEditorInColumnTypeSync(fullSql, target.startOffset, dialect, context);
+  const lazyTargets = syncResolution.unloadedTableTargets?.length
+    ? syncResolution.unloadedTableTargets
+    : syncResolution.unloadedTableTarget
+      ? [syncResolution.unloadedTableTarget]
+      : [];
 
-  if (syncResolution.columnType !== undefined || !syncResolution.unloadedTableTarget || !syncResolution.columnRef) {
+  if (syncResolution.columnType !== undefined || lazyTargets.length === 0 || !syncResolution.columnRef) {
     return applyFormattedSelectionEdit(editor, target.range, target.text, syncResolution.columnType, dialect);
   }
 
   const initialVersionId = model.getVersionId?.();
-  const initialConnId = String(sharedCurrentConnectionId || '').trim();
-  const { unloadedTableTarget, columnRef } = syncResolution;
-  return fetchAndCacheLazyTableColumns(unloadedTableTarget, dialect).then((columns) => {
+  const initialSharedConnId = String(sharedCurrentConnectionId || '').trim();
+  const initialLiveConnId = context?.getConnectionId ? String(context.getConnectionId() || '').trim() : null;
+  const initialLiveDbName = context?.getDbName ? String(context.getDbName() || '').trim() : null;
+  const initialLiveSchemaName = context?.getSchemaName ? String(context.getSchemaName() || '').trim() : null;
+  const { columnRef } = syncResolution;
+  return Promise.all(
+    lazyTargets.map((lazyTarget) => fetchAndCacheLazyTableColumns(lazyTarget, dialect, effectiveContext)),
+  ).then((columnLists) => {
     const latestModel = editor.getModel?.();
     if (!latestModel || latestModel !== model) {
       return false;
@@ -550,10 +569,23 @@ export const runQueryEditorJoinWithCommaAction = (
     if (initialVersionId !== undefined && latestModel.getVersionId?.() !== initialVersionId) {
       return false;
     }
-    if (String(sharedCurrentConnectionId || '').trim() !== initialConnId) {
+    if (initialLiveConnId !== null && String(context?.getConnectionId?.() || '').trim() !== initialLiveConnId) {
       return false;
     }
-    const resolvedType = findColumnTypeInDefinitions(columns, columnRef.column, dialect);
+    if (initialLiveDbName !== null && String(context?.getDbName?.() || '').trim() !== initialLiveDbName) {
+      return false;
+    }
+    if (initialLiveSchemaName !== null && String(context?.getSchemaName?.() || '').trim() !== initialLiveSchemaName) {
+      return false;
+    }
+    if (initialLiveConnId === null && !context?.connectionId && String(sharedCurrentConnectionId || '').trim() !== initialSharedConnId) {
+      return false;
+    }
+    let resolvedType: string | undefined;
+    for (const columns of columnLists) {
+      resolvedType = findColumnTypeInDefinitions(columns, columnRef.column, dialect);
+      if (resolvedType) break;
+    }
     return applyFormattedSelectionEdit(editor, target.range, target.text, resolvedType, dialect);
   });
 };
