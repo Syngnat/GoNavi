@@ -1,4 +1,4 @@
-import { useMemo, useCallback } from 'react';
+import { useMemo, useCallback, useRef } from 'react';
 import {
     useActivationGatedEffect,
     useQueryEditorActivationRef,
@@ -48,6 +48,7 @@ export interface UseQueryEditorShortcutsAndSnippetsInput {
     resolveExecutionErrorStatement: QueryEditorCoreStateApi['resolveExecutionErrorStatement'];
     currentConnectionIdRef: QueryEditorConnectionContextApi['currentConnectionIdRef'];
     currentDbRef: QueryEditorConnectionContextApi['currentDbRef'];
+    currentSchemaRef?: QueryEditorConnectionContextApi['currentSchemaRef'];
     currentConnectionConfig: QueryEditorConnectionContextApi['currentConnectionConfig'];
     isActive: Exclude<QueryEditorProps['isActive'], undefined>;
     executionErrorRef: QueryEditorCoreStateApi['executionErrorRef'];
@@ -64,7 +65,7 @@ export const useQueryEditorShortcutsAndSnippets = ({
     currentDb, addTab, setIsSqlSnippetPickerOpen, setSqlSnippetPickerKeyword,
     insertSqlSnippetActionRef, isElasticsearchMode, sqlExecutionContextMenuActionDisposablesRef,
     languagePreference, transformCaseActionDisposablesRef, getCurrentQuery,
-    resolveExecutionErrorStatement, currentConnectionIdRef, currentDbRef, currentConnectionConfig,
+    resolveExecutionErrorStatement, currentConnectionIdRef, currentDbRef, currentSchemaRef, currentConnectionConfig,
     isActive, executionErrorRef, acceptSqlAiCompletionBindingRef, queryEditorActiveRef, editorRef,
     queryEditorRootRef, editorHeight, isResultPanelVisible,
 }: UseQueryEditorShortcutsAndSnippetsInput) => {
@@ -73,6 +74,8 @@ export const useQueryEditorShortcutsAndSnippets = ({
     // 2) 发布到按 tab 维度的激活通道，供拿不到 isActive 的 bindQueryEditorEditorEvents 使用。
     const isActiveRef = useQueryEditorActivationRef(isActive);
     useQueryEditorTabActivationPublisher(tab.id, isActive);
+    const currentConnectionConfigRef = useRef(currentConnectionConfig);
+    currentConnectionConfigRef.current = currentConnectionConfig;
     const shortcutOptions = useStore(state => state.shortcutOptions);
     const activeShortcutPlatform = getShortcutPlatform(isMacLikePlatform());
     const runQueryShortcutBinding = useMemo(
@@ -262,24 +265,32 @@ export const useQueryEditorShortcutsAndSnippets = ({
             contextMenuOrder: action.contextMenuOrder,
             run: (ed: any) => ed.getAction?.(action.actionId)?.run?.(),
         }));
-        const activeDialect = String(resolveSqlDialect(
-            String(currentConnectionConfig?.type || ''),
-            String(currentConnectionConfig?.driver || ''),
-            { oceanBaseProtocol: currentConnectionConfig?.oceanBaseProtocol },
-        ) || '');
         const joinCommaAction = editor.addAction({
             id: 'gonavi.queryEditor.joinWithComma',
             label: translate('query_editor.completion.action.join_with_comma'),
             precondition: `!editorReadonly && (editorHasSelection || ${GONAVI_EDITOR_IN_BRACKET_SCOPE_CONTEXT_KEY})`,
             contextMenuGroupId: '1_modification',
             contextMenuOrder: 3,
-            run: (ed: MonacoJoinCommaEditorLike) => runQueryEditorJoinWithCommaAction(ed, activeDialect),
+            run: (ed: MonacoJoinCommaEditorLike) => {
+                const latestConnectionConfig = currentConnectionConfigRef.current;
+                const latestDialect = String(resolveSqlDialect(
+                    String(latestConnectionConfig?.type || ''),
+                    String(latestConnectionConfig?.driver || ''),
+                    { oceanBaseProtocol: latestConnectionConfig?.oceanBaseProtocol },
+                ) || '');
+                return runQueryEditorJoinWithCommaAction(ed, latestDialect, {
+                    connectionId: currentConnectionIdRef.current,
+                    dbName: currentDbRef.current,
+                    schemaName: currentSchemaRef?.current,
+                    connectionConfig: latestConnectionConfig,
+                    getConnectionId: () => currentConnectionIdRef.current,
+                    getDbName: () => currentDbRef.current,
+                    getSchemaName: () => currentSchemaRef?.current || '',
+                });
+            },
         });
         transformCaseActionDisposablesRef.current = [...caseActions, joinCommaAction];
     }, [
-        currentConnectionConfig?.driver,
-        currentConnectionConfig?.oceanBaseProtocol,
-        currentConnectionConfig?.type,
         disposeTransformCaseContextMenuActions,
         languagePreference,
     ]);

@@ -164,4 +164,29 @@ describe('legacy copy hook compatibility', () => {
     expect(input.resetCellSelection).toHaveBeenCalledOnce();
     portal.remove();
   });
+
+  it('quotes numeric-looking strings in handleCopyCommaJoined using columnTypeMapByLowerName fallback', () => {
+    const codeRows = [
+      { [GONAVI_ROW_KEY]: 'r1', OrderCode: '211143' },
+      { [GONAVI_ROW_KEY]: 'r2', OrderCode: '211251' },
+    ];
+    const codeCells = new Set([
+      makeCellKey('r1', 'OrderCode'),
+      makeCellKey('r2', 'OrderCode'),
+    ]);
+    const input = createInput();
+    input.mergedDisplayData = codeRows;
+    input.displayDataRef = { current: codeRows };
+    input.displayColumnNames = ['OrderCode'];
+    input.displayOutputColumnNames = ['OrderCode'];
+    input.selectedCells = codeCells;
+    input.currentSelectionRef = { current: codeCells };
+    input.columnMetaMap = {};
+    input.columnMetaMapByLowerName = {};
+    input.columnTypeMapByLowerName = { ordercode: 'varchar(32)' };
+    act(() => { renderer = create(<Harness input={input} />); });
+
+    act(() => api.handleCopyCommaJoined(codeRows[0], 'OrderCode'));
+    expect(copyToClipboard).toHaveBeenLastCalledWith("'211143', '211251'");
+  });
 });

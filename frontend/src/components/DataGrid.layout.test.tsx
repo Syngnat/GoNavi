@@ -1089,7 +1089,7 @@ describe('DataGrid layout', () => {
 
     expect(css).toContain('height: var(--gn-data-table-row-height, calc(28px * var(--gn-ui-scale, 1)));');
     expect(source).toContain('const virtualListItemHeight = resolveDataGridRowHeight(densityParams, effectiveUiScale);');
-    expect(source).toContain('const virtualListItemHeightFixed = !virtualEditingCellForRender;');
+    expect(source).toContain('const virtualListItemHeightFixed = true;');
     expect(source).not.toContain('virtualRowHeightMeasurement');
   });
 

@@ -138,7 +138,7 @@ export const useDataGridColumns = ({
     useEffect(() => {
         if (!virtualEditingCellForRender) return;
         const rafId = requestAnimationFrame(() => {
-            virtualInlineInputRef.current?.focus?.();
+            virtualInlineInputRef.current?.focus?.({ preventScroll: true });
             try {
                 const inputElement = virtualInlineInputRef.current?.input as HTMLInputElement | undefined;
                 inputElement?.select?.();

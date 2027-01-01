@@ -81,6 +81,7 @@ export const useDataGridV2ColumnActions = ({
             : selectedRowKeys;
         const getColumnType = (columnName: string) => (
             (columnMetaMap[columnName] || columnMetaMapByLowerName[columnName.toLowerCase()])?.type
+            || columnTypeMapByLowerName?.[columnName.toLowerCase()]
         );
         const text = buildDataGridCommaJoinedText({
             rows: mergedDisplayData as ReadonlyArray<Record<string, unknown>>,
@@ -106,6 +107,7 @@ export const useDataGridV2ColumnActions = ({
         GONAVI_ROW_KEY,
         columnMetaMap,
         columnMetaMapByLowerName,
+        columnTypeMapByLowerName,
         copyToClipboard,
         currentConnConfig,
         currentSelectionRef,

@@ -138,7 +138,7 @@ const QueryEditor: React.FC<QueryEditorProps> = ({ tab, isActive = true }) => {
       insertSqlSnippetActionRef, isElasticsearchMode, sqlExecutionContextMenuActionDisposablesRef,
       languagePreference, transformCaseActionDisposablesRef,
       getCurrentQuery: getCurrentQueryLate.call, resolveExecutionErrorStatement,
-      currentConnectionIdRef, currentDbRef, currentConnectionConfig, isActive, executionErrorRef,
+      currentConnectionIdRef, currentDbRef, currentSchemaRef, currentConnectionConfig, isActive, executionErrorRef,
       acceptSqlAiCompletionBindingRef, queryEditorActiveRef, editorRef, queryEditorRootRef,
       editorHeight, isResultPanelVisible,
   });
