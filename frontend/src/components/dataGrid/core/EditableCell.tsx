@@ -237,7 +237,7 @@ export const EditableCell: React.FC<EditableCellProps> = React.memo(({
         const initialValue = typeof raw === 'string' ? normalizeDateTimeString(raw, columnType) : raw;
         setCellFieldValue(form, fieldName, initialValue);
       }
-      inputRef.current?.focus();
+      inputRef.current?.focus?.({ preventScroll: true });
     }
   }, [cancelPickerInteraction, editing, lockTableScroll]);
 

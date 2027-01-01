@@ -83,8 +83,14 @@ describe('cellSelectionPasteAddedRow', () => {
     const scrollTo = vi.fn();
 
     scrollDataGridToBottom(container, { scrollTo }, 100);
-    expect(scrollTo).toHaveBeenCalledWith({ index: 100, align: 'bottom' });
+    expect(scrollTo).toHaveBeenCalledWith({ top: 3600 });
     expect(holder.scrollTop).toBe(3600);
+
+    // Fallback to index-based scrollTo when scrollHeight has not been measured yet.
+    const unmeasuredScrollTo = vi.fn();
+    Object.defineProperty(holder, 'scrollHeight', { value: 0, configurable: true });
+    scrollDataGridToBottom(container, { scrollTo: unmeasuredScrollTo }, 100);
+    expect(unmeasuredScrollTo).toHaveBeenCalledWith({ index: 100, align: 'bottom' });
   });
 
   it('pastes a multi-row HTML table onto newly added row 101 without losing rows or requiring a prior cell click', () => {

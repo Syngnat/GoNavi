@@ -333,10 +333,13 @@ export const scrollDataGridToBottom = (
     || container.querySelector('.ant-table-body')
   ) as HTMLElement | null;
   if (tableInstance && typeof tableInstance.scrollTo === 'function') {
-    if (lastIndex >= 0) {
-      tableInstance.scrollTo({ index: lastIndex, align: 'bottom' });
-    } else if (target && target.scrollHeight > 0) {
+    if (target && target.scrollHeight > 0) {
+      // Prefer synchronous numeric scrollTo({ top }) over async { index, align }
+      // so rc-virtual-list mounts the bottom window immediately without a delayed
+      // useScrollTo layout effect pulling scrollTop back above bottom padding.
       tableInstance.scrollTo({ top: target.scrollHeight });
+    } else if (lastIndex >= 0) {
+      tableInstance.scrollTo({ index: lastIndex, align: 'bottom' });
     }
   }
   if (target) {

@@ -342,8 +342,8 @@ body[data-ui-version="v2"] .gn-v2-data-grid .data-grid-virtual-inline-editing .a
 body[data-ui-version="v2"] .gn-v2-data-grid .data-grid-virtual-inline-editing .ant-form-item-control-input-content {
   display: flex !important;
   align-items: center !important;
-  height: 24px !important;
-  min-height: 24px !important;
+  height: calc(var(--gn-data-table-row-height, calc(28px * var(--gn-ui-scale, 1))) - 1px) !important;
+  min-height: 0 !important;
 }
 
 body[data-ui-version="v2"] .gn-v2-data-grid .data-grid-virtual-inline-editing .ant-form-item {
@@ -356,9 +356,9 @@ body[data-ui-version="v2"] .gn-v2-data-grid .data-grid-virtual-inline-editing .a
   display: flex !important;
   align-items: center !important;
   width: 100% !important;
-  height: 24px !important;
-  min-height: 24px !important;
-  line-height: 24px !important;
+  height: calc(var(--gn-data-table-row-height, calc(28px * var(--gn-ui-scale, 1))) - 1px) !important;
+  min-height: 0 !important;
+  line-height: calc(var(--gn-data-table-row-height, calc(28px * var(--gn-ui-scale, 1))) - 1px) !important;
   margin: 0 !important;
   border: 0 !important;
   border-radius: 0 !important;

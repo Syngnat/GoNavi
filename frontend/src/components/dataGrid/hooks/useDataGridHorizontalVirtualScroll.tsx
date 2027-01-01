@@ -267,11 +267,11 @@ export const useDataGridHorizontalVirtualScroll = ({
     const horizontalScrollVisible = isTableSurfaceActive && !isWindowsLike && externalHorizontalScrollMetrics.visible;
     const horizontalScrollWidth = externalHorizontalScrollMetrics.innerWidth;
     const tableScrollConfig = useMemo(() => ({ x: tableScrollX, y: tableHeight }), [tableScrollX, tableHeight]);
-    // Use the same density height as CSS. Entering fixed mode on the
-    // first render avoids a later rAF measurement that would rebuild the virtual
-    // window while the user is already scrolling.
+    // Use the same density height as CSS. Keep fixed-height native vertical scroll
+    // active during virtual inline editing too (inline editors match row height)
+    // so opening/closing an editor does not toggle overflowY or clamp scrollTop.
     const virtualListItemHeight = resolveDataGridRowHeight(densityParams, effectiveUiScale);
-    const virtualListItemHeightFixed = !virtualEditingCellForRender;
+    const virtualListItemHeightFixed = true;
     const virtualListItemNativeScrollbarControlled = isMacLike && virtualListItemHeightFixed;
     const virtualListItemHorizontalOffsetComposited = isMacLike || isWindowsLike;
     // Wide result sets keep every column mounted only when the column window

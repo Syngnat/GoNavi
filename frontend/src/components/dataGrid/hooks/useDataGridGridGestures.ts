@@ -309,6 +309,10 @@ export const useDataGridGridGestures = ({
         return;
       }
 
+      // 仅在 Navicat 空白选择列模式下，点击行首之外的区域清空整行选中；
+      // 复选框模式下勾选框代表显式行勾选，点击数据单元格聚焦或编辑不得取消已勾选行。
+      if (!selectionColumnBlankRef.current) return;
+
       let hasSelection = false;
       for (const key of rowSelectionKeysRef.current) {
         if (String(key).length > 0) { hasSelection = true; break; }

@@ -162,4 +162,48 @@ describe('useDataGridGridGestures Shift row range selection', () => {
     expect(shiftDown.defaultPrevented).toBe(true);
     expect(selectedKeysRef.current).toEqual([1, 2, 3]);
   });
+
+  it('preserves checked row selection when clicking a data cell in checkbox mode, while clearing it in blank selection mode', () => {
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+    const checkboxSelectedKeysRef = { current: [5] as Array<string | number> };
+    const onCheckboxSet = vi.fn();
+
+    act(() => {
+      root!.render(
+        <Harness
+          selectionColumnBlank={false}
+          selectedKeysRef={checkboxSelectedKeysRef}
+          onSetRowSelectionKeys={onCheckboxSet}
+        />,
+      );
+    });
+
+    const cell5 = host.querySelector('[data-testid="cell-5"]')!;
+    act(() => {
+      cell5.dispatchEvent(new MouseEvent('click', { bubbles: true, button: 0 }));
+    });
+    expect(checkboxSelectedKeysRef.current).toEqual([5]);
+    expect(onCheckboxSet).not.toHaveBeenCalled();
+
+    const blankSelectedKeysRef = { current: [5] as Array<string | number> };
+    const onBlankSet = vi.fn();
+    act(() => {
+      root!.render(
+        <Harness
+          selectionColumnBlank
+          selectedKeysRef={blankSelectedKeysRef}
+          onSetRowSelectionKeys={onBlankSet}
+        />,
+      );
+    });
+
+    const blankCell5 = host.querySelector('[data-testid="cell-5"]')!;
+    act(() => {
+      blankCell5.dispatchEvent(new MouseEvent('click', { bubbles: true, button: 0 }));
+    });
+    expect(blankSelectedKeysRef.current).toEqual([]);
+    expect(onBlankSet).toHaveBeenCalledWith([]);
+  });
 });
