@@ -28,20 +28,20 @@ type previewMutationArgs struct {
 }
 
 type previewMutationResult struct {
-	ConnectionID     string                       `json:"connectionId"`
-	DBName           string                       `json:"dbName,omitempty"`
-	Dialect          string                       `json:"dialect"`
-	StatementKind    string                       `json:"statementKind"`
-	TargetTable      string                       `json:"targetTable"`
-	EstimatedRows    int64                        `json:"estimatedRows"`
-	SampledRows      int                          `json:"sampledRows"`
-	SimulationMode   string                       `json:"simulationMode"`
-	PrimaryKeys      []string                     `json:"primaryKeys,omitempty"`
-	Risk             sqlsandbox.RiskReport        `json:"risk"`
-	Diffs            []sqlsandbox.RowMutationDiff `json:"diffs"`
-	UndoSQL          []string                     `json:"undoSql,omitempty"`
-	MaskingApplied   bool                         `json:"maskingApplied,omitempty"`
-	Warnings         []string                     `json:"warnings,omitempty"`
+	ConnectionID   string                       `json:"connectionId"`
+	DBName         string                       `json:"dbName,omitempty"`
+	Dialect        string                       `json:"dialect"`
+	StatementKind  string                       `json:"statementKind"`
+	TargetTable    string                       `json:"targetTable"`
+	EstimatedRows  int64                        `json:"estimatedRows"`
+	SampledRows    int                          `json:"sampledRows"`
+	SimulationMode string                       `json:"simulationMode"`
+	PrimaryKeys    []string                     `json:"primaryKeys,omitempty"`
+	Risk           sqlsandbox.RiskReport        `json:"risk"`
+	Diffs          []sqlsandbox.RowMutationDiff `json:"diffs"`
+	UndoSQL        []string                     `json:"undoSql,omitempty"`
+	MaskingApplied bool                         `json:"maskingApplied,omitempty"`
+	Warnings       []string                     `json:"warnings,omitempty"`
 }
 
 // AnalyzeSQLRisk performs zero-row-read static DDL lock-table & DML blast-radius evaluation.
@@ -137,12 +137,37 @@ func (s *Service) PreviewMutation(
 		SimulationMode: "readonly_select_projection",
 		PrimaryKeys:    pkCols,
 		Risk:           risk,
-		Diffs:          diffs,
+		Diffs:          normalizeRowMutationDiffsForJSON(diffs),
 		UndoSQL:        undoStmts,
 		MaskingApplied: maskSettings.Enabled,
 		Warnings:       warnings,
 	}
 	return textResult(formatPreviewMutationMarkdown(out)), out, nil
+}
+
+func normalizeRowMutationDiffsForJSON(diffs []sqlsandbox.RowMutationDiff) []sqlsandbox.RowMutationDiff {
+	if len(diffs) == 0 {
+		return diffs
+	}
+	out := make([]sqlsandbox.RowMutationDiff, len(diffs))
+	for index, diff := range diffs {
+		normalized := diff
+		normalized.Identity = normalizeAnyMapForJSON(diff.Identity)
+		normalized.Deleted = normalizeAnyMapForJSON(diff.Deleted)
+		if len(diff.Changes) > 0 {
+			changes := make([]sqlsandbox.FieldDiff, len(diff.Changes))
+			for changeIdx, change := range diff.Changes {
+				changes[changeIdx] = sqlsandbox.FieldDiff{
+					Column: change.Column,
+					Before: connection.NormalizeJSONFloats(change.Before),
+					After:  connection.NormalizeJSONFloats(change.After),
+				}
+			}
+			normalized.Changes = changes
+		}
+		out[index] = normalized
+	}
+	return out
 }
 
 func (s *Service) detectTablePrimaryKeys(ctx context.Context, cfg connection.ConnectionConfig, dbName, tableName string) []string {
