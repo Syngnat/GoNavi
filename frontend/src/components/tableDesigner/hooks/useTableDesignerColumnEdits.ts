@@ -371,6 +371,8 @@ export const useTableDesignerColumnEdits = ({
     const groupedIndexes = useMemo<IndexDisplayRow[]>(() => {
         type IndexFieldItem = {
             name: string;
+            isExpression: boolean;
+            sortOrder: string;
             seq: number;
             order: number;
         };
@@ -379,6 +381,7 @@ export const useTableDesignerColumnEdits = ({
             name: string;
             indexType: string;
             nonUnique: number;
+            filterPredicate: string;
             order: number;
             fields: IndexFieldItem[];
         };
@@ -398,6 +401,7 @@ export const useTableDesignerColumnEdits = ({
                     name: displayName,
                     indexType,
                     nonUnique: idx.nonUnique === 0 ? 0 : 1,
+                    filterPredicate: String(idx.filterPredicate || '').trim(),
                     order,
                     fields: [],
                 });
@@ -412,6 +416,9 @@ export const useTableDesignerColumnEdits = ({
             if (idx.nonUnique === 0) {
                 bucket.nonUnique = 0;
             }
+            if (!bucket.filterPredicate && String(idx.filterPredicate || '').trim()) {
+                bucket.filterPredicate = String(idx.filterPredicate || '').trim();
+            }
 
             const columnName = String(idx.columnName || '').trim();
             if (!columnName) return;
@@ -420,6 +427,8 @@ export const useTableDesignerColumnEdits = ({
             const seq = Number.isFinite(rawSeq) ? rawSeq : 0;
             bucket.fields.push({
                 name: columnName,
+                isExpression: Boolean(idx.isExpression),
+                sortOrder: String(idx.sortOrder || '').trim(),
                 seq,
                 order,
             });
@@ -428,17 +437,31 @@ export const useTableDesignerColumnEdits = ({
         return Array.from(buckets.values())
             .sort((a, b) => a.order - b.order)
             .map((bucket) => {
-                const sortedFieldNames = bucket.fields
+                const sortedFields = bucket.fields
                     .slice()
                     .sort((a, b) => {
                         const aSeq = a.seq > 0 ? a.seq : Number.MAX_SAFE_INTEGER;
                         const bSeq = b.seq > 0 ? b.seq : Number.MAX_SAFE_INTEGER;
                         if (aSeq !== bSeq) return aSeq - bSeq;
                         return a.order - b.order;
-                    })
-                    .map(field => field.name);
+                    });
 
-                const uniqueFieldNames = Array.from(new Set(sortedFieldNames));
+                const seenNames = new Set<string>();
+                const uniqueSpecs = sortedFields
+                    .filter((field) => {
+                        if (seenNames.has(field.name)) return false;
+                        seenNames.add(field.name);
+                        return true;
+                    })
+                    .map((field) => ({
+                        name: field.name,
+                        ...(field.isExpression ? { isExpression: true } : {}),
+                        ...(field.sortOrder ? { sortOrder: field.sortOrder } : {}),
+                    }));
+
+                const uniqueFieldNames = uniqueSpecs.map((spec) => spec.name);
+                const hasAdvancedFeatures = Boolean(bucket.filterPredicate) ||
+                    uniqueSpecs.some((spec) => Boolean(spec.isExpression || spec.sortOrder));
 
                 return {
                     key: bucket.key,
@@ -446,6 +469,9 @@ export const useTableDesignerColumnEdits = ({
                     indexType: bucket.indexType,
                     nonUnique: bucket.nonUnique,
                     columnNames: uniqueFieldNames,
+                    ...(hasAdvancedFeatures ? { columnSpecs: uniqueSpecs } : {}),
+                    ...(bucket.filterPredicate ? { filterPredicate: bucket.filterPredicate } : {}),
+                    ...(hasAdvancedFeatures ? { hasAdvancedFeatures: true } : {}),
                 };
             });
     }, [i18nLanguage, indexes]);

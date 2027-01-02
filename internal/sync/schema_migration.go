@@ -38,6 +38,8 @@ type SchemaMigrationPlan struct {
 type IndexMigrationColumn struct {
 	Name         string `json:"name"`
 	PrefixLength int    `json:"prefixLength,omitempty"`
+	SortOrder    string `json:"sortOrder,omitempty"`
+	IsExpression bool   `json:"isExpression,omitempty"`
 }
 
 type UnmigratedIndex struct {
@@ -51,10 +53,11 @@ type UnmigratedIndex struct {
 }
 
 type groupedIndex struct {
-	Name      string
-	Columns   []IndexMigrationColumn
-	Unique    bool
-	IndexType string
+	Name            string
+	Columns         []IndexMigrationColumn
+	Unique          bool
+	IndexType       string
+	FilterPredicate string
 }
 
 func normalizeTargetTableStrategy(strategy string) string {

@@ -71,32 +71,76 @@ WHERE c.relkind IN ('r', 'f')
 ORDER BY a.attnum`, buildPGLikeVisibleRelationPredicate("c", schema), escapePGLikeMetadataLiteral(table))
 }
 
-// GetIndexes 按 indkey 下标展开索引列（int2vector 从 0 开始）；表达式索引与部分索引不列出，与 PostgresDB 一致。
+// GetIndexes 按 indkey 下标展开索引列（int2vector 从 0 开始），包含表达式索引、部分索引与列排序方向。
 func (g *GBase8cDB) GetIndexes(dbName, tableName string) ([]connection.IndexDefinition, error) {
 	schema, table := normalizePGLikeMetadataTable(dbName, tableName)
 	if table == "" {
 		return nil, localizedDatabaseRuntimeError("db.backend.error.table_name_required", nil)
 	}
-	rows, _, err := g.PostgresDB.Query(buildGBase8cIndexesQuery(schema, table, "indnkeyatts"))
-	if err != nil {
-		// indnkeyatts（INCLUDE 列）不是每个版本都有，退回按全部索引列展开。
-		var fallbackErr error
-		if rows, _, fallbackErr = g.PostgresDB.Query(buildGBase8cIndexesQuery(schema, table, "indnatts")); fallbackErr != nil {
+	state := g.metadataQueryState
+	mode := pgMetadataQueryUnknown
+	if state != nil {
+		mode = state.indexesMode()
+	}
+	switch mode {
+	case pgMetadataQueryModern:
+		rows, _, err := g.PostgresDB.Query(buildGBase8cIndexesQuery(schema, table, "indnkeyatts"))
+		if err != nil {
 			return nil, err
 		}
+		return buildPGLikeIndexDefinitions(rows), nil
+	case pgMetadataQueryLegacy:
+		rows, _, err := g.PostgresDB.Query(buildGBase8cIndexesQuery(schema, table, "indnatts"))
+		if err != nil {
+			return nil, err
+		}
+		return buildPGLikeIndexDefinitions(rows), nil
 	}
-	return buildPGLikeIndexDefinitions(rows), nil
+
+	rows, _, primaryErr := g.PostgresDB.Query(buildGBase8cIndexesQuery(schema, table, "indnkeyatts"))
+	if primaryErr == nil {
+		if state != nil {
+			state.setIndexesMode(pgMetadataQueryModern)
+		}
+		return buildPGLikeIndexDefinitions(rows), nil
+	}
+	if !isPGLikeMetadataCapabilityError(primaryErr, "indnkeyatts") {
+		return nil, primaryErr
+	}
+	fallbackRows, _, fallbackErr := g.PostgresDB.Query(buildGBase8cIndexesQuery(schema, table, "indnatts"))
+	if fallbackErr != nil {
+		return nil, fmt.Errorf("index metadata query failed: %w; compatibility query failed: %w", primaryErr, fallbackErr)
+	}
+	if state != nil {
+		state.setIndexesMode(pgMetadataQueryLegacy)
+	}
+	return buildPGLikeIndexDefinitions(fallbackRows), nil
 }
 
 func buildGBase8cIndexesQuery(schema, table, keyCountColumn string) string {
 	return fmt.Sprintf(`SELECT
 	i.relname AS index_name,
-	a.attname AS column_name,
+	CASE
+		WHEN x.indkey[x.pos] <> 0 THEN a.attname
+		ELSE pg_catalog.pg_get_indexdef(x.indexrelid, (x.pos + 1)::integer, true)
+	END AS column_name,
 	x.indisunique AS is_unique,
 	x.pos + 1 AS seq_in_index,
-	am.amname AS index_type
+	am.amname AS index_type,
+	CASE WHEN x.indkey[x.pos] = 0 THEN true ELSE false END AS is_expression,
+	CASE
+		WHEN LOWER(am.amname) = 'btree' THEN
+			CASE
+				WHEN (x.indoption[x.pos]::integer & 1) <> 0 THEN
+					CASE WHEN (x.indoption[x.pos]::integer & 2) = 0 THEN 'DESC NULLS LAST' ELSE 'DESC' END
+				ELSE
+					CASE WHEN (x.indoption[x.pos]::integer & 2) <> 0 THEN 'ASC NULLS FIRST' ELSE '' END
+			END
+		ELSE ''
+	END AS sort_order,
+	COALESCE(pg_catalog.pg_get_expr(x.indpred, x.indrelid), '') AS filter_predicate
 FROM (
-	SELECT ix.indexrelid, ix.indrelid, ix.indisunique, ix.indkey, generate_series(0, ix.%[3]s - 1) AS pos
+	SELECT ix.indexrelid, ix.indrelid, ix.indisunique, ix.indkey, ix.indoption, ix.indpred, generate_series(0, ix.%[3]s - 1) AS pos
 	FROM pg_catalog.pg_index ix
 	JOIN pg_catalog.pg_class t ON t.oid = ix.indrelid
 	JOIN pg_catalog.pg_namespace n ON n.oid = t.relnamespace
@@ -104,12 +148,10 @@ FROM (
 	  AND t.relname = '%[1]s'
 	  AND %[2]s
 	  AND ix.indisvalid
-	  AND ix.indpred IS NULL
-	  AND NOT EXISTS (SELECT 1 FROM generate_series(0, ix.indnatts - 1) AS k(p) WHERE ix.indkey[k.p] = 0)
 ) x
 JOIN pg_catalog.pg_class i ON i.oid = x.indexrelid
 JOIN pg_catalog.pg_am am ON am.oid = i.relam
-JOIN pg_catalog.pg_attribute a ON a.attrelid = x.indrelid AND a.attnum = x.indkey[x.pos]
+LEFT JOIN pg_catalog.pg_attribute a ON a.attrelid = x.indrelid AND a.attnum = x.indkey[x.pos] AND x.indkey[x.pos] <> 0
 ORDER BY i.relname, x.pos`, escapePGLikeMetadataLiteral(table), buildPGLikeVisibleRelationPredicate("t", schema), keyCountColumn)
 }
 

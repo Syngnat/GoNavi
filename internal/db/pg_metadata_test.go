@@ -612,6 +612,90 @@ func TestBuildPGLikeIndexDefinitionsParsesStringUnique(t *testing.T) {
 	}
 }
 
+func TestBuildPGLikeIndexesMetadataSupportsPartialExpressionAndOrderedIndexes(t *testing.T) {
+	t.Parallel()
+
+	for _, query := range []string{
+		buildPGLikeIndexesMetadataQuery("public", "customers"),
+		buildPGLikeIndexesMetadataLegacyQuery("public", "customers"),
+	} {
+		if strings.Contains(query, "ix.indpred IS NULL") {
+			t.Fatalf("index metadata query must not filter out partial indexes:\n%s", query)
+		}
+		for _, want := range []string{
+			"LEFT JOIN pg_attribute a",
+			"pg_catalog.pg_get_indexdef(x.indexrelid, (x.pos + 1)::integer, true)",
+			"AS is_expression",
+			"AS sort_order",
+			"AS filter_predicate",
+		} {
+			if !strings.Contains(query, want) {
+				t.Fatalf("index metadata query missing %q:\n%s", want, query)
+			}
+		}
+	}
+
+	indexes := buildPGLikeIndexDefinitions([]map[string]interface{}{
+		{
+			"index_name":       "customers_email_active_uq",
+			"column_name":      "lower(email)",
+			"is_unique":        true,
+			"seq_in_index":     1,
+			"index_type":       "btree",
+			"is_expression":    true,
+			"sort_order":       "",
+			"filter_predicate": "(status = 'active'::text)",
+		},
+		{
+			"index_name":       "customers_city_country_idx",
+			"column_name":      "city",
+			"is_unique":        false,
+			"seq_in_index":     2,
+			"index_type":       "btree",
+			"is_expression":    false,
+			"sort_order":       "DESC NULLS LAST",
+			"filter_predicate": "",
+		},
+	})
+
+	if len(indexes) != 2 {
+		t.Fatalf("unexpected index count: %d", len(indexes))
+	}
+	if !indexes[0].IsExpression || indexes[0].FilterPredicate != "(status = 'active'::text)" || indexes[0].NonUnique != 0 || indexes[0].ColumnName != "lower(email)" {
+		t.Fatalf("unexpected partial expression index: %+v", indexes[0])
+	}
+	if indexes[1].IsExpression || indexes[1].SortOrder != "DESC NULLS LAST" || indexes[1].FilterPredicate != "" {
+		t.Fatalf("unexpected ordered index column: %+v", indexes[1])
+	}
+}
+
+func TestQueryPGLikeIndexesMetadataDegradesToMinimalWhenExtendedCatalogUnavailable(t *testing.T) {
+	t.Parallel()
+
+	stub := &metadataQueryStub{responses: []metadataQueryResponse{
+		{err: errors.New(`function pg_catalog.pg_get_indexdef(oid, integer, boolean) does not exist`)},
+		{rows: []map[string]interface{}{{
+			"index_name":   "users_pkey",
+			"column_name":  "id",
+			"is_unique":    true,
+			"seq_in_index": 1,
+			"index_type":   "btree",
+		}}},
+	}}
+	state := &pgMetadataQueryState{}
+	rows, err := queryPGLikeIndexesMetadata(stub, state, "public", "users")
+	if err != nil {
+		t.Fatalf("queryPGLikeIndexesMetadata error: %v", err)
+	}
+	if state.indexesMode() != pgMetadataQueryMinimal {
+		t.Fatalf("indexesMode = %v, want minimal", state.indexesMode())
+	}
+	indexes := buildPGLikeIndexDefinitions(rows)
+	if len(indexes) != 1 || indexes[0].Name != "users_pkey" {
+		t.Fatalf("unexpected minimal fallback indexes: %+v", indexes)
+	}
+}
+
 // KingbaseES 会把 `to_jsonb(a)->>'attidentity'` 里的 'attidentity' 当作
 // jsonpath 解析并报 syntax error，整条列定义查询失败 —— 结果集表头因此
 // 既没有注释也没有类型。Kingbase 必须走不带该写法的专用查询。

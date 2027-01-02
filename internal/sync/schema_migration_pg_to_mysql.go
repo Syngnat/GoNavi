@@ -120,12 +120,14 @@ func buildPGLikeToMySQLCreateTablePlan(config SyncConfig, targetQueryTable strin
 	warnings := make([]string, 0)
 	unsupported := make([]string, 0)
 	pkCols := make([]string, 0, 2)
+	pkColNames := make([]string, 0, 2)
 	for _, col := range sourceCols {
 		def, colWarnings := buildPGLikeToMySQLColumnDefinition(col)
 		warnings = append(warnings, colWarnings...)
 		columnDefs = append(columnDefs, fmt.Sprintf("%s %s", quoteIdentByType("mysql", col.Name), def))
 		if col.Key == "PRI" || col.Key == "PK" {
 			pkCols = append(pkCols, quoteIdentByType("mysql", col.Name))
+			pkColNames = append(pkColNames, col.Name)
 		}
 	}
 	if len(pkCols) > 0 {
@@ -150,9 +152,22 @@ func buildPGLikeToMySQLCreateTablePlan(config SyncConfig, targetQueryTable strin
 		if name == "" || strings.EqualFold(name, "primary") {
 			continue
 		}
+		if idx.Unique && strings.TrimSpace(idx.FilterPredicate) == "" && !hasIndexExpression(idx.Columns) && sameColumnNameList(idx.Columns, pkColNames) {
+			continue
+		}
 		if len(idx.Columns) == 0 {
 			skipped++
 			unsupported = append(unsupported, fmt.Sprintf("索引 %s 缺少列定义，已跳过", name))
+			continue
+		}
+		if hasIndexExpression(idx.Columns) {
+			skipped++
+			unsupported = append(unsupported, fmt.Sprintf("索引 %s 含表达式键，当前暂不支持自动迁移至 MySQL", name))
+			continue
+		}
+		if strings.TrimSpace(idx.FilterPredicate) != "" {
+			skipped++
+			unsupported = append(unsupported, fmt.Sprintf("索引 %s 为部分索引（WHERE %s），MySQL 不支持部分索引，已跳过", name, strings.TrimSpace(idx.FilterPredicate)))
 			continue
 		}
 		kind := strings.ToLower(strings.TrimSpace(idx.IndexType))

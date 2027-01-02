@@ -36,6 +36,102 @@ func resolveCreateStatementWithFallback(dbInst db.Database, config connection.Co
 	return resolveCreateStatementWithFallbackWithText(dbInst, config, dbName, tableName, defaultDBBackendText)
 }
 
+func resolveCreateStatementSplittingForeignKeys(dbInst db.Database, config connection.ConnectionConfig, dbName string, tableName string) (string, []string, error) {
+	dbType := resolveDDLDBType(config)
+	metadataSchemaName, metadataTableName, ddlSchemaName, ddlTableName := resolveCreateStatementTargets(config, dbType, dbName, tableName)
+	if metadataTableName == "" || ddlTableName == "" {
+		return "", nil, fmt.Errorf("%s", defaultDBBackendText("db.backend.error.table_name_required", nil))
+	}
+
+	if splitProvider, ok := dbInst.(db.SplitForeignKeyCreateStatementProvider); ok {
+		sqlStr, fkStatements, sourceErr := splitProvider.GetCreateStatementWithoutForeignKeys(metadataSchemaName, metadataTableName)
+		if sourceErr == nil && !shouldFallbackCreateStatement(dbType, sqlStr) && strings.TrimSpace(sqlStr) != "" {
+			if columns, err := loadCreateStatementCommentColumns(dbInst, dbType, metadataSchemaName, metadataTableName); err == nil {
+				sqlStr = appendCreateStatementColumnComments(dbType, ddlSchemaName, ddlTableName, sqlStr, columns)
+			}
+			sqlStr = appendCreateStatementTableComment(dbInst, dbType, metadataSchemaName, metadataTableName, ddlSchemaName, ddlTableName, sqlStr)
+			if !isCreateViewStatement(sqlStr) {
+				sqlStr = appendRegistryCreateStatementSupplement(dbInst, config, metadataSchemaName, metadataTableName, sqlStr)
+			}
+			return sqlStr, fkStatements, nil
+		}
+	}
+
+	ddl, err := resolveCreateStatementWithFallback(dbInst, config, dbName, tableName)
+	if err != nil {
+		return "", nil, err
+	}
+	if isPGLikeForeignKeyDeferrableDBType(dbType) && !isCreateViewStatement(ddl) {
+		stripped, fkStatements := extractPGLikeForeignKeyStatementsFromDDL(ddl, quoteTableIdentByType(dbType, ddlSchemaName, ddlTableName))
+		return stripped, fkStatements, nil
+	}
+	return ddl, nil, nil
+}
+
+func isPGLikeForeignKeyDeferrableDBType(dbType string) bool {
+	switch dbType {
+	case "postgres", "kingbase", "highgo", "vastbase", "opengauss", "gaussdb", "timescaledb":
+		return true
+	default:
+		return false
+	}
+}
+
+func extractPGLikeForeignKeyStatementsFromDDL(ddl string, fallbackQualifiedTable string) (string, []string) {
+	lines := strings.Split(strings.ReplaceAll(ddl, "\r\n", "\n"), "\n")
+	if len(lines) == 0 {
+		return ddl, nil
+	}
+	headerTable := fallbackQualifiedTable
+	firstTrimmed := strings.TrimSpace(lines[0])
+	if openIdx := strings.LastIndex(firstTrimmed, " ("); openIdx > 0 {
+		for _, prefix := range []string{"CREATE UNLOGGED TABLE ", "CREATE TEMP TABLE ", "CREATE TEMPORARY TABLE ", "CREATE TABLE "} {
+			if len(firstTrimmed) > len(prefix) && strings.EqualFold(firstTrimmed[:len(prefix)], prefix) {
+				candidate := strings.TrimSpace(firstTrimmed[len(prefix):openIdx])
+				if candidate != "" {
+					headerTable = candidate
+				}
+				break
+			}
+		}
+	}
+
+	kept := make([]string, 0, len(lines))
+	fkStatements := make([]string, 0)
+	inCreateTableBody := true
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		upper := strings.ToUpper(trimmed)
+		if inCreateTableBody && strings.HasPrefix(trimmed, ")") {
+			inCreateTableBody = false
+		}
+		if inCreateTableBody && strings.HasPrefix(upper, "CONSTRAINT ") && strings.Contains(upper, " FOREIGN KEY ") {
+			clause := strings.TrimRight(trimmed, ",")
+			fkStatements = append(fkStatements, fmt.Sprintf("ALTER TABLE %s ADD %s;", headerTable, clause))
+			continue
+		}
+		if !inCreateTableBody && strings.HasPrefix(upper, "ALTER TABLE ") && strings.Contains(upper, " ADD CONSTRAINT ") && strings.Contains(upper, " FOREIGN KEY ") {
+			stmt := trimmed
+			if !strings.HasSuffix(stmt, ";") {
+				stmt += ";"
+			}
+			fkStatements = append(fkStatements, stmt)
+			continue
+		}
+		kept = append(kept, line)
+	}
+	if len(fkStatements) == 0 {
+		return ddl, nil
+	}
+	for i := 1; i < len(kept); i++ {
+		if strings.HasPrefix(strings.TrimSpace(kept[i]), ")") {
+			kept[i-1] = strings.TrimRight(kept[i-1], ",")
+			break
+		}
+	}
+	return strings.Join(kept, "\n"), fkStatements
+}
+
 func resolveCreateStatementWithFallbackWithText(dbInst db.Database, config connection.ConnectionConfig, dbName string, tableName string, text func(string, map[string]any) string) (string, error) {
 	if text == nil {
 		text = defaultDBBackendText
@@ -61,6 +157,9 @@ func resolveCreateStatementWithFallbackWithText(dbInst db.Database, config conne
 				ddlTableName,
 				sqlStr,
 			)
+			if !isCreateViewStatement(sqlStr) {
+				sqlStr = appendRegistryCreateStatementSupplement(dbInst, config, metadataSchemaName, metadataTableName, sqlStr)
+			}
 			return sqlStr, nil
 		}
 		if isOceanBaseOracleProtocol(config) {
@@ -226,10 +325,25 @@ func hasCreateTableOrViewHead(sqlText string) bool {
 			continue
 		}
 		lower := strings.ToLower(line)
-		return strings.HasPrefix(lower, "create table") ||
-			strings.HasPrefix(lower, "create view") ||
-			strings.HasPrefix(lower, "create or replace view") ||
-			strings.HasPrefix(lower, "create materialized view")
+		for _, prefix := range []string{
+			"create table",
+			"create unlogged table",
+			"create temp table",
+			"create temporary table",
+			"create global temp table",
+			"create global temporary table",
+			"create local temp table",
+			"create local temporary table",
+			"create foreign table",
+			"create view",
+			"create or replace view",
+			"create materialized view",
+		} {
+			if strings.HasPrefix(lower, prefix) {
+				return true
+			}
+		}
+		return false
 	}
 	return false
 }
@@ -295,6 +409,18 @@ func appendCreateStatementTableComment(
 	if dbType != "postgres" || strings.TrimSpace(ddl) == "" {
 		return ddl
 	}
+
+	tableRef := quoteTableIdentByType(dbType, ddlSchemaName, ddlTableName)
+	upperDDL := strings.ToUpper(ddl)
+	marker := "COMMENT ON TABLE " + strings.ToUpper(tableRef)
+	if strings.Contains(upperDDL, marker) {
+		return ddl
+	}
+	quotedTableOnly := strings.ToUpper(quoteIdentByType(dbType, ddlTableName))
+	if strings.Contains(upperDDL, "COMMENT ON TABLE ") && strings.Contains(upperDDL, "."+quotedTableOnly+" IS ") {
+		return ddl
+	}
+
 	provider, ok := dbInst.(db.TableCommentProvider)
 	if !ok {
 		return ddl
@@ -302,12 +428,6 @@ func appendCreateStatementTableComment(
 
 	comment, err := provider.GetTableComment(metadataSchemaName, metadataTableName)
 	if err != nil || comment == "" {
-		return ddl
-	}
-
-	tableRef := quoteTableIdentByType(dbType, ddlSchemaName, ddlTableName)
-	marker := "COMMENT ON TABLE " + strings.ToUpper(tableRef)
-	if strings.Contains(strings.ToUpper(ddl), marker) {
 		return ddl
 	}
 
@@ -422,10 +542,17 @@ func supportsFallbackIdentityColumn(dbType string, columnType string, extra stri
 	}
 }
 
+type fallbackIndexColumn struct {
+	Name         string
+	SortOrder    string
+	IsExpression bool
+}
+
 type fallbackIndexGroup struct {
-	Name    string
-	Unique  bool
-	Columns []string
+	Name            string
+	Unique          bool
+	FilterPredicate string
+	Columns         []fallbackIndexColumn
 }
 
 func buildFallbackIndexStatements(dbType string, qualifiedTable string, primaryKeys []string, indexes []connection.IndexDefinition) []string {
@@ -439,17 +566,24 @@ func buildFallbackIndexStatements(dbType string, qualifiedTable string, primaryK
 		if strings.TrimSpace(idx.Name) == "" || len(idx.Columns) == 0 {
 			continue
 		}
-		if sameFallbackColumnNameList(idx.Columns, primaryKeys) {
+		if idx.FilterPredicate == "" && !fallbackIndexHasExpression(idx.Columns) && sameFallbackColumnNameList(fallbackIndexColumnNames(idx.Columns), primaryKeys) {
 			continue
 		}
 
 		quotedColumns := make([]string, 0, len(idx.Columns))
-		for _, columnName := range idx.Columns {
-			columnName = strings.TrimSpace(columnName)
+		for _, col := range idx.Columns {
+			columnName := strings.TrimSpace(col.Name)
 			if columnName == "" {
 				continue
 			}
-			quotedColumns = append(quotedColumns, quoteIdentByType(dbType, columnName))
+			formatted := "(" + columnName + ")"
+			if !col.IsExpression {
+				formatted = quoteIdentByType(dbType, columnName)
+			}
+			if sortOrder := strings.TrimSpace(col.SortOrder); sortOrder != "" {
+				formatted += " " + sortOrder
+			}
+			quotedColumns = append(quotedColumns, formatted)
 		}
 		if len(quotedColumns) == 0 {
 			continue
@@ -459,16 +593,38 @@ func buildFallbackIndexStatements(dbType string, qualifiedTable string, primaryK
 		if idx.Unique {
 			prefix = "CREATE UNIQUE INDEX"
 		}
+		whereClause := ""
+		if predicate := strings.TrimSpace(idx.FilterPredicate); predicate != "" {
+			whereClause = " WHERE " + predicate
+		}
 		statements = append(statements, fmt.Sprintf(
-			"%s %s ON %s (%s);",
+			"%s %s ON %s (%s)%s;",
 			prefix,
 			quoteIdentByType(dbType, idx.Name),
 			qualifiedTable,
 			strings.Join(quotedColumns, ", "),
+			whereClause,
 		))
 	}
 
 	return statements
+}
+
+func fallbackIndexHasExpression(columns []fallbackIndexColumn) bool {
+	for _, col := range columns {
+		if col.IsExpression {
+			return true
+		}
+	}
+	return false
+}
+
+func fallbackIndexColumnNames(columns []fallbackIndexColumn) []string {
+	names := make([]string, 0, len(columns))
+	for _, col := range columns {
+		names = append(names, col.Name)
+	}
+	return names
 }
 
 func groupFallbackIndexDefinitions(indexes []connection.IndexDefinition) []fallbackIndexGroup {
@@ -501,9 +657,16 @@ func groupFallbackIndexDefinitions(indexes []connection.IndexDefinition) []fallb
 			if row.NonUnique != 0 {
 				group.Unique = false
 			}
+			if group.FilterPredicate == "" && strings.TrimSpace(row.FilterPredicate) != "" {
+				group.FilterPredicate = strings.TrimSpace(row.FilterPredicate)
+			}
 			columnName := strings.TrimSpace(row.ColumnName)
 			if columnName != "" {
-				group.Columns = append(group.Columns, columnName)
+				group.Columns = append(group.Columns, fallbackIndexColumn{
+					Name:         columnName,
+					SortOrder:    strings.TrimSpace(row.SortOrder),
+					IsExpression: row.IsExpression,
+				})
 			}
 		}
 		grouped = append(grouped, group)

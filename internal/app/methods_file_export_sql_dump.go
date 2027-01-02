@@ -311,6 +311,36 @@ func dumpTableSQLWithDatabaseContextAndColumns(
 	)
 }
 
+func dumpTableSQLWithDeferredForeignKeys(
+	exportCtx context.Context,
+	w *bufio.Writer,
+	dbInst db.Database,
+	config connection.ConnectionConfig,
+	dbName,
+	tableName string,
+	includeSchema bool,
+	includeData bool,
+	viewLookup map[string]string,
+	includeDatabaseContext bool,
+	deferForeignKeys bool,
+) ([]string, error) {
+	return dumpTableSQLInternal(
+		exportCtx,
+		w,
+		dbInst,
+		config,
+		dbName,
+		tableName,
+		includeSchema,
+		includeData,
+		viewLookup,
+		includeDatabaseContext,
+		nil,
+		nil,
+		deferForeignKeys,
+	)
+}
+
 func dumpTableSQLWithDatabaseContextColumnsAndProgress(
 	exportCtx context.Context,
 	w *bufio.Writer,
@@ -325,15 +355,49 @@ func dumpTableSQLWithDatabaseContextColumnsAndProgress(
 	columns []string,
 	onRowProgress func(exportedRows int64),
 ) error {
+	_, err := dumpTableSQLInternal(
+		exportCtx,
+		w,
+		dbInst,
+		config,
+		dbName,
+		tableName,
+		includeSchema,
+		includeData,
+		viewLookup,
+		includeDatabaseContext,
+		columns,
+		onRowProgress,
+		false,
+	)
+	return err
+}
+
+func dumpTableSQLInternal(
+	exportCtx context.Context,
+	w *bufio.Writer,
+	dbInst db.Database,
+	config connection.ConnectionConfig,
+	dbName,
+	tableName string,
+	includeSchema bool,
+	includeData bool,
+	viewLookup map[string]string,
+	includeDatabaseContext bool,
+	columns []string,
+	onRowProgress func(exportedRows int64),
+	deferForeignKeys bool,
+) ([]string, error) {
 	dbType := resolveDDLDBType(config)
 	if dbType == "hive" {
-		return dumpHiveTableSQL(exportCtx, w, dbInst, config, dbName, tableName, includeSchema, includeData, includeDatabaseContext, columns)
+		return nil, dumpHiveTableSQL(exportCtx, w, dbInst, config, dbName, tableName, includeSchema, includeData, includeDatabaseContext, columns)
 	}
 	metadataSchemaName, metadataTableName := normalizeMetadataSchemaAndTable(config, dbName, tableName)
 	ddlSchemaName, ddlTableName := normalizeSchemaAndTableByType(dbType, dbName, tableName)
 	objectKey := normalizeExportObjectKey(config, dbName, tableName)
 	_, isView := viewLookup[objectKey]
 	var createSQL string
+	var deferredFKStatements []string
 
 	if includeSchema {
 		if isView {
@@ -343,18 +407,27 @@ func dumpTableSQLWithDatabaseContextColumnsAndProgress(
 			} else {
 				ddl, err := dbInst.GetCreateStatement(metadataSchemaName, metadataTableName)
 				if err != nil {
-					return err
+					return nil, err
 				}
 				createSQL = ddl
 			}
 		} else {
-			ddl, err := resolveCreateStatementWithFallback(dbInst, config, dbName, tableName)
+			var (
+				ddl string
+				err error
+			)
+			if deferForeignKeys {
+				ddl, deferredFKStatements, err = resolveCreateStatementSplittingForeignKeys(dbInst, config, dbName, tableName)
+			} else {
+				ddl, err = resolveCreateStatementWithFallback(dbInst, config, dbName, tableName)
+			}
 			if err != nil {
 				if viewDDL, ok := tryGetViewCreateStatement(exportCtx, dbInst, config, dbName, metadataSchemaName, metadataTableName); ok {
 					createSQL = viewDDL
+					deferredFKStatements = nil
 					isView = true
 				} else {
-					return err
+					return nil, err
 				}
 			} else {
 				createSQL = ddl
@@ -374,33 +447,33 @@ func dumpTableSQLWithDatabaseContextColumnsAndProgress(
 	}
 
 	if _, err := w.WriteString("\n-- ----------------------------\n"); err != nil {
-		return err
+		return nil, err
 	}
 	if _, err := w.WriteString(fmt.Sprintf("-- %s: %s\n", objectLabel, qualifyTable(ddlSchemaName, ddlTableName))); err != nil {
-		return err
+		return nil, err
 	}
 	if _, err := w.WriteString("-- ----------------------------\n\n"); err != nil {
-		return err
+		return nil, err
 	}
 
 	if includeSchema {
 		if _, err := w.WriteString(ensureSQLTerminator(createSQL)); err != nil {
-			return err
+			return nil, err
 		}
 		if _, err := w.WriteString("\n\n"); err != nil {
-			return err
+			return nil, err
 		}
 	}
 
 	if !includeData {
-		return nil
+		return deferredFKStatements, nil
 	}
 
 	if isView {
 		if _, err := w.WriteString("-- View data export skipped (INSERT for views is not emitted).\n"); err != nil {
-			return err
+			return nil, err
 		}
-		return nil
+		return deferredFKStatements, nil
 	}
 
 	quotedTableName := quoteTableIdentByType(dbType, ddlSchemaName, ddlTableName)
@@ -429,20 +502,20 @@ func dumpTableSQLWithDatabaseContextColumnsAndProgress(
 	}
 	if err := streamQueryDataForExportWithContext(exportCtx, dbInst, config, selectSQL, insertConsumer); err != nil {
 		if flushErr := insertConsumer.Flush(); flushErr != nil {
-			return flushErr
+			return nil, flushErr
 		}
-		return err
+		return nil, err
 	}
 	if err := insertConsumer.Flush(); err != nil {
-		return err
+		return nil, err
 	}
 	insertConsumer.maybeReportRowProgress(true)
 	if insertConsumer.rowCount == 0 {
 		if _, err := w.WriteString("-- (0 rows)\n"); err != nil {
-			return err
+			return nil, err
 		}
-		return nil
+		return deferredFKStatements, nil
 	}
 
-	return nil
+	return deferredFKStatements, nil
 }

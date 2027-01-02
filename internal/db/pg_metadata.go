@@ -99,14 +99,16 @@ const (
 	pgMetadataQueryUnknown pgMetadataQueryMode = iota
 	pgMetadataQueryModern
 	pgMetadataQueryLegacy
+	pgMetadataQueryMinimal
 )
 
 // pgMetadataQueryState 缓存连接级能力探测结果，避免旧内核在每张表上重复执行
 // 必然失败的现代语法查询。
 type pgMetadataQueryState struct {
-	mu      sync.Mutex
-	columns pgMetadataQueryMode
-	indexes pgMetadataQueryMode
+	mu         sync.Mutex
+	columns    pgMetadataQueryMode
+	indexes    pgMetadataQueryMode
+	ddlColumns pgMetadataQueryMode
 }
 
 func (s *pgMetadataQueryState) columnsMode() pgMetadataQueryMode {
@@ -133,6 +135,18 @@ func (s *pgMetadataQueryState) setIndexesMode(mode pgMetadataQueryMode) {
 	s.indexes = mode
 }
 
+func (s *pgMetadataQueryState) ddlColumnsMode() pgMetadataQueryMode {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.ddlColumns
+}
+
+func (s *pgMetadataQueryState) setDDLColumnsMode(mode pgMetadataQueryMode) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.ddlColumns = mode
+}
+
 func isPGLikeMetadataCapabilityError(err error, marker string) bool {
 	if err == nil || strings.TrimSpace(marker) == "" {
 		return false
@@ -146,6 +160,8 @@ func isPGLikeMetadataCapabilityError(err error, marker string) bool {
 		"undefined column",
 		"unknown column",
 		"no such column",
+		"unknown function",
+		"unknown signature",
 		"not found",
 		"不存在",
 		"未定义",
@@ -241,13 +257,53 @@ func buildPGLikeIndexesMetadataQueryWithKeyCount(schemaName, tableName string, k
 	return fmt.Sprintf(`
 SELECT
 	i.relname AS index_name,
+	CASE
+		WHEN x.indkey[x.pos] <> 0 THEN a.attname
+		ELSE pg_catalog.pg_get_indexdef(x.indexrelid, (x.pos + 1)::integer, true)
+	END AS column_name,
+	x.indisunique AS is_unique,
+	x.pos + 1 AS seq_in_index,
+	am.amname AS index_type,
+	CASE WHEN x.indkey[x.pos] = 0 THEN true ELSE false END AS is_expression,
+	CASE
+		WHEN LOWER(am.amname) = 'btree' THEN
+			CASE
+				WHEN (x.indoption[x.pos]::integer & 1) <> 0 THEN
+					CASE WHEN (x.indoption[x.pos]::integer & 2) = 0 THEN 'DESC NULLS LAST' ELSE 'DESC' END
+				ELSE
+					CASE WHEN (x.indoption[x.pos]::integer & 2) <> 0 THEN 'ASC NULLS FIRST' ELSE '' END
+			END
+		ELSE ''
+	END AS sort_order,
+	COALESCE(pg_catalog.pg_get_expr(x.indpred, x.indrelid), '') AS filter_predicate
+FROM (
+	SELECT ix.indexrelid, ix.indrelid, ix.indisunique, ix.indkey, ix.indoption, ix.indpred,
+	       generate_series(0, ix.%s - 1) AS pos
+	FROM pg_index ix
+	JOIN pg_class t ON t.oid = ix.indrelid
+	JOIN pg_namespace n ON n.oid = t.relnamespace
+	WHERE t.relkind IN ('r', 'p')
+	  AND t.relname = '%s'
+	  AND %s
+	  AND ix.indisvalid
+) x
+JOIN pg_class i ON i.oid = x.indexrelid
+JOIN pg_am am ON i.relam = am.oid
+LEFT JOIN pg_attribute a ON a.attrelid = x.indrelid AND a.attnum = x.indkey[x.pos] AND x.indkey[x.pos] <> 0
+ORDER BY i.relname, x.pos`, keyCountColumn, escapePGLikeMetadataLiteral(tableName), buildPGLikeVisibleRelationPredicate("t", schemaName))
+}
+
+func buildPGLikeIndexesMetadataMinimalQuery(schemaName, tableName string) string {
+	return fmt.Sprintf(`
+SELECT
+	i.relname AS index_name,
 	a.attname AS column_name,
 	x.indisunique AS is_unique,
 	x.pos + 1 AS seq_in_index,
 	am.amname AS index_type
 FROM (
 	SELECT ix.indexrelid, ix.indrelid, ix.indisunique, ix.indkey,
-	       generate_series(0, ix.%s - 1) AS pos
+	       generate_series(0, ix.indnatts - 1) AS pos
 	FROM pg_index ix
 	JOIN pg_class t ON t.oid = ix.indrelid
 	JOIN pg_namespace n ON n.oid = t.relnamespace
@@ -263,7 +319,13 @@ FROM (
 JOIN pg_class i ON i.oid = x.indexrelid
 JOIN pg_am am ON i.relam = am.oid
 JOIN pg_attribute a ON a.attrelid = x.indrelid AND a.attnum = x.indkey[x.pos]
-ORDER BY i.relname, x.pos`, keyCountColumn, escapePGLikeMetadataLiteral(tableName), buildPGLikeVisibleRelationPredicate("t", schemaName))
+ORDER BY i.relname, x.pos`, escapePGLikeMetadataLiteral(tableName), buildPGLikeVisibleRelationPredicate("t", schemaName))
+}
+
+func isPGLikeExtendedIndexCapabilityError(err error) bool {
+	return isPGLikeMetadataCapabilityError(err, "indoption") ||
+		isPGLikeMetadataCapabilityError(err, "pg_get_indexdef") ||
+		isPGLikeMetadataCapabilityError(err, "pg_get_expr")
 }
 
 func queryPGLikeIndexesMetadata(queryer pgLikeMetadataQueryer, state *pgMetadataQueryState, schemaName, tableName string) ([]map[string]interface{}, error) {
@@ -271,12 +333,15 @@ func queryPGLikeIndexesMetadata(queryer pgLikeMetadataQueryer, state *pgMetadata
 	if state != nil {
 		mode = state.indexesMode()
 	}
-	if mode == pgMetadataQueryModern {
+	switch mode {
+	case pgMetadataQueryModern:
 		data, _, err := queryer.Query(buildPGLikeIndexesMetadataQuery(schemaName, tableName))
 		return data, err
-	}
-	if mode == pgMetadataQueryLegacy {
+	case pgMetadataQueryLegacy:
 		data, _, err := queryer.Query(buildPGLikeIndexesMetadataLegacyQuery(schemaName, tableName))
+		return data, err
+	case pgMetadataQueryMinimal:
+		data, _, err := queryer.Query(buildPGLikeIndexesMetadataMinimalQuery(schemaName, tableName))
 		return data, err
 	}
 
@@ -288,18 +353,38 @@ func queryPGLikeIndexesMetadata(queryer pgLikeMetadataQueryer, state *pgMetadata
 		return data, nil
 	}
 	// indnkeyatts 从 PostgreSQL 11 开始提供。只在错误明确指向该列时降级；
-	// 旧内核没有 INCLUDE，按 indnatts 展开即可保留全部索引键列。
-	if !isPGLikeMetadataCapabilityError(primaryErr, "indnkeyatts") {
-		return nil, primaryErr
+	// 旧内核没有 INCLUDE，按 indnatts 展开即可保留全部索引键列（含部分索引与表达式索引）。
+	if isPGLikeMetadataCapabilityError(primaryErr, "indnkeyatts") {
+		fallbackData, _, fallbackErr := queryer.Query(buildPGLikeIndexesMetadataLegacyQuery(schemaName, tableName))
+		if fallbackErr == nil {
+			if state != nil {
+				state.setIndexesMode(pgMetadataQueryLegacy)
+			}
+			return fallbackData, nil
+		}
+		if !isPGLikeExtendedIndexCapabilityError(fallbackErr) {
+			return nil, fmt.Errorf("index metadata query failed: %w; compatibility query failed: %w", primaryErr, fallbackErr)
+		}
+		minimalData, _, minimalErr := queryer.Query(buildPGLikeIndexesMetadataMinimalQuery(schemaName, tableName))
+		if minimalErr != nil {
+			return nil, fmt.Errorf("index metadata query failed: %w; compatibility query failed: %w", fallbackErr, minimalErr)
+		}
+		if state != nil {
+			state.setIndexesMode(pgMetadataQueryMinimal)
+		}
+		return minimalData, nil
 	}
-	fallbackData, _, fallbackErr := queryer.Query(buildPGLikeIndexesMetadataLegacyQuery(schemaName, tableName))
-	if fallbackErr != nil {
-		return nil, fmt.Errorf("index metadata query failed: %w; compatibility query failed: %w", primaryErr, fallbackErr)
+	if isPGLikeExtendedIndexCapabilityError(primaryErr) {
+		minimalData, _, minimalErr := queryer.Query(buildPGLikeIndexesMetadataMinimalQuery(schemaName, tableName))
+		if minimalErr != nil {
+			return nil, fmt.Errorf("index metadata query failed: %w; compatibility query failed: %w", primaryErr, minimalErr)
+		}
+		if state != nil {
+			state.setIndexesMode(pgMetadataQueryMinimal)
+		}
+		return minimalData, nil
 	}
-	if state != nil {
-		state.setIndexesMode(pgMetadataQueryLegacy)
-	}
-	return fallbackData, nil
+	return nil, primaryErr
 }
 
 func buildPGLikeForeignKeysMetadataQuery(schemaName, tableName string) string {
@@ -523,6 +608,12 @@ func buildPGLikeColumnDefinitions(data []map[string]interface{}) []connection.Co
 func buildPGLikeIndexDefinitions(data []map[string]interface{}) []connection.IndexDefinition {
 	indexes := make([]connection.IndexDefinition, 0, len(data))
 	for _, row := range data {
+		indexName := getPGLikeMetadataString(row["index_name"])
+		columnName := getPGLikeMetadataString(row["column_name"])
+		if indexName == "" || columnName == "" {
+			continue
+		}
+
 		isUnique := false
 		if v, ok := row["is_unique"]; ok && v != nil {
 			isUnique = parseMetadataBool(v)
@@ -540,18 +631,36 @@ func buildPGLikeIndexDefinitions(data []map[string]interface{}) []connection.Ind
 
 		indexType := ""
 		if v, ok := row["index_type"]; ok && v != nil {
-			indexType = strings.ToUpper(fmt.Sprintf("%v", v))
+			indexType = strings.ToUpper(getPGLikeMetadataString(v))
 		}
 		if indexType == "" {
 			indexType = "BTREE"
 		}
 
+		isExpression := false
+		if v, ok := row["is_expression"]; ok && v != nil {
+			isExpression = parseMetadataBool(v)
+		}
+
+		sortOrder := ""
+		if v, ok := row["sort_order"]; ok && v != nil {
+			sortOrder = strings.ToUpper(getPGLikeMetadataString(v))
+		}
+
+		filterPredicate := ""
+		if v, ok := row["filter_predicate"]; ok && v != nil {
+			filterPredicate = getPGLikeMetadataString(v)
+		}
+
 		indexes = append(indexes, connection.IndexDefinition{
-			Name:       fmt.Sprintf("%v", row["index_name"]),
-			ColumnName: fmt.Sprintf("%v", row["column_name"]),
-			NonUnique:  nonUnique,
-			SeqInIndex: seq,
-			IndexType:  indexType,
+			Name:            indexName,
+			ColumnName:      columnName,
+			NonUnique:       nonUnique,
+			SeqInIndex:      seq,
+			IndexType:       indexType,
+			SortOrder:       sortOrder,
+			IsExpression:    isExpression,
+			FilterPredicate: filterPredicate,
 		})
 	}
 	return indexes

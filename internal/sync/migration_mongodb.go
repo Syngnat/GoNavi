@@ -322,6 +322,34 @@ func buildMongoIndexCommands(sourceDB db.Database, dbName, tableName, targetColl
 			})
 			continue
 		}
+		if hasIndexExpression(idx.Columns) {
+			reason := fmt.Sprintf("索引 %s 含表达式键，MongoDB 目标暂不支持等价迁移", name)
+			skipped++
+			unsupported = append(unsupported, reason)
+			unmigrated = append(unmigrated, UnmigratedIndex{
+				Name:       name,
+				Columns:    append([]IndexMigrationColumn(nil), idx.Columns...),
+				Unique:     idx.Unique,
+				IndexType:  idx.IndexType,
+				ReasonCode: "expression_index_requires_review",
+				Reason:     reason,
+			})
+			continue
+		}
+		if strings.TrimSpace(idx.FilterPredicate) != "" {
+			reason := fmt.Sprintf("索引 %s 为部分索引（WHERE %s），MongoDB 目标暂不支持等价迁移", name, strings.TrimSpace(idx.FilterPredicate))
+			skipped++
+			unsupported = append(unsupported, reason)
+			unmigrated = append(unmigrated, UnmigratedIndex{
+				Name:       name,
+				Columns:    append([]IndexMigrationColumn(nil), idx.Columns...),
+				Unique:     idx.Unique,
+				IndexType:  idx.IndexType,
+				ReasonCode: "partial_index_requires_review",
+				Reason:     reason,
+			})
+			continue
+		}
 		kind := strings.ToLower(strings.TrimSpace(idx.IndexType))
 		if hasIndexPrefix(idx.Columns) {
 			reason := fmt.Sprintf("索引 %s 使用前缀长度，MongoDB 目标暂不支持等价迁移", name)

@@ -283,6 +283,9 @@ export const useTableDesignerIndexEdits = ({
             message.warning(t('table_designer.message.select_one_index', undefined, i18nLanguage));
             return;
         }
+        if (!isNewTable && selectedIndex.hasAdvancedFeatures) {
+            return;
+        }
         setIndexModalMode('edit');
         setIndexForm(buildIndexFormFromRow(selectedIndex));
         setIsIndexModalOpen(true);
@@ -295,6 +298,8 @@ export const useTableDesignerIndexEdits = ({
             tableRef: tableInfo.tableRef,
             name: form.name,
             columnNames: form.columnNames,
+            columnSpecs: form.columnSpecs,
+            filterPredicate: form.filterPredicate,
             kind: form.kind,
             indexType: form.indexType,
             translate: (key, params) => t(key, params, i18nLanguage),

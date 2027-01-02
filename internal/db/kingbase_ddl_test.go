@@ -129,4 +129,11 @@ func TestKingbaseGetCreateStatementRequiresTableName(t *testing.T) {
 	}
 }
 
+func TestKingbaseDdlQueriesFilterTableRelkindForViews(t *testing.T) {
+	if !strings.Contains(kingbaseDdlRelationQuery, "c.relkind IN ('r', 'p')") ||
+		!strings.Contains(kingbaseDdlColumnsQuery, "c.relkind IN ('r', 'p')") {
+		t.Fatalf("Kingbase DDL queries must filter c.relkind IN ('r', 'p') so views fall through to view DDL lookup")
+	}
+}
+
 var _ io.Closer = fakeKingbaseDdlConn{}

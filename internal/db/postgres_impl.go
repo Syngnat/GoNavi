@@ -430,8 +430,15 @@ func encodePGLikeQualifiedNamePart(identifier string) string {
 	return `"` + strings.ReplaceAll(identifier, `"`, `""`) + `"`
 }
 
+var _ SplitForeignKeyCreateStatementProvider = (*PostgresDB)(nil)
+
 func (p *PostgresDB) GetCreateStatement(dbName, tableName string) (string, error) {
-	return fmt.Sprintf("-- SHOW CREATE TABLE not fully supported for PostgreSQL in this MVP.\n-- Table: %s", tableName), nil
+	ddl, _, err := buildPGLikeCreateTableStatementWithConn(metadataContextFor(p), p.conn, p, p.metadataQueryState, dbName, tableName, false)
+	return ddl, err
+}
+
+func (p *PostgresDB) GetCreateStatementWithoutForeignKeys(dbName, tableName string) (string, []string, error) {
+	return buildPGLikeCreateTableStatementWithConn(metadataContextFor(p), p.conn, p, p.metadataQueryState, dbName, tableName, true)
 }
 
 func (p *PostgresDB) GetTableComment(dbName, tableName string) (string, error) {

@@ -572,6 +572,7 @@ export const buildCopyDeleteSQL = (params: BuildCopyMutationSQLParams): CopyMuta
 export const resolveUniqueKeyGroupsFromIndexes = (indexes: IndexDefinition[] | undefined): string[][] => {
   type IndexBucket = {
     order: number;
+    disqualified: boolean;
     columns: Array<{ columnName: string; seqInIndex: number; order: number }>;
   };
 
@@ -632,10 +633,18 @@ export const resolveUniqueKeyGroupsFromIndexes = (indexes: IndexDefinition[] | u
       return;
     }
     if (!buckets.has(name)) {
-      buckets.set(name, { order, columns: [] });
+      buckets.set(name, { order, disqualified: false, columns: [] });
     }
     const bucket = buckets.get(name);
     if (!bucket) {
+      return;
+    }
+    const isExpression = readIndexBool(index, ['isExpression', 'IsExpression', 'is_expression', 'IS_EXPRESSION']) === true;
+    const filterPredicate = readIndexText(index, ['filterPredicate', 'FilterPredicate', 'filter_predicate', 'FILTER_PREDICATE']);
+    if (isExpression || filterPredicate !== '') {
+      // Partial unique indexes only enforce uniqueness on a row subset, and expression
+      // keys cannot act as plain column WHERE locators; disqualify the entire index.
+      bucket.disqualified = true;
       return;
     }
     bucket.columns.push({
@@ -648,6 +657,7 @@ export const resolveUniqueKeyGroupsFromIndexes = (indexes: IndexDefinition[] | u
   });
 
   return Array.from(buckets.values())
+    .filter((bucket) => !bucket.disqualified)
     .sort((left, right) => left.order - right.order)
     .map((bucket) => {
       const seen = new Set<string>();

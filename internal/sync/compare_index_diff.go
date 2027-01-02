@@ -69,11 +69,14 @@ const (
 func describeIndex(index groupedIndex) string {
 	columns := make([]string, 0, len(index.Columns))
 	for _, column := range index.Columns {
+		entry := column.Name
 		if column.PrefixLength > 0 {
-			columns = append(columns, column.Name+"("+strconv.Itoa(column.PrefixLength)+")")
-			continue
+			entry += "(" + strconv.Itoa(column.PrefixLength) + ")"
 		}
-		columns = append(columns, column.Name)
+		if sortOrder := strings.TrimSpace(column.SortOrder); sortOrder != "" {
+			entry += " " + sortOrder
+		}
+		columns = append(columns, entry)
 	}
 	attrs := make([]string, 0, 2)
 	if index.Unique {
@@ -83,13 +86,16 @@ func describeIndex(index groupedIndex) string {
 		attrs = append(attrs, indexType)
 	}
 	head := strings.Join(columns, ",")
-	if len(attrs) == 0 {
-		return head
+	if len(attrs) > 0 {
+		head = strings.Join(attrs, " ") + " (" + head + ")"
 	}
-	return strings.Join(attrs, " ") + " (" + head + ")"
+	if predicate := strings.TrimSpace(index.FilterPredicate); predicate != "" {
+		head += " WHERE " + predicate
+	}
+	return head
 }
 
-// indexComparisonKey 把索引归一到可比较的键：列顺序、唯一性、索引类型
+// indexComparisonKey 把索引归一到可比较的键：列顺序、排序方向、唯一性、索引类型与部分索引条件
 // 都参与，名字不参与（名字差异单独按 rename 处理会误报跨引擎的默认命名差异）。
 func indexComparisonKey(index groupedIndex) string {
 	columns := make([]string, 0, len(index.Columns))
@@ -98,14 +104,21 @@ func indexComparisonKey(index groupedIndex) string {
 		if column.PrefixLength > 0 {
 			name += "(" + strconv.Itoa(column.PrefixLength) + ")"
 		}
+		if sortOrder := strings.ToLower(strings.TrimSpace(column.SortOrder)); sortOrder != "" {
+			name += " " + sortOrder
+		}
 		columns = append(columns, name)
 	}
 	uniqueness := "0"
 	if index.Unique {
 		uniqueness = "1"
 	}
-	return strings.ToLower(strings.Join(columns, ",")) + "|" + uniqueness +
+	key := strings.ToLower(strings.Join(columns, ",")) + "|" + uniqueness +
 		"|" + strings.ToLower(strings.TrimSpace(index.IndexType))
+	if predicate := strings.ToLower(strings.TrimSpace(index.FilterPredicate)); predicate != "" {
+		key += "|" + predicate
+	}
+	return key
 }
 
 // diffIndexStructures 对比两端索引定义。

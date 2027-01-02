@@ -99,6 +99,10 @@ export const resolveIndexColumnKeys = (indexes: unknown[] | undefined): Record<s
   );
 
   (indexes || []).forEach((index) => {
+    const isExpressionRaw = readIndexField(index, ['isExpression', 'IsExpression', 'is_expression', 'IS_EXPRESSION']).toLowerCase();
+    if (isExpressionRaw === 'true' || isExpressionRaw === '1' || isExpressionRaw === 't') {
+      return;
+    }
     const columnName = readIndexField(index, ['columnName', 'ColumnName', 'column_name', 'COLUMN_NAME']);
     if (!columnName) return;
     const lowerName = columnName.toLowerCase();

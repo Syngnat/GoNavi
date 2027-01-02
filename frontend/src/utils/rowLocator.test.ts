@@ -332,3 +332,51 @@ describe('filterHiddenLocatorColumns', () => {
     expect(filterHiddenLocatorColumns(['name', DUCKDB_ROWID_LOCATOR_COLUMN], locator)).toEqual(['name']);
   });
 });
+
+describe('partial and expression unique index guards', () => {
+  it('does not treat a partial unique index on a plain column as a table-wide unique locator', () => {
+    const locator = resolveEditRowLocator({
+      dbType: 'postgres',
+      resultColumns: ['code', 'status'],
+      indexes: [
+        {
+          name: 'tasks_code_active_uq',
+          columnName: 'code',
+          nonUnique: 0,
+          seqInIndex: 1,
+          indexType: 'BTREE',
+          filterPredicate: "(status = 'active'::text)",
+        },
+      ],
+    });
+
+    expect(locator.strategy).toBe('all-columns');
+  });
+
+  it('disqualifies an entire composite unique index when any member key is an expression', () => {
+    const locator = resolveEditRowLocator({
+      dbType: 'postgres',
+      resultColumns: ['email', 'tenant_id'],
+      indexes: [
+        {
+          name: 'users_email_tenant_uq',
+          columnName: 'lower(email)',
+          nonUnique: 0,
+          seqInIndex: 1,
+          indexType: 'BTREE',
+          isExpression: true,
+        },
+        {
+          name: 'users_email_tenant_uq',
+          columnName: 'tenant_id',
+          nonUnique: 0,
+          seqInIndex: 2,
+          indexType: 'BTREE',
+          isExpression: false,
+        },
+      ],
+    });
+
+    expect(locator.strategy).toBe('all-columns');
+  });
+});

@@ -247,8 +247,15 @@ func (v *VastbaseDB) GetTables(dbName string) ([]string, error) {
 	return parsePostgresTableNames(data), nil
 }
 
+var _ SplitForeignKeyCreateStatementProvider = (*VastbaseDB)(nil)
+
 func (v *VastbaseDB) GetCreateStatement(dbName, tableName string) (string, error) {
-	return fmt.Sprintf("-- SHOW CREATE TABLE not fully supported for Vastbase in this version.\n-- Table: %s", tableName), nil
+	ddl, _, err := buildPGLikeCreateTableStatementWithConn(metadataContextFor(v), v.conn, v, v.metadataQueryState, dbName, tableName, false)
+	return ddl, err
+}
+
+func (v *VastbaseDB) GetCreateStatementWithoutForeignKeys(dbName, tableName string) (string, []string, error) {
+	return buildPGLikeCreateTableStatementWithConn(metadataContextFor(v), v.conn, v, v.metadataQueryState, dbName, tableName, true)
 }
 
 func (v *VastbaseDB) GetColumns(dbName, tableName string) ([]connection.ColumnDefinition, error) {

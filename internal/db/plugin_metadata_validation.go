@@ -53,7 +53,15 @@ func validatePluginAllColumns(columns []connection.ColumnDefinitionWithTable) er
 func validatePluginIndexes(indexes []connection.IndexDefinition) error {
 	seen := make(map[string]struct{}, len(indexes))
 	for _, index := range indexes {
-		if !validPluginDatabaseText(index.Name, pluginDatabaseMaxName, true) || !validPluginDatabaseText(index.ColumnName, pluginDatabaseMaxName, true) || !validPluginDatabaseText(index.IndexType, 256, true) {
+		maxColLen := pluginDatabaseMaxName
+		if index.IsExpression {
+			maxColLen = pluginDatabaseMaxText
+		}
+		if !validPluginDatabaseText(index.Name, pluginDatabaseMaxName, true) ||
+			!validPluginDatabaseText(index.ColumnName, maxColLen, true) ||
+			!validPluginDatabaseText(index.IndexType, 256, true) ||
+			!validPluginDatabaseText(index.SortOrder, 64, false) ||
+			!validPluginDatabaseText(index.FilterPredicate, pluginDatabaseMaxText, false) {
 			return ErrPluginDatabaseProtocol
 		}
 		if (index.NonUnique != 0 && index.NonUnique != 1) || index.SeqInIndex < 1 || index.SeqInIndex > pluginDatabaseMaxFields || index.SubPart < 0 {

@@ -22,6 +22,10 @@ export interface IndexDefinition {
   nonUnique: number;
   seqInIndex: number;
   indexType: string;
+  subPart?: number;
+  sortOrder?: string;
+  isExpression?: boolean;
+  filterPredicate?: string;
 }
 
 export interface ForeignKeyDefinition {

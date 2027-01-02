@@ -1,16 +1,27 @@
 export type IndexKind = 'NORMAL' | 'UNIQUE' | 'PRIMARY' | 'FULLTEXT' | 'SPATIAL';
 
+export interface TableDesignerIndexColumnSpec {
+  name: string;
+  isExpression?: boolean;
+  sortOrder?: string;
+}
+
 export interface IndexDisplaySnapshot {
   key: string;
   name: string;
   indexType: string;
   nonUnique: number;
   columnNames: string[];
+  columnSpecs?: TableDesignerIndexColumnSpec[];
+  filterPredicate?: string;
+  hasAdvancedFeatures?: boolean;
 }
 
 export interface IndexFormSnapshot {
   name: string;
   columnNames: string[];
+  columnSpecs?: TableDesignerIndexColumnSpec[];
+  filterPredicate?: string;
   kind: IndexKind;
   indexType: string;
 }
@@ -68,9 +79,15 @@ export const normalizeIndexFormFromRow = (
   if (!supportedKinds.includes(kind)) {
     kind = row.nonUnique === 0 ? 'UNIQUE' : 'NORMAL';
   }
+  const filterPredicate = String(row.filterPredicate || '').trim();
+  const columnSpecs = Array.isArray(row.columnSpecs) && row.columnSpecs.length > 0
+    ? row.columnSpecs.map((spec) => ({ ...spec }))
+    : undefined;
   return {
     name: kind === 'PRIMARY' ? 'PRIMARY' : selectedName,
     columnNames: [...row.columnNames],
+    ...(columnSpecs ? { columnSpecs } : {}),
+    ...(filterPredicate ? { filterPredicate } : {}),
     kind,
     indexType: kind === 'NORMAL' || kind === 'UNIQUE'
       ? (selectedTypeUpper || 'DEFAULT')
