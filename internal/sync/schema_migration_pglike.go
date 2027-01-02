@@ -168,7 +168,7 @@ func buildPGLikeToPGLikeCreateTablePlan(targetType string, config SyncConfig, ta
 		if name == "" || strings.EqualFold(name, "primary") {
 			continue
 		}
-		if idx.Unique && sameColumnNameList(idx.Columns, pkColNames) {
+		if idx.Unique && strings.TrimSpace(idx.FilterPredicate) == "" && !hasIndexExpression(idx.Columns) && sameColumnNameList(idx.Columns, pkColNames) {
 			continue
 		}
 		if len(idx.Columns) == 0 {
@@ -189,13 +189,24 @@ func buildPGLikeToPGLikeCreateTablePlan(targetType string, config SyncConfig, ta
 		}
 		quotedCols := make([]string, 0, len(idx.Columns))
 		for _, col := range idx.Columns {
-			quotedCols = append(quotedCols, quoteIdentByType(targetType, col.Name))
+			colExpr := quoteIdentByType(targetType, col.Name)
+			if col.IsExpression {
+				colExpr = "(" + col.Name + ")"
+			}
+			if sortOrder := strings.TrimSpace(col.SortOrder); sortOrder != "" {
+				colExpr += " " + sortOrder
+			}
+			quotedCols = append(quotedCols, colExpr)
 		}
 		prefix := "CREATE INDEX"
 		if idx.Unique {
 			prefix = "CREATE UNIQUE INDEX"
 		}
-		postSQL = append(postSQL, fmt.Sprintf("%s %s ON %s (%s)", prefix, quoteIdentByType(targetType, name), quoteQualifiedIdentByType(targetType, targetQueryTable), strings.Join(quotedCols, ", ")))
+		whereClause := ""
+		if predicate := strings.TrimSpace(idx.FilterPredicate); predicate != "" {
+			whereClause = " WHERE " + predicate
+		}
+		postSQL = append(postSQL, fmt.Sprintf("%s %s ON %s (%s)%s", prefix, quoteIdentByType(targetType, name), quoteQualifiedIdentByType(targetType, targetQueryTable), strings.Join(quotedCols, ", "), whereClause))
 		created++
 	}
 	return createSQL, postSQL, dedupeStrings(warnings), dedupeStrings(unsupported), created, skipped, nil

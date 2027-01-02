@@ -649,17 +649,34 @@ func dataSyncJobHasUniqueIndexForColumns(indexes []connection.IndexDefinition, c
 	if len(columns) == 0 {
 		return false
 	}
-	groups := make(map[string][]connection.IndexDefinition)
+	type uniqueIndexGroup struct {
+		disqualified bool
+		items        []connection.IndexDefinition
+	}
+	groups := make(map[string]*uniqueIndexGroup)
 	for _, index := range indexes {
 		if index.NonUnique != 0 || strings.TrimSpace(index.Name) == "" || strings.TrimSpace(index.ColumnName) == "" {
 			continue
 		}
-		groups[strings.ToLower(strings.TrimSpace(index.Name))] = append(groups[strings.ToLower(strings.TrimSpace(index.Name))], index)
+		key := strings.ToLower(strings.TrimSpace(index.Name))
+		group, exists := groups[key]
+		if !exists {
+			group = &uniqueIndexGroup{}
+			groups[key] = group
+		}
+		if index.IsExpression || strings.TrimSpace(index.FilterPredicate) != "" {
+			group.disqualified = true
+			continue
+		}
+		group.items = append(group.items, index)
 	}
 	for _, group := range groups {
-		sort.Slice(group, func(left, right int) bool { return group[left].SeqInIndex < group[right].SeqInIndex })
-		indexColumns := make([]string, 0, len(group))
-		for _, index := range group {
+		if group.disqualified || len(group.items) == 0 {
+			continue
+		}
+		sort.Slice(group.items, func(left, right int) bool { return group.items[left].SeqInIndex < group.items[right].SeqInIndex })
+		indexColumns := make([]string, 0, len(group.items))
+		for _, index := range group.items {
 			indexColumns = append(indexColumns, index.ColumnName)
 		}
 		if dataSyncJobSameColumnSet(indexColumns, columns) {

@@ -312,8 +312,15 @@ func (h *HighGoDB) GetTables(dbName string) ([]string, error) {
 	return tables, nil
 }
 
+var _ SplitForeignKeyCreateStatementProvider = (*HighGoDB)(nil)
+
 func (h *HighGoDB) GetCreateStatement(dbName, tableName string) (string, error) {
-	return fmt.Sprintf("-- SHOW CREATE TABLE not fully supported for HighGo in this version.\n-- Table: %s", tableName), nil
+	ddl, _, err := buildPGLikeCreateTableStatementWithConn(metadataContextFor(h), h.conn, h, h.metadataQueryState, dbName, tableName, false)
+	return ddl, err
+}
+
+func (h *HighGoDB) GetCreateStatementWithoutForeignKeys(dbName, tableName string) (string, []string, error) {
+	return buildPGLikeCreateTableStatementWithConn(metadataContextFor(h), h.conn, h, h.metadataQueryState, dbName, tableName, true)
 }
 
 func (h *HighGoDB) GetColumns(dbName, tableName string) ([]connection.ColumnDefinition, error) {

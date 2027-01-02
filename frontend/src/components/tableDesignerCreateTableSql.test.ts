@@ -2,9 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import { buildNewTablePreviewSql } from './tableDesignerCreateTableSql';
 import { applyCreateTableCommentSql, buildAlterTableCommentSql } from './tableDesignerTableCommentSql';
-import { buildCreateTableIndexStatements } from './tableDesignerIndexSql';
+import {
+  buildCreateTableIndexStatements,
+  buildIndexCreateSqlPreview,
+} from './tableDesignerIndexSql';
 import {
   applyPrimaryIndexToColumnKeys,
+  normalizeIndexFormFromRow,
   removeIndexDefinitionsByNames,
   replaceIndexDefinitionsFromForm,
   type IndexFormSnapshot,
@@ -272,5 +276,36 @@ describe('tableDesigner create-table index helpers', () => {
       { name: 'id', key: '' },
       { name: 'email', key: 'PRI' },
     ]);
+  });
+
+  it('renders PostgreSQL expression, sort order, and partial WHERE clauses in index SQL preview', () => {
+    const form = normalizeIndexFormFromRow({
+      key: 'customers_email_active_uq',
+      name: 'customers_email_active_uq',
+      indexType: 'BTREE',
+      nonUnique: 0,
+      columnNames: ['lower(email)', 'city'],
+      columnSpecs: [
+        { name: 'lower(email)', isExpression: true },
+        { name: 'city', sortOrder: 'DESC NULLS LAST' },
+      ],
+      filterPredicate: "(status = 'active'::text)",
+      hasAdvancedFeatures: true,
+    }, ['NORMAL', 'UNIQUE']);
+
+    const preview = buildIndexCreateSqlPreview({
+      dbType: 'postgres',
+      tableRef: '"public"."customers"',
+      name: form.name,
+      columnNames: form.columnNames,
+      columnSpecs: form.columnSpecs,
+      filterPredicate: form.filterPredicate,
+      kind: form.kind,
+      indexType: form.indexType,
+    });
+
+    expect(preview.sql).toBe(
+      `CREATE UNIQUE INDEX customers_email_active_uq ON "public"."customers" USING BTREE ((lower(email)), city DESC NULLS LAST) WHERE (status = 'active'::text);`,
+    );
   });
 });

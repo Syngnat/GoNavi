@@ -76,6 +76,14 @@ type TableCommentProvider interface {
 	GetTableComment(dbName, tableName string) (string, error)
 }
 
+// SplitForeignKeyCreateStatementProvider is an optional DDL interface for
+// drivers that can emit a table's CREATE TABLE/INDEX/COMMENT DDL without inline
+// foreign-key constraints and return standalone ALTER TABLE ... ADD CONSTRAINT
+// statements separately for multi-table database/schema SQL exports.
+type SplitForeignKeyCreateStatementProvider interface {
+	GetCreateStatementWithoutForeignKeys(dbName, tableName string) (ddl string, foreignKeyStatements []string, err error)
+}
+
 // TableExistsChecker is an optional point lookup for a table's canonical
 // metadata identity. Callers must pass the exact name returned by driver
 // metadata; this interface does not parse arbitrary SQL identifiers.

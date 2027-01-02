@@ -522,12 +522,15 @@ type ColumnDefinition struct {
 
 // IndexDefinition 描述表的一个索引定义。
 type IndexDefinition struct {
-	Name       string `json:"name"`
-	ColumnName string `json:"columnName"`
-	NonUnique  int    `json:"nonUnique"`
-	SeqInIndex int    `json:"seqInIndex"`
-	IndexType  string `json:"indexType"`
-	SubPart    int    `json:"subPart,omitempty"`
+	Name            string `json:"name"`
+	ColumnName      string `json:"columnName"`
+	NonUnique       int    `json:"nonUnique"`
+	SeqInIndex      int    `json:"seqInIndex"`
+	IndexType       string `json:"indexType"`
+	SubPart         int    `json:"subPart,omitempty"`
+	SortOrder       string `json:"sortOrder,omitempty"`
+	IsExpression    bool   `json:"isExpression,omitempty"`
+	FilterPredicate string `json:"filterPredicate,omitempty"`
 }
 
 // ForeignKeyDefinition 描述表的一个外键定义。

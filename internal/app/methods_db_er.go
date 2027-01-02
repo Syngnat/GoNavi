@@ -356,7 +356,11 @@ func extractErUniqueKeyGroups(indexes []connection.IndexDefinition) [][]string {
 		seq  int
 		name string
 	}
-	byName := make(map[string][]indexedCol)
+	type uniqueBucket struct {
+		disqualified bool
+		cols         []indexedCol
+	}
+	byName := make(map[string]*uniqueBucket)
 	for _, idx := range indexes {
 		if idx.NonUnique != 0 {
 			continue
@@ -366,19 +370,33 @@ func extractErUniqueKeyGroups(indexes []connection.IndexDefinition) [][]string {
 		if indexName == "" || colName == "" {
 			continue
 		}
-		byName[indexName] = append(byName[indexName], indexedCol{seq: idx.SeqInIndex, name: colName})
+		bucket, exists := byName[indexName]
+		if !exists {
+			bucket = &uniqueBucket{}
+			byName[indexName] = bucket
+		}
+		if idx.IsExpression || strings.TrimSpace(idx.FilterPredicate) != "" {
+			bucket.disqualified = true
+			continue
+		}
+		bucket.cols = append(bucket.cols, indexedCol{seq: idx.SeqInIndex, name: colName})
 	}
 	if len(byName) == 0 {
 		return nil
 	}
 	names := make([]string, 0, len(byName))
-	for name := range byName {
-		names = append(names, name)
+	for name, bucket := range byName {
+		if !bucket.disqualified && len(bucket.cols) > 0 {
+			names = append(names, name)
+		}
+	}
+	if len(names) == 0 {
+		return nil
 	}
 	sort.Strings(names)
 	groups := make([][]string, 0, len(names))
 	for _, name := range names {
-		cols := byName[name]
+		cols := byName[name].cols
 		sort.SliceStable(cols, func(i, j int) bool { return cols[i].seq < cols[j].seq })
 		group := make([]string, 0, len(cols))
 		for _, col := range cols {

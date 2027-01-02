@@ -1,4 +1,5 @@
 import { ColumnDefinition } from '../../types';
+import type { TableDesignerIndexColumnSpec } from '../tableDesignerIndexUtils';
 import type { TDengineTagDefinition } from '../tableDesignerSchemaSql';
 import type { TableDesignerSchemaExecutionResult } from '../tableDesignerExecutionSql';
 
@@ -14,6 +15,9 @@ export interface IndexDisplayRow {
     indexType: string;
     nonUnique: number;
     columnNames: string[];
+    columnSpecs?: TableDesignerIndexColumnSpec[];
+    filterPredicate?: string;
+    hasAdvancedFeatures?: boolean;
 }
 
 export interface ForeignKeyDisplayRow {
@@ -30,6 +34,8 @@ export type IndexKind = 'NORMAL' | 'UNIQUE' | 'PRIMARY' | 'FULLTEXT' | 'SPATIAL'
 export interface IndexFormState {
     name: string;
     columnNames: string[];
+    columnSpecs?: TableDesignerIndexColumnSpec[];
+    filterPredicate?: string;
     kind: IndexKind;
     indexType: string;
 }

@@ -39,11 +39,16 @@ func groupIndexDefinitions(indexes []connection.IndexDefinition) []groupedIndex 
 			if strings.TrimSpace(row.IndexType) != "" {
 				gi.IndexType = row.IndexType
 			}
+			if gi.FilterPredicate == "" && strings.TrimSpace(row.FilterPredicate) != "" {
+				gi.FilterPredicate = strings.TrimSpace(row.FilterPredicate)
+			}
 			col := strings.TrimSpace(row.ColumnName)
 			if col != "" {
 				gi.Columns = append(gi.Columns, IndexMigrationColumn{
 					Name:         col,
 					PrefixLength: row.SubPart,
+					SortOrder:    strings.TrimSpace(row.SortOrder),
+					IsExpression: row.IsExpression,
 				})
 			}
 		}
@@ -67,6 +72,15 @@ func sameColumnNameList(a []IndexMigrationColumn, b []string) bool {
 func hasIndexPrefix(columns []IndexMigrationColumn) bool {
 	for _, column := range columns {
 		if column.PrefixLength > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func hasIndexExpression(columns []IndexMigrationColumn) bool {
+	for _, column := range columns {
+		if column.IsExpression {
 			return true
 		}
 	}
@@ -310,9 +324,10 @@ func stripPrimaryKeyImplicitIndexes(indexes []connection.IndexDefinition, source
 		seq  int
 	}
 	type indexShape struct {
-		unique    bool
-		hasPrefix bool
-		columns   []indexColumn
+		unique                bool
+		hasPrefix             bool
+		hasExpressionOrFilter bool
+		columns               []indexColumn
 	}
 	shapes := make(map[string]*indexShape)
 	for _, idx := range indexes {
@@ -331,6 +346,9 @@ func stripPrimaryKeyImplicitIndexes(indexes []connection.IndexDefinition, source
 		if idx.SubPart > 0 {
 			shape.hasPrefix = true
 		}
+		if idx.IsExpression || strings.TrimSpace(idx.FilterPredicate) != "" {
+			shape.hasExpressionOrFilter = true
+		}
 		if col := strings.ToLower(strings.TrimSpace(idx.ColumnName)); col != "" {
 			shape.columns = append(shape.columns, indexColumn{name: col, seq: idx.SeqInIndex})
 		}
@@ -347,7 +365,7 @@ func stripPrimaryKeyImplicitIndexes(indexes []connection.IndexDefinition, source
 	}
 	drop := make(map[string]bool, 1)
 	for name, shape := range shapes {
-		if !shape.unique || shape.hasPrefix || len(shape.columns) != len(pkColumns) {
+		if !shape.unique || shape.hasPrefix || shape.hasExpressionOrFilter || len(shape.columns) != len(pkColumns) {
 			continue
 		}
 		matches := true
@@ -445,6 +463,34 @@ func buildMySQLSourceIndexPlan(targetType, targetQueryTable string, indexes []co
 				Unique:     idx.Unique,
 				IndexType:  idx.IndexType,
 				ReasonCode: "missing_columns",
+				Reason:     reason,
+			})
+			skipped++
+			continue
+		}
+		if hasIndexExpression(idx.Columns) {
+			reason := fmt.Sprintf("索引 %s 含表达式键，当前目标方言暂不支持等价自动迁移", name)
+			unsupported = append(unsupported, reason)
+			unmigrated = append(unmigrated, UnmigratedIndex{
+				Name:       name,
+				Columns:    append([]IndexMigrationColumn(nil), idx.Columns...),
+				Unique:     idx.Unique,
+				IndexType:  idx.IndexType,
+				ReasonCode: "expression_index_requires_review",
+				Reason:     reason,
+			})
+			skipped++
+			continue
+		}
+		if strings.TrimSpace(idx.FilterPredicate) != "" {
+			reason := fmt.Sprintf("索引 %s 为部分索引（WHERE %s），当前目标方言暂不支持等价自动迁移", name, strings.TrimSpace(idx.FilterPredicate))
+			unsupported = append(unsupported, reason)
+			unmigrated = append(unmigrated, UnmigratedIndex{
+				Name:       name,
+				Columns:    append([]IndexMigrationColumn(nil), idx.Columns...),
+				Unique:     idx.Unique,
+				IndexType:  idx.IndexType,
+				ReasonCode: "partial_index_requires_review",
 				Reason:     reason,
 			})
 			skipped++

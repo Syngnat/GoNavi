@@ -148,3 +148,45 @@ func TestPluginDatabaseCloseDistinguishesGoneRuntimeFromProviderFailure(t *testi
 		})
 	}
 }
+
+func TestValidatePluginIndexesValidatesSortOrderAndFilterPredicate(t *testing.T) {
+	t.Parallel()
+
+	valid := []connection.IndexDefinition{{
+		Name:            "customers_email_active_uq",
+		ColumnName:      "lower(trim(email))",
+		NonUnique:       0,
+		SeqInIndex:      1,
+		IndexType:       "BTREE",
+		SortOrder:       "DESC NULLS LAST",
+		IsExpression:    true,
+		FilterPredicate: "(status = 'active'::text)",
+	}}
+	if err := validatePluginIndexes(valid); err != nil {
+		t.Fatalf("expected valid advanced index definition, got %v", err)
+	}
+
+	invalidSort := []connection.IndexDefinition{{
+		Name:       "idx_bad_sort",
+		ColumnName: "city",
+		NonUnique:  1,
+		SeqInIndex: 1,
+		IndexType:  "BTREE",
+		SortOrder:  "DESC\x00BAD",
+	}}
+	if err := validatePluginIndexes(invalidSort); !errors.Is(err, ErrPluginDatabaseProtocol) {
+		t.Fatalf("expected ErrPluginDatabaseProtocol for control char in SortOrder, got %v", err)
+	}
+
+	invalidPredicate := []connection.IndexDefinition{{
+		Name:            "idx_bad_pred",
+		ColumnName:      "city",
+		NonUnique:       1,
+		SeqInIndex:      1,
+		IndexType:       "BTREE",
+		FilterPredicate: "status = 'active'\x00",
+	}}
+	if err := validatePluginIndexes(invalidPredicate); !errors.Is(err, ErrPluginDatabaseProtocol) {
+		t.Fatalf("expected ErrPluginDatabaseProtocol for control char in FilterPredicate, got %v", err)
+	}
+}

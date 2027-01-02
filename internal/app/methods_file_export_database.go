@@ -283,6 +283,9 @@ func (a *App) writeDatabaseExportObjects(exportCtx context.Context, dbInst db.Da
 		}
 		return connection.QueryResult{Success: false, Message: err.Error()}
 	}
+	deferForeignKeys := len(objects) > 1 && isPGLikeForeignKeyDeferrableDBType(resolveDDLDBType(runConfig))
+	deferredFKStatements := make([]string, 0)
+
 	for index, objectName := range objects {
 		if reporter != nil {
 			reporter.ForceRunning(int64(index), a.appText("data_export.progress.stage.exporting_item_with_progress", map[string]any{
@@ -291,7 +294,7 @@ func (a *App) writeDatabaseExportObjects(exportCtx context.Context, dbInst db.Da
 				"total":   len(objects),
 			}))
 		}
-		if err := dumpTableSQLWithDatabaseContext(
+		fkStmts, err := dumpTableSQLWithDeferredForeignKeys(
 			exportCtx,
 			w,
 			dbInst,
@@ -302,9 +305,34 @@ func (a *App) writeDatabaseExportObjects(exportCtx context.Context, dbInst db.Da
 			includeData,
 			viewLookup,
 			options.IncludeDatabaseContext,
-		); err != nil {
+			deferForeignKeys,
+		)
+		if err != nil {
 			if reporter != nil {
 				reporter.Error(int64(index), err.Error())
+			}
+			return connection.QueryResult{Success: false, Message: err.Error()}
+		}
+		deferredFKStatements = append(deferredFKStatements, fkStmts...)
+	}
+	if len(deferredFKStatements) > 0 {
+		if _, err := w.WriteString("\n-- ----------------------------\n-- Foreign Keys\n-- ----------------------------\n\n"); err != nil {
+			if reporter != nil {
+				reporter.Error(int64(len(objects)), err.Error())
+			}
+			return connection.QueryResult{Success: false, Message: err.Error()}
+		}
+		for _, fkStmt := range deferredFKStatements {
+			if _, err := w.WriteString(ensureSQLTerminator(fkStmt) + "\n"); err != nil {
+				if reporter != nil {
+					reporter.Error(int64(len(objects)), err.Error())
+				}
+				return connection.QueryResult{Success: false, Message: err.Error()}
+			}
+		}
+		if _, err := w.WriteString("\n"); err != nil {
+			if reporter != nil {
+				reporter.Error(int64(len(objects)), err.Error())
 			}
 			return connection.QueryResult{Success: false, Message: err.Error()}
 		}

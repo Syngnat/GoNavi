@@ -4,12 +4,14 @@
 
 ### 中文
 
+- **修复**：修复 PostgreSQL 及兼容数据库查看建表语句、导出 SQL 与读取索引列表时遗漏外键、检查约束、部分索引、表达式索引及索引列排序方向的问题。
 - **修复**：修复数据表复制本行为新增行后，点击单元格意外取消复选框勾选，以及双击行内编辑时底部新增行滚出可视区域的问题。
 - **修复**：修复 SQL 编辑器与数据表智能逗号拼接在多表关联、跨库跨模式、无分号多语句及表达式包裹场景下未按字符列自动补单引号的问题。
 - **修复**：修复查询结果包含特殊非有限浮点值时，桌面查询、命令行输出与 AI 工具偶发结果序列化报错的问题。
 
 ### English
 
+- **Fixed**: Fixed PostgreSQL and compatible databases omitting foreign keys, check constraints, partial indexes, expression indexes, and index column sort orders when viewing table DDL, exporting SQL, or listing indexes.
 - **Fixed**: Fixed duplicating a row as new in the data grid losing its checkbox selection on cell click and jumping off-screen when double-clicked for inline editing.
 - **Fixed**: Fixed smart comma joining in the SQL editor and data grid omitting single quotes for string columns across joins, multi-schema or cross-database queries, semicolon-less statements, and wrapped expressions.
 - **Fixed**: Fixed JSON serialization errors across desktop queries, CLI output, and AI tools when query results contain non-finite floating-point values such as NaN or Infinity.

@@ -77,8 +77,9 @@ func (a *App) loadMockDataKeys(config connection.ConnectionConfig, dbName, table
 // mockDataKeysFromMetadata 按索引名分组得到主键与唯一约束；主键名的判断与前端 DataGrid 一致。
 func mockDataKeysFromMetadata(indexes []connection.IndexDefinition, foreignKeys []connection.ForeignKeyDefinition) mockdata.TableKeys {
 	type group struct {
-		primary bool
-		columns []connection.IndexDefinition
+		primary      bool
+		disqualified bool
+		columns      []connection.IndexDefinition
 	}
 	groups := map[string]*group{}
 	var order []string
@@ -92,11 +93,18 @@ func mockDataKeysFromMetadata(indexes []connection.IndexDefinition, foreignKeys 
 			groups[index.Name] = current
 			order = append(order, index.Name)
 		}
+		if index.IsExpression || strings.TrimSpace(index.FilterPredicate) != "" {
+			current.disqualified = true
+			continue
+		}
 		current.columns = append(current.columns, index)
 	}
 	keys := mockdata.TableKeys{ForeignKeys: map[string]mockdata.ForeignKey{}}
 	for _, name := range order {
 		current := groups[name]
+		if current.disqualified || len(current.columns) == 0 {
+			continue
+		}
 		slices.SortStableFunc(current.columns, func(a, b connection.IndexDefinition) int { return a.SeqInIndex - b.SeqInIndex })
 		columns := make([]string, 0, len(current.columns))
 		for _, column := range current.columns {

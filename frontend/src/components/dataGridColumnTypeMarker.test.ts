@@ -72,4 +72,28 @@ describe('dataGridColumnTypeMarker', () => {
     const current = { id: meta('PRI') };
     expect(applyIndexColumnKeysToColumnMetaMap(current, { id: 'UNI' })).toBe(current);
   });
+
+  it('skips expression index keys and badges partial unique plain columns as MUL instead of UNI', () => {
+    expect(resolveIndexColumnKeys([
+      {
+        name: 'customers_email_active_uq',
+        columnName: 'lower(email)',
+        nonUnique: 0,
+        seqInIndex: 1,
+        indexType: 'BTREE',
+        isExpression: true,
+        filterPredicate: "(status = 'active'::text)",
+      },
+      {
+        name: 'tasks_code_active_uq',
+        columnName: 'code',
+        nonUnique: 0,
+        seqInIndex: 1,
+        indexType: 'BTREE',
+        filterPredicate: "(status = 'active'::text)",
+      },
+    ])).toEqual({
+      code: 'MUL',
+    });
+  });
 });

@@ -420,8 +420,26 @@ func compareIndexesForMCPDiff(srcIdx []connection.IndexDefinition, tgtIdx []conn
 		for k, list := range m {
 			sort.Slice(list, func(i, j int) bool { return list[i].SeqInIndex < list[j].SeqInIndex })
 			cols := make([]string, 0, len(list))
+			predicate := ""
+			unique := true
 			for _, it := range list {
-				cols = append(cols, strings.ToLower(strings.TrimSpace(it.ColumnName)))
+				if it.NonUnique != 0 {
+					unique = false
+				}
+				entry := strings.ToLower(strings.TrimSpace(it.ColumnName))
+				if sortOrder := strings.ToLower(strings.TrimSpace(it.SortOrder)); sortOrder != "" {
+					entry += " " + sortOrder
+				}
+				cols = append(cols, entry)
+				if predicate == "" && strings.TrimSpace(it.FilterPredicate) != "" {
+					predicate = strings.ToLower(strings.TrimSpace(it.FilterPredicate))
+				}
+			}
+			if unique && len(cols) > 0 {
+				cols[0] = "unique " + cols[0]
+			}
+			if predicate != "" && len(cols) > 0 {
+				cols[len(cols)-1] += " where " + predicate
 			}
 			out[k] = cols
 		}

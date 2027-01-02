@@ -122,6 +122,7 @@ func (g *GaussDB) Connect(config connection.ConnectionConfig) (err error) {
 			_ = g.Close()
 		}
 	}()
+	g.metadataQueryState = &pgMetadataQueryState{}
 
 	if supported, reason := gaussDBRuntimeSupportStatus("gaussdb"); !supported {
 		if strings.TrimSpace(reason) == "" {

@@ -5,6 +5,7 @@ import {
   isSqlServerDialect,
   quoteSqlIdentifierPart,
 } from '../utils/sqlDialect';
+import type { TableDesignerIndexColumnSpec } from './tableDesignerIndexUtils';
 import { t as catalogTranslate } from '../i18n/catalog';
 import { isElasticsearchFamilyType } from '../utils/elasticsearchFamily';
 
@@ -17,6 +18,8 @@ export interface BuildIndexCreateSqlInput {
   tableRef: string;
   name: string;
   columnNames: string[];
+  columnSpecs?: TableDesignerIndexColumnSpec[];
+  filterPredicate?: string;
   kind: TableDesignerIndexKind;
   indexType?: string;
   translate?: TableDesignerIndexTranslate;
@@ -46,17 +49,33 @@ export const buildIndexCreateSqlPreview = (input: BuildIndexCreateSqlInput): Bui
   const translate = input.translate;
   const kind = input.kind || 'NORMAL';
   const indexName = String(input.name || '').trim();
-  const cleanedCols = input.columnNames.map(col => String(col || '').trim()).filter(Boolean);
-  if (cleanedCols.length === 0) {
+  const cleanedSpecs: TableDesignerIndexColumnSpec[] = Array.isArray(input.columnSpecs) && input.columnSpecs.length > 0
+    ? input.columnSpecs
+        .map((spec) => ({
+          name: String(spec?.name || '').trim(),
+          isExpression: Boolean(spec?.isExpression),
+          sortOrder: String(spec?.sortOrder || '').trim(),
+        }))
+        .filter((spec) => Boolean(spec.name))
+    : input.columnNames
+        .map((col) => String(col || '').trim())
+        .filter(Boolean)
+        .map((name) => ({ name }));
+  if (cleanedSpecs.length === 0) {
     return {
       sql: null,
       message: formatTableDesignerIndexMessage(translate, 'table_designer.message.select_at_least_one_column'),
       severity: 'error',
     };
   }
-  const colSql = cleanedCols
-    .map(col => quoteSqlIdentifierPart(dbType, col))
+  const colSql = cleanedSpecs
+    .map((spec) => {
+      const target = spec.isExpression ? `(${spec.name})` : quoteSqlIdentifierPart(dbType, spec.name);
+      return spec.sortOrder ? `${target} ${spec.sortOrder}` : target;
+    })
     .join(', ');
+  const filterPredicate = String(input.filterPredicate || '').trim();
+  const whereSql = filterPredicate ? ` WHERE ${filterPredicate}` : '';
 
   if (isMysqlFamilyDialect(dbType)) {
     if (kind === 'PRIMARY') {
@@ -113,18 +132,18 @@ export const buildIndexCreateSqlPreview = (input: BuildIndexCreateSqlInput): Bui
 
   if (isPgLikeDialect(dbType)) {
     const usingSql = normalizedType !== 'DEFAULT' ? ` USING ${normalizedType}` : '';
-    return { sql: `CREATE ${uniquePrefix}INDEX ${indexRef} ON ${input.tableRef}${usingSql} (${colSql});` };
+    return { sql: `CREATE ${uniquePrefix}INDEX ${indexRef} ON ${input.tableRef}${usingSql} (${colSql})${whereSql};` };
   }
 
   if (isSqlServerDialect(dbType)) {
     const methodSql = normalizedType === 'CLUSTERED' || normalizedType === 'NONCLUSTERED'
       ? `${normalizedType} `
       : '';
-    return { sql: `CREATE ${uniquePrefix}${methodSql}INDEX ${indexRef} ON ${input.tableRef} (${colSql});` };
+    return { sql: `CREATE ${uniquePrefix}${methodSql}INDEX ${indexRef} ON ${input.tableRef} (${colSql})${whereSql};` };
   }
 
   if (isOracleLikeDialect(dbType) || dbType === 'sqlite') {
-    return { sql: `CREATE ${uniquePrefix}INDEX ${indexRef} ON ${input.tableRef} (${colSql});` };
+    return { sql: `CREATE ${uniquePrefix}INDEX ${indexRef} ON ${input.tableRef} (${colSql})${whereSql};` };
   }
 
   if (isNonRelationalDialect(dbType)) {
@@ -134,7 +153,7 @@ export const buildIndexCreateSqlPreview = (input: BuildIndexCreateSqlInput): Bui
       severity: 'warning',
     };
   }
-  return { sql: `CREATE ${uniquePrefix}INDEX ${indexRef} ON ${input.tableRef} (${colSql});` };
+  return { sql: `CREATE ${uniquePrefix}INDEX ${indexRef} ON ${input.tableRef} (${colSql})${whereSql};` };
 };
 
 export interface BuildCreateTableIndexStatementInput {
