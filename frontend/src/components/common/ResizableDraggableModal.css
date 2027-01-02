@@ -2,7 +2,16 @@
   position: relative;
   max-width: calc(100vw - 32px);
   max-height: calc(100vh - 32px);
+  /* AntD sets pointer-events: none on .ant-modal and only restores auto on .ant-modal-content.
+   * Select/Trigger popups portaled into .gn-resizable-draggable-modal (outside .ant-modal-content
+   * to avoid overflow: hidden clipping) must inherit pointer-events: auto so mouse hover/clicks hit options. */
+  pointer-events: auto;
   transition: transform 0.12s ease;
+}
+
+.ant-modal.ant-zoom-leave .gn-resizable-draggable-modal,
+.ant-modal.ant-fade-leave .gn-resizable-draggable-modal {
+  pointer-events: none;
 }
 
 .gn-resizable-draggable-modal[data-dragging='true'],
@@ -101,7 +110,6 @@
   position: absolute;
   z-index: 20;
   opacity: 0;
-  pointer-events: auto;
   transition: opacity 0.15s ease;
 }
 
