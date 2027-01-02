@@ -104,6 +104,7 @@ func TestCompactQueryResultMarshalJSONKeepsEnvelopeAndNormalizesData(t *testing.
 		QueryResult: connection.QueryResult{
 			Success: true,
 			Data:    []map[string]interface{}{{"ratio": math.NaN()}},
+			Params:  map[string]any{"progress": math.Inf(-1)},
 		},
 		DataEncoding: compactQueryResultEncoding,
 		EncodedData:  []byte{0x01, 0x02},
@@ -121,6 +122,10 @@ func TestCompactQueryResultMarshalJSONKeepsEnvelopeAndNormalizesData(t *testing.
 	}
 	if !strings.Contains(string(wire), `"ratio":"NaN"`) {
 		t.Fatalf("compact envelope data not normalized: %s", string(wire))
+	}
+	params, ok := decoded["params"].(map[string]interface{})
+	if !ok || params["progress"] != "-Infinity" {
+		t.Fatalf("compact envelope params not normalized: %#v", decoded["params"])
 	}
 	if _, exists := decoded["QueryResult"]; exists {
 		t.Fatalf("compact envelope should be flattened: %#v", decoded)

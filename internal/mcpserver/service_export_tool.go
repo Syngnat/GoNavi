@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"GoNavi-Wails/internal/ai"
+	"GoNavi-Wails/internal/connection"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/xuri/excelize/v2"
@@ -207,7 +209,7 @@ func sanitizeSpreadsheetFormulaText(text string) string {
 	case '=', '@', '\t', '\r':
 		return "'" + text
 	case '+', '-':
-		if _, err := strconv.ParseFloat(text, 64); err == nil {
+		if parsed, err := strconv.ParseFloat(text, 64); err == nil && !math.IsNaN(parsed) && !math.IsInf(parsed, 0) {
 			return text
 		}
 		return "'" + text
@@ -217,6 +219,7 @@ func sanitizeSpreadsheetFormulaText(text string) string {
 }
 
 func sanitizeSpreadsheetCellValue(val any) any {
+	val = connection.NormalizeJSONFloats(val)
 	if s, ok := val.(string); ok {
 		return sanitizeSpreadsheetFormulaText(s)
 	}
@@ -325,7 +328,7 @@ func writeCSVExportToFile(f *os.File, columns []string, rows []map[string]interf
 func writeJSONLExportToFile(f *os.File, rows []map[string]interface{}) error {
 	enc := json.NewEncoder(f)
 	for _, row := range rows {
-		if err := enc.Encode(row); err != nil {
+		if err := enc.Encode(connection.NormalizeJSONFloats(row)); err != nil {
 			return err
 		}
 	}

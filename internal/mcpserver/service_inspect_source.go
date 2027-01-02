@@ -71,7 +71,7 @@ func (s *Service) InspectSource(ctx context.Context, _ *mcp.CallToolRequest, arg
 	if !result.Success {
 		return toolError("%s", strings.TrimSpace(result.Message)), inspectSourceResult{}, nil
 	}
-	data := scrubArbitraryDataPII(result.Data, maskSettings)
+	data := connection.NormalizeJSONFloats(scrubArbitraryDataPII(result.Data, maskSettings))
 	return successResult(), inspectSourceResult{
 		ConnectionID: view.ID,
 		Type:         strings.TrimSpace(view.Config.Type),

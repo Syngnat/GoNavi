@@ -1,6 +1,7 @@
 package sqlsandbox
 
 import (
+	"math"
 	"strings"
 	"testing"
 )
@@ -162,5 +163,40 @@ func TestParseDMLPreviewPlanLexerCommentsOracleAndDialectLiterals(t *testing.T) 
 	}
 	if len(myUndo) != 1 || !strings.Contains(myUndo[0], `'C:\\temp\\a.log'`) {
 		t.Fatalf("expected MySQL backslash escaping in undo SQL, got %v", myUndo)
+	}
+}
+
+func TestBuildDiffAndUndoNonFiniteFloats(t *testing.T) {
+	pgPlan, err := ParseDMLPreviewPlan("postgres", "UPDATE events SET ratio = 0.5, unchanged_nan = unchanged_nan, unchanged_inf = unchanged_inf WHERE id = 1", 5)
+	if err != nil {
+		t.Fatalf("ParseDMLPreviewPlan postgres: %v", err)
+	}
+	diffs, undo := BuildDiffAndUndoFromProjectedRows("postgres", pgPlan, []string{"id"}, []map[string]any{
+		{
+			"id":            int64(1),
+			"ratio":         math.NaN(),
+			"unchanged_nan": math.NaN(),
+			"unchanged_inf": math.Inf(1),
+			"__gn_after_0":  0.5,
+			"__gn_after_1":  math.NaN(),
+			"__gn_after_2":  math.Inf(1),
+		},
+	})
+	if len(diffs) != 1 || len(diffs[0].Changes) != 1 || diffs[0].Changes[0].Column != "ratio" {
+		t.Fatalf("expected only ratio changed without false NaN/+Inf diffs, got %+v", diffs)
+	}
+	if len(undo) != 1 || !strings.Contains(undo[0], `"ratio" = 'NaN'`) {
+		t.Fatalf("expected quoted 'NaN' literal in postgres undo SQL, got %v", undo)
+	}
+
+	trinoPlan, err := ParseDMLPreviewPlan("trino", "DELETE FROM events WHERE id = 2", 5)
+	if err != nil {
+		t.Fatalf("ParseDMLPreviewPlan trino: %v", err)
+	}
+	_, trinoUndo := BuildDiffAndUndoFromProjectedRows("trino", trinoPlan, []string{"id"}, []map[string]any{
+		{"id": int64(2), "ratio": math.Inf(-1), "score": math.NaN()},
+	})
+	if len(trinoUndo) != 1 || !strings.Contains(trinoUndo[0], "-infinity()") || !strings.Contains(trinoUndo[0], "nan()") {
+		t.Fatalf("expected presto/trino non-finite float functions in undo SQL, got %v", trinoUndo)
 	}
 }

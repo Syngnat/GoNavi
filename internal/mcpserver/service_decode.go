@@ -235,6 +235,26 @@ func remarshal(from interface{}, to interface{}) error {
 	return json.Unmarshal(payload, to)
 }
 
+func normalizeRowsForJSON(rows []map[string]interface{}) []map[string]interface{} {
+	if len(rows) == 0 {
+		return rows
+	}
+	if normalized, ok := connection.NormalizeJSONFloats(rows).([]map[string]interface{}); ok {
+		return normalized
+	}
+	return rows
+}
+
+func normalizeAnyMapForJSON(row map[string]any) map[string]any {
+	if len(row) == 0 {
+		return row
+	}
+	if normalized, ok := connection.NormalizeJSONFloats(row).(map[string]any); ok {
+		return normalized
+	}
+	return row
+}
+
 func normalizeMaxRowsPerResult(input int) int {
 	if input <= 0 {
 		return defaultMaxRowsPerResult

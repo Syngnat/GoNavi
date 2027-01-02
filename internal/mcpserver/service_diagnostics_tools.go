@@ -161,7 +161,7 @@ func (s *Service) ExplainSQL(ctx context.Context, req *mcp.CallToolRequest, args
 		ExplainSQL:   explainQuery,
 		Summary:      summarizeExplainPlan(rows),
 		Columns:      ensureNonNilStrings(cols),
-		Rows:         rows,
+		Rows:         normalizeRowsForJSON(rows),
 	}, nil
 }
 
@@ -301,7 +301,7 @@ func (s *Service) ProfileTable(ctx context.Context, req *mcp.CallToolRequest, ar
 			ConnectionID: view.ID,
 			DBName:       dbName,
 			TableName:    tableName,
-			TableInfo:    tableInfo,
+			TableInfo:    connection.NormalizeJSONFloats(tableInfo),
 			IndexCount:   len(indexes),
 			Columns:      profileCols,
 			Warnings:     []string{"该连接已开启 AI 隐私围栏「仅结构模式」，已跳过行数统计与样本采样"},
@@ -318,10 +318,10 @@ func (s *Service) ProfileTable(ctx context.Context, req *mcp.CallToolRequest, ar
 		DBName:       dbName,
 		TableName:    tableName,
 		RowCount:     rowCount,
-		TableInfo:    tableInfo,
+		TableInfo:    connection.NormalizeJSONFloats(tableInfo),
 		IndexCount:   len(indexes),
 		Columns:      profileCols,
-		SampleRows:   sampleRows,
+		SampleRows:   normalizeRowsForJSON(sampleRows),
 		Warnings:     warnings,
 	}, nil
 }

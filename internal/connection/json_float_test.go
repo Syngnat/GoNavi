@@ -217,3 +217,43 @@ func TestResultSetDataMarshalJSON_NonFiniteFloats(t *testing.T) {
 		t.Fatalf("ResultSetData marshal mutated original rows: %v(%T)", set.Rows[0]["real_ratio"], set.Rows[0]["real_ratio"])
 	}
 }
+
+func TestNormalizeJSONFloats_ResultSetPointerAndMultiResultSetZeroCopy(t *testing.T) {
+	finiteRows := []map[string]interface{}{{"ratio": 0.25}}
+	nonFiniteRows := []map[string]interface{}{{"ratio": math.NaN()}}
+	sets := []ResultSetData{
+		{Columns: []string{"ratio"}, Rows: finiteRows},
+		{Columns: []string{"ratio"}, Rows: nonFiniteRows},
+	}
+	normalizedSets, ok := NormalizeJSONFloats(sets).([]ResultSetData)
+	if !ok || len(normalizedSets) != 2 {
+		t.Fatalf("unexpected normalized result sets: %#v", normalizedSets)
+	}
+	if reflect.ValueOf(normalizedSets[0].Rows).Pointer() != reflect.ValueOf(finiteRows).Pointer() {
+		t.Fatalf("finite result set rows should remain zero-copy")
+	}
+	if normalizedSets[1].Rows[0]["ratio"] != "NaN" {
+		t.Fatalf("second result set NaN not normalized: %#v", normalizedSets[1].Rows)
+	}
+
+	ptrSet := &ResultSetData{
+		Columns: []string{"ratio"},
+		Rows:    []map[string]interface{}{{"ratio": math.Inf(1)}},
+	}
+	encoded, err := json.Marshal(QueryResult{Success: true, Data: ptrSet})
+	if err != nil {
+		t.Fatalf("marshal QueryResult with *ResultSetData failed: %v", err)
+	}
+	if raw, ok := ptrSet.Rows[0]["ratio"].(float64); !ok || !math.IsInf(raw, 1) {
+		t.Fatalf("QueryResult marshal mutated *ResultSetData rows: %v(%T)", ptrSet.Rows[0]["ratio"], ptrSet.Rows[0]["ratio"])
+	}
+	var decoded map[string]interface{}
+	if err := json.Unmarshal(encoded, &decoded); err != nil {
+		t.Fatalf("unmarshal *ResultSetData payload failed: %v", err)
+	}
+	dataMap := decoded["data"].(map[string]interface{})
+	rows := dataMap["rows"].([]interface{})
+	if rows[0].(map[string]interface{})["ratio"] != "Infinity" {
+		t.Fatalf("*ResultSetData Infinity not normalized: %s", string(encoded))
+	}
+}

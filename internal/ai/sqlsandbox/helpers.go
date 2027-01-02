@@ -365,6 +365,12 @@ func sqlValuesEqual(left, right any) bool {
 	}
 	if lf, lok := toNumericFloat(left); lok {
 		if rf, rok := toNumericFloat(right); rok {
+			if math.IsNaN(lf) || math.IsNaN(rf) {
+				return math.IsNaN(lf) && math.IsNaN(rf)
+			}
+			if math.IsInf(lf, 0) || math.IsInf(rf, 0) {
+				return (math.IsInf(lf, 1) && math.IsInf(rf, 1)) || (math.IsInf(lf, -1) && math.IsInf(rf, -1))
+			}
 			return math.Abs(lf-rf) <= 1e-9
 		}
 	}
@@ -451,11 +457,14 @@ func formatSQLLiteral(dialect string, val any) string {
 	case uint64:
 		return strconv.FormatUint(v, 10)
 	case float32:
-		return strconv.FormatFloat(float64(v), 'f', -1, 32)
+		return formatFloatSQLLiteral(norm, float64(v), 32)
 	case float64:
-		return strconv.FormatFloat(v, 'f', -1, 64)
+		return formatFloatSQLLiteral(norm, v, 64)
 	case json.Number:
-		if _, err := v.Float64(); err == nil {
+		if parsed, err := v.Float64(); err == nil {
+			if math.IsNaN(parsed) || math.IsInf(parsed, 0) {
+				return formatFloatSQLLiteral(norm, parsed, 64)
+			}
 			return v.String()
 		}
 		return quoteSQLStringLiteral(norm, v.String())
@@ -465,6 +474,29 @@ func formatSQLLiteral(dialect string, val any) string {
 		return quoteSQLStringLiteral(norm, string(v))
 	default:
 		return quoteSQLStringLiteral(norm, fmt.Sprintf("%v", v))
+	}
+}
+
+func formatFloatSQLLiteral(normDialect string, val float64, bitSize int) string {
+	isPrestoLike := strings.Contains(normDialect, "presto") || strings.Contains(normDialect, "trino")
+	switch {
+	case math.IsNaN(val):
+		if isPrestoLike {
+			return "nan()"
+		}
+		return "'NaN'"
+	case math.IsInf(val, 1):
+		if isPrestoLike {
+			return "infinity()"
+		}
+		return "'Infinity'"
+	case math.IsInf(val, -1):
+		if isPrestoLike {
+			return "-infinity()"
+		}
+		return "'-Infinity'"
+	default:
+		return strconv.FormatFloat(val, 'f', -1, bitSize)
 	}
 }
 

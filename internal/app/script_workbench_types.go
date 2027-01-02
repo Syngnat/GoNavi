@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"time"
 
@@ -145,6 +146,19 @@ type ScriptWorkbenchOutputPage struct {
 	Truncated   bool             `json:"truncated"`
 }
 
+// MarshalJSON 在 JSON 序列化边界将脚本输出行中的非有限浮点归一化为安全字符串，
+// 覆盖 Wails/Web RPC 的 QueryResult 载荷与 MCP get_script_output 结构化输出。
+func (p ScriptWorkbenchOutputPage) MarshalJSON() ([]byte, error) {
+	type outputPageAlias ScriptWorkbenchOutputPage
+	payload := outputPageAlias(p)
+	if len(p.Rows) > 0 {
+		if rows, ok := connection.NormalizeJSONFloats(p.Rows).([]map[string]any); ok {
+			payload.Rows = rows
+		}
+	}
+	return json.Marshal(payload)
+}
+
 // ScriptWorkbenchRunSnapshot is safe to return through Wails and Web RPC.
 type ScriptWorkbenchRunSnapshot struct {
 	RunID            string                      `json:"runId"`
@@ -167,6 +181,18 @@ type ScriptWorkbenchRunSnapshot struct {
 	LogsTruncated    bool                        `json:"logsTruncated,omitempty"`
 	Outputs          []ScriptWorkbenchOutputInfo `json:"outputs"`
 	OutputsTruncated bool                        `json:"outputsTruncated,omitempty"`
+}
+
+// MarshalJSON 在 JSON 序列化边界归一化脚本运行进度中的非有限浮点。
+func (s ScriptWorkbenchRunSnapshot) MarshalJSON() ([]byte, error) {
+	type runSnapshotAlias ScriptWorkbenchRunSnapshot
+	payload := runSnapshotAlias(s)
+	if len(s.Progress) > 0 {
+		if progress, ok := connection.NormalizeJSONFloats(s.Progress).(map[string]any); ok {
+			payload.Progress = progress
+		}
+	}
+	return json.Marshal(payload)
 }
 
 // ScriptWorkbenchLibrarySnapshot extends the script library snapshot with the
